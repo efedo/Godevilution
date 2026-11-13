@@ -12,6 +12,8 @@ public partial class WorldPresentation
     private (string? Hash, uint Level)? nativeMonsterBinding;
     internal NativeMonsterPackObservation ObserveNativeMonsterPack() => nativeMonsterAssets.ObservePack();
     internal IReadOnlyList<NativeMonsterDrawObservation> ObserveNativeMonsterDrawing() => nativeMonsterDraws.ToArray();
+    // Only the synchronous frame sampler borrows this list; independent acceptance observations keep their copies.
+    internal IReadOnlyList<NativeMonsterDrawObservation> BorrowNativeMonsterDrawing() => nativeMonsterDraws;
 
     private void BindNativeMonsterArt(string? hash, uint level)
     {

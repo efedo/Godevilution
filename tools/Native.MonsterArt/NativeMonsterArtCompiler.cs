@@ -51,6 +51,8 @@ public static class NativeMonsterArtCompiler
         var staging = Path.Combine(parent, $".{Path.GetFileName(output)}.staging-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(staging, "sprites"));
         try {
+            // Runtime reads PNG bytes with FileAccess; editor texture imports only duplicate this large pack.
+            File.WriteAllText(Path.Combine(staging, ".gdignore"), string.Empty);
             foreach (var path in new[] { "monsters/monstdat.tsv", "monsters/unique_monstdat.tsv" })
                 sources.Add(path, new(path, NativeMonsterCatalogFormat.Sha256(File.ReadAllBytes(Path.Combine(options.TextDataRoot, path)))));
             foreach (var group in selection.Types.OrderBy(t => t.Type).ThenBy(t => t.Location, StringComparer.Ordinal).GroupBy(t => t.Type)) {

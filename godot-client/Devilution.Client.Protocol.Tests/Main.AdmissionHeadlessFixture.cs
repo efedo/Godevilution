@@ -32,6 +32,8 @@ public partial class Main : IAsyncDisposable
     internal Command.IntentOneofCase ObservedLastQueuedIntent { get; private set; }
     internal uint ObservedLastQueuedObjectEntityId { get; private set; }
     internal AuthoritativeClientModel AdmissionModel => model;
+    internal void SetNativeMonsterDrawsForTest(IReadOnlyList<PresentationAssets.NativeMonsterDrawObservation> draws)
+        => world = new HeadlessWorld(draws);
     internal string? AdmissionStatus => sessionStatusOverride;
     internal bool AdmissionMenuVisible => characterSetup.Visible;
     internal string? AdmissionMenuError => characterSetup.Error;
@@ -102,10 +104,12 @@ public partial class Main : IAsyncDisposable
         public void ShowSetup(ClientConnectionOptions _) => Visible = true;
         public void ShowError(string error) => Error = error;
     }
-    private sealed class HeadlessWorld
+    private sealed class HeadlessWorld(IReadOnlyList<PresentationAssets.NativeMonsterDrawObservation>? draws = null)
     {
         public IReadOnlyList<PresentationAssets.NativeMonsterDrawObservation> ObserveNativeMonsterDrawing()
-            => Array.Empty<PresentationAssets.NativeMonsterDrawObservation>();
+            => draws?.ToArray() ?? Array.Empty<PresentationAssets.NativeMonsterDrawObservation>();
+        public IReadOnlyList<PresentationAssets.NativeMonsterDrawObservation> BorrowNativeMonsterDrawing()
+            => draws ?? Array.Empty<PresentationAssets.NativeMonsterDrawObservation>();
         public void Apply(Snapshot? snapshot, double delta, ClientPosition? predicted, uint rate) { }
         public void MarkPresentationEpochPending(ulong revision) { }
     }

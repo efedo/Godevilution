@@ -81,4 +81,13 @@ public sealed partial class LocalLauncherBehaviorTests
             """, "tools/NativeMonsterPack.ps1");
         Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
     }
+    [Fact]
+    public void MonsterImportMarkerIsPresentForExistingSetupPacksWithoutHidingOtherNativePacks()
+    {
+        var assets = Path.Combine(FindRepositoryRoot(), "godot-client", "Devilution.Client", "assets");
+        Assert.Empty(File.ReadAllBytes(Path.Combine(assets, "native-monsters", ".gdignore")));
+        foreach (var folder in new[] { "native-players", "native-scenes", "native-towners", "native-objects" })
+            Assert.False(File.Exists(Path.Combine(assets, folder, ".gdignore")));
+    }
+
 }

@@ -31,7 +31,7 @@ public sealed class NativeMonsterFrameSamplingTests
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < frames; i++) main.ObserveNativeMonsterArtFrame(evidence);
         var perFrame = (GC.GetAllocatedBytesForCurrentThread() - allocated) / frames;
-        Assert.InRange(perFrame, 0, 256); // Enumerating borrowed protobuf collections is small; cloning 128 monsters is not.
+        Assert.Equal(0, perFrame); // Index borrowed collections; no snapshot copy or iterator allocation.
         TestContext.Current.TestOutputHelper!.WriteLine($"Main monster/corpse sampler: {perFrame} bytes/frame.");
         Assert.Same(admitted, main.AdmissionModel.Snapshot); Assert.Equal(baseline, admitted.ToByteArray());
         var killed = snapshot.Clone(); killed.Tick++; killed.Monsters.RemoveAt(0);

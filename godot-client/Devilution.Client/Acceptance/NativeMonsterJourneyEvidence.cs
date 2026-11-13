@@ -38,14 +38,17 @@ internal sealed class NativeMonsterJourneyEvidence
         if (failure is not null || level is < 1 or > 8) return;
         try {
             var floor = ForLevel(level);
-            foreach (var monster in monsters) {
+            for (var index = 0; index < monsters.Count; index++) {
+                var monster = monsters[index];
                 if (!AuthoritativeLevelVisibility.IsVisible(monster.LevelId, level)) continue;
                 if (monster.Alive) floor.LivingTypes[monster.EntityId] = monster.HasNativeMonsterType ? monster.NativeMonsterType : null;
                 else if (floor.LivingTypes.ContainsKey(monster.EntityId)) RecordKill(level, monster.EntityId);
             }
-            foreach (var corpse in corpses)
+            for (var index = 0; index < corpses.Count; index++) {
+                var corpse = corpses[index];
                 if (AuthoritativeLevelVisibility.IsVisible(corpse.LevelId, level) && floor.LivingTypes.ContainsKey(corpse.EntityId))
                     RecordKill(level, corpse.EntityId);
+            }
             ObserveDraws(level, null, 0, draws);
         } catch (InvalidOperationException exception) {
             failure = exception;
@@ -74,7 +77,8 @@ internal sealed class NativeMonsterJourneyEvidence
     private bool ObserveDraws(uint level, uint? target, ulong minimumTick, IReadOnlyList<NativeMonsterDrawObservation> draws)
     {
         var found = false;
-        foreach (var draw in draws) {
+        for (var index = 0; index < draws.Count; index++) {
+            var draw = draws[index];
             if (draw.LevelId != level || draw.SnapshotTick < minimumTick || !draw.AnchorInsideViewport) continue;
             // The original archive has no Worm sheets; native never spawns these types.
             // Do not label their allowed fallback as native drawing evidence.

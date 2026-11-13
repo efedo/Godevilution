@@ -14,6 +14,7 @@ public sealed class NativeMonsterArtImporterTests
         var options = fixture.Options();
         var result = NativeMonsterArtCompiler.Import(options, NativeMonsterArtFixture.Selection());
         Assert.Empty(result.MissingAssets);
+        Assert.Empty(File.ReadAllBytes(Path.Combine(result.OutputDirectory, ".gdignore")));
         var json = File.ReadAllText(Path.Combine(result.OutputDirectory, NativeMonsterArtCompiler.CatalogFileName));
         Assert.True(NativeMonsterCatalog.TryParse(json, out var catalog, out var errors), string.Join(" ", errors));
         Assert.True(catalog!.SupportsBinding(NativeMonsterArtFixture.Hash, 1));

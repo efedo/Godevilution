@@ -75,6 +75,15 @@ public sealed partial class LocalLauncherBehaviorTests
                 }
                 New-Item -ItemType Directory -Path (Join-Path $source 'assets') | Out-Null
                 [IO.File]::WriteAllText((Join-Path $source 'assets/player.svg'), '<svg />')
+                # The parent marker protects existing packs too, including older ones without their own marker.
+                $monsterRoot = Join-Path $source 'assets/native-monsters'
+                New-Item -ItemType Directory -Path (Join-Path $monsterRoot 'legacy-pack/sprites') -Force | Out-Null
+                [IO.File]::WriteAllText((Join-Path $monsterRoot '.gdignore'), '')
+                [IO.File]::WriteAllBytes((Join-Path $monsterRoot 'legacy-pack/sprites/0.png'), [byte[]]@(137,80,78,71))
+                New-Item -ItemType Directory -Path (Join-Path $source '.godot/imported') -Force | Out-Null
+                [IO.File]::WriteAllText((Join-Path $source '.godot/imported/0.png-stale.ctex'), 'stale texture')
+                New-Item -ItemType Directory -Path (Join-Path $source 'assets/native-scenes') -Force | Out-Null
+                [IO.File]::WriteAllText((Join-Path $source 'assets/native-scenes/terrain.png'), 'must still import')
                 $solution = Join-Path $source 'Devilution.Client.sln'
                 $solutionText = @(
                     'Project("{TYPE}") = "Devilution.Client", "Devilution.Client.csproj", "{CLIENT}"'
@@ -90,6 +99,17 @@ public sealed partial class LocalLauncherBehaviorTests
                 if ([IO.File]::ReadAllText((Join-Path $stagePath 'Main.cs')) -cne 'uncommitted local source edit' -or
                     [IO.File]::ReadAllText((Join-Path $stagePath 'assets/player.svg')) -cne '<svg />') {
                     throw 'Staging omitted authored sources or resources.'
+                }
+                $stagedMonsterRoot = Join-Path $stagePath 'assets/native-monsters'
+                if (-not (Test-Path -LiteralPath (Join-Path $stagedMonsterRoot '.gdignore') -PathType Leaf) -or
+                    [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $stagedMonsterRoot 'legacy-pack/sprites/0.png'))) -cne 'iVBORw==') {
+                    throw 'Staging lost the monster ignore marker or runtime PNG bytes.'
+                }
+                if (Test-Path -LiteralPath (Join-Path $stagePath 'assets/native-scenes/.gdignore')) {
+                    throw 'Staging suppressed the scene pack, which needs ResourceLoader imports.'
+                }
+                if ([IO.File]::ReadAllText((Join-Path $stagePath 'assets/native-scenes/terrain.png')) -cne 'must still import') {
+                    throw 'Staging omitted the scene pack.'
                 }
                 foreach ($excluded in @('.godot', 'bin', 'obj', 'nested/obj', 'Devilution.Client.csproj.old')) {
                     if (Test-Path -LiteralPath (Join-Path $stagePath $excluded)) {

@@ -10,6 +10,6 @@ public partial class Main
     {
         if (model.Snapshot is not { } current || current.Players.Count == 0) return;
         evidence.ObserveFrame(current.Players[0].LevelId, current.Monsters, current.Corpses,
-            world?.ObserveNativeMonsterDrawing() ?? Array.Empty<NativeMonsterDrawObservation>());
+            world?.BorrowNativeMonsterDrawing() ?? Array.Empty<NativeMonsterDrawObservation>());
     }
 }
