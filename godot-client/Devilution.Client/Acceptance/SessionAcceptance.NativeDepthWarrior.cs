@@ -182,6 +182,7 @@ public partial class SessionAcceptance
                 RequiredDoorTarget = nativeCatacombsRequiredDoor,
                 UnreachableNativeObjects = nativeCatacombsUnreachableObjects,
                 NativeDraws = draws.ToArray(), NativePanels = panels, NativeControls = controls, TownWarp = townWarp,
+                NativeMonsterArt = RequiresNativeMonsterArt ? nativeMonsterJourneyEvidence.Capture(NativeWarriorFirstFightFloor, target) : null,
             });
             GD.Print($"Native Warrior Town/L1-L{target} checkpoint passed; sequence={checkpoint.Sequence}");
             return;

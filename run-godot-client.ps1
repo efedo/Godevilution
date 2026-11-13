@@ -18,6 +18,7 @@ $packVariables = [ordered]@{
     scenePack = 'GODEVILUTION_NATIVE_SCENE_PACK'
     townerPack = 'GODEVILUTION_NATIVE_TOWNER_PACK'
     objectPack = 'GODEVILUTION_NATIVE_OBJECT_PACK'
+    monsterPack = 'GODEVILUTION_NATIVE_MONSTER_PACK'
 }
 
 if (-not (Test-Path -LiteralPath $godotLauncher -PathType Leaf)) {

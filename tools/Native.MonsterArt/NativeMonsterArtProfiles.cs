@@ -1,0 +1,83 @@
+using System.Text.Json;
+using Devilution.Data;
+using Devilution.Diablo;
+using Devilution.Tools.NativePlayerArt;
+using Devilution.Client.PresentationAssets;
+
+namespace Devilution.Tools.NativeMonsterArt;
+
+public readonly record struct NativeMonsterTypeBinding(int Type, string Location);
+public readonly record struct NativeMonsterUniqueBinding(int UniqueType, int Type, string Location);
+public sealed record NativeMonsterProfileSelection(IReadOnlyList<NativeMonsterProfileBinding> Bindings,
+    IReadOnlyList<NativeMonsterTypeBinding> Types, IReadOnlyList<NativeMonsterUniqueBinding> UniqueTypes)
+{
+    internal IReadOnlyDictionary<int, AuthoritativeCathedralRawMonsterDefinition> Definitions { get; init; }
+        = new Dictionary<int, AuthoritativeCathedralRawMonsterDefinition>();
+}
+
+/** Reads the verified profile's population pools, including uniques and the always-reserved Golem. */
+public static class NativeMonsterArtProfiles
+{
+    public static NativeMonsterProfileSelection Load(IReadOnlyList<string> directories)
+    {
+        var verified = NativePlayerArtProfiles.LoadDirectories(directories);
+        var bindings = verified.LevelBindings.Where(b => b.LevelId <= 8)
+            .Select(b => new NativeMonsterProfileBinding(b.ContentManifestHash, b.LevelId, b.Location)).ToArray();
+        var types = new HashSet<NativeMonsterTypeBinding>(); var uniques = new HashSet<NativeMonsterUniqueBinding>();
+        var definitions = new Dictionary<int, AuthoritativeCathedralRawMonsterDefinition>();
+        foreach (var directory in directories) {
+            var classFile = Path.Combine(directory, "cathedral-native-class-progression-playtest.json");
+            if (!File.Exists(classFile)) classFile = Path.Combine(directory, "cathedral-native-depth-progression-playtest.json");
+            using var document = JsonDocument.Parse(File.ReadAllBytes(classFile));
+            var populationDirectory = document.RootElement.GetProperty("populationDirectory").GetString()!;
+            IncludePack(Path.Combine(directory, populationDirectory), bindings.Where(b => b.LevelId is >= 1 and <= 4).Select(b => b.LevelId));
+            var catacombsPath = Path.Combine(directory, AuthoritativeCatacombsPopulationMetadata.ProfileSidecarDirectory);
+            if (Directory.Exists(catacombsPath)) {
+                IncludePack(catacombsPath, bindings.Where(b => b.LevelId is >= 5 and <= 8).Select(b => b.LevelId));
+            }
+        }
+        // GetLevelMTypes/InitGolems reserve this type even though its ordinary availability is Never.
+        foreach (var location in bindings.Select(b => b.Location).Distinct())
+            types.Add(new(AuthoritativeCathedralPopulationParameters.GolemNativeType, location));
+        return new(bindings, types.OrderBy(b => b.Type).ThenBy(b => b.Location, StringComparer.Ordinal).ToArray(),
+            uniques.OrderBy(b => b.UniqueType).ThenBy(b => b.Location, StringComparer.Ordinal).ToArray()) { Definitions = definitions };
+
+        void IncludePack(string directory, IEnumerable<uint> levels)
+        {
+            var tables = ContentPackLoader.LoadManifestDirectory(directory).Tables;
+            TsvTable Table(string name)
+            {
+                var matches = tables.Where(t => Path.GetFileName(t.SourcePath) == name).ToArray();
+                if (matches.Length != 1) throw new InvalidDataException($"Native monster profile requires one population table: {name}");
+                return TsvTable.Parse(name, matches[0].ToCanonicalTsv());
+            }
+            var pool = AuthoritativeCathedralPopulationCatalog.LoadTables(Table(AuthoritativeCathedralPopulationCatalog.MonsterTableName),
+                Table(AuthoritativeCathedralPopulationCatalog.ObjectTableName));
+            var uniques = AuthoritativeCathedralUniqueMonsterCatalog.LoadTable(Table(AuthoritativeCathedralUniqueMonsterCatalog.TableName));
+            foreach (var row in pool.Monsters) {
+                if (definitions.TryGetValue(row.NativeMonsterId, out var existing)
+                    && (existing.Width != row.Width || existing.HasSpecial != row.HasSpecial
+                        || !existing.Frames.SequenceEqual(row.Frames) || !existing.Rates.SequenceEqual(row.Rates)))
+                    throw new InvalidDataException("Native profile families disagree on monster animation metadata.");
+                definitions[row.NativeMonsterId] = row;
+            }
+            Include(pool, uniques, levels);
+        }
+
+        void Include(AuthoritativeCathedralPopulationCatalog pool, AuthoritativeCathedralUniqueMonsterCatalog uniquePool,
+            IEnumerable<uint> levelIds)
+        {
+            foreach (var level in levelIds.Distinct()) {
+                var location = level < 5 ? "cathedral" : "catacombs";
+                foreach (var row in pool.Monsters)
+                    if (row.Availability != AuthoritativeCathedralMonsterAvailability.Never
+                        && level >= row.MinDungeonLevel && level <= row.MaxDungeonLevel) types.Add(new(row.NativeMonsterId, location));
+                foreach (var row in uniquePool.Definitions)
+                    if (level == row.DungeonLevel
+                        && !AuthoritativeCathedralUniqueMonsterCatalog.QuestOnlyNativeIds.Contains(row.NativeUniqueId)) {
+                        types.Add(new(row.MonsterType, location)); uniques.Add(new(row.NativeUniqueId, row.MonsterType, location));
+                    }
+            }
+        }
+    }
+}

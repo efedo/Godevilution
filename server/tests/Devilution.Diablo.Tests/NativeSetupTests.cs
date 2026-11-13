@@ -71,6 +71,13 @@ public sealed class NativeSetupTests : IDisposable
         File.WriteAllText(Path.Combine(repository, "godot-client", "Devilution.Client", "PresentationAssets", "NativeTownerPickingData.cs"), "// changed picking metadata");
         Assert.NotEqual(beforePicking, NativeSetupFingerprint.Compute(repository, archive));
 
+        var beforeMonsterImporter = NativeSetupFingerprint.Compute(repository, archive);
+        File.WriteAllText(Path.Combine(repository, "tools", "Native.MonsterArt", "Importer.cs"), "// changed monster importer");
+        Assert.NotEqual(beforeMonsterImporter, NativeSetupFingerprint.Compute(repository, archive));
+        var beforeMonsterFormat = NativeSetupFingerprint.Compute(repository, archive);
+        File.WriteAllText(Path.Combine(repository, "godot-client", "Devilution.Client", "PresentationAssets", "NativeMonsterCatalogData.cs"), "// changed monster catalog");
+        Assert.NotEqual(beforeMonsterFormat, NativeSetupFingerprint.Compute(repository, archive));
+
         var beforeArchive = NativeSetupFingerprint.Compute(repository, archive);
         File.WriteAllText(archive, "archive, patched");
         Assert.NotEqual(beforeArchive, NativeSetupFingerprint.Compute(repository, archive));
@@ -86,7 +93,7 @@ public sealed class NativeSetupTests : IDisposable
         var setup = Directory.CreateDirectory(Path.Combine(root, "setup")).FullName;
         var profile = Directory.CreateDirectory(Path.Combine(setup, "profile-0123456789abcdef")).FullName;
         File.WriteAllText(Path.Combine(profile, NativeSetupBuilder.TownProfileFileName), "{}");
-        var packs = new[] { "native-players", "native-scenes", "native-towners", "native-objects" }.Select(folder => {
+        var packs = new[] { "native-players", "native-scenes", "native-towners", "native-objects", "native-monsters" }.Select(folder => {
             var directory = Directory.CreateDirectory(Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), folder, "setup-0123456789abcdef")).FullName;
             File.WriteAllText(Path.Combine(directory, "catalog.json"), "{}");
             return NativeSetupBuilder.FileToResource(repository, directory, "catalog.json");
@@ -94,13 +101,26 @@ public sealed class NativeSetupTests : IDisposable
         Assert.Equal("res://assets/native-players/setup-0123456789abcdef/catalog.json", packs[0]);
         var fingerprint = new string('a', 64);
         var state = new NativeSetupState(NativeSetupFingerprint.SchemaVersion, fingerprint, "DIABDAT.MPQ",
-            profile, new string('b', 64), packs[0], packs[1], packs[2], packs[3]);
+            profile, new string('b', 64), packs[0], packs[1], packs[2], packs[3], packs[4]);
         var statePath = Path.Combine(setup, NativeSetupBuilder.StateFileName);
 
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         File.WriteAllText(statePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         Assert.Equal(profile, NativeSetupBuilder.TryReuse(setup, repository, fingerprint)!.ProfileDirectory);
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, new string('c', 64)));
+        foreach (var oldSchema in new[] { 1, 2 }) {
+            File.WriteAllText(statePath, JsonSerializer.Serialize(state with { SchemaVersion = oldSchema }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+            Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        }
+        File.WriteAllText(statePath, JsonSerializer.Serialize(state with { MonsterPack = "" }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.WriteAllText(statePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        var monster = NativeSetupBuilder.ResourceToFile(repository, packs[4]);
+        File.Delete(monster);
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.WriteAllText(monster, "{}");
+        Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+
         File.Delete(NativeSetupBuilder.ResourceToFile(repository, packs[2]));
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         File.WriteAllText(statePath, "not json");

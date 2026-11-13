@@ -58,6 +58,7 @@ $settings = @{
     GODEVILUTION_NATIVE_SCENE_PACK = [string]$state.scenePack
     GODEVILUTION_NATIVE_TOWNER_PACK = [string]$state.townerPack
     GODEVILUTION_NATIVE_OBJECT_PACK = [string]$state.objectPack
+    GODEVILUTION_NATIVE_MONSTER_PACK = [string]$state.monsterPack
     GODEVILUTION_CLIENT_PERFORMANCE_OUTPUT = $null
     GODEVILUTION_CLIENT_PERFORMANCE_WARMUP_SECONDS = $(if ($Smoke) { '2' } else { '10' })
     # The scenario stops explicitly; this larger bound also covers resident approach walks.

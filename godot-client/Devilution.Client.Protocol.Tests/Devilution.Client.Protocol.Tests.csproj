@@ -60,6 +60,7 @@
              Link="Acceptance/NativeCatacombsChestStage.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeDepthResumeEvidence.cs"
              Link="Acceptance/NativeDepthResumeEvidence.cs" />
+    <Compile Include="../Devilution.Client/Acceptance/NativeMonsterJourneyEvidence.cs" Link="Acceptance/NativeMonsterJourneyEvidence.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeObjectApproachPath.cs"
              Link="Acceptance/NativeObjectApproachPath.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeTrappedSarcophagusJourneyEvidence.cs"
@@ -96,6 +97,9 @@
     <Compile Include="../../tools/Native.Archive/*.cs"
              Exclude="../../tools/Native.Archive/Program.cs"
              Link="NativeArchive/%(Filename)%(Extension)" />
+    <Compile Include="../../tools/Native.MonsterArt/*.cs"
+             Exclude="../../tools/Native.MonsterArt/Program.cs"
+             Link="NativeMonsterArt/%(Filename)%(Extension)" />
     <Compile Include="../../tools/Native.ObjectArt/*.cs"
              Exclude="../../tools/Native.ObjectArt/Program.cs"
              Link="NativeObjectArt/%(Filename)%(Extension)" />
