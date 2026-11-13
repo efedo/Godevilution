@@ -11,6 +11,7 @@ public sealed class NativeMonsterCosmeticCursorTests
     [InlineData(0, 81, 5U)]
     [InlineData(1, 16, 1U)]
     [InlineData(2, 64, 5U)]
+    [InlineData(3, 4, 1U)]
     public void CosmeticFramesUseNativeMetadataWithoutChangingGameplayOrRng(int kind, int type, uint depth)
     {
         var fixture = new NativeMonsterAnimationFixture(depth, nativeType: type);
@@ -23,12 +24,16 @@ public sealed class NativeMonsterCosmeticCursorTests
         world.BeginNativeMonsterPresentation(fixture.Target, action, 10);
         var cursor = fixture.Target.NativePresentationCursor!;
         var end = (cursor.FrameCount - 1) * cursor.TicksPerFrame;
-        for (var step = 0; step <= end; step++) {
+        var firstPass = action == NativeMonsterPresentationAction.Charge ? 0 : 1;
+        for (var step = 0; step <= end - firstPass; step++) {
+            var elapsed = step + firstPass;
             var animation = Assert.Single(fixture.Capture((ulong)(10 + step)).Monsters).Animation!;
             var frame = action == NativeMonsterPresentationAction.Heal
-                ? cursor.FrameCount - 1 - step / cursor.TicksPerFrame : step / cursor.TicksPerFrame;
+                ? cursor.FrameCount - 1 - elapsed / cursor.TicksPerFrame : elapsed / cursor.TicksPerFrame;
             Assert.Equal(new DiabloMonsterAnimationState(AuthoritativeMonsterGraphic.Special, frame,
-                step % cursor.TicksPerFrame, cursor.TicksPerFrame, cursor.FrameCount), animation);
+                elapsed % cursor.TicksPerFrame, cursor.TicksPerFrame, cursor.FrameCount) {
+                    Reverse = action == NativeMonsterPresentationAction.Heal,
+                }, animation);
             Assert.Equal(original, fixture.Target.CaptureCohortState());
             Assert.Equal(random, fixture.Capture((ulong)(10 + step)).RandomState);
             world.AdvanceNativeMonsterPresentation(fixture.Target, (ulong)(11 + step));
@@ -54,11 +59,17 @@ public sealed class NativeMonsterCosmeticCursorTests
             world.BeginNativeMonsterPresentation(fixture.Target, NativeMonsterPresentationAction.Heal, tick);
         }
         Assert.Equal((0, 0), Pose(fixture.Capture(50)));
+        var held = Assert.Single(fixture.Capture(50).Monsters).Animation!;
+        Assert.Equal(0, held.TicksPerFrame);
+        Assert.False(held.Reverse);
         fixture.Target.GargoyleSpecialActive = false; // The existing controller decides when healing ends.
         world.AdvanceNativeMonsterPresentation(fixture.Target, 51);
         Assert.Equal((0, 1), Pose(fixture.Capture(51)));
         world.AdvanceNativeMonsterPresentation(fixture.Target, 52);
         Assert.Equal((1, 0), Pose(fixture.Capture(52)));
+        var unfolding = Assert.Single(fixture.Capture(52).Monsters).Animation!;
+        Assert.Equal(2, unfolding.TicksPerFrame);
+        Assert.False(unfolding.Reverse);
         Assert.False(fixture.Target.GargoyleSpecialActive);
     }
 
@@ -101,7 +112,7 @@ public sealed class NativeMonsterCosmeticCursorTests
         Assert.Equal(expected.State, random.State);
         Assert.Equal(NativeMonsterPresentationAction.Eat, target.NativePresentationCursor!.Action);
         Assert.Equal(11, target.NativePresentationCursor.FrameCount);
-        Assert.Equal((0, 0), Pose(fixture.Capture(10)));
+        Assert.Equal((1, 0), Pose(fixture.Capture(10)));
     }
 
     [Fact]
@@ -120,7 +131,8 @@ public sealed class NativeMonsterCosmeticCursorTests
         Assert.Equal(100 * 64 + healing, fixture.Target.HitPointsQ6);
         Assert.Equal(expected.State, random.State);
         Assert.True(fixture.Target.GargoyleSpecialActive);
-        Assert.Equal((13, 0), Pose(fixture.Capture(10)));
+        Assert.Equal((13, 1), Pose(fixture.Capture(10)));
+        Assert.True(Assert.Single(fixture.Capture(10).Monsters).Animation!.Reverse);
     }
 
     [Fact]

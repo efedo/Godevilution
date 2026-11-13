@@ -29,11 +29,13 @@ public sealed class NativeMonsterAnimationProjectionTests
     }
 
     [Theory]
-    [InlineData(AuthoritativeNativeFade.In)]
-    [InlineData(AuthoritativeNativeFade.Out)]
-    public void SneakFadeUsesNativePlaybackDirectionWithoutChangingTheElapsedGameplayCursor(AuthoritativeNativeFade fade)
+    [InlineData(29, AuthoritativeNativeFade.In, false)]
+    [InlineData(29, AuthoritativeNativeFade.Out, true)]
+    [InlineData(105, AuthoritativeNativeFade.In, true)]
+    [InlineData(105, AuthoritativeNativeFade.Out, false)]
+    public void NativeFadeUsesItsAiPlaybackDirectionWithoutChangingTheElapsedGameplayCursor(int type, AuthoritativeNativeFade fade, bool reverse)
     {
-        var fixture = new NativeMonsterAnimationFixture(nativeType: 29);
+        var fixture = new NativeMonsterAnimationFixture(nativeType: type);
         var target = fixture.Target;
         DiabloCombatCommandProcessor.BeginNativeFade(target, fade);
         var frames = target.NativeInitialization!.NativeSpecialAttackFrameCount;
@@ -41,7 +43,8 @@ public sealed class NativeMonsterAnimationProjectionTests
             var before = target.CaptureCohortState();
             var animation = Assert.Single(fixture.Capture().Monsters).Animation!;
             Assert.Equal(AuthoritativeMonsterGraphic.Special, animation.Graphic);
-            Assert.Equal(fade == AuthoritativeNativeFade.Out ? frames - 1 - cursor.FrameIndex : cursor.FrameIndex, animation.Frame);
+            Assert.Equal(reverse ? frames - 1 - cursor.FrameIndex : cursor.FrameIndex, animation.Frame);
+            Assert.Equal(reverse, animation.Reverse);
             Assert.Equal(before, target.CaptureCohortState());
             _ = DiabloCombatCommandProcessor.AdvanceNativeMelee(target);
         }
@@ -52,7 +55,7 @@ public sealed class NativeMonsterAnimationProjectionTests
     {
         var fixture = new NativeMonsterAnimationFixture(nativeType: 81);
         var world = fixture.Simulation.WorldState;
-        Assert.Equal(new DiabloMonsterAnimationState(AuthoritativeMonsterGraphic.Special, 0, 0, 2, 14),
+        Assert.Equal(new DiabloMonsterAnimationState(AuthoritativeMonsterGraphic.Special, 0, 0, 0, 14),
             Assert.Single(fixture.Capture().Monsters).Animation);
         Assert.True(world.AdvanceNativeCatacombsGargoyle(fixture.Target));
         Assert.Equal(0, Assert.Single(fixture.Capture(1).Monsters).Animation!.FrameTick);
@@ -66,7 +69,7 @@ public sealed class NativeMonsterAnimationProjectionTests
     }
 
     [Fact]
-    public void NativeSkeletonEmergenceAndFallenStandUseTheirExistingCursors()
+    public void NativeSkeletonEmergenceUsesItsCursorAndOrdinaryStandingHasNoCursor()
     {
         var skeleton = new NativeMonsterAnimationFixture(level: 1, nativeType: 8, emerging: true);
         var first = Assert.Single(skeleton.Capture().Monsters).Animation!;
@@ -76,10 +79,10 @@ public sealed class NativeMonsterAnimationProjectionTests
         var next = Assert.Single(skeleton.Capture(1).Monsters).Animation!;
         Assert.Equal((1, 0), (next.Frame, next.FrameTick));
         var fallen = new NativeMonsterAnimationFixture(level: 1, nativeType: 4);
-        var stand = Assert.Single(fallen.Capture().Monsters).Animation!;
-        Assert.Equal(AuthoritativeMonsterGraphic.Stand, stand.Graphic);
-        _ = fallen.Target.AdvanceFallenStandAnimation(stand.FrameCount, stand.TicksPerFrame);
-        Assert.Equal(1, Assert.Single(fallen.Capture(1).Monsters).Animation!.FrameTick);
+        Assert.Null(Assert.Single(fallen.Capture().Monsters).Animation);
+        _ = fallen.Target.AdvanceFallenStandAnimation(11, 3);
+        Assert.Equal(1, fallen.Target.FallenStandAnimationTick);
+        Assert.Null(Assert.Single(fallen.Capture(1).Monsters).Animation);
         fallen.Target.BeginMovement(41, 40);
         Assert.Null(Assert.Single(fallen.Capture(2).Monsters).Animation);
     }

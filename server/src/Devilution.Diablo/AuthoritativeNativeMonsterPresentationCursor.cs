@@ -1,52 +1,85 @@
 namespace Devilution.Diablo;
 
 /** Cosmetic modes missing from the legacy AI controller's gameplay state. Never saved or hashed. */
-internal enum NativeMonsterPresentationAction { Heal, Eat, Charge }
+internal enum NativeMonsterPresentationAction { Heal, Eat, Charge, Rally }
 
-internal sealed record AuthoritativeNativeMonsterPresentationCursor(
-    NativeMonsterPresentationAction Action, AuthoritativeMonsterGraphic Graphic, ulong StartedTick, ulong LastTick, ulong ElapsedTicks,
-    ulong LastActiveTick, ulong LastActiveElapsedTicks, int FrameCount, int TicksPerFrame)
+/** Transient, actor-owned timing; immutable snapshot records are created only when actually captured. */
+internal sealed class AuthoritativeNativeMonsterPresentationCursor(
+    NativeMonsterPresentationAction action, AuthoritativeMonsterGraphic graphic, ulong startedTick, ulong lastTick, ulong elapsedTicks,
+    ulong lastActiveTick, ulong lastActiveElapsedTicks, int frameCount, int ticksPerFrame)
 {
-    internal AuthoritativeNativeMonsterPresentationCursor Advance(ulong tick, bool petrified)
+    internal NativeMonsterPresentationAction Action { get; } = action;
+    internal AuthoritativeMonsterGraphic Graphic { get; } = graphic;
+    internal ulong StartedTick { get; } = startedTick;
+    internal ulong LastTick { get; private set; } = lastTick;
+    internal ulong ElapsedTicks { get; private set; } = elapsedTicks;
+    internal ulong LastActiveTick { get; private set; } = lastActiveTick;
+    internal ulong LastActiveElapsedTicks { get; private set; } = lastActiveElapsedTicks;
+    internal int FrameCount { get; } = frameCount;
+    internal int TicksPerFrame { get; } = ticksPerFrame;
+
+    internal void Advance(ulong tick, bool petrified)
     {
-        if (tick <= LastTick) return this;
+        if (tick <= LastTick) return;
         var delta = tick - LastTick;
-        return petrified ? this with { LastTick = tick, LastActiveTick = tick }
-            : this with { LastTick = tick, ElapsedTicks = ulong.MaxValue - ElapsedTicks < delta ? ulong.MaxValue : ElapsedTicks + delta };
+        LastTick = tick;
+        if (petrified) LastActiveTick = tick;
+        else ElapsedTicks = ulong.MaxValue - ElapsedTicks < delta ? ulong.MaxValue : ElapsedTicks + delta;
     }
 
+    internal void MarkActive(ulong tick)
+    {
+        LastActiveTick = tick;
+        LastActiveElapsedTicks = ElapsedTicks;
+    }
+
+    internal bool IsExpired => !TryGetPlayback(out _);
+
     internal DiabloMonsterAnimationState? Capture()
+        => TryGetPlayback(out var playback)
+            ? new(Graphic, playback.Frame, playback.FrameTick, playback.TicksPerFrame, FrameCount) { Reverse = playback.Reverse } : null;
+
+    private readonly record struct Playback(int Frame, int FrameTick, int TicksPerFrame, bool Reverse = false);
+
+    private bool TryGetPlayback(out Playback playback)
     {
         var lastFrameTick = (ulong)((FrameCount - 1) * TicksPerFrame);
         ulong elapsed;
-        int frame;
         switch (Action) {
         case NativeMonsterPresentationAction.Heal:
             // monsters.cpp StartHeal/MonsterHeal: reverse to zero, hold while healing, then unfold.
             if (ElapsedTicks <= lastFrameTick) {
-                frame = FrameCount - 1 - (int)(ElapsedTicks / (ulong)TicksPerFrame);
-                return new(Graphic, frame, (int)(ElapsedTicks % (ulong)TicksPerFrame), TicksPerFrame, FrameCount);
+                playback = new(FrameCount - 1 - (int)(ElapsedTicks / (ulong)TicksPerFrame),
+                    (int)(ElapsedTicks % (ulong)TicksPerFrame), TicksPerFrame, Reverse: true);
+                return true;
             }
-            var forwardStart = Math.Max(lastFrameTick, LastActiveElapsedTicks);
-            elapsed = ElapsedTicks - forwardStart;
-            if (elapsed > lastFrameTick) return null;
-            return new(Graphic, (int)(elapsed / (ulong)TicksPerFrame),
-                (int)(elapsed % (ulong)TicksPerFrame), TicksPerFrame, FrameCount);
+            // MonsterHeal clears LOCK_ANIMATION and sets ALLOW_SPECIAL at zero; ProcessMonsters skips animation until healing ends.
+            if (ElapsedTicks == LastActiveElapsedTicks) {
+                playback = new(0, 0, 0);
+                return true;
+            }
+            elapsed = ElapsedTicks - Math.Max(lastFrameTick, LastActiveElapsedTicks);
+            break;
         case NativeMonsterPresentationAction.Eat:
             // StartEating uses SpecialMeleeAttack; its mode changes on the first tick of the last frame.
             var period = lastFrameTick + 1;
-            if (ElapsedTicks / period > LastActiveElapsedTicks / period) return null;
+            if (ElapsedTicks / period > LastActiveElapsedTicks / period) {
+                playback = default;
+                return false;
+            }
             elapsed = ElapsedTicks % period;
             break;
         default:
-            // missiles.cpp AddRhino: Horned Demon charges use Special, at that sheet's native rate.
-            // The current controller charges instantly, so display one cosmetic cycle unless another mode interrupts it.
-            if (ElapsedTicks > lastFrameTick) return null;
+            // FallenAi's StartSpecialStand and AddRhino's native sheet each play one cosmetic cycle unless another mode interrupts it.
             elapsed = ElapsedTicks;
             break;
         }
-        frame = (int)(elapsed / (ulong)TicksPerFrame);
-        return new(Graphic, frame, (int)(elapsed % (ulong)TicksPerFrame), TicksPerFrame, FrameCount);
+        if (elapsed > lastFrameTick) {
+            playback = default;
+            return false;
+        }
+        playback = new((int)(elapsed / (ulong)TicksPerFrame), (int)(elapsed % (ulong)TicksPerFrame), TicksPerFrame);
+        return true;
     }
 }
 

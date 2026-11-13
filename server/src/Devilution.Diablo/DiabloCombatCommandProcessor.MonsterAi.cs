@@ -18,9 +18,10 @@ public sealed partial class DiabloCombatCommandProcessor
         IReadOnlyList<AuthoritativePlayerState> players,
         ICollection<DiabloDirectedGameplayEvent> events)
     {
-        foreach (var target in world.CombatTargets.Values
-                     .OrderBy(target => target.EntityId)
-                     .ToArray()) {
+        var targets = world.CombatTargets.Values.OrderBy(target => target.EntityId).ToArray();
+        presentationMonsterSteps = targets;
+        for (presentationMonsterStepIndex = 0; presentationMonsterStepIndex < targets.Length; presentationMonsterStepIndex++) {
+            var target = targets[presentationMonsterStepIndex];
             nativeSkeletonDelayExpired = null;
             // Native inactive levels do not process their monster or RNG state.
             if (OwnsNativeMonsterTiming(target)
@@ -598,6 +599,8 @@ public sealed partial class DiabloCombatCommandProcessor
             DeterministicFixedPointQ6.FromWhole(
                 checked((2 * target.Intelligence) + 2)));
         TriggerFallenRally(target);
+        // monsters.cpp FallenAi calls StartSpecialStand only on the rallying actor, not its nearby Attack-goal recipients.
+        world.BeginNativeMonsterPresentation(target, NativeMonsterPresentationAction.Rally, tick);
         return true;
     }
 

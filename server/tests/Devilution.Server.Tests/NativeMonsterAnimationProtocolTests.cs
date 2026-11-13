@@ -132,7 +132,7 @@ public sealed class NativeMonsterAnimationProtocolTests
         case "graphic": monster.Animation.Graphic = MonsterGraphic.Unspecified; break;
         case "frame": monster.Animation.Frame = monster.Animation.FrameCount; break;
         case "tick": monster.Animation.FrameTick = monster.Animation.TicksPerFrame; break;
-        case "rate": monster.Animation.TicksPerFrame = 0; break;
+        case "rate": monster.Animation.TicksPerFrame = 128; break;
         case "count": monster.Animation.FrameCount = 128; break;
         }
         Assert.Throws<InvalidDataException>(() => AuthoritativeSnapshotValidator.Validate(snapshot));

@@ -23,7 +23,7 @@ public static class AuthoritativeMonsterPresentationValidator
         if (corpse.Animation is { } animation) {
             ValidateAnimation(animation);
             if (!corpse.HasNativeMonsterType || animation.Graphic != MonsterGraphic.Death
-                || animation.Frame == animation.FrameCount - 1)
+                || animation.Frame == animation.FrameCount - 1 || animation.TicksPerFrame == 0 || animation.Reverse)
                 throw new InvalidDataException("A native corpse death cursor requires its art identity and an unfinished Death frame.");
         }
     }
@@ -31,8 +31,9 @@ public static class AuthoritativeMonsterPresentationValidator
     public static void ValidateAnimation(MonsterAnimationSnapshot animation)
     {
         if (animation.Graphic is < MonsterGraphic.Stand or > MonsterGraphic.Special || !Enum.IsDefined(animation.Graphic)
-            || animation.FrameCount is < 1 or > 127U || animation.TicksPerFrame is < 1 or > 127U
-            || animation.Frame >= animation.FrameCount || animation.FrameTick >= animation.TicksPerFrame)
+            || animation.FrameCount is < 1 or > 127U || animation.TicksPerFrame > 127U
+            || animation.Frame >= animation.FrameCount
+            || (animation.TicksPerFrame == 0 ? animation.FrameTick != 0 : animation.FrameTick >= animation.TicksPerFrame))
             throw new InvalidDataException("Native monster presentation animation is outside its graphic or cursor bounds.");
     }
 }

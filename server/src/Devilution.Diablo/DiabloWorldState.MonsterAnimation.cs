@@ -8,7 +8,6 @@ public sealed partial class DiabloWorldState
         if (target.NativeInitialization is not { } native) return null;
         if (target.HitPointsQ6 <= 0) return target.NativeDeathPresentation?.Capture(tick);
         var owner = NativePopulationForLevel(target.LevelId);
-        var definition = owner?.MonsterAnimationDefinition(native.Binding.NativeTypeId);
         if (target.NativeMeleeCursor is { } cursor) {
             var special = cursor.UsesSpecialAttack || cursor.Fade != AuthoritativeNativeFade.None;
             var graphic = cursor.HitRecovery ? AuthoritativeMonsterGraphic.GotHit
@@ -17,9 +16,15 @@ public sealed partial class DiabloWorldState
                 : special ? native.NativeSpecialAttackFrameCount : native.NativeAttackFrameCount;
             var rate = cursor.HitRecovery ? native.NativeHitRecoveryTicksPerFrame
                 : special ? native.NativeSpecialAttackTicksPerFrame : native.NativeAttackTicksPerFrame;
-            // SneakAi starts FadeOut backwards and FadeIn forwards. The gameplay cursor counts elapsed frames.
-            var frame = cursor.Fade == AuthoritativeNativeFade.Out ? count - 1 - cursor.FrameIndex : cursor.FrameIndex;
-            return Animation(graphic, frame, cursor.TickCounter, count, rate);
+            // monsters.cpp SneakAi reverses FadeOut; CounselorAi (also Zhar/Lazarus) reverses FadeIn.
+            // The gameplay cursor counts elapsed frames in either direction.
+            var reverse = cursor.Fade switch {
+                AuthoritativeNativeFade.Out => target.NativeAi == "Sneak",
+                AuthoritativeNativeFade.In => target.NativeAi is "Counselor" or "Zhar" or "Lazarus",
+                _ => false,
+            };
+            var frame = reverse ? count - 1 - cursor.FrameIndex : cursor.FrameIndex;
+            return Animation(graphic, frame, cursor.TickCounter, count, rate, reverse: reverse);
         }
         if (nativeCatacombsRangedActions.TryGetValue(target.EntityId, out var ranged))
             return Animation(ranged.UsesSpecialAttack ? AuthoritativeMonsterGraphic.Special : AuthoritativeMonsterGraphic.Attack,
@@ -27,7 +32,8 @@ public sealed partial class DiabloWorldState
         if (nativeCatacombsMonsterPhases.TryGetValue(target.EntityId, out var gargoyle)
             && gargoyle.State is AuthoritativeNativeCatacombsMonsterPhaseState.Frozen or AuthoritativeNativeCatacombsMonsterPhaseState.Playing)
             return Animation(AuthoritativeMonsterGraphic.Special, gargoyle.FrameIndex, gargoyle.TickCounter,
-                gargoyle.FrameCount, gargoyle.TicksPerFrame);
+                gargoyle.FrameCount, gargoyle.TicksPerFrame,
+                held: gargoyle.State == AuthoritativeNativeCatacombsMonsterPhaseState.Frozen);
         if (nativeInitialSpecialStand.TryGetValue(target.EntityId, out var initial) && !initial.Completed)
             return Animation(AuthoritativeMonsterGraphic.Special, initial.FrameIndex, initial.TickCounter,
                 initial.FrameCount, initial.TicksPerFrame);
@@ -47,10 +53,6 @@ public sealed partial class DiabloWorldState
         }
         if (target.IsMoving) return null;
         if (target.NativePresentationCursor?.Capture() is { } cosmetic) return cosmetic;
-        // FallenAi's standing cursor is already updated by the native process loop.
-        if (target.NativeAi == "Fallen" && definition is not null)
-            return Animation(AuthoritativeMonsterGraphic.Stand, target.FallenStandAnimationFrame, target.FallenStandAnimationTick,
-                definition.Frames[0], definition.Rates[0]);
         return null;
     }
 
@@ -65,23 +67,26 @@ public sealed partial class DiabloWorldState
         if (definition is null || definition.Frames[graphicIndex] <= 0) return;
         var prior = target.NativePresentationCursor;
         if (prior is not null && prior.Action == action && tick >= prior.LastActiveTick && tick - prior.LastActiveTick <= 1)
-            target.SetNativePresentationCursor(prior with { LastActiveTick = tick, LastActiveElapsedTicks = prior.ElapsedTicks });
-        else
-            target.SetNativePresentationCursor(new(action, graphic, tick, tick, 0, tick, 0,
+            prior.MarkActive(tick);
+        else {
+            // ProcessMonsters calls processAnimation after the AI starts Heal/Eat/SpecialStand in this same update.
+            var elapsed = action is NativeMonsterPresentationAction.Heal or NativeMonsterPresentationAction.Eat or NativeMonsterPresentationAction.Rally ? 1UL : 0UL;
+            target.SetNativePresentationCursor(new(action, graphic, tick, tick, elapsed, tick, elapsed,
                 definition.Frames[graphicIndex], Math.Max(1, definition.Rates[graphicIndex])));
+        }
     }
 
     internal void AdvanceNativeMonsterPresentation(AuthoritativeCombatTarget target, ulong tick)
     {
         if (target.NativePresentationCursor is not { } cursor) return;
-        var next = cursor.Advance(tick, target.IsPetrified);
-        target.SetNativePresentationCursor(next.Capture() is null ? null : next);
+        cursor.Advance(tick, target.IsPetrified);
+        if (cursor.IsExpired) target.ClearNativePresentationCursor();
     }
 
     internal void PauseNativeMonsterPresentation(AuthoritativeCombatTarget target, ulong tick)
     {
         if (target.NativePresentationCursor is { } cursor)
-            target.SetNativePresentationCursor(cursor.Advance(tick, petrified: true));
+            cursor.Advance(tick, petrified: true);
     }
 
     internal AuthoritativeNativeMonsterDeathPresentation? CreateNativeMonsterDeathPresentation(
@@ -97,9 +102,10 @@ public sealed partial class DiabloWorldState
         => target.NativeInitialization is { } native ? new((uint)native.Binding.NativeTypeId,
             native.Binding.NativeUniqueId == 255 ? null : (uint)native.Binding.NativeUniqueId, deathDirection ?? target.Direction) : null;
 
-    private static DiabloMonsterAnimationState Animation(AuthoritativeMonsterGraphic graphic, int frame, int tick, int count, int rate)
+    private static DiabloMonsterAnimationState Animation(AuthoritativeMonsterGraphic graphic, int frame, int tick, int count, int rate,
+        bool reverse = false, bool held = false)
     {
-        var result = new DiabloMonsterAnimationState(graphic, frame, tick, Math.Max(1, rate), count);
+        var result = new DiabloMonsterAnimationState(graphic, frame, held ? 0 : tick, held ? 0 : Math.Max(1, rate), count) { Reverse = reverse };
         result.Validate();
         return result;
     }

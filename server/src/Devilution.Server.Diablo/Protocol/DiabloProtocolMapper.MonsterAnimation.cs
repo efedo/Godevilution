@@ -24,7 +24,7 @@ internal static partial class DiabloProtocolMapper
         return new() {
             Graphic = (MonsterGraphic)animation.Graphic, Frame = (uint)animation.Frame,
             FrameTick = (uint)animation.FrameTick, TicksPerFrame = (uint)animation.TicksPerFrame,
-            FrameCount = (uint)animation.FrameCount,
+            FrameCount = (uint)animation.FrameCount, Reverse = animation.Reverse,
         };
     }
 
@@ -32,7 +32,7 @@ internal static partial class DiabloProtocolMapper
     {
         AuthoritativeMonsterPresentationValidator.Validate(source);
         return source.Animation is { } value ? new DiabloMonsterAnimationState((AuthoritativeMonsterGraphic)value.Graphic,
-            (int)value.Frame, (int)value.FrameTick, (int)value.TicksPerFrame, (int)value.FrameCount) : null;
+            (int)value.Frame, (int)value.FrameTick, (int)value.TicksPerFrame, (int)value.FrameCount) { Reverse = value.Reverse } : null;
     }
 
     private static DiabloCorpseNativeArt? ReadNativeCorpseArt(CorpseSnapshot source)
@@ -46,6 +46,6 @@ internal static partial class DiabloProtocolMapper
     {
         AuthoritativeMonsterPresentationValidator.Validate(source);
         return source.Animation is { } value ? new DiabloMonsterAnimationState((AuthoritativeMonsterGraphic)value.Graphic,
-            (int)value.Frame, (int)value.FrameTick, (int)value.TicksPerFrame, (int)value.FrameCount) : null;
+            (int)value.Frame, (int)value.FrameTick, (int)value.TicksPerFrame, (int)value.FrameCount) { Reverse = value.Reverse } : null;
     }
 }

@@ -484,8 +484,7 @@ public sealed partial class DiabloCombatCommandProcessor
             }
             ResolveDeferredLevelTrigger(player, tick, players, events);
         }
-        presentationMonsterStepPending = false;
-        AdvanceMonsters(tick, players, events);
+        AdvanceMonstersWithPresentation(tick, players, events);
         AdvanceNativeTraps(tick, players);
         AdvanceNativeBurningCrosses(tick, players, events);
         AdvanceProjectiles(tick, players, events);
@@ -551,8 +550,7 @@ public sealed partial class DiabloCombatCommandProcessor
                         player, tick, players, completedPriorMode ? 2 : 1), events);
             ResolveDeferredLevelTrigger(player, tick, players, events);
         }
-        presentationMonsterStepPending = false;
-        AdvanceMonsters(tick, players, events);
+        AdvanceMonstersWithPresentation(tick, players, events);
         AdvanceNativeTraps(tick, players);
         AdvanceNativeBurningCrosses(tick, players, events);
         AdvanceProjectiles(tick, players, events);

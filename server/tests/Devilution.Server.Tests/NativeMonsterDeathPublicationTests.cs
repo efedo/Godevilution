@@ -63,7 +63,7 @@ public sealed class NativeMonsterDeathPublicationTests
             AuthoritativeSnapshotValidator.Validate(decoded);
             Assert.Equal(corpse.Animation, Assert.Single(DiabloProtocolMapper.FromProtocolSnapshot(decoded).Corpses).Animation is { } neutral
                 ? new MonsterAnimationSnapshot { Graphic = (MonsterGraphic)neutral.Graphic, Frame = (uint)neutral.Frame,
-                    FrameTick = (uint)neutral.FrameTick, FrameCount = (uint)neutral.FrameCount, TicksPerFrame = (uint)neutral.TicksPerFrame } : null);
+                    FrameTick = (uint)neutral.FrameTick, FrameCount = (uint)neutral.FrameCount, TicksPerFrame = (uint)neutral.TicksPerFrame, Reverse = neutral.Reverse } : null);
             decoded.Corpses[0].Animation = null;
             Assert.Equal(SnapshotStateHasher.Compute(wire), SnapshotStateHasher.Compute(decoded));
         }
@@ -86,7 +86,7 @@ public sealed class NativeMonsterDeathPublicationTests
     }
 
     [Theory]
-    [InlineData("graphic")] [InlineData("last")] [InlineData("identity")] [InlineData("rate")] [InlineData("tick")]
+    [InlineData("graphic")] [InlineData("last")] [InlineData("identity")] [InlineData("rate")] [InlineData("tick")] [InlineData("reverse")]
     public void CorruptCorpseAnimationIsRefusedBeforePublicationAndRestore(string defect)
     {
         var fixture = new NativeMonsterAnimationFixture(1);
@@ -101,6 +101,7 @@ public sealed class NativeMonsterDeathPublicationTests
         case "identity": corpse.ClearNativeMonsterType(); corpse.ClearDirection(); break;
         case "rate": corpse.Animation.TicksPerFrame = 0; break;
         case "tick": corpse.Animation.FrameTick = 1; break;
+        case "reverse": corpse.Animation.Reverse = true; break;
         }
         Assert.Throws<InvalidDataException>(() => AuthoritativeSnapshotValidator.Validate(wire));
         wire.StateSha256 = "";
