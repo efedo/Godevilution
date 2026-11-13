@@ -605,6 +605,11 @@ Windows toolchain command.
   current tile, while a petrified walker is hittable at either tile. Nondefault
   movement or petrification uses the tagged
   `godevilution-monster-occupancy-v1` hash extension.
+- Optional `MonsterSnapshot` fields 101-103 and `CorpseSnapshot` fields 5-7
+  carry presentation-only native art identity (monstdat and unique_monstdat
+  rows), the corpse direction and the server's current action animation
+  (`MonsterGraphic`, frame and timing). They are excluded from canonical
+  gameplay hashing; absent values keep the legacy marker drawing.
 - `MonsterSnapshot` fields 95-96 optionally carry the server tick at which a
   one-tick walk was admitted and the first tick at which it completes. Zero
   values preserve older snapshots. The timing is derived presentation metadata

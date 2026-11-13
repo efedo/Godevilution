@@ -646,6 +646,11 @@ message CorpseSnapshot {
 	uint32 level_id = 2;
 	int32 position_x = 3;
 	int32 position_y = 4;
+	// Presentation-only native art of the dead monster: its last Death frame in this
+	// direction. Absent for legacy corpses; excluded from canonical gameplay hashing.
+	optional uint32 native_monster_type = 5;
+	optional uint32 native_unique_type = 6;
+	optional int32 direction = 7;
 }
 
 message PortalSnapshot {
@@ -1038,6 +1043,34 @@ message MonsterSnapshot {
 	// Explicit native initialization: RNG seed zero and XP zero are real values.
 	// Absent/false retains the legacy nonzero-seed inference contract.
 	optional bool native_initialization_present = 100;
+	// Native monstdat row (_monster_id) the client draws; absent for non-native targets.
+	optional uint32 native_monster_type = 101;
+	// Native unique_monstdat row; absent for ordinary monsters.
+	optional uint32 native_unique_type = 102;
+	// Server-owned action animation (attack, hit recovery, special, death). Absent while
+	// standing or walking, which the client animates from direction and movement timing.
+	MonsterAnimationSnapshot animation = 103;
+}
+
+// Native MonsterGraphic sheet selected by the server's current monster mode.
+enum MonsterGraphic {
+	MONSTER_GRAPHIC_UNSPECIFIED = 0;
+	MONSTER_GRAPHIC_STAND = 1;
+	MONSTER_GRAPHIC_WALK = 2;
+	MONSTER_GRAPHIC_ATTACK = 3;
+	MONSTER_GRAPHIC_GOT_HIT = 4;
+	MONSTER_GRAPHIC_DEATH = 5;
+	MONSTER_GRAPHIC_SPECIAL = 6;
+}
+
+// Presentation-only animation cursor; excluded from canonical gameplay hashing.
+message MonsterAnimationSnapshot {
+	MonsterGraphic graphic = 1;
+	// Zero-based frame currently shown and ticks already spent on it.
+	uint32 frame = 2;
+	uint32 frame_tick = 3;
+	uint32 ticks_per_frame = 4;
+	uint32 frame_count = 5;
 }
 
 message WorldItemSnapshot {
