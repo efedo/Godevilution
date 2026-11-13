@@ -1072,8 +1072,11 @@ message MonsterAnimationSnapshot {
 	// Zero-based frame currently shown and ticks already spent on it.
 	uint32 frame = 2;
 	uint32 frame_tick = 3;
+	// Zero ticks_per_frame holds the frame (a dormant Gargoyle's SpecialStand).
 	uint32 ticks_per_frame = 4;
 	uint32 frame_count = 5;
+	// True when native plays the sheet backwards (FadeIn, Gargoyle heal).
+	bool reverse = 6;
 }
 
 message WorldItemSnapshot {
