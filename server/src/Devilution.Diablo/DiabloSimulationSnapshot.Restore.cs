@@ -195,7 +195,7 @@ public sealed partial class DiabloSimulation
                 corpse.EntityId,
                 corpse.LevelId,
                 corpse.PositionX,
-                corpse.PositionY);
+                corpse.PositionY, corpse.NativeArt);
         }).ToArray();
 
         var restoredWorldItems = snapshot.WorldItems.Select(item => {

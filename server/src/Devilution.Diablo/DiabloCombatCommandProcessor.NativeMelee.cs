@@ -27,6 +27,7 @@ public sealed partial class DiabloCombatCommandProcessor
 		if (target.NativeMeleeCursor is not null)
 			throw new InvalidOperationException("A native melee animation is already active.");
 
+		target.ClearNativePresentationCursor();
 		target.RestoreNativeMeleeCursor(new AuthoritativeNativeMeleeCursor(0, 0) {
 			UsesSpecialAttack = usesSpecialAttack,
 		});
@@ -50,6 +51,7 @@ public sealed partial class DiabloCombatCommandProcessor
 			?? throw new InvalidOperationException("A native ranged attack requires native monster initialization.");
 		if ((special ? initialization.NativeSpecialAttackFrameCount : initialization.NativeAttackFrameCount) <= 0)
 			throw new InvalidOperationException("Native ranged attack animation metadata is unavailable.");
+		target.ClearNativePresentationCursor();
 		target.RestoreNativeMeleeCursor(new AuthoritativeNativeMeleeCursor(0, 0) {
 			UsesSpecialAttack = special,
 			RangedMissile = missile,
@@ -67,6 +69,7 @@ public sealed partial class DiabloCombatCommandProcessor
 			throw new InvalidOperationException("Native fade animation metadata is unavailable.");
 		if (target.NativeMeleeCursor is not null)
 			throw new InvalidOperationException("A native animation is already active.");
+		target.ClearNativePresentationCursor();
 		target.RestoreNativeMeleeCursor(new AuthoritativeNativeMeleeCursor(0, 0) { Fade = fade });
 		_ = AdvanceNativeMelee(target);
 	}
@@ -80,6 +83,7 @@ public sealed partial class DiabloCombatCommandProcessor
 		if (initialization.NativeHitRecoveryFrameCount <= 0)
 			throw new InvalidOperationException("Native hit-recovery animation metadata is unavailable.");
 
+		target.ClearNativePresentationCursor();
 		target.RestoreNativeMeleeCursor(new AuthoritativeNativeMeleeCursor(0, 0) {
 			HitRecovery = true,
 		});

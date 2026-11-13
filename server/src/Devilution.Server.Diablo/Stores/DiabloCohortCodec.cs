@@ -168,6 +168,9 @@ public sealed partial class DiabloCohortCodec
         static key => key.Type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(property => property.GetMethod?.IsPublic == true
                 && property.GetIndexParameters().Length == 0
+                && !(key.Type == typeof(DiabloMonsterState) && property.Name is nameof(DiabloMonsterState.NativeMonsterType)
+                    or nameof(DiabloMonsterState.NativeUniqueType) or nameof(DiabloMonsterState.Animation))
+                && !(key.Type == typeof(DiabloCorpseState) && property.Name == nameof(DiabloCorpseState.Animation))
                 && (property.SetMethod is not null
                     || key.Type.GetConstructors().Any(constructor => constructor.GetParameters().Any(parameter =>
                         string.Equals(property.Name, parameter.Name, StringComparison.OrdinalIgnoreCase)
@@ -529,8 +532,12 @@ public sealed partial class DiabloCohortCodec
                 || IsOptionalCatacombsActorField(type, name, schema)
                 || IsOptionalObjectTrapMissileField(type, name)
                 || IsOptionalNativeShrineField(type, name)
+                || IsOptionalNativeCorpseField(type, name)
                 || type == typeof(DiabloNativeTrapState) && name == nameof(DiabloNativeTrapState.FiredTick));
     }
+
+    private static bool IsOptionalNativeCorpseField(Type type, string name)
+        => type == typeof(DiabloCorpseState) && name == nameof(DiabloCorpseState.NativeArt);
 
     private static bool IsOptionalNativeShrineField(Type type, string name)
         => type == typeof(DiabloObjectState) && name == nameof(DiabloObjectState.NativeRandomSeed)
@@ -672,6 +679,7 @@ public sealed partial class DiabloCohortCodec
         private readonly bool[] optionalNativeWalkPathFields;
         private readonly bool[] optionalNativeQueuedRangedAttackFields;
         private readonly bool[] optionalNativeShrineFields;
+        private readonly bool[] optionalNativeCorpseFields;
 
         public CompleteRecordConverter(CodecSchema schema)
         {
@@ -697,6 +705,7 @@ public sealed partial class DiabloCohortCodec
             optionalNativeQueuedRangedAttackFields = fields.Select(field =>
                 IsOptionalNativeQueuedRangedAttackField(typeof(T), field.Name, schema)).ToArray();
             optionalNativeShrineFields = fields.Select(field => IsOptionalNativeShrineField(typeof(T), field.Name)).ToArray();
+            optionalNativeCorpseFields = fields.Select(field => IsOptionalNativeCorpseField(typeof(T), field.Name)).ToArray();
         }
 
         private static Action<Utf8JsonWriter, T, JsonSerializerOptions> CreateTypedFieldWriter<TProperty>(PropertyInfo field)
@@ -724,6 +733,7 @@ public sealed partial class DiabloCohortCodec
                         : IsOptionalNativeWalkPathField(typeof(T), field.Name, schema) ? null
                         : IsOptionalNativeQueuedRangedAttackField(typeof(T), field.Name, schema) ? null
                         : IsOptionalNativeShrineField(typeof(T), field.Name) ? null
+                        : IsOptionalNativeCorpseField(typeof(T), field.Name) ? null
                         : IsOptionalCatacombsActorField(typeof(T), field.Name, schema)
                             ? field.PropertyType.IsValueType ? Activator.CreateInstance(field.PropertyType) : null
                         : throw new InvalidDataException($"Missing cohort field '{field.Name}'."),
@@ -758,7 +768,7 @@ public sealed partial class DiabloCohortCodec
                 if (optionalNativeQueuedRangedAttackFields[index]
                     && fields[index].GetValue(value) is null)
                     continue;
-                if (optionalNativeShrineFields[index] && fields[index].GetValue(value) is null)
+                if ((optionalNativeShrineFields[index] || optionalNativeCorpseFields[index]) && fields[index].GetValue(value) is null)
                     continue;
                 fieldWriters[index](writer, value, options);
             }

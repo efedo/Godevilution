@@ -38,11 +38,11 @@ internal sealed class NativeShrineTestFixture
     internal AuthoritativeCathedralItemRuntimeProfile ItemProfile => items;
     internal AuthoritativeWorldObject Shrine => World.Objects[ShrineEntityId];
 
-    internal NativeShrineTestFixture(int depth, int shrineType, uint seed = 2588, DiabloGameMode mode = DiabloGameMode.SinglePlayer, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null)
-        : this(depth, shrineType, seed, Cathedral.Value.Items.Catalog, mode, restoredItems, chestItemCount, nativeObjectType, nativeObjectSelectable, additionalNativeObjectType, productionItemBindings, sarcophagusTrapMissile, restoredSarcophagi, restoredTraps) { }
+    internal NativeShrineTestFixture(int depth, int shrineType, uint seed = 2588, DiabloGameMode mode = DiabloGameMode.SinglePlayer, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null)
+        : this(depth, shrineType, seed, Cathedral.Value.Items.Catalog, mode, restoredItems, chestItemCount, nativeObjectType, nativeObjectSelectable, additionalNativeObjectType, productionItemBindings, sarcophagusTrapMissile, restoredSarcophagi, restoredTraps, nativeActor, nativeMissile) { }
 
     internal NativeShrineTestFixture(int depth, int shrineType, uint seed,
-        AuthoritativeCathedralThemeItemCatalog nativeItems, DiabloGameMode mode, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null)
+        AuthoritativeCathedralThemeItemCatalog nativeItems, DiabloGameMode mode, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null)
     {
         if (sarcophagusTrapMissile is not null) { nativeObjectType = 48; additionalNativeObjectType = 53; }
         level = (uint)depth;
@@ -115,6 +115,15 @@ internal sealed class NativeShrineTestFixture
         }).ToArray();
         var records = new List<AuthoritativeCathedralMonsterRuntimeRecord>();
         for (var slot = 0; slot < 5; slot++) {
+            if (slot == 4 && nativeActor is not null) {
+                var native = nativeActor.NativeInitialization!;
+                if (native.Binding.NativeSlot != slot || nativeActor.EntityId != CorpseId || nativeActor.LevelId != level)
+                    throw new InvalidDataException("The animation fixture actor must use the shared live native slot.");
+                monsters[slot] = native.InitialState;
+                records.Add(new(new(slot, nativeActor.EntityId, nativeActor.MonsterId, level), native.InitialState,
+                    native, nativeActor, AuthoritativeCathedralMonsterRuntimeUnsupportedReason.None));
+                continue;
+            }
             var golem = slot < 4;
             var position = golem ? new AuthoritativeCathedralPopulationPoint(1, 0) : new(40, 40);
             var raw = monsters[slot] = monsters[slot] with {
@@ -161,7 +170,9 @@ internal sealed class NativeShrineTestFixture
                 includeCompleteAllowlist: true, depth <= 4 ? AuthoritativeNativeDungeonFamilyContext.Cathedral(depth)
                     : AuthoritativeNativeDungeonFamilyContext.Catacombs(depth));
         actors = new(Fingerprint, state.MonsterSlots, state.ActiveMonsterIds, 5, state.MonsterPetrified,
-            records, (_, _, _, _) => throw new InvalidOperationException("No skeleton reservations in this fixture."), []);
+            records, (_, _, _, _) => throw new InvalidOperationException("No skeleton reservations in this fixture."),
+            nativeActor?.NativeInitialization is { InitialState.Mode: 11 } emerging ? [new(4, nativeActor.EntityId, level,
+                emerging.InitialState.AnimNumberOfFrames, emerging.InitialState.AnimTicksPerFrame, 0, 0)] : []);
         var bindings = active.Select(slot => {
             var raw = slots[slot];
             var value = initial.Single(value => value.PositionX == raw.Position.X && value.PositionY == raw.Position.Y);
@@ -211,13 +222,21 @@ internal sealed class NativeShrineTestFixture
             GameMode = mode, RandomSeed = 1234, Corpses = [new(CorpseId, level, 40, 40)],
         });
         World = Simulation.WorldState;
+        if (nativeActor is not null) {
+            World.Corpses.Remove(CorpseId);
+            World.CombatTargets.Add(nativeActor.EntityId, nativeActor);
+        }
         typeof(DiabloWorldState).GetField("nativePopulationParticipantClassId", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(World, (uint?)0);
         typeof(DiabloWorldState).GetField("nativePopulationMultiplayer", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(World, mode == DiabloGameMode.Multiplayer);
         if (depth >= 5) {
             PopulationField.SetValue(World, owner);
             World.ConfigureNativeCatacombsDoors(owner, AuthoritativeCatacombsDoorCatalog.Load(Catacombs.Value), []);
-            World.ConfigureNativeCatacombsMonsterPhases(new(depth, level, actors, []), []);
-            World.ConfigureNativeCatacombsRangedActions(owner, new AuthoritativeMonsterMissileCatalog([new("Bat", "Lightning", AuthoritativeProjectileBehavior.MonsterMagic, MonsterId: 43, SpellId: 3, DamageType: AuthoritativeDamageType.Lightning, IsPostMeleeMissile: true)]), []);
+            IReadOnlyList<AuthoritativeNativeCatacombsMonsterPhase> phases = nativeActor?.NativeInitialization
+                is { InitialState.Mode: 7, InitialState.Ai: 12 } gargoyle ? [new(4, nativeActor.EntityId, level,
+                    gargoyle.Binding.NativeTypeId, Fingerprint, gargoyle.NativeSpecialAttackFrameCount,
+                    gargoyle.NativeSpecialAttackTicksPerFrame, 0, 0, AuthoritativeNativeCatacombsMonsterPhaseState.Frozen)] : [];
+            World.ConfigureNativeCatacombsMonsterPhases(new(depth, level, actors, phases), phases);
+            World.ConfigureNativeCatacombsRangedActions(owner, new AuthoritativeMonsterMissileCatalog(nativeMissile is null ? [new("Bat", "Lightning", AuthoritativeProjectileBehavior.MonsterMagic, MonsterId: 43, SpellId: 3, DamageType: AuthoritativeDamageType.Lightning, IsPostMeleeMissile: true)] : [nativeMissile]), []);
             World.RestoreNativeCatacombsArrows(owner, []);
         }
         foreach (var saved in restoredSarcophagi ?? []) {
@@ -226,6 +245,7 @@ internal sealed class NativeShrineTestFixture
         }
         foreach (var saved in restoredTraps ?? []) World.Objects[saved.Facts.TriggerEntityId].TrapArmed = saved.TriggerTrapArmed;
         World.ConfigureNativePopulationBindings(owner, items, Fingerprint, 8, restoredSarcophagi ?? [], [], restoredTraps ?? []);
+        if (nativeActor is not null) Simulation.ConfigureNativeMonsterMetadata(Fingerprint);
         if (restoredItems is not null) {
             var raw = new AuthoritativeCathedralItemRuntime(items, restoredItems, null,
                 new Dictionary<uint, AuthoritativeNativeDungeonFamilyContext> { [level] = owner.ItemFamilyContext });

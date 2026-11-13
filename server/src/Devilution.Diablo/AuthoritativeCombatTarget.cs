@@ -50,7 +50,7 @@ public sealed record AuthoritativeNativeSneakState(int PreviousMode, int IdleTic
 public sealed record AuthoritativeNativeAiVars(int Var1, int Var2, bool Delaying, int Goal, int GoalVar1, int GoalVar2);
 
 /** Minimal server-owned combat target used by the initial combat boundary. */
-public sealed class AuthoritativeCombatTarget
+public sealed partial class AuthoritativeCombatTarget
 {
     private int hitPointsQ6;
     private int maxHitPointsQ6;
@@ -1782,6 +1782,7 @@ public sealed class AuthoritativeCombatTarget
             throw new ArgumentException(
                 "A moving monster must have an adjacent future position.");
         }
+        ClearNativePresentationCursor();
         FuturePositionX = futurePositionX;
         FuturePositionY = futurePositionY;
         Direction = (int)DeterministicGridDirections.FromAdjacentStep(
@@ -1911,6 +1912,7 @@ public sealed class AuthoritativeCombatTarget
 
     internal void ApplyKnockback(int positionX, int positionY)
     {
+        ClearNativePresentationCursor();
         PositionX = positionX;
         PositionY = positionY;
         FuturePositionX = positionX;

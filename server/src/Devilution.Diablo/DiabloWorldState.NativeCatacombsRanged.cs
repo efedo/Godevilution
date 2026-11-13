@@ -156,6 +156,7 @@ public sealed partial class DiabloWorldState
             target, missile, victim.EntityId, victim.FuturePositionX, victim.FuturePositionY,
             attackSeed, bindings.Fingerprint);
         action.ValidateMissile(missile);
+        target.ClearNativePresentationCursor();
         nativeCatacombsRangedActions.Add(target.EntityId, action);
     }
 

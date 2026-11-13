@@ -345,6 +345,7 @@ public sealed partial class DiabloCombatCommandProcessor
         }
 
         activePlayers = players;
+        presentationTick = appliedTick;
 
         var queueDuringMove = intent is DiabloAttackIntent { QueueDuringMove: true }
             or DiabloAttackAtIntent { QueueDuringMove: true };
@@ -455,6 +456,8 @@ public sealed partial class DiabloCombatCommandProcessor
             throw new ArgumentException("Combat tick players cannot contain null state.", nameof(players));
 
         activePlayers = players;
+        presentationTick = tick;
+        presentationMonsterStepPending = true;
 
         world.AdvancePortals(tick);
         deferredLevelTriggers.Clear();
@@ -481,7 +484,7 @@ public sealed partial class DiabloCombatCommandProcessor
             }
             ResolveDeferredLevelTrigger(player, tick, players, events);
         }
-        AdvanceMonsters(tick, players, events);
+        AdvanceMonstersWithPresentation(tick, players, events);
         AdvanceNativeTraps(tick, players);
         AdvanceNativeBurningCrosses(tick, players, events);
         AdvanceProjectiles(tick, players, events);
@@ -505,6 +508,8 @@ public sealed partial class DiabloCombatCommandProcessor
             throw new ArgumentException("Combat tick players cannot contain null state.", nameof(players));
 
         activePlayers = players;
+        presentationTick = tick;
+        presentationMonsterStepPending = true;
 
         world.AdvancePortals(tick);
         deferredLevelTriggers.Clear();
@@ -545,7 +550,7 @@ public sealed partial class DiabloCombatCommandProcessor
                         player, tick, players, completedPriorMode ? 2 : 1), events);
             ResolveDeferredLevelTrigger(player, tick, players, events);
         }
-        AdvanceMonsters(tick, players, events);
+        AdvanceMonstersWithPresentation(tick, players, events);
         AdvanceNativeTraps(tick, players);
         AdvanceNativeBurningCrosses(tick, players, events);
         AdvanceProjectiles(tick, players, events);
