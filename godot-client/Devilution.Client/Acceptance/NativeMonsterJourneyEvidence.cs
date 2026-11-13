@@ -27,17 +27,23 @@ internal sealed class NativeMonsterJourneyEvidence
     /** Called by _Process. Latch draw failures for the async journey instead of throwing out of a Godot callback. */
     internal void ObserveFrame(Snapshot? snapshot, IReadOnlyList<NativeMonsterDrawObservation> draws)
     {
-        if (failure is not null || snapshot is null || snapshot.Players.Count == 0) return;
-        var level = snapshot.Players[0].LevelId;
-        if (level is < 1 or > 8) return;
+        if (snapshot is null || snapshot.Players.Count == 0) return;
+        ObserveFrame(snapshot.Players[0].LevelId, snapshot.Monsters, snapshot.Corpses, draws);
+    }
+
+    /** Borrows only these admitted collections for this call; retains primitive evidence, never mutable snapshot rows. */
+    internal void ObserveFrame(uint level, IReadOnlyList<MonsterSnapshot> monsters, IReadOnlyList<CorpseSnapshot> corpses,
+        IReadOnlyList<NativeMonsterDrawObservation> draws)
+    {
+        if (failure is not null || level is < 1 or > 8) return;
         try {
             var floor = ForLevel(level);
-            foreach (var monster in snapshot.Monsters) {
+            foreach (var monster in monsters) {
                 if (!AuthoritativeLevelVisibility.IsVisible(monster.LevelId, level)) continue;
                 if (monster.Alive) floor.LivingTypes[monster.EntityId] = monster.HasNativeMonsterType ? monster.NativeMonsterType : null;
                 else if (floor.LivingTypes.ContainsKey(monster.EntityId)) RecordKill(level, monster.EntityId);
             }
-            foreach (var corpse in snapshot.Corpses)
+            foreach (var corpse in corpses)
                 if (AuthoritativeLevelVisibility.IsVisible(corpse.LevelId, level) && floor.LivingTypes.ContainsKey(corpse.EntityId))
                     RecordKill(level, corpse.EntityId);
             ObserveDraws(level, null, 0, draws);
@@ -54,8 +60,7 @@ internal sealed class NativeMonsterJourneyEvidence
     internal void RecordKill(uint level, uint entity)
     {
         var floor = ForLevel(level);
-        if (floor.ExemptedEntities.Contains(entity)
-            || floor.LivingTypes.TryGetValue(entity, out var type) && type is >= 56 and <= 59) return;
+        if (IsExempt(floor, entity)) return;
         floor.Kills.Add(entity);
     }
 
@@ -100,8 +105,18 @@ internal sealed class NativeMonsterJourneyEvidence
     internal bool HasRequiredCorpseDraw(uint level)
     {
         ThrowIfFailed();
-        return floors.TryGetValue(level, out var floor) && (floor.Kills.Count == 0 || floor.Kills.Overlaps(floor.NativeCorpses));
+        return floors.TryGetValue(level, out var floor) && floor.Kills.IsSubsetOf(floor.NativeCorpses);
     }
+
+    internal bool HasRequiredCorpseDraw(uint level, uint entity)
+    {
+        ThrowIfFailed();
+        return floors.TryGetValue(level, out var floor) && (IsExempt(floor, entity)
+            || floor.Kills.Contains(entity) && floor.NativeCorpses.Contains(entity));
+    }
+
+    private static bool IsExempt(Floor floor, uint entity) => floor.ExemptedEntities.Contains(entity)
+        || floor.LivingTypes.TryGetValue(entity, out var type) && type is >= 56 and <= 59;
 
     internal NativeMonsterFloorEvidence[] Capture(uint first, uint last)
     {
@@ -112,8 +127,9 @@ internal sealed class NativeMonsterJourneyEvidence
                 throw new InvalidOperationException($"L{level} has no native monster fight draw evidence.");
         }
         foreach (var (level, floor) in floors)
-            if (floor.Kills.Count > 0 && !floor.Kills.Overlaps(floor.NativeCorpses))
-                throw new InvalidOperationException($"L{level} has {floor.Kills.Count} kills but no native Death corpse draw for a killed monster.");
+            foreach (var entity in floor.Kills)
+                if (!floor.NativeCorpses.Contains(entity))
+                    throw new InvalidOperationException($"L{level} has no native Death corpse draw for killed monster {entity}.");
         return floors.Where(pair => pair.Value.Entities.Count != 0 || pair.Value.ExemptedEntities.Count != 0)
             .OrderBy(pair => pair.Key).Select(pair => new NativeMonsterFloorEvidence(pair.Key,
                 pair.Value.Entities.Union(pair.Value.ExemptedEntities).Count(), pair.Value.Draws, 0, pair.Value.Types.Order().ToArray(),

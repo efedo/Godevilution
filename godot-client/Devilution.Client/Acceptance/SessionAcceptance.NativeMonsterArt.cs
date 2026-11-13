@@ -11,7 +11,7 @@ public partial class SessionAcceptance
     private void CaptureNativeMonsterArtDraws()
     {
         if (RequiresNativeMonsterArt && timingObservedMain is { } main)
-            nativeMonsterJourneyEvidence.ObserveFrame(main.ObservedSnapshot, main.ObservedNativeMonsterDrawing);
+            main.ObserveNativeMonsterArtFrame(nativeMonsterJourneyEvidence);
     }
 
     private void CheckNativeMonsterArtDraws()
@@ -24,7 +24,7 @@ public partial class SessionAcceptance
         if (!RequiresNativeMonsterArt) return;
         nativeMonsterJourneyEvidence.RecordKill(level, entity);
         // Do not leave via a nearby stair before the kill snapshot has had a real canvas draw.
-        await Until(() => nativeMonsterJourneyEvidence.HasRequiredCorpseDraw(level),
+        await Until(() => nativeMonsterJourneyEvidence.HasRequiredCorpseDraw(level, entity),
             $"Native monster {entity} was killed on L{level} but no native Death corpse draw was observed; "
                 + $"pack: {main.ObservedNativeMonsterPack?.Diagnostic}", 10);
     }

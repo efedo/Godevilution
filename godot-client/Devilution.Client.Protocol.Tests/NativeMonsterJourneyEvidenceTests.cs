@@ -161,4 +161,46 @@ public sealed class NativeMonsterJourneyEvidenceTests
         Assert.Equal(0, recorded.Kills); Assert.Equal(0, recorded.NativeCorpseDraws); Assert.Equal(0, recorded.NativeDraws);
     }
 
+    [Fact]
+    public void DrawingTheFirstCorpseDoesNotSatisfyTheSecondKillOrItsTargetSpecificWait()
+    {
+        var evidence = new NativeMonsterJourneyEvidence();
+        evidence.Observe(1, 2, 100, [Draw(), Draw(target: 3)]);
+        evidence.RecordKill(1, 2);
+        evidence.Observe(1, 2, 100, [Draw() with { Corpse = true, Graphic = MonsterGraphic.Death }]);
+        Assert.True(evidence.HasRequiredCorpseDraw(1, 2)); Assert.True(evidence.HasRequiredCorpseDraw(1));
+        Assert.False(evidence.HasRequiredCorpseDraw(1, 3)); // An unrecorded target cannot pass either.
+        evidence.RecordKill(1, 3);
+        Assert.False(evidence.HasRequiredCorpseDraw(1, 3)); Assert.False(evidence.HasRequiredCorpseDraw(1));
+        Assert.True(evidence.HasRequiredCorpseDraw(1, 2));
+        var error = Assert.Throws<InvalidOperationException>(() => evidence.Capture(1, 1));
+        Assert.Contains("monster 3", error.Message);
+        evidence.Observe(1, 3, 100, [Draw(target: 3) with { Corpse = true, Graphic = MonsterGraphic.Death }]);
+        Assert.True(evidence.HasRequiredCorpseDraw(1, 3)); Assert.True(evidence.HasRequiredCorpseDraw(1));
+        Assert.Equal(2, Assert.Single(evidence.Capture(1, 1)).Kills);
+    }
+
+    [Fact]
+    public void TargetSpecificWaitUsesItsOwnCorpseWhileCaptureStillRequiresAllOtherKills()
+    {
+        var evidence = new NativeMonsterJourneyEvidence();
+        evidence.Observe(1, 2, 100, [Draw(), Draw(target: 3)]);
+        evidence.RecordKill(1, 2); evidence.RecordKill(1, 3);
+        evidence.Observe(1, 3, 100, [Draw(target: 3) with { Corpse = true, Graphic = MonsterGraphic.Death }]);
+        Assert.True(evidence.HasRequiredCorpseDraw(1, 3)); Assert.False(evidence.HasRequiredCorpseDraw(1, 2));
+        Assert.False(evidence.HasRequiredCorpseDraw(1));
+        Assert.Contains("monster 2", Assert.Throws<InvalidOperationException>(() => evidence.Capture(1, 1)).Message);
+    }
+
+    [Theory]
+    [InlineData(56U)] [InlineData(57U)] [InlineData(58U)] [InlineData(59U)]
+    public void PerEntityCorpseWaitPreservesTheExplicitWormExemption(uint type)
+    {
+        var evidence = new NativeMonsterJourneyEvidence();
+        evidence.Observe(1, 2, 100, [Draw() with { NativeMonsterType = type, NativeArt = false, GenericFallback = true, AtlasPath = null }]);
+        evidence.RecordKill(1, 2);
+        Assert.True(evidence.HasRequiredCorpseDraw(1, 2)); Assert.True(evidence.HasRequiredCorpseDraw(1));
+        Assert.Equal(0, Assert.Single(evidence.Capture(1, 1)).Kills);
+    }
+
 }

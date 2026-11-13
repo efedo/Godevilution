@@ -104,6 +104,8 @@ public partial class Main : IAsyncDisposable
     }
     private sealed class HeadlessWorld
     {
+        public IReadOnlyList<PresentationAssets.NativeMonsterDrawObservation> ObserveNativeMonsterDrawing()
+            => Array.Empty<PresentationAssets.NativeMonsterDrawObservation>();
         public void Apply(Snapshot? snapshot, double delta, ClientPosition? predicted, uint rate) { }
         public void MarkPresentationEpochPending(ulong revision) { }
     }
