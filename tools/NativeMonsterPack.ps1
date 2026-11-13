@@ -41,3 +41,31 @@ function Assert-NativeDepthMonsterEvidence($Journey, [int]$FirstFight, [int]$Tar
         }
     }
 }
+
+# Visible runs alone require a real PNG pair for every fought floor. Filenames are confined to the session directory.
+function Assert-NativeDepthFightCaptures($Journey, [int]$FirstFight, [int]$TargetDepth, [string]$SessionDirectory) {
+    if ($FirstFight -lt 1 -or $TargetDepth -gt 8 -or $FirstFight -gt $TargetDepth) { throw 'Native fight captures have an invalid floor range.' }
+    $rows = @($Journey.NativeFightCaptures)
+    if ($rows.Count -ne ($TargetDepth - $FirstFight + 1)) { throw 'The visible journey lacks a native fight/corpse capture pair on every fought floor.' }
+    foreach ($level in $FirstFight..$TargetDepth) {
+        $matches = @($rows | Where-Object { $_.LevelId -eq $level })
+        if ($matches.Count -ne 1) { throw "L$level lacks a unique native fight/corpse capture pair." }
+        $row = $matches[0]
+        if ($row.EntityId -le 0 -or $null -eq $row.NativeMonsterType -or $row.NativeMonsterType -lt 0 -or $row.NativeMonsterType -gt 137 -or
+            $null -eq $row.Fight -or $null -eq $row.Corpse -or
+            $row.Fight.Graphic -cnotin @('Stand','Walk','Attack','GotHit','Special') -or $row.Corpse.Graphic -cne 'Death' -or
+            $null -eq $row.Fight.SnapshotTick -or $null -eq $row.Corpse.SnapshotTick -or $row.Corpse.SnapshotTick -lt $row.Fight.SnapshotTick) {
+            throw "L$level has invalid native fight/corpse capture provenance."
+        }
+        $ordinal = 2 * ($level - $FirstFight) + 1
+        foreach ($entry in @(@($row.Fight, $ordinal), @($row.Corpse, ($ordinal + 1)))) {
+            $frame = $entry[0]
+            $expected = 'native-fight-{0:D2}-L{1}.png' -f [int]$entry[1], $level
+            if ($frame.File -cne $expected -or $null -eq $frame.Frame -or $frame.Frame -lt 0 -or $frame.Frame -gt 63 -or
+                $null -eq $frame.Direction -or $frame.Direction -lt 0 -or $frame.Direction -gt 7 -or
+                -not (Test-Path -LiteralPath (Join-Path $SessionDirectory $expected) -PathType Leaf)) {
+                throw "L$level lacks its saved native fight frame '$expected'."
+            }
+        }
+    }
+}

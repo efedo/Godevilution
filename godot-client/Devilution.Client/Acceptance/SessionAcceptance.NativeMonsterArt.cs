@@ -17,6 +17,7 @@ public partial class SessionAcceptance
     private void CheckNativeMonsterArtDraws()
     {
         if (RequiresNativeMonsterArt) nativeMonsterJourneyEvidence.ThrowIfFailed();
+        if (nativeFightCaptureFailure is not null) throw new InvalidOperationException("Visible native fight capture failed.", nativeFightCaptureFailure);
     }
 
     private async Task RequireNativeMonsterCorpseAfterKillAsync(Main main, uint level, uint entity)
@@ -24,7 +25,8 @@ public partial class SessionAcceptance
         if (!RequiresNativeMonsterArt) return;
         nativeMonsterJourneyEvidence.RecordKill(level, entity);
         // Do not leave via a nearby stair before the kill snapshot has had a real canvas draw.
-        await Until(() => nativeMonsterJourneyEvidence.HasRequiredCorpseDraw(level, entity),
+        await Until(() => nativeMonsterJourneyEvidence.HasRequiredCorpseDraw(level, entity)
+                && (nativeFightCaptures is null || nativeFightCaptures.HasPair(level)),
             $"Native monster {entity} was killed on L{level} but no native Death corpse draw was observed; "
                 + $"pack: {main.ObservedNativeMonsterPack?.Diagnostic}", 10);
     }
@@ -35,7 +37,11 @@ public partial class SessionAcceptance
         var target = AuthoritativeTargetSelector.SelectCombatTarget(snapshot, snapshot.Players[0].EntityId, x, y);
         if (target is null || !snapshot.Monsters.Any(monster => monster.EntityId == target)) return;
         var level = snapshot.Players[0].LevelId;
+        nativeFightCaptures?.Target(level, target.Value, snapshot.Tick);
         await Until(() => nativeMonsterJourneyEvidence.Observe(level, target.Value, snapshot.Tick, main.ObservedNativeMonsterDrawing),
             $"Native monster {target} on L{level} did not draw with its native sheet before combat; pack: {main.ObservedNativeMonsterPack?.Diagnostic}", 10);
+        if (nativeFightCaptures is not null && nativeFightCaptures.Includes(level))
+            await Until(() => nativeFightCaptures.HasFight(level, target.Value),
+                $"Native fight target {target} on L{level} did not appear in a visible capture before combat.", 10);
     }
 }

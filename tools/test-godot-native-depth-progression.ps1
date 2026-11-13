@@ -18,7 +18,7 @@ param(
     [switch]$RequireTrappedSarcophagus,
     [switch]$RequireShrine,
     [switch]$RequireThemeObject,
-    # All-class profile only: run the Journey windowed and save a capture of each floor.
+    # All-class profile only: run windowed and capture each floor, fight target and its corpse.
     [switch]$Visible,
     # Development runs: server simulation rate for both phases; acceptance evidence uses the default 20 Hz.
     [ValidateRange(1, 200)] [int]$TickRateHz = 20
@@ -206,6 +206,7 @@ if ($allClass) {
         throw "The Warrior Journey lacks its Town checkpoint or a kill with XP on every floor through L$TargetDepth."
     }
     Assert-NativeDepthMonsterEvidence $journey $FirstFightDepth $TargetDepth
+    if ($Visible) { Assert-NativeDepthFightCaptures $journey $FirstFightDepth $TargetDepth $sessionDirectory }
     Assert-NativeDepthObjectEvidence $journey $TargetDepth ($null -ne $env:GODEVILUTION_NATIVE_CATACOMBS_SEED) ([bool]$RequireTrappedDoor) ([bool]$RequireShrine) ([bool]$RequireThemeObject) ([bool]$RequireTrappedSarcophagus)
     # From L5 down, the Warrior returns by L5's warp-up, which opens the Town warp (batch 2.2c).
     if ($TargetDepth -ge 5 -and ($journey.TownWarp.Opened -ne $true -or $journey.TownWarp.ArrivalX -ne 49 -or $journey.TownWarp.ArrivalY -ne 22)) {

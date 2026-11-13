@@ -69,6 +69,7 @@ public partial class SessionAcceptance
             await RunNativeWarriorDepthsAsync(main, directory, phase, previous);
             passed = true;
         } finally {
+            StopNativeFightCaptures();
             try {
                 nativeWarriorTiming.Write(directory, phase, passed);
             } catch (Exception exception) when (!passed) {
@@ -100,6 +101,7 @@ public partial class SessionAcceptance
             Require(previous is null && main.ObservedSnapshot!.Players.Single() is { LevelId: 0, CharacterClassId: 0 },
                 "The depth journey must start with a new Warrior in Town.");
             ConfigureNativeCatacombsRequiredDoor();
+            StartNativeFightCaptures(main, directory, NativeWarriorFirstFightFloor, target);
             StartNativeWarriorDrawCapture(main);
             var draws = new List<NativeWarriorFloorDraw> { await VerifyNativeWarriorFloorDrawAsync(main, directory, 0) };
             var panels = await VerifyNativeWarriorPanelsAsync(main, directory);
@@ -184,6 +186,7 @@ public partial class SessionAcceptance
                 UnreachableNativeObjects = nativeCatacombsUnreachableObjects,
                 NativeDraws = draws.ToArray(), NativePanels = panels, NativeControls = controls, TownWarp = townWarp,
                 NativeMonsterArt = RequiresNativeMonsterArt ? nativeMonsterJourneyEvidence.Capture(NativeWarriorFirstFightFloor, target) : null,
+                NativeFightCaptures = nativeFightCaptures?.Capture(),
             });
             GD.Print($"Native Warrior Town/L1-L{target} checkpoint passed; sequence={checkpoint.Sequence}");
             return;
