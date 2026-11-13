@@ -846,6 +846,7 @@ public sealed partial class DiabloCombatCommandProcessor
         }
 
         target.CancelMovement();
+        BeginNativeDeathPresentation(target);
         target.BeginDeathAnimation();
         TriggerFallenFear(target);
 
@@ -884,7 +885,9 @@ public sealed partial class DiabloCombatCommandProcessor
                 target.Drop.State));
         }
         if (!target.IsPlayerMinion && target.DeathAnimationTicks == 0)
-            ReplaceDeadMonsterWithCorpse(target);
+            // monsters.cpp StartMonsterDeath faces the killer; only the new corpse art uses this direction.
+            ReplaceDeadMonsterWithCorpse(target, nativeTrap ? null
+                : GetDirection(target.PositionX, target.PositionY, player.PositionX, player.PositionY));
     }
 
     private void TriggerFallenFear(AuthoritativeCombatTarget deceased)

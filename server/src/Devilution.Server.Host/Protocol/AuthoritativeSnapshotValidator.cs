@@ -1330,6 +1330,7 @@ public static class AuthoritativeSnapshotValidator
     {
         var monstersById = new Dictionary<uint, MonsterSnapshot>();
         foreach (var monster in snapshot.Monsters) {
+            AuthoritativeMonsterPresentationValidator.Validate(monster);
             var hitPointsQ6 = monster.HitPointsQ6 == 0 && monster.HitPoints != 0
                 ? (long)monster.HitPoints * 64
                 : monster.HitPointsQ6;
@@ -1583,6 +1584,7 @@ public static class AuthoritativeSnapshotValidator
     {
         var corpsesById = new Dictionary<uint, CorpseSnapshot>();
         foreach (var corpse in snapshot.Corpses) {
+            AuthoritativeMonsterPresentationValidator.Validate(corpse);
             if (!corpsesById.TryAdd(corpse.EntityId, corpse))
                 throw new InvalidDataException(
                     "The authoritative snapshot contains duplicate corpse entity IDs.");

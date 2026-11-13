@@ -49,6 +49,14 @@ public sealed record DiabloMonsterState(
     /** An explicit native RNG policy; zero seeds are valid when this is true. */
     public bool NativeInitializationPresent { get; init; }
 
+    /** Presentation-only native monstdat and unique_monstdat rows, reconstructed from initialization. */
+    [JsonIgnore]
+    public uint? NativeMonsterType { get; init; }
+    [JsonIgnore]
+    public uint? NativeUniqueType { get; init; }
+    [JsonIgnore]
+    public DiabloMonsterAnimationState? Animation { get; init; }
+
     /** Native-owned normal melee animation; absent in legacy snapshots. */
     public AuthoritativeNativeMeleeCursor? NativeMeleeCursor { get; init; }
     public AuthoritativeNativeWalkCursor? NativeWalkCursor { get; init; }
@@ -287,7 +295,15 @@ public sealed record DiabloCorpseState(
     uint EntityId,
     uint LevelId,
     int PositionX,
-    int PositionY);
+    int PositionY)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DiabloCorpseNativeArt? NativeArt { get; init; }
+
+    [JsonIgnore]
+    public DiabloMonsterAnimationState? Animation { get; init; }
+}
+
 
 /** Immutable protocol-neutral world-object projection. */
 public sealed record DiabloObjectState(
@@ -806,6 +822,9 @@ public sealed partial class DiabloSimulation
                     MonsterItemSeed = target.MonsterItemSeed,
                     MonsterAiSeed = target.MonsterAiSeed,
                     NativeInitializationPresent = target.NativeInitializationPresent,
+                    NativeMonsterType = target.NativeInitialization is { } native ? (uint)native.Binding.NativeTypeId : null,
+                    NativeUniqueType = target.NativeInitialization is { Binding.NativeUniqueId: not 255 } unique ? (uint)unique.Binding.NativeUniqueId : null,
+                    Animation = WorldState.CaptureNativeMonsterAnimation(target, tick),
                     NativeMeleeCursor = target.NativeMeleeCursor,
                     NativeWalkCursor = target.NativeWalkCursor,
                     NativeSneak = target.NativeSneak,
@@ -1068,7 +1087,7 @@ public sealed partial class DiabloSimulation
                     corpse.EntityId,
                     corpse.LevelId,
                     corpse.PositionX,
-                    corpse.PositionY))
+                    corpse.PositionY) { NativeArt = corpse.NativeArt, Animation = corpse.DeathPresentation?.Capture(tick) })
                 .ToArray(),
             VictoryTriggered = WorldState.VictoryTriggered,
             Difficulty = this.Difficulty,

@@ -278,6 +278,7 @@ public sealed partial class DiabloCombatCommandProcessor
 
         if (target.PositionX == corpse.PositionX
             && target.PositionY == corpse.PositionY) {
+            world.BeginNativeMonsterPresentation(target, NativeMonsterPresentationAction.Eat, tick);
             var healingQ6 = rules.GameVariant == DiabloGameVariant.Hellfire
                 ? target.MaxHitPointsQ6 / scavengerTuning.Value.HellfireHealingDivisor
                 : DeterministicFixedPointQ6.FromWhole(scavengerTuning.Value.BaseHealingAmount);
@@ -382,7 +383,7 @@ public sealed partial class DiabloCombatCommandProcessor
             : null;
     }
 
-    private void ReplaceDeadMonsterWithCorpse(AuthoritativeCombatTarget target)
+    private void ReplaceDeadMonsterWithCorpse(AuthoritativeCombatTarget target, int? deathDirection = null)
     {
         if (!world.CombatTargets.ContainsKey(target.EntityId))
             return;
@@ -396,7 +397,8 @@ public sealed partial class DiabloCombatCommandProcessor
             target.EntityId,
             target.LevelId,
             target.PositionX,
-            target.PositionY);
+            target.PositionY, world.CaptureNativeCorpseArt(target, deathDirection),
+            target.NativeDeathPresentation ?? world.CreateNativeMonsterDeathPresentation(target, presentationTick, false));
     }
 
     private bool TryAdvanceSneakAi(
@@ -1483,6 +1485,8 @@ public sealed partial class DiabloCombatCommandProcessor
         if (monster.GargoyleSpecialActive) {
             if (distance < safeDistance)
                 monster.GargoyleSpecialActive = false;
+            else
+                world.BeginNativeMonsterPresentation(monster, NativeMonsterPresentationAction.Heal, tick);
             return true;
         }
 
@@ -1511,6 +1515,7 @@ public sealed partial class DiabloCombatCommandProcessor
             return false;
         }
 
+        world.BeginNativeMonsterPresentation(monster, NativeMonsterPresentationAction.Heal, tick);
         var healSeed = unchecked((uint)tick ^ monster.EntityId ^ player.EntityId);
         var healRoll = usesNativeAiStream
             ? random.RandomIntLessThan(gargoyleTuning.Value.HealDivisorRandomRange)

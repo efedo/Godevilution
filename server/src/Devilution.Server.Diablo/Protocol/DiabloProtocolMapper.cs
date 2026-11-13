@@ -310,6 +310,7 @@ internal static partial class DiabloProtocolMapper
                 projectedMonster.PackSize = monster.PackSize;
             if (monster.ActiveForTicks != 0)
                 projectedMonster.ActiveForTicks = monster.ActiveForTicks;
+            ApplyNativeMonsterPresentation(monster, projectedMonster);
             snapshot.Monsters.Add(projectedMonster);
         }
         foreach (var item in source.WorldItems) {
@@ -566,12 +567,21 @@ internal static partial class DiabloProtocolMapper
             });
         }
         foreach (var corpse in source.Corpses.OrderBy(corpse => corpse.EntityId)) {
-            snapshot.Corpses.Add(new CorpseSnapshot {
+            var projectedCorpse = new CorpseSnapshot {
                 EntityId = corpse.EntityId,
                 LevelId = corpse.LevelId,
                 PositionX = corpse.PositionX,
                 PositionY = corpse.PositionY,
-            });
+            };
+            if (corpse.NativeArt is { } art) {
+                projectedCorpse.NativeMonsterType = art.MonsterType;
+                if (art.UniqueType is { } unique) projectedCorpse.NativeUniqueType = unique;
+                projectedCorpse.Direction = art.Direction;
+            }
+            if (corpse.Animation is { } deathAnimation)
+                projectedCorpse.Animation = ToNativeMonsterAnimation(deathAnimation);
+            AuthoritativeMonsterPresentationValidator.Validate(projectedCorpse);
+            snapshot.Corpses.Add(projectedCorpse);
         }
         foreach (var level in levelGeometry ?? []) {
             var geometry = new LevelGeometrySnapshot {
@@ -1223,6 +1233,9 @@ internal static partial class DiabloProtocolMapper
                 MonsterItemSeed = monster.MonsterItemSeed,
                 MonsterAiSeed = monster.MonsterAiSeed,
                 NativeInitializationPresent = monster.NativeInitializationPresent,
+                NativeMonsterType = monster.HasNativeMonsterType ? monster.NativeMonsterType : null,
+                NativeUniqueType = monster.HasNativeUniqueType ? monster.NativeUniqueType : null,
+                Animation = ReadNativeMonsterAnimation(monster),
                 DialogueState = (AuthoritativeMonsterDialogueState)monster.DialogueState,
                 Petrified = monster.Petrified,
                 StoneCurseImmune = monster.StoneCurseImmune,
@@ -1525,7 +1538,7 @@ internal static partial class DiabloProtocolMapper
                 corpse.EntityId,
                 corpse.LevelId,
                 corpse.PositionX,
-                corpse.PositionY)).ToArray(),
+                corpse.PositionY) { NativeArt = ReadNativeCorpseArt(corpse), Animation = ReadNativeCorpseAnimation(corpse) }).ToArray(),
             VictoryTriggered = source.VictoryTriggered,
             Difficulty = FromProtocolDifficulty(source.Difficulty),
             ActiveWorldMutationIds = source.ActiveWorldMutationIds.ToArray(),

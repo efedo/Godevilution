@@ -614,6 +614,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 usesNativeAiStream);
 
         monster.ApplyKnockback(destination.Value.X, destination.Value.Y);
+        world.BeginNativeMonsterPresentation(monster, NativeMonsterPresentationAction.Charge, tick);
         var damageQ6 = usesNativeAiStream
             ? RollEffectiveMonsterDamageQ6(monster, special: true)
             : SelectNativeSpecialDamageQ6(monster, attackSeed);

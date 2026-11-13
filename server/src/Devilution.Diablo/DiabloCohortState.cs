@@ -498,6 +498,8 @@ public sealed partial record DiabloCohortState(
         }
         if (Corpses.Any(corpse => corpse is null))
             throw new InvalidDataException("A Diablo cohort contains a null corpse.");
+        foreach (var corpse in Corpses)
+            corpse.NativeArt?.Validate();
         if (Portals.Any(portal => portal is null))
             throw new InvalidDataException("A Diablo cohort contains a null portal.");
         foreach (var quest in Quests) {

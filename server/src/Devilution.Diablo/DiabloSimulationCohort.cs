@@ -282,9 +282,9 @@ public sealed partial class DiabloSimulation
 
     private static AuthoritativeCorpse CreateCorpse(DiabloCorpseState state)
     {
-        var corpse = new AuthoritativeCorpse(state.EntityId, state.LevelId, state.PositionX, state.PositionY);
+        var corpse = new AuthoritativeCorpse(state.EntityId, state.LevelId, state.PositionX, state.PositionY, state.NativeArt);
         RequireExactActor(state, new DiabloCorpseState(corpse.EntityId, corpse.LevelId,
-            corpse.PositionX, corpse.PositionY), "corpse");
+            corpse.PositionX, corpse.PositionY) { NativeArt = corpse.NativeArt }, "corpse");
         return corpse;
     }
 
@@ -1418,7 +1418,7 @@ public sealed partial class DiabloSimulation
                     corpse.EntityId,
                     corpse.LevelId,
                     corpse.PositionX,
-                    corpse.PositionY))
+                    corpse.PositionY) { NativeArt = corpse.NativeArt })
                 .ToArray(),
             SetLevelObjectOrigins: setLevelObjectOrigins
                 .OrderBy(pair => pair.Key)

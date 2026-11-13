@@ -24,8 +24,11 @@ public sealed partial class DiabloCombatCommandProcessor
             nativeSkeletonDelayExpired = null;
             // Native inactive levels do not process their monster or RNG state.
             if (OwnsNativeMonsterTiming(target)
-                && !players.Any(player => player.LevelId == target.LevelId))
+                && !players.Any(player => player.LevelId == target.LevelId)) {
+                world.PauseNativeMonsterPresentation(target, tick);
                 continue;
+            }
+            world.AdvanceNativeMonsterPresentation(target, tick);
             AuthoritativeMonsterGroupUnity.ApplyFollowTheLeader(
                 target,
                 world.CombatTargets);
