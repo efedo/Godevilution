@@ -36,7 +36,7 @@ public sealed class NativeMonsterJourneyEvidenceTests
     public void StaleOffscreenOtherLevelAndCorpseDrawsCannotProveTheFight()
     {
         Assert.False(new NativeMonsterJourneyEvidence().Observe(1, 2, 100, [Draw() with { SnapshotTick = 99 },
-            Draw() with { AnchorInsideViewport = false }, Draw(2), Draw() with { Corpse = true }]));
+            Draw() with { AnchorInsideViewport = false }, Draw(2), Draw() with { Corpse = true, Graphic = MonsterGraphic.Death }]));
     }
     [Theory]
     [InlineData(56U)] [InlineData(57U)] [InlineData(58U)] [InlineData(59U)]
@@ -62,6 +62,103 @@ public sealed class NativeMonsterJourneyEvidenceTests
     {
         var missing = Draw() with { NativeMonsterType = type, NativeArt = false, GenericFallback = true, AtlasPath = null };
         Assert.Throws<InvalidOperationException>(() => new NativeMonsterJourneyEvidence().Observe(1, 2, 100, [missing]));
+    }
+
+    private static Snapshot Live(uint level = 1) => new() { Tick = 100,
+        Players = { new PlayerSnapshot { EntityId = 1, LevelId = level } },
+        Monsters = { new MonsterSnapshot { EntityId = 2, LevelId = level, Alive = true, NativeMonsterType = 0 } } };
+    private static Snapshot Killed(Snapshot before)
+    {
+        var dead = before.Clone(); dead.Tick++; dead.Monsters.Clear();
+        dead.Corpses.Add(new CorpseSnapshot { EntityId = 2, LevelId = before.Players[0].LevelId, NativeMonsterType = 0 });
+        return dead;
+    }
+
+    [Theory]
+    [InlineData(MonsterGraphic.Attack, false)] [InlineData(MonsterGraphic.GotHit, false)]
+    [InlineData(MonsterGraphic.Special, false)] [InlineData(MonsterGraphic.Death, false)]
+    [InlineData(MonsterGraphic.Death, true)]
+    public void ContinuousFrameSamplingLatchesASingleActionOrCorpseFallbackBetweenClicks(MonsterGraphic graphic, bool corpse)
+    {
+        var evidence = new NativeMonsterJourneyEvidence(); var live = Live();
+        Assert.True(evidence.Observe(1, 2, 100, [Draw()])); // The only pre-click query passes.
+        evidence.ObserveFrame(live, [Draw()]);
+        var bad = Draw() with { SnapshotTick = 101, Graphic = graphic, Corpse = corpse,
+            NativeArt = false, GenericFallback = true, AtlasPath = null };
+        // No further combat click occurs while attack, recovery, special or death settlement runs.
+        evidence.ObserveFrame(corpse ? Killed(live) : live, [bad]);
+        evidence.ObserveFrame(live, [Draw()]); // A later successful frame cannot erase the failed one.
+        var error = Assert.Throws<InvalidOperationException>(() => evidence.ThrowIfFailed());
+        Assert.Contains(graphic.ToString(), error.Message); Assert.Contains("tick 101", error.Message);
+        Assert.Throws<InvalidOperationException>(() => evidence.Capture(1, 1));
+        Assert.Throws<InvalidOperationException>(() => evidence.Observe(1, 2, 100, [Draw()]));
+    }
+
+    [Fact]
+    public void AKillRequiresANativeDeathCorpseOfTheKilledEntityEvenIfAnotherCorpseWasDrawn()
+    {
+        var evidence = new NativeMonsterJourneyEvidence(); var live = Live();
+        evidence.ObserveFrame(live, [Draw()]);
+        var dead = Killed(live);
+        evidence.ObserveFrame(dead, []); // The death snapshot can arrive before the next real draw.
+        Assert.False(evidence.HasRequiredCorpseDraw(1));
+        var error = Assert.Throws<InvalidOperationException>(() => evidence.Capture(1, 1));
+        Assert.Contains("L1", error.Message); Assert.Contains("no native Death corpse draw", error.Message);
+        evidence.ObserveFrame(dead, [Draw(target: 3) with { Corpse = true, Graphic = MonsterGraphic.Death }]);
+        Assert.Throws<InvalidOperationException>(() => evidence.Capture(1, 1));
+        evidence.ObserveFrame(dead, [Draw() with { Corpse = true, Graphic = MonsterGraphic.Death }]);
+        Assert.True(evidence.HasRequiredCorpseDraw(1));
+        var recorded = Assert.Single(evidence.Capture(1, 1));
+        Assert.Equal(1, recorded.Kills); Assert.Equal(2, recorded.NativeCorpseDraws); Assert.Equal(1, recorded.NativeDraws);
+    }
+
+    [Fact]
+    public void ExplicitJourneyKillProofCannotPassWithoutTheNativeCorpseEvenIfNoDeathSnapshotWasSampled()
+    {
+        var evidence = new NativeMonsterJourneyEvidence();
+        evidence.Observe(1, 2, 100, [Draw()]);
+        evidence.RecordKill(1, 2);
+        Assert.Throws<InvalidOperationException>(() => evidence.Capture(1, 1));
+        Assert.False(evidence.Observe(1, 2, 100, [Draw() with { Corpse = true, Graphic = MonsterGraphic.Death }]));
+        var recorded = Assert.Single(evidence.Capture(1, 1));
+        Assert.Equal(1, recorded.Kills); Assert.Equal(1, recorded.NativeCorpseDraws);
+    }
+
+    [Fact]
+    public void ContinuousSamplingIgnoresOffLevelOrOffscreenDrawsAndDoesNotCountRetainedCorpsesAsFreshKills()
+    {
+        var evidence = new NativeMonsterJourneyEvidence(); var live = Live();
+        live.Corpses.Add(new CorpseSnapshot { EntityId = 3, LevelId = 1, NativeMonsterType = 0 });
+        evidence.ObserveFrame(live, [Draw(), Draw(2) with { GenericFallback = true },
+            Draw() with { AnchorInsideViewport = false, GenericFallback = true },
+            Draw(target: 3) with { Corpse = true, Graphic = MonsterGraphic.Death }]);
+        var recorded = Assert.Single(evidence.Capture(1, 1));
+        Assert.Equal(0, recorded.Kills); Assert.Equal(1, recorded.NativeCorpseDraws);
+    }
+
+    [Fact]
+    public void IncidentalKillsOnTraversedFloorsAlsoRequireTheirNativeCorpse()
+    {
+        var evidence = new NativeMonsterJourneyEvidence(); var live = Live();
+        evidence.ObserveFrame(live, [Draw()]); evidence.ObserveFrame(Killed(live), []);
+        evidence.Observe(4, 2, 100, [Draw(4)]);
+        var error = Assert.Throws<InvalidOperationException>(() => evidence.Capture(4, 4));
+        Assert.Contains("L1", error.Message);
+    }
+
+    [Theory]
+    [InlineData(56U)] [InlineData(57U)] [InlineData(58U)] [InlineData(59U)]
+    public void WormExemptionAlsoAppliesToContinuousDeathEvidence(uint type)
+    {
+        var evidence = new NativeMonsterJourneyEvidence(); var live = Live(); live.Monsters[0].NativeMonsterType = type;
+        var worm = Draw() with { NativeMonsterType = type, NativeArt = false, GenericFallback = true, AtlasPath = null };
+        evidence.ObserveFrame(live, [worm]);
+        Assert.True(evidence.Observe(1, 2, 100, [worm]));
+        evidence.RecordKill(1, 2);
+        var dead = Killed(live); dead.Corpses[0].NativeMonsterType = type;
+        evidence.ObserveFrame(dead, [worm with { Corpse = true, Graphic = MonsterGraphic.Death }]);
+        var recorded = Assert.Single(evidence.Capture(1, 1));
+        Assert.Equal(0, recorded.Kills); Assert.Equal(0, recorded.NativeCorpseDraws); Assert.Equal(0, recorded.NativeDraws);
     }
 
 }

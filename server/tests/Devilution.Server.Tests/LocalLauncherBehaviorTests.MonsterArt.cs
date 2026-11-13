@@ -56,18 +56,21 @@ public sealed partial class LocalLauncherBehaviorTests
                 $rejected = $false; try { & $action | Out-Null } catch { $rejected = $true }
                 if (-not $rejected) { throw 'Missing native monster evidence was accepted.' }
             }
-            $rows = @(foreach ($level in 1..8) { @{ LevelId = $level; Entities = 1; NativeDraws = 2; Fallbacks = 0; NativeTypes = @(0) } })
+            $rows = @(foreach ($level in 1..8) { @{ LevelId = $level; Entities = 1; NativeDraws = 2; Fallbacks = 0; NativeTypes = @(0); Kills = 1; NativeCorpseDraws = 1 } })
             $journey = @{ NativeMonsterArt = $rows }
             Assert-NativeDepthMonsterEvidence $journey 1 8
             Assert-NativeDepthMonsterEvidence @{ NativeMonsterArt = @($rows[3]) } 4 4
             Reject { Assert-NativeDepthMonsterEvidence @{ NativeMonsterArt = @($rows[0]) } 1 8 }
             Reject { Assert-NativeDepthMonsterEvidence @{ NativeMonsterArt = @($rows[0], $rows[0]) } 1 1 }
+            $rows[3].NativeCorpseDraws = 0
+            Reject { Assert-NativeDepthMonsterEvidence $journey 1 8 }
+            $rows[3].NativeCorpseDraws = 1
             $rows[3].Fallbacks = 1
             Reject { Assert-NativeDepthMonsterEvidence $journey 1 8 }
             $rows[3].Fallbacks = 0; $rows[3].NativeTypes = @()
             Reject { Assert-NativeDepthMonsterEvidence $journey 1 8 }
             foreach ($type in 56..59) {
-                $exempted = @{ NativeMonsterArt = @(@{ LevelId = 4; Entities = 1; NativeDraws = 0; Fallbacks = 0; NativeTypes = @(); ExemptedTypes = @($type) }) }
+                $exempted = @{ NativeMonsterArt = @(@{ LevelId = 4; Entities = 1; NativeDraws = 0; Fallbacks = 0; NativeTypes = @(); ExemptedTypes = @($type); Kills = 0; NativeCorpseDraws = 0 }) }
                 Assert-NativeDepthMonsterEvidence $exempted 4 4
                 $exempted.NativeMonsterArt[0].ExemptedTypes = @(55)
                 Reject { Assert-NativeDepthMonsterEvidence $exempted 4 4 }

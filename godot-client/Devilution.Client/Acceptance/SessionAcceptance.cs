@@ -619,11 +619,13 @@ public partial class SessionAcceptance : Node
 
     private async Task Frame()
     {
+        CheckNativeMonsterArtDraws();
         nativeObjectStageBudget?.Check();
         if (townCaptureCancellation.CanBeCanceled)
             await CaptureFrameSignal().WaitAsync(townCaptureCancellation);
         else
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        CheckNativeMonsterArtDraws();
         nativeObjectStageBudget?.Check();
     }
 

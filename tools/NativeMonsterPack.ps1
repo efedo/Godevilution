@@ -36,5 +36,8 @@ function Assert-NativeDepthMonsterEvidence($Journey, [int]$FirstFight, [int]$Tar
         if ($invalidExemption -or (-not $nativeProof -and -not $exemptedOnly)) {
             throw "L$level lacks native monster draws or a known unspawned Worm exemption."
         }
+        if ($row.Kills -gt 0 -and $row.NativeCorpseDraws -lt 1) {
+            throw "L$level has kills but lacks native Death corpse draw evidence."
+        }
     }
 }

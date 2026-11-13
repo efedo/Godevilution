@@ -40,10 +40,7 @@ public sealed class NativeMonsterPresentation
         }
         int frame;
         if (state.Animation is { } animation) {
-            // Sneak FadeIn/FadeOut share Special and the wire has no playback-direction bit.
-            // Preserve its exact published cursor instead of predicting a reverse fade forwards.
-            var publishedOnly = state.Petrified || state.NativeAi == "Sneak" && graphic == MonsterGraphic.Special;
-            if (!TryActionFrame(animation, clip, snapshotTick, tick, publishedOnly, out frame, out diagnostic)) return false;
+            if (!TryActionFrame(animation, clip, snapshotTick, tick, state.Petrified, out frame, out diagnostic)) return false;
         } else if (firstFrozenFrame) {
             frame = 0; // A fresh host has no visible pre-petrification frame to retain.
         } else if (state.Moving) {
@@ -90,14 +87,20 @@ public sealed class NativeMonsterPresentation
         ulong snapshotTick, double presentationTick, bool publishedOnly, out int frame, out string diagnostic)
     {
         frame = 0;
-        if (animation.TicksPerFrame is 0 or > 64 || animation.FrameCount is 0 or > 64
-            || animation.Frame >= animation.FrameCount || animation.FrameTick >= animation.TicksPerFrame
+        if (animation.TicksPerFrame > 64 || animation.FrameCount is 0 or > 64
+            || animation.Frame >= animation.FrameCount
+            || (animation.TicksPerFrame != 0 && animation.FrameTick >= animation.TicksPerFrame)
             || animation.FrameCount > clip.FrameCount) {
             diagnostic = "Native monster action cursor is outside its source frames."; return false;
         }
-        var elapsed = publishedOnly || !double.IsFinite(presentationTick) ? 0 : Math.Max(0, presentationTick - snapshotTick);
-        frame = (int)Math.Min(animation.FrameCount - 1,
-            animation.Frame + Math.Floor((animation.FrameTick + elapsed) / animation.TicksPerFrame));
+        // monsters.cpp ProcessMonsters: ALLOW_SPECIAL holds Gargoyles; LOCK_ANIMATION reverses healing/fades.
+        if (publishedOnly || animation.TicksPerFrame == 0) {
+            frame = (int)animation.Frame; diagnostic = ""; return true;
+        }
+        var elapsed = double.IsFinite(presentationTick) ? Math.Max(0, presentationTick - snapshotTick) : 0;
+        var advance = Math.Floor((animation.FrameTick + elapsed) / animation.TicksPerFrame);
+        frame = (int)(animation.Reverse ? Math.Max(0, animation.Frame - advance)
+            : Math.Min(animation.FrameCount - 1, animation.Frame + advance));
         diagnostic = ""; return true;
     }
 

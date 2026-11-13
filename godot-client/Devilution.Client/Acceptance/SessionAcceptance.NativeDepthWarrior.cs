@@ -121,6 +121,7 @@ public partial class SessionAcceptance
                     continue;
                 }
                 var floor = await DefeatNativeWarriorFloorAsync(main, directory, depth);
+                await RequireNativeMonsterCorpseAfterKillAsync(main, depth, floor.MonsterEntityId);
                 floors.Add(floor);
                 if (depth >= 5)
                     nativeCatacombsObjects = await TryNativeCatacombsObjectsAsync(main);

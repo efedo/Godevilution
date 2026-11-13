@@ -29,6 +29,16 @@ public sealed class NativeMonsterCorpsePresentationTests
     }
 
     [Theory]
+    [InlineData(false, 0U, 1)] [InlineData(true, 0U, 1)] [InlineData(true, 2U, 0)]
+    public void CorpseUsesTheSameHeldAndReverseCursorRules(bool reverse, uint ticksPerFrame, int expected)
+    {
+        var corpse = Corpse(); corpse.Animation.Reverse = reverse; corpse.Animation.TicksPerFrame = ticksPerFrame;
+        Assert.True(NativeMonsterPresentation.TryResolveCorpse(NativeMonsterPresentationTests.Catalog(), corpse,
+            NativeMonsterArtFixture.Hash, 1, 100, 10000, out var selection, out var diagnostic), diagnostic);
+        Assert.Equal((MonsterGraphic.Death, expected), (selection.Graphic, selection.Frame));
+    }
+
+    [Theory]
     [InlineData("graphic")] [InlineData("frame")] [InlineData("count")] [InlineData("tick")]
     [InlineData("rate")] [InlineData("source")]
     public void MalformedDeathCursorsCannotSelectStandOrReadOutsideTheSheet(string kind)
@@ -39,7 +49,7 @@ public sealed class NativeMonsterCorpsePresentationTests
         case "frame": corpse.Animation.Frame = corpse.Animation.FrameCount; break;
         case "count": corpse.Animation.FrameCount = 0; break;
         case "tick": corpse.Animation.FrameTick = corpse.Animation.TicksPerFrame; break;
-        case "rate": corpse.Animation.TicksPerFrame = 0; break;
+        case "rate": corpse.Animation.TicksPerFrame = 65; break;
         case "source": corpse.Animation.FrameCount = 5; break;
         }
         Assert.False(NativeMonsterPresentation.TryResolveCorpse(NativeMonsterPresentationTests.Catalog(), corpse,

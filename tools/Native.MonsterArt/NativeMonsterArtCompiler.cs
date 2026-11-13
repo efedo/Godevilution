@@ -55,6 +55,8 @@ public static class NativeMonsterArtCompiler
                 sources.Add(path, new(path, NativeMonsterCatalogFormat.Sha256(File.ReadAllBytes(Path.Combine(options.TextDataRoot, path)))));
             foreach (var group in selection.Types.OrderBy(t => t.Type).ThenBy(t => t.Location, StringComparer.Ordinal).GroupBy(t => t.Type)) {
                 var type = group.Key; var monster = monsters[type];
+                // Native never spawns Worm types; the original archive intentionally has no Worm sheets.
+                var optional = type is >= 56 and <= 59;
                 if (selection.Definitions.TryGetValue(type, out var declared)
                     && (declared.Width != monster.Width || declared.HasSpecial != monster.Special
                         || !declared.Frames.SequenceEqual(monster.Frames) || !declared.Rates.SequenceEqual(monster.Rates)))
@@ -62,7 +64,7 @@ public static class NativeMonsterArtCompiler
                 for (var graphic = 0; graphic < (monster.Special ? 6 : 5); graphic++) {
                     if (monster.Frames[graphic] == 0) continue;
                     var sourcePath = $"monsters/{monster.Suffix}{"nwahds"[graphic]}.cl2";
-                    if (Read(sourcePath, optional: true) is not { } bytes) continue;
+                    if (Read(sourcePath, optional) is not { } bytes) continue;
                     NativeCl2Sheet decoded;
                     try { decoded = monster.Symbol == "MT_GOLEM" && graphic is 4 or 5
                         ? NativeCl2SpriteSheetDecoder.DecodeSingleDirection(bytes, monster.Width, monster.Frames[graphic], allowAdditionalFrames: true)
@@ -75,14 +77,14 @@ public static class NativeMonsterArtCompiler
                     // Bestiary::InitMonsterTRN: counsellor Walk bypasses the base remap.
                     if (!string.IsNullOrEmpty(monster.Translation)
                         && !(graphic == 1 && monster.Symbol is "MT_COUNSLR" or "MT_MAGISTR" or "MT_CABALIST" or "MT_ADVOCATE")) {
-                        baseTrn = Translation($"monsters/{SourcePart(monster.Translation)}.trn", baseTranslation: true);
+                        baseTrn = Translation($"monsters/{SourcePart(monster.Translation)}.trn", baseTranslation: true, optional);
                         if (baseTrn is null) continue;
                     }
                     foreach (var binding in group) {
                         WriteVariant(null, null, binding.Location);
                         foreach (var unique in selection.UniqueTypes.Where(u => u.Type == type && u.Location == binding.Location)) {
                             var path = $"monsters/monsters/{SourcePart(uniques[unique.UniqueType].Required("trn"))}.trn";
-                            if (Translation(path, baseTranslation: false) is { } uniqueTrn) WriteVariant(unique.UniqueType, uniqueTrn, binding.Location);
+                            if (Translation(path, baseTranslation: false, optional) is { } uniqueTrn) WriteVariant(unique.UniqueType, uniqueTrn, binding.Location);
                         }
                     }
 
@@ -143,9 +145,9 @@ public static class NativeMonsterArtCompiler
             var bytes = options.Archive?.Read(path) ?? File.ReadAllBytes(file);
             sources[path] = new(path, NativeMonsterCatalogFormat.Sha256(bytes)); return bytes;
         }
-        byte[]? Translation(string path, bool baseTranslation)
+        byte[]? Translation(string path, bool baseTranslation, bool optional)
         {
-            var bytes = Read(path, optional: true);
+            var bytes = Read(path, optional);
             if (bytes is null) return null;
             if (bytes.Length != 256) throw new InvalidDataException($"Monster TRN must contain exactly 256 bytes: {path}");
             if (baseTranslation) for (var i = 0; i < bytes.Length; i++) if (bytes[i] == 255) bytes[i] = 0;

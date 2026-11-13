@@ -44,17 +44,33 @@ public sealed class NativeMonsterArtImporterTests
         }
     }
 
-    [Fact]
-    public void MissingCl2AndUniqueTranslationAreRecordedWithoutInventingAnUntranslatedVariant()
+    [Theory]
+    [InlineData("monsters/test/testn.cl2")] [InlineData("monsters/test/testw.cl2")]
+    [InlineData("monsters/test/testa.cl2")] [InlineData("monsters/test/testh.cl2")]
+    [InlineData("monsters/test/testd.cl2")] [InlineData("monsters/test/tests.cl2")]
+    [InlineData("monsters/test/base.trn")] [InlineData("monsters/monsters/unique.trn")]
+    public void MissingRequiredSheetsAndTranslationsAbortInsteadOfPublishingAReusableIncompletePack(string path)
     {
         using var fixture = new NativeMonsterArtFixture();
-        File.Delete(Path.Combine(fixture.Source, "monsters/test/testa.cl2"));
-        File.Delete(Path.Combine(fixture.Source, "monsters/monsters/unique.trn"));
+        File.Delete(Path.Combine(fixture.Source, path));
+        var options = fixture.Options();
+        var error = Assert.Throws<InvalidDataException>(() => NativeMonsterArtCompiler.Import(options, NativeMonsterArtFixture.Selection()));
+        Assert.Contains(path, error.Message);
+        Assert.False(Directory.Exists(options.OutputRoot));
+        Assert.Empty(Directory.EnumerateDirectories(fixture.Root, ".*.staging-*"));
+    }
+
+    [Fact]
+    public void ZeroFrameAndDisabledSpecialSheetsAreNotRequired()
+    {
+        using var fixture = new NativeMonsterArtFixture();
+        fixture.WriteMetadata(frames: "2,3,2,0,2,3");
+        var metadata = Path.Combine(fixture.Metadata, "monsters/monstdat.tsv");
+        File.WriteAllText(metadata, File.ReadAllText(metadata).Replace("\ttrue\n", "\tfalse\n", StringComparison.Ordinal));
+        File.Delete(Path.Combine(fixture.Source, "monsters/test/testh.cl2"));
+        File.Delete(Path.Combine(fixture.Source, "monsters/test/tests.cl2"));
         var data = fixture.Import();
-        Assert.Contains("monsters/test/testa.cl2", data.MissingAssets);
-        Assert.Contains("monsters/monsters/unique.trn", data.MissingAssets);
-        Assert.DoesNotContain(data.Clips, c => c.Graphic == 3 || c.NativeUniqueType is not null);
-        Assert.Contains(data.Clips, c => c.NativeUniqueType is null && c.Graphic == 1);
+        Assert.Empty(data.MissingAssets); Assert.DoesNotContain(data.Clips, c => c.Graphic is 4 or 6);
     }
 
     [Fact]
@@ -132,18 +148,25 @@ public sealed class NativeMonsterArtImporterTests
         using var fixture = new NativeMonsterArtFixture();
         Assert.Throws<IOException>(() => NativeMonsterArtCompiler.Import(fixture.Options(fixture.Root), NativeMonsterArtFixture.Selection()));
     }
-    [Fact]
-    public void MissingWormSheetsStillPublishAValidOptionalPackForSetup()
+    [Theory]
+    [InlineData(55, false)] [InlineData(56, true)] [InlineData(57, true)]
+    [InlineData(58, true)] [InlineData(59, true)] [InlineData(60, false)]
+    public void OnlyExplicitUnusedWormTypesMayPublishWithMissingSheets(int type, bool optional)
     {
         using var fixture = new NativeMonsterArtFixture();
         var metadata = Path.Combine(fixture.Metadata, "monsters/monstdat.tsv");
         var lines = File.ReadAllLines(metadata);
         var row = lines[1].Split('\t'); row[1] = "worm/worm"; row[2] = ""; row[4] = "2,3,2,1,2,0"; row[6] = "false";
-        File.WriteAllLines(metadata, new[] { lines[0] }.Concat(Enumerable.Range(0, 60).Select(_ => string.Join('\t', row))));
+        File.WriteAllLines(metadata, new[] { lines[0] }.Concat(Enumerable.Range(0, 61).Select(_ => string.Join('\t', row))));
         var selection = NativeMonsterArtFixture.Selection(unique: false) with {
-            Types = Enumerable.Range(56, 4).Select(type => new NativeMonsterTypeBinding(type, "catacombs")).ToArray(),
+            Types = [new NativeMonsterTypeBinding(type, "catacombs")],
         };
-        var result = NativeMonsterArtCompiler.Import(fixture.Options(), selection);
+        var options = fixture.Options();
+        if (!optional) {
+            Assert.Throws<InvalidDataException>(() => NativeMonsterArtCompiler.Import(options, selection));
+            Assert.False(Directory.Exists(options.OutputRoot)); return;
+        }
+        var result = NativeMonsterArtCompiler.Import(options, selection);
         Assert.Equal(0, result.ClipCount); Assert.Equal(5, result.MissingAssets.Count);
         Assert.True(NativeMonsterCatalog.TryParse(File.ReadAllText(Path.Combine(result.OutputDirectory, NativeMonsterArtCompiler.CatalogFileName)),
             out var catalog, out var errors), string.Join(" ", errors));

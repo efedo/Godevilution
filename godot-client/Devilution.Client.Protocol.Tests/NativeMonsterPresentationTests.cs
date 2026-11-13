@@ -66,19 +66,55 @@ public sealed class NativeMonsterPresentationTests
         Assert.Equal(before, state.ToByteArray());
     }
 
+    [Theory]
+    [InlineData("Sneak")] [InlineData("Gargoyle")]
+    public void ReverseSpecialCountsDownAndFreshAdmissionsPreserveItsCursorWithoutAResetFlash(string ai)
+    {
+        var state = Monster(); state.NativeAi = ai;
+        state.Animation = new() { Graphic = MonsterGraphic.Special, Frame = 3, FrameTick = 1,
+            FrameCount = 4, TicksPerFrame = 2, Reverse = true };
+        state = MonsterSnapshot.Parser.ParseFrom(state.ToByteArray());
+        Assert.True(state.Animation.Reverse);
+        var presentation = new NativeMonsterPresentation();
+        Assert.Equal(3, Resolve(presentation, state, 100.9).Frame);
+        Assert.Equal(2, Resolve(presentation, state, 101).Frame);
+        // A snapshot at the next native tick publishes the same cursor the presentation just reached.
+        state.Animation.Frame = 2; state.Animation.FrameTick = 0;
+        Assert.Equal(2, Resolve(presentation, state, 101, 101).Frame);
+        Assert.Equal(2, Resolve(presentation, state, 102.9, 101).Frame);
+        Assert.Equal(1, Resolve(presentation, state, 103, 101).Frame);
+        state.Animation.Frame = 1;
+        Assert.Equal(1, Resolve(presentation, state, 103, 103).Frame);
+        Assert.Equal(0, Resolve(presentation, state, 105, 103).Frame);
+        Assert.Equal(0, Resolve(presentation, state, 10000, 103).Frame);
+    }
+
+    [Theory]
+    [InlineData(false, 0U)] [InlineData(true, 0U)] [InlineData(false, 3U)] [InlineData(true, uint.MaxValue)]
+    public void DormantGargoyleHoldsItsSpecialFrameUntilTheServerReleasesIt(bool reverse, uint frameTick)
+    {
+        var state = Monster(); state.NativeAi = "Gargoyle";
+        state.Animation = new() { Graphic = MonsterGraphic.Special, Frame = 2, FrameCount = 4,
+            TicksPerFrame = 0, FrameTick = frameTick, Reverse = reverse };
+        var presentation = new NativeMonsterPresentation();
+        foreach (var tick in new double[] { 100, 101, 10000 }) {
+            var held = Resolve(presentation, state, tick);
+            Assert.Equal((MonsterGraphic.Special, 2), (held.Graphic, held.Frame));
+        }
+        state.Animation.TicksPerFrame = 2; state.Animation.FrameTick = 0;
+        Assert.Equal(2, Resolve(presentation, state, 101, 101).Frame);
+        Assert.Equal(reverse ? 1 : 3, Resolve(presentation, state, 103, 101).Frame);
+    }
+
     [Fact]
-    public void AmbiguousSneakSpecialPlaysPublishedReverseFadeFramesInsteadOfInventingForwardFrames()
+    public void ForwardSneakSpecialAdvancesWhenTheServerDoesNotSetReverse()
     {
         var state = Monster(); state.NativeAi = "Sneak";
-        state.Animation = new() { Graphic = MonsterGraphic.Special, Frame = 3, FrameCount = 4, TicksPerFrame = 1 };
+        state.Animation = new() { Graphic = MonsterGraphic.Special, FrameCount = 4, TicksPerFrame = 2 };
         var presentation = new NativeMonsterPresentation();
-        Assert.Equal(3, Resolve(presentation, state, 101).Frame);
-        state.Animation.Frame = 2;
-        Assert.Equal(2, Resolve(presentation, state, 105, 101).Frame);
-        state.Animation.Frame = 1;
-        Assert.Equal(1, Resolve(presentation, state, 109, 102).Frame);
-        state.Animation.Frame = 0;
-        Assert.Equal(0, Resolve(presentation, state, 10000, 103).Frame);
+        Assert.Equal(0, Resolve(presentation, state, 100).Frame);
+        Assert.Equal(1, Resolve(presentation, state, 102).Frame);
+        Assert.Equal(3, Resolve(presentation, state, 10000).Frame);
     }
 
     [Fact]
@@ -136,7 +172,7 @@ public sealed class NativeMonsterPresentationTests
         case "direction": state.Direction = 8; break;
         case "frame": state.Animation = new() { Graphic = MonsterGraphic.Attack, Frame = 4, FrameCount = 4, TicksPerFrame = 1 }; break;
         case "count": state.Animation = new() { Graphic = MonsterGraphic.Attack, FrameCount = 5, TicksPerFrame = 1 }; break;
-        case "ticks": state.Animation = new() { Graphic = MonsterGraphic.Attack, FrameCount = 4, TicksPerFrame = 0 }; break;
+        case "ticks": state.Animation = new() { Graphic = MonsterGraphic.Attack, FrameCount = 4, TicksPerFrame = 65 }; break;
         case "graphic": state.Animation = new() { Graphic = MonsterGraphic.Unspecified, FrameCount = 4, TicksPerFrame = 1 }; break;
         case "missing-graphic": data = data with { Clips = data.Clips.Where(c => c.Graphic != 1).ToArray() }; data = data with { PackId = NativeMonsterCatalogFormat.PackId(data) }; break;
         }
