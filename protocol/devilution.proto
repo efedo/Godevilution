@@ -651,6 +651,9 @@ message CorpseSnapshot {
 	optional uint32 native_monster_type = 5;
 	optional uint32 native_unique_type = 6;
 	optional int32 direction = 7;
+	// Death animation still playing after the native target became a corpse; absent once
+	// it reaches its last frame. Presentation-only, like MonsterSnapshot.animation.
+	MonsterAnimationSnapshot animation = 8;
 }
 
 message PortalSnapshot {
