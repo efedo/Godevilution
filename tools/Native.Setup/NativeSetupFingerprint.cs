@@ -11,7 +11,7 @@ namespace Godevilution.Tools.Setup;
  */
 public static class NativeSetupFingerprint
 {
-    public const int SchemaVersion = 2;
+    public const int SchemaVersion = 3;
 
     /** Repository-relative inputs; directories are hashed recursively without bin/obj. */
     public static IReadOnlyList<string> InputPaths { get; } = [
@@ -31,6 +31,8 @@ public static class NativeSetupFingerprint
         "tools/Native.TownerArt",
         "godot-client/Devilution.Client/PresentationAssets/NativeTownerPickingData.cs",
         "tools/Native.ObjectArt",
+        "tools/Native.MonsterArt",
+        "godot-client/Devilution.Client/PresentationAssets/NativeMonsterCatalogData.cs",
         "tools/Native.Setup",
     ];
 

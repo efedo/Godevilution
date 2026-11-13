@@ -89,6 +89,9 @@ public partial class Main : Node2D
             ?? Array.Empty<PresentationPlayerTextureBindingObservation>();
 
     internal NativePlayerPackObservation? ObservedNativePlayerPack => world?.ObserveNativePlayerPack();
+    internal NativeMonsterPackObservation? ObservedNativeMonsterPack => world?.ObserveNativeMonsterPack();
+    internal IReadOnlyList<NativeMonsterDrawObservation> ObservedNativeMonsterDrawing
+        => world?.ObserveNativeMonsterDrawing() ?? Array.Empty<NativeMonsterDrawObservation>();
     internal NativeObjectPackObservation? ObservedNativeObjectPack => world?.ObserveNativeObjectPack();
     internal IReadOnlyList<NativeObjectDrawObservation> ObservedNativeObjectDrawing
         => world?.ObserveNativeObjectDrawing() ?? Array.Empty<NativeObjectDrawObservation>();

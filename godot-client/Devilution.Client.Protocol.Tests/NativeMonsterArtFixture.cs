@@ -1,0 +1,97 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json;
+using Devilution.Client.PresentationAssets;
+using Devilution.Tools.NativeMonsterArt;
+
+namespace Devilution.Client.Protocol.Tests;
+
+/** Tiny synthetic CL2/TRN sources: never retail graphics or extracted fixtures. */
+internal sealed class NativeMonsterArtFixture : IDisposable
+{
+    internal static string Hash => new('a', 64);
+    internal string Root { get; } = Path.Combine(Path.GetTempPath(), "godevilution-monster-art-" + Guid.NewGuid().ToString("N"));
+    internal string Source => Path.Combine(Root, "source");
+    internal string Metadata => Path.Combine(Root, "metadata");
+    internal NativeMonsterArtFixture()
+    {
+        Directory.CreateDirectory(Root);
+        WriteMetadata();
+        for (var graphic = 0; graphic < 6; graphic++) Write($"monsters/test/test{"nwahds"[graphic]}.cl2", Sheet(new[] { 2, 3, 2, 1, 2, 3 }[graphic]));
+        var baseTrn = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray(); baseTrn[5] = 7; baseTrn[7] = 255;
+        var uniqueTrn = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray(); uniqueTrn[7] = 10; uniqueTrn[0] = 12;
+        Write("monsters/test/base.trn", baseTrn); Write("monsters/monsters/unique.trn", uniqueTrn);
+        foreach (var (path, channel) in new[] { ("levels/towndata/town.pal", 2), ("levels/l1data/l1_1.pal", 0), ("levels/l2data/l2_1.pal", 1) }) {
+            var palette = new byte[768]; for (var i = 0; i < 256; i++) palette[i * 3 + channel] = (byte)i;
+            Write(path, palette);
+        }
+    }
+    internal void WriteMetadata(int width = 2, string suffix = "test/test", string frames = "2,3,2,1,2,3", bool golem = false)
+    {
+        var path = Path.Combine(Metadata, "monsters"); Directory.CreateDirectory(path);
+        if (golem) {
+            foreach (var (suffixChar, count) in new[] { ('d', 2), ('s', 3) }) {
+                var sheet = Sheet(count); var start = (int)BinaryPrimitives.ReadUInt32LittleEndian(sheet);
+                var end = (int)BinaryPrimitives.ReadUInt32LittleEndian(sheet.AsSpan(4));
+                Write($"monsters/test/test{suffixChar}.cl2", sheet[start..end]);
+            }
+        }
+        var header = "_monster_id\tassetsSuffix\ttrnFile\twidth\tframes[6]\trate[6]\thasSpecial\n";
+        var rows = golem ? Enumerable.Range(0, 110).Select(i => $"{(i == 109 ? "MT_GOLEM" : "MT_TEST")}\t{suffix}\ttest/base\t{width}\t{(i == 109 ? "0,3,2,0,2,3" : frames)}\t4,1,2,1,2,3\ttrue\n")
+            : new[] { $"MT_TEST\t{suffix}\ttest/base\t{width}\t{frames}\t4,1,2,1,2,3\ttrue\n" };
+        File.WriteAllText(Path.Combine(path, "monstdat.tsv"), header + string.Concat(rows), new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(path, "unique_monstdat.tsv"), "type\ttrn\nMT_TEST\tunique\n", new UTF8Encoding(false));
+    }
+    internal void Write(string path, byte[] bytes)
+    {
+        var file = Path.Combine(Source, path); Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllBytes(file, bytes);
+    }
+    internal NativeMonsterImportOptions Options(string? output = null) => new(Source, Metadata, [], output ?? Path.Combine(Root, Guid.NewGuid().ToString("N")));
+    internal static NativeMonsterProfileSelection Selection(bool unique = true, bool golem = false) => new([
+        new(Hash, 1, "cathedral"), new(Hash, 5, "catacombs"),
+    ], [new(golem ? 109 : 0, "cathedral"), new(golem ? 109 : 0, "catacombs")], unique ? [new(0, 0, "cathedral"), new(0, 0, "catacombs")] : []);
+    internal NativeMonsterCatalogData Import(bool unique = true, bool golem = false)
+    {
+        var options = Options(); NativeMonsterArtCompiler.Import(options, Selection(unique, golem));
+        return JsonSerializer.Deserialize<NativeMonsterCatalogData>(File.ReadAllText(Path.Combine(options.OutputRoot, NativeMonsterArtCompiler.CatalogFileName)), NativeMonsterCatalogFormat.Json)!;
+    }
+    internal static byte[] Sheet(int count)
+    {
+        using var output = new MemoryStream(); using var writer = new BinaryWriter(output);
+        for (var d = 0; d < 8; d++) writer.Write((uint)0);
+        var offsets = new uint[8];
+        for (var d = 0; d < 8; d++) {
+            offsets[d] = (uint)output.Position;
+            writer.Write((uint)count);
+            var headerSize = (count + 2) * 4;
+            var pixels = new byte[] { 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 254, 5, 7, 254, 8, 9 };
+            for (var f = 0; f <= count; f++) writer.Write((uint)(headerSize + f * pixels.Length));
+            for (var f = 0; f < count; f++) writer.Write(pixels);
+        }
+        output.Position = 0; foreach (var offset in offsets) writer.Write(offset);
+        return output.ToArray();
+    }
+    internal static (int Width, int Height, byte[] Rgba) Png(byte[] bytes)
+    {
+        var width = (int)BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(16, 4));
+        var height = (int)BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(20, 4));
+        using var compressed = new MemoryStream();
+        for (var offset = 8; offset < bytes.Length;) {
+            var length = (int)BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(offset, 4));
+            if (bytes.AsSpan(offset + 4, 4).SequenceEqual("IDAT"u8)) compressed.Write(bytes, offset + 8, length);
+            offset += length + 12;
+        }
+        compressed.Position = 0; using var zlib = new ZLibStream(compressed, CompressionMode.Decompress); using var raw = new MemoryStream(); zlib.CopyTo(raw);
+        var data = raw.ToArray(); var rgba = new byte[width * height * 4];
+        for (var y = 0; y < height; y++) { if (data[y * (width * 4 + 1)] != 0) throw new InvalidDataException("Expected synthetic PNG filter zero."); Array.Copy(data, y * (width * 4 + 1) + 1, rgba, y * width * 4, width * 4); }
+        return (width, height, rgba);
+    }
+    public void Dispose()
+    {
+        var full = Path.GetFullPath(Root);
+        if (Path.GetDirectoryName(full) != Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar)
+            || !Path.GetFileName(full).StartsWith("godevilution-monster-art-", StringComparison.Ordinal)) throw new InvalidOperationException("Unexpected synthetic fixture path.");
+        Directory.Delete(full, true);
+    }
+}

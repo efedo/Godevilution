@@ -97,6 +97,7 @@ public partial class WorldPresentation : Node2D
         BindNativeSceneIdentity(contentManifestHash);
         BindNativeTownerIdentity(contentManifestHash);
         BindNativeObjectIdentity(contentManifestHash);
+        BindNativeMonsterArt(contentManifestHash, snapshot?.Players.FirstOrDefault()?.LevelId ?? 0);
         if (!assets.SetNativePlayerContentIdentity(contentManifestHash))
             return;
         nativePlayerPresentationTick = null;
@@ -160,6 +161,7 @@ public partial class WorldPresentation : Node2D
             nativeObjectArtReady = false;
             nativeObjectDraws.Clear();
             nativeObjectAssets.Bind(null, 0);
+            BindNativeMonsterArt(null, 0);
             objectBindingChanges.Invalidate();
             townerBindingChanges.Invalidate();
             nativeTownerAssets.Bind(null, string.Empty, Array.Empty<NativeTownResidentSnapshot>());
@@ -228,6 +230,7 @@ public partial class WorldPresentation : Node2D
         }
         currentLevel = levels.Resolve(localPlayer?.LevelId ?? 0);
         ResolveNativeScene(localPlayer);
+        BindNativeMonsterArt(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
         if (objectBindingChanges.ShouldUpdate(true, (nativeObjectContentIdentity, localPlayer?.LevelId ?? 0))) {
             cachedObjectPack = null;
             nativeObjectArtReady = nativeObjectAssets.Bind(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
@@ -482,7 +485,7 @@ public partial class WorldPresentation : Node2D
     {
         if (DrawNativeSceneWorld())
             return;
-        doorDrawObservations.Clear(); nativeTownerDraws.Clear(); nativeObjectDraws.Clear();
+        doorDrawObservations.Clear(); nativeTownerDraws.Clear(); nativeObjectDraws.Clear(); nativeMonsterDraws.Clear();
         DrawGrid();
         if (snapshot is null || snapshot.Players.Count == 0)
             return;
@@ -519,7 +522,7 @@ public partial class WorldPresentation : Node2D
                 localLightRadius);
         }
         foreach (var monster in snapshot.Monsters.Where(monster =>
-                     AuthoritativeMonsterPresentationVisibility.IsVisible(
+                     AuthoritativeMonsterPresentationVisibility.IsDrawable(
                          monster,
                          currentLevel,
                          localGeometry,
@@ -1004,7 +1007,8 @@ public partial class WorldPresentation : Node2D
                 : presentation == MonsterPresentationKind.PlayerMinion
                     ? new Color("63d6a0")
                 : new Color("d95151");
-        DrawTextureOrRect("monster", center, new Vector2(24, 24), color);
+        if (!TryDrawNativeMonster(monster, center))
+            DrawTextureOrRect("monster", center, new Vector2(24, 24), color);
         var health = MonsterHealthBarProjection.Resolve(monster);
         if (health.Visible) {
             var bar = new Rect2(center.X - 13, center.Y - 19, 26, 4);
@@ -1132,6 +1136,7 @@ public partial class WorldPresentation : Node2D
     private void DrawCorpse(CorpseSnapshot corpse)
     {
         var center = PositionFor(corpse.EntityId, corpse.PositionX, corpse.PositionY);
+        if (TryDrawNativeMonsterCorpse(corpse, center)) return;
         var color = new Color("8f7f72");
         DrawCircle(center, 9, new Color(color, 0.72f));
         DrawArc(center, 11, 0, Mathf.Tau, 20, color, 2);

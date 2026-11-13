@@ -47,6 +47,19 @@ public static class NativeCl2SpriteSheetDecoder
     public const int MaximumFrameHeight = 2048;
     public const long MaximumDecodedPixelsPerSheet = 32L * 1024 * 1024;
 
+    /** Native Golem Death and Special are CL2 lists, drawn identically for all directions. Share the same validated frame decoder. */
+    public static NativeCl2Sheet DecodeSingleDirection(ReadOnlySpan<byte> data, int frameWidth, int expectedFrames, bool allowAdditionalFrames = false)
+    {
+        if (data.Length < sizeof(uint) * 3 || data.Length > MaximumInputBytes
+            || frameWidth is < 1 or > MaximumFrameWidth || expectedFrames is < 1 or > MaximumFrameCountPerDirection)
+            throw new InvalidDataException("CL2 list dimensions or input size are outside the supported bounds.");
+        var group = ReadGroupHeader(data, 0, data.Length, expectedFrames, allowAdditionalFrames);
+        ValidateNonOverlappingRanges(data.Length, 0, [group]);
+        long pixels = 0;
+        var frames = DecodeGroup(data, group, frameWidth, ref pixels);
+        return new(Enumerable.Repeat(frames, DirectionCount).ToArray());
+    }
+
     public static NativeCl2Sheet Decode(
         ReadOnlySpan<byte> data,
         int frameWidth,

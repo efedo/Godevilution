@@ -121,6 +121,7 @@ public partial class SessionAcceptance
                     continue;
                 }
                 var floor = await DefeatNativeWarriorFloorAsync(main, directory, depth);
+                await RequireNativeMonsterCorpseAfterKillAsync(main, depth, floor.MonsterEntityId);
                 floors.Add(floor);
                 if (depth >= 5)
                     nativeCatacombsObjects = await TryNativeCatacombsObjectsAsync(main);
@@ -182,6 +183,7 @@ public partial class SessionAcceptance
                 RequiredDoorTarget = nativeCatacombsRequiredDoor,
                 UnreachableNativeObjects = nativeCatacombsUnreachableObjects,
                 NativeDraws = draws.ToArray(), NativePanels = panels, NativeControls = controls, TownWarp = townWarp,
+                NativeMonsterArt = RequiresNativeMonsterArt ? nativeMonsterJourneyEvidence.Capture(NativeWarriorFirstFightFloor, target) : null,
             });
             GD.Print($"Native Warrior Town/L1-L{target} checkpoint passed; sequence={checkpoint.Sequence}");
             return;

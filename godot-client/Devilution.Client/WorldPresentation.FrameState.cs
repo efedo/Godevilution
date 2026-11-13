@@ -31,7 +31,7 @@ public partial class WorldPresentation
         visiblePlayers = snapshot.Players.Where(value => value.EntityId == player?.EntityId || player is not null
             && AuthoritativeNativeVisionVisibility.IsVisible(value.LevelId, value.PositionX, value.PositionY,
                 level, geometry, player.PositionX, player.PositionY, radius)).ToArray();
-        visibleMonsters = snapshot.Monsters.Where(value => player is not null && AuthoritativeMonsterPresentationVisibility.IsVisible(
+        visibleMonsters = snapshot.Monsters.Where(value => player is not null && AuthoritativeMonsterPresentationVisibility.IsDrawable(
             value, level, geometry, player.PositionX, player.PositionY, radius)).ToArray();
         visibleItems = snapshot.WorldItems.Where(value => player is not null && AuthoritativeWorldItemPresentationVisibility.IsVisible(
             value, level, geometry, player.PositionX, player.PositionY, radius)).ToArray();
