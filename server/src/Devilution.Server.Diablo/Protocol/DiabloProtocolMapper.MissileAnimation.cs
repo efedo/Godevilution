@@ -20,11 +20,12 @@ internal static partial class DiabloProtocolMapper
             || state.Direction >= d.Groups || state.FrameCount != d.Lengths[(int)state.Direction])
             throw new InvalidDataException("Native missile animation does not match its graphic's frame group.");
         return new((int)state.Graphic, (int)state.Direction, (int)state.Frame, (int)state.FrameTick,
-            (int)state.TicksPerFrame, (int)state.FrameCount, state.Reverse, state.Loop, (int)state.LightRadius);
+            (int)state.TicksPerFrame, (int)state.FrameCount, state.Reverse, state.Loop, (int)state.LightRadius, state.LightOffsetX, state.LightOffsetY);
     }
     private static ProjectileAnimationSnapshot? ProjectMissileAnimation(DiabloProjectileAnimationState? state) => state is null ? null : new() {
         Graphic = checked((uint)state.Graphic), Direction = checked((uint)state.Direction), Frame = checked((uint)state.Frame),
         FrameTick = checked((uint)state.FrameTick), TicksPerFrame = checked((uint)state.TicksPerFrame),
         FrameCount = checked((uint)state.FrameCount), Reverse = state.Reverse, Loop = state.Loop, LightRadius = checked((uint)state.LightRadius),
+        LightOffsetX = state.LightOffsetX, LightOffsetY = state.LightOffsetY,
     };
 }

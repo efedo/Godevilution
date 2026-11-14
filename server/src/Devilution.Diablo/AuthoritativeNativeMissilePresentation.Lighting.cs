@@ -3,7 +3,8 @@ namespace Devilution.Diablo;
 internal sealed partial class AuthoritativeNativeMissilePresentation
 {
     private int lightRadius, wallLightCounter, explosionLightCounter, guardianLightCounter = 1;
-    private bool lightStarted;
+    private bool lightStarted, hasLight, processingTravel, moved, preservedLightOffset;
+    private int lightOffsetX, lightOffsetY;
     // missiles.cpp ExpLight arrays in ProcessFireWall/FlameWave and ProcessMissileExplosion.
     private static ReadOnlySpan<int> WallLight => [2, 3, 4, 5, 5, 6, 7, 8, 9, 10, 11, 12];
     private static ReadOnlySpan<int> ExplosionLight => [9, 10, 11, 12, 11, 10, 8, 6, 4, 2, 1, 0, 0, 0, 0];
@@ -11,6 +12,7 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
     {
         lightStarted = p.ActivationDelayTicks == 0;
         lightRadius = lightStarted ? InitialLight(p) : 0;
+        hasLight = lightRadius != 0; lightOffsetX = lightOffsetY = 0;
     }
     /** Native Add* AddLight calls. Shared graphics do not imply shared lights (Nova/LightningWall emit none). */
     private static int InitialLight(AuthoritativeProjectile p) => p.Behavior switch {
@@ -29,17 +31,52 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
         _ => 0,
     };
     private static bool IsElementalArrow(AuthoritativeProjectile p)
-        => p.ElementalFireDamage > 0 || p.ElementalLightningDamage > 0 || p.NativeMissileId == "FireArrow";
+        => p.NativePresentationArrowGraphic is { } selected
+            ? selected is NativeMissileGraphic.FireArrow or NativeMissileGraphic.LightningArrow
+            : p.ElementalFireDamage > 0 || p.ElementalLightningDamage > 0 || p.NativeMissileId == "FireArrow";
+
+    /** players.cpp DoRangeAttack selects the missile before its damage roll. Dual-element Spectral Arrow needs its own gameplay path. */
+    internal static NativeMissileGraphic? ArrowGraphic(uint equipmentFlags)
+        => (equipmentFlags & (AuthoritativeEquipmentElementalDamageRules.FireArrowsFlag | AuthoritativeEquipmentElementalDamageRules.LightningArrowsFlag)) switch {
+            0 => NativeMissileGraphic.Arrow,
+            AuthoritativeEquipmentElementalDamageRules.FireArrowsFlag => NativeMissileGraphic.FireArrow,
+            AuthoritativeEquipmentElementalDamageRules.LightningArrowsFlag => NativeMissileGraphic.LightningArrow,
+            _ => null,
+        };
+
+    internal void ObserveMovement() => moved = true;
+    internal void PreserveLightOffset(AuthoritativeProjectile p)
+    {
+        UpdateLightOffset(p); preservedLightOffset = true;
+    }
+
+    /** missiles.cpp UpdateMissilePos, displacement.hpp screenToMissile/screenToLight. AddLight initializes zero; ChangeLight preserves it. */
+    private void UpdateLightOffset(AuthoritativeProjectile p)
+    {
+        if (!hasLight || !processingTravel || !moved || preservedLightOffset) return;
+        var moves = p.Behavior is AuthoritativeProjectileBehavior.WeaponArrow or AuthoritativeProjectileBehavior.ChargedBolt
+            or AuthoritativeProjectileBehavior.MonsterChargedBolt or AuthoritativeProjectileBehavior.Firebolt
+            or AuthoritativeProjectileBehavior.Fireball or AuthoritativeProjectileBehavior.HolyBolt or AuthoritativeProjectileBehavior.BloodStar
+            or AuthoritativeProjectileBehavior.BoneSpirit or AuthoritativeProjectileBehavior.Elemental or AuthoritativeProjectileBehavior.FlameWaveSegment
+            || p.Behavior == AuthoritativeProjectileBehavior.MonsterMagic && p.NativeMissileId is not ("Lightning" or "MagmaBallExplosion"
+                or "BloodStarExplosion" or "BloodStarBlueExplosion" or "BloodStarRedExplosion" or "BloodStarYellowExplosion");
+        if (!moves) return; // Stationary Lightning/Inferno keep AddLight's zero even when their sprite inherits traveled/offset from a parent.
+        var pixelsX = p.TraveledX >> 16; var pixelsY = p.TraveledY >> 16;
+        var x = 2 * pixelsY + pixelsX; var y = 2 * pixelsY - pixelsX;
+        var tileX = (x + (x >= 0 ? 32 : -32)) / 64; var tileY = (y + (y >= 0 ? 32 : -32)) / 64;
+        lightOffsetX = x / 8 - tileX * 8; lightOffsetY = y / 8 - tileY * 8;
+    }
 
     /** Native Process* light calls run before ProcessMissiles advances the animation frame. No gameplay/RNG state changes. */
     private void UpdateLight(AuthoritativeProjectile p, int previousGraphic, int previousFrame, int previousDirection)
     {
         if (!lightStarted) { lightRadius = InitialLight(p); lightStarted = true; }
-        if (p.RemainingTicks == 0) { lightRadius = 0; return; } // AddUnLight; removed missiles are absent from publication.
+        if (p.RemainingTicks == 0) { lightRadius = 0; hasLight = false; lightOffsetX = lightOffsetY = 0; return; } // AddUnLight; removed missiles are absent from publication.
         if (p.Behavior is AuthoritativeProjectileBehavior.Firebolt or AuthoritativeProjectileBehavior.BloodStar or AuthoritativeProjectileBehavior.MonsterMagic
             && graphic is (int)NativeMissileGraphic.MagmaBallExplosion or (int)NativeMissileGraphic.BloodStarExplosion
                 or (int)NativeMissileGraphic.BloodStarBlueExplosion or (int)NativeMissileGraphic.BloodStarRedExplosion or (int)NativeMissileGraphic.BloodStarYellowExplosion) {
             if (previousGraphic != graphic) explosionLightCounter = 0;
+            if (explosionLightCounter == 0) { hasLight = true; lightOffsetX = lightOffsetY = 0; } // New AddLight after the parent's light expired.
             lightRadius = ExplosionLight[Math.Min(explosionLightCounter++, ExplosionLight.Length - 1)];
             return;
         }
@@ -67,10 +104,12 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
         case AuthoritativeProjectileBehavior.FireWallSegment:
             if (p.DamageType == AuthoritativeDamageType.Lightning) { lightRadius = 0; break; }
             if (direction == 0 && wallLightCounter <= 22) {
+                if (wallLightCounter == 0) { hasLight = true; lightOffsetX = lightOffsetY = 0; }
                 lightRadius = WallLight[11 - Math.Abs(wallLightCounter - 11)]; wallLightCounter++;
             }
             break;
         case AuthoritativeProjectileBehavior.FlameWaveSegment:
+            if (age == 1) { hasLight = true; lightOffsetX = lightOffsetY = 0; } // First AddLight follows MoveMissile.
             lightRadius = WallLight[(int)Math.Min(age - 1, 11)];
             break;
         case AuthoritativeProjectileBehavior.GuardianController:

@@ -55,6 +55,7 @@ public sealed class AuthoritativeProjectile
 
     // Transient cosmetic state follows this missile's lifetime and is intentionally absent from snapshots used by saves/hashes.
     internal int? NativePresentationInitialFrame { get; set; }
+    internal NativeMissileGraphic? NativePresentationArrowGraphic { get; init; }
     internal AuthoritativeNativeMissilePresentation? NativePresentation { get; private set; }
     internal void PrepareNativePresentation() => NativePresentation ??= new(this);
     internal DiabloProjectileAnimationState? CaptureNativeAnimation() { PrepareNativePresentation(); return NativePresentation!.Capture(); }

@@ -67,11 +67,19 @@ public sealed class NativeMissileArtTests
         var model = new AuthoritativeClientModel(); model.Apply(new AuthoritativeClientMessage(Snapshot: snapshot));
         Assert.Equal(0U, model.Snapshot!.Projectiles[0].NativeAnimation.Frame);
         var lit = snapshot.Clone(); lit.Tick++; lit.Projectiles[0].NativeAnimation.LightRadius = 4;
+        lit.Projectiles[0].NativeAnimation.LightOffsetX = 3; lit.Projectiles[0].NativeAnimation.LightOffsetY = -4;
         model.Apply(new AuthoritativeClientMessage(Snapshot: lit));
         Assert.Equal(4U, model.Snapshot.Projectiles[0].NativeAnimation.LightRadius);
+        Assert.Equal((3, -4), (model.Snapshot.Projectiles[0].NativeAnimation.LightOffsetX, model.Snapshot.Projectiles[0].NativeAnimation.LightOffsetY));
         var excessiveLight = lit.Clone(); excessiveLight.Tick++; excessiveLight.Projectiles[0].NativeAnimation.LightRadius = 16;
         Assert.Throws<InvalidDataException>(() => model.Apply(new AuthoritativeClientMessage(Snapshot: excessiveLight)));
         Assert.Equal(4U, model.Snapshot.Projectiles[0].NativeAnimation.LightRadius);
+        foreach (var (x, y) in new[] { (-129, 0), (128, 0), (0, -129), (0, 128) }) {
+            var badOffset = lit.Clone(); badOffset.Tick++;
+            badOffset.Projectiles[0].NativeAnimation.LightOffsetX = x; badOffset.Projectiles[0].NativeAnimation.LightOffsetY = y;
+            Assert.Throws<InvalidDataException>(() => model.Apply(new AuthoritativeClientMessage(Snapshot: badOffset)));
+            Assert.Equal((3, -4), (model.Snapshot.Projectiles[0].NativeAnimation.LightOffsetX, model.Snapshot.Projectiles[0].NativeAnimation.LightOffsetY));
+        }
         var invalid = snapshot.Clone(); invalid.Tick += 2; invalid.Projectiles[0].NativeAnimation.Frame = 8;
         Assert.Throws<InvalidDataException>(() => model.Apply(new AuthoritativeClientMessage(Snapshot: invalid)));
         Assert.Equal(0U, model.Snapshot.Projectiles[0].NativeAnimation.Frame);

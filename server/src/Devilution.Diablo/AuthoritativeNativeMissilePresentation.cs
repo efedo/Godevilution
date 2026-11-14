@@ -22,7 +22,12 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
         Draw = IsDrawn(p); InitializeLight(p);
         previousGuardianState = p.GuardianState; previousPathIndex = p.PathIndex;
     }
-    internal void BeforeProcess(AuthoritativeProjectile p) => delayed = p.ActivationDelayTicks != 0;
+    internal void BeforeProcess(AuthoritativeProjectile p)
+    {
+        delayed = p.ActivationDelayTicks != 0; moved = preservedLightOffset = false;
+        processingTravel = p.Phase == AuthoritativeProjectilePhase.Travel;
+        if (!delayed && !lightStarted) InitializeLight(p);
+    }
     internal void AfterProcess(AuthoritativeProjectile p, ulong tick)
     {
         if (lastProcessed == tick) return;
@@ -30,6 +35,7 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
         if (delayed) { Draw = false; return; }
         var previousGraphic = graphic; var previousFrame = frame; var previousDirection = direction;
         age++;
+        UpdateLightOffset(p);
         var selected = Select(p);
         if (selected.Graphic != graphic || selected.Direction != direction) SetAnimation(selected.Graphic, selected.Direction);
         if (p.Behavior is AuthoritativeProjectileBehavior.BoneSpirit or AuthoritativeProjectileBehavior.Elemental
@@ -59,7 +65,7 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
         }
         Draw = IsDrawn(p);
     }
-    internal DiabloProjectileAnimationState? Capture() => graphic < 0 ? null : new(graphic, direction, frame, frameTick, ticksPerFrame, frameCount, reverse, Loop: true, LightRadius: lightRadius);
+    internal DiabloProjectileAnimationState? Capture() => graphic < 0 ? null : new(graphic, direction, frame, frameTick, ticksPerFrame, frameCount, reverse, Loop: true, LightRadius: lightRadius, LightOffsetX: lightOffsetX, LightOffsetY: lightOffsetY);
     private void SetAnimation(int value, int group)
     {
         if (!NativeMissileGraphics.TryGet(value, out var d) || group < 0 || group >= d.Groups) {
@@ -107,8 +113,10 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
         NativeMissileGraphic g;
         switch (p.Behavior) {
         case AuthoritativeProjectileBehavior.WeaponArrow:
-            g = p.ElementalLightningDamage > 0 ? impact ? NativeMissileGraphic.ChargedBolt : NativeMissileGraphic.LightningArrow
-                : p.ElementalFireDamage > 0 || p.NativeMissileId == "FireArrow" ? impact ? NativeMissileGraphic.MagmaBallExplosion : NativeMissileGraphic.FireArrow : NativeMissileGraphic.Arrow;
+            g = p.NativePresentationArrowGraphic ?? (p.ElementalLightningDamage > 0 ? NativeMissileGraphic.LightningArrow
+                : p.ElementalFireDamage > 0 || p.NativeMissileId == "FireArrow" ? NativeMissileGraphic.FireArrow : NativeMissileGraphic.Arrow);
+            if (impact) g = g switch { NativeMissileGraphic.LightningArrow => NativeMissileGraphic.ChargedBolt,
+                NativeMissileGraphic.FireArrow => NativeMissileGraphic.MagmaBallExplosion, _ => g };
             break;
         case AuthoritativeProjectileBehavior.MonsterArrow: g = NativeMissileGraphic.Arrow; break;
         case AuthoritativeProjectileBehavior.ChargedBolt: case AuthoritativeProjectileBehavior.MonsterChargedBolt:

@@ -251,6 +251,7 @@ public sealed partial class DiabloCombatCommandProcessor
         projectile.TargetX = targetX;
         projectile.TargetY = targetY;
         projectile.OriginalDirection = direction;
+        projectile.NativePresentation?.PreserveLightOffset(projectile); // Rebasing movement leaves native Light.position.offset intact.
         projectile.TraveledX = 0;
         projectile.TraveledY = 0;
         projectile.LastCollisionTargetEntityId = 0;
@@ -666,6 +667,7 @@ public sealed partial class DiabloCombatCommandProcessor
             projectile.TraveledY);
         projectile.PositionX = finalTile.X;
         projectile.PositionY = finalTile.Y;
+        projectile.NativePresentation?.ObserveMovement(); // Native UpdateMissilePos updates the existing light even within one tile.
 
         var possibleVisitedTiles = projectile.VelocityX == 0 || projectile.VelocityY == 0
             ? DeterministicGridMetrics.ChebyshevDistance(
