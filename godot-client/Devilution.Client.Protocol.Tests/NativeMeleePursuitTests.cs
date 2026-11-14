@@ -1,0 +1,139 @@
+using Devilution.Client.Acceptance;
+using Devilution.Protocol.V1;
+using Xunit;
+
+namespace Devilution.Client.Protocol.Tests;
+
+public sealed class NativeMeleePursuitTests
+{
+    [Fact]
+    public void ReachableMeleeTakesPriorityOverARetreatingArcher()
+    {
+        var ranged = Monster(10, 8, 5, "GoatRanged", 9, 5);
+        var melee = Monster(11, 10, 8);
+        var scene = Scene(ranged, melee);
+        Assert.Equal(melee.EntityId, Choose(new(), scene)!.Target.EntityId);
+    }
+
+    [Fact]
+    public void OnlyTargetAndCorneredTargetsRemainEligible()
+    {
+        var ranged = Monster(10, 8, 5, "SkeletonRanged", 9, 5);
+        Assert.Equal(ranged.EntityId, Choose(new(), Scene(ranged))!.Target.EntityId);
+        var melee = Monster(11, 13, 10);
+        var scene = Scene(ranged, melee);
+        var choice = Choose(new(), scene, (x, y) => x >= 10);
+        Assert.Equal(ranged.EntityId, choice!.Target.EntityId);
+        Assert.True(choice.Cornered);
+    }
+
+    [Fact]
+    public void ACloserUnreachableMonsterDoesNotHideAReachableAlternative()
+    {
+        var blocked = Monster(10, 8, 5); var reachable = Monster(11, 5, 10);
+        var scene = Scene(blocked, reachable);
+        Assert.Equal(reachable.EntityId, Choose(new(), scene, (x, y) => x == 7)!.Target.EntityId);
+    }
+
+    public static IEnumerable<object[]> Directions => from x in new[] { -1, 0, 1 } from y in new[] { -1, 0, 1 }
+        where x != 0 || y != 0 select new object[] { x, y };
+
+    [Theory]
+    [MemberData(nameof(Directions))]
+    public void InterceptionUsesTheFutureTileAndCutsOffEachObservedRetreatDirection(int dx, int dy)
+    {
+        var target = Monster(10, 10, 10, "Counselor", 10 + dx, 10 + dy);
+        var scene = Scene(target); scene.Players[0].PositionX = 10 - 4 * dx; scene.Players[0].PositionY = 10 - 4 * dy;
+        var decision = Choose(new(), scene)!;
+        Assert.True(decision.Retreating);
+        Assert.False(decision.Cornered);
+        Assert.True((decision.Goal.X - target.FuturePositionX) * dx + (decision.Goal.Y - target.FuturePositionY) * dy > 0);
+        Assert.InRange(Math.Max(Math.Abs(decision.Goal.X - target.FuturePositionX), Math.Abs(decision.Goal.Y - target.FuturePositionY)), 1, 1);
+        Assert.NotEqual((target.PositionX, target.PositionY), decision.Goal);
+    }
+
+    [Theory]
+    [MemberData(nameof(Directions))]
+    public void EveryAdjacentDirectionInterruptsTheChaseForAnAttack(int dx, int dy)
+    {
+        var initial = Monster(10, 12, 5); var adjacent = Monster(11, 5 + dx, 5 + dy, "GoatRanged");
+        var pursuit = new NativeMeleePursuit(preferredTarget: initial.EntityId);
+        var scene = Scene(initial);
+        Assert.False(Choose(pursuit, scene)!.Attack);
+        scene.Monsters.Add(adjacent); scene.Players[0].CurrentAction = new PlayerActionSnapshot { Kind = PlayerActionKind.Move };
+        var choice = Choose(pursuit, scene)!;
+        Assert.True(choice.Attack);
+        Assert.Equal(adjacent.EntityId, choice.Target.EntityId);
+        Assert.Null(choice.Step);
+    }
+
+    [Fact]
+    public void StepsAreBoundedPerTargetAndTheNextTargetIsSelected()
+    {
+        var scene = Scene(Monster(10, 10, 5), Monster(11, 11, 8));
+        var pursuit = new NativeMeleePursuit(maximumChaseSteps: 2);
+        Assert.Equal(10U, Choose(pursuit, scene)!.Target.EntityId);
+        for (var step = 0; step < 10 && Choose(pursuit, scene)!.Target.EntityId == 10; step++) pursuit.Stepped(10);
+        Assert.Equal(11U, Choose(pursuit, scene)!.Target.EntityId);
+        for (var step = 0; step < 10 && Choose(pursuit, scene) is not null; step++) pursuit.Stepped(11);
+        Assert.Null(Choose(pursuit, scene)); Assert.True(pursuit.LastSearchExhausted);
+        scene.Monsters[0].PositionX = 6;
+        Assert.True(Choose(pursuit, scene)!.Attack); // An exhausted chase never prevents an available attack.
+    }
+
+    [Theory]
+    [InlineData(20U)] [InlineData(200U)]
+    public void TickBoundScalesWithTheHostClockAndSwitchesTargets(uint rate)
+    {
+        var scene = Scene(Monster(10, 10, 5), Monster(11, 11, 8)); scene.Tick = 10;
+        var pursuit = new NativeMeleePursuit(rate);
+        Assert.Equal(10U, Choose(pursuit, scene)!.Target.EntityId);
+        scene.Tick += 12 * rate;
+        Assert.Equal(11U, Choose(pursuit, scene)!.Target.EntityId);
+    }
+
+    [Fact]
+    public void ASettledStepReevaluatesNewReachableMeleeInsteadOfKeepingAnEvasiveTarget()
+    {
+        var ranged = Monster(10, 9, 5, "Magma", 10, 5);
+        var scene = Scene(ranged); var pursuit = new NativeMeleePursuit();
+        Assert.Equal(10U, Choose(pursuit, scene)!.Target.EntityId);
+        pursuit.Stepped(10); scene.Tick++;
+        scene.Monsters.Add(Monster(11, 7, 7));
+        Assert.Equal(11U, Choose(pursuit, scene)!.Target.EntityId);
+    }
+
+    [Fact]
+    public void PublishedOpenDoorsAndOccupiedFutureTilesUseTheSameConservativeWalkGrid()
+    {
+        var scene = Scene(Monster(10, 8, 5, "GoatRanged", 9, 5));
+        var geometry = new LevelGeometrySnapshot { Width = 20, Height = 20 };
+        geometry.StaticObjectBlockedCells.Add(7 * 20 + 7);
+        scene.Objects.Add(new ObjectSnapshot { EntityId = 30, LevelId = 5, NativeObjectId = 42, PositionX = 7, PositionY = 7, MissilePassable = true });
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 11, LevelId = 5, Alive = true, IsPlayerMinion = true, PositionX = 5, PositionY = 6 });
+        var blocked = NativeMeleePursuit.BlockedCells(scene, scene.Players[0], geometry);
+        Assert.DoesNotContain(7 * 20 + 7, blocked);
+        Assert.Contains(5 * 20 + 8, blocked); Assert.Contains(5 * 20 + 9, blocked);
+        Assert.Contains(6 * 20 + 5, blocked);
+        scene.Objects[0].MissilePassable = false;
+        Assert.Contains(7 * 20 + 7, NativeMeleePursuit.BlockedCells(scene, scene.Players[0], geometry));
+    }
+
+    private static MonsterSnapshot Monster(uint id, int x, int y, string ai = "Zombie", int? futureX = null, int? futureY = null)
+        => new() { EntityId = id, LevelId = 5, PositionX = x, PositionY = y, Alive = true, NativeAi = ai,
+            HitPoints = 10, MaxHitPoints = 10, Moving = futureX.HasValue, FuturePositionX = futureX ?? x, FuturePositionY = futureY ?? y };
+    private static Snapshot Scene(params MonsterSnapshot[] monsters)
+    {
+        var result = new Snapshot { Tick = 1 }; result.Players.Add(new PlayerSnapshot { EntityId = 1, LevelId = 5, PositionX = 5, PositionY = 5, Life = 100 });
+        result.Monsters.Add(monsters); return result;
+    }
+    private static NativeMeleePursuit.Decision? Choose(NativeMeleePursuit pursuit, Snapshot scene, Func<int, int, bool>? wall = null)
+    {
+        var player = scene.Players[0];
+        bool Open(int x, int y) => x >= 0 && y >= 0 && x < 20 && y < 20 && wall?.Invoke(x, y) != true
+            && !scene.Monsters.Any(monster => monster.Alive && (monster.PositionX == x && monster.PositionY == y
+                || monster.Moving && monster.FuturePositionX == x && monster.FuturePositionY == y));
+        return pursuit.Choose(scene, player, new LevelGeometrySnapshot { Width = 20, Height = 20 }, Open,
+            monster => Math.Max(Math.Abs(player.PositionX - monster.PositionX), Math.Abs(player.PositionY - monster.PositionY)) <= 1);
+    }
+}

@@ -1,4 +1,5 @@
 using Devilution.Client.Protocol;
+using Devilution.Client.PresentationAssets;
 using Devilution.Protocol.V1;
 
 namespace Devilution.Client;
@@ -23,7 +24,8 @@ public partial class WorldPresentation
     private void AddNativePlayerActor(Dictionary<(int X, int Y), List<NativeSceneActorCommand>> commands,
         PlayerSnapshot player, Action draw)
         => AddNativeSceneActorCommand(commands, player.PositionX, player.PositionY, 0, player.EntityId, 0, 0, draw,
-            position: () => ResolveNativePlayerPosition(player), cell: () => NativeSceneActorPlacement.PlayerCell(player));
+            position: () => ResolveNativePlayerPosition(player), cell: () => NativeSceneActorPlacement.PlayerCell(player),
+            lighting: NativeActorLighting.Player(player.EntityId == snapshot!.Players[0].EntityId, NativeActorLighting.ViewerInfravision(snapshot.Players[0])));
 
     private void AddNativeItemActor(Dictionary<(int X, int Y), List<NativeSceneActorCommand>> commands,
         WorldItemSnapshot item, Action draw)
@@ -33,12 +35,13 @@ public partial class WorldPresentation
     private void AddNativeMonsterActor(Dictionary<(int X, int Y), List<NativeSceneActorCommand>> commands,
         MonsterSnapshot monster, Action draw)
         => AddNativeSceneActorCommand(commands, monster.PositionX, monster.PositionY, 1, monster.EntityId, 0, 0, draw,
-            position: () => ResolveNativeMonsterPosition(monster), cell: () => NativeSceneActorPlacement.MonsterCell(monster));
+            position: () => ResolveNativeMonsterPosition(monster), cell: () => NativeSceneActorPlacement.MonsterCell(monster),
+            lighting: NativeActorLighting.Monster(monster, NativeActorLighting.ViewerInfravision(snapshot!.Players[0])));
 
     private void AddNativeSceneActorCommand(
         Dictionary<(int X, int Y), List<NativeSceneActorCommand>> commands,
         int x, int y, int priority, uint entityId, float anchorX, float anchorY, Action draw,
-        Func<bool>? visible = null, Func<ClientPresentationPosition>? position = null, Func<(int X, int Y)>? cell = null)
+        Func<bool>? visible = null, Func<ClientPresentationPosition>? position = null, Func<(int X, int Y)>? cell = null, NativeActorLighting lighting = default)
     {
         if (nativeSceneViewport is not { } view || x < 0 || y < 0 || x >= view.LevelWidth || y >= view.LevelHeight)
             return;
@@ -46,7 +49,7 @@ public partial class WorldPresentation
         var marker = cell?.Invoke() ?? (x, y);
         if (!commands.TryGetValue(marker, out var actors)) commands.Add(marker, actors = []);
         actors.Add(new(priority, entityId, draw, visible) {
-            Position = point, Cell = marker, PositionProvider = position, CellProvider = cell,
+            Position = point, Cell = marker, PositionProvider = position, CellProvider = cell, Lighting = lighting,
         });
     }
 
@@ -87,6 +90,7 @@ public partial class WorldPresentation
 
     private sealed class NativeSceneActorCommand(int priority, uint entityId, Action draw, Func<bool>? visible)
     {
+        public NativeActorLighting Lighting { get; init; }
         public int Priority { get; } = priority;
         public uint EntityId { get; } = entityId;
         public Action Draw { get; } = draw;

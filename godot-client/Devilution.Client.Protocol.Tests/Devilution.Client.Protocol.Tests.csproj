@@ -32,6 +32,10 @@
              Link="Presentation/WorldPresentation.CanvasTransforms.cs" />
     <Compile Include="../Devilution.Client/WorldPresentation.ActorPositions.cs"
              Link="Presentation/WorldPresentation.ActorPositions.cs" />
+    <Compile Include="../Devilution.Client/WorldPresentation.Lighting.cs"
+             Link="Presentation/WorldPresentation.Lighting.cs" />
+    <Compile Include="../Devilution.Client/WorldPresentation.ActorLighting.cs"
+             Link="Presentation/WorldPresentation.ActorLighting.cs" />
     <Compile Include="../Devilution.Client/Main.Travel.cs" Link="Presentation/Main.Travel.cs" />
     <Compile Include="../Devilution.Client/Main.NativeMonsterArt.cs" Link="Presentation/Main.NativeMonsterArt.cs" />
     <Compile Include="../Devilution.Client/Main.AuthoritativeAdmission.cs"
@@ -71,6 +75,7 @@
              Link="Acceptance/NativeTrappedSarcophagusJourneyEvidence.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeThemeObjectJourneyEvidence.cs"
              Link="Acceptance/NativeThemeObjectJourneyEvidence.cs" />
+    <Compile Include="../Devilution.Client/Acceptance/NativeMeleePursuit.cs" Link="Acceptance/NativeMeleePursuit.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeCombatApproachTarget.cs"
              Link="Acceptance/NativeCombatApproachTarget.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeCatacombsDoorTrapObservation.cs"
