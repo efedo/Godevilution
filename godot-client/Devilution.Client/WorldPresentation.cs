@@ -186,6 +186,7 @@ public partial class WorldPresentation : Node2D
             geometryInstallation.Invalidate();
             levels.ApplyAuthoritative(Array.Empty<LevelGeometrySnapshot>());
             currentLevel = LevelLayout.Empty;
+            RefreshDungeonLighting(null, 0);
             viewport = CreateViewportTransform(currentLevel, null);
             QueueRedraw();
             return;
@@ -314,12 +315,16 @@ public partial class WorldPresentation : Node2D
             var reset = displayedProjectileSnapshots.TryGetValue(projectile.EntityId, out var previous)
                 && AuthoritativeProjectilePositionProjection.RequiresPresentationReset(previous, projectile)
                 || snapshotRewound;
+            // Native art uses collision-bounded 16.16 placement without a second smoothing pass.
+            var nativePosition = projectile.NativeAnimation is not null
+                ? AuthoritativeProjectilePositionProjection.ResolvePresentation(projectile, snapshot.Tick, nativePlayerPresentationTick ?? snapshot.Tick, snapshot)
+                : new ClientPresentationPosition(projectile.PositionX, projectile.PositionY);
             UpdatePosition(
                 projectile.EntityId,
-                ToScreen(projectile.PositionX, projectile.PositionY),
+                ToScreen(nativePosition.X, nativePosition.Y),
                 delta,
                 projectile.LevelId,
-                reset);
+                reset || projectile.NativeAnimation is not null);
             if (snapshotDataChanged) displayedProjectileSnapshots[projectile.EntityId] = acceptedSnapshotRevision is null ? projectile.Clone() : projectile;
         }
         if (snapshotDataChanged) {
@@ -342,6 +347,8 @@ public partial class WorldPresentation : Node2D
             foreach (var entityId in displayedProjectileSnapshots.Keys.Where(id => !activeEntityIds.Contains(id)).ToArray())
                 displayedProjectileSnapshots.Remove(entityId);
         }
+        // Keep light sources on the same native missile projection as this frame's sprites.
+        RefreshDungeonLighting(localPlayer, presentationTick);
         if (!PrepareRetainedNativeScene()) QueueRedraw();
     }
 
