@@ -9,6 +9,17 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-11-14 — Native monster art (2.6e)
+
+Suites after merging `b0e098fbd`: server 2397, Diablo 3968 and client 2249 passed; native
+comparisons 5 Domain and 261 Diablo cases. A fresh setup imports 695 monster clips (574
+atlases; only the unused Worm 56–59 sheets missing). On `07ae1f245` all seven headless
+journeys passed, each requiring native monster and corpse draws with no fallback marker;
+before the `.gdignore` fix two timed out importing the atlases and two died in fights. A
+visible L8 run on `7e899ef81` drew and captured a native fight and corpse on each of L5–L8,
+then died in its fresh-host resume fight. Native pixel comparison of monster frames is open:
+the native capture cannot export isolated monster frames (synthetic CL2/TRN tests only).
+
 ### 2026-11-12 — Bounded late-input retry (2.6d)
 
 Suites on `d64531dd8`: server 2319, Diablo 3939 and client 2113 passed; native comparisons

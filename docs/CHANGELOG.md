@@ -5,6 +5,15 @@ acceptance gates are tracked in [working status](migration-status.md); verificat
 is summarized in [test history](test-history.md). Protocol and architecture
 contracts stay in their existing guides.
 
+## 2026-11-14
+
+- Native monster art (2.6e): setup imports a fifth pack with every L1–L8 monster's native
+  sprites and colour variants, and the client draws monsters standing, walking, attacking,
+  hit, using specials and dying in eight directions, with corpses on their last death
+  frame, instead of coloured squares. Snapshots gain presentation-only monster and corpse
+  art identity and action cursors (protocol fields 101–103 and corpse 5–8), outside
+  canonical hashes. Existing setups rebuild once.
+
 ## 2026-11-12
 
 - Bounded late-input retry (2.6d): when the host refuses a still-valid, ledger-backed intent as

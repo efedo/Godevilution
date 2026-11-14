@@ -167,6 +167,8 @@ Passing a scoped test or adding a schema version does not close a milestone.
 - Since 2.6d the client retries the latest eligible `TooLate` intent at most twice,
   with fresh sequences and adaptive ticks, after model-admitted state confirms its
   actor and target are unchanged; uncertain, superseded and final refusals stay failures.
+- Since 2.6e monsters and corpses draw with native art and server-owned animation
+  frames on Town and L1–L8; the coloured marker remains only when art is missing.
 - Optional original player, Town, resident and Cathedral object art pass scoped
   native comparisons; see [test history](test-history.md). Live animation phase,
   lighting, palette cycling, transparency and rendered comparisons remain open.
