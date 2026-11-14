@@ -171,6 +171,7 @@ public sealed partial class DiabloCohortCodec
                 && !(key.Type == typeof(DiabloMonsterState) && property.Name is nameof(DiabloMonsterState.NativeMonsterType)
                     or nameof(DiabloMonsterState.NativeUniqueType) or nameof(DiabloMonsterState.Animation))
                 && !(key.Type == typeof(DiabloCorpseState) && property.Name == nameof(DiabloCorpseState.Animation))
+                && !(key.Type == typeof(DiabloProjectileState) && property.Name is nameof(DiabloProjectileState.NativeAnimation) or nameof(DiabloProjectileState.NativeDrawFlag))
                 && (property.SetMethod is not null
                     || key.Type.GetConstructors().Any(constructor => constructor.GetParameters().Any(parameter =>
                         string.Equals(property.Name, parameter.Name, StringComparison.OrdinalIgnoreCase)

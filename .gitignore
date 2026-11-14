@@ -514,3 +514,6 @@ Testing/
 
 /godot-client/Devilution.Client/assets/native-items/*
 !/godot-client/Devilution.Client/assets/native-items/.gdignore
+
+/godot-client/Devilution.Client/assets/native-missiles/*
+!/godot-client/Devilution.Client/assets/native-missiles/.gdignore

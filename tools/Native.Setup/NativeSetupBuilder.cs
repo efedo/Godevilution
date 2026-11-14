@@ -6,6 +6,7 @@ using Devilution.Diablo;
 using Devilution.Tools.NativeObjectArt;
 using Devilution.Tools.NativeMonsterArt;
 using Devilution.Tools.NativeItemArt;
+using Devilution.Tools.NativeMissileArt;
 using Devilution.Tools.NativePlayerArt;
 using Devilution.Tools.NativeSceneArt;
 using Devilution.Tools.NativeTownerArt;
@@ -25,7 +26,8 @@ public sealed record NativeSetupState(
     string TownerPack,
     string ObjectPack,
     string MonsterPack = "",
-    string ItemPack = "");
+    string ItemPack = "",
+    string MissilePack = "");
 
 /**
  * Builds the all-class native profile (Town, Cathedral, and the Catacombs inputs) and
@@ -53,6 +55,7 @@ public static class NativeSetupBuilder
         ("native-objects", NativeObjectArtCompiler.CatalogFileName),
         ("native-monsters", NativeMonsterArtCompiler.CatalogFileName),
         ("native-items", NativeItemArtCompiler.CatalogFileName),
+        ("native-missiles", NativeMissileArtCompiler.CatalogFileName),
     ];
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
@@ -75,7 +78,7 @@ public static class NativeSetupBuilder
         if (state is null || state.SchemaVersion != NativeSetupFingerprint.SchemaVersion || state.Fingerprint != fingerprint
             || string.IsNullOrEmpty(state.ProfileDirectory)
             || !File.Exists(Path.Combine(state.ProfileDirectory, TownProfileFileName))
-            || new[] { state.PlayerPack, state.ScenePack, state.TownerPack, state.ObjectPack, state.MonsterPack, state.ItemPack }
+            || new[] { state.PlayerPack, state.ScenePack, state.TownerPack, state.ObjectPack, state.MonsterPack, state.ItemPack, state.MissilePack }
                 .Any(pack => string.IsNullOrWhiteSpace(pack) || !File.Exists(ResourceToFile(repositoryRoot, pack))))
             return null;
         return state;
@@ -110,7 +113,7 @@ public static class NativeSetupBuilder
             foreach (var pack in packs.Where(Directory.Exists))
                 Directory.Delete(pack, recursive: true);
             var source = new NativeArchiveSource(archive, assets);
-            log.WriteLine("Importing player, scene, resident, object, monster and item art...");
+            log.WriteLine("Importing player, scene, resident, object, monster, item and missile art...");
             var profileSet = NativePlayerArtProfiles.LoadDirectories(townProfiles);
             NativePlayerArtCompiler.Import(new(string.Empty, Path.Combine(assets, "txtdata"), Path.Combine(repositoryRoot, "server", "content", "base"),
                 packs[0], "levels/towndata/town.pal", "levels/l1data/l1_1.pal", profileSet.ContentManifestHashes, profileSet.LevelBindings, source));
@@ -123,6 +126,9 @@ public static class NativeSetupBuilder
             NativeItemArtCompiler.Import(new(string.Empty, Path.Combine(repositoryRoot, "legacy-native", "game", "items", "items.cpp"),
                 Path.Combine(assets, "data", "inv", "objcurs-widths.txt"), townProfiles, packs[5], source));
 
+            NativeMissileArtCompiler.Import(new(string.Empty, Path.Combine(assets, "txtdata"), townProfiles, packs[6], source,
+                Path.Combine(repositoryRoot, "server", "content", "base", "monster_missiles.tsv")));
+
             var profileDirectory = PublishProfile(setupRoot, townDirectory);
             using var profile = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(profileDirectory, TownProfileFileName)));
             var state = new NativeSetupState(NativeSetupFingerprint.SchemaVersion, fingerprint, archivePath, profileDirectory,
@@ -132,7 +138,8 @@ public static class NativeSetupBuilder
                 FileToResource(repositoryRoot, packs[2], PackFolders[2].Catalog),
                 FileToResource(repositoryRoot, packs[3], PackFolders[3].Catalog),
                 FileToResource(repositoryRoot, packs[4], PackFolders[4].Catalog),
-                FileToResource(repositoryRoot, packs[5], PackFolders[5].Catalog));
+                FileToResource(repositoryRoot, packs[5], PackFolders[5].Catalog),
+                FileToResource(repositoryRoot, packs[6], PackFolders[6].Catalog));
             var statePath = Path.Combine(setupRoot, StateFileName);
             File.WriteAllText(statePath + ".tmp", JsonSerializer.Serialize(state, Json).Replace("\n", "\r\n", StringComparison.Ordinal),
                 new UTF8Encoding(false));

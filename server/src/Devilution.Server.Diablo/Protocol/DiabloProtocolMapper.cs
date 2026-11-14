@@ -546,7 +546,8 @@ internal static partial class DiabloProtocolMapper
                     projectile.DamageType,
                     projectile.NativeMissileId),
                 NativeMissileId = projectile.NativeMissileId ?? string.Empty,
-                PresentationKind = ResolveProjectilePresentationKind(
+                NativeAnimation = ProjectMissileAnimation(projectile.NativeAnimation),
+                PresentationKind = projectile.NativeDrawFlag == false ? ProjectilePresentationKind.Hidden : ResolveProjectilePresentationKind(
                     projectile.Behavior,
                     projectile.Phase,
                     projectile.DamageType),
@@ -1468,6 +1469,8 @@ internal static partial class DiabloProtocolMapper
                 (AuthoritativeDamageType)projectile.DamageType,
                 projectile.AreaRadius,
                 projectile.RemainingTicks) {
+                NativeAnimation = RestoreMissileAnimation(projectile.NativeAnimation),
+                NativeDrawFlag = projectile.PresentationKind == ProjectilePresentationKind.Hidden ? false : projectile.NativeAnimation is not null ? true : null,
                 Behavior = (AuthoritativeProjectileBehavior)projectile.Behavior,
                 NativeMissileId = (AuthoritativeProjectileBehavior)projectile.Behavior == AuthoritativeProjectileBehavior.MonsterMagic
                     ? string.IsNullOrEmpty(projectile.NativeMissileId)

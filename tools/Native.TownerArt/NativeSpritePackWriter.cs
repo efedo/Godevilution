@@ -39,7 +39,7 @@ public sealed class NativeSpritePackWriter : IDisposable
     public void Track(string path, ReadOnlySpan<byte> bytes) => sources[path] = new(path, NativeSpriteCatalogFormat.Sha256(bytes));
     public void Alias(string kind, int id, string targetKind, int targetId) => aliases.Add(new(kind, id, targetKind, targetId));
     public void Clip(string clipKind, int id, string location, IReadOnlyList<IReadOnlyList<NativeTownerCelFrame>> directions,
-        int[] delays, bool icon = false, string blend = "opaque", int? anchorX = null)
+        int[] delays, bool icon = false, string blend = "opaque", int? anchorX = null, byte[]? translation = null)
     {
         if (!palettes.TryGetValue(location, out var palette)) {
             var path = location switch { "town" => "levels/towndata/town.pal", "cathedral" => "levels/l1data/l1_1.pal", _ => "levels/l2data/l2_1.pal" };
@@ -48,7 +48,7 @@ public sealed class NativeSpritePackWriter : IDisposable
         var regions = new List<NativeSpriteFrame>();
         for (var d = 0; d < directions.Count; d++) {
             var frames = directions[d]; var sheet = new NativeTownerCelSheet([frames]);
-            var png = NativeTownerArtPng.EncodeAtlas(sheet, palette); var hash = NativeSpriteCatalogFormat.Sha256(png.Png);
+            var png = NativeTownerArtPng.EncodeAtlas(sheet, palette, translation); var hash = NativeSpriteCatalogFormat.Sha256(png.Png);
             if (!hashes.TryGetValue(hash, out var atlas)) {
                 pixels += (long)png.Width * png.Height;
                 if (pixels > 256L * 1024 * 1024 || atlases.Count >= 4096) throw new InvalidDataException("Sprite pack exceeds its pixel/count bound.");

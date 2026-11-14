@@ -56,6 +56,7 @@ public sealed class AuthoritativeSaveCodec
             allowZeroPlayerEntityId: true);
         // Live-only death intervals restart as the corpse's final frame on a fresh host.
         foreach (var corpse in protocolSnapshot.Corpses) corpse.Animation = null;
+        DiabloProtocolMapper.ClearLiveMissilePresentation(protocolSnapshot);
         var snapshotBase64 = Convert.ToBase64String(protocolSnapshot.ToByteArray());
         if (snapshot.CathedralDoors is not null) {
             if (snapshot.CathedralDepthWorldIdentity is null)

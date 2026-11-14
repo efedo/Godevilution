@@ -53,6 +53,17 @@ public sealed class AuthoritativeProjectile
         StartY = positionY;
     }
 
+    // Transient cosmetic state follows this missile's lifetime and is intentionally absent from snapshots used by saves/hashes.
+    internal int? NativePresentationInitialFrame { get; set; }
+    internal AuthoritativeNativeMissilePresentation? NativePresentation { get; private set; }
+    internal void PrepareNativePresentation() => NativePresentation ??= new(this);
+    internal DiabloProjectileAnimationState? CaptureNativeAnimation() { PrepareNativePresentation(); return NativePresentation!.Capture(); }
+    internal bool? NativeDrawFlag { get {
+        PrepareNativePresentation();
+        return NativePresentation!.HasGraphic ? NativePresentation.Draw
+            : AuthoritativeNativeMissilePresentation.IsHiddenController(Behavior) ? false : null;
+    } }
+
     public uint EntityId { get; }
     public uint SourceEntityId { get; }
     public uint TargetEntityId { get; }

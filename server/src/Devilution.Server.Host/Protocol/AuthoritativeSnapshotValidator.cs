@@ -1446,6 +1446,7 @@ public static class AuthoritativeSnapshotValidator
     private static void ValidateProjectiles(Snapshot snapshot)
     {
         foreach (var projectile in snapshot.Projectiles) {
+            AuthoritativeProjectileAnimationState.Validate(projectile.NativeAnimation);
             var nativeTrap = IsNativeObjectTrapProjectile(projectile, snapshot);
             if (projectile.SourceEntityId == 0
                 || projectile.SpellId == 0 && !IsWeaponProjectile(projectile.Behavior) && !nativeTrap

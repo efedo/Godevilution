@@ -350,7 +350,7 @@ public sealed partial class DiabloCombatCommandProcessor
             ResistantDamageDivisor = controller.ResistantDamageDivisor,
             EffectiveSpellLevel = controller.EffectiveSpellLevel,
         };
-        _ = random.RandomIntBetween(1, 8);
+        segment.NativePresentationInitialFrame = random.RandomIntBetween(1, 8) - 1;
         world.Projectiles.Add(entityId, segment);
     }
 

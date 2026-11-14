@@ -98,6 +98,7 @@ public partial class WorldPresentation : Node2D
         BindNativeTownerIdentity(contentManifestHash);
         BindNativeObjectIdentity(contentManifestHash);
         BindNativeMonsterArt(contentManifestHash, snapshot?.Players.FirstOrDefault()?.LevelId ?? 0);
+        BindNativeMissileArt(contentManifestHash, snapshot?.Players.FirstOrDefault()?.LevelId ?? 0);
         BindNativeItemArt(contentManifestHash, snapshot?.Players.FirstOrDefault()?.LevelId ?? 0);
         if (!assets.SetNativePlayerContentIdentity(contentManifestHash))
             return;
@@ -164,6 +165,7 @@ public partial class WorldPresentation : Node2D
             nativeObjectAssets.Bind(null, 0);
             BindNativeMonsterArt(null, 0);
             BindNativeItemArt(null, 0);
+            BindNativeMissileArt(null, 0);
             objectBindingChanges.Invalidate();
             townerBindingChanges.Invalidate();
             nativeTownerAssets.Bind(null, string.Empty, Array.Empty<NativeTownResidentSnapshot>());
@@ -236,6 +238,8 @@ public partial class WorldPresentation : Node2D
         ResolveNativeScene(localPlayer);
         BindNativeMonsterArt(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
         BindNativeItemArt(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
+        BindNativeMissileArt(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
+        ObserveNativeMissileSources();
         ObserveNativeItemRows();
         if (objectBindingChanges.ShouldUpdate(true, (nativeObjectContentIdentity, localPlayer?.LevelId ?? 0))) {
             cachedObjectPack = null;
@@ -491,7 +495,7 @@ public partial class WorldPresentation : Node2D
     {
         if (DrawNativeSceneWorld())
             return;
-        doorDrawObservations.Clear(); nativeTownerDraws.Clear(); nativeObjectDraws.Clear(); nativeMonsterDraws.Clear(); nativeItemDraws.Clear();
+        doorDrawObservations.Clear(); nativeTownerDraws.Clear(); nativeObjectDraws.Clear(); nativeMonsterDraws.Clear(); nativeItemDraws.Clear(); nativeMissileDraws.Clear();
         DrawGrid();
         if (snapshot is null || snapshot.Players.Count == 0)
             return;
@@ -1176,6 +1180,7 @@ public partial class WorldPresentation : Node2D
         var kind = ProjectilePresentationStyle.Resolve(projectile);
         if (kind == ProjectilePresentationKind.Hidden)
             return;
+        if (TryDrawNativeMissile(projectile)) return;
         var beam = kind == ProjectilePresentationKind.Beam;
         var stoneCurse = kind == ProjectilePresentationKind.StoneCurse;
         var guardian = kind == ProjectilePresentationKind.Guardian;

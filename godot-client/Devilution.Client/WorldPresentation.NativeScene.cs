@@ -263,7 +263,7 @@ public partial class WorldPresentation
                 commands,
                 projectile.PositionX,
                 projectile.PositionY,
-                6,
+                NativeMissilePresentation.PreDraw(projectile) ? -1 : 6,
                 projectile.EntityId,
                 sceneViewport,
                 () => DrawProjectile(projectile));

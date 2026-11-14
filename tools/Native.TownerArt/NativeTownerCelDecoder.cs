@@ -8,7 +8,7 @@ public sealed record NativeTownerCelFrame(int Width, int Height, byte[] Indices,
     public void Validate(string description)
     {
         var pixelCount = checked(Width * Height);
-        if (Width is < 1 or > NativeTownerCelDecoder.MaximumFrameWidth
+        if (Width is < 1 or > NativeTownerCelDecoder.MaximumRasterWidth
             || Height is < 1 or > NativeTownerCelDecoder.MaximumFrameHeight
             || pixelCount > NativeTownerCelDecoder.MaximumPixelsPerFrame
             || Indices.Length != pixelCount
@@ -27,8 +27,9 @@ public static class NativeTownerCelDecoder
     public const int MaximumInputBytes = 64 * 1024 * 1024;
     public const int MaximumGroupCount = 8;
     public const int MaximumFramesPerGroup = 64;
-    // The shared CEL decoder also reads the native 160px burning-cross object.
+    // CEL input bounds stay unchanged; the shared PNG raster also stores CL2 right spill.
     public const int MaximumFrameWidth = 160;
+    public const int MaximumRasterWidth = 512;
     public const int MaximumFrameHeight = 1024;
     public const int MaximumPixelsPerFrame = 128 * 1024;
     public const long MaximumPixelsPerSheet = 16L * 1024 * 1024;
