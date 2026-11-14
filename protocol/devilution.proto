@@ -1385,6 +1385,8 @@ message ProjectileAnimationSnapshot {
 	bool reverse = 7;
 	// True when the animation wraps instead of stopping on its last frame.
 	bool loop = 8;
+	// Native light radius the missile currently emits (AddLight/ChangeLight); zero is no light.
+	uint32 light_radius = 9;
 }
 
 enum ProjectilePresentationKind {
