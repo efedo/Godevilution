@@ -68,6 +68,7 @@ public sealed class NativeItemArtTests
         var catalog = Parse(ItemArtFixture.PresentationData()); var projector = new NativeItemPresentation();
         var item = new WorldItemSnapshot { EntityId = 9, ItemSeed = 44, LevelId = 1,
             State = new() { NativeCursorGraphic = 5, ItemIndex = 99, UniqueId = 7, Magical = 2 } };
+        projector.ObserveSnapshot(Array.Empty<WorldItemSnapshot>(), 1, 99);
         projector.ObserveSnapshot(new[] { item }, 1, 100);
         Assert.True(projector.TryFloor(catalog, item, ItemArtFixture.Hash, 1, 100, out var frame)); Assert.Equal(0, frame.Region.Frame);
         Assert.True(projector.TryFloor(catalog, item, ItemArtFixture.Hash, 1, 101.9, out frame)); Assert.Equal(1, frame.Region.Frame);
@@ -164,6 +165,35 @@ public sealed class NativeItemArtTests
         presentation.ObserveSnapshot(new[] { item }, 1, 100);
         Assert.True(presentation.TryFloor(catalog, item, ItemArtFixture.Hash, 1, 119, out var f)); Assert.Equal(9, f.Region.Frame);
         Assert.True(presentation.TryFloor(catalog, item, ItemArtFixture.Hash, 1, 120, out f)); Assert.Equal(0, f.Region.Frame);
+    }
+    [Fact]
+    public void ExistingFloorItemsRestOnEntryRevisitAndFreshHostResumeWhileOnlyNewDropsAnimate()
+    {
+        var data = ItemArtFixture.PresentationData();
+        var catalog = Parse(data with { ProfileBindings = [new(ItemArtFixture.Hash, 1, "cathedral"), new(ItemArtFixture.Hash, 2, "cathedral")] });
+        var presentation = new NativeItemPresentation();
+        var item = new WorldItemSnapshot { EntityId = 1, ItemSeed = 7, LevelId = 1, State = new() { NativeCursorGraphic = 4 } };
+        void Frame(int expected, double tick) {
+            Assert.True(presentation.TryFloor(catalog, item, ItemArtFixture.Hash, 1, tick, out var frame)); Assert.Equal(expected, frame.Region.Frame);
+        }
+        presentation.ObserveSnapshot([item], 1, 100); Frame(2, 100); // Pre-existing on first admission.
+        presentation.ObserveSnapshot([], 2, 200);
+        presentation.ObserveSnapshot([item], 1, 300); Frame(2, 300); // Revisit never replays a drop.
+        presentation.Reset(); presentation.ObserveSnapshot([item.Clone()], 1, 400); Frame(2, 400); // New host/session.
+        presentation.ObserveSnapshot([], 1, 401);
+        presentation.ObserveSnapshot([item], 1, 402); Frame(0, 402); Frame(1, 403); Frame(2, 404);
+        presentation.Reset(); Frame(2, 500); // Drawing before an admission also starts at rest.
+    }
+    [Fact]
+    public void OrdinaryNativeItemDrawsBeforeThePlayerAndMonsterInItsCell()
+    {
+        var world = new Devilution.Client.WorldPresentation();
+        var view = NativeSceneViewport.Create(808, 520, 112, 112, 50, 50);
+        world.BeginRetainedPlayerTest(new() { EntityId = 1, PositionX = 50, PositionY = 50 }, new(50, 50), view);
+        var anchor = view.CellBottomAnchor(50, 50);
+        world.AddRetainedRemoteTestActor(2, true, new((float)anchor.X, (float)anchor.Y), 50, 50);
+        world.AddRetainedItemTestActor(new() { EntityId = 99, PositionX = 50, PositionY = 50 });
+        Assert.Equal([99U, 1U, 2U], world.RetainedTestOrder(50, 50));
     }
     internal static string Serialize(NativeSpriteCatalogData data) => JsonSerializer.Serialize(data with { PackId = NativeSpriteCatalogFormat.PackId(data) }, NativeSpriteCatalogFormat.Json);
     internal static NativeSpriteCatalog Parse(NativeSpriteCatalogData data) { Assert.True(NativeSpriteCatalog.TryParse(Serialize(data), data.PackKind, out var catalog, out var error), error); return catalog!; }

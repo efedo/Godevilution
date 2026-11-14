@@ -509,6 +509,15 @@ public partial class WorldPresentation : Node2D
         var localStatusPresentation = StatusPresentationStyle.ResolvePlayer(localPlayer);
         var searchActive = localStatusPresentation.Contains(StatusPresentationKind.Search);
         DrawTargetPreview();
+        foreach (var item in snapshot.WorldItems.Where(item =>
+                     AuthoritativeWorldItemPresentationVisibility.IsVisible(
+                         item,
+                         currentLevel,
+                         localGeometry,
+                         localPlayer.PositionX,
+                         localPlayer.PositionY,
+                         localLightRadius)))
+            DrawItem(item, searchActive);
         foreach (var player in snapshot.Players.Where(player =>
                      player.EntityId == localPlayer.EntityId
                      || AuthoritativeNativeVisionVisibility.IsVisible(
@@ -541,15 +550,6 @@ public partial class WorldPresentation : Node2D
                          localLightRadius)))
             DrawMonster(monster);
         DrawGenericTowners();
-        foreach (var item in snapshot.WorldItems.Where(item =>
-                     AuthoritativeWorldItemPresentationVisibility.IsVisible(
-                         item,
-                         currentLevel,
-                         localGeometry,
-                         localPlayer.PositionX,
-                         localPlayer.PositionY,
-                         localLightRadius)))
-            DrawItem(item, searchActive);
         foreach (var @object in snapshot.Objects.Where(@object =>
                      AuthoritativeObjectPresentationVisibility.IsVisible(
                          @object,

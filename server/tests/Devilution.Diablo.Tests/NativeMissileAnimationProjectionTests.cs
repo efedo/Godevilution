@@ -151,7 +151,7 @@ public sealed class NativeMissileAnimationProjectionTests
     public void GameplayRecordIdentityExcludesOnlyLiveMissilePresentation()
     {
         var state = new DiabloProjectileState(100, 7, 0, 3, 5, 40, 41, 48, 49, 1, AuthoritativeDamageType.Fire, 0, 100);
-        var live = state with { NativeAnimation = new(3, 0, 7, 0, 1, 8, false, true), NativeDrawFlag = false };
+        var live = state with { NativeAnimation = new(3, 0, 7, 0, 1, 8, false, true, LightRadius: 15), NativeDrawFlag = false };
         Assert.Equal(state, live); Assert.Equal(state.GetHashCode(), live.GetHashCode());
         Assert.Single(new HashSet<DiabloProjectileState> { state, live });
         Assert.NotEqual(state, live with { RemainingTicks = 99 });

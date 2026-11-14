@@ -25,6 +25,11 @@ public partial class WorldPresentation
         => AddNativeSceneActorCommand(commands, player.PositionX, player.PositionY, 0, player.EntityId, 0, 0, draw,
             position: () => ResolveNativePlayerPosition(player), cell: () => NativeSceneActorPlacement.PlayerCell(player));
 
+    private void AddNativeItemActor(Dictionary<(int X, int Y), List<NativeSceneActorCommand>> commands,
+        WorldItemSnapshot item, Action draw)
+        // world_renderer.cpp DrawDungeon: ordinary items precede the tile's player and monster.
+        => AddNativeSceneActorCommand(commands, item.PositionX, item.PositionY, -1, item.EntityId, 0, 0, draw);
+
     private void AddNativeMonsterActor(Dictionary<(int X, int Y), List<NativeSceneActorCommand>> commands,
         MonsterSnapshot monster, Action draw)
         => AddNativeSceneActorCommand(commands, monster.PositionX, monster.PositionY, 1, monster.EntityId, 0, 0, draw,

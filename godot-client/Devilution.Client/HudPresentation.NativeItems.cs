@@ -10,6 +10,7 @@ public partial class HudPresentation
     private readonly Dictionary<Button, TextureRect> itemCellIcons = [];
     private TextureRect? heldNativeIcon;
     private ItemStateSnapshot? heldNativeState;
+    private bool heldNativeNeedsRefresh = true;
     private bool hidItemPointer;
     internal string? NativeItemIconFailure { get; private set; }
     private (string? Hash, uint Level)? nativeItemIconBinding;
@@ -19,7 +20,7 @@ public partial class HudPresentation
         nativeItemIconBinding = (hash, level); nativeItemIcons.Bind(hash, level);
         inventoryChanges.Invalidate(); beltChanges.Invalidate(); equipmentChanges.Invalidate();
         storeChanges.Invalidate(); stashChanges.Invalidate(); quickBeltChanges.Invalidate();
-        heldNativeState = null;
+        heldNativeNeedsRefresh = true;
     }
     private void UpdateNativeHeldPosition()
     {
@@ -53,14 +54,14 @@ public partial class HudPresentation
     private void ApplyNativeHeldItem(PlayerSnapshot? player)
     {
         if (heldNativeIcon is null) {
-            heldNativeIcon = new TextureRect { MouseFilter = Control.MouseFilterEnum.Ignore, ZIndex = 100,
+            heldNativeIcon = new TextureRect { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore, ZIndex = 100,
                 TextureFilter = CanvasItem.TextureFilterEnum.Nearest, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.Keep };
             AddChild(heldNativeIcon);
         }
         var item = NativeItemPresentation.HeldIconState(player, selectedItemReference);
-        if (!ReferenceEquals(heldNativeState, item)) {
-            heldNativeState = item; heldNativeIcon.Texture = NativeIcon(item);
+        if (heldNativeNeedsRefresh || !ReferenceEquals(heldNativeState, item)) {
+            heldNativeNeedsRefresh = false; heldNativeState = item; heldNativeIcon.Texture = NativeIcon(item);
             heldNativeIcon.Visible = heldNativeIcon.Texture is not null;
             if (heldNativeIcon.Texture is { } texture) heldNativeIcon.Size = texture.GetSize();
         }

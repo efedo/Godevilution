@@ -211,14 +211,7 @@ public partial class WorldPresentation
             AddNativeMonsterActor(commands, monster, () => DrawMonster(monster));
         }
         foreach (var item in visibleItems) {
-            AddNativeSceneActorCommand(
-                commands,
-                item.PositionX,
-                item.PositionY,
-                2,
-                item.EntityId,
-                sceneViewport,
-                () => DrawItem(item, searchActive));
+            AddNativeItemActor(commands, item, () => DrawItem(item, searchActive));
         }
         foreach (var @object in visibleObjects) {
             AddNativeSceneActorCommand(
@@ -263,7 +256,7 @@ public partial class WorldPresentation
                 commands,
                 projectile.PositionX,
                 projectile.PositionY,
-                NativeMissilePresentation.PreDraw(projectile) ? -1 : 6,
+                NativeMissilePresentation.PreDraw(projectile) ? -2 : 6,
                 projectile.EntityId,
                 sceneViewport,
                 () => DrawProjectile(projectile));

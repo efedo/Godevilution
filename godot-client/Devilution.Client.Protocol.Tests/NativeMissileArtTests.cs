@@ -66,7 +66,13 @@ public sealed class NativeMissileArtTests
         snapshot = Snapshot.Parser.ParseFrom(snapshot.ToByteArray());
         var model = new AuthoritativeClientModel(); model.Apply(new AuthoritativeClientMessage(Snapshot: snapshot));
         Assert.Equal(0U, model.Snapshot!.Projectiles[0].NativeAnimation.Frame);
-        var invalid = snapshot.Clone(); invalid.Tick++; invalid.Projectiles[0].NativeAnimation.Frame = 8;
+        var lit = snapshot.Clone(); lit.Tick++; lit.Projectiles[0].NativeAnimation.LightRadius = 4;
+        model.Apply(new AuthoritativeClientMessage(Snapshot: lit));
+        Assert.Equal(4U, model.Snapshot.Projectiles[0].NativeAnimation.LightRadius);
+        var excessiveLight = lit.Clone(); excessiveLight.Tick++; excessiveLight.Projectiles[0].NativeAnimation.LightRadius = 16;
+        Assert.Throws<InvalidDataException>(() => model.Apply(new AuthoritativeClientMessage(Snapshot: excessiveLight)));
+        Assert.Equal(4U, model.Snapshot.Projectiles[0].NativeAnimation.LightRadius);
+        var invalid = snapshot.Clone(); invalid.Tick += 2; invalid.Projectiles[0].NativeAnimation.Frame = 8;
         Assert.Throws<InvalidDataException>(() => model.Apply(new AuthoritativeClientMessage(Snapshot: invalid)));
         Assert.Equal(0U, model.Snapshot.Projectiles[0].NativeAnimation.Frame);
     }

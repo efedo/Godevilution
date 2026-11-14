@@ -21,7 +21,8 @@ public partial class WorldPresentation
     private void BindNativeItemArt(string? hash, uint level)
     {
         if (nativeItemBinding == (hash, level)) return;
-        nativeItemBinding = (hash, level); nativeItemAssets.Bind(hash, level); nativeItemPresentation.Reset(); nativeItemRows = null; nativeItemDraws.Clear();
+        if (hash is null || nativeItemBinding?.Hash != hash) nativeItemPresentation.Reset();
+        nativeItemBinding = (hash, level); nativeItemAssets.Bind(hash, level); nativeItemRows = null; nativeItemDraws.Clear();
     }
     private bool TryDrawNativeItem(WorldItemSnapshot item, Vector2 anchor)
     {

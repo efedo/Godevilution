@@ -1,7 +1,7 @@
 namespace Devilution.Diablo;
 
 /** missiles.cpp SetMissAnim/SetMissDir and ProcessMissiles, advanced alongside the existing process function only. */
-internal sealed class AuthoritativeNativeMissilePresentation
+internal sealed partial class AuthoritativeNativeMissilePresentation
 {
     private readonly uint initialDuration;
     private readonly uint cosmeticSeed;
@@ -19,7 +19,7 @@ internal sealed class AuthoritativeNativeMissilePresentation
         var selected = Select(p); SetAnimation(selected.Graphic, selected.Direction);
         if (graphic == (int)NativeMissileGraphic.Arrow) frame = Aim16(p);
         else if (p.Phase != AuthoritativeProjectilePhase.Impact && IsRandomStart(graphic)) frame = p.NativePresentationInitialFrame ?? CosmeticFrame(8, 0);
-        Draw = IsDrawn(p);
+        Draw = IsDrawn(p); InitializeLight(p);
         previousGuardianState = p.GuardianState; previousPathIndex = p.PathIndex;
     }
     internal void BeforeProcess(AuthoritativeProjectile p) => delayed = p.ActivationDelayTicks != 0;
@@ -28,6 +28,7 @@ internal sealed class AuthoritativeNativeMissilePresentation
         if (lastProcessed == tick) return;
         lastProcessed = tick;
         if (delayed) { Draw = false; return; }
+        var previousGraphic = graphic; var previousFrame = frame; var previousDirection = direction;
         age++;
         var selected = Select(p);
         if (selected.Graphic != graphic || selected.Direction != direction) SetAnimation(selected.Graphic, selected.Direction);
@@ -50,6 +51,7 @@ internal sealed class AuthoritativeNativeMissilePresentation
         }
         if (p.Behavior == AuthoritativeProjectileBehavior.InfernoSegment && initialDuration > 20 && age == initialDuration - 20)
             frame = 19; // ProcessInferno sets native frame 20, then ProcessMissiles wraps it to frame 1.
+        UpdateLight(p, previousGraphic, previousFrame, previousDirection);
         if (ticksPerFrame != 0 && ++frameTick >= ticksPerFrame) {
             frameTick = 0; frame += reverse ? -1 : 1;
             if (frame >= frameCount) frame = 0;
@@ -57,7 +59,7 @@ internal sealed class AuthoritativeNativeMissilePresentation
         }
         Draw = IsDrawn(p);
     }
-    internal DiabloProjectileAnimationState? Capture() => graphic < 0 ? null : new(graphic, direction, frame, frameTick, ticksPerFrame, frameCount, reverse, Loop: true);
+    internal DiabloProjectileAnimationState? Capture() => graphic < 0 ? null : new(graphic, direction, frame, frameTick, ticksPerFrame, frameCount, reverse, Loop: true, LightRadius: lightRadius);
     private void SetAnimation(int value, int group)
     {
         if (!NativeMissileGraphics.TryGet(value, out var d) || group < 0 || group >= d.Groups) {
@@ -106,7 +108,7 @@ internal sealed class AuthoritativeNativeMissilePresentation
         switch (p.Behavior) {
         case AuthoritativeProjectileBehavior.WeaponArrow:
             g = p.ElementalLightningDamage > 0 ? impact ? NativeMissileGraphic.ChargedBolt : NativeMissileGraphic.LightningArrow
-                : p.ElementalFireDamage > 0 ? impact ? NativeMissileGraphic.MagmaBallExplosion : NativeMissileGraphic.FireArrow : NativeMissileGraphic.Arrow;
+                : p.ElementalFireDamage > 0 || p.NativeMissileId == "FireArrow" ? impact ? NativeMissileGraphic.MagmaBallExplosion : NativeMissileGraphic.FireArrow : NativeMissileGraphic.Arrow;
             break;
         case AuthoritativeProjectileBehavior.MonsterArrow: g = NativeMissileGraphic.Arrow; break;
         case AuthoritativeProjectileBehavior.ChargedBolt: case AuthoritativeProjectileBehavior.MonsterChargedBolt:
