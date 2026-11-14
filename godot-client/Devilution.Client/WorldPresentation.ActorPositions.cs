@@ -32,6 +32,18 @@ public partial class WorldPresentation
         // world_renderer.cpp DrawDungeon: ordinary items precede the tile's player and monster.
         => AddNativeSceneActorCommand(commands, item.PositionX, item.PositionY, -1, item.EntityId, 0, 0, draw);
 
+    /** A missile's interpolated tile owns both depth order and its light-table cell, as tileForRendering does natively. */
+    private void AddNativeProjectileActor(Dictionary<(int X, int Y), List<NativeSceneActorCommand>> commands,
+        ProjectileSnapshot projectile, Action draw)
+    {
+        ClientPresentationPosition point = default;
+        AddNativeSceneActorCommand(commands, projectile.PositionX, projectile.PositionY,
+            NativeMissilePresentation.PreDraw(projectile) ? -2 : 6, projectile.EntityId, 0, 0, draw,
+            position: () => point = NativeMissilePresentation.Position(projectile, snapshot!.Tick, nativePlayerPresentationTick ?? snapshot.Tick, snapshot),
+            cell: () => NativeMissilePresentation.RenderCell(projectile, point),
+            lighting: NativeActorLighting.Missile(projectile, NativeActorLighting.UniqueMissileSource(snapshot!, projectile.SourceEntityId)));
+    }
+
     private void AddNativeMonsterActor(Dictionary<(int X, int Y), List<NativeSceneActorCommand>> commands,
         MonsterSnapshot monster, Action draw)
         => AddNativeSceneActorCommand(commands, monster.PositionX, monster.PositionY, 1, monster.EntityId, 0, 0, draw,
@@ -61,7 +73,7 @@ public partial class WorldPresentation
                 if (actor.PositionProvider is not null) retainedMovingActors.Add(actor);
     }
 
-    /** Refresh pixel offsets; only a native occupancy-marker change can move an actor between retained cells. */
+    /** Refresh pixel offsets and native actor markers / missile tileForRendering before retained cell ordering. */
     private bool RefreshRetainedActorPositions(NativeSceneViewport view)
     {
         var changedCells = false;

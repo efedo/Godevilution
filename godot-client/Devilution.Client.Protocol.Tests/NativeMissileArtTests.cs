@@ -147,7 +147,7 @@ public sealed class NativeMissileArtTests
     [Fact]
     public void PlacementUsesNativeFixedPointTravelAndPredrawMatchesFlashTopAndAcidPuddle()
     {
-        var p = new ProjectileSnapshot { PositionX = 11, PositionY = 10, StartX = 10, StartY = 10,
+        var p = new ProjectileSnapshot { NativeMissileId = "Firebolt", PositionX = 11, PositionY = 10, StartX = 10, StartY = 10,
             TraveledX = 32 << 16, TraveledY = 16 << 16, VelocityX = 16 << 16, RemainingTicks = 10 };
         Assert.Equal(new ClientPresentationPosition(11, 10), NativeMissilePresentation.Position(p, 100, 100));
         Assert.Equal(new ClientPresentationPosition(11.25, 9.75), NativeMissilePresentation.Position(p, 100, 101));
@@ -157,6 +157,30 @@ public sealed class NativeMissileArtTests
         p.NativeAnimation = new() { Graphic = (uint)NativeMissileGraphic.AcidPuddle }; Assert.True(NativeMissilePresentation.PreDraw(p));
         p.NativeAnimation.Graphic = (uint)NativeMissileGraphic.FlashTop; Assert.True(NativeMissilePresentation.PreDraw(p));
         p.NativeAnimation.Graphic = (uint)NativeMissileGraphic.Fireball; Assert.False(NativeMissilePresentation.PreDraw(p));
+    }
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public void NativeSpritePlacementSharesCollisionClampingWithLightingAndNeverExtrapolatesPastOneTick(bool wall)
+    {
+        var p = new ProjectileSnapshot { EntityId = 9, NativeMissileId = "Firebolt", LevelId = 1,
+            StartX = 10, StartY = 10, PositionX = 10, PositionY = 10, VelocityX = 64 << 16, VelocityY = 64 << 16, RemainingTicks = 999 };
+        var scene = new Snapshot { LevelGeometry = { new LevelGeometrySnapshot { LevelId = 1, Width = 32, Height = 32 } } };
+        if (wall) scene.LevelGeometry[0].MissileBlockedCells.Add(11 * 32 + 13);
+        var point = NativeMissilePresentation.Position(p, 100, 999, scene);
+        Assert.Equal(AuthoritativeProjectilePositionProjection.ResolvePresentation(p, 100, 999, scene), point);
+        Assert.Equal(wall ? (10, 10) : (13, 11), NativeMissilePresentation.RenderCell(p, point));
+        Assert.Equal(wall ? new ClientPresentationPosition(10.46875, 10.15625) : new ClientPresentationPosition(13, 11), point);
+        Assert.Equal(point, NativeMissilePresentation.Position(p, 100, 101, scene));
+        p.Phase = 1; p.TraveledX = 40 << 16; p.TraveledY = 16 << 16;
+        Assert.Equal(new ClientPresentationPosition(11.125, 9.875), NativeMissilePresentation.Position(p, 100, 999, scene));
+    }
+    [Theory]
+    [InlineData(-0.5, -0.5, 9, 9)] [InlineData(0.5, 0.5, 11, 11)]
+    [InlineData(-0.25, 0.75, 10, 11)]
+    public void PresentedTileRoundsNativeDisplacementRatherThanAbsoluteCoordinates(double x, double y, int cellX, int cellY)
+    {
+        var p = new ProjectileSnapshot { StartX = 10, StartY = 10 };
+        Assert.Equal((cellX, cellY), NativeMissilePresentation.RenderCell(p, new(10 + x, 10 + y)));
     }
     [Fact]
     public void MissingPackUnknownGraphicWrongProfileAndInventedAdditiveBlendUseExplicitFallback()

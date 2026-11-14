@@ -51,7 +51,13 @@ public sealed partial class LocalLauncherBehaviorTests
     {
         if (!OperatingSystem.IsWindows()) return;
         var script = BuildPowerShellHarness(["Assert-NativeSpriteEvidence"], """
-            Assert-NativeSpriteEvidence @() 'missile'
+            Assert-NativeSpriteEvidence @() 'missile' @() # No visible missile means no draw requirement.
+            foreach ($rows in @(@(), @(@{ LevelId = 4; Entities = 1; NativeDraws = 1; Fallbacks = 0 }))) {
+                $rejectedMissingMissile = $false
+                try { Assert-NativeSpriteEvidence $rows 'missile' @(5) } catch { $rejectedMissingMissile = $true }
+                if (-not $rejectedMissingMissile) { throw 'An observed L5 missile without L5 native draws was accepted.' }
+            }
+            Assert-NativeSpriteEvidence @(@{ LevelId = 5; Entities = 1; NativeDraws = 1; Fallbacks = 0 }) 'missile' @(5)
             $rejectedEmpty = $false
             try { Assert-NativeSpriteEvidence @() 'item' } catch { $rejectedEmpty = $true }
             if (-not $rejectedEmpty) { throw 'No item draws were accepted.' }

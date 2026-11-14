@@ -46,6 +46,30 @@ public sealed class NativeMissileAnimationProtocolTests
         }));
     }
     [Fact]
+    public void StoneCurseImpactPublishesShatterInsteadOfTheHiddenControllerThroughTheRealMapper()
+    {
+        var (simulation, player, p) = Fixture(Behavior.StoneCurse);
+        var hidden = Project(simulation.CapturePresentationSnapshot(player, 0));
+        Assert.Equal(ProjectilePresentationKind.Hidden, hidden.Projectiles[0].PresentationKind);
+        Assert.Null(hidden.Projectiles[0].NativeAnimation);
+        p.NativePresentation!.BeforeProcess(p); p.Phase = AuthoritativeProjectilePhase.Impact; p.RemainingTicks = 11;
+        p.NativePresentation.AfterProcess(p, 1);
+        var wire = Project(simulation.CapturePresentationSnapshot(player, 1));
+        Assert.Equal(ProjectilePresentationKind.StoneCurse, wire.Projectiles[0].PresentationKind);
+        Assert.Equal((uint)NativeMissileGraphic.StoneCurseShatter, wire.Projectiles[0].NativeAnimation.Graphic);
+        Assert.Equal(1U, wire.Projectiles[0].NativeAnimation.Frame);
+    }
+    [Fact]
+    public void InfernoDelayedDamageNeverHidesItsNativeSpriteFromThePublishedSnapshot()
+    {
+        var (simulation, player, p) = Fixture(Behavior.InfernoSegment); p.RemainingTicks = 25;
+        var wire = Project(simulation.CapturePresentationSnapshot(player, 0));
+        Assert.NotEqual(ProjectilePresentationKind.Hidden, wire.Projectiles[0].PresentationKind);
+        Assert.Equal((uint)NativeMissileGraphic.Inferno, wire.Projectiles[0].NativeAnimation.Graphic);
+        Assert.Equal(0U, wire.Projectiles[0].NativeAnimation.Frame);
+        Assert.Equal(1U, wire.Projectiles[0].NativeAnimation.LightRadius);
+    }
+    [Fact]
     public void RealAdvancePublishesTheNativeLightChangeAndExpiryWithoutAddingItToSaveBytesOrTheHash()
     {
         var (simulation, player, p) = Fixture(Behavior.InfernoSegment); p.RemainingTicks = 21;

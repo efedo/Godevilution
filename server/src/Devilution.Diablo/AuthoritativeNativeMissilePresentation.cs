@@ -84,7 +84,8 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
     private bool IsDrawn(AuthoritativeProjectile p)
     {
         if (p.ActivationDelayTicks != 0) return false;
-        if (p.Behavior == AuthoritativeProjectileBehavior.InfernoSegment) return age >= (initialDuration > 20 ? initialDuration - 20 : 0);
+        // Regular missiles are drawn independently of PutMissile. Only Stone Curse explicitly enables its draw flag on shatter.
+        if (p.Behavior == AuthoritativeProjectileBehavior.StoneCurse) return p.Phase == AuthoritativeProjectilePhase.Impact;
         return !IsHiddenController(p.Behavior);
     }
     internal static bool IsHiddenController(AuthoritativeProjectileBehavior behavior) => behavior is
@@ -113,8 +114,12 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
         NativeMissileGraphic g;
         switch (p.Behavior) {
         case AuthoritativeProjectileBehavior.WeaponArrow:
-            g = p.NativePresentationArrowGraphic ?? (p.ElementalLightningDamage > 0 ? NativeMissileGraphic.LightningArrow
-                : p.ElementalFireDamage > 0 || p.NativeMissileId == "FireArrow" ? NativeMissileGraphic.FireArrow : NativeMissileGraphic.Arrow);
+            g = p.NativeMissileId switch {
+                "FireArrow" => NativeMissileGraphic.FireArrow,
+                "LightningArrow" => NativeMissileGraphic.LightningArrow,
+                _ => p.NativePresentationArrowGraphic ?? (p.ElementalLightningDamage > 0 ? NativeMissileGraphic.LightningArrow
+                    : p.ElementalFireDamage > 0 ? NativeMissileGraphic.FireArrow : NativeMissileGraphic.Arrow),
+            };
             if (impact) g = g switch { NativeMissileGraphic.LightningArrow => NativeMissileGraphic.ChargedBolt,
                 NativeMissileGraphic.FireArrow => NativeMissileGraphic.MagmaBallExplosion, _ => g };
             break;
@@ -154,6 +159,8 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
             g = p.DamageType == AuthoritativeDamageType.Lightning ? NativeMissileGraphic.Lightning : NativeMissileGraphic.FireWall; break;
         case AuthoritativeProjectileBehavior.GuardianController: g = NativeMissileGraphic.Guardian; break;
         case AuthoritativeProjectileBehavior.BoneSpirit: return ((int)NativeMissileGraphic.BoneSpirit, impact ? 8 : Math.Clamp(p.OriginalDirection, 0, 7));
+        case AuthoritativeProjectileBehavior.StoneCurse:
+            return impact ? ((int)NativeMissileGraphic.StoneCurseShatter, 0) : (-1, 0);
         case AuthoritativeProjectileBehavior.InfernoSegment: g = NativeMissileGraphic.Inferno; break;
         case AuthoritativeProjectileBehavior.ApocalypseBoom: g = NativeMissileGraphic.ApocalypseBoom; break;
         case AuthoritativeProjectileBehavior.ResurrectionBeam: g = NativeMissileGraphic.Resurrect; break;

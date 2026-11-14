@@ -40,10 +40,10 @@ namespace Godot
         public void Update(Image image) => Updates++;
         public void Dispose() { }
     }
-    public class CanvasItem
+    public partial class CanvasItem
     {
         public Vector2 LightCell { get; private set; }
-        public bool Visible { get; set; }
+        public bool Visible { get; set; } = true; // CanvasItem/Control startup visibility matches Godot.
         public bool Unlit { get; private set; }
         public int Bias { get; private set; }
         public int UniformAssignments { get; private set; }
@@ -82,6 +82,16 @@ namespace Devilution.Client
         {
             AddNativeMonsterActor(retainedActors, monster, () => lightTestDraws[monster.EntityId]++);
             BindLightProbe(monster.EntityId);
+        }
+        internal void AddLightItemProbe(WorldItemSnapshot item)
+        {
+            AddNativeItemActor(retainedActors, item, () => lightTestDraws[item.EntityId]++);
+            BindLightProbe(item.EntityId);
+        }
+        internal void AddLightMissileProbe(ProjectileSnapshot missile)
+        {
+            AddNativeProjectileActor(retainedActors, missile, () => lightTestDraws[missile.EntityId]++);
+            BindLightProbe(missile.EntityId);
         }
         internal void AddLightProbe(uint id, Devilution.Client.PresentationAssets.NativeActorLighting lighting)
         {

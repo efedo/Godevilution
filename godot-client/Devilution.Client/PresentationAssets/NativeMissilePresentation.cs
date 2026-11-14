@@ -51,16 +51,14 @@ public static class NativeMissilePresentation
     public const string Compositing = "opaque";
     public static bool PreDraw(ProjectileSnapshot p) => p.NativeAnimation?.Graphic is (uint)NativeMissileGraphic.FlashTop or (uint)NativeMissileGraphic.AcidPuddle
         || p.NativeAnimation is null && p.NativeVisual is NativeProjectileVisual.FlashTop or NativeProjectileVisual.AcidPuddle;
-    public static ClientPresentationPosition Position(ProjectileSnapshot p, ulong snapshotTick, double tick)
-    {
-        if (p.ActivationDelayTicks != 0 || p.VelocityX == 0 && p.VelocityY == 0 && p.TraveledX == 0 && p.TraveledY == 0)
-            return new(p.PositionX, p.PositionY);
-        // StopMissile and AddMissileExplosion retain the final traveled sub-tile offset; only travel extrapolates.
-        var elapsed = p.Phase == 0 && double.IsFinite(tick) ? Math.Clamp(tick - snapshotTick, 0, Math.Max(0, (double)p.RemainingTicks - 1)) : 0;
-        var x = (p.TraveledX + p.VelocityX * elapsed) / 65536.0; var y = (p.TraveledY + p.VelocityY * elapsed) / 65536.0;
-        // MissilePosition::offsetForRendering / CalculateMissileTile use native 32x16 isometric screen deltas.
-        return new(p.StartX + (2 * y + x) / 64, p.StartY + (2 * y - x) / 64);
-    }
+    /** Share the renderer/light trajectory, including collision clamping and retained impact offsets. */
+    public static ClientPresentationPosition Position(ProjectileSnapshot p, ulong snapshotTick, double tick, Snapshot? scene = null)
+        => AuthoritativeProjectilePositionProjection.ResolvePresentation(p, snapshotTick, tick, scene);
+
+    /** Native screenToMissile rounds the displacement from start away from zero, not the absolute world coordinate. */
+    public static (int X, int Y) RenderCell(ProjectileSnapshot p, ClientPresentationPosition position)
+        => (p.StartX + (int)Math.Round(position.X - p.StartX, MidpointRounding.AwayFromZero),
+            p.StartY + (int)Math.Round(position.Y - p.StartY, MidpointRounding.AwayFromZero));
     private static int LegacyGraphic(ProjectileSnapshot p)
     {
         var impact = p.Phase == 1;

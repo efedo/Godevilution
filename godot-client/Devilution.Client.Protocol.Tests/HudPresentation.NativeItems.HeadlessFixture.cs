@@ -3,7 +3,7 @@ using Devilution.Protocol.V1;
 
 namespace Godot
 {
-    public class CanvasItem { public enum TextureFilterEnum { Nearest } }
+    public partial class CanvasItem { public enum TextureFilterEnum { Nearest } }
     public class Control : CanvasItem { public enum MouseFilterEnum { Ignore } }
     public sealed class TextureRect : Control
     {
@@ -15,7 +15,6 @@ namespace Godot
         public StretchModeEnum StretchMode { get; set; }
         public TextureFilterEnum TextureFilter { get; set; }
         public Texture2D? Texture { get; set; }
-        public bool Visible { get; set; } = true; // Godot Control default: the startup regression depends on this.
         public Vector2 Size { get; set; }
         public Vector2 Position { get; set; }
     }

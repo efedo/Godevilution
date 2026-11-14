@@ -218,7 +218,7 @@ if ($allClass) {
     }
     Assert-NativeDepthMonsterEvidence $journey $FirstFightDepth $TargetDepth
     Assert-NativeSpriteEvidence $journey.NativeItemArt 'item'
-    Assert-NativeSpriteEvidence $journey.NativeMissileArt 'missile'
+    Assert-NativeSpriteEvidence $journey.NativeMissileArt 'missile' $journey.NativeMissileArtExpectedLevels
     if ($Visible) { Assert-NativeDepthFightCaptures $journey $FirstFightDepth $TargetDepth $sessionDirectory }
     Assert-NativeDepthObjectEvidence $journey $TargetDepth ($null -ne $env:GODEVILUTION_NATIVE_CATACOMBS_SEED) ([bool]$RequireTrappedDoor) ([bool]$RequireShrine) ([bool]$RequireThemeObject) ([bool]$RequireTrappedSarcophagus)
     # From L5 down, the Warrior returns by L5's warp-up, which opens the Town warp (batch 2.2c).

@@ -7,6 +7,29 @@ namespace Devilution.Client.Protocol.Tests;
 
 public sealed class RetainedMovementIntegrationTests
 {
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public void MissileDepthBucketAndLightCellFollowPresentedTileWithoutANewSnapshot(bool wall)
+    {
+        var player = Player(10, 10); var view = NativeSceneViewport.Create(808, 520, 32, 32, 10, 10);
+        var world = new WorldPresentation(); world.BeginRetainedPlayerTest(player, new(10, 10), view);
+        var p = new ProjectileSnapshot { EntityId = 100, NativeMissileId = "Firebolt", LevelId = 1,
+            StartX = 10, StartY = 10, PositionX = 10, PositionY = 10, VelocityX = 64 << 16, VelocityY = 64 << 16, RemainingTicks = 99 };
+        var scene = new Snapshot { Tick = 100, Players = { player }, LevelGeometry = { new LevelGeometrySnapshot { LevelId = 1, Width = 32, Height = 32 } } };
+        // Keep the viewer clear of the missile's final tile (13,11).
+        if (wall) scene.LevelGeometry[0].MissileBlockedCells.Add(11 * 32 + 13);
+        world.AddRetainedProjectileTestActor(p, scene);
+        Assert.Equal((10, 10), world.RetainedTestCell(p.EntityId));
+        Assert.Equal(!wall, world.AdvanceRetainedProjectileTest(101));
+        Assert.Equal(wall ? (10, 10) : (13, 11), world.RetainedTestCell(p.EntityId));
+        var point = NativeMissilePresentation.Position(p, 100, 101, scene);
+        Assert.Equal(view.CellBottomAnchor(point.X, point.Y), world.RetainedTestAnchor(p.EntityId));
+        Assert.True(world.RetainedTestLighting(p.EntityId).FullBright);
+        // Rebuilding command membership for a new snapshot must not reset the presented bucket to the old tile.
+        Assert.False(world.AdvanceRetainedProjectileTest(102));
+        Assert.Equal(wall ? (10, 10) : (13, 11), world.RetainedTestCell(p.EntityId));
+    }
+
     [Fact]
     public void SpriteObservationCameraAndRetainedItemsShareEveryFractionalFrame()
     {

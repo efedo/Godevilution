@@ -186,6 +186,7 @@ public partial class SessionAcceptance
                 UnreachableNativeObjects = nativeCatacombsUnreachableObjects,
                 NativeDraws = draws.ToArray(), NativePanels = panels, NativeControls = controls, TownWarp = townWarp,
                 NativeMissileArt = RequiresNativeMissileArt ? nativeMissileJourneyEvidence.Capture() : null,
+                NativeMissileArtExpectedLevels = RequiresNativeMissileArt ? nativeMissileJourneyEvidence.ExpectedLevels : null,
                 NativeItemArt = RequiresNativeItemArt ? nativeItemJourneyEvidence.Capture(requireAny: true) : null,
                 NativeMonsterArt = RequiresNativeMonsterArt ? nativeMonsterJourneyEvidence.Capture(NativeWarriorFirstFightFloor, target) : null,
                 NativeFightCaptures = nativeFightCaptures?.Capture(),

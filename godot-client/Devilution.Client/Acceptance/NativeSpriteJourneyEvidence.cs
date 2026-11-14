@@ -7,9 +7,17 @@ public sealed record NativeSpriteLevelEvidence(uint LevelId, int Entities, int N
 /** Continuous real draw evidence: a single on-screen marker fallback latches failure. */
 public sealed class NativeSpriteJourneyEvidence(string kind)
 {
+    private readonly Dictionary<uint, HashSet<uint>> expected = [];
     private readonly Dictionary<uint, HashSet<uint>> drawn = [];
     private readonly Dictionary<uint, HashSet<uint>> fallback = [];
     private string? failure;
+    public IReadOnlyList<uint> ExpectedLevels => expected.Keys.Order().ToArray();
+    /** Observe an on-screen published sprite independently of its draw callback, so zero draws cannot pass. */
+    public void ExpectDraw(uint level, uint entity)
+    {
+        if (!expected.TryGetValue(level, out var entities)) expected.Add(level, entities = []);
+        entities.Add(entity);
+    }
     public void Observe(IReadOnlyList<NativeSpriteDrawObservation> observations, string? iconFailure = null)
     {
         failure ??= iconFailure;
@@ -25,6 +33,9 @@ public sealed class NativeSpriteJourneyEvidence(string kind)
     public IReadOnlyList<NativeSpriteLevelEvidence> Capture(bool requireAny = false)
     {
         ThrowIfFailed();
+        foreach (var level in expected.Keys)
+            if (drawn.GetValueOrDefault(level)?.Count is not > 0)
+                throw new InvalidOperationException($"No native {kind} draws were observed on L{level}, despite an on-screen published {kind}.");
         if (requireAny && drawn.Count == 0) throw new InvalidOperationException($"No native {kind} draws were observed during the journey.");
         return drawn.Keys.Union(fallback.Keys).Order().Select(l => new NativeSpriteLevelEvidence(l,
             drawn.GetValueOrDefault(l)?.Count ?? 0, drawn.GetValueOrDefault(l)?.Count ?? 0, fallback.GetValueOrDefault(l)?.Count ?? 0)).ToArray();

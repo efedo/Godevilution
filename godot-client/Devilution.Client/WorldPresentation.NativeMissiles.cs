@@ -1,4 +1,6 @@
 using Devilution.Client.PresentationAssets;
+using Devilution.Client.Acceptance;
+using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
 using Godot;
 
@@ -19,6 +21,21 @@ public partial class WorldPresentation
     }
     private readonly List<NativeSpriteDrawObservation> nativeMissileDraws = [];
     internal IReadOnlyList<NativeSpriteDrawObservation> BorrowNativeMissileDrawing() => nativeMissileDraws;
+    internal void ObserveNativeMissileArtFrame(NativeSpriteJourneyEvidence evidence)
+    {
+        // The candidate check is independent of _Draw, including a missing/disabled retained actor canvas.
+        evidence.Observe(nativeMissileDraws);
+        if (snapshot is null) return;
+        var size = nativeSceneViewport is { } view ? new Vector2(view.ViewportWidth, view.ViewportHeight) : GetViewportRect().Size;
+        var bounds = new Rect2(Vector2.Zero, size);
+        for (var i = 0; i < snapshot.Projectiles.Count; i++) {
+            var projectile = snapshot.Projectiles[i];
+            if (!AuthoritativeEntityPositionProjection.IsVisibleOnActiveLevel(projectile.LevelId, currentLevel.Id)
+                || ProjectilePresentationStyle.Resolve(projectile) == Devilution.Client.Protocol.ProjectilePresentationKind.Hidden) continue;
+            var point = NativeMissilePresentation.Position(projectile, snapshot.Tick, nativePlayerPresentationTick ?? snapshot.Tick, snapshot);
+            if (bounds.HasPoint(ToScreen(point.X, point.Y))) evidence.ExpectDraw(currentLevel.Id, projectile.EntityId);
+        }
+    }
     private void BindNativeMissileArt(string? hash, uint level) => nativeMissileAssets.Bind(hash, level);
     private bool TryDrawNativeMissile(ProjectileSnapshot projectile)
     {
@@ -26,7 +43,7 @@ public partial class WorldPresentation
         var resolved = NativeMissilePresentation.TryResolve(nativeMissileAssets.Catalog, projectile, nativeMissileAssets.Hash,
             currentLevel.Id, snapshot!.Tick, tick, out var selection,
             nativeMissileUniqueSources.TryGetValue(projectile.SourceEntityId, out var unique) ? unique : null);
-        var position = NativeMissilePresentation.Position(projectile, snapshot.Tick, tick);
+        var position = NativeMissilePresentation.Position(projectile, snapshot.Tick, tick, snapshot);
         var anchor = ToScreen(position.X, position.Y);
         var native = resolved && nativeMissileAssets.TryTexture(selection.Region.AtlasId, out _);
         if (native && nativeMissileAssets.TryTexture(selection.Region.AtlasId, out var texture)) {

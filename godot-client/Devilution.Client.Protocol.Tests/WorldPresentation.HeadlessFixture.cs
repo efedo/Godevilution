@@ -34,6 +34,20 @@ public partial class WorldPresentation
         BindRetainedActorPositions();
     }
 
+    internal void AddRetainedProjectileTestActor(ProjectileSnapshot projectile, Snapshot scene)
+    {
+        snapshot = scene; nativePlayerPresentationTick = scene.Tick;
+        AddNativeProjectileActor(retainedActors, projectile, () => { });
+        BindRetainedActorPositions();
+    }
+    internal bool AdvanceRetainedProjectileTest(double tick)
+    {
+        nativePlayerPresentationTick = tick;
+        return RefreshRetainedActorPositions(nativeSceneViewport!.Value);
+    }
+    internal Devilution.Client.PresentationAssets.NativeActorLighting RetainedTestLighting(uint id)
+        => retainedActors.Values.SelectMany(values => values).Single(value => value.EntityId == id).Lighting;
+
     internal void AddRetainedItemTestActor(WorldItemSnapshot item)
         => AddNativeItemActor(retainedActors, item, () => { });
     internal uint[] RetainedTestOrder(int x, int y)

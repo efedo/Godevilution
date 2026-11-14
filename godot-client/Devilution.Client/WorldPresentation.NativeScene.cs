@@ -252,14 +252,7 @@ public partial class WorldPresentation
                 () => DrawPortal(portal, levelId, geometry, viewerX, viewerY, lightRadius), new NativeActorLighting(true));
         }
         foreach (var projectile in visibleProjectiles) {
-            AddNativeSceneActorCommand(
-                commands,
-                projectile.PositionX,
-                projectile.PositionY,
-                NativeMissilePresentation.PreDraw(projectile) ? -2 : 6,
-                projectile.EntityId,
-                sceneViewport,
-                () => DrawProjectile(projectile), NativeActorLighting.Missile(projectile, NativeActorLighting.UniqueMissileSource(snapshot, projectile.SourceEntityId)));
+            AddNativeProjectileActor(commands, projectile, () => DrawProjectile(projectile));
         }
         AddNativeTownerCommands(commands, sceneViewport);
         foreach (var actors in commands.Values)

@@ -125,14 +125,52 @@ public sealed class NativeMissileAnimationProjectionTests
         Assert.Equal((8, 8), (spirit.CaptureNativeAnimation()!.Direction, spirit.CaptureNativeAnimation()!.FrameCount));
     }
     [Fact]
-    public void InfernoRemainsHiddenDuringNativeDelayAndStartsTheVisibleCycleOnItsFirstPutMissile()
+    public void InfernoRemainsDrawableBeforePutMissileAndKeepsTheNativeFrameReset()
     {
-        var p = Projectile(AuthoritativeProjectileBehavior.InfernoSegment, lifetime: 25); p.CaptureNativeAnimation(); Assert.False(p.NativeDrawFlag);
+        var p = Projectile(AuthoritativeProjectileBehavior.InfernoSegment, lifetime: 25); p.CaptureNativeAnimation(); Assert.True(p.NativeDrawFlag);
         for (ulong tick = 1; tick <= 5; tick++) {
             p.NativePresentation!.BeforeProcess(p); p.RemainingTicks--; p.NativePresentation.AfterProcess(p, tick);
-            Assert.Equal(tick == 5, p.NativeDrawFlag);
+            Assert.True(p.NativeDrawFlag);
         }
         Assert.Equal(0, p.CaptureNativeAnimation()!.Frame);
+    }
+    [Fact]
+    public void StoneCurseShatterIsPublishedByTheRealTickOwnerWhenThePetrifiedTargetDies()
+    {
+        var f = new NativeMonsterAnimationFixture(); f.Target.IsPetrified = true;
+        var p = new AuthoritativeProjectile(100, f.Player.EntityId, f.Target.EntityId, 3, 5,
+            f.Target.PositionX, f.Target.PositionY, f.Target.PositionX, f.Target.PositionY, 0, AuthoritativeDamageType.Magic, 0, 100) {
+            Behavior = AuthoritativeProjectileBehavior.StoneCurse, ImpactLifetime = 11,
+        };
+        f.Simulation.WorldState.Projectiles.Add(p.EntityId, p);
+        var before = Assert.Single(f.Capture().Projectiles);
+        Assert.False(before.NativeDrawFlag); Assert.Null(before.NativeAnimation);
+        f.Target.ApplyDamageQ6(f.Target.HitPointsQ6);
+        f.Simulation.AdvanceTick(1, [f.Player]);
+        var after = Assert.Single(f.Capture(1).Projectiles);
+        Assert.True(after.NativeDrawFlag); Assert.Equal(AuthoritativeProjectilePhase.Impact, after.Phase);
+        Assert.Equal(((int)NativeMissileGraphic.StoneCurseShatter, 1, 12, 1),
+            (after.NativeAnimation!.Graphic, after.NativeAnimation.Frame, after.NativeAnimation.FrameCount, after.NativeAnimation.TicksPerFrame));
+        Assert.Equal(0, after.NativeAnimation.LightRadius);
+        for (ulong tick = 2; tick <= 11; tick++) f.Simulation.AdvanceTick(tick, [f.Player]);
+        Assert.Equal(11, Assert.Single(f.Capture(11).Projectiles).NativeAnimation!.Frame);
+        f.Simulation.AdvanceTick(12, [f.Player]); Assert.Empty(f.Capture(12).Projectiles);
+    }
+    [Theory]
+    [InlineData("FireArrow", NativeMissileGraphic.FireArrow, NativeMissileGraphic.MagmaBallExplosion)]
+    [InlineData("LightningArrow", NativeMissileGraphic.LightningArrow, NativeMissileGraphic.ChargedBolt)]
+    public void TrapArrowIdentitySelectsTheNativeSheetsEvenWithoutElementalDamageOrBowState(string id, NativeMissileGraphic flight, NativeMissileGraphic impact)
+    {
+        var p = new AuthoritativeProjectile(101, 999, 0, 3, 5, 40, 41, 48, 49, 1, AuthoritativeDamageType.Physical, 0, 100) {
+            Behavior = AuthoritativeProjectileBehavior.WeaponArrow, NativeMissileId = id, NativePresentationArrowGraphic = NativeMissileGraphic.Arrow,
+        };
+        Assert.Equal(0, p.ElementalFireDamage); Assert.Equal(0, p.ElementalLightningDamage);
+        Assert.Equal((int)flight, p.CaptureNativeAnimation()!.Graphic);
+        Assert.Equal(1, p.CaptureNativeAnimation()!.TicksPerFrame);
+        p.NativePresentation!.BeforeProcess(p); p.Phase = AuthoritativeProjectilePhase.Impact; p.RemainingTicks = 3;
+        p.NativePresentation.AfterProcess(p, 1);
+        Assert.Equal((int)impact, p.CaptureNativeAnimation()!.Graphic);
+        Assert.True(p.NativeDrawFlag);
     }
     [Fact]
     public void UnconsumedVisualRandomnessIsDerivedStablyAndNeverTouchesAuthorityOrHashes()

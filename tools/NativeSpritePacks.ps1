@@ -20,7 +20,12 @@ function Resolve-NativeSpritePack([string]$RepositoryRoot, [string]$ContentHash,
     }
     return $pack
 }
-function Assert-NativeSpriteEvidence($Rows, [string]$Kind) {
+function Assert-NativeSpriteEvidence($Rows, [string]$Kind, [uint32[]]$RequiredLevels = @()) {
+    foreach ($level in $RequiredLevels) {
+        if (@($Rows | Where-Object { $_.LevelId -eq $level -and $_.NativeDraws -gt 0 }).Count -eq 0) {
+            throw "The journey observed a $Kind on L$level without any native draws."
+        }
+    }
     if ($Kind -eq 'item' -and @($Rows).Count -eq 0) { throw 'The journey observed no native floor item draws.' }
     foreach ($row in @($Rows)) {
         if ($null -eq $row -or $row.Fallbacks -ne 0 -or $row.Entities -lt 1 -or $row.NativeDraws -lt 1) {
