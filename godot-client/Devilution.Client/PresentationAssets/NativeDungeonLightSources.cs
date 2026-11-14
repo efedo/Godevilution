@@ -15,8 +15,7 @@ public static class NativeDungeonLightSources
     };
 
     public static void CollectKnown(Snapshot snapshot, uint level, double tick, List<NativeLightSource> sources,
-        ClientPresentationPosition? localVisual = null, IReadOnlySet<int>? solidCells = null, int width = 0,
-        Func<ProjectileSnapshot, ClientPresentationPosition>? projectilePosition = null)
+        ClientPresentationPosition? localVisual = null, IReadOnlySet<int>? solidCells = null, int width = 0)
     {
         sources.Clear();
         if (level is 0 or > 8) return;
@@ -44,9 +43,16 @@ public static class NativeDungeonLightSources
         for (var i = 0; i < snapshot.Projectiles.Count; i++) {
             var value = snapshot.Projectiles[i];
             if (value.LevelId != level || value.NativeAnimation is not { LightRadius: > 0 and <= 15 } light) continue;
-            var position = projectilePosition?.Invoke(value)
-                ?? AuthoritativeProjectilePositionProjection.ResolvePresentation(value, snapshot.Tick, tick);
-            AddMissileAt(sources, value, position, (int)light.LightRadius, solidCells, width);
+            // Light.position.offset is independent of sprite offsets and is updated only by native game ticks.
+            if (solidCells?.Contains(value.PositionY * width + value.PositionX) == true) continue;
+            sources.Add(new(NativeLightSourceKind.Missile, value.PositionX, value.PositionY, (int)light.LightRadius,
+                light.LightOffsetX, light.LightOffsetY));
+        }
+        for (var i = 0; i < snapshot.Portals.Count; i++) {
+            var value = snapshot.Portals[i];
+            var radius = TownPortalRadius(value, snapshot.Tick, tick);
+            if (radius > 0 && AuthoritativePortalPresentation.Resolve(value, level) is { } endpoint)
+                AddAt(sources, NativeLightSourceKind.Portal, endpoint.X, endpoint.Y, radius, solidCells, width);
         }
         // monsters.cpp DeleteMonster removes berserk lights, but ordinary unique deaths retain their light.
         for (var i = 0; i < snapshot.Corpses.Count; i++) {
@@ -57,19 +63,12 @@ public static class NativeDungeonLightSources
         }
     }
 
-    /** missiles.cpp UpdateMissilePos / displacement.hpp screenToMissile and screenToLight: signed division truncates toward zero. */
-    private static void AddMissileAt(List<NativeLightSource> sources, ProjectileSnapshot missile, ClientPresentationPosition position,
-        int radius, IReadOnlySet<int>? solidCells, int width)
+    /** ProcessTownPortal: duration starts at 100, grows through expLight[0..14], then keeps radius 15 in Idle. */
+    public static int TownPortalRadius(PortalSnapshot portal, ulong snapshotTick, double presentationTick)
     {
-        var x = position.X - missile.StartX; var y = position.Y - missile.StartY;
-        var pixelX = (int)Math.Floor((x - y) * 32); var pixelY = (int)Math.Floor((x + y) * 16);
-        var numeratorX = 2 * pixelY + pixelX; var numeratorY = 2 * pixelY - pixelX;
-        var tileX = (numeratorX + (numeratorX >= 0 ? 32 : -32)) / 64;
-        var tileY = (numeratorY + (numeratorY >= 0 ? 32 : -32)) / 64;
-        var sourceX = missile.StartX + tileX; var sourceY = missile.StartY + tileY;
-        if (solidCells?.Contains(sourceY * width + sourceX) == true) return;
-        sources.Add(new(NativeLightSourceKind.Missile, sourceX, sourceY, radius,
-            numeratorX / 8 - tileX * 8, numeratorY / 8 - tileY * 8));
+        if (portal.OwnerEntityId == 0 || !portal.Bidirectional || portal.RemainingTicks == 0) return 0;
+        var elapsed = double.IsFinite(presentationTick) ? Math.Clamp(Math.Floor(presentationTick - snapshotTick), 0, portal.RemainingTicks - 1d) : 0;
+        return (int)Math.Clamp(100d - portal.RemainingTicks + elapsed, 0, 15);
     }
 
     private static void AddAt(List<NativeLightSource> sources, NativeLightSourceKind kind, double x, double y, int radius, IReadOnlySet<int>? solidCells, int width)

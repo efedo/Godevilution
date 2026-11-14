@@ -104,13 +104,13 @@ public sealed class NativeDungeonLightSourceTests
         snapshot.Projectiles.Add(new ProjectileSnapshot {
             EntityId = 20, SourceEntityId = 1, LevelId = 5, PositionX = 30, PositionY = 30,
             SpellId = 1, RemainingTicks = 30, Behavior = (int)AuthoritativeProjectileBehavior.Firebolt,
-            NativeAnimation = new() { Graphic = 1, FrameCount = 14, TicksPerFrame = 1, LightRadius = radius },
+            NativeAnimation = new() { Graphic = 1, FrameCount = 14, TicksPerFrame = 1, LightRadius = radius, LightOffsetX = 3, LightOffsetY = -2 },
         });
         var model = new AuthoritativeClientModel();
         model.Apply(new(Snapshot: Snapshot.Parser.ParseFrom(snapshot.ToByteArray())));
         var sources = new List<NativeLightSource>();
         NativeDungeonLightSources.CollectKnown(model.Snapshot!, 5, 1, sources);
-        Assert.Equal(new(NativeLightSourceKind.Missile, 30, 30, (int)radius), sources.Single(source => source.Kind == NativeLightSourceKind.Missile));
+        Assert.Equal(new(NativeLightSourceKind.Missile, 30, 30, (int)radius, 3, -2), sources.Single(source => source.Kind == NativeLightSourceKind.Missile));
     }
 
     [Fact]
@@ -127,52 +127,42 @@ public sealed class NativeDungeonLightSourceTests
     }
 
     [Theory]
-    [InlineData(true)] [InlineData(false)]
-    public void MissileLightUsesItsPresentedAnchorAndNativeEighthTileOffset(bool isometric)
+    [InlineData(0)] [InlineData(1)]
+    public void FireArrowLightKeepsTheServerOffsetAcrossFlightAndImpactDespiteNonzeroTravel(int phase)
     {
-        var scene = Scene();
+        var scene = Scene(); var sources = new List<NativeLightSource>();
         var missile = new ProjectileSnapshot { EntityId = 20, LevelId = 5, PositionX = 31, PositionY = 30,
-            NativeAnimation = new() { LightRadius = 8 } };
+            StartX = 30, StartY = 30, TraveledX = 24 << 16, TraveledY = 4 << 16,
+            Phase = phase, NativeMissileId = "FireArrow", VelocityX = 8 << 16, RemainingTicks = 8,
+            NativeAnimation = new() { LightRadius = 8, LightOffsetX = -4, LightOffsetY = -2 } };
         scene.Projectiles.Add(missile);
-        var sources = new List<NativeLightSource>();
-        foreach (var camera in new[] { (15.0,15.0), (15.125,15.75), (31.0,20.0) }) {
-            var native = NativeSceneViewport.Create(808, 520, 48, 48, camera.Item1, camera.Item2);
-            var fallback = AuthoritativeWorldViewport.Create(808, 520, 48, 48, camera.Item1, camera.Item2);
-            var anchor = isometric ? native.CellBottomAnchor(30.375, 29.875) : fallback.WorldToScreen(30.375, 29.875);
-            ClientPresentationPosition Position(ProjectileSnapshot value) => isometric
-                ? NativeSceneActorPlacement.FromScreen(native, anchor.X, anchor.Y)
-                : new((anchor.X - fallback.OriginX) / fallback.TileSize - 0.5, (anchor.Y - fallback.OriginY) / fallback.TileSize - 0.5);
-            NativeDungeonLightSources.CollectKnown(scene, 5, 1, sources, projectilePosition: Position);
-            Assert.Equal(new(NativeLightSourceKind.Missile, 30, 30, 8, 3, -1), sources.Single(source => source.Kind == NativeLightSourceKind.Missile));
+        var decoded = Snapshot.Parser.ParseFrom(scene.ToByteArray());
+        foreach (var tick in new[] { 1d, 1.5d, 20d }) {
+            NativeDungeonLightSources.CollectKnown(decoded, 5, tick, sources);
+            Assert.Equal(new(NativeLightSourceKind.Missile, 31, 30, 8, -4, -2), sources.Single(source => source.Kind == NativeLightSourceKind.Missile));
         }
     }
 
     [Fact]
-    public void NativeTrajectoryAnchorProducesTheSameMissileTileAndOffsetForArtAndLighting()
+    public void StationaryLightningLightHasZeroOffsetEvenWhenItsSpriteInheritsTheParentTravel()
     {
-        var scene = Scene(); scene.Tick = 100; var sources = new List<NativeLightSource>();
-        var missile = new ProjectileSnapshot { EntityId = 20, LevelId = 5, PositionX = 31, PositionY = 30,
-            StartX = 30, StartY = 30, TraveledX = 24 << 16, TraveledY = 4 << 16,
-            VelocityX = 8 << 16, RemainingTicks = 8, NativeAnimation = new() { LightRadius = 8 } };
-        scene.Projectiles.Add(missile);
-        var view = NativeSceneViewport.Create(808, 520, 48, 48, 15, 15);
-        var position = AuthoritativeProjectilePositionProjection.ResolvePresentation(missile, 100, 100.5);
-        Assert.Equal(new ClientPresentationPosition(30.5625, 29.6875), position);
-        var anchor = view.CellBottomAnchor(position.X, position.Y);
-        NativeDungeonLightSources.CollectKnown(scene, 5, 100.5, sources);
-        Assert.Equal(position, NativeSceneActorPlacement.FromScreen(view, anchor.X, anchor.Y));
-        Assert.Equal(new(NativeLightSourceKind.Missile, 31, 30, 8, -4, -2), sources.Single(source => source.Kind == NativeLightSourceKind.Missile));
+        var scene = Scene(); var sources = new List<NativeLightSource>();
+        scene.Projectiles.Add(new ProjectileSnapshot { EntityId = 20, LevelId = 5, PositionX = 31, PositionY = 30,
+            NativeMissileId = "Lightning", StartX = 30, StartY = 30, TraveledX = 24 << 16, TraveledY = 4 << 16,
+            VelocityX = 32 << 16, NativeAnimation = new() { LightRadius = 4 } });
+        NativeDungeonLightSources.CollectKnown(scene, 5, 2, sources);
+        Assert.Equal(new(NativeLightSourceKind.Missile, 31, 30, 4), sources.Single(source => source.Kind == NativeLightSourceKind.Missile));
     }
 
     [Fact]
-    public void NegativeMissileOffsetsUseNativeSignedDivisionRatherThanFlooringWorldCoordinates()
+    public void NegativeLightOffsetsAreTakenFromTheWireInsteadOfReconstructedFromSpriteCoordinates()
     {
         var scene = Scene(); var sources = new List<NativeLightSource>();
-        scene.Projectiles.Add(new ProjectileSnapshot { EntityId = 20, LevelId = 5, StartX = 30, StartY = 30,
-            TraveledX = 7 << 16, TraveledY = -1 << 16, NativeAnimation = new() { LightRadius = 8 } });
+        scene.Projectiles.Add(new ProjectileSnapshot { EntityId = 20, LevelId = 5, PositionX = 30, PositionY = 30, StartX = 30, StartY = 30,
+            TraveledX = 7 << 16, TraveledY = -1 << 16,
+            NativeAnimation = new() { LightRadius = 8, LightOffsetX = -3, LightOffsetY = 2 } });
         NativeDungeonLightSources.CollectKnown(scene, 5, scene.Tick, sources);
-        // screenToLight: (2*(-1)+7)/8 = 0 and (2*(-1)-7)/8 = -1, truncating toward zero.
-        Assert.Equal(new(NativeLightSourceKind.Missile, 30, 30, 8, 0, -1), sources.Single(source => source.Kind == NativeLightSourceKind.Missile));
+        Assert.Equal(new(NativeLightSourceKind.Missile, 30, 30, 8, -3, 2), sources.Single(source => source.Kind == NativeLightSourceKind.Missile));
     }
 
     [Fact]
@@ -199,10 +189,9 @@ public sealed class NativeDungeonLightSourceTests
         var snapshot = Scene();
         snapshot.Objects.Add(new ObjectSnapshot { LevelId = 5, NativeObjectId = 8, PositionX = 12, PositionY = 10 });
         snapshot.Projectiles.Add(new ProjectileSnapshot { LevelId = 5, EntityId = 20, PositionX = 13, PositionY = 10, NativeAnimation = new() { LightRadius = 4 } });
-        Func<ProjectileSnapshot, ClientPresentationPosition> position = static value => new(value.PositionX + 0.375, value.PositionY + 0.125);
         var sources = new List<NativeLightSource>(128); var field = new NativeDungeonLighting(32, 32);
         Action<int> update = i => {
-            NativeDungeonLightSources.CollectKnown(snapshot, 5, i, sources, projectilePosition: position);
+            NativeDungeonLightSources.CollectKnown(snapshot, 5, i, sources);
             field.Update(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(sources));
         };
         HotPathAllocation.Warm(update);

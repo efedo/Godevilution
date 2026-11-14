@@ -315,9 +315,9 @@ public partial class WorldPresentation : Node2D
             var reset = displayedProjectileSnapshots.TryGetValue(projectile.EntityId, out var previous)
                 && AuthoritativeProjectilePositionProjection.RequiresPresentationReset(previous, projectile)
                 || snapshotRewound;
-            // Native art and its light use the same 16.16 position without a second smoothing pass.
+            // Native art uses collision-bounded 16.16 placement without a second smoothing pass.
             var nativePosition = projectile.NativeAnimation is not null
-                ? AuthoritativeProjectilePositionProjection.ResolvePresentation(projectile, snapshot.Tick, nativePlayerPresentationTick ?? snapshot.Tick)
+                ? AuthoritativeProjectilePositionProjection.ResolvePresentation(projectile, snapshot.Tick, nativePlayerPresentationTick ?? snapshot.Tick, snapshot)
                 : new ClientPresentationPosition(projectile.PositionX, projectile.PositionY);
             UpdatePosition(
                 projectile.EntityId,

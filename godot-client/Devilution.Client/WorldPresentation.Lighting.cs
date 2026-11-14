@@ -48,7 +48,6 @@ public partial class WorldPresentation
         LightOriginParameter = "native_light_origin", LightCellParameter = "native_light_cell", UnlitParameter = "native_unlit",
         IsometricParameter = "native_isometric", TileSizeParameter = "native_tile_size";
     private readonly List<NativeLightSource> dungeonSources = new(1024), previousDungeonSources = new(1024);
-    private Func<ProjectileSnapshot, ClientPresentationPosition>? presentedProjectileLightPosition;
     private NativeDungeonLighting? dungeonLight;
     private uint? dungeonLightLevel;
     private ShaderMaterial? dungeonLightMaterial;
@@ -86,8 +85,7 @@ public partial class WorldPresentation
             dungeonLightMaterial.SetShaderParameter(TileSizeParameter, TileSize);
         }
         if (rebuilt || lightingWasTown) Material = dungeonLightMaterial;
-        NativeDungeonLightSources.CollectKnown(snapshot, player.LevelId, Math.Floor(tick), dungeonSources, localVisualPosition, currentLevel.Blocked, currentLevel.Width,
-            presentedProjectileLightPosition ??= ResolveProjectileLightPosition);
+        NativeDungeonLightSources.CollectKnown(snapshot, player.LevelId, Math.Floor(tick), dungeonSources, localVisualPosition, currentLevel.Blocked, currentLevel.Width);
         var sources = CollectionsMarshal.AsSpan(dungeonSources);
         if (rebuilt || lightingWasTown || !sources.SequenceEqual(CollectionsMarshal.AsSpan(previousDungeonSources))) {
             if (dungeonLight!.Update(sources) || rebuilt) {
@@ -104,10 +102,6 @@ public partial class WorldPresentation
         if (origin != lastLightOrigin) { dungeonLightMaterial!.SetShaderParameter(LightOriginParameter, origin); lastLightOrigin = origin; }
         if (lastLightIsometric != isometric) { dungeonLightMaterial!.SetShaderParameter(IsometricParameter, isometric); lastLightIsometric = isometric; }
     }
-
-    private ClientPresentationPosition ResolveProjectileLightPosition(ProjectileSnapshot projectile)
-        => AuthoritativeProjectilePositionProjection.ResolvePresentation(projectile, snapshot!.Tick,
-            nativePlayerPresentationTick ?? snapshot!.Tick);
 
     private static void SetRetainedLightCell(CanvasItem canvas, int x, int y)
         => canvas.SetInstanceShaderParameter(LightCellParameter, new Vector2(x, y));

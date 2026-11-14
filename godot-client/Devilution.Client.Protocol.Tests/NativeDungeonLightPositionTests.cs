@@ -19,11 +19,13 @@ public sealed class NativeDungeonLightPositionTests
     }
 
     [Fact]
-    public void FractionalProgressIsBoundedByTheKnownMissileLifetimeAndSnapshotEpoch()
+    public void FractionalProgressIsBoundedByOneNativeTickTheMissileLifetimeAndSnapshotEpoch()
     {
         var projectile = Moving(); projectile.VelocityX = 32 << 16; projectile.VelocityY = 0; projectile.RemainingTicks = 3;
         Assert.Equal(new ClientPresentationPosition(30.25, 29.75), AuthoritativeProjectilePositionProjection.ResolvePresentation(projectile, 100, 100.5));
-        Assert.Equal(new ClientPresentationPosition(31, 29), AuthoritativeProjectilePositionProjection.ResolvePresentation(projectile, 100, 10000));
+        var scene = new Snapshot { LevelGeometry = { new LevelGeometrySnapshot { Width = 64, Height = 64 } } };
+        Assert.Equal(new ClientPresentationPosition(30.5, 29.5), AuthoritativeProjectilePositionProjection.ResolvePresentation(projectile, 100, 10000, scene));
+        Assert.Equal(new ClientPresentationPosition(30.484375, 29.515625), AuthoritativeProjectilePositionProjection.ResolvePresentation(projectile, 100, 10000));
         Assert.Equal(new ClientPresentationPosition(30, 30), AuthoritativeProjectilePositionProjection.ResolvePresentation(projectile, 100, 99));
         Assert.Equal(new ClientPresentationPosition(30, 30), AuthoritativeProjectilePositionProjection.ResolvePresentation(projectile, 100, double.NaN));
     }
@@ -41,5 +43,5 @@ public sealed class NativeDungeonLightPositionTests
     }
 
     private static ProjectileSnapshot Moving() => new() { StartX = 30, StartY = 30, PositionX = 30, PositionY = 30,
-        VelocityX = 1 << 16, RemainingTicks = 20, NativeAnimation = new() { LightRadius = 8 } };
+        NativeMissileId = "Firebolt", VelocityX = 1 << 16, RemainingTicks = 20, NativeAnimation = new() { LightRadius = 8 } };
 }
