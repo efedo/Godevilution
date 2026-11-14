@@ -22,6 +22,44 @@ public sealed class NativeDungeonLightingFrameTests
         Assert.Equal(new Godot.Vector2((float)view.OriginX + 20, (float)view.OriginY + 30), world.LightTestOrigin);
     }
 
+    [Theory]
+    [InlineData(-12, 12, 40, 41, -4, 4)] // Elemental: sprite (41,40), native light still (40,41), native offset (-4,4).
+    [InlineData(-4, 4, 41, 40, -4, 4)] // Ordinary Firebolt: native light and sprite share the new tile.
+    [InlineData(-6, 11, 40, 41, 2, 3)] // A faster Holy Bolt overshoots the boundary before entering impact.
+    public void RebasedMissileOffsetsMatchTheNativeAbsoluteLightAndTheEntireRenderedLightGrid(int offsetX, int offsetY, int lightX, int lightY, int nativeOffsetX, int nativeOffsetY)
+    {
+        var state = Scene(); var missile = state.Projectiles[0];
+        missile.PositionX = 41; missile.PositionY = 40;
+        missile.NativeAnimation.LightOffsetX = offsetX; missile.NativeAnimation.LightOffsetY = offsetY;
+        var sources = new List<NativeLightSource>(); NativeDungeonLightSources.CollectKnown(state, 5, state.Tick, sources);
+        var actual = Assert.Single(sources, source => source.Kind == NativeLightSourceKind.Missile);
+        var expected = new NativeLightSource(NativeLightSourceKind.Missile, lightX, lightY, 8, nativeOffsetX, nativeOffsetY);
+        Assert.Equal(expected, actual);
+        Assert.Equal((lightX * 8 + nativeOffsetX, lightY * 8 + nativeOffsetY), (actual.X * 8 + actual.OffsetX, actual.Y * 8 + actual.OffsetY));
+        var world = new WorldPresentation(); world.BeginLightTest(state); world.AdvanceLightTest(View(30, 30));
+        var reference = new NativeDungeonLighting(48, 48);
+        reference.Update([new(NativeLightSourceKind.Player, 10, 10, 7), expected]);
+        Assert.Equal(reference.Levels.ToArray().Select(value => (byte)(value * 17)).ToArray(), world.LightTestPixels.ToArray());
+        // A wall on the sprite tile must not suppress Elemental's light on the previous, open native light tile.
+        var blocked = new HashSet<int> { 40 * 48 + 41 };
+        NativeDungeonLightSources.CollectKnown(state, 5, state.Tick, sources, solidCells: blocked, width: 48);
+        Assert.Equal(lightX == 40 ? 1 : 0, sources.Count(value => value.Kind == NativeLightSourceKind.Missile));
+    }
+    [Fact]
+    public void EveryAdmittedSignedByteOffsetNormalizesWithoutChangingAbsoluteLightPositionOrAllocating()
+    {
+        var state = Scene(); var missile = state.Projectiles[0];
+        var sources = new List<NativeLightSource>(16);
+        for (var offset = -128; offset <= 127; offset++) {
+            missile.NativeAnimation.LightOffsetX = offset; missile.NativeAnimation.LightOffsetY = -offset - 1;
+            NativeDungeonLightSources.CollectKnown(state, 5, state.Tick, sources);
+            var value = Assert.Single(sources, value => value.Kind == NativeLightSourceKind.Missile);
+            Assert.Equal((30 * 8 + offset, 30 * 8 - offset - 1), (value.X * 8 + value.OffsetX, value.Y * 8 + value.OffsetY));
+            Assert.InRange(value.OffsetX, -4, 4); Assert.InRange(value.OffsetY, -4, 4);
+        }
+        Action<int> sample = _ => NativeDungeonLightSources.CollectKnown(state, 5, state.Tick, sources);
+        HotPathAllocation.Warm(sample); Assert.Equal(0, HotPathAllocation.Measure(sample, 1024).Bytes);
+    }
     [Fact]
     public void IdleFramesAndCameraOnlyScrollingReuseTheLightmapAndRetainedTerrain()
     {

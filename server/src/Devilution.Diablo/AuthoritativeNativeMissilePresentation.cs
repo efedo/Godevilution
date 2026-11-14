@@ -26,6 +26,7 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
     {
         delayed = p.ActivationDelayTicks != 0; moved = preservedLightOffset = false;
         processingTravel = p.Phase == AuthoritativeProjectilePhase.Travel;
+        processingTileX = p.PositionX; processingTileY = p.PositionY;
         if (!delayed && !lightStarted) InitializeLight(p);
     }
     internal void AfterProcess(AuthoritativeProjectile p, ulong tick)
@@ -65,7 +66,13 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
         }
         Draw = IsDrawn(p);
     }
-    internal DiabloProjectileAnimationState? Capture() => graphic < 0 ? null : new(graphic, direction, frame, frameTick, ticksPerFrame, frameCount, reverse, Loop: true, LightRadius: lightRadius, LightOffsetX: lightOffsetX, LightOffsetY: lightOffsetY);
+    internal DiabloProjectileAnimationState? Capture(AuthoritativeProjectile p)
+    {
+        if (graphic < 0) return null;
+        var offset = PublishedLightOffset(p);
+        return new(graphic, direction, frame, frameTick, ticksPerFrame, frameCount, reverse, Loop: true,
+            LightRadius: lightRadius, LightOffsetX: offset.X, LightOffsetY: offset.Y);
+    }
     private void SetAnimation(int value, int group)
     {
         if (!NativeMissileGraphics.TryGet(value, out var d) || group < 0 || group >= d.Groups) {

@@ -90,6 +90,62 @@ public sealed class NativeMissileLightOffsetTests
         p.NativePresentation.PreserveLightOffset(p); p.TraveledX = p.TraveledY = 0; p.PathIndex++;
         p.NativePresentation.AfterProcess(p, 1); Assert.Equal((3, -3), Offset(p));
     }
+    [Theory]
+    [InlineData(Behavior.Elemental, 1, -12, 12, 316, 332)]
+    [InlineData(Behavior.Elemental, -1, 12, -12, 324, 324)]
+    [InlineData(Behavior.Fireball, 1, -4, 4, 324, 324)]
+    [InlineData(Behavior.Fireball, -1, 4, -4, 316, 332)]
+    public void PublishedTilePlusOffsetMatchesNativeAbsoluteLightAcrossBothSidesOfATileBoundary(
+        Behavior behavior, int direction, int offsetX, int offsetY, int absoluteX, int absoluteY)
+    {
+        var p = Create(behavior);
+        Step(p, 1, () => { p.TraveledX = direction * (32 << 16); p.PositionX += direction; p.PositionY -= direction; });
+        Assert.Equal((offsetX, offsetY), Offset(p));
+        Assert.Equal((absoluteX, absoluteY), (p.PositionX * 8 + offsetX, p.PositionY * 8 + offsetY));
+        Step(p, 2, () => p.TraveledX = direction * (48 << 16));
+        Assert.Equal((-2 * direction, 2 * direction), Offset(p)); // Elemental catches up on the following process call.
+    }
+    [Theory]
+    [InlineData(Behavior.HolyBolt, null)] [InlineData(Behavior.WeaponArrow, "FireArrow")]
+    public void ImpactWithoutChangeLightRetainsTheOldNativeLightTileUntilTheNextTick(Behavior behavior, string? id)
+    {
+        var p = Create(behavior, id);
+        Step(p, 1, () => { p.TraveledX = 32 << 16; p.PositionX++; p.PositionY--; p.Phase = AuthoritativeProjectilePhase.Impact; });
+        Assert.Equal((-12, 12), Offset(p));
+        Assert.Equal((316, 332), (p.PositionX * 8 + Offset(p).X, p.PositionY * 8 + Offset(p).Y));
+        Step(p, 2); Assert.Equal((-4, 4), Offset(p));
+    }
+    [Fact]
+    public void FasterHolyBoltImpactKeepsItsNativeLightTileAfterOvershootingTheBoundary()
+    {
+        var p = Create(Behavior.HolyBolt);
+        Step(p, 1, () => {
+            p.TraveledX = 63 << 16; p.TraveledY = 11 << 16;
+            p.PositionX++; p.PositionY--; p.Phase = AuthoritativeProjectilePhase.Impact;
+        });
+        Assert.Equal((-6, 11), Offset(p));
+        Assert.Equal((322, 331), (p.PositionX * 8 + Offset(p).X, p.PositionY * 8 + Offset(p).Y));
+        Step(p, 2); Assert.Equal((2, 3), Offset(p));
+    }
+    [Theory]
+    [InlineData(Behavior.Elemental)] [InlineData(Behavior.Fireball)]
+    public void NativeTravelSpeedsKeepRebasedOffsetsWithinTheExistingSignedByteWireRange(Behavior behavior)
+    {
+        foreach (var vx in new[] { -16, 0, 16 }) foreach (var vy in new[] { -8, 0, 8 }) {
+            if (vx == 0 && vy == 0) continue;
+            var p = Create(behavior);
+            for (ulong tick = 1; tick <= 64; tick++) {
+                var x = (int)tick * vx; var y = (int)tick * vy;
+                var nx = 2 * y + x; var ny = 2 * y - x;
+                Step(p, tick, () => {
+                    p.TraveledX = x << 16; p.TraveledY = y << 16;
+                    p.PositionX = p.StartX + (nx + (nx >= 0 ? 32 : -32)) / 64;
+                    p.PositionY = p.StartY + (ny + (ny >= 0 ? 32 : -32)) / 64;
+                });
+                Assert.InRange(Offset(p).X, -12, 12); Assert.InRange(Offset(p).Y, -12, 12);
+            }
+        }
+    }
     private static AuthoritativeProjectile Create(Behavior behavior, string? id = null)
         => NativeMissileAnimationProjectionTests.Projectile(behavior, id);
     private static (int X, int Y) Offset(AuthoritativeProjectile p)

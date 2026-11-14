@@ -58,7 +58,7 @@ public sealed class AuthoritativeProjectile
     internal NativeMissileGraphic? NativePresentationArrowGraphic { get; init; }
     internal AuthoritativeNativeMissilePresentation? NativePresentation { get; private set; }
     internal void PrepareNativePresentation() => NativePresentation ??= new(this);
-    internal DiabloProjectileAnimationState? CaptureNativeAnimation() { PrepareNativePresentation(); return NativePresentation!.Capture(); }
+    internal DiabloProjectileAnimationState? CaptureNativeAnimation() { PrepareNativePresentation(); return NativePresentation!.Capture(this); }
     internal bool? NativeDrawFlag { get {
         PrepareNativePresentation();
         return NativePresentation!.HasGraphic ? NativePresentation.Draw

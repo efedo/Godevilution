@@ -43,10 +43,14 @@ public static class NativeDungeonLightSources
         for (var i = 0; i < snapshot.Projectiles.Count; i++) {
             var value = snapshot.Projectiles[i];
             if (value.LevelId != level || value.NativeAnimation is not { LightRadius: > 0 and <= 15 } light) continue;
-            // Light.position.offset is independent of sprite offsets and is updated only by native game ticks.
-            if (solidCells?.Contains(value.PositionY * width + value.PositionX) == true) continue;
-            sources.Add(new(NativeLightSourceKind.Missile, value.PositionX, value.PositionY, (int)light.LightRadius,
-                light.LightOffsetX, light.LightOffsetY));
+            // The wire displacement includes any difference between the native light tile and the published sprite tile.
+            // Recover the nearest tile with UpdateMissilePos's [-4,4] residual (ties keep this tile); never extrapolate a light.
+            var dx = (light.LightOffsetX + Math.Sign(light.LightOffsetX) * 3) / 8;
+            var dy = (light.LightOffsetY + Math.Sign(light.LightOffsetY) * 3) / 8;
+            var x = value.PositionX + dx; var y = value.PositionY + dy;
+            if (solidCells?.Contains(y * width + x) == true) continue;
+            sources.Add(new(NativeLightSourceKind.Missile, x, y, (int)light.LightRadius,
+                light.LightOffsetX - dx * 8, light.LightOffsetY - dy * 8));
         }
         for (var i = 0; i < snapshot.Portals.Count; i++) {
             var value = snapshot.Portals[i];

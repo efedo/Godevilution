@@ -106,6 +106,39 @@ public sealed class NativeMissileAnimationProtocolTests
             simulation.CapturePresentationSnapshot(player, 1).Projectiles[0].NativeAnimation!.LightOffsetY));
     }
     [Theory]
+    [InlineData(Behavior.Elemental, 1, -12, 12, 316, 332)]
+    [InlineData(Behavior.Elemental, -1, 12, -12, 324, 324)]
+    [InlineData(Behavior.Firebolt, 1, -4, 4, 324, 324)]
+    [InlineData(Behavior.Firebolt, -1, 4, -4, 316, 332)]
+    public void RealTickPublishesAbsoluteLightAcrossATileBoundaryThroughHostValidationProtobufAndClientAdmission(
+        Behavior behavior, int direction, int offsetX, int offsetY, int absoluteX, int absoluteY)
+    {
+        var elemental = new AuthoritativeSpellDefinition(3, 1, 0, 0, 0, 0) {
+            ProjectileBehavior = Behavior.Elemental, Range = 1, AreaRadius = 1, DamageAmount = 4, DamageType = AuthoritativeDamageType.Fire,
+            ProjectileSpeed = 16, ProjectileLifetime = 256, ProjectileImpactLifetime = 14, RandomDamageRange = 10,
+            RandomDamageIterationsBonus = 2, MagicDamageDivisor = 2, SpellEffectScaleDivisor = 8, ResistantDamageDivisor = 4,
+            ElementalRetargetLifetime = 255, ElementalCharacterLevelDamageMultiplier = 2,
+        };
+        var (simulation, player, p) = Fixture(behavior, speed: 16, spell: behavior == Behavior.Elemental ? elemental : null);
+        p.TraveledX = direction * (16 << 16); p.VelocityX = direction * (16 << 16);
+        simulation.AdvanceTick(1, [player]);
+        var source = simulation.CapturePresentationSnapshot(player, 1); var wire = Project(source);
+        var model = new Devilution.Client.Protocol.AuthoritativeClientModel();
+        model.Apply(new Devilution.Client.Protocol.AuthoritativeClientMessage(Snapshot: wire));
+        var admitted = Assert.Single(model.Snapshot!.Projectiles);
+        Assert.Equal((40 + direction, 41 - direction), (admitted.PositionX, admitted.PositionY));
+        Assert.Equal((offsetX, offsetY), (admitted.NativeAnimation.LightOffsetX, admitted.NativeAnimation.LightOffsetY));
+        Assert.Equal((absoluteX, absoluteY), (admitted.PositionX * 8 + admitted.NativeAnimation.LightOffsetX,
+            admitted.PositionY * 8 + admitted.NativeAnimation.LightOffsetY));
+        var unlit = wire.Clone(); unlit.Projectiles[0].NativeAnimation = null;
+        Assert.Equal(SnapshotStateHasher.Compute(unlit), SnapshotStateHasher.Compute(wire));
+        var codec = new AuthoritativeSaveCodec();
+        Assert.Equal(codec.Serialize(source with { Projectiles = [source.Projectiles[0] with { NativeAnimation = null, NativeDrawFlag = null }] }), codec.Serialize(source));
+        simulation.AdvanceTick(2, [player]);
+        var next = Project(simulation.CapturePresentationSnapshot(player, 2));
+        Assert.Equal((-2 * direction, 2 * direction), (next.Projectiles[0].NativeAnimation.LightOffsetX, next.Projectiles[0].NativeAnimation.LightOffsetY));
+    }
+    [Theory]
     [InlineData(NativeMissileGraphic.FireArrow)] [InlineData(NativeMissileGraphic.LightningArrow)]
     public void ElementalFlightGraphicPublishesWithDeferredDamageStillZeroAndLegacySaveBytesUnchanged(NativeMissileGraphic graphic)
     {
@@ -193,11 +226,11 @@ public sealed class NativeMissileAnimationProtocolTests
         json["Projectiles"]![0]!["NativeAnimation"] = new JsonObject();
         Assert.Throws<InvalidDataException>(() => codec.Deserialize(json.ToJsonString()));
     }
-    internal static (DiabloSimulation Simulation, AuthoritativePlayerState Player, AuthoritativeProjectile Projectile) Fixture(Behavior behavior, string? id = null, int speed = 0, NativeMissileGraphic? arrowGraphic = null)
+    internal static (DiabloSimulation Simulation, AuthoritativePlayerState Player, AuthoritativeProjectile Projectile) Fixture(Behavior behavior, string? id = null, int speed = 0, NativeMissileGraphic? arrowGraphic = null, AuthoritativeSpellDefinition? spell = null)
     {
         var simulation = DiabloSimulationFactory.Instance.Create(new(new StoreCatalog(), DiabloModule.Instance.Rules) {
             FallbackWidth = 112, FallbackHeight = 112,
-            Spells = new AuthoritativeSpellCatalog([new(3, 1, 0, 0, 0, 0)]),
+            Spells = new AuthoritativeSpellCatalog([spell ?? new(3, 1, 0, 0, 0, 0)]),
         });
         var player = DiabloPlayerTemplate.CreateDefault(0, 6400, 0, 5).CreatePlayer(); player.EntityId = 7; player.PositionX = 40; player.PositionY = 41;
         var p = new AuthoritativeProjectile(100, 7, 0, 3, 5, 40, 41, 48, 49, 1, AuthoritativeDamageType.Fire, 0, 100) {

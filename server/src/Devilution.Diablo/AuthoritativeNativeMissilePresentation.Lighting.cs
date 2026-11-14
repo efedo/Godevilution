@@ -4,7 +4,7 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
 {
     private int lightRadius, wallLightCounter, explosionLightCounter, guardianLightCounter = 1;
     private bool lightStarted, hasLight, processingTravel, moved, preservedLightOffset;
-    private int lightOffsetX, lightOffsetY;
+    private int lightOffsetX, lightOffsetY, lightTileX, lightTileY, processingTileX, processingTileY;
     // missiles.cpp ExpLight arrays in ProcessFireWall/FlameWave and ProcessMissileExplosion.
     private static ReadOnlySpan<int> WallLight => [2, 3, 4, 5, 5, 6, 7, 8, 9, 10, 11, 12];
     private static ReadOnlySpan<int> ExplosionLight => [9, 10, 11, 12, 11, 10, 8, 6, 4, 2, 1, 0, 0, 0, 0];
@@ -13,6 +13,7 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
         lightStarted = p.ActivationDelayTicks == 0;
         lightRadius = lightStarted ? InitialLight(p) : 0;
         hasLight = lightRadius != 0; lightOffsetX = lightOffsetY = 0;
+        lightTileX = p.PositionX; lightTileY = p.PositionY;
     }
     /** Native Add* AddLight calls. Shared graphics do not imply shared lights (Nova/LightningWall emit none). */
     private static int InitialLight(AuthoritativeProjectile p) => p.Behavior switch {
@@ -67,6 +68,23 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
         lightOffsetX = x / 8 - tileX * 8; lightOffsetY = y / 8 - tileY * 8;
     }
 
+    /** ChangeLight moves the native light independently of UpdateMissilePos / the published sprite tile. */
+    private void UpdateLightTile(AuthoritativeProjectile p)
+    {
+        // ProcessElemental caches missilePosition before movement and passes that position to ChangeLight.
+        if (p.Behavior == AuthoritativeProjectileBehavior.Elemental && processingTravel) {
+            lightTileX = processingTileX; lightTileY = processingTileY;
+        } else if (!(processingTravel && p.Phase == AuthoritativeProjectilePhase.Impact
+            && p.Behavior is AuthoritativeProjectileBehavior.WeaponArrow or AuthoritativeProjectileBehavior.HolyBolt)) {
+            // ProcessElementalArrow / ProcessHolyBolt defer ChangeLight until the next impact tick.
+            lightTileX = p.PositionX; lightTileY = p.PositionY;
+        }
+    }
+
+    /** Existing signed-byte wire offsets are relative to the published tile, not the native light's private tile. */
+    private (int X, int Y) PublishedLightOffset(AuthoritativeProjectile p)
+        => lightRadius == 0 ? (0, 0) : (lightOffsetX + (lightTileX - p.PositionX) * 8, lightOffsetY + (lightTileY - p.PositionY) * 8);
+
     /** Native Process* light calls run before ProcessMissiles advances the animation frame. No gameplay/RNG state changes. */
     private void UpdateLight(AuthoritativeProjectile p, int previousGraphic, int previousFrame, int previousDirection)
     {
@@ -76,10 +94,11 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
             && graphic is (int)NativeMissileGraphic.MagmaBallExplosion or (int)NativeMissileGraphic.BloodStarExplosion
                 or (int)NativeMissileGraphic.BloodStarBlueExplosion or (int)NativeMissileGraphic.BloodStarRedExplosion or (int)NativeMissileGraphic.BloodStarYellowExplosion) {
             if (previousGraphic != graphic) explosionLightCounter = 0;
-            if (explosionLightCounter == 0) { hasLight = true; lightOffsetX = lightOffsetY = 0; } // New AddLight after the parent's light expired.
+            if (explosionLightCounter == 0) { hasLight = true; lightOffsetX = lightOffsetY = 0; lightTileX = p.PositionX; lightTileY = p.PositionY; } // New AddLight after the parent's light expired.
             lightRadius = ExplosionLight[Math.Min(explosionLightCounter++, ExplosionLight.Length - 1)];
             return;
         }
+        UpdateLightTile(p);
         switch (p.Behavior) {
         case AuthoritativeProjectileBehavior.WeaponArrow:
             if (IsElementalArrow(p)) lightRadius = previousGraphic is (int)NativeMissileGraphic.ChargedBolt or (int)NativeMissileGraphic.MagmaBallExplosion ? previousFrame + 6 : 5;
