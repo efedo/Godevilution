@@ -79,6 +79,31 @@ public sealed class NativeActorLightingTests
     }
 
     [Fact]
+    public void RealItemAndMissileCommandsUseTheInheritedShaderExactlyOnceWithNativeKindRules()
+    {
+        var scene = Scene(); scene.Monsters.Add(new MonsterSnapshot { EntityId = 90, NativeUniqueType = 0 });
+        var world = new WorldPresentation(); world.BeginLightTest(scene); world.AdvanceLightTest(View());
+        world.AddLightItemProbe(new WorldItemSnapshot { EntityId = 20, PositionX = 10, PositionY = 10 });
+        world.AddLightMissileProbe(new ProjectileSnapshot { EntityId = 21, PositionX = 10, PositionY = 10, NativeMissileId = "Firebolt" });
+        world.AddLightMissileProbe(new ProjectileSnapshot { EntityId = 22, PositionX = 10, PositionY = 10, NativeMissileId = "AcidPuddle" });
+        world.AddLightMissileProbe(new ProjectileSnapshot { EntityId = 23, PositionX = 10, PositionY = 10, NativeMissileId = "AcidPuddle", SourceEntityId = 90 });
+        world.AdvanceLightProbes(10);
+        Assert.False(world.LightProbe(20).FullBright); Assert.False(world.LightProbe(22).FullBright);
+        Assert.True(world.LightProbe(21).FullBright); Assert.True(world.LightProbe(23).FullBright);
+        foreach (var id in new uint[] { 20, 21, 22, 23 }) {
+            Assert.Equal(0, world.LightProbe(id).Bias); Assert.Equal(1, world.LightProbe(id).Draws);
+        }
+        // Textures keep white modulation: the retained actor shader owns the sole light-table multiplication.
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AGENTS.md"))) directory = directory.Parent;
+        foreach (var file in new[] { "WorldPresentation.NativeItems.cs", "WorldPresentation.NativeMissiles.cs" }) {
+            var source = File.ReadAllText(Path.Combine(directory!.FullName, "godot-client/Devilution.Client", file));
+            Assert.Contains("new Rect2(f.X, f.Y, f.Width, f.Height));", source);
+            Assert.DoesNotContain("ShadeChannel", source); Assert.DoesNotContain("Modulate", source);
+        }
+    }
+
+    [Fact]
     public void WarmPerActorBindingAndDrawsAllocateNothingAndAvoidRepeatedUniformWrites()
     {
         var world = new WorldPresentation(); var scene = Scene(); world.BeginLightTest(scene); world.AdvanceLightTest(View());

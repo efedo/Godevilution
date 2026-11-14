@@ -9,6 +9,18 @@ namespace Devilution.Server.Tests;
 
 public sealed class NativeMissileRangeValidationTests
 {
+    [Fact]
+    public void NativeFamiliarShapeAndCohortIdentityIgnoreLiveAnimationButStillRejectGameplayFields()
+    {
+        var baseline = Familiar(); var live = baseline with { NativeAnimation = new(3, 0, 4, 0, 1, 8, false, true), NativeDrawFlag = true };
+        live.NativeMonsterMissile!.ValidateShape(live);
+        Assert.Throws<InvalidDataException>(() => live.NativeMonsterMissile.ValidateShape(live with { DamageQ6 = 1 }));
+        var cohort = NativeMissileCohortFixture.Create(7); var codec = new DiabloCohortCodec();
+        var bytes = codec.Serialize(cohort with { Projectiles = [baseline] });
+        Assert.Equal(bytes, codec.Serialize(cohort with { Projectiles = [live] }));
+        var restored = Assert.Single(codec.Deserialize(bytes).Projectiles);
+        Assert.Null(restored.NativeAnimation); Assert.Null(restored.NativeDrawFlag);
+    }
     private static readonly AuthoritativeMonsterMissileCatalog Mappings = new([
         new("Bat", "Lightning", AuthoritativeProjectileBehavior.MonsterMagic, MonsterId: 43, SpellId: 3,
             ProjectileSpeed: 16, ProjectileLifetime: 2, ProjectileImpactLifetime: 8,

@@ -449,9 +449,17 @@ public sealed partial class NativeTrapHostPublicationTests
                 var ids = World.Projectiles.Keys.Order().ToList(); var seen = ids.ToHashSet();
                 for (var index = 0; index < ids.Count; index++) {
                     if (World.Projectiles.TryGetValue(ids[index], out var missile)) {
-                        if (missile.NativeMonsterMissile is not null)
-                            ProcessMonster.Invoke(processor, [currentTick, missile, new[] { player }, new List<DiabloDirectedGameplayEvent>()]);
-                        else processor.ProcessObjectTrapMissile(currentTick, missile, depth, [player], []);
+                        // This matrix supplies leaf process facts, not immutable gameplay owners. Keep AdvanceProjectiles' real presentation hooks.
+                        missile.PrepareNativePresentation();
+                        missile.NativePresentation!.BeforeProcess(missile);
+                        try {
+                            if (missile.NativeMonsterMissile is not null)
+                                ProcessMonster.Invoke(processor, [currentTick, missile, new[] { player }, new List<DiabloDirectedGameplayEvent>()]);
+                            else processor.ProcessObjectTrapMissile(currentTick, missile, depth, [player], []);
+                        } finally {
+                            if (World.Projectiles.TryGetValue(missile.EntityId, out var alive) && ReferenceEquals(missile, alive))
+                                missile.NativePresentation.AfterProcess(missile, currentTick);
+                        }
                     }
                     foreach (var id in World.Projectiles.Keys.Order()) if (seen.Add(id)) ids.Add(id);
                 }

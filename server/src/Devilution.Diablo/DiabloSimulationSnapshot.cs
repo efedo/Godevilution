@@ -429,7 +429,7 @@ public sealed record DiabloQuestState(
 }
 
 /** Immutable protocol-neutral projectile projection. */
-public sealed record DiabloProjectileState(
+public sealed partial record DiabloProjectileState(
     uint EntityId,
     uint SourceEntityId,
     uint TargetEntityId,
@@ -444,6 +444,10 @@ public sealed record DiabloProjectileState(
     int AreaRadius,
     uint RemainingTicks)
 {
+    [JsonIgnore]
+    public DiabloProjectileAnimationState? NativeAnimation { get; init; }
+    [JsonIgnore]
+    public bool? NativeDrawFlag { get; init; }
     public AuthoritativeProjectileBehavior Behavior { get; init; }
 
     public string? NativeMissileId { get; init; }
@@ -1017,6 +1021,8 @@ public sealed partial class DiabloSimulation
                     projectile.DamageType,
                     projectile.AreaRadius,
                     projectile.RemainingTicks) {
+                    NativeAnimation = projectile.CaptureNativeAnimation(),
+                    NativeDrawFlag = projectile.NativeDrawFlag,
                     Behavior = projectile.Behavior,
                     NativeMissileId = projectile.NativeMissileId,
                     Phase = projectile.Phase,

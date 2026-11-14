@@ -358,6 +358,7 @@ public partial class HudPresentation : CanvasLayer
             button.Disabled = !connected || sessionMenuTransition || UseConsumableRequested is null
                 || player is not { Life: > 0 }
                 || player.CombatMode is PlayerCombatMode.NewLevel or PlayerCombatMode.Quit || reference is null;
+            NativeCellIcon(button, player?.Belt.FirstOrDefault(item => item.Slot == (uint)index)?.State);
             if (reference is null)
                 button.TooltipText = $"No usable consumable in belt slot {index + 1}";
             else if (player!.Belt.FirstOrDefault(item => item.Slot == reference.Slot) is { } item)
@@ -447,6 +448,7 @@ public partial class HudPresentation : CanvasLayer
     public void Apply(AuthoritativeClientModel model, AuthoritativeClient? client, Task? connectionTask)
     {
         UpdateHudClock();
+        UpdateNativeHeldPosition();
         if (!NeedsHudApply(model, client, connectionTask)) return;
         currentClientConnected = client?.IsConnected == true;
         currentClient = client;
@@ -460,6 +462,7 @@ public partial class HudPresentation : CanvasLayer
             SetStatus(connectionTask.Exception?.GetBaseException().Message ?? "Connection failed");
 
         var player = model.Snapshot?.Players.FirstOrDefault();
+        BindNativeItemIcons(client?.ServerIdentity?.ContentManifestHash, player?.LevelId ?? 0);
         ReconcileItemSelections(player, model.Snapshot?.ActiveStore);
         if (player is null || selectedInventoryIndex >= player.Inventory.Count)
             selectedInventoryIndex = -1;
@@ -490,6 +493,7 @@ public partial class HudPresentation : CanvasLayer
             selectedEquipmentSlot = null;
         currentPlayer = player;
         selectedItemReference = ResolveSelectedItemReference(player);
+        ApplyNativeHeldItem(player);
         RefreshSelectedConsumableAvailability();
         ApplyPlayerLabels(player);
         state.Text = player is null
@@ -665,7 +669,7 @@ public partial class HudPresentation : CanvasLayer
             return;
         foreach (var item in activeStore.Items.OrderBy(item => item.StoreSlot)) {
             storeSlots.Add(item.StoreSlot);
-            storeItems.AddItem(FormatStoreItem(item));
+            storeItems.AddItem(FormatStoreItem(item), NativeIcon(item.State));
         }
         if (selectedStoreSlot is { } slot) {
             var selectedIndex = storeSlots.IndexOf(slot);
@@ -697,6 +701,7 @@ public partial class HudPresentation : CanvasLayer
                 ? DescribeItem(player.Stash[occupant].Item?.State)
                 : "Empty stash cell. Select an item, then choose a destination.";
             cell.Disabled = player is null || !player.StashOpen;
+            NativeCellIcon(cell, anchor == cellIndex && occupant >= 0 && player is not null ? player.Stash[occupant].Item?.State : null);
         }
 
         stashItems.Clear();
@@ -707,7 +712,7 @@ public partial class HudPresentation : CanvasLayer
 
         foreach (var item in player.Stash.OrderBy(item => item.Page).ThenBy(item => item.Cell)) {
             stashItems.AddItem(
-                $"page {item.Page}, cell {item.Cell}: {DescribeItem(item.Item?.State)}");
+                $"page {item.Page}, cell {item.Cell}: {DescribeItem(item.Item?.State)}", NativeIcon(item.Item?.State));
         }
 
         var occupied = layout.Anchors.Count(cell => cell >= 0);
@@ -740,6 +745,7 @@ public partial class HudPresentation : CanvasLayer
                 ? DescribeItem(player.Inventory[occupant].State)
                 : "Empty inventory cell. Select an item, then choose a destination.";
             cell.Disabled = player is null;
+            NativeCellIcon(cell, anchor == cellIndex && occupant >= 0 && player is not null ? player.Inventory[occupant].State : null);
         }
     }
 
@@ -757,7 +763,7 @@ public partial class HudPresentation : CanvasLayer
         foreach (var item in player.Belt.OrderBy(item => item.Slot))
         {
             beltSlots.Add(item.Slot);
-            beltItems.AddItem($"slot {item.Slot}: {DescribeItem(item.State)}");
+            beltItems.AddItem($"slot {item.Slot}: {DescribeItem(item.State)}", NativeIcon(item.State));
         }
         if (selectedBeltSlot is { } beltSlot)
         {
@@ -785,7 +791,7 @@ public partial class HudPresentation : CanvasLayer
         for (var slot = 0U; slot < labels.Length; slot++) {
             var item = player.Equipment.FirstOrDefault(candidate => candidate.Slot == slot);
             equipmentSlots.Add(slot);
-            equipmentItems.AddItem($"{labels[slot]}: {(item is null ? "empty" : DescribeItem(item.State))}");
+            equipmentItems.AddItem($"{labels[slot]}: {(item is null ? "empty" : DescribeItem(item.State))}", NativeIcon(item?.State));
         }
         if (selectedEquipmentSlot is { } equipmentSlot) {
             var selectedIndex = equipmentSlots.IndexOf(equipmentSlot);

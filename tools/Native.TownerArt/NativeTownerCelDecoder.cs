@@ -8,7 +8,7 @@ public sealed record NativeTownerCelFrame(int Width, int Height, byte[] Indices,
     public void Validate(string description)
     {
         var pixelCount = checked(Width * Height);
-        if (Width is < 1 or > NativeTownerCelDecoder.MaximumFrameWidth
+        if (Width is < 1 or > NativeTownerCelDecoder.MaximumRasterWidth
             || Height is < 1 or > NativeTownerCelDecoder.MaximumFrameHeight
             || pixelCount > NativeTownerCelDecoder.MaximumPixelsPerFrame
             || Indices.Length != pixelCount
@@ -27,8 +27,9 @@ public static class NativeTownerCelDecoder
     public const int MaximumInputBytes = 64 * 1024 * 1024;
     public const int MaximumGroupCount = 8;
     public const int MaximumFramesPerGroup = 64;
-    // The shared CEL decoder also reads the native 160px burning-cross object.
+    // CEL input bounds stay unchanged; the shared PNG raster also stores CL2 right spill.
     public const int MaximumFrameWidth = 160;
+    public const int MaximumRasterWidth = 512;
     public const int MaximumFrameHeight = 1024;
     public const int MaximumPixelsPerFrame = 128 * 1024;
     public const long MaximumPixelsPerSheet = 16L * 1024 * 1024;
@@ -115,6 +116,32 @@ public static class NativeTownerCelDecoder
             directions.Add(frames.AsReadOnly());
         }
         return new NativeTownerCelSheet(directions.AsReadOnly());
+    }
+
+    /** Variable-width cursor CEL list (LoadCel with objcurs-widths), sharing the same bounded RLE decoder. */
+    public static IReadOnlyList<NativeTownerCelFrame> DecodeList(ReadOnlySpan<byte> data, IReadOnlyList<int> widths)
+    {
+        if (data.Length is < 12 or > MaximumInputBytes || widths.Count is < 1 or > 512
+            || ReadUInt32(data, 0, "CEL list") != widths.Count) throw new InvalidDataException("Invalid variable-width CEL list.");
+        var tableBytes = checked((widths.Count + 2) * 4);
+        if (tableBytes > data.Length) throw new InvalidDataException("CEL list directory is truncated.");
+        var result = new List<NativeTownerCelFrame>(widths.Count); long pixels = 0;
+        var firstOffset = ReadUInt32(data, 4, "CEL list");
+        if (firstOffset > int.MaxValue) throw new InvalidDataException("CEL list offset is out of range.");
+        var start = (int)firstOffset;
+        if (start != tableBytes) throw new InvalidDataException("CEL list data does not follow its directory.");
+        for (var i = 0; i < widths.Count; i++) {
+            var rawEnd = ReadUInt32(data, (i + 2) * 4, "CEL list");
+            if (rawEnd > int.MaxValue) throw new InvalidDataException("CEL list offset is out of range.");
+            var end = (int)rawEnd;
+            if (widths[i] is < 1 or > MaximumFrameWidth || end <= start || end > data.Length) throw new InvalidDataException("Invalid CEL list frame bounds.");
+            var frame = DecodeFrame(data.Slice(start, end - start), widths[i], $"cursor {i}");
+            pixels += (long)frame.Width * frame.Height;
+            if (pixels > MaximumPixelsPerSheet) throw new InvalidDataException("CEL list exceeds its decoded pixel bound.");
+            result.Add(frame); start = end;
+        }
+        if (start != data.Length) throw new InvalidDataException("CEL list has trailing bytes.");
+        return result;
     }
 
     private static bool IsSingleGroup(ReadOnlySpan<byte> data, uint first)

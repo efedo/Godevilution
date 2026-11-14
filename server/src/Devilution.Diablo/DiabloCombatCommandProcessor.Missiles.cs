@@ -16,11 +16,18 @@ public sealed partial class DiabloCombatCommandProcessor
         for (var projectileIndex = 0;
              projectileIndex < projectileEntityIds.Count;
              projectileIndex++) {
+            AuthoritativeProjectile? presented = null;
             try {
                 if (!world.Projectiles.TryGetValue(
                         projectileEntityIds[projectileIndex],
                         out var projectile)) {
                     continue;
+                }
+                var activeLevel = projectile.NativeTrapArrow is null && projectile.NativeMonsterMissile is null;
+                if (!activeLevel) foreach (var player in players) if (player.LevelId == projectile.LevelId) { activeLevel = true; break; }
+                if (activeLevel) {
+                    presented = projectile; projectile.PrepareNativePresentation();
+                    projectile.NativePresentation!.BeforeProcess(projectile);
                 }
                 if (projectile.NativeTrapArrow is not null) {
                     AdvanceNativeObjectMissile(tick, projectile, players, events);
@@ -237,6 +244,8 @@ public sealed partial class DiabloCombatCommandProcessor
                 }
                 world.Projectiles.Remove(projectile.EntityId);
             } finally {
+                if (presented is not null && world.Projectiles.TryGetValue(presented.EntityId, out var alive) && ReferenceEquals(presented, alive))
+                    presented.NativePresentation!.AfterProcess(presented, tick);
                 foreach (var newEntityId in world.Projectiles.Keys
                              .Where(entityId => knownProjectileEntityIds.Add(entityId))
                              .Order()) {

@@ -1,0 +1,80 @@
+using Devilution.Client.PresentationAssets;
+using Devilution.Protocol.V1;
+using Godot;
+
+namespace Devilution.Client;
+
+public partial class HudPresentation
+{
+    private readonly NativeSpriteAssets nativeItemIcons = new("GODEVILUTION_NATIVE_ITEM_PACK", "items");
+    private readonly Dictionary<Button, TextureRect> itemCellIcons = [];
+    private TextureRect? heldNativeIcon;
+    private ItemStateSnapshot? heldNativeState;
+    private bool heldNativeNeedsRefresh = true;
+    private bool hidItemPointer;
+    internal string? NativeItemIconFailure { get; private set; }
+    private (string? Hash, uint Level)? nativeItemIconBinding;
+    private void BindNativeItemIcons(string? hash, uint level)
+    {
+        if (nativeItemIconBinding == (hash, level)) return;
+        nativeItemIconBinding = (hash, level); nativeItemIcons.Bind(hash, level);
+        inventoryChanges.Invalidate(); beltChanges.Invalidate(); equipmentChanges.Invalidate();
+        storeChanges.Invalidate(); stashChanges.Invalidate(); quickBeltChanges.Invalidate();
+        heldNativeNeedsRefresh = true;
+    }
+    private void UpdateNativeHeldPosition()
+    {
+        if (heldNativeIcon is { Visible: true }) {
+            var offset = NativeItemPresentation.CursorOffset((int)heldNativeIcon.Size.X, (int)heldNativeIcon.Size.Y);
+            var mouse = GetViewport().GetMousePosition() + new Vector2(offset.X, offset.Y);
+            if (heldNativeIcon.Position != mouse) heldNativeIcon.Position = mouse;
+        }
+    }
+    private Texture2D? NativeIcon(ItemStateSnapshot? item)
+    {
+        if (item is null) return null;
+        var texture = NativeItemPresentation.TryIcon(nativeItemIcons.Catalog, item, nativeItemIcons.Hash, nativeItemIcons.Level, out var selection)
+            ? nativeItemIcons.Icon(selection.Region) : null;
+        if (texture is null && System.Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_DEPTH_REQUIRE_ITEM_ART") == "1")
+            NativeItemIconFailure ??= $"Native item icon fallback: cursor {(item.HasNativeCursorGraphic ? item.NativeCursorGraphic : -1)}; {nativeItemIcons.Diagnostic}";
+        return texture;
+    }
+    private void NativeCellIcon(Button cell, ItemStateSnapshot? item)
+    {
+        if (!itemCellIcons.TryGetValue(cell, out var icon)) {
+            icon = new TextureRect { MouseFilter = Control.MouseFilterEnum.Ignore, ZIndex = 1, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.Keep, TextureFilter = CanvasItem.TextureFilterEnum.Nearest };
+            cell.AddChild(icon); itemCellIcons.Add(cell, icon);
+        }
+        var texture = NativeIcon(item);
+        if (icon.Texture != texture) icon.Texture = texture;
+        icon.Visible = texture is not null;
+        if (texture is not null) icon.Size = texture.GetSize();
+    }
+    private void ApplyNativeHeldItem(PlayerSnapshot? player)
+    {
+        if (heldNativeIcon is null) {
+            heldNativeIcon = new TextureRect { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore, ZIndex = 100,
+                TextureFilter = CanvasItem.TextureFilterEnum.Nearest, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.Keep };
+            AddChild(heldNativeIcon);
+        }
+        var item = NativeItemPresentation.HeldIconState(player, selectedItemReference);
+        if (heldNativeNeedsRefresh || !ReferenceEquals(heldNativeState, item)) {
+            heldNativeNeedsRefresh = false; heldNativeState = item; heldNativeIcon.Texture = NativeIcon(item);
+            heldNativeIcon.Visible = heldNativeIcon.Texture is not null;
+            if (heldNativeIcon.Texture is { } texture) heldNativeIcon.Size = texture.GetSize();
+        }
+        if (heldNativeIcon.Visible && Input.MouseMode == Input.MouseModeEnum.Visible) {
+            Input.MouseMode = Input.MouseModeEnum.Hidden; hidItemPointer = true;
+        } else if (!heldNativeIcon.Visible && hidItemPointer) {
+            if (Input.MouseMode == Input.MouseModeEnum.Hidden) Input.MouseMode = Input.MouseModeEnum.Visible;
+            hidItemPointer = false;
+        }
+        UpdateNativeHeldPosition();
+    }
+    public override void _ExitTree()
+    {
+        if (hidItemPointer && Input.MouseMode == Input.MouseModeEnum.Hidden) Input.MouseMode = Input.MouseModeEnum.Visible;
+    }
+}

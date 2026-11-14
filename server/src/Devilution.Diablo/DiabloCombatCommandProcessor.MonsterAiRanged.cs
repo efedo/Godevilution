@@ -1047,7 +1047,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     : 15;
                 projectile.PathIndex = random.GenerateRnd(pathRandomRange) + 1;
                 // Native AddChargedBolt also rolls a presentation frame.
-                _ = random.RandomIntBetween(1, 8);
+                projectile.NativePresentationInitialFrame = random.RandomIntBetween(1, 8) - 1;
             }
             var initialTravelQuanta = missile.InitialTravelQuanta > 0
                 ? missile.InitialTravelQuanta

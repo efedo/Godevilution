@@ -107,13 +107,14 @@ public sealed partial class DiabloCombatCommandProcessor
     private void CreateNativeFamiliarLightning(AuthoritativeCombatTarget monster, AuthoritativePlayerState enemy)
     {
         var damage = random.GenerateRnd(10) + 1;
-        _ = random.RandomIntBetween(1, 8);
+        var nativeStartFrame = random.RandomIntBetween(1, 8) - 1;
         var tileX = enemy.FuturePositionX;
         var tileY = enemy.FuturePositionY;
         var projectile = new AuthoritativeProjectile(
             AllocateProjectileEntityId(), monster.EntityId, enemy.EntityId, 0,
             monster.LevelId, tileX, tileY, tileX + 1, tileY + 1,
             damage, AuthoritativeDamageType.Lightning, 0, NativeFamiliarLightningDuration, allowZeroSpellId: true) {
+            NativePresentationInitialFrame = nativeStartFrame,
             Behavior = AuthoritativeProjectileBehavior.MonsterMagic,
             NativeMissileId = nameof(AuthoritativeNativeMonsterMissileKind.Lightning),
             StartX = tileX + 1,

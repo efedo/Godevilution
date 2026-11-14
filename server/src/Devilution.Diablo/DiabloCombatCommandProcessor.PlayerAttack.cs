@@ -1036,6 +1036,8 @@ public sealed partial class DiabloCombatCommandProcessor
                 arrowRemainingTicks,
                 allowZeroSpellId: true) {
                 Behavior = AuthoritativeProjectileBehavior.WeaponArrow,
+                NativePresentationArrowGraphic = nativePopulationArrow
+                    ? AuthoritativeNativeMissilePresentation.ArrowGraphic(GetUsableEquipmentFlags(player)) : null,
                 DamageQ6 = Math.Max(0, damageQ6),
                 ElementalFireDamage = elemental.Fire,
                 ElementalLightningDamage = elemental.Lightning,

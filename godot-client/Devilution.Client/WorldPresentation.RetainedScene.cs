@@ -90,7 +90,7 @@ public partial class WorldPresentation
             foreach (var slot in cell.ActorSlots) visible |= slot.Refresh(light);
             cell.ActorCanvas.Visible = visible;
         }
-        doorDrawObservations.Clear(); nativeTownerDraws.Clear(); nativeObjectDraws.Clear(); nativeMonsterDraws.Clear();
+        doorDrawObservations.Clear(); nativeTownerDraws.Clear(); nativeObjectDraws.Clear(); nativeMonsterDraws.Clear(); nativeItemDraws.Clear(); nativeMissileDraws.Clear();
         return true;
     }
 

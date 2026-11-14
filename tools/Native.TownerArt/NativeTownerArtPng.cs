@@ -14,11 +14,12 @@ public static class NativeTownerArtPng
     public const long MaximumAggregateAtlasPixels = 16L * 1024 * 1024;
     public const int MaximumPngBytes = 128 * 1024 * 1024;
 
-    public static NativeTownerAtlasPixels EncodeAtlas(NativeTownerCelSheet sheet, NativePlayerPalette palette)
+    public static NativeTownerAtlasPixels EncodeAtlas(NativeTownerCelSheet sheet, NativePlayerPalette palette, byte[]? translation = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(palette);
         palette.Validate();
+        if (translation is not null && translation.Length != 256) throw new InvalidDataException("Native sprite TRN must contain exactly 256 bytes.");
         if (sheet.Directions.Count is < 1 or > NativeTownerCelDecoder.MaximumGroupCount)
             throw new InvalidDataException("Native towner atlas must contain one or eight direction groups.");
         var frameCount = sheet.Directions[0].Count;
@@ -55,7 +56,8 @@ public static class NativeTownerArtPng
                         var sourcePixel = checked(y * frame.Width + x);
                         if (frame.Opacity[sourcePixel] == 0)
                             continue;
-                        var paletteOffset = frame.Indices[sourcePixel] * NativePlayerPalette.BytesPerColor;
+                        var index = frame.Indices[sourcePixel];
+                        var paletteOffset = (translation is null ? index : translation[index]) * NativePlayerPalette.BytesPerColor;
                         var targetPixel = checked((targetY + y) * scanlineBytes + 1 + (targetX + x) * 4);
                         rgba[targetPixel] = palette.Rgb[paletteOffset];
                         rgba[targetPixel + 1] = palette.Rgb[paletteOffset + 1];

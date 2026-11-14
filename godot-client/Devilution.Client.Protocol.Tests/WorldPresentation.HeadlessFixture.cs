@@ -34,17 +34,36 @@ public partial class WorldPresentation
         BindRetainedActorPositions();
     }
 
+    internal void AddRetainedProjectileTestActor(ProjectileSnapshot projectile, Snapshot scene)
+    {
+        snapshot = scene; nativePlayerPresentationTick = scene.Tick;
+        AddNativeProjectileActor(retainedActors, projectile, () => { });
+        BindRetainedActorPositions();
+    }
+    internal bool AdvanceRetainedProjectileTest(double tick)
+    {
+        nativePlayerPresentationTick = tick;
+        return RefreshRetainedActorPositions(nativeSceneViewport!.Value);
+    }
+    internal Devilution.Client.PresentationAssets.NativeActorLighting RetainedTestLighting(uint id)
+        => retainedActors.Values.SelectMany(values => values).Single(value => value.EntityId == id).Lighting;
+
+    internal void AddRetainedItemTestActor(WorldItemSnapshot item)
+        => AddNativeItemActor(retainedActors, item, () => { });
+    internal uint[] RetainedTestOrder(int x, int y)
+        => retainedActors[(x, y)].OrderBy(actor => actor, Comparer<NativeSceneActorCommand>.Create(NativeSceneActorCommand.Compare)).Select(actor => actor.EntityId).ToArray();
+
     internal void AddRetainedStaticTestActor(uint id, int x, int y)
         => AddNativeSceneActorCommand(retainedActors, x, y, 2, id, 0, 0, () => { });
 
-    internal void AddRetainedRemoteTestActor(uint id, bool monster, Godot.Vector2 renderedAnchor)
+    internal void AddRetainedRemoteTestActor(uint id, bool monster, Godot.Vector2 renderedAnchor, int x = 52, int y = 50)
     {
         displayedPositions[id] = renderedAnchor;
         if (monster) {
-            var actor = new MonsterSnapshot { EntityId = id, PositionX = 52, PositionY = 50 };
+            var actor = new MonsterSnapshot { EntityId = id, PositionX = x, PositionY = y };
             AddNativeMonsterActor(retainedActors, actor, () => { });
         } else {
-            var actor = new PlayerSnapshot { EntityId = id, PositionX = 52, PositionY = 50 };
+            var actor = new PlayerSnapshot { EntityId = id, PositionX = x, PositionY = y };
             AddNativePlayerActor(retainedActors, actor, () => { });
         }
         BindRetainedActorPositions();

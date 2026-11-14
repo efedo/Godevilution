@@ -8,6 +8,8 @@ public sealed partial class AuthoritativeClientModel
 {
     private static void ValidateProjectile(ProjectileSnapshot projectile, Snapshot snapshot)
     {
+        if (!NativeProjectileAnimationValidation.IsValid(projectile.NativeAnimation))
+            throw new InvalidDataException("The authoritative snapshot contains an invalid native missile animation cursor.");
         var nativeTrap = IsNativeObjectTrapProjectile(projectile, snapshot);
         if (projectile.SourceEntityId == 0
             || (projectile.SpellId == 0 && !IsWeaponProjectile(projectile.Behavior) && !nativeTrap)

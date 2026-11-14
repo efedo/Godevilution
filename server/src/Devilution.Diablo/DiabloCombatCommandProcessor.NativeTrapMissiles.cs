@@ -12,9 +12,10 @@ public sealed partial class DiabloCombatCommandProcessor
         uint triggerEntityId, uint levelId, int objectSlot, int sx, int sy, int tx, int ty, int direction,
         int missileType, bool intrinsicChest, DeterministicLegacyRandom random, int depth = 0)
     {
+        int? nativeStartFrame = null;
         var (speed, damage) = missileType switch {
             0 => AddArrow(), 1 => AddFirebolt(depth, random),
-            7 => AddLightningControl(random), 27 => AddElementalArrow(),
+            7 => AddLightningControl(random, out nativeStartFrame), 27 => AddElementalArrow(),
             _ => throw new InvalidDataException("An object trap has an unsupported native missile."),
         };
         if (missileType != 7 && sx == tx && sy == ty) {
@@ -27,6 +28,7 @@ public sealed partial class DiabloCombatCommandProcessor
             damage, missileType == 1 ? AuthoritativeDamageType.Fire
                 : missileType == 7 ? AuthoritativeDamageType.Lightning : AuthoritativeDamageType.Physical,
             0, 256, allowZeroSpellId: true) {
+            NativePresentationInitialFrame = nativeStartFrame,
             Behavior = missileType == 1 ? AuthoritativeProjectileBehavior.Firebolt
                 : missileType == 7 ? AuthoritativeProjectileBehavior.Lightning : AuthoritativeProjectileBehavior.WeaponArrow,
             NativeMissileId = missileType switch { 0 => null, 1 => "Firebolt", 7 => "LightningControl", 27 => "FireArrow",
@@ -55,9 +57,9 @@ public sealed partial class DiabloCombatCommandProcessor
         => depth + random.GenerateRnd(2 * depth);
 
     /** Native missiles.cpp AddLightningControl consumes its initial animation-frame roll. */
-    private static (int Speed, int Damage) AddLightningControl(DeterministicLegacyRandom random)
+    private static (int Speed, int Damage) AddLightningControl(DeterministicLegacyRandom random, out int? frame)
     {
-        _ = random.RandomIntBetween(1, 8);
+        frame = random.RandomIntBetween(1, 8) - 1;
         return (32, 0);
     }
 
@@ -285,10 +287,11 @@ public sealed partial class DiabloCombatCommandProcessor
     /** Native missiles.cpp AddLightning: parent position, original source start, random frame and eight ticks. */
     private void AddLightning(AuthoritativeProjectile parent, int damage)
     {
-        _ = random.RandomIntBetween(1, 8);
+        var nativeStartFrame = random.RandomIntBetween(1, 8) - 1;
         var segment = new AuthoritativeProjectile(AllocateProjectileEntityId(), parent.SourceEntityId,
             parent.TargetEntityId, 0, parent.LevelId, parent.PositionX, parent.PositionY,
             parent.TargetX, parent.TargetY, damage, AuthoritativeDamageType.Lightning, 0, 8, allowZeroSpellId: true) {
+            NativePresentationInitialFrame = nativeStartFrame,
             Behavior = AuthoritativeProjectileBehavior.LightningSegment, NativeMissileId = "Lightning",
             StartX = parent.StartX, StartY = parent.StartY, TraveledX = parent.TraveledX, TraveledY = parent.TraveledY,
             OriginalDirection = parent.OriginalDirection,

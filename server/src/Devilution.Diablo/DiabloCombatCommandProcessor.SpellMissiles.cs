@@ -37,7 +37,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 : 15) + 1;
         var damage = random.GenerateRnd(
             player.Attributes.Magic.Current / spell.RandomMagicDamageDivisor) + 1;
-        _ = random.RandomIntBetween(1, 8);
+        var nativeStartFrame = random.RandomIntBetween(1, 8) - 1;
 
         return new AuthoritativeProjectile(
             projectileEntityId,
@@ -53,6 +53,7 @@ public sealed partial class DiabloCombatCommandProcessor
             spell.DamageType,
             0,
             (uint)spell.ProjectileLifetime) {
+            NativePresentationInitialFrame = nativeStartFrame,
             Behavior = AuthoritativeProjectileBehavior.ChargedBolt,
             VelocityX = velocityX,
             VelocityY = velocityY,
@@ -615,7 +616,7 @@ public sealed partial class DiabloCombatCommandProcessor
             velocityTargetX,
             velocityTargetY,
             spell.ProjectileSpeed);
-        _ = random.RandomIntBetween(1, 8);
+        var nativeStartFrame = random.RandomIntBetween(1, 8) - 1;
 
         return new AuthoritativeProjectile(
             projectileEntityId,
@@ -631,6 +632,7 @@ public sealed partial class DiabloCombatCommandProcessor
             spell.DamageType,
             0,
             (uint)spell.ProjectileLifetime) {
+            NativePresentationInitialFrame = nativeStartFrame,
             Behavior = behavior,
             VelocityX = velocityX,
             VelocityY = velocityY,
@@ -753,7 +755,7 @@ public sealed partial class DiabloCombatCommandProcessor
             ResistantDamageDivisor = spell.ResistantDamageDivisor,
             EffectiveSpellLevel = controller.EffectiveSpellLevel,
         };
-        _ = random.RandomIntBetween(1, 8);
+        ball.NativePresentationInitialFrame = random.RandomIntBetween(1, 8) - 1;
         return ball;
     }
 

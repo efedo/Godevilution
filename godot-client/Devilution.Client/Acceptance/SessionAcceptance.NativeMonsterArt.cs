@@ -16,6 +16,7 @@ public partial class SessionAcceptance
 
     private void CheckNativeMonsterArtDraws()
     {
+        CheckNativeSpriteArtDraws();
         if (RequiresNativeMonsterArt) nativeMonsterJourneyEvidence.ThrowIfFailed();
         if (nativeFightCaptureFailure is not null) throw new InvalidOperationException("Visible native fight capture failed.", nativeFightCaptureFailure);
     }

@@ -211,14 +211,7 @@ public partial class WorldPresentation
             AddNativeMonsterActor(commands, monster, () => DrawMonster(monster));
         }
         foreach (var item in visibleItems) {
-            AddNativeSceneActorCommand(
-                commands,
-                item.PositionX,
-                item.PositionY,
-                2,
-                item.EntityId,
-                sceneViewport,
-                () => DrawItem(item, searchActive));
+            AddNativeItemActor(commands, item, () => DrawItem(item, searchActive));
         }
         foreach (var @object in visibleObjects) {
             AddNativeSceneActorCommand(
@@ -259,14 +252,7 @@ public partial class WorldPresentation
                 () => DrawPortal(portal, levelId, geometry, viewerX, viewerY, lightRadius), new NativeActorLighting(true));
         }
         foreach (var projectile in visibleProjectiles) {
-            AddNativeSceneActorCommand(
-                commands,
-                projectile.PositionX,
-                projectile.PositionY,
-                6,
-                projectile.EntityId,
-                sceneViewport,
-                () => DrawProjectile(projectile), NativeActorLighting.Missile(projectile, NativeActorLighting.UniqueMissileSource(snapshot, projectile.SourceEntityId)));
+            AddNativeProjectileActor(commands, projectile, () => DrawProjectile(projectile));
         }
         AddNativeTownerCommands(commands, sceneViewport);
         foreach (var actors in commands.Values)

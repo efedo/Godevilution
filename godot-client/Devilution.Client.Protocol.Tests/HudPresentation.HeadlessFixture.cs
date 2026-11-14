@@ -4,7 +4,10 @@ using Devilution.Protocol.V1;
 // Only the controls read by the linked production scheduling partial are stubbed; no Godot runtime is loaded.
 namespace Godot
 {
-    public readonly record struct Vector2(float X, float Y);
+    public readonly record struct Vector2(float X, float Y)
+    {
+        public static Vector2 operator +(Vector2 left, Vector2 right) => new(left.X + right.X, left.Y + right.Y);
+    }
 }
 
 namespace Devilution.Client
@@ -96,8 +99,11 @@ namespace Devilution.Client
         }
 
         private static string FormatAttributes(PlayerSnapshot? player) => string.Empty;
-        private static HeadlessViewport GetViewport() => throw new NotSupportedException("Rendering is outside the scheduling fixture.");
-        private sealed class HeadlessViewport { public HeadlessRectangle GetVisibleRect() => new(); }
+        private static HeadlessViewport GetViewport() => new();
+        private sealed class HeadlessViewport {
+            public HeadlessRectangle GetVisibleRect() => new();
+            public Godot.Vector2 GetMousePosition() => default;
+        }
         private sealed class HeadlessRectangle { public Godot.Vector2 Size => default; }
         private sealed class HeadlessControl
         {

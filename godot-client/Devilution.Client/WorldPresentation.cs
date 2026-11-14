@@ -98,6 +98,8 @@ public partial class WorldPresentation : Node2D
         BindNativeTownerIdentity(contentManifestHash);
         BindNativeObjectIdentity(contentManifestHash);
         BindNativeMonsterArt(contentManifestHash, snapshot?.Players.FirstOrDefault()?.LevelId ?? 0);
+        BindNativeMissileArt(contentManifestHash, snapshot?.Players.FirstOrDefault()?.LevelId ?? 0);
+        BindNativeItemArt(contentManifestHash, snapshot?.Players.FirstOrDefault()?.LevelId ?? 0);
         if (!assets.SetNativePlayerContentIdentity(contentManifestHash))
             return;
         nativePlayerPresentationTick = null;
@@ -162,6 +164,8 @@ public partial class WorldPresentation : Node2D
             nativeObjectDraws.Clear();
             nativeObjectAssets.Bind(null, 0);
             BindNativeMonsterArt(null, 0);
+            BindNativeItemArt(null, 0);
+            BindNativeMissileArt(null, 0);
             objectBindingChanges.Invalidate();
             townerBindingChanges.Invalidate();
             nativeTownerAssets.Bind(null, string.Empty, Array.Empty<NativeTownResidentSnapshot>());
@@ -213,8 +217,10 @@ public partial class WorldPresentation : Node2D
             nativePlayerPresentationTick = snapshot.Tick;
         else if (transportConnected && !presentationEpochPending)
             nativePlayerPresentationTick = presentationTick;
-        if (snapshotRewound)
+        if (snapshotRewound) {
             assets.ResetAnimation();
+            nativeItemPresentation.Reset(); nativeItemRows = null;
+        }
         else if (transportConnected && !presentationEpochPending)
             assets.AdvanceAnimation(delta);
 
@@ -232,6 +238,10 @@ public partial class WorldPresentation : Node2D
         currentLevel = levels.Resolve(localPlayer?.LevelId ?? 0);
         ResolveNativeScene(localPlayer);
         BindNativeMonsterArt(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
+        BindNativeItemArt(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
+        BindNativeMissileArt(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
+        ObserveNativeMissileSources();
+        ObserveNativeItemRows();
         if (objectBindingChanges.ShouldUpdate(true, (nativeObjectContentIdentity, localPlayer?.LevelId ?? 0))) {
             cachedObjectPack = null;
             nativeObjectArtReady = nativeObjectAssets.Bind(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
@@ -492,7 +502,7 @@ public partial class WorldPresentation : Node2D
     {
         if (DrawNativeSceneWorld())
             return;
-        doorDrawObservations.Clear(); nativeTownerDraws.Clear(); nativeObjectDraws.Clear(); nativeMonsterDraws.Clear();
+        doorDrawObservations.Clear(); nativeTownerDraws.Clear(); nativeObjectDraws.Clear(); nativeMonsterDraws.Clear(); nativeItemDraws.Clear(); nativeMissileDraws.Clear();
         DrawGrid();
         if (snapshot is null || snapshot.Players.Count == 0)
             return;
@@ -506,6 +516,15 @@ public partial class WorldPresentation : Node2D
         var localStatusPresentation = StatusPresentationStyle.ResolvePlayer(localPlayer);
         var searchActive = localStatusPresentation.Contains(StatusPresentationKind.Search);
         DrawTargetPreview();
+        foreach (var item in snapshot.WorldItems.Where(item =>
+                     AuthoritativeWorldItemPresentationVisibility.IsVisible(
+                         item,
+                         currentLevel,
+                         localGeometry,
+                         localPlayer.PositionX,
+                         localPlayer.PositionY,
+                         localLightRadius)))
+            DrawItem(item, searchActive);
         foreach (var player in snapshot.Players.Where(player =>
                      player.EntityId == localPlayer.EntityId
                      || AuthoritativeNativeVisionVisibility.IsVisible(
@@ -538,15 +557,6 @@ public partial class WorldPresentation : Node2D
                          localLightRadius)))
             DrawMonster(monster);
         DrawGenericTowners();
-        foreach (var item in snapshot.WorldItems.Where(item =>
-                     AuthoritativeWorldItemPresentationVisibility.IsVisible(
-                         item,
-                         currentLevel,
-                         localGeometry,
-                         localPlayer.PositionX,
-                         localPlayer.PositionY,
-                         localLightRadius)))
-            DrawItem(item, searchActive);
         foreach (var @object in snapshot.Objects.Where(@object =>
                      AuthoritativeObjectPresentationVisibility.IsVisible(
                          @object,
@@ -1045,7 +1055,7 @@ public partial class WorldPresentation : Node2D
         var size = kind == ItemPresentationKind.Ear
             ? new Vector2(20, 20)
             : new Vector2(18, 18);
-        DrawTextureOrRect("item", center, size, color);
+        if (!TryDrawNativeItem(item, center)) DrawTextureOrRect("item", center, size, color);
         if (searchActive)
             DrawArc(center, 14, 0, Mathf.Tau, 24, new Color("fff0a8"), 3);
     }
@@ -1177,6 +1187,7 @@ public partial class WorldPresentation : Node2D
         var kind = ProjectilePresentationStyle.Resolve(projectile);
         if (kind == ProjectilePresentationKind.Hidden)
             return;
+        if (TryDrawNativeMissile(projectile)) return;
         var beam = kind == ProjectilePresentationKind.Beam;
         var stoneCurse = kind == ProjectilePresentationKind.StoneCurse;
         var guardian = kind == ProjectilePresentationKind.Guardian;
