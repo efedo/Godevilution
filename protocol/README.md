@@ -610,6 +610,10 @@ Windows toolchain command.
   rows), the corpse direction and the server's current action animation
   (`MonsterGraphic`, frame and timing; on a corpse, its death animation). They are excluded from canonical
   gameplay hashing; absent values keep the legacy marker drawing.
+- Optional `ProjectileSnapshot.native_animation` field 58 carries the server's
+  presentation-only native missile graphic, direction and animation cursor
+  (held, reversed or looping). It is excluded from canonical gameplay hashing;
+  absent keeps the behavior-based fallback drawing.
 - `MonsterSnapshot` fields 95-96 optionally carry the server tick at which a
   one-tick walk was admitted and the first tick at which it completes. Zero
   values preserve older snapshots. The timing is derived presentation metadata
