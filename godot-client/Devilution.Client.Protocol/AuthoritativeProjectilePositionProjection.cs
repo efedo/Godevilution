@@ -13,6 +13,9 @@ public static class AuthoritativeProjectilePositionProjection
     public static ClientPresentationPosition ResolvePresentation(ProjectileSnapshot projectile, ulong snapshotTick, double presentationTick, Snapshot? scene)
     {
         ArgumentNullException.ThrowIfNull(projectile);
+        // AddMissileExplosion retains its parent's offset/traveled position; impact animation does not advance it.
+        if (projectile.Phase != 0 && (projectile.TraveledX != 0 || projectile.TraveledY != 0))
+            return AtProgress(projectile, 0, out _);
         if (projectile.Phase != 0 || projectile.ActivationDelayTicks != 0
             || projectile.VelocityX == 0 && projectile.VelocityY == 0 && projectile.TraveledX == 0 && projectile.TraveledY == 0)
             return new(projectile.PositionX, projectile.PositionY);
@@ -70,21 +73,20 @@ public static class AuthoritativeProjectilePositionProjection
         // No collision view means the next tile is unknown; retain the already admitted tile.
         if (scene is null || geometry is null || tile.X < 0 || tile.Y < 0 || tile.X >= geometry.Width || tile.Y >= geometry.Height) return true;
         if (geometry.MissileBlockedCells.Contains(tile.Y * geometry.Width + tile.X)) return true;
-        var door = false;
         for (var i = 0; i < scene.Objects.Count; i++) {
             var value = scene.Objects[i];
             if (value.LevelId != level || value.Destroyed || !ObjectOccupies(value, tile)) continue;
             if (!value.MissilePassable) return true;
-            door |= value.CathedralDoor is not null || value.NativeObjectId is 1 or 2 or 42 or 43;
         }
         if (!actors) return false;
         for (var i = 0; i < scene.Monsters.Count; i++) {
             var value = scene.Monsters[i];
             if (value.LevelId == level && value.Alive && value.PositionX == tile.X && value.PositionY == tile.Y) return true;
         }
+        // Player::startKill clears all dPlayer markers with FixPlrWalkTags, including the death tile.
         for (var i = 0; i < scene.Players.Count; i++) {
             var value = scene.Players[i];
-            if (value.LevelId == level && (value.Life > 0 || !door) && value.PositionX == tile.X && value.PositionY == tile.Y) return true;
+            if (value.LevelId == level && value.Life > 0 && value.PositionX == tile.X && value.PositionY == tile.Y) return true;
         }
         for (var i = 0; i < scene.NativeTownResidents.Count; i++) {
             var value = scene.NativeTownResidents[i];

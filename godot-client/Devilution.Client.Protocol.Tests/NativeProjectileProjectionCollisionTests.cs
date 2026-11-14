@@ -38,6 +38,23 @@ public sealed class NativeProjectileProjectionCollisionTests
         Assert.Equal((30,30), Tile(p, AuthoritativeProjectilePositionProjection.ResolvePresentation(p, 100, 101, scene)));
     }
 
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public void DeadPlayersHaveNoPositiveGridMarkerOnFloorsOrInOpenDoors(bool openDoor)
+    {
+        // Player::startKill calls FixPlrWalkTags: CouldMissileCollide sees no positive dPlayer marker.
+        var p = Moving(); var scene = Open();
+        var player = new PlayerSnapshot { LevelId = 5, Life = 0, PositionX = 31, PositionY = 29 };
+        scene.Players.Add(player);
+        if (openDoor) scene.Objects.Add(new ObjectSnapshot { LevelId = 5, PositionX = 31, PositionY = 29,
+            NativeObjectId = 42, MissilePassable = true });
+        Assert.Equal((31,29), Tile(p, AuthoritativeProjectilePositionProjection.ResolvePresentation(p, 100, 101, scene)));
+        player.Life = 64;
+        Assert.Equal((30,30), Tile(p, AuthoritativeProjectilePositionProjection.ResolvePresentation(p, 100, 101, scene)));
+        player.Life = 0; scene.LevelGeometry[0].MissileBlockedCells.Add(29*64+31);
+        Assert.Equal((30,30), Tile(p, AuthoritativeProjectilePositionProjection.ResolvePresentation(p, 100, 101, scene)));
+    }
+
     [Fact]
     public void NegativeWalkMarkersAndWalkOnlyGeometryDoNotBlockNativeMissilePresentation()
     {
