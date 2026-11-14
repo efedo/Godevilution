@@ -6,7 +6,7 @@ namespace Devilution.Client
     public partial class WorldPresentation
     {
         // The linked production guard runs without loading the Godot native runtime.
-        private sealed partial class RetainedSceneCanvas
+        private sealed partial class RetainedSceneCanvas : CanvasItem
         {
             internal int Assignments;
             private Vector2 position;

@@ -85,8 +85,10 @@ public partial class WorldPresentation
         foreach (var cell in retainedVisibleCells) {
             if (cell.ActorCanvas is null) continue;
             cell.ActorCanvas.SetRetainedPosition(-translation);
-            cell.ActorCanvas.Visible = retainedActors.TryGetValue((cell.X, cell.Y), out var actors) && actors.Any(ActorVisible);
-            if (cell.ActorCanvas.Visible) cell.ActorCanvas.QueueRedraw();
+            var visible = false;
+            var light = lightingWasTown ? (byte)0 : dungeonLight?.At(cell.X, cell.Y) ?? 0;
+            foreach (var slot in cell.ActorSlots) visible |= slot.Refresh(light);
+            cell.ActorCanvas.Visible = visible;
         }
         doorDrawObservations.Clear(); nativeTownerDraws.Clear(); nativeObjectDraws.Clear(); nativeMonsterDraws.Clear();
         return true;
@@ -200,24 +202,28 @@ public partial class WorldPresentation
 
     private void EnsureRetainedActors(RetainedCell cell)
     {
-        if (!retainedActors.ContainsKey((cell.X, cell.Y))) {
+        if (!retainedActors.TryGetValue((cell.X, cell.Y), out var actors)) {
             if (cell.ActorCanvas is { } old) old.Visible = false;
+            foreach (var slot in cell.ActorSlots) slot.Actor = null;
             return;
         }
         EnsureRetainedContent(cell);
         if (cell.ActorCanvas is null) {
-            cell.ActorCanvas = NewRetainedCanvas(() => {
-                if (retainedActors.TryGetValue((cell.X, cell.Y), out var actors))
-                    foreach (var actor in actors) if (ActorVisible(actor)) actor.Draw();
-            });
-            SetRetainedLightCell(cell.ActorCanvas, cell.X, cell.Y);
+            cell.ActorCanvas = NewRetainedCanvas(() => { });
             cell.ContentCanvas!.AddChild(cell.ActorCanvas);
             // Per cell: parent content, then actors, then specials; the next cell follows in tree order.
             cell.ContentCanvas.MoveChild(cell.ActorCanvas, 0);
         }
+        while (cell.ActorSlots.Count < actors.Count) {
+            var slot = new RetainedActorSlot(this, cell.X, cell.Y);
+            cell.ActorSlots.Add(slot); cell.ActorCanvas.AddChild(slot.Canvas);
+        }
+        for (var i = 0; i < cell.ActorSlots.Count; i++) cell.ActorSlots[i].Actor = i < actors.Count ? actors[i] : null;
     }
 
     private static bool ActorVisible(NativeSceneActorCommand actor) => actor.Visible?.Invoke() ?? true;
+    private bool ActorDrawable(NativeSceneActorCommand actor) => ActorVisible(actor)
+        && actor.Lighting.Resolve(lightingWasTown ? (byte)0 : dungeonLight?.At(actor.Cell.X, actor.Cell.Y) ?? 0).Visible;
     private RetainedSceneCanvas NewRetainedCanvas(Action action) => new() {OwnerView = this, DrawAction = action, UseParentMaterial = true};
     private void DrawRetainedRasters(List<RetainedRaster> rasters)
     {
@@ -235,12 +241,12 @@ public partial class WorldPresentation
         var offset = retainedRoot.Position;
         var visibleCount = 0;
         foreach (var cell in retainedVisibleCells) {
-            if (!cell.DrawPiece && !cell.DrawSpecial && (!retainedActors.TryGetValue((cell.X, cell.Y), out var atCell) || !atCell.Any(ActorVisible))) continue;
+            if (!cell.DrawPiece && !cell.DrawSpecial && (!retainedActors.TryGetValue((cell.X, cell.Y), out var atCell) || !atCell.Any(ActorDrawable))) continue;
             visibleCount++;
             if (cell.DrawPiece) foreach (var raster in cell.Floors) frame.RecordRaster(raster.Layer, raster.Path, new(raster.Destination.Position + offset, raster.Destination.Size));
             if (cell.DrawPiece) foreach (var raster in cell.Content) frame.RecordRaster(raster.Layer, raster.Path, new(raster.Destination.Position + offset, raster.Destination.Size));
             if (retainedActors.TryGetValue((cell.X, cell.Y), out var actors)) foreach (var actor in actors) {
-                if (!ActorVisible(actor)) continue;
+                if (!ActorDrawable(actor)) continue;
                 frame.ActorDrawCount++;
                 if (frame.FirstActorAnchor is null) {
                     var anchor = RetainedActorAnchor(actor, view);
@@ -281,6 +287,7 @@ public partial class WorldPresentation
         internal ulong Used;
         internal readonly List<RetainedRaster> Floors = [], Content = [], Specials = [];
         internal RetainedSceneCanvas? ContentCanvas, ActorCanvas, SpecialCanvas;
+        internal readonly List<RetainedActorSlot> ActorSlots = [];
     }
     private sealed record RetainedFloorChunk(RetainedSceneCanvas Canvas, List<RetainedCell> Cells);
     private readonly record struct RetainedRaster(Texture2D Texture, Rect2 Destination, Rect2 Source, string? Path, NativeSceneRasterLayer Layer);
