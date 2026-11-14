@@ -98,6 +98,10 @@ $env:GODEVILUTION_NATIVE_DEPTH_TRAPPED_DOOR_Y = if ($RequireTrappedDoor) { '74' 
 # Native sprites are mandatory in this journey, including headless fights.
 . (Join-Path $PSScriptRoot 'NativeMonsterPack.ps1')
 $resolvedMonsterPack = Resolve-NativeMonsterPack $repositoryRoot ([string]$profileMetadata.contentManifestHash)
+. (Join-Path $PSScriptRoot 'NativeSpritePacks.ps1')
+$resolvedItemPack = Resolve-NativeSpritePack $repositoryRoot ([string]$profileMetadata.contentManifestHash) 'Item'
+$previousItemPack = $env:GODEVILUTION_NATIVE_ITEM_PACK
+$previousRequiredItemArt = $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_ITEM_ART
 $previousMonsterPack = $env:GODEVILUTION_NATIVE_MONSTER_PACK
 $previousRequiredMonsterArt = $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MONSTER_ART
 $previousTarget = $env:GODEVILUTION_NATIVE_DEPTH_TARGET
@@ -105,6 +109,8 @@ $previousFirstFight = $env:GODEVILUTION_NATIVE_DEPTH_FIRST_FIGHT
 try {
 $env:GODEVILUTION_NATIVE_MONSTER_PACK = $resolvedMonsterPack
 $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MONSTER_ART = '1'
+$env:GODEVILUTION_NATIVE_ITEM_PACK = $resolvedItemPack
+$env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_ITEM_ART = '1'
 $env:GODEVILUTION_NATIVE_DEPTH_TARGET = [string]$TargetDepth
 $env:GODEVILUTION_NATIVE_DEPTH_FIRST_FIGHT = [string]$FirstFightDepth
 $journeyPhase = if ($allClass) { 'NativeDepthJourney' } else { 'CathedralNativeDepthProgressionJourney' }
@@ -206,6 +212,7 @@ if ($allClass) {
         throw "The Warrior Journey lacks its Town checkpoint or a kill with XP on every floor through L$TargetDepth."
     }
     Assert-NativeDepthMonsterEvidence $journey $FirstFightDepth $TargetDepth
+    Assert-NativeSpriteEvidence $journey.NativeItemArt 'item'
     if ($Visible) { Assert-NativeDepthFightCaptures $journey $FirstFightDepth $TargetDepth $sessionDirectory }
     Assert-NativeDepthObjectEvidence $journey $TargetDepth ($null -ne $env:GODEVILUTION_NATIVE_CATACOMBS_SEED) ([bool]$RequireTrappedDoor) ([bool]$RequireShrine) ([bool]$RequireThemeObject) ([bool]$RequireTrappedSarcophagus)
     # From L5 down, the Warrior returns by L5's warp-up, which opens the Town warp (batch 2.2c).
@@ -392,6 +399,8 @@ foreach ($process in @($journeyProcess, $resumeProcess)) {
 $summary = if ($allClass) { "Warrior kill on each of L$FirstFightDepth-L$TargetDepth, native draws through L$TargetDepth, Town resume." } else { 'L1 gear/earned Gold, L2-L4 combat, Town resume.' }
 Write-Output "Native Town/L1-L4 Journey and fresh-host retention passed: $summary"
 } finally {
+    $env:GODEVILUTION_NATIVE_ITEM_PACK = $previousItemPack
+    $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_ITEM_ART = $previousRequiredItemArt
     $env:GODEVILUTION_NATIVE_MONSTER_PACK = $previousMonsterPack
     $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MONSTER_ART = $previousRequiredMonsterArt
     $env:GODEVILUTION_NATIVE_CATACOMBS_SEED = $previousCatacombsSeed

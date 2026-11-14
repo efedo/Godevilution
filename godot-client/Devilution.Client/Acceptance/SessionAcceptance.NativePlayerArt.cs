@@ -13,6 +13,7 @@ public partial class SessionAcceptance
     public override void _Process(double delta)
     {
         CaptureNativeMonsterArtDraws();
+        CaptureNativeSpriteArtDraws();
         CaptureNativeSceneArtDraws();
         if (nativePlayerArtMain is not { } main)
             return;

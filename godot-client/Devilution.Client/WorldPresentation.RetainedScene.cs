@@ -87,7 +87,7 @@ public partial class WorldPresentation
             cell.ActorCanvas.Visible = retainedActors.TryGetValue((cell.X, cell.Y), out var actors) && actors.Any(ActorVisible);
             if (cell.ActorCanvas.Visible) cell.ActorCanvas.QueueRedraw();
         }
-        doorDrawObservations.Clear(); nativeTownerDraws.Clear(); nativeObjectDraws.Clear(); nativeMonsterDraws.Clear();
+        doorDrawObservations.Clear(); nativeTownerDraws.Clear(); nativeObjectDraws.Clear(); nativeMonsterDraws.Clear(); nativeItemDraws.Clear();
         return true;
     }
 
