@@ -1387,6 +1387,9 @@ message ProjectileAnimationSnapshot {
 	bool loop = 8;
 	// Native light radius the missile currently emits (AddLight/ChangeLight); zero is no light.
 	uint32 light_radius = 9;
+	// Native light position offset (Light.position.offset), independent of the sprite offset.
+	int32 light_offset_x = 10;
+	int32 light_offset_y = 11;
 }
 
 enum ProjectilePresentationKind {
