@@ -736,13 +736,14 @@ public partial class SessionAcceptance
         var doorEvidence = new List<NativeDoorOperationEvidence>();
         var doorCommands = new Dictionary<uint, int>();
         var work = new NativeCombatWorkBudget();
+        var pursuit = new NativeMeleePursuit(main.ObservedIdentity?.TickRateHz ?? 20);
         while (attacks < NativeWarriorAttacksPerFloor) {
             if (NativeHealingSupply(main.ObservedSnapshot!.Players.Single()) > NativeWarriorPotionReserveOn(levelId))
                 await UseNativeHealingPotionIfNeeded(main);
             MonsterSnapshot target;
             try {
-                target = await FindNativeClassTargetAsync(main, ranged: false, levelId, NativeWarriorSearchMoves);
-            } catch (InvalidOperationException) when (main.ObservedSnapshot!.Players.Single().Life > 0
+                target = await FindNativeClassTargetAsync(main, ranged: false, levelId, NativeWarriorSearchMoves, meleePursuit: pursuit);
+            } catch (InvalidOperationException exception) when (exception is not NativeMeleeChaseBudgetException && main.ObservedSnapshot!.Players.Single().Life > 0
                 && doors.Count < NativeWarriorDoorOperations) {
                 // Every nearby monster is behind a closed door: open the nearest reachable one and search again.
                 if (levelId >= NativeWarriorTownWarpDepth) {
@@ -766,7 +767,7 @@ public partial class SessionAcceptance
             int used;
             try {
                 (killed, used) = await AttackNativeWarriorTargetAsync(main, levelId, target.EntityId, NativeWarriorAttacksPerFloor - attacks,
-                    NativeWarriorPotionReserveOn(levelId));
+                    NativeWarriorPotionReserveOn(levelId), pursuit);
             } catch (NativeWarriorRetreatException retreat) when (retreats < NativeWarriorRetreats) {
                 retreats++;
                 GD.Print($"Native Warrior retreating from L{levelId} ({retreat.Message})");
@@ -802,8 +803,9 @@ public partial class SessionAcceptance
      * budget ends.
      */
     private async Task<(uint? Killed, int Attacks)> AttackNativeWarriorTargetAsync(Main main, uint levelId, uint targetId, int budget,
-        int reserve = 0)
+        int reserve = 0, NativeMeleePursuit? pursuit = null)
     {
+        pursuit ??= new NativeMeleePursuit(main.ObservedIdentity?.TickRateHz ?? 20, targetId);
         var attacks = 0;
         var approaches = 0;
         var attacked = new HashSet<uint>();
@@ -843,13 +845,11 @@ public partial class SessionAcceptance
                 approaches++;
                 MonsterSnapshot approached;
                 try {
-                    approached = await FindNativeClassTargetAsync(main, ranged: false, levelId, requiredTarget: targetId);
+                    approached = await FindNativeClassTargetAsync(main, ranged: false, levelId, requiredTarget: targetId, meleePursuit: pursuit);
                 } catch (InvalidOperationException) when (main.ObservedSnapshot!.Players.Single().Life > 0) {
                     return (null, attacks); // Not reachable from here (for example behind a wall).
                 }
-                if (approached.EntityId != targetId
-                    && NativeDistance(player.PositionX, player.PositionY, approached.PositionX, approached.PositionY) > 1)
-                    return (null, attacks);
+                targetId = approached.EntityId;
                 continue;
             }
             attacks++;

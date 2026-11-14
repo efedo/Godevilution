@@ -39,7 +39,7 @@ public partial class WorldPresentation
 {
     private const string NativeSceneDrawOrder = "floors-global;cells-by-(x+y,x,y):content,entities,specials";
     private const string NativeSceneScopeLimitations =
-        "Actor and wall ordering is approximate; native pre/post object, item, and missile phases and wall lookahead are not reproduced. Native lighting, palette cycling, and Cathedral wall transparency blending are also not reproduced; scene parity remains open.";
+        "Actor and wall ordering is approximate; native pre/post object, item, and missile phases and wall lookahead are not reproduced. Lighting uses native tile levels with RGBA luminance modulation; palette cycling and Cathedral wall transparency blending remain open.";
     private const int NativeSceneCellOrderCacheCapacity = 16;
     private static readonly Dictionary<(int Width, int Height), IReadOnlyList<(int X, int Y)>> NativeSceneCellOrderCache = [];
     private static readonly Queue<(int Width, int Height)> NativeSceneCellOrderCacheOrder = [];

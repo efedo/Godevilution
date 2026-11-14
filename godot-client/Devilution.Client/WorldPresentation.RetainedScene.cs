@@ -50,6 +50,7 @@ public partial class WorldPresentation
             AddChild(retainedRoot);
             retainedFloorLayer = new Node2D {UseParentMaterial = true}; retainedRoot.AddChild(retainedFloorLayer);
             retainedPreview = NewRetainedCanvas(() => DrawNativeTargetPreview(nativeSceneViewport!.Value)); retainedRoot.AddChild(retainedPreview);
+            retainedPreview.SetInstanceShaderParameter(UnlitParameter, true);
             retainedContentLayer = new Node2D {UseParentMaterial = true}; retainedRoot.AddChild(retainedContentLayer);
             retainedInvalidation.Invalidate();
             QueueRedraw();
@@ -185,12 +186,14 @@ public partial class WorldPresentation
     {
         if (cell.ContentCanvas is null) {
             cell.ContentCanvas = NewRetainedCanvas(() => { if (cell.DrawPiece) DrawRetainedRasters(cell.Content); });
+            SetRetainedLightCell(cell.ContentCanvas, cell.X, cell.Y);
             retainedContentOrder.Add(cell.Rank, cell.ContentCanvas);
             retainedContentLayer!.AddChild(cell.ContentCanvas);
             retainedContentLayer.MoveChild(cell.ContentCanvas, retainedContentOrder.IndexOfKey(cell.Rank));
         }
         if (cell.Specials.Count != 0 && cell.SpecialCanvas is null) {
             cell.SpecialCanvas = NewRetainedCanvas(() => DrawRetainedRasters(cell.Specials));
+            SetRetainedLightCell(cell.SpecialCanvas, cell.X, cell.Y);
             cell.ContentCanvas.AddChild(cell.SpecialCanvas);
         }
     }
@@ -207,6 +210,7 @@ public partial class WorldPresentation
                 if (retainedActors.TryGetValue((cell.X, cell.Y), out var actors))
                     foreach (var actor in actors) if (ActorVisible(actor)) actor.Draw();
             });
+            SetRetainedLightCell(cell.ActorCanvas, cell.X, cell.Y);
             cell.ContentCanvas!.AddChild(cell.ActorCanvas);
             // Per cell: parent content, then actors, then specials; the next cell follows in tree order.
             cell.ContentCanvas.MoveChild(cell.ActorCanvas, 0);

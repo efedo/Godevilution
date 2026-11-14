@@ -253,8 +253,9 @@ public partial class SessionAcceptance
     }
 
     private async Task<MonsterSnapshot> FindNativeClassTargetAsync(Main main, bool ranged, uint levelId = 1,
-        int maximumMoves = 48, uint? requiredTarget = null)
+        int maximumMoves = 48, uint? requiredTarget = null, NativeMeleePursuit? meleePursuit = null)
     {
+        if (!ranged) return await FindNativeMeleeTargetAsync(main, levelId, maximumMoves, requiredTarget, meleePursuit);
         var approach = new NativeCombatApproachTarget(requiredTarget);
         for (var movement = 0; movement < maximumMoves; movement++) {
             var snapshot = main.ObservedSnapshot!;

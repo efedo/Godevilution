@@ -186,6 +186,7 @@ public partial class WorldPresentation : Node2D
             geometryInstallation.Invalidate();
             levels.ApplyAuthoritative(Array.Empty<LevelGeometrySnapshot>());
             currentLevel = LevelLayout.Empty;
+            RefreshDungeonLighting(null, 0);
             viewport = CreateViewportTransform(currentLevel, null);
             QueueRedraw();
             return;
@@ -250,6 +251,7 @@ public partial class WorldPresentation : Node2D
             ? localPlayer.LightRadius
             : 10;
         RefreshPresentationMembers(localPlayer, localGeometry, localLightRadius);
+        RefreshDungeonLighting(localPlayer, presentationTick);
 
         foreach (var player in visiblePlayers) {
             activeEntityIds.Add(player.EntityId);

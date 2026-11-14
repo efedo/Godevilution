@@ -1,0 +1,141 @@
+using Devilution.Protocol.V1;
+using Devilution.Client.Protocol;
+
+namespace Devilution.Client.Acceptance;
+
+/** Snapshot-only melee pursuit. A decision is one ordinary click or an immediately available attack. */
+internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarget = null, int maximumChaseSteps = 12)
+{
+    private static readonly (int X, int Y)[] Steps = [(0, 1), (1, 0), (0, -1), (-1, 0), (1, 1), (1, -1), (-1, -1), (-1, 1)];
+    private readonly Dictionary<uint, Chase> chases = [];
+    private readonly Dictionary<uint, Observation> previous = [];
+    private uint? following = preferredTarget;
+    private uint? level;
+    internal bool LastSearchExhausted { get; private set; }
+    internal int MaximumChaseSteps { get; } = maximumChaseSteps > 0 ? maximumChaseSteps : throw new ArgumentOutOfRangeException(nameof(maximumChaseSteps));
+    private readonly ulong maximumChaseTicks = Math.Max(1U, tickRate) * 6UL;
+    private sealed class Chase(ulong tick, int distance) { internal readonly ulong Started = tick; internal readonly int InitialDistance = distance; internal int Steps; }
+    private readonly record struct Observation(ulong Tick, int X, int Y, int PlayerX, int PlayerY, int Dx, int Dy);
+    private readonly record struct Reach(int Distance, (int X, int Y) First);
+    internal sealed record Decision(MonsterSnapshot Target, bool Attack, (int X, int Y)? Step, (int X, int Y) Goal, bool Retreating, bool Cornered, int Distance);
+
+    internal Decision? Choose(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry,
+        Func<int, int, bool> open, Func<MonsterSnapshot, bool> attackable)
+    {
+        if (level is not null && level != player.LevelId) { chases.Clear(); previous.Clear(); following = null; }
+        level = player.LevelId;
+        LastSearchExhausted = false;
+        var monsters = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden && monster.LevelId == player.LevelId).ToArray();
+        var adjacent = monsters.Where(attackable).OrderBy(monster => monster.HitPointsQ6).ThenBy(monster => monster.EntityId).FirstOrDefault();
+        if (adjacent is not null) return new(adjacent, true, null, (adjacent.PositionX, adjacent.PositionY), false, false, 0);
+        var origin = (X: player.PositionX, Y: player.PositionY);
+        var reached = new Dictionary<(int X, int Y), Reach> { [origin] = new(0, origin) };
+        var queue = new Queue<(int X, int Y)>(); queue.Enqueue(origin);
+        while (queue.TryDequeue(out var cell)) {
+            var entry = reached[cell];
+            foreach (var offset in Steps) {
+                var next = (X: cell.X + offset.X, Y: cell.Y + offset.Y);
+                if ((uint)next.X >= geometry.Width || (uint)next.Y >= geometry.Height || reached.ContainsKey(next)
+                    || !open(next.X, next.Y) || offset.X != 0 && offset.Y != 0
+                        && (!open(cell.X + offset.X, cell.Y) || !open(cell.X, cell.Y + offset.Y))) continue;
+                reached.Add(next, new(entry.Distance + 1, cell == origin ? next : entry.First));
+                queue.Enqueue(next);
+            }
+        }
+        var candidates = new List<Decision>();
+        foreach (var monster in monsters) {
+            var (dx, dy, retreating) = Observe(monster, player, snapshot.Tick);
+            if (chases.TryGetValue(monster.EntityId, out var chase)
+                && (chase.Steps >= MaximumChaseSteps + (retreating ? 0 : chase.InitialDistance)
+                    || snapshot.Tick >= chase.Started && snapshot.Tick - chase.Started >= maximumChaseTicks
+                        + (retreating ? 0UL : (ulong)chase.InitialDistance * Math.Max(1U, tickRate) / 2))) { LastSearchExhausted = true; continue; }
+            var future = Future(monster);
+            var goals = Steps.Select(offset => (X: future.X + offset.X, Y: future.Y + offset.Y))
+                .Where(cell => reached.TryGetValue(cell, out var entry) && entry.Distance > 0).OrderBy(cell => reached[cell].Distance).ThenBy(cell => cell.Y).ThenBy(cell => cell.X).ToArray();
+            if (goals.Length == 0) continue;
+            var nearest = goals[0];
+            var cornered = retreating && !Steps.Any(offset => open(future.X + offset.X, future.Y + offset.Y)
+                && Distance(player.PositionX, player.PositionY, future.X + offset.X, future.Y + offset.Y)
+                    > Distance(player.PositionX, player.PositionY, future.X, future.Y)
+                && (offset.X == 0 || offset.Y == 0 || open(future.X + offset.X, future.Y) && open(future.X, future.Y + offset.Y)));
+            var goal = nearest;
+            if (retreating && !cornered) {
+                // Cut off the observed retreat, accepting a short flank instead of staying on the trailing edge.
+                goal = goals.Where(cell => reached[cell].Distance <= reached[nearest].Distance + 3
+                        && (cell.X - future.X) * dx + (cell.Y - future.Y) * dy > 0)
+                    .OrderByDescending(cell => (cell.X - future.X) * dx + (cell.Y - future.Y) * dy)
+                    .ThenBy(cell => reached[cell].Distance).ThenBy(cell => cell.Y).ThenBy(cell => cell.X).DefaultIfEmpty(nearest).First();
+            }
+            candidates.Add(new(monster, false, reached[goal].First, goal, retreating, cornered, reached[nearest].Distance));
+        }
+        static int Tier(Decision choice) => choice.Retreating && !choice.Cornered ? 1 : 0;
+        var best = candidates.OrderBy(Tier).ThenBy(choice => choice.Distance).ThenBy(choice => choice.Target.EntityId).FirstOrDefault();
+        if (best is null) return null;
+        // Keep a short detour stable, but abandon it when a materially closer or less evasive target appears.
+        var retained = candidates.FirstOrDefault(choice => choice.Target.EntityId == following && Tier(choice) == Tier(best)
+            && choice.Distance <= best.Distance + 2);
+        best = retained ?? best;
+        following = best.Target.EntityId;
+        if (!chases.ContainsKey(following.Value)) chases.Add(following.Value, new(snapshot.Tick, best.Distance));
+        return best;
+    }
+
+    /** Same conservative click-walk occupancy as the acceptance approach, materialized once per snapshot search. */
+    internal static HashSet<int> BlockedCells(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry)
+    {
+        var blocked = geometry.BlockedCells.Concat(geometry.StaticObjectBlockedCells).ToHashSet();
+        bool Door(ObjectSnapshot value) => value.CathedralDoor is { DoorState: 1 or 2 }
+                && AuthoritativeObjectSelector.HasAuthoritativeInteraction(value)
+            || value.NativeObjectId is 42 or 43 && value.MissilePassable;
+        var objects = snapshot.Objects.Where(value => value.LevelId == player.LevelId && !value.Destroyed).ToArray();
+        foreach (var value in objects.Where(Door)) blocked.Remove(value.PositionY * geometry.Width + value.PositionX);
+        foreach (var value in objects)
+            if (!Door(value) || objects.Any(other => other.EntityId != value.EntityId && other.PositionX == value.PositionX && other.PositionY == value.PositionY))
+                blocked.Add(value.PositionY * geometry.Width + value.PositionX);
+        foreach (var item in snapshot.WorldItems.Where(value => value.LevelId == player.LevelId)) blocked.Add(item.PositionY * geometry.Width + item.PositionX);
+        foreach (var value in snapshot.Monsters.Where(value => value.Alive && value.LevelId == player.LevelId)) {
+            blocked.Add(value.PositionY * geometry.Width + value.PositionX);
+            if (value.Moving) blocked.Add(value.FuturePositionY * geometry.Width + value.FuturePositionX);
+        }
+        foreach (var value in snapshot.Players.Where(value => value.EntityId != player.EntityId && value.Life > 0 && value.LevelId == player.LevelId)) {
+            blocked.Add(value.PositionY * geometry.Width + value.PositionX);
+            if (value.CurrentAction is { Kind: PlayerActionKind.Move } move) {
+                var sign = move.EffectApplied ? -1 : 1;
+                blocked.Add((value.PositionY + sign * move.DirectionY) * geometry.Width + value.PositionX + sign * move.DirectionX);
+            }
+        }
+        foreach (var trigger in geometry.WarpTriggers) blocked.Add(trigger.TriggerY * geometry.Width + trigger.TriggerX);
+        return blocked;
+    }
+
+    internal void Stepped(uint target) { if (chases.TryGetValue(target, out var chase)) chase.Steps++; }
+
+    internal static (int X, int Y) Future(MonsterSnapshot monster)
+        => monster.Moving ? (monster.FuturePositionX, monster.FuturePositionY) : (monster.PositionX, monster.PositionY);
+
+    internal static bool IsRanged(MonsterSnapshot monster)
+        => monster.NativeAi is "SkeletonRanged" or "GoatRanged" or "Succubus" or "LazarusSuccubus" or "Magma" or "Acid" or "Mega"
+            or "Counselor" or "Zhar" or "Lazarus";
+
+    private (int Dx, int Dy, bool Retreating) Observe(MonsterSnapshot monster, PlayerSnapshot player, ulong tick)
+    {
+        var dx = monster.Moving ? Math.Sign(monster.FuturePositionX - monster.PositionX) : 0;
+        var dy = monster.Moving ? Math.Sign(monster.FuturePositionY - monster.PositionY) : 0;
+        var retreating = monster.Moving && Distance(player.PositionX, player.PositionY, monster.FuturePositionX, monster.FuturePositionY)
+            > Distance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY);
+        if (previous.TryGetValue(monster.EntityId, out var old)) {
+            if (old.Tick == tick) return (old.Dx, old.Dy, IsRanged(monster) && (retreating || old.Dx != 0 || old.Dy != 0));
+            if (!monster.Moving && (monster.PositionX != old.X || monster.PositionY != old.Y)) {
+                dx = Math.Sign(monster.PositionX - old.X); dy = Math.Sign(monster.PositionY - old.Y);
+                retreating = Distance(old.PlayerX, old.PlayerY, monster.PositionX, monster.PositionY) > Distance(old.PlayerX, old.PlayerY, old.X, old.Y);
+            }
+        }
+        if (!retreating) { dx = 0; dy = 0; }
+        previous[monster.EntityId] = new(tick, monster.PositionX, monster.PositionY, player.PositionX, player.PositionY, dx, dy);
+        return (dx, dy, IsRanged(monster) && retreating);
+    }
+
+    private static long Distance(int x, int y, int targetX, int targetY) => Math.Max(Math.Abs((long)x - targetX), Math.Abs((long)y - targetY));
+}
+
+internal sealed class NativeMeleeChaseBudgetException(string message) : InvalidOperationException(message);
