@@ -1,3 +1,4 @@
+using Devilution.Client.Protocol;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
@@ -175,7 +176,8 @@ public sealed class NativeObjectNativeReferenceTests
             var dx = int.Parse(row[4]); var dy = int.Parse(row[5]);
             Assert.Equal(probe == "owner" ? (0, 0) : (0, -1), (dx, dy));
             var frame = new NativeObjectFrame(0, 0, 0, source.Width, source.Height, source.NativeWidth, (uint)number);
-            var bounds = NativeObjectPlacement.ResolveBounds(int.Parse(row[6]), int.Parse(row[7]), frame, dx, dy);
+            // Native capture targets the tile's left edge; Godot supplies its bottom-center anchor.
+            var bounds = NativeObjectPlacement.ResolveBounds(int.Parse(row[6]) + NativeSceneViewport.HalfTileWidth, int.Parse(row[7]), frame, dx, dy);
             Assert.Equal((double)int.Parse(row[8]), bounds.X);
             Assert.Equal((double)int.Parse(row[9]), bounds.Y + source.Height - 1);
             Assert.Equal((double)int.Parse(row[10]), bounds.X); Assert.Equal((double)int.Parse(row[11]), bounds.Y);

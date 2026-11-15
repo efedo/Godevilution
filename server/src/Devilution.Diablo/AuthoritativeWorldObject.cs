@@ -196,6 +196,10 @@ public sealed class AuthoritativeWorldObject
     public int PositionX { get; set; }
     public int PositionY { get; set; }
     public bool Activated { get; set; }
+
+    /** Native object-data solidity survives operation; legacy untyped objects retain their original lifecycle. */
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Solid => NativeObjectCollision.IsSolid(NativeObjectId, Activated, Destroyed, ActivateOnOccupancy);
     public uint QuestId { get; set; }
     /** External progress applied when this linked quest object is activated. */
     public uint QuestProgressAmount { get; set; }

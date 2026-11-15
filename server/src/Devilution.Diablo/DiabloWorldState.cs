@@ -1248,9 +1248,9 @@ public sealed partial class DiabloWorldState
                 if (PlayerOccupies(player)) return true;
         }
         foreach (var value in Objects.Values)
-            if (value.LevelId == levelId && value.PositionX == positionX && value.PositionY == positionY
-                && !OwnsNativePopulationLevel(value.LevelId) && !value.ActivateOnOccupancy
-                && value.CathedralDoor is null && !value.Activated && !value.Destroyed && value.EntityId != excludedEntityId)
+            if (value.LevelId == levelId && !OwnsNativePopulationLevel(value.LevelId)
+                && value.CathedralDoor is null && value.Solid && value.EntityId != excludedEntityId
+                && NativeObjectCollision.Contains(value.NativeObjectId, value.PositionX, value.PositionY, positionX, positionY))
                 return true;
         return false;
 
