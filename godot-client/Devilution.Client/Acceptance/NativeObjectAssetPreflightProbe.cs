@@ -37,20 +37,21 @@ public partial class NativeObjectAssetPreflightProbe : Node
         var assets = new NativeObjectAssets();
         var active = assets.Bind(contentHash, levelId);
         var observation = assets.ObservePack();
-        var accessibleTextures = Enumerable.Range(0, 8).Count(id => assets.TryGetTexture(id, out _));
+        var count = observation.ExpectedAtlasCount;
+        var accessibleTextures = Enumerable.Range(0, count).Count(id => assets.TryGetTexture(id, out _));
         var bindingTransitionPassed = true;
         if (active) {
             bindingTransitionPassed = !assets.Bind(contentHash, 0)
-                && Enumerable.Range(0, 8).All(id => !assets.TryGetTexture(id, out _))
+                && Enumerable.Range(0, count).All(id => !assets.TryGetTexture(id, out _))
                 && assets.Bind(contentHash, levelId)
-                && Enumerable.Range(0, 8).All(id => assets.TryGetTexture(id, out _));
+                && Enumerable.Range(0, count).All(id => assets.TryGetTexture(id, out _));
         }
-        var passed = bindingTransitionPassed && accessibleTextures == (active ? 8 : 0)
+        var passed = bindingTransitionPassed && accessibleTextures == (active ? count : 0)
             && active == expectActive && (expectActive
             ? observation.IsLoaded
                 && observation.IdentityMatched
                 && observation.AtlasesReady
-                && observation.LoadedAtlasPaths.Count == 8
+                && observation.ExpectedAtlasCount > 0 && observation.LoadedAtlasPaths.Count == observation.ExpectedAtlasCount
                 && observation.MissingAtlasPaths.Count == 0
             : !string.IsNullOrWhiteSpace(observation.Diagnostic));
 

@@ -81,6 +81,9 @@ public static class NativeSetupBuilder
             || new[] { state.PlayerPack, state.ScenePack, state.TownerPack, state.ObjectPack, state.MonsterPack, state.ItemPack, state.MissilePack }
                 .Any(pack => string.IsNullOrWhiteSpace(pack) || !File.Exists(ResourceToFile(repositoryRoot, pack))))
             return null;
+        // The all-class setup always publishes both palette catalogs in the same pack.
+        var objectDirectory = Path.GetDirectoryName(ResourceToFile(repositoryRoot, state.ObjectPack))!;
+        if (!File.Exists(Path.Combine(objectDirectory, NativeObjectArtCompiler.CatacombsCatalogFileName))) return null;
         return state;
     }
 

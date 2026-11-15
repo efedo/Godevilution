@@ -62,6 +62,15 @@ public sealed partial class LocalLauncherBehaviorTests
             try { Assert-NativeSpriteEvidence @() 'item' } catch { $rejectedEmpty = $true }
             if (-not $rejectedEmpty) { throw 'No item draws were accepted.' }
             Assert-NativeSpriteEvidence @(@{ LevelId = 1; Entities = 1; NativeDraws = 1; Fallbacks = 0 }) 'item'
+            $rejectedEmptyObject = $false
+            try { Assert-NativeSpriteEvidence @() 'object' } catch { $rejectedEmptyObject = $true }
+            if (-not $rejectedEmptyObject) { throw 'Empty object evidence was accepted.' }
+            foreach ($level in @(1, 7, 8)) {
+                Assert-NativeSpriteEvidence @(@{ LevelId = $level; Entities = 1; NativeDraws = 1; Fallbacks = 0 }) 'object'
+                $rejectedObjectFallback = $false
+                try { Assert-NativeSpriteEvidence @(@{ LevelId = $level; Entities = 1; NativeDraws = 0; Fallbacks = 1 }) 'object' } catch { $rejectedObjectFallback = $true }
+                if (-not $rejectedObjectFallback) { throw "Generic object fallback on L$level was accepted." }
+            }
             $rejected = $false
             try { Assert-NativeSpriteEvidence @(@{ LevelId = 1; Entities = 1; NativeDraws = 0; Fallbacks = 1 }) 'item' } catch { $rejected = $true }
             if (-not $rejected) { throw 'A fallback marker was accepted.' }

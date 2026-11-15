@@ -3,9 +3,21 @@ using Devilution.Protocol.V1;
 
 namespace Devilution.Client.PresentationAssets;
 
-/** Resolves only the current server-authored L1 or L2 object frame; this type owns no animation clock. */
+/** Resolves server-authored interaction poses and native ambient animation on Cathedral/Catacombs floors. */
 public static class NativeObjectPresentation
 {
+    /** Ambient sprites use native metadata and the presentation clock; operation poses are never interpolated. */
+    public static bool TryResolve(NativeObjectCatalog? catalog, ObjectSnapshot? state, string? contentManifestHash,
+        uint currentLevelId, ulong snapshotTick, double presentationTick, NativeObjectAnimationClock animation,
+        out NativeObjectFrame? frame, out string diagnostic)
+    {
+        if (!TryResolve(catalog, state, contentManifestHash, currentLevelId, out frame, out diagnostic)) return false;
+        catalog!.TryGetObject(state!.NativeObjectId, out var definition);
+        var selected = animation.Frame(definition, state, snapshotTick, presentationTick);
+        if (selected == state.AnimationFrame) return true;
+        return catalog.TryResolveFrame(state.NativeObjectId, selected, out frame!);
+    }
+
     public static bool TryResolve(
         NativeObjectCatalog? catalog,
         ObjectSnapshot? state,

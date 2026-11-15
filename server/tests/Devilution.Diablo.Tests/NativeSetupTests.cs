@@ -96,6 +96,7 @@ public sealed class NativeSetupTests : IDisposable
         var packs = new[] { "native-players", "native-scenes", "native-towners", "native-objects", "native-monsters", "native-items", "native-missiles" }.Select(folder => {
             var directory = Directory.CreateDirectory(Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), folder, "setup-0123456789abcdef")).FullName;
             File.WriteAllText(Path.Combine(directory, "catalog.json"), "{}");
+            if (folder == "native-objects") File.WriteAllText(Path.Combine(directory, Devilution.Tools.NativeObjectArt.NativeObjectArtCompiler.CatacombsCatalogFileName), "{}");
             return NativeSetupBuilder.FileToResource(repository, directory, "catalog.json");
         }).ToArray();
         Assert.Equal("res://assets/native-players/setup-0123456789abcdef/catalog.json", packs[0]);
@@ -108,7 +109,7 @@ public sealed class NativeSetupTests : IDisposable
         File.WriteAllText(statePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         Assert.Equal(profile, NativeSetupBuilder.TryReuse(setup, repository, fingerprint)!.ProfileDirectory);
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, new string('c', 64)));
-        foreach (var oldSchema in new[] { 1, 2, 3, 4 }) {
+        foreach (var oldSchema in Enumerable.Range(1, NativeSetupFingerprint.SchemaVersion - 1)) {
             File.WriteAllText(statePath, JsonSerializer.Serialize(state with { SchemaVersion = oldSchema }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
             Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         }
@@ -118,6 +119,10 @@ public sealed class NativeSetupTests : IDisposable
         File.WriteAllText(statePath, JsonSerializer.Serialize(state with { ItemPack = "" }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         File.WriteAllText(statePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        var sibling = Path.Combine(Path.GetDirectoryName(NativeSetupBuilder.ResourceToFile(repository, packs[3]))!,
+            Devilution.Tools.NativeObjectArt.NativeObjectArtCompiler.CatacombsCatalogFileName);
+        File.Delete(sibling); Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.WriteAllText(sibling, "{}"); Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         var item = NativeSetupBuilder.ResourceToFile(repository, packs[5]); File.Delete(item);
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint)); File.WriteAllText(item, "{}");
         Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));

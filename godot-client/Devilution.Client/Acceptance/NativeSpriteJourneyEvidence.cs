@@ -22,12 +22,22 @@ public sealed class NativeSpriteJourneyEvidence(string kind)
     {
         failure ??= iconFailure;
         for (var i = 0; i < observations.Count; i++) {
-            var row = observations[i]; if (!row.OnScreen) continue;
-            var set = row.Native ? drawn : fallback;
-            if (!set.TryGetValue(row.LevelId, out var entities)) set.Add(row.LevelId, entities = []);
-            entities.Add(row.EntityId);
-            if (!row.Native) failure ??= $"Native {kind} fallback on L{row.LevelId}, entity {row.EntityId}, graphic {row.Graphic}: {row.Diagnostic}";
+            Observe(observations[i]);
         }
+    }
+    public void Observe(NativeSpriteDrawObservation row)
+    {
+        if (!row.OnScreen) return;
+        var set = row.Native ? drawn : fallback;
+        if (!set.TryGetValue(row.LevelId, out var entities)) set.Add(row.LevelId, entities = []);
+        entities.Add(row.EntityId);
+        if (!row.Native) failure ??= $"Native {kind} fallback on L{row.LevelId}, entity {row.EntityId}, graphic {row.Graphic}: {row.Diagnostic}";
+    }
+    /** Object draw rows are emitted only for intersecting raster/fallback bounds; an offscreen anchor does not exclude them. */
+    public void ObserveObjectDraw(ulong tick, uint entity, uint type, uint level, bool native, bool genericFallback, string? diagnostic)
+    {
+        if (level is < 1 or > 8) return;
+        Observe(new NativeSpriteDrawObservation(tick, entity, level, (int)type, native && !genericFallback, true, diagnostic));
     }
     public void ThrowIfFailed() { if (failure is not null) throw new InvalidOperationException(failure); }
     public IReadOnlyList<NativeSpriteLevelEvidence> Capture(bool requireAny = false)
