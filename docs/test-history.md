@@ -9,6 +9,16 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-11-15 — Bot chase, item and missile art, lighting (2.6f–2.6i)
+
+On `0b95704b8`: server 2461, Diablo 4097 and client 2444 passed; native comparisons 5 Domain
+and 261 Diablo cases. A rebuilt setup imports 609 item clips and 145 missile clips beside
+the monster pack. All seven headless journeys passed (normal L8, door, shrine, theme,
+sarcophagus, 10 Hz and 20 Hz micro), requiring native monster, item and missile draws with
+no fallback marker. A visible L8 run passed including its fresh-host resume; captures show
+dark rooms outside the light radius, native belt icons and native arrows. The last light
+offset fix (`1964802b6`) was merged on its unit tests without a separate review.
+
 ### 2026-11-14 — Native monster art (2.6e)
 
 Suites after merging `b0e098fbd`: server 2397, Diablo 3968 and client 2249 passed; native

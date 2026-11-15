@@ -169,6 +169,8 @@ Passing a scoped test or adding a schema version does not close a milestone.
   actor and target are unchanged; uncertain, superseded and final refusals stay failures.
 - Since 2.6e monsters and corpses draw with native art and server-owned animation
   frames on Town and L1–L8; the coloured marker remains only when art is missing.
+- Since 2.6g–2.6i items, item icons and missiles draw with native art and animation, and
+  L1–L8 are lit from native player, object, missile and portal lights; Town stays lit.
 - Optional original player, Town, resident and Cathedral object art pass scoped
   native comparisons; see [test history](test-history.md). Live animation phase,
   lighting, palette cycling, transparency and rendered comparisons remain open.

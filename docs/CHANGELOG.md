@@ -7,6 +7,13 @@ contracts stay in their existing guides.
 
 ## 2026-11-14
 
+- Items, missiles and lighting (2.6f–2.6i): setup imports native item drop animations and
+  icons and native missile sheets; floor items, panels and the cursor show native item art,
+  and missiles draw with native frames, directions and impacts from presentation-only
+  server cursors (protocol `ProjectileSnapshot.native_animation`, field 58). L1–L8 are lit
+  from native player, object, monster, missile and Town Portal lights; Town stays lit. The
+  journey bot intercepts retreating ranged monsters and attacks anything adjacent.
+
 - Native monster art (2.6e): setup imports a fifth pack with every L1–L8 monster's native
   sprites and colour variants, and the client draws monsters standing, walking, attacking,
   hit, using specials and dying in eight directions, with corpses on their last death
