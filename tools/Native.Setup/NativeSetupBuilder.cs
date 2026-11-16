@@ -163,27 +163,55 @@ public static class NativeSetupBuilder
     }
 
     /**
-     * Profiles live at profile-<content hash> with their saves in its sessions folder (the
-     * launcher requires that). A rebuild with unchanged content keeps the existing profile and
-     * its saves; changed metadata for the same content replaces the files but keeps the saves.
+     * Keep profile-<content hash>/sessions at its stable path. Matching outer JSON does not prove
+     * the published packs are intact: rebuilds replace every compiled pack and publish JSON last.
      */
     private static string PublishProfile(string setupRoot, string builtProfile)
     {
+        setupRoot = Path.GetFullPath(setupRoot);
+        builtProfile = Path.GetFullPath(builtProfile);
+        var directories = Directory.GetDirectories(builtProfile);
+        if (directories.Any(path => Path.GetFileName(path).Equals("sessions", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("Compiled profiles must not contain session storage.");
         var built = File.ReadAllBytes(Path.Combine(builtProfile, TownProfileFileName));
         using var document = JsonDocument.Parse(built);
         var contentHash = document.RootElement.GetProperty("contentManifestHash").GetString()!;
         var target = Path.Combine(setupRoot, ProfilePrefix + contentHash[..16]);
-        var existingProfile = Path.Combine(target, TownProfileFileName);
-        if (File.Exists(existingProfile) && File.ReadAllBytes(existingProfile).AsSpan().SequenceEqual(built))
+        if (!Directory.Exists(target)) {
+            Directory.Move(builtProfile, target);
             return target;
-        if (Directory.Exists(target)) {
-            var sessions = Path.Combine(target, "sessions");
-            if (Directory.Exists(sessions))
-                Directory.Move(sessions, Path.Combine(builtProfile, "sessions"));
-            Directory.Delete(target, recursive: true);
         }
-        Directory.Move(builtProfile, target);
+        foreach (var directory in directories.Order(StringComparer.Ordinal))
+            PublishProfileDataDirectory(setupRoot, directory, Path.Combine(target, Path.GetFileName(directory)));
+        // Staged files and published files are on the same volume; each overwrite is a rename.
+        foreach (var file in Directory.GetFiles(builtProfile)
+            .OrderBy(path => Path.GetFileName(path) == TownProfileFileName ? 1 : 0).ThenBy(path => path, StringComparer.Ordinal))
+            File.Move(file, Path.Combine(target, Path.GetFileName(file)), overwrite: true);
         return target;
+    }
+
+    /** Swap only compiled data, never the profile or sessions directory; restore the old pack on publication failure. */
+    private static void PublishProfileDataDirectory(string setupRoot, string source, string target)
+    {
+        if (!Directory.Exists(target)) {
+            Directory.Move(source, target);
+            return;
+        }
+        // This owned backup stays outside the profile's closed directory schema and the build's cleanup tree.
+        var backup = Path.Combine(setupRoot, ".profile-data-" + Guid.NewGuid().ToString("N"));
+        Directory.Move(target, backup);
+        try {
+            Directory.Move(source, target);
+        } catch (Exception failure) {
+            try {
+                Directory.Move(backup, target);
+            } catch (Exception rollback) {
+                failure.Data["NativeSetupProfileBackup"] = backup;
+                failure.Data["NativeSetupProfileRollbackError"] = rollback.Message;
+            }
+            throw;
+        }
+        Directory.Delete(backup, recursive: true);
     }
 
     /** The --native-cathedral-depth-progression path of Cathedral.Playtest, starting every base-game class. */
