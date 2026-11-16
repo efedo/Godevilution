@@ -7,7 +7,6 @@ namespace Devilution.Client;
 
 public partial class WorldPresentation
 {
-    private readonly NativePortalPresentation nativePortalPresentation = new();
     private bool TryDrawNativePortal(PortalSnapshot portal, Vector2 anchor)
     {
         if (nativeSceneViewport is null) return false;

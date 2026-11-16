@@ -40,9 +40,6 @@ public partial class WorldPresentation : Node2D
     private ClientPresentationPosition? localVisualPosition;
     private Vector2 cameraDisplacement;
     private ulong lastAcceptedSnapshotRevision;
-    private readonly AuthoritativePresentationEpochGate presentationEpoch = new();
-    private bool presentationEpochPending => presentationEpoch.IsPending;
-    internal ulong PresentationEpochResetCount { get; private set; }
     private Snapshot? snapshot;
     private uint? presentationLevelId;
     private ClientPosition? predictedPlayerPosition;
@@ -70,10 +67,6 @@ public partial class WorldPresentation : Node2D
         uint serverTickRateHz = AuthoritativePresentationClock.DefaultTickRateHz,
         bool transportConnected = true)
         => ApplyCore(next, delta, predicted, serverTickRateHz, acceptedSnapshotContentRevision, transportConnected, acceptedSnapshotRevision);
-
-    /** Freezes presentation animation until a newer admitted model epoch arrives. */
-    internal void MarkPresentationEpochPending(ulong admittedRevision)
-        => presentationEpoch.WaitForAdmission(admittedRevision);
 
     internal PresentationPackObservation ObservePresentationPack()
         => assets.ObservePack();
@@ -137,15 +130,7 @@ public partial class WorldPresentation : Node2D
     {
         if (acceptedSnapshotRevision is { } acceptedRevision)
             lastAcceptedSnapshotRevision = acceptedRevision;
-        if (presentationEpoch.Observe(next is not null, transportConnected, admittedSnapshotRevision)) {
-            ResetSmoothLightingEpoch();
-            presentationClock.Reset();
-            localMovement.Reset();
-            nativePlayerPresentationTick = null;
-            assets.ResetAnimation();
-            nativeTownerClock.Reset();
-            PresentationEpochResetCount++;
-        }
+        var epochReset = ObservePresentationEpoch(next, transportConnected, admittedSnapshotRevision);
         snapshotDataChanged = acceptedSnapshotRevision is null || appliedPresentationRevision != acceptedSnapshotRevision;
         appliedPresentationSnapshot = next;
         appliedPresentationRevision = acceptedSnapshotRevision;
@@ -241,7 +226,7 @@ public partial class WorldPresentation : Node2D
         BindNativeMonsterArt(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
         BindNativeItemArt(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
         BindNativeMissileArt(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
-        if (snapshotDataChanged) nativePortalPresentation.Observe(snapshot, currentLevel.Id);
+        ObserveNativePortalSnapshot(snapshot, currentLevel.Id, snapshotDataChanged, epochReset);
         ObserveNativeMissileSources();
         ObserveNativeItemRows();
         if (objectBindingChanges.ShouldUpdate(true, (nativeObjectContentIdentity, localPlayer?.LevelId ?? 0))) {

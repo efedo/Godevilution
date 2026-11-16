@@ -107,6 +107,83 @@ public sealed class NativeObjectAnimationProtocolTests
         Assert.Equal(value.GetHashCode(), live.Objects[0].GetHashCode()); Assert.Equal(value, live.Objects[0]);
     }
 
+    [Theory]
+    [InlineData(1)] [InlineData(4)]
+    public void AnOpenedSarcophagusPublishesItsLiveCounterAndStopsAtTheLastFrame(int depth)
+    {
+        var fixture = new NativeShrineTestFixture(depth, 3, sarcophagusTrapMissile: 0);
+        var player = NativeShrineHostPublicationTests.Player(fixture, depth);
+        Assert.Null(Project(fixture.Simulation.CapturePresentationSnapshot(player, 0), fixture).Objects.Single(o => o.EntityId == fixture.Shrine.EntityId).NativeAnimation);
+        Assert.True(fixture.Simulation.Execute(player, new DiabloOperateObjectIntent(fixture.Shrine.EntityId), 0, [player]).Succeeded);
+        for (ulong tick = 0; tick <= 24; tick++) {
+            if (tick > 0) fixture.World.AdvanceNativeSarcophagusAnimations((uint)depth);
+            var saved = fixture.Simulation.CaptureSnapshot(player, tick);
+            var source = fixture.Simulation.CapturePresentationSnapshot(player, tick);
+            var wire = Project(source, fixture);
+            var cursor = wire.Objects.Single(o => o.EntityId == fixture.Shrine.EntityId).NativeAnimation;
+            var live = fixture.World.CaptureNativeSarcophagi()!.Single();
+            if (live.AnimationFlag == 0) Assert.Null(cursor);
+            else Assert.Equal(new ObjectAnimationSnapshot { Frame = live.AnimationFrame, Counter = (uint)live.AnimationCount,
+                Delay = 3, Length = live.InitialAnimationLength }, cursor);
+            new AuthoritativeClientModel().Apply(new AuthoritativeClientMessage(Snapshot: wire));
+            Assert.Equal(JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(saved.Objects))!.ToJsonString(),
+                JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(source.Objects))!.ToJsonString());
+        }
+    }
+
+    [Theory]
+    [InlineData(1, 0, 1)] [InlineData(5, 0, 1)] [InlineData(5, 79, 2)] [InlineData(5, 60, 1)]
+    public void OperatedShrinesPublishTheNativeAnimationDelay(int depth, int nativeType, uint delay)
+    {
+        var fixture = new NativeShrineTestFixture(depth, 0, nativeObjectType: nativeType);
+        var player = NativeShrineHostPublicationTests.Player(fixture, depth);
+        Assert.True(fixture.Simulation.Execute(player, new DiabloOperateObjectIntent(fixture.Shrine.EntityId), 100, [player]).Succeeded);
+        var wire = Project(fixture.Simulation.CapturePresentationSnapshot(player, 100), fixture);
+        var cursor = wire.Objects.Single(o => o.EntityId == fixture.Shrine.EntityId).NativeAnimation;
+        var initial = nativeType == 60 ? 12U : 1U;
+        Assert.NotNull(cursor); Assert.Equal(delay, cursor.Delay); Assert.Equal(initial, cursor.Frame);
+        var next = Project(fixture.Simulation.CapturePresentationSnapshot(player, 102), fixture);
+        Assert.Equal(initial + 2U / delay, next.Objects.Single(o => o.EntityId == fixture.Shrine.EntityId).NativeAnimation.Frame);
+        new AuthoritativeClientModel().Apply(new AuthoritativeClientMessage(Snapshot: next));
+    }
+
+    [Theory]
+    [InlineData(57)] [InlineData(58)]
+    public void BrokenBarrelsPublishTheirRetainedLiveAnimation(int type)
+    {
+        var fixture = new NativeShrineTestFixture(1, 0, nativeObjectType: type);
+        var hero = NativeShrineHostPublicationTests.Player(fixture, 1);
+        Assert.True(fixture.Simulation.Execute(hero, new DiabloAttackIntent(fixture.Shrine.EntityId), 0, [hero]).Succeeded);
+        Assert.True(fixture.Shrine.Activated);
+        for (ulong tick = 0; tick < 12; tick++) {
+            if (tick > 0) fixture.World.AdvanceNativeBarrelAnimations(1);
+            var state = fixture.World.CaptureNativeBarrels()!.Single();
+            var wire = Project(fixture.Simulation.CapturePresentationSnapshot(hero, tick), fixture);
+            Assert.Equal(new ObjectAnimationSnapshot { Frame = state.AnimationFrame, Counter = (uint)state.AnimationCount,
+                Delay = (uint)state.AnimationDelay, Length = state.InitialAnimationLength },
+                wire.Objects.Single(o => o.EntityId == fixture.Shrine.EntityId).NativeAnimation);
+            new AuthoritativeClientModel().Apply(new AuthoritativeClientMessage(Snapshot: wire));
+        }
+    }
+
+    [Theory]
+    [InlineData(1)] [InlineData(5)]
+    public void ShrinesHoldAtTheFinalFrameAndPresentationStateDoesNotEnterSavedBytes(int depth)
+    {
+        var fixture = new NativeShrineTestFixture(depth, 0);
+        var player = NativeShrineHostPublicationTests.Player(fixture, depth);
+        Assert.True(fixture.Simulation.Execute(player, new DiabloOperateObjectIntent(fixture.Shrine.EntityId), 100, [player]).Succeeded);
+        var saved = fixture.Simulation.CaptureSnapshot(player, 103);
+        var source = fixture.Simulation.CapturePresentationSnapshot(player, 103);
+        var checkpoint = NativeShrineHostPublicationTests.Checkpoint(fixture, player, saved, depth);
+        var codec = new DiabloCohortCodec();
+        Assert.Equal(codec.Serialize(checkpoint), codec.Serialize(checkpoint with { Objects = source.Objects }));
+        var held = Project(fixture.Simulation.CapturePresentationSnapshot(player, 111), fixture).Objects.Single(o => o.EntityId == fixture.Shrine.EntityId).NativeAnimation;
+        Assert.Equal(new ObjectAnimationSnapshot { Frame = 11, Counter = 1, Delay = 1000, Length = 11 }, held);
+        fixture.Simulation.RestoreSnapshot(player, saved);
+        Assert.Null(fixture.World.CaptureNativeObjectAnimation(fixture.Shrine, 103));
+    }
+
     private static Snapshot Project(DiabloSimulationSnapshot source, NativeShrineTestFixture fixture)
     {
         var wire = DiabloProtocolMapper.ToProtocolSnapshot(source, spells: fixture.Spells);

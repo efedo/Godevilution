@@ -196,7 +196,7 @@ public sealed partial class DiabloWorldCommandProcessor
             DiabloOperateObjectIntent operation => OperateObject(
                 player,
                 operation.ObjectEntityId,
-                players.ToArray()),
+                players.ToArray(), appliedTick: appliedTick),
             DiabloDisarmTrapIntent disarm => DisarmTrap(player, disarm.ObjectEntityId, players.ToArray()),
             DiabloAdvanceQuestIntent quest => AdvanceQuest(player, quest.QuestId),
             DiabloTalkToQuestIntent talk => TalkToQuest(
@@ -294,7 +294,7 @@ public sealed partial class DiabloWorldCommandProcessor
                 targetEntityId,
                 participants,
                 requireAdjacent: false,
-                applyEffects: applyEffects);
+                applyEffects: applyEffects, appliedTick: appliedTick);
         }
 
         if (!world.CombatTargets.TryGetValue(targetEntityId, out var target)

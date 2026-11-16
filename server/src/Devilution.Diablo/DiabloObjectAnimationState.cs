@@ -6,17 +6,25 @@ public readonly record struct DiabloObjectAnimationState(int Frame, int Counter,
     /** SetupObject's initial frame/count plus authoritative ticks exactly reproduce the generic native loop. */
     internal static DiabloObjectAnimationState? FromInitial(AuthoritativeCathedralPopulationObjectState initial, ulong tick)
     {
-        if (initial.AnimFlag == 0 || initial.AnimLength == 0) return null;
-        var delay = Math.Max(1, initial.AnimDelay); // ProcessObjects advances every tick when native delay is zero.
-        if (initial.AnimDelay < 0 || delay > 1000 || initial.AnimLength > 64
-            || initial.AnimFrame < 1 || initial.AnimFrame > initial.AnimLength
-            || initial.AnimCount < 0 || initial.AnimCount >= delay)
-            throw new InvalidDataException("Native object animation initialization is outside its frame/counter bounds.");
+        return FromLive(initial.AnimFlag, initial.AnimFrame, initial.AnimCount, initial.AnimDelay, initial.AnimLength)?.Advance(tick);
+    }
+
+    internal static DiabloObjectAnimationState? FromLive(uint flag, uint frame, int count, int delay, uint length)
+    {
+        if (flag == 0 || length == 0) return null;
+        if (delay < 0 || delay > 1000 || length > 64 || frame < 1 || frame > length
+            || count < 0 || count >= Math.Max(1, delay))
+            throw new InvalidDataException("Native object animation is outside its frame/counter bounds.");
+        return new((int)frame, count, delay, (int)length);
+    }
+
+    internal DiabloObjectAnimationState Advance(ulong tick)
+    {
+        var delay = (uint)Math.Max(1, Delay);
         // Split quotient/remainder so even ulong.MaxValue cannot overflow the native phase calculation.
-        var remainder = tick % (uint)delay + (uint)initial.AnimCount;
-        var steps = tick / (uint)delay % initial.AnimLength + remainder / (uint)delay;
-        return new(1 + (int)((initial.AnimFrame - 1 + steps) % initial.AnimLength),
-            (int)(remainder % (uint)delay), initial.AnimDelay, (int)initial.AnimLength);
+        var remainder = tick % delay + (uint)Counter;
+        var steps = tick / delay % (uint)Length + remainder / delay;
+        return new(1 + (int)(((uint)(Frame - 1) + steps) % (uint)Length), (int)(remainder % delay), Delay, Length);
     }
 }
 
@@ -25,4 +33,23 @@ public sealed partial record DiabloObjectState
     /** Derived live cursor: immutable pool fields and snapshot tick reconstruct it after any host resume. */
     [System.Text.Json.Serialization.JsonIgnore]
     public DiabloObjectAnimationState? NativeAnimation { get; init; }
+}
+
+/** Presentation-only operation phase. Gameplay keeps its existing consumed pose and persistence. */
+internal readonly record struct NativeObjectOperationAnimation(DiabloObjectAnimationState Initial, ulong StartedTick, bool HoldLast)
+{
+    internal DiabloObjectAnimationState? At(ulong tick)
+    {
+        if (tick < StartedTick) return null;
+        var elapsed = tick - StartedTick;
+        var lastFrameTick = (ulong)((Initial.Length - Initial.Frame) * Math.Max(1, Initial.Delay) - Initial.Counter);
+        // Native ObjectStopAnim resets the counter each tick at the last frame, then ProcessObjects advances it to one.
+        if (HoldLast && elapsed > lastFrameTick) return new(Initial.Length, 1, 1000, Initial.Length);
+        return Initial.Advance(elapsed);
+    }
+}
+
+public sealed partial class AuthoritativeWorldObject
+{
+    internal NativeObjectOperationAnimation? NativeOperationAnimation { get; set; }
 }

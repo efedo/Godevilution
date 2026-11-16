@@ -33,6 +33,7 @@
              Link="Presentation/WorldPresentation.CanvasTransforms.cs" />
     <Compile Include="../Devilution.Client/WorldPresentation.ActorPositions.cs"
              Link="Presentation/WorldPresentation.ActorPositions.cs" />
+    <Compile Include="../Devilution.Client/WorldPresentation.Epoch.cs" Link="Presentation/WorldPresentation.Epoch.cs" />
     <Compile Include="../Devilution.Client/WorldPresentation.SmoothLighting.cs" Link="Presentation/WorldPresentation.SmoothLighting.cs" />
     <Compile Include="../Devilution.Client/WorldPresentation.Lighting.cs"
              Link="Presentation/WorldPresentation.Lighting.cs" />
