@@ -125,21 +125,25 @@ public sealed partial class DiabloCombatCommandProcessor
         }
         if (IsNativeStanding(context)) NativeAiDelay(context, random.GenerateRnd(10) + 5);
     }
-    /** legacy-native/game/objects/objects.cpp MonstCheckDoors, in native neighbour order. */
-    private void NativeMonstCheckDoors(NativeRangedAiContext context)
+    /** objects.cpp MonstCheckDoors: every closed neighbouring door, in native direction order; never closes open/blocked doors. */
+    private void NativeMonstCheckDoors(NativeRangedAiContext context) => NativeMonstCheckDoors(context.Target, context.Players);
+
+    private void NativeMonstCheckDoors(AuthoritativeCombatTarget monster, IReadOnlyList<AuthoritativePlayerState> players)
     {
         ReadOnlySpan<int> directions = [5, 1, 4, 6, 0, 2, 3, 7];
         foreach (var direction in directions) {
             var offset = DirectionDisplacements[direction];
             foreach (var value in world.Objects.Values) {
-                if (value.LevelId != context.Target.LevelId || value.Activated || value.Destroyed
-                    || value.PositionX != context.Target.PositionX + offset.X
-                    || value.PositionY != context.Target.PositionY + offset.Y) continue;
-                // The installed families own door geometry. A later family supplies its operator at this boundary.
-                if (value.NativeObjectId is 1 or 2) world.TryOperateCathedralDoor(value.EntityId, context.Players);
-                else if (value.NativeObjectId is 42 or 43) world.TryOperateNativeCatacombsDoor(value.EntityId, context.Players);
+                if (value.LevelId != monster.LevelId || value.Activated || value.Destroyed
+                    || value.PositionX != monster.PositionX + offset.X || value.PositionY != monster.PositionY + offset.Y) continue;
+                if (value.NativeObjectId is 1 or 2 && value.CathedralDoor is { Status: AuthoritativeCathedralDoorStatus.Closed })
+                    world.TryOperateCathedralDoor(value.EntityId, players);
+                else if (value.NativeObjectId is 42 or 43 or 74 or 75
+                    && world.TryGetNativeCatacombsDoorState(value.EntityId, out var door)
+                    && door.Status == AuthoritativeCatacombsDoorStatus.Closed)
+                    world.TryOperateNativeCatacombsDoor(value.EntityId, players);
+                break; // Native FindObjectAtPosition returns one object, not every entity at that position.
             }
         }
     }
-
 }

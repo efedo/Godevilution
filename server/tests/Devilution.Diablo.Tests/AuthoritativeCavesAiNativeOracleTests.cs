@@ -5,18 +5,19 @@ using static Devilution.Diablo.Tests.CatacombsAiNativeOracle;
 namespace Devilution.Diablo.Tests;
 
 /** Free-running native L9-L12 AI and its missiles: one production-admitted actor against a passive Warrior. */
+[Trait("Category", "Slow")]
 public sealed class AuthoritativeCavesAiNativeOracleTests
 {
     private const string Policy = "prepared-original-diablo-caves-ai-free-run";
     private static readonly string[] LaneNames =
         ["storm", "red-storm", "storm-lord", "maelstrom", "mega", "guardian", "vortex-lord", "balrog",
             "snake", "red-snake", "black-snake", "gold-snake", "succubus", "snow-witch", "hell-spawn", "soul-burner",
-            "black-knight", "mega-adjacent", "snake-adjacent", "blightfire", "doomgrin", "madburner", "bonesaw", "festerskull"];
+            "black-knight", "mega-adjacent", "snake-adjacent", "blightfire", "doomgrin", "madburner", "bonesaw", "festerskull", "storm-door-left", "mega-door-right", "storm-door-unseen", "magma-door-unseen", "storm-door-detour"];
     private static readonly Lazy<JsonDocument> Corpus = new(() => ReadCorpus("GODEVILUTION_CAVES_AI_ORACLE_DIRECTORY",
         "native-caves-ai.json", "godevilution-caves-ai", Policy, LaneNames));
     // Native MissileID values of the missiles these families create.
     private static readonly Dictionary<int, string> NativeMissileNames = new() {
-        [8] = "LightningSegment", [22] = "ThinLightningControl", [23] = "ThinLightning", [24] = "BloodStar", [25] = "BloodStarExplosion",
+        [21] = "MagmaBall", [9] = "MagmaBallExplosion", [8] = "LightningSegment", [22] = "ThinLightningControl", [23] = "ThinLightning", [24] = "BloodStar", [25] = "BloodStarExplosion",
         [20] = "Rhino", [48] = "Inferno", [49] = "InfernoControl",
     };
 
@@ -33,7 +34,21 @@ public sealed class AuthoritativeCavesAiNativeOracleTests
         var previousRandom = U(row, "initialRandom");
         for (var index = 0; index < ticks.Length; index++) {
             run.Processor.AdvanceTick((ulong)index + 1, [run.Player]);
+            if (run.World.Objects.Count != 0) run.World.UpdateNativeCatacombsDoorOccupancy([run.Player]);
             var tick = ticks[index];
+            if (tick.TryGetProperty("doors", out var expectedDoors)) {
+                var floor = Assert.Single(run.World.CaptureNativeCatacombsDoorStates());
+                var states = expectedDoors.EnumerateArray().ToArray();
+                Assert.Equal(states.Length, floor.Doors.Count);
+                for (var i = 0; i < states.Length; i++) {
+                    var door = floor.Doors[i]; var cell = door.PositionY * 112 + door.PositionX;
+                    var actualDoor = new[] { (int)door.Status, door.AnimationFrame, floor.EffectiveGeometry.NativePieceLayer[cell], floor.EffectiveGeometry.NativeSpecialLayer[cell] };
+                    var monster = run.World.CombatTargets[EntityId];
+                    Assert.True(states[i].EnumerateArray().Select(v => v.GetInt32()).SequenceEqual(actualDoor),
+                        $"{lane} tick {index}: native door {states[i]}, managed [{string.Join(',', actualDoor)}]; "
+                        + $"managed tile={monster.PositionX},{monster.PositionY} future={monster.FuturePositionX},{monster.FuturePositionY} moving={monster.IsMoving} active={monster.ActiveForTicks} {monster.NativeAiVars}");
+                }
+            }
             var actor = tick.GetProperty("actor");
             var nativeMissiles = tick.GetProperty("missiles").EnumerateArray()
                 .Select(missile => Missile(NativeMissileNames.GetValueOrDefault(N(missile, "type"), $"#{N(missile, "type")}"),
@@ -57,8 +72,12 @@ public sealed class AuthoritativeCavesAiNativeOracleTests
                 + $"draws native {Draws(previousRandom, U(tick, "random"))} managed {Draws(previousRandom, run.Random.State)}): "
                 + $"native {expected}, managed {observed}");
             Assert.NotNull(target);
-            Assert.Equal(N(actor, "direction"), target.Direction);
+            Assert.True(N(actor, "direction") == target.Direction,
+                $"{lane} tick {index}: native direction={N(actor, "direction")} future={actor.GetProperty("future")} mode={N(actor, "mode")} count={N(actor, "pathCount")}; "
+                + $"managed direction={target.Direction} future={target.FuturePositionX},{target.FuturePositionY} moving={target.IsMoving} {target.NativeAiVars}");
             if (target.NativeAiVars is { } ai) {
+                Assert.True(N(actor, "pathCount") == ai.PathCount,
+                    $"{lane} tick {index}: native pathCount={N(actor, "pathCount")} managed={ai.PathCount}; native={actor.GetProperty("tile")}/{actor.GetProperty("future")} mode={N(actor, "mode")}; managed={target.PositionX},{target.PositionY}/{target.FuturePositionX},{target.FuturePositionY} {ai}");
                 Assert.Equal((N(actor, "goal"), N(actor, "goalVar1"), N(actor, "goalVar2"), N(actor, "goalVar3")),
                     (ai.Goal, ai.GoalVar1, ai.GoalVar2, ai.GoalVar3));
             }

@@ -44,7 +44,7 @@ public sealed partial class DiabloCombatCommandProcessor
     {
         var enemy = SelectNativeEnemy(target, players);
         for (var pass = 0; pass < 8; pass++) {
-            if (enemy is not null && IsNativeStanding(target))
+            if (enemy is not null && IsNativeStanding(target) && !NativeCavesAiPlanPath(target, enemy, players))
                 RunNativeRangedAi(target, enemy, players);
             if (!UpdateNativeRangedModeStance(target, enemy, players, tick, events))
                 return;
@@ -259,7 +259,8 @@ public sealed partial class DiabloCombatCommandProcessor
         var md = context.LastDirection;
         var lessMissiles = target.NativeAi == "Acid" ? 1 : 0;
         var missile = target.NativeAi switch { "Acid" => "Acid", "Storm" => "ThinLightningControl", _ => "MagmaBall" };
-        if (target.NativeAi == "Storm" && target.ActiveForTicks < NativeFullActiveWindow) NativeMonstCheckDoors(context);
+        if ((target.NativeAi == "Storm" || target.NativeAi == "Magma" && IsNativeCavesActor(target))
+            && target.ActiveForTicks < NativeFullActiveWindow) NativeMonstCheckDoors(context);
         var intelligence = target.Intelligence;
         var v = random.GenerateRnd(10000);
         var distance = context.Distance;

@@ -202,6 +202,10 @@ public sealed partial class DiabloCombatCommandProcessor
                 continue;
             }
 
+            if (NativeCavesAiPlanPath(target, victim, players))
+                continue;
+            CheckNativeCavesMeleeDoors(target, players);
+
             var victimDistance = DeterministicGridMetrics.ChebyshevDistance(
                 victim.PositionX,
                 victim.PositionY,
@@ -496,11 +500,18 @@ public sealed partial class DiabloCombatCommandProcessor
         if (deltaX * deltaX + deltaY * deltaY
             > (long)nativeVisionRadius * nativeVisionRadius)
             return false;
+        // Native TileAllowsLight reads BlockLight, independently of Solid (notably Caves lava/partial walls).
+        if (IsNativeCavesActor(target) && level.NativePieceLayer.Count != 0)
+            return NativeVision.IsVisible(player.PositionX, player.PositionY, target.PositionX, target.PositionY,
+                nativeVisionRadius, (x, y) => !level.NativePieceProperties
+                    .GetValueOrDefault(level.NativePieceLayer[y * level.Width + x]).HasFlag(AuthoritativeDunTileFlags.BlockLight),
+                level.ContainsPosition);
         return level.HasNativeVisionLineOfSight(
             player.PositionX,
             player.PositionY,
             target.PositionX,
-            target.PositionY);
+            target.PositionY,
+            IsNativeCavesActor(target) ? nativeVisionRadius : AuthoritativeEquipmentLightRules.NativeMaximumLightRadius);
     }
 
     /** Keeps legacy int distance consumers fail-closed for malformed coordinates. */

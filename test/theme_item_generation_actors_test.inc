@@ -103,6 +103,9 @@ struct CatacombsAiLane {
 	_monster_id type;
 	int x = 50;
 	int uniqueId = -1;
+	int doorType = -1;
+	bool unseen = false;
+	int wallX = -1;
 };
 
 /**
@@ -113,7 +116,7 @@ struct CatacombsAiLane {
  */
 template <size_t LaneCount, typename PrepareActor>
 void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesystem::path &root, const char *fileName,
-    const char *format, const char *policy, const std::array<CatacombsAiLane, LaneCount> &lanes, bool recordMissiles)
+	const char *format, const char *policy, const std::array<CatacombsAiLane, LaneCount> &lanes, bool recordMissiles)
 {
 	struct ExecutionGuard {
 		bool sound = gbSndInited, headless = HeadlessMode, missilePreFlag = MissilePreFlag;
@@ -170,6 +173,7 @@ void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesys
 			JsonObject row(stream);
 			row.String("name", lane.name);
 			row.Number("depth", lane.depth);
+			if (lane.wallX >= 0) row.Number("wallX", lane.wallX);
 			row.Number("nativeType", lane.type);
 			const MonsterData &data = actor->data();
 			row.Key("monsterData");
@@ -228,6 +232,15 @@ void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesys
 			row.Number("level", actor->level(sgGameInitInfo.nDifficulty));
 			row.Key("initialActor");
 			WriteRoomMonster(stream, static_cast<int>(actor->getId()), *actor);
+			if (lane.doorType >= 0) {
+				row.Key("initialDoors"); stream << '[';
+				bool first = true;
+				for (const Object &door : ObjectPoolAdapter::ActiveObjectsRange()) {
+					if (!first) stream << ','; first = false;
+					WriteRoomObject(stream, static_cast<int>(&door - &Objects[0]), door);
+				}
+				stream << ']';
+			}
 			row.Key("initialPlayer");
 			WriteRangedPlayer(stream, *MyPlayer);
 			row.Number("initialPlayerLife", MyPlayer->life.current);
@@ -238,11 +251,25 @@ void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesys
 			row.Key("ticks");
 			stream << '[';
 			for (int tick = 0; tick < TickCount; ++tick) {
+				if (lane.doorType >= 0) {
+					for (Tile &tile : tiles()) tile.removeFlags(DungeonFlag::Visible);
+					CurrentLightManager.DoVision(MyPlayer->position.tile, 10, MAP_EXP_NONE, true);
+				}
 				ProcessMonsters();
+				if (lane.doorType >= 0) ProcessObjects();
 				ProcessMissiles();
 				if (tick != 0) stream << ',';
 				JsonObject state(stream);
 				state.Number("random", GetLCGEngineState());
+				if (lane.doorType >= 0) {
+					state.Key("doors"); stream << '['; bool first = true;
+					for (const Object &door : ObjectPoolAdapter::ActiveObjectsRange()) {
+						if (!first) stream << ','; first = false;
+						stream << '[' << static_cast<int>(door._oVar4) << ',' << static_cast<int>(door._oAnimFrame) << ',' << tileAt(door.position).piece()
+							   << ',' << static_cast<int>(tileAt(door.position).special()) << ']';
+					}
+					stream << ']';
+				}
 				state.Number("playerLife", MyPlayer->life.current);
 				state.Number("playerLifeMaximum", MyPlayer->life.maximum);
 				state.Number("playerMode", MyPlayer->_pmode);
@@ -332,7 +359,25 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCavesAi)
 	const std::filesystem::path root = std::filesystem::absolute(directory);
 	ASSERT_TRUE(std::filesystem::is_directory(root));
 	ASSERT_TRUE(std::filesystem::is_empty(root));
-	const std::array<CatacombsAiLane, 24> lanes { {
+	// MonstCheckDoors sends the ordinary door command, even in single-player. Supply the real local transport.
+	const bool priorHeadless = HeadlessMode;
+	struct LocalTransportGuard {
+		bool headless;
+		bool initialized = false;
+		~LocalTransportGuard()
+		{
+			if (initialized) SNetDestroy();
+			HeadlessMode = headless;
+		}
+	} transport { priorHeadless };
+	HeadlessMode = true;
+	ASSERT_TRUE(SNetInitializeProvider(SELCONN_LOOPBACK, nullptr));
+	transport.initialized = true;
+	int localPlayer = 0;
+	GameData game = sgGameInitInfo;
+	game.swapLE();
+	ASSERT_TRUE(SNetCreateGame("native-caves-ai", "", reinterpret_cast<char *>(&game), sizeof(game), &localPlayer));
+	const std::array<CatacombsAiLane, 29> lanes { {
 		{ "storm", 9, MT_STORM }, { "red-storm", 10, MT_RSTORM },
 		{ "storm-lord", 11, MT_STORML }, { "maelstrom", 12, MT_MAEL },
 		{ "mega", 9, MT_MEGA }, { "guardian", 10, MT_GUARD },
@@ -347,6 +392,11 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCavesAi)
 		{ "blightfire", 9, MT_RGOATBW, 50, 47 }, { "doomgrin", 10, MT_REDDTH, 50, 56 },
 		{ "madburner", 11, MT_FLAMLRD, 50, 57 }, { "bonesaw", 12, MT_LTCHDMN, 50, 58 },
 		{ "festerskull", 12, MT_UDEDBLRG, 50, 71 },
+		{ "storm-door-left", 9, MT_STORM, 50, -1, OBJ_L3LDOOR },
+		{ "mega-door-right", 10, MT_MEGA, 50, -1, OBJ_L3RDOOR },
+		{ "storm-door-unseen", 11, MT_STORM, 50, -1, OBJ_L3RDOOR, true },
+		{ "magma-door-unseen", 12, MT_NMAGMA, 50, -1, OBJ_L3LDOOR, true },
+		{ "storm-door-detour", 12, MT_STORM, 50, -1, OBJ_L3LDOOR, false, 52 },
 	} };
 	CaptureNativeCatacombsAiLanes(
 	    [this](const CatacombsAiLane &lane) {
@@ -359,6 +409,20 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCavesAi)
 			    tileAt(1, i).setPiece(1); tileAt(110, i).setPiece(1);
 			    tileAt(i, 1).setPiece(1); tileAt(i, 110).setPiece(1);
 		    }
+			if (lane.doorType >= 0) {
+				tileProperties()[530] = tileProperties()[533] = TileProperties::Solid | TileProperties::BlockLight | TileProperties::BlockMissile;
+				tileAt(51, 50).setPiece(lane.doorType == OBJ_L3LDOOR ? 530 : 533);
+				tileAt(51, 50).setSpecial(0);
+				AddObject(static_cast<_object_id>(lane.doorType), { 51, 50 });
+				if (!lane.unseen) actor->flags |= MFLAG_SEARCH;
+				else {
+					tileAt(MyPlayer->position.tile).setPlayer(0);
+					MyPlayer->position.tile = MyPlayer->position.future = MyPlayer->position.old = { 80, 80 };
+					tileAt(MyPlayer->position.tile).setPlayer(1);
+					actor->enemyPosition = actor->position.last = MyPlayer->position.tile;
+				}
+				if (lane.wallX >= 0) tileAt(lane.wallX, 50).setPiece(1);
+			}
 		    return actor;
 	    }, root, "native-caves-ai.json", "godevilution-caves-ai",
 	    "prepared-original-diablo-caves-ai-free-run", lanes, true);

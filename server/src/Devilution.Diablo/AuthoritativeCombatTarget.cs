@@ -58,6 +58,10 @@ public sealed record AuthoritativeNativeAiVars(int Var1, int Var2, bool Delaying
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Charging { get; init; }
+
+    /** AiPlanPath's native eight-bit blocked/search counter; omitted from pre-door saves. */
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int PathCount { get; init; }
 }
 
 /** Minimal server-owned combat target used by the initial combat boundary. */
@@ -502,7 +506,8 @@ public sealed partial class AuthoritativeCombatTarget
                 || state.GoalVar2 < 0 || state.GoalVar2 > (NativeAi == "Snake" ? 7 : 1)
                 || state.GoalVar3 is not (0 or 1 or 4)
                 || state.GoalVar3 != 0 && NativeAi != "Mega"
-                || state.Charging && NativeAi != "Snake"))
+                || state.Charging && NativeAi != "Snake"
+                || state.PathCount is < 0 or > byte.MaxValue))
             throw new InvalidDataException("Native ranged AI state is outside the source AI's ranges.");
         NativeAiVars = state;
     }
