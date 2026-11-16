@@ -6,6 +6,20 @@ namespace Devilution.Client.Acceptance
     public static class NativeDepthResumeEvidence
     {
         public const uint TrappedSarcophagusLevel = 4;
+
+        public static uint MaximumJourneyDepth(bool includeCaves) { return includeCaves ? 12U : 8U; }
+        public static uint ReturnWarpDepth(uint target) { return target >= 9 ? 9U : 5U; }
+        public static string ExpectedSceneLocation(uint level) { return level == 0 ? "town" : level < 5 ? "cathedral" : level < 9 ? "catacombs" : "caves"; }
+        public static void VerifyReturnWarp(uint target, bool opened, int x, int y)
+        {
+            if (target >= 5 && (!opened || x != (target >= 9 ? 18 : 49) || y != (target >= 9 ? 69 : 22)))
+                throw new InvalidOperationException("The Warrior journey did not open and take its native single-player Town warp.");
+        }
+        public static void VerifyCavesOption(bool includeCaves, bool allClass, uint target, uint firstFight)
+        {
+            if (target < 1 || target > MaximumJourneyDepth(includeCaves) || firstFight < 1 || firstFight > target || includeCaves && !allClass)
+                throw new InvalidOperationException("L9-L12 requires an all-class journey with -IncludeCaves and a valid target/fight depth.");
+        }
         public const int TrappedSarcophagusX = 33;
         public const int TrappedSarcophagusY = 62;
 

@@ -75,7 +75,8 @@ public sealed partial record AuthoritativeNativeTrapArrowState
         }
         var velocity = DiabloCombatCommandProcessor.NativeObjectMissileVelocity(p.StartX, p.StartY, p.TargetX, p.TargetY, 16);
         var tile = DiabloCombatCommandProcessor.NativeTrapArrowTile(p.StartX, p.StartY, p.TraveledX, p.TraveledY);
-        if (p.Behavior != AuthoritativeProjectileBehavior.NovaBall || p.NativeMissileId != "NovaBall" || p.Speed != 16
+        if (Math.Max(Math.Abs(p.TargetX - p.StartX), Math.Abs(p.TargetY - p.StartY)) != 4
+            || p.Behavior != AuthoritativeProjectileBehavior.NovaBall || p.NativeMissileId != "NovaBall" || p.Speed != 16
             || p.VelocityX != velocity.X || p.VelocityY != velocity.Y || p.RemainingTicks == 0
             || p.RemainingTicks + MissileDistance != 255 || p.OriginalDirection != 0
             || p.TraveledX != unchecked(velocity.X * (int)MissileDistance)

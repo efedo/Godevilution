@@ -81,7 +81,7 @@ public sealed class NativeSceneCatalogTests
         Assert.False(NativeSceneCatalog.TryParse(unlisted, out _, out var unlistedDiagnostics));
         Assert.Contains(unlistedDiagnostics, diagnostic => diagnostic.Contains("unlisted content hash", StringComparison.Ordinal));
 
-        var invalidLocation = CreateCatalogJson().Replace("\"location\":\"town\"", "\"location\":\"caves\"", StringComparison.Ordinal);
+        var invalidLocation = CreateCatalogJson().Replace("\"location\":\"town\"", "\"location\":\"hell\"", StringComparison.Ordinal);
         Assert.False(NativeSceneCatalog.TryParse(invalidLocation, out _, out var locationDiagnostics));
         Assert.Contains(locationDiagnostics, diagnostic => diagnostic.Contains("location must be town, cathedral or catacombs", StringComparison.Ordinal));
 

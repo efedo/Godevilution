@@ -487,7 +487,8 @@ public sealed partial class DiabloWorldCommandProcessor
         if (player.CharacterLevel < warp.RequiredCharacterLevel) {
             if (applyEffects)
                 CaptureNativeDestinationPath(player, new DiabloMoveToIntent(
-                    player.PositionX, player.PositionY + 1, FollowPath: true), appliedTick, players);
+                    player.PositionX + (warp.TargetLevelId == 9 ? 1 : 0),
+                    player.PositionY + (warp.TargetLevelId == 9 ? 0 : 1), FollowPath: true), appliedTick, players);
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         }
 

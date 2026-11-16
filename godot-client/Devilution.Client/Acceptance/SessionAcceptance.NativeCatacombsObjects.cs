@@ -45,7 +45,7 @@ public partial class SessionAcceptance
     {
         var snapshot = main.ObservedSnapshot!;
         var levelId = snapshot.Players.Single().LevelId;
-        if (!NativeDungeonFamilies.Catacombs.Contains(levelId))
+        if (!(NativeDungeonFamilies.Catacombs.Contains(levelId) || NativeDungeonFamilies.Caves.Contains(levelId)))
             return nativeCatacombsObjects;
         if (nativeCatacombsRequiredDoor is { } required && required.Level == levelId)
             await RequireNativeCatacombsDoorAsync(main, required);
@@ -226,7 +226,7 @@ public partial class SessionAcceptance
     {
         if (expected.DoorEntity != 0 && LevelScopedSnapshotEvidence.IncludesLevel(snapshot, expected.DoorLevel)) {
             var door = snapshot.Objects.Single(value => value.EntityId == expected.DoorEntity);
-            Require(door.LevelId == expected.DoorLevel && door.NativeObjectId is 42 or 43
+            Require(door.LevelId == expected.DoorLevel && door.NativeObjectId is 42 or 43 or 74 or 75
                 && door.MissilePassable && !door.TrapArmed,
                 "The Catacombs trapped door closed or rearmed after its native one-shot firing.");
             Require(expected.DoorTrapSource != 0 && expected.DoorTrapTick != 0

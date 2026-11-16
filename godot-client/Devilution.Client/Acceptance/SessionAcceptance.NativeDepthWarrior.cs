@@ -22,7 +22,8 @@ public partial class SessionAcceptance
 
     private const int NativeWarriorAttacksPerFloor = 160;
     // L5-L8 melee families fight as native since batch 2.4a, so every floor records a kill.
-    private static uint NativeWarriorDeepestFloor => (uint)NativeDungeonFamilies.MaximumAvailableDepth;
+    private static uint NativeWarriorDeepestFloor => NativeDepthResumeEvidence.MaximumJourneyDepth(
+        System.Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_DEPTH_CAVES") == "1");
     private static uint NativeWarriorFoughtFloor => NativeWarriorDeepestFloor;
     private const uint NativeWarriorTownWarpDepth = 5;
     private const int NativeWarriorTravelAttempts = 16;
@@ -149,14 +150,14 @@ public partial class SessionAcceptance
             Require(!NativeWarriorRequiresThemeObject || nativeThemeObject is not null,
                 "No visited floor offered a nearby reachable native theme object with a demonstrable effect. " + string.Join("; ", nativeThemeObjectApproaches));
             // From L5 and below, the way home is L5's warp-up, which opens the Town warp (batch 2.2c).
-            var stairsUpTo = target >= NativeWarriorTownWarpDepth ? (int)NativeWarriorTownWarpDepth : 0;
+            var stairsUpTo = target >= NativeWarriorTownWarpDepth ? (int)NativeDepthResumeEvidence.ReturnWarpDepth(target) : 0;
             for (var destination = (int)target - 1; destination >= stairsUpTo; destination--)
                 await TravelNativeWarriorAsync(main, directory, (uint)destination);
             // Count actual draws on arrival and while operating visible objects along the route.
             Require(target < NativeWarriorTownWarpDepth || nativeWarriorCatacombsDoorDraws + nativeWarriorCatacombsOperatedObjectDraws
                     + draws.Where(draw => draw.LevelId >= NativeWarriorTownWarpDepth).Sum(draw => draw.NativeObjects) > 0,
                 "No Catacombs object was drawn with native art on L5-L8.");
-            var townWarp = target >= NativeWarriorTownWarpDepth ? await NativeWarriorTownWarpLegAsync(main, directory) : null;
+            var townWarp = target >= NativeWarriorTownWarpDepth ? await NativeWarriorTownWarpLegAsync(main, directory, NativeDepthResumeEvidence.ReturnWarpDepth(target)) : null;
             await HealNativeWarriorInTownAsync(main);
             await Until(() => Settled(main), "The four-floor journey did not settle in Town.");
             draws.Add(await VerifyNativeWarriorFloorDrawAsync(main, directory, 0));
@@ -212,7 +213,7 @@ public partial class SessionAcceptance
             && main.ObservedLastQueuedSequence == 0 && main.ObservedPendingCommandCount == 0 && Settled(main),
             "The fresh host changed the saved Warrior, RNG, four-floor world or command cursor before input.");
         VerifyNativeWarriorRetention(main, expected);
-        Require(target < NativeWarriorTownWarpDepth || NativeWarriorTownWarpOpen(main),
+        Require(target < NativeWarriorTownWarpDepth || NativeWarriorTownWarpOpen(main, NativeDepthResumeEvidence.ReturnWarpDepth(target)),
             "The fresh host did not restore the open Town warp.");
         for (uint depth = 1; depth <= target; depth++) {
             await TravelNativeWarriorAsync(main, directory, depth);
@@ -226,7 +227,7 @@ public partial class SessionAcceptance
             VerifyNativeWarriorRetention(main, expected);
         }
         if (target >= NativeWarriorTownWarpDepth) {
-            await TravelNativeWarriorAsync(main, directory, NativeWarriorTownWarpDepth);
+            await TravelNativeWarriorAsync(main, directory, NativeDepthResumeEvidence.ReturnWarpDepth(target));
             await TravelNativeWarriorAsync(main, directory, 0);
         }
         Require(expected.ThemeObject is null || !NativeThemeObjectJourneyEvidence.IsReusable(expected.ThemeObject.Type)
@@ -248,22 +249,22 @@ public partial class SessionAcceptance
      * Native single-player WM_DIABTWARPUP: L5's warp-up returns to Town (49,22) and opens
      * the Catacombs Town warp, which leads back to L5; the Warrior then returns by the warp-up.
      */
-    private async Task<object> NativeWarriorTownWarpLegAsync(Main main, string directory)
+    private async Task<object> NativeWarriorTownWarpLegAsync(Main main, string directory, uint warpDepth)
     {
         using var timed = NativeWarriorStep("travel", "Town warp leg");
-        Require(main.ObservedSnapshot!.Players.Single().LevelId == NativeWarriorTownWarpDepth && !NativeWarriorTownWarpOpen(main),
-            "The Town warp leg must start on L5 with the Town warp closed.");
+        Require(main.ObservedSnapshot!.Players.Single().LevelId == warpDepth && !NativeWarriorTownWarpOpen(main, warpDepth),
+            $"The Town warp leg must start on L{warpDepth} with the Town warp closed.");
         await TravelNativeWarriorAsync(main, directory, 0);
         var arrival = main.ObservedSnapshot!.Players.Single();
-        Require(NativeWarriorTownWarpOpen(main), "L5's warp-up did not open the Town warp.");
-        await TravelNativeWarriorAsync(main, directory, NativeWarriorTownWarpDepth);
+        Require(NativeWarriorTownWarpOpen(main, warpDepth), $"L{warpDepth}'s warp-up did not open the Town warp.");
+        await TravelNativeWarriorAsync(main, directory, warpDepth);
         await TravelNativeWarriorAsync(main, directory, 0);
-        GD.Print($"Native Warrior opened the Town warp at ({arrival.PositionX},{arrival.PositionY}) and took it to L5 and back");
+        GD.Print($"Native Warrior opened the Town warp at ({arrival.PositionX},{arrival.PositionY}) and took it to L{warpDepth} and back");
         return new { Opened = true, ArrivalX = arrival.PositionX, ArrivalY = arrival.PositionY };
     }
 
-    private static bool NativeWarriorTownWarpOpen(Main main)
-        => DepthGeometry(main, 0).WarpTriggers.Any(route => route.Available && route.TargetLevelId == NativeWarriorTownWarpDepth);
+    private static bool NativeWarriorTownWarpOpen(Main main, uint warpDepth)
+        => DepthGeometry(main, 0).WarpTriggers.Any(route => route.Available && route.TargetLevelId == warpDepth);
 
     private async Task GrindNativeWarriorAsync(Main main, string directory)
     {
@@ -481,7 +482,7 @@ public partial class SessionAcceptance
             if (reach.Contains((route.TriggerX, route.TriggerY)))
                 return;
             var door = snapshot.Objects
-                .Where(item => item.LevelId == player.LevelId && item.NativeObjectId is 42 or 43 && !item.MissilePassable
+                .Where(item => item.LevelId == player.LevelId && item.NativeObjectId is 42 or 43 or 74 or 75 && !item.MissilePassable
                     && refusals.GetValueOrDefault(item.EntityId) < 3
                     && reach.Any(cell => Math.Abs(cell.X - item.PositionX) + Math.Abs(cell.Y - item.PositionY) == 1))
                 .OrderBy(item => NativeDistance(item.PositionX, item.PositionY, route.TriggerX, route.TriggerY))
@@ -618,7 +619,7 @@ public partial class SessionAcceptance
         var player = snapshot.Players.Single();
         var reach = NativeWarriorReach(DepthGeometryFromSnapshot(snapshot, levelId), player, -1, -1);
         var door = snapshot.Objects
-            .Where(item => item.LevelId == levelId && item.NativeObjectId is 42 or 43 && !item.MissilePassable
+            .Where(item => item.LevelId == levelId && item.NativeObjectId is 42 or 43 or 74 or 75 && !item.MissilePassable
                 && !operated.Contains(item.EntityId)
                 && reach.Any(cell => Math.Abs(cell.X - item.PositionX) + Math.Abs(cell.Y - item.PositionY) == 1))
             .OrderBy(item => snapshot.Monsters.Count(monster => monster.Alive && !monster.IsPlayerMinion

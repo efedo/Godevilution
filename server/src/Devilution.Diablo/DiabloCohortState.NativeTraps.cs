@@ -1,3 +1,5 @@
+using Devilution.Domain;
+
 namespace Devilution.Diablo;
 
 public sealed partial record DiabloCohortState
@@ -42,12 +44,20 @@ public sealed partial record DiabloCohortState
                 throw new InvalidDataException("Native trap state conflicts with its retained source or trigger.");
         }
         var arrows = Projectiles.Where(value => value.NativeTrapArrow is not null).ToArray();
-        if (arrows.Where(value => value.NativeTrapArrow!.Stage != NativeObjectMissileStage.LightningSegment)
-            .GroupBy(value => value.SourceEntityId).Any(group => group.Count() != 1))
-            throw new InvalidDataException("A native one-shot trap cannot own duplicate live arrows.");
+        foreach (var group in arrows.Where(value => value.NativeTrapArrow!.Stage != NativeObjectMissileStage.LightningSegment)
+            .GroupBy(value => value.SourceEntityId)) {
+            if (group.Count() == 1) continue;
+            // Native ProcessNovaCommon emits 36 rays: one per square-perimeter aim, two per cardinal.
+            if (group.Count() > 36 || group.Any(p => p.NativeTrapArrow is not { IntrinsicChest: true, MissileTypeId: 4 })
+                || group.GroupBy(p => (X: p.TargetX - p.StartX, Y: p.TargetY - p.StartY))
+                    .Any(aim => aim.Count() > (aim.Key.X == 0 || aim.Key.Y == 0 ? 2 : 1)))
+                throw new InvalidDataException("A native one-shot trap cannot own duplicate live arrows or an invalid Nova fanout.");
+        }
         foreach (var projectile in arrows) {
             var arrow = projectile.NativeTrapArrow!;
             arrow.ValidateShape(projectile);
+            if (arrow.MissileTypeId is 4 or 42 && !NativeDungeonFamilies.Caves.Contains(projectile.LevelId))
+                throw new InvalidDataException("An intrinsic Nova belongs only to a Caves chest.");
             if (arrow.IntrinsicChest) {
                 if (!objects.TryGetValue(projectile.SourceEntityId, out var chest)
                     || chest.NativeObjectId is < 68 or > 70 || !chest.Activated || chest.TrapArmed

@@ -448,7 +448,7 @@ public sealed partial class DiabloWorldState
                 throw new InvalidDataException("Native actor occupancy is outside its level.");
             var index = y * 112 + x;
             if (grid[index] != 0 && Math.Abs(grid[index]) != Math.Abs(marker))
-                throw new InvalidDataException("Native actor occupancy has conflicting bindings.");
+                throw new InvalidDataException($"Native actor occupancy on L{levelId} at ({x},{y}) conflicts: {grid[index]} and {marker}.");
             grid[index] = marker;
         }
         // Native dPlayer holds player index + 1 (negated on the future tile); multiplayer

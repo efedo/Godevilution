@@ -105,7 +105,7 @@ public static class AuthoritativeObjectSelector
         if (@object.CathedralDoor is not null)
             return IsValidCathedralDoorInteraction(@object);
         // Native OBJ_L2LDOOR/OBJ_L2RDOOR: the server opens or closes the Catacombs door it owns.
-        if (@object.NativeObjectId is 42 or 43)
+        if (@object.NativeObjectId is 42 or 43 or 74 or 75)
             return true;
         return @object.EffectKind != 0
             || @object.QuestId != 0
@@ -125,7 +125,7 @@ public static class AuthoritativeObjectSelector
             || @object.NativeSarcophagusInteractable && @object.NativeObjectId != 48
             || @object.NativeObjectId == 48 && !@object.NativeSarcophagusInteractable
             || @object.NativeBarrelMeleeBreakable
-            || @object.NativeObjectId is not (1 or 2 or 5 or 6 or 7 or 42 or 43 or 48 or 68 or 69 or 70)
+            || @object.NativeObjectId is not (1 or 2 or 5 or 6 or 7 or 42 or 43 or 74 or 75 or 48 or 68 or 69 or 70)
             || @object.LevelId == 0
             || @object.Activated
             || @object.Destroyed)
@@ -133,7 +133,7 @@ public static class AuthoritativeObjectSelector
 
         // A trapped chest can be opened as well as disarmed. Doors cannot carry
         // the chest capability; Cathedral doors additionally retain their typed state.
-        if (@object.NativeChestInteractable && @object.NativeObjectId is 1 or 2 or 42 or 43)
+        if (@object.NativeChestInteractable && @object.NativeObjectId is 1 or 2 or 42 or 43 or 74 or 75)
             return false;
         return @object.NativeObjectId is 1 or 2
             ? @object.CathedralDoor is not null

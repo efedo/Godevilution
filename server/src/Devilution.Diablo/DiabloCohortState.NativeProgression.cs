@@ -113,10 +113,11 @@ public sealed partial record DiabloCohortState
         var entryLevels = run.Entries.Select(entry => entry?.LevelId ?? 0U).ToArray();
         if (!entryLevels.SequenceEqual(entryLevels.Distinct().Order())
             || run.Entries.Any(entry => entry is null || entry.LevelId < 2 || entry.LevelId > deepest || entry.Hero is null
-                || (entry.CurrentLifeQ6 is > 0) != AuthoritativeCatacombsNativeDepths.Owns(entry.LevelId)
+                || (entry.CurrentLifeQ6 is > 0) != AuthoritativeNativeDungeonFamilyContext.IsExtendedLevel(entry.LevelId)
                 || entry.CurrentLifeQ6 is <= 0
-                || entry.DungeonEntry is not (null or AuthoritativeCatacombsEntry.TownWarpDown)
-                || entry.DungeonEntry is not null && entry.LevelId != AuthoritativeCatacombsNativeDepths.FirstDepth
+                || entry.DungeonEntry is not (null or AuthoritativeCatacombsEntry.Previous or AuthoritativeCatacombsEntry.TownWarpDown)
+                || entry.DungeonEntry == AuthoritativeCatacombsEntry.Previous && !AuthoritativeNativeDungeonFamilyContext.IsExtendedLevel(entry.LevelId)
+                || entry.DungeonEntry == AuthoritativeCatacombsEntry.TownWarpDown && entry.LevelId != NativeDungeonFamilies.At(entry.LevelId)!.FirstDepth
                 || !AuthoritativeNativeMonsterInitialization.IsFingerprint(entry.GenerationFingerprint)
                 || entry.InitialUniqueItemFlags is null
                 || entry.InitialUniqueItemFlags.Any(flag => flag is < 0 or >= 128)
@@ -126,7 +127,7 @@ public sealed partial record DiabloCohortState
         if (CathedralItems is null || CathedralDoors is null
             || !CathedralItems.Levels.Select(level => level.LevelId).SequenceEqual(owned)
             || !CathedralDoors.DoorLevels.Select(level => level.LevelId)
-                .SequenceEqual(owned.Where(level => !AuthoritativeCatacombsNativeDepths.Owns(level))))
+                .SequenceEqual(owned.Where(level => !AuthoritativeNativeDungeonFamilyContext.IsExtendedLevel(level))))
             throw new InvalidDataException("A native run must retain every visited floor's item and door owners.");
         if (run.InitialSpecialStand.Any(value => value is null)
             || !run.InitialSpecialStand.SequenceEqual(run.InitialSpecialStand
@@ -146,7 +147,7 @@ public sealed partial record DiabloCohortState
             }
             if (target.NativeInitialization is not { } native
                 || native.InitialState.Mode != 11
-                || native.InitialState.Ai != 2 && !(native.InitialState.Ai == 3 && AuthoritativeCatacombsNativeDepths.Owns(phase.LevelId))
+                || native.InitialState.Ai != 2 && !(native.InitialState.Ai == 3 && AuthoritativeNativeDungeonFamilyContext.IsExtendedLevel(phase.LevelId))
                 || native.Binding.NativeSlot != phase.NativeSlot || native.Binding.LevelId != phase.LevelId
                 || target.Monster.LevelId != phase.LevelId || native.SpecialAttackEffectFrame != 0
                 || !phase.Completed && (target.Monster.Moving || target.Monster.HitPointsQ6 <= 0

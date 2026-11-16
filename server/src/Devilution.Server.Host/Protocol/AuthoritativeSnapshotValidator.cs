@@ -1491,7 +1491,7 @@ public static class AuthoritativeSnapshotValidator
             && source.NativeObjectId is 68 or 69 or 70 && source.Activated;
         var wall = source.NativeObjectId is 53 or 54
             // A fired door can be closed again while its missile is still alive.
-            && (trigger.NativeObjectId is 1 or 2 or 42 or 43
+            && (trigger.NativeObjectId is 1 or 2 or 42 or 43 or 74 or 75
                 || trigger.NativeObjectId is 5 or 6 or 7 or 48 && trigger.Activated);
         if (!intrinsic && !wall)
             return false;
@@ -1500,6 +1500,8 @@ public static class AuthoritativeSnapshotValidator
         return ((AuthoritativeProjectileBehavior)projectile.Behavior, projectile.NativeMissileId, projectile.Phase) switch {
             (AuthoritativeProjectileBehavior.WeaponArrow, "FireArrow", travel
                 or impact) => intrinsic,
+            (AuthoritativeProjectileBehavior.NovaController, "Nova", travel)
+                or (AuthoritativeProjectileBehavior.NovaBall, "NovaBall", travel) => intrinsic && NativeDungeonFamilies.Caves.Contains(projectile.LevelId),
             (AuthoritativeProjectileBehavior.Firebolt, "Firebolt", travel) => wall,
             (AuthoritativeProjectileBehavior.Firebolt, "MagmaBallExplosion", impact) => wall,
             (AuthoritativeProjectileBehavior.Lightning, "LightningControl", travel) => wall,

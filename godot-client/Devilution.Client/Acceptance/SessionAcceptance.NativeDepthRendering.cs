@@ -94,7 +94,7 @@ public partial class SessionAcceptance
 
     /** L5-L8 use the Catacombs scene family and the bound Catacombs object catalog (batch 2.3). */
     private static bool CatacombsDrawReady(Main main)
-        => main.ObservedNativeSceneDrawing is { Location: "catacombs" }
+        => main.ObservedNativeSceneDrawing is { } scene && scene.Location == NativeDungeonFamilies.Location(main.ObservedSnapshot!.Players.Single().LevelId)
             && (string.IsNullOrWhiteSpace(System.Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_OBJECT_PACK"))
                 || main.ObservedNativeObjectPack is { IdentityMatched: true, AtlasesReady: true });
 

@@ -317,7 +317,7 @@ internal sealed class NativeShrineTestFixture
         new AuthoritativeDunPieceCatalog(Enumerable.Range(0, count).Select(value => new AuthoritativeDunPieceDefinition((uint)value, 0, 1, 2, 3))),
         new AuthoritativeDunTilePropertyCatalog(Enumerable.Range(0, 1379).Select(value => new AuthoritativeDunTileProperty((uint)value, AuthoritativeDunTileFlags.None))));
 
-    private static AuthoritativeCathedralPopulationMetadata CreateCathedralMetadata()
+    internal static AuthoritativeCathedralPopulationMetadata CreateCathedralMetadata()
     {
         var tables = OpenTables().Where(value => value.SourcePath != AuthoritativeCathedralMonsterRuntimeCatalog.TableName).ToList();
         tables.Add(TsvTable.Parse(AuthoritativeNativeDunGeometryCatalog.PieceDefinitionsTablePath,

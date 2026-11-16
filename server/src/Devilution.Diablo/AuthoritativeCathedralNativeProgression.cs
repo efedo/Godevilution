@@ -83,6 +83,8 @@ internal sealed class AuthoritativeCathedralNativeProgression
     }
 
     internal Func<DiabloContentActivation>? FreshActivation { get; init; }
+    /** Existing L8 saves keep their exact run definition and bytes. */
+    internal Func<DiabloContentActivation>? LegacyActivation { get; init; }
     /** The trusted monster missile mappings Catacombs floors admit with. */
     internal AuthoritativeMonsterMissileCatalog? DungeonMissiles { get; init; }
     internal string Fingerprint { get; }
@@ -131,6 +133,8 @@ internal sealed class AuthoritativeCathedralNativeProgression
         if (!IsDungeonFamily(levelId) || firstEntry is not (null or AuthoritativeCatacombsEntry.TownWarpDown))
             throw new InvalidDataException("A Catacombs floor entry requires a Catacombs depth and stair or Town warp.");
         var townWarp = firstEntry == AuthoritativeCatacombsEntry.TownWarpDown;
+        // A shortcut may leave the preceding family unvisited (Town -> L9 -> L8).
+        if (!townWarp && player.LevelId == levelId + 1) firstEntry = AuthoritativeCatacombsEntry.Previous;
         if (townWarp && (levelId != FamilyFor(levelId).Descriptor.FirstDepth || player.LevelId != 0))
             throw new InvalidDataException("The native Town warp enters only L5 from Town.");
         var entry = SampleEntry(levelId, player, uniqueFlags, townWarp) with {
@@ -161,7 +165,7 @@ internal sealed class AuthoritativeCathedralNativeProgression
     private DiabloNativeFloorEntry SampleEntry(uint levelId, AuthoritativePlayerState player, IReadOnlySet<int> uniqueFlags,
         bool townWarp = false)
     {
-        if (!Supports(levelId) || !townWarp && player.LevelId + 1 != levelId || player.Life <= 0)
+        if (!Supports(levelId) || !townWarp && player.LevelId + 1 != levelId && !(IsDungeonFamily(levelId) && player.LevelId == levelId + 1) || player.Life <= 0)
             throw new InvalidDataException("Native floor entry requires a living participant on the preceding floor's stair.");
         return new DiabloNativeFloorEntry(levelId,
             new(player.BaseLifeMaximum, player.BaseManaMaximum, player.LightRadius,
@@ -192,8 +196,9 @@ internal sealed class AuthoritativeCathedralNativeProgression
     {
         if (!Supports(entry.LevelId) || IsDungeonFamily(entry.LevelId) != catacombs
             || (entry.CurrentLifeQ6 is > 0) != catacombs || entry.Hero is null || entry.InitialUniqueItemFlags is null
-            || entry.DungeonEntry is not (null or AuthoritativeCatacombsEntry.TownWarpDown)
-            || entry.DungeonEntry is not null && entry.LevelId != FamilyFor(entry.LevelId).Descriptor.FirstDepth
+            || entry.DungeonEntry is not (null or AuthoritativeCatacombsEntry.Previous or AuthoritativeCatacombsEntry.TownWarpDown)
+            || entry.DungeonEntry == AuthoritativeCatacombsEntry.Previous && !catacombs
+            || entry.DungeonEntry == AuthoritativeCatacombsEntry.TownWarpDown && entry.LevelId != FamilyFor(entry.LevelId).Descriptor.FirstDepth
             || entry.InitialUniqueItemFlags.Any(flag => flag is < 0 or >= 128)
             || !entry.InitialUniqueItemFlags.SequenceEqual(entry.InitialUniqueItemFlags.Distinct().Order()))
             throw new InvalidDataException("A retained native floor has an invalid first-entry context.");

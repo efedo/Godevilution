@@ -52,6 +52,7 @@ internal sealed class AuthoritativeCatacombsNativeDepths
 
     internal IReadOnlyList<AuthoritativeLevel> Levels { get; }
     internal string Fingerprint { get; }
+    internal AuthoritativeCathedralLevel1RoutePoints LastRoutes => routes[(uint)LastDepth];
     internal static bool Owns(uint levelId) => NativeDungeonFamilies.Catacombs.Contains(levelId);
 
     internal static AuthoritativeCatacombsNativeDepths Create(AuthoritativeCatacombsPopulationMetadata metadata,

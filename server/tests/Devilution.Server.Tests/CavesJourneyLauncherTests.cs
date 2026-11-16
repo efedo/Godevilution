@@ -1,0 +1,48 @@
+using System.Diagnostics;
+using System.Text;
+using Devilution.Tests;
+using Xunit;
+
+namespace Devilution.Server.Tests;
+
+public sealed class CavesJourneyLauncherTests
+{
+    [Fact]
+    public async Task CavesJourneyRequiresAnExplicitOptionWithoutLaunchingGodot()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var root = Directory.CreateTempSubdirectory("caves-journey-launcher-").FullName;
+        try {
+            var script = "param([string]$repositoryRoot)\n" + """
+                $ErrorActionPreference='Stop'
+                $tokens=$null; $errors=$null
+                $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $repositoryRoot 'tools/test-godot-native-depth-progression.ps1'),[ref]$tokens,[ref]$errors)
+                if ($errors) { throw 'The journey launcher does not parse.' }
+                $function=@($ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Assert-NativeDepthJourneyDestination'},$true))
+                if ($function.Count -ne 1) { throw 'The destination guard is missing.' }
+                Invoke-Expression $function[0].Extent.Text
+                Assert-NativeDepthJourneyDestination $true $false 8 1
+                Assert-NativeDepthJourneyDestination $true $true 12 1
+                foreach ($case in @(@($true,$false,12,1), @($false,$true,12,1), @($true,$true,13,1), @($true,$true,12,13))) {
+                    $refused=$false
+                    try { Assert-NativeDepthJourneyDestination $case[0] $case[1] $case[2] $case[3] } catch { $refused=$true }
+                    if (-not $refused) { throw 'An invalid Caves journey was admitted.' }
+                }
+                "Caves destination guard passed."
+                """;
+            var path = Path.Combine(root, "guard.ps1");
+            File.WriteAllText(path, script, new UTF8Encoding(false));
+            using var child = new Process { StartInfo = new("powershell.exe") { UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true } };
+            foreach (var arg in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path, CavesMetadataTestFixture.RepositoryRoot() }) child.StartInfo.ArgumentList.Add(arg);
+            child.Start();
+            var stdout = child.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+            var stderr = child.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(45));
+            try { await child.WaitForExitAsync(timeout.Token); }
+            finally { if (!child.HasExited) { child.Kill(); child.WaitForExit(5000); } }
+            Assert.True(child.ExitCode == 0, await stdout + "\n" + await stderr);
+        } finally { Directory.Delete(root, true); }
+    }
+}
