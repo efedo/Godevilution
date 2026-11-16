@@ -9,12 +9,20 @@ internal sealed class NativeMonsterAnimationFixture
     internal const string Fingerprint = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     internal AuthoritativeCombatTarget Target { get; }
     internal DiabloSimulation Simulation { get; }
+    internal NativeShrineTestFixture NativeWorld { get; }
     internal AuthoritativePlayerState Player { get; }
     internal AuthoritativeMonsterMissileDefinition? Missile { get; }
 
-    internal NativeMonsterAnimationFixture(uint level = 5, bool unique = false, int? nativeType = null, bool emerging = false, DiabloGameMode mode = DiabloGameMode.SinglePlayer, bool combatStats = false)
+    internal NativeMonsterAnimationFixture(uint level = 5, bool unique = false, int? nativeType = null, bool emerging = false, DiabloGameMode mode = DiabloGameMode.SinglePlayer, bool combatStats = false, int? nativeUniqueId = null)
     {
         var type = unique ? 34 : nativeType ?? (level >= 5 ? 52 : 0);
+        string[]? uniqueNames = null, uniqueFields = null;
+        if (nativeUniqueId is { } uniqueId) {
+            var uniqueLines = File.ReadAllLines(Path.Combine(RepositoryRoot(), "assets/txtdata/monsters/unique_monstdat.tsv"));
+            uniqueNames = uniqueLines[0].Split('\t'); uniqueFields = uniqueLines[uniqueId + 1].Split('\t');
+            unique = true;
+        }
+        string UniqueField(string name) => uniqueFields![Array.IndexOf(uniqueNames!, name)];
         var path = Path.Combine(RepositoryRoot(), "assets/txtdata/monsters/monstdat.tsv");
         var lines = File.ReadAllLines(path);
         var names = lines[0].Split('	');
@@ -22,24 +30,29 @@ internal sealed class NativeMonsterAnimationFixture
         string Field(string name) => fields[Array.IndexOf(names, name)];
         var frames = Field("frames[6]").Split(',').Select(int.Parse).ToArray();
         var rates = Field("rate[6]").Split(',').Select(int.Parse).ToArray();
-        var aiName = unique ? "Gharbad" : Field("ai");
+        if (nativeUniqueId is not null && Field("_monster_id") != UniqueField("type"))
+            throw new InvalidDataException("The unique animation fixture must use its native base type.");
+        var aiName = nativeUniqueId is not null ? UniqueField("ai") : unique ? "Gharbad" : Field("ai");
+        int Damage(string name) => int.Parse(nativeUniqueId is null ? Field(name)
+            : UniqueField(name.EndsWith("Special", StringComparison.Ordinal) ? name[..^7] : name));
         var ai = Enumerable.Range(0, 40).First(value => AuthoritativeCathedralMonsterRuntimeAdapter.GetNativeAi(value) == aiName);
         var row = new AuthoritativeCathedralPopulationMonsterState {
             Slot = 4, Type = type, Ai = ai, Mode = aiName == "Gargoyle" ? 7 : emerging ? 11 : 0,
             Flags = aiName == "Gargoyle" ? 4U : 0U, Goal = 1, Direction = 3,
-            UniqueType = unique ? 0 : 255, HitPoints = 6400, MaxHitPoints = 6400,
+            UniqueType = nativeUniqueId ?? (unique ? 0 : 255), HitPoints = 6400, MaxHitPoints = 6400,
             Tile = new(40, 40), Future = new(40, 40), Old = new(40, 40), Leader = 255,
             AnimNumberOfFrames = aiName == "Gargoyle" || emerging ? frames[5] : frames[0],
             AnimTicksPerFrame = aiName == "Gargoyle" || emerging ? rates[5] : rates[0],
         };
         Target = new(0x09001004, 40, 40, 100, levelId: level, monsterId: 999,
-            nativeAi: aiName, unique: unique, uniqueIdentity: unique ? "gharbad_the_weak" : "", direction: 3,
+            nativeAi: aiName, unique: unique, uniqueIdentity: nativeUniqueId is { } id ? $"native_unique_{id}" : unique ? "gharbad_the_weak" : "", direction: 3,
+            intelligence: nativeUniqueId is null ? 0 : int.Parse(UniqueField("intelligence")),
             toHit: combatStats ? int.Parse(Field("toHit")) : 0,
             toHitSpecial: combatStats ? int.Parse(Field("toHitSpecial")) : 0,
-            minDamage: combatStats ? int.Parse(Field("minDamage")) : 0,
-            maxDamage: combatStats ? int.Parse(Field("maxDamage")) : 0,
-            minDamageSpecial: combatStats ? int.Parse(Field("minDamageSpecial")) : 0,
-            maxDamageSpecial: combatStats ? int.Parse(Field("maxDamageSpecial")) : 0);
+            minDamage: combatStats ? Damage("minDamage") : 0,
+            maxDamage: combatStats ? Damage("maxDamage") : 0,
+            minDamageSpecial: combatStats ? Damage("minDamageSpecial") : 0,
+            maxDamageSpecial: combatStats ? Damage("maxDamageSpecial") : 0);
         Target.RestoreNativeInitialization(new(Fingerprint, row, 0, 3,
             int.Parse(Field("animFrameNum")), int.Parse(Field("animFrameNumSpecial")),
             new(4, type, row.UniqueType, Target.EntityId, 999, level, Target.UniqueIdentity), false) {
@@ -56,9 +69,13 @@ internal sealed class NativeMonsterAnimationFixture
                 AuthoritativeMonsterRangedAttackMode.RangedAvoidance, MonsterId: 999, SpellId: 3),
             "Acid" => new(aiName, "Acid", AuthoritativeProjectileBehavior.Acid,
                 AuthoritativeMonsterRangedAttackMode.RangedAvoidance, MonsterId: 999, SpellId: 3),
+            "Storm" or "Mega" or "Snake" or "Succubus" => AuthoritativeMonsterMissileCatalog.LoadTsv("monster_missiles.tsv",
+                File.ReadAllText(Path.Combine(RepositoryRoot(), "server/content/base/monster_missiles.tsv")))
+                .Definitions.Single(value => value.NativeAi == aiName) with { MonsterId = 999 },
             _ => null,
         };
-        Simulation = new NativeShrineTestFixture((int)level, 0, mode: mode, nativeActor: Target, nativeMissile: Missile).Simulation;
+        NativeWorld = new NativeShrineTestFixture((int)level, 0, mode: mode, nativeActor: Target, nativeMissile: Missile);
+        Simulation = NativeWorld.Simulation;
         Player = DiabloPlayerTemplate.CreateDefault(0, 6400, 0, level).CreatePlayer();
         Player.EntityId = 7; Player.PositionX = 40; Player.PositionY = 41;
     }

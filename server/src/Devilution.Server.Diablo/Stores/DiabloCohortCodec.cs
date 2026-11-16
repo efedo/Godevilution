@@ -534,8 +534,15 @@ public sealed partial class DiabloCohortCodec
                 || IsOptionalObjectTrapMissileField(type, name)
                 || IsOptionalNativeShrineField(type, name)
                 || IsOptionalNativeCorpseField(type, name)
+                || IsOptionalNativeCavesField(type, name)
                 || type == typeof(DiabloNativeTrapState) && name == nameof(DiabloNativeTrapState.FiredTick));
     }
+
+    /** Added actor mechanics retain the exact pre-Caves bytes when their state is unused. */
+    private static bool IsOptionalNativeCavesField(Type type, string name)
+        => type == typeof(AuthoritativeNativeMeleeCursor) && name == nameof(AuthoritativeNativeMeleeCursor.SpecialHoldTicks)
+            || type == typeof(AuthoritativeNativeAiVars) && name is nameof(AuthoritativeNativeAiVars.GoalVar3) or nameof(AuthoritativeNativeAiVars.Charging)
+            || type == typeof(AuthoritativeNativeMonsterMissileState) && name == nameof(AuthoritativeNativeMonsterMissileState.SourceNativeTypeId);
 
     private static bool IsOptionalNativeCorpseField(Type type, string name)
         => type == typeof(DiabloCorpseState) && name == nameof(DiabloCorpseState.NativeArt);
@@ -715,7 +722,9 @@ public sealed partial class DiabloCohortCodec
                 ?? throw new NotSupportedException($"Cohort field '{field.Name}' has no public getter.");
             var getter = (Func<T, TProperty>)getterMethod.CreateDelegate(typeof(Func<T, TProperty>));
             var propertyName = JsonEncodedText.Encode(field.Name);
+            var optionalCaves = IsOptionalNativeCavesField(typeof(T), field.Name);
             return (writer, value, options) => {
+                if (optionalCaves && EqualityComparer<TProperty>.Default.Equals(getter(value), default!)) return;
                 writer.WritePropertyName(propertyName);
                 JsonSerializer.Serialize<TProperty>(writer, getter(value), options);
             };
@@ -735,6 +744,7 @@ public sealed partial class DiabloCohortCodec
                         : IsOptionalNativeQueuedRangedAttackField(typeof(T), field.Name, schema) ? null
                         : IsOptionalNativeShrineField(typeof(T), field.Name) ? null
                         : IsOptionalNativeCorpseField(typeof(T), field.Name) ? null
+                        : IsOptionalNativeCavesField(typeof(T), field.Name) ? Activator.CreateInstance(field.PropertyType)
                         : IsOptionalCatacombsActorField(typeof(T), field.Name, schema)
                             ? field.PropertyType.IsValueType ? Activator.CreateInstance(field.PropertyType) : null
                         : throw new InvalidDataException($"Missing cohort field '{field.Name}'."),

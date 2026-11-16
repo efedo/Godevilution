@@ -24,7 +24,8 @@ public sealed partial class DiabloWorldState
                 _ => false,
             };
             var frame = reverse ? count - 1 - cursor.FrameIndex : cursor.FrameIndex;
-            return Animation(graphic, frame, cursor.TickCounter, count, rate, reverse: reverse);
+            return Animation(graphic, frame, cursor.TickCounter, count, rate, reverse: reverse,
+                held: target.NativeAi == "Mega" && cursor.SpecialHoldTicks is > 0 and < 15);
         }
         if (nativeRangedActions.TryGetValue(target.EntityId, out var ranged))
             return Animation(ranged.UsesSpecialAttack ? AuthoritativeMonsterGraphic.Special : AuthoritativeMonsterGraphic.Attack,
@@ -50,6 +51,15 @@ public sealed partial class DiabloWorldState
             var facts = owner.GetNativeBarrelFacts(barrel.ObjectSlot);
             return Animation(AuthoritativeMonsterGraphic.Special, barrel.SpecialFrameIndex, barrel.SpecialTickCounter,
                 facts.NativeSpecialFrameCount, facts.NativeSpecialTicksPerFrame);
+        }
+        if (target.NativeAiVars is { Charging: true }) {
+            var charge = Projectiles.Values.SingleOrDefault(p => p.SourceEntityId == target.EntityId
+                && p.NativeMonsterMissile?.Kind == AuthoritativeNativeMonsterMissileKind.Rhino);
+            if (charge is not null) {
+                var rate = Math.Max(1, native.NativeAttackTicksPerFrame);
+                return Animation(AuthoritativeMonsterGraphic.Attack, 6 + charge.PathTicks / rate,
+                    charge.PathTicks % rate, native.NativeAttackFrameCount, rate);
+            }
         }
         if (target.IsMoving) return null;
         if (target.NativePresentationCursor?.Capture() is { } cosmetic) return cosmetic;

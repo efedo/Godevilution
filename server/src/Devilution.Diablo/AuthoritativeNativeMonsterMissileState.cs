@@ -1,6 +1,6 @@
 namespace Devilution.Diablo;
 
-/** Native missiles created by L5-L8 monsters and by their missiles' expiry. */
+/** Native missiles created by dungeon monsters and by their missiles' expiry. */
 public enum AuthoritativeNativeMonsterMissileKind
 {
     Arrow = 1,
@@ -10,15 +10,22 @@ public enum AuthoritativeNativeMonsterMissileKind
     MagmaBall = 5,
     MagmaBallExplosion = 6,
     Lightning = 7,
+    ThinLightningControl = 8,
+    ThinLightning = 9,
+    InfernoControl = 10,
+    Inferno = 11,
+    BloodStar = 12,
+    BloodStarExplosion = 13,
+    Rhino = 14,
 }
 
 /**
  * Native monster missile state carried on its projectile; RemainingTicks is the native duration.
- * MissileDistance is the Arrow's _midist; LastCollisionTargetHash suppresses repeat collisions on
+ * MissileDistance is the Arrow's _midist or the Snake charge's update count; LastCollisionTargetHash suppresses repeat collisions on
  * an unchanged tile; Ending is the Acid puddle's End frame group. The source facts are what
  * native reads from the (possibly dead) monster slot.
  */
-public sealed record AuthoritativeNativeMonsterMissileState(
+public sealed partial record AuthoritativeNativeMonsterMissileState(
     AuthoritativeNativeMonsterMissileKind Kind,
     uint MissileDistance,
     short LastCollisionTargetHash,
@@ -33,6 +40,10 @@ public sealed record AuthoritativeNativeMonsterMissileState(
     bool SourceIsPlayerMinion,
     bool SourceIsBerserked)
 {
+    /** Base type selects the native missile variant, including unique AI overrides; absent on the pre-Caves kinds. */
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int SourceNativeTypeId { get; init; }
+
     internal const uint ArrowFlightDuration = 256;
 
     internal static AuthoritativeNativeMonsterMissileState Create(
@@ -41,7 +52,10 @@ public sealed record AuthoritativeNativeMonsterMissileState(
     {
         ArgumentNullException.ThrowIfNull(source);
         return new(kind, 0, 0, false, source.PositionX, source.PositionY, source.MonsterLevel, source.ToHit,
-            source.MinDamage, source.MaxDamage, source.Intelligence, source.IsPlayerMinion, source.IsBerserked);
+            source.MinDamage, source.MaxDamage, source.Intelligence, source.IsPlayerMinion, source.IsBerserked) {
+                SourceNativeTypeId = kind >= AuthoritativeNativeMonsterMissileKind.ThinLightningControl
+                    ? source.NativeInitialization?.Binding.NativeTypeId ?? 0 : 0,
+            };
     }
 
     /** Uses the same frozen-source and kind checks on captured and live missiles. */
@@ -57,8 +71,11 @@ public sealed record AuthoritativeNativeMonsterMissileState(
             StartX = state.StartX, StartY = state.StartY, TraveledX = state.TraveledX, TraveledY = state.TraveledY,
             VelocityX = state.VelocityX, VelocityY = state.VelocityY, Speed = state.Speed,
             NativeTrapArrow = state.NativeTrapArrow, NativeWeaponArrow = state.NativeWeaponArrow,
+            PathIndex = state.PathIndex, PathTicks = state.PathTicks, OriginalDirection = state.OriginalDirection,
+            ImpactLifetime = state.ImpactLifetime,
         };
         ValidateShape(projectile);
+        if (IsCavesMissile) ValidateCavesPayload(state);
         if (Kind == AuthoritativeNativeMonsterMissileKind.Lightning)
             ValidateFamiliarLightningShape(state);
     }
@@ -108,7 +125,15 @@ public sealed record AuthoritativeNativeMonsterMissileState(
         };
 
     /** The native missile name used for presentation and evidence. */
-    internal string MissileId => Kind.ToString();
+    internal string MissileId => Kind switch {
+        AuthoritativeNativeMonsterMissileKind.BloodStar => BloodStarGraphic,
+        AuthoritativeNativeMonsterMissileKind.BloodStarExplosion => BloodStarGraphic + "Explosion",
+        _ => Kind.ToString(),
+    };
+
+    internal string BloodStarGraphic => SourceNativeTypeId switch {
+        102 => "BloodStarBlue", 103 => "BloodStarRed", 104 => "BloodStarYellow", _ => "BloodStar",
+    };
 
     internal void ValidateShape(AuthoritativeProjectile projectile)
     {
@@ -122,10 +147,15 @@ public sealed record AuthoritativeNativeMonsterMissileState(
             || SourceMaximumDamage < SourceMinimumDamage || SourceMaximumDamage > 10_000
             || SourceIntelligence is < 0 or > 255
             || Ending && Kind != AuthoritativeNativeMonsterMissileKind.AcidPuddle
-            || MissileDistance != 0 && Kind != AuthoritativeNativeMonsterMissileKind.Arrow
+            || MissileDistance != 0 && Kind is not (AuthoritativeNativeMonsterMissileKind.Arrow or AuthoritativeNativeMonsterMissileKind.Rhino)
+            || SourceNativeTypeId is < 0 or > 137 || !IsCavesMissile && SourceNativeTypeId != 0
             || projectile.NativeMissileId != MissileId
             || projectile.NativeTrapArrow is not null || projectile.NativeWeaponArrow is not null)
             throw new InvalidDataException("A native monster missile is outside its kind, clock or source facts.");
+        if (Kind >= AuthoritativeNativeMonsterMissileKind.ThinLightningControl) {
+            ValidateCavesShape(projectile);
+            return;
+        }
         if (Kind != AuthoritativeNativeMonsterMissileKind.Arrow)
             return;
         var expectedVelocity = Devilution.Engine.DeterministicGridVelocity.CalculateNative(

@@ -13,7 +13,9 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
         lightStarted = p.ActivationDelayTicks == 0;
         lightRadius = lightStarted ? InitialLight(p) : 0;
         hasLight = lightRadius != 0; lightOffsetX = lightOffsetY = 0;
-        lightTileX = p.PositionX; lightTileY = p.PositionY;
+        // AddInferno starts its delayed light at the parent's start; ProcessInferno moves it only after var2 expires.
+        var delayedInferno = p.NativeMonsterMissile?.Kind == AuthoritativeNativeMonsterMissileKind.Inferno && p.RemainingTicks > 20;
+        lightTileX = delayedInferno ? p.StartX : p.PositionX; lightTileY = delayedInferno ? p.StartY : p.PositionY;
     }
     /** Native Add* AddLight calls. Shared graphics do not imply shared lights (Nova/LightningWall emit none). */
     private static int InitialLight(AuthoritativeProjectile p) => p.Behavior switch {
@@ -71,6 +73,7 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
     /** ChangeLight moves the native light independently of UpdateMissilePos / the published sprite tile. */
     private void UpdateLightTile(AuthoritativeProjectile p)
     {
+        if (p.NativeMonsterMissile?.Kind == AuthoritativeNativeMonsterMissileKind.Inferno && p.RemainingTicks > 20) return;
         // ProcessElemental caches missilePosition before movement and passes that position to ChangeLight.
         if (p.Behavior == AuthoritativeProjectileBehavior.Elemental && processingTravel) {
             lightTileX = processingTileX; lightTileY = processingTileY;

@@ -1557,6 +1557,7 @@ public static class AuthoritativeSnapshotValidator
     {
         if (string.IsNullOrEmpty(projectile.NativeMissileId))
             return true;
+        if (NativeMonsterMissileIdentity.IsCavesIdentity(projectile)) return true;
         // Native Arrow and Acid-family missiles keep their behavior's identity.
         switch ((AuthoritativeProjectileBehavior)projectile.Behavior) {
         case AuthoritativeProjectileBehavior.MonsterArrow:

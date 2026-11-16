@@ -466,7 +466,7 @@ public sealed partial class DiabloWorldState
             var native = monster.NativeInitialization
                 ?? throw new InvalidDataException("Native item placement has an unbound monster.");
             var marker = native.InitialState.Slot + 1;
-            Mark(monsterRefs, monster.PositionX, monster.PositionY, marker);
+            Mark(monsterRefs, monster.PositionX, monster.PositionY, monster.NativeAiVars is { Charging: true } ? -marker : marker);
             if (monster.IsMoving) Mark(monsterRefs, monster.FuturePositionX, monster.FuturePositionY, -marker);
         }
         return (playerRefs, monsterRefs);

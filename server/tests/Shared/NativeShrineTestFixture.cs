@@ -221,6 +221,7 @@ internal sealed class NativeShrineTestFixture
             World = worldGeometry, Objects = initial, Items = Items, Spells = Spells, SpellBooks = SpellBooks, PlayerClasses = Classes,
             PlayerAnimations = animations, UseNativePlayerActionTiming = nativeMovement,
             CombatRules = new AuthoritativeCombatRules(10, 1, 100, pvpEarItemId: 24),
+            MonsterMissiles = nativeMissile is null ? null : new AuthoritativeMonsterMissileCatalog([nativeMissile]),
             CathedralDoors = depth <= 4 ? new AuthoritativeCathedralDoorCatalog([new(level, 1, 2)]) : null,
             GameMode = mode, RandomSeed = 1234, Corpses = [new(CorpseId, level, 40, 40)],
         });
