@@ -24,7 +24,7 @@ public sealed partial class DiabloCombatCommandProcessor
 
     private static readonly AuthoritativeNativeAiVars InitialNativeAiVars = new(NativeStandMode, 0, false, NativeNormalGoal, 0, 0);
 
-    private static bool IsNativeCatacombsRangedFamily(AuthoritativeCombatTarget target)
+    private static bool IsNativeRangedFamily(AuthoritativeCombatTarget target)
         => IsNativeCatacombsActor(target)
             && (target.NativeAi is "SkeletonRanged" or "GoatRanged" or "Acid" or "Magma" || IsNativeFamiliar(target));
 
@@ -35,7 +35,7 @@ public sealed partial class DiabloCombatCommandProcessor
      * One ProcessMonsters update: the AI runs while standing, then UpdateModeStance; a mode
      * that completes returns to Stand, applies GroupUnity and repeats both.
      */
-    private void AdvanceNativeCatacombsRangedFamily(
+    private void AdvanceNativeRangedFamily(
         AuthoritativeCombatTarget target,
         IReadOnlyList<AuthoritativePlayerState> players,
         ulong tick,

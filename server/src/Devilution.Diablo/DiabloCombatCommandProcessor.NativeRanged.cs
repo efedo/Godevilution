@@ -5,37 +5,37 @@ namespace Devilution.Diablo;
 
 public sealed partial class DiabloCombatCommandProcessor
 {
-    private bool IsNativeCatacombsRangedController(
+    private bool IsNativeRangedController(
         AuthoritativeCombatTarget monster,
         AuthoritativeMonsterMissileDefinition missile)
-        => monster.NativeInitialization is { CatacombsDepth: >= 5 and <= 8 }
+        => monster.NativeInitialization is { IsDungeonMonster: true }
             && world.OwnsNativePopulationLevel(monster.LevelId)
-            && (AuthoritativeNativeCatacombsRangedAction.IsSupportedOrdinaryController(monster, missile)
-                || AuthoritativeNativeCatacombsRangedAction.IsSupportedSpecialController(monster, missile));
+            && (AuthoritativeNativeRangedAction.IsSupportedOrdinaryController(monster, missile)
+                || AuthoritativeNativeRangedAction.IsSupportedSpecialController(monster, missile));
 
-    private bool TryStartNativeCatacombsRangedAction(
+    private bool TryStartNativeRangedAction(
         AuthoritativeCombatTarget monster,
         AuthoritativePlayerState player,
         AuthoritativeMonsterMissileDefinition missile,
         uint attackSeed)
     {
-        if (!IsNativeCatacombsRangedController(monster, missile))
+        if (!IsNativeRangedController(monster, missile))
             return false;
 
-        world.StartNativeCatacombsRangedAction(monster, missile, player, attackSeed);
-        _ = AdvanceNativeCatacombsRangedAction(monster, [player]);
+        world.StartNativeRangedAction(monster, missile, player, attackSeed);
+        _ = AdvanceNativeRangedAction(monster, [player]);
         return true;
     }
 
     /** Advances only an already selected C2 mode; this never re-runs AI admission or its RNG. */
-    private bool AdvanceNativeCatacombsRangedAction(
+    private bool AdvanceNativeRangedAction(
         AuthoritativeCombatTarget monster,
         IReadOnlyList<AuthoritativePlayerState> players)
     {
-        if (!world.TryGetNativeCatacombsRangedAction(monster, out var action))
+        if (!world.TryGetNativeRangedAction(monster, out var action))
             return false;
         if (monster.HitPointsQ6 <= 0 || monster.NativeMeleeCursor is { HitRecovery: true }) {
-            world.CancelNativeCatacombsRangedAction(monster.EntityId);
+            world.CancelNativeRangedAction(monster.EntityId);
             return false;
         }
         if (monster.IsPetrified)
@@ -48,12 +48,12 @@ public sealed partial class DiabloCombatCommandProcessor
             && value.CombatMode is not (DiabloPlayerCombatMode.NewLevel or DiabloPlayerCombatMode.Quit));
         var targetX = target?.FuturePositionX;
         var targetY = target?.FuturePositionY;
-        var step = world.AdvanceNativeCatacombsRangedAction(monster, missile, targetX, targetY);
+        var step = world.AdvanceNativeRangedAction(monster, missile, targetX, targetY);
         if (step.Release) {
             var released = step.Action;
-            if (AuthoritativeNativeCatacombsRangedAction.IsSupportedOrdinaryController(monster, missile)) {
-                CreateNativeCatacombsArrowProjectile(monster, target, released, missile);
-            } else if (AuthoritativeNativeCatacombsRangedAction.IsSupportedSpecialController(monster, missile)) {
+            if (AuthoritativeNativeRangedAction.IsSupportedOrdinaryController(monster, missile)) {
+                CreateNativeArrowProjectile(monster, target, released, missile);
+            } else if (AuthoritativeNativeRangedAction.IsSupportedSpecialController(monster, missile)) {
                 CreateNativeCatacombsMappedRangedProjectile(monster, released, missile);
             } else {
                 throw new InvalidDataException("A pending Catacombs ranged action no longer matches a supported controller.");
@@ -63,7 +63,7 @@ public sealed partial class DiabloCombatCommandProcessor
         if (!step.Completed)
             return true;
 
-        ResetNativeCatacombsRangedMovementState(monster, step.Action);
+        ResetNativeRangedMovementState(monster, step.Action);
         ApplyNativeCatacombsGroupUnityAfterModeCompletion(monster);
         if (monster.ActiveForTicks == 0)
             return true;
@@ -82,9 +82,9 @@ public sealed partial class DiabloCombatCommandProcessor
     }
 
     /** Native StartStand restores var1/var2 to the non-movement state after ranged completion. */
-    private static void ResetNativeCatacombsRangedMovementState(
+    private static void ResetNativeRangedMovementState(
         AuthoritativeCombatTarget monster,
-        AuthoritativeNativeCatacombsRangedAction action)
+        AuthoritativeNativeRangedAction action)
     {
         if (action.NativeAi == "SkeletonRanged") {
             monster.RestoreSkeletonRangedMovementState(0, 0);
@@ -93,10 +93,10 @@ public sealed partial class DiabloCombatCommandProcessor
         }
     }
 
-    private void CreateNativeCatacombsArrowProjectile(
+    private void CreateNativeArrowProjectile(
         AuthoritativeCombatTarget monster,
         AuthoritativePlayerState? player,
-        AuthoritativeNativeCatacombsRangedAction action,
+        AuthoritativeNativeRangedAction action,
         AuthoritativeMonsterMissileDefinition missile)
     {
         if (missile.ProjectileBehavior != AuthoritativeProjectileBehavior.MonsterArrow
@@ -104,9 +104,9 @@ public sealed partial class DiabloCombatCommandProcessor
             || missile.SpellId != 0
             || missile.DamageType != AuthoritativeDamageType.Physical)
             throw new InvalidDataException("The native Catacombs arrow mapping is inconsistent.");
-        var destination = AuthoritativeNativeCatacombsArrowState.ResolveEffectiveDestination(
+        var destination = AuthoritativeNativeArrowState.ResolveEffectiveDestination(
             monster.PositionX, monster.PositionY, action.TargetX, action.TargetY, monster.Direction);
-        var direction16 = AuthoritativeNativeCatacombsArrowState.ResolveDirection16(
+        var direction16 = AuthoritativeNativeArrowState.ResolveDirection16(
             monster.PositionX, monster.PositionY, destination.X, destination.Y);
         var velocity = CalculateVelocity(monster.PositionX, monster.PositionY,
             destination.X, destination.Y, 32);
@@ -122,12 +122,12 @@ public sealed partial class DiabloCombatCommandProcessor
             VelocityY = velocity.Y,
             OriginalDirection = direction16 / 2,
         };
-        world.RegisterNativeCatacombsArrow(projectile, monster, action, missile, direction16);
+        world.RegisterNativeArrow(projectile, monster, action, missile, direction16);
     }
 
     private void CreateNativeCatacombsMappedRangedProjectile(
         AuthoritativeCombatTarget monster,
-        AuthoritativeNativeCatacombsRangedAction action,
+        AuthoritativeNativeRangedAction action,
         AuthoritativeMonsterMissileDefinition missile)
         => CreateNativeCatacombsMappedRangedProjectile(monster, action.TargetEntityId, action.TargetX, action.TargetY, missile);
 

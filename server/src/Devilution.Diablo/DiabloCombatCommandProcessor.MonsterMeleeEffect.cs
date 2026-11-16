@@ -211,7 +211,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 ApplyMonsterKnockback(target, victim, players);
         }
         var batTuning = GetBatAttackTuning(target);
-        if (target.HitPointsQ6 > 0 && batTuning.HasValue && !IsNativeCatacombsRangedFamily(target))
+        if (target.HitPointsQ6 > 0 && batTuning.HasValue && !IsNativeRangedFamily(target))
             target.StartBatRetreat(
                 GetDirection(
                     target.PositionX,
@@ -220,7 +220,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     victim.PositionY),
                 batTuning.Value.RetreatDurationTicks);
         // Native L5-L8 Familiars cast Lightning and retreat from their BatAi.
-        if (target.HitPointsQ6 > 0 && !IsNativeCatacombsRangedFamily(target)
+        if (target.HitPointsQ6 > 0 && !IsNativeRangedFamily(target)
             && TryGetMonsterMissile(target, out var postMeleeMissile)
             && IsFamiliarLightningMissile(postMeleeMissile))
             CreateFamiliarLightningProjectile(target, victim, postMeleeMissile);

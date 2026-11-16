@@ -171,7 +171,7 @@ public sealed class NativeMonsterCosmeticCursorTests
         var world = fixture.Simulation.WorldState;
         if (!world.TryWakeNativeCatacombsGargoyle(fixture.Target)) return;
         for (var tick = 0; tick < 128 && world.AdvanceNativeCatacombsGargoyle(fixture.Target); tick++) { }
-        Assert.False(world.HasNativeCatacombsMonsterPhase(fixture.Target.EntityId));
+        Assert.False(world.HasNativeMonsterPhase(fixture.Target.EntityId));
     }
 
     private static DiabloCombatCommandProcessor Processor(NativeMonsterAnimationFixture fixture, DeterministicLegacyRandom random)

@@ -1,3 +1,4 @@
+using Devilution.Protocol;
 using Devilution.Protocol.V1;
 
 namespace Devilution.Client.Acceptance;
@@ -48,13 +49,13 @@ internal static class NativeCatacombsDoorTrapObservation
         var observed = new HashSet<(uint Source, uint Trigger)>();
         foreach (var source in snapshot.Objects.Where(value => value.NativeTrapFiredTriggerEntityId != 0 && value.HasNativeTrapFiredTick)) {
             var door = snapshot.Objects.FirstOrDefault(value => value.EntityId == source.NativeTrapFiredTriggerEntityId);
-            if (source.NativeObjectId is 53 or 54 && source.LevelId is >= 5 and <= 8
+            if (source.NativeObjectId is 53 or 54 && NativeDungeonFamilies.Catacombs.Contains(source.LevelId)
                 && door is { NativeObjectId: 42 or 43, MissilePassable: true } && door.LevelId == source.LevelId
                 && observed.Add((source.EntityId, door.EntityId)))
                 yield return new(source.LevelId, door.EntityId, source.EntityId, source.NativeTrapFiredTick);
         }
         foreach (var missile in snapshot.Projectiles) {
-            if (missile.SpellId != 0 || missile.LevelId is < 5 or > 8)
+            if (missile.SpellId != 0 || !NativeDungeonFamilies.Catacombs.Contains(missile.LevelId))
                 continue;
             var door = snapshot.Objects.FirstOrDefault(value => value.EntityId == missile.TargetEntityId);
             var source = snapshot.Objects.FirstOrDefault(value => value.EntityId == missile.SourceEntityId);

@@ -65,7 +65,7 @@ public partial class AuthoritativeCathedralItemRuntime
             || !request.WorldState.UniqueItemFlags.SetEquals(uniqueItemFlags))
             throw new InvalidOperationException("Native sarcophagus operation was prepared from stale or altered item-pool state.");
 
-        var operation = family.IsCatacombs
+        var operation = family.IsExtended
             ? AuthoritativeCathedralSarcophagusOperationGenerator.Generate(request, family)
             : AuthoritativeCathedralSarcophagusOperationGenerator.Generate(request);
         AuthoritativeCathedralNativeItemProjection? projection = null;

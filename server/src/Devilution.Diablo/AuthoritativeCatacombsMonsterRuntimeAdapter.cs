@@ -1,15 +1,16 @@
+using Devilution.Domain;
 namespace Devilution.Diablo;
 
 /** Catacombs admission layered over shared detached runtime records. */
-internal sealed class AuthoritativeCatacombsMonsterRuntimeAdapterResult
+internal sealed class AuthoritativeNativeMonsterRuntimeAdapterResult
 {
-    internal AuthoritativeCatacombsMonsterRuntimeAdapterResult(
+    internal AuthoritativeNativeMonsterRuntimeAdapterResult(
         int depth,
         uint levelId,
         AuthoritativeCathedralMonsterRuntimeAdapterResult sharedRuntime,
-        IReadOnlyList<AuthoritativeNativeCatacombsMonsterPhase> gargoylePhases)
+        IReadOnlyList<AuthoritativeNativeMonsterPhase> gargoylePhases)
     {
-        if (depth is < 5 or > 8 || levelId == 0)
+        if ((!NativeDungeonFamilies.IsAvailable(depth) || depth <= NativeDungeonFamilies.Cathedral.LastDepth) || levelId == 0)
             throw new InvalidDataException("Catacombs actor admission requires an explicit L5-L8 identity.");
         ArgumentNullException.ThrowIfNull(sharedRuntime);
         ArgumentNullException.ThrowIfNull(gargoylePhases);
@@ -24,7 +25,7 @@ internal sealed class AuthoritativeCatacombsMonsterRuntimeAdapterResult
     public int Depth { get; }
     public uint LevelId { get; }
     public AuthoritativeCathedralMonsterRuntimeAdapterResult SharedRuntime { get; }
-    public IReadOnlyList<AuthoritativeNativeCatacombsMonsterPhase> GargoylePhases { get; }
+    public IReadOnlyList<AuthoritativeNativeMonsterPhase> GargoylePhases { get; }
 }
 
 /** Explicit L5-L8 runtime admission. This never broadens the public C1 adapter policy. */
@@ -36,7 +37,7 @@ internal static class AuthoritativeCatacombsMonsterRuntimeAdapter
     private const uint NativeAllowSpecial = 1U << 2;
     private const int NativeGolemType = AuthoritativeCathedralPopulationParameters.GolemNativeType;
 
-    internal static AuthoritativeCatacombsMonsterRuntimeAdapterResult AdaptWithBindings(
+    internal static AuthoritativeNativeMonsterRuntimeAdapterResult AdaptWithBindings(
         int depth,
         uint levelId,
         AuthoritativeCathedralThemeRoomState state,
@@ -49,7 +50,7 @@ internal static class AuthoritativeCatacombsMonsterRuntimeAdapter
         AuthoritativeMonsterTypeCatalog? monsterTypeCatalog = null,
         IReadOnlyDictionary<int, string>? uniqueIdentities = null)
     {
-        if (depth is < 5 or > 8)
+        if (!NativeDungeonFamilies.Catacombs.Contains(depth))
             throw new ArgumentOutOfRangeException(nameof(depth));
         if (levelId == 0)
             throw new ArgumentOutOfRangeException(nameof(levelId));
@@ -65,10 +66,10 @@ internal static class AuthoritativeCatacombsMonsterRuntimeAdapter
                 || binding.LevelId != levelId).Any())
             throw new InvalidDataException("Catacombs monster bindings must preserve the active order and one explicit floor identity.");
 
-        var shared = AuthoritativeCathedralMonsterRuntimeAdapter.AdaptCatacombsWithBindings(
-            depth, state, runtimeCatalog, metadataFingerprint, bindings, populationMonsters,
+        var shared = AuthoritativeCathedralMonsterRuntimeAdapter.AdaptDungeonWithBindings(
+            AuthoritativeNativeDungeonFamilyContext.Catacombs(depth), state, runtimeCatalog, metadataFingerprint, bindings, populationMonsters,
             difficulty, uniqueDefinitions, monsterTypeCatalog, uniqueIdentities);
-        var phases = new List<AuthoritativeNativeCatacombsMonsterPhase>();
+        var phases = new List<AuthoritativeNativeMonsterPhase>();
         foreach (var record in shared.Records)
         {
             var initial = record.InitialState;
@@ -81,7 +82,7 @@ internal static class AuthoritativeCatacombsMonsterRuntimeAdapter
                     || record.Initialization.NativeSpecialAttackFrameCount is < 1 or > sbyte.MaxValue
                     || record.Initialization.NativeSpecialAttackTicksPerFrame is < 1 or > sbyte.MaxValue)
                     throw new NotSupportedException($"Catacombs Gargoyle slot {record.Binding.NativeSlot} is not the verified ordinary frozen-statue state.");
-                phases.Add(new AuthoritativeNativeCatacombsMonsterPhase(
+                phases.Add(new AuthoritativeNativeMonsterPhase(
                     record.Binding.NativeSlot,
                     record.Binding.EntityId,
                     levelId,
@@ -91,7 +92,7 @@ internal static class AuthoritativeCatacombsMonsterRuntimeAdapter
                     record.Initialization.NativeSpecialAttackTicksPerFrame,
                     0,
                     0,
-                    AuthoritativeNativeCatacombsMonsterPhaseState.Frozen));
+                    AuthoritativeNativeMonsterPhaseState.Frozen));
                 continue;
             }
 
@@ -107,7 +108,7 @@ internal static class AuthoritativeCatacombsMonsterRuntimeAdapter
                 throw new NotSupportedException($"Catacombs monster slot {record.Binding.NativeSlot} cannot be activated: {record.UnsupportedReason}.");
         }
 
-        return new AuthoritativeCatacombsMonsterRuntimeAdapterResult(depth, levelId, shared, phases);
+        return new AuthoritativeNativeMonsterRuntimeAdapterResult(depth, levelId, shared, phases);
     }
 
     private static bool IsAllowedReservation(AuthoritativeCathedralMonsterRuntimeRecord record)

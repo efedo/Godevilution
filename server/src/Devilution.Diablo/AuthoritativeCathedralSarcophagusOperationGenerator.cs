@@ -1,3 +1,4 @@
+using Devilution.Domain;
 namespace Devilution.Diablo;
 
 /** Detached result for one exact native pre-spawn activation. */
@@ -210,8 +211,8 @@ public static class AuthoritativeCathedralSarcophagusOperationGenerator
         AuthoritativeNativeDungeonFamilyContext familyContext)
     {
         familyContext.RequireMatch(policy.Depth);
-        if (!familyContext.IsCatacombs
-            || policy.Depth is < 5 or > 8
+        if (!familyContext.IsExtended
+            || !familyContext.Descriptor.Contains(policy.Depth)
             || policy.CurrentDungeonLevel != 0 && policy.CurrentDungeonLevel != policy.Depth
             || policy.Hellfire || policy.SetLevel
             || policy.GameMode is not (DiabloGameMode.SinglePlayer or DiabloGameMode.Multiplayer)

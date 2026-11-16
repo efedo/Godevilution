@@ -369,9 +369,9 @@ public sealed partial class DiabloCombatCommandProcessor
         if (IsPlayerProtectedByFlash(player) || IsPlayerEtherealized(player))
             return true;
 
-        var nativeCatacombsRangedController = TryGetMonsterMissile(monster, out var nativeCatacombsMissile)
-            && IsNativeCatacombsRangedController(monster, nativeCatacombsMissile);
-        if (HasActiveMonsterArrow(monster) && !nativeCatacombsRangedController)
+        var nativeRangedController = TryGetMonsterMissile(monster, out var nativeCatacombsMissile)
+            && IsNativeRangedController(monster, nativeCatacombsMissile);
+        if (HasActiveMonsterArrow(monster) && !nativeRangedController)
             return true;
 
         // Initialized single-player targets retain the native InitMonster AI
@@ -404,8 +404,8 @@ public sealed partial class DiabloCombatCommandProcessor
         if (attackRoll >= attackChance)
             return true;
 
-        if (nativeCatacombsRangedController
-            && TryStartNativeCatacombsRangedAction(monster, player, nativeCatacombsMissile, attackSeed))
+        if (nativeRangedController
+            && TryStartNativeRangedAction(monster, player, nativeCatacombsMissile, attackSeed))
             return true;
 
         return CreateNativeRangedAttackProjectile(
@@ -914,7 +914,7 @@ public sealed partial class DiabloCombatCommandProcessor
         return tuning.HasValue
             // Native Fat AI admits its Special band even when that graphic has
             // no damage/action frame. Preserve older authored/C1 admission.
-            && (target.NativeInitialization is { CatacombsDepth: >= 5 and <= 8,
+            && (target.NativeInitialization is { IsDungeonMonster: true,
                     NativeSpecialAttackFrameCount: > 0 }
                 || GetEffectiveMonsterToHit(target, special: true) > 0
                     && GetEffectiveMonsterDamageRange(target, special: true).Maximum > 0)

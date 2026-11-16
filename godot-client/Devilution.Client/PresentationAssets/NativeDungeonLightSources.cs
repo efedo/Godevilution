@@ -1,3 +1,4 @@
+using Devilution.Protocol;
 using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
 
@@ -23,7 +24,7 @@ public static class NativeDungeonLightSources
         ClientPresentationPosition? localVisual, IReadOnlySet<int>? solidCells, int width, List<ulong>? identities)
     {
         sources.Clear(); identities?.Clear();
-        if (level is 0 or > 8) return;
+        if (!NativeDungeonFamilies.IsAvailable(level)) return;
         // players.cpp InitPlayer: only MyPlayer gets a light id; remote vision is a separate native flag.
         if (snapshot.Players.Count > 0 && snapshot.Players[0].LevelId == level) {
             var player = snapshot.Players[0];

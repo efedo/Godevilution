@@ -21,9 +21,9 @@ public sealed class AuthoritativeCatacombsArrowOwnerTests
         var first = LaunchAtPreparedRelease(fixture, world, processor, player);
         var source = world.CombatTargets[first.SourceEntityId];
         Assert.True(fixture.Activation.MonsterMissiles!.TryGet(source.NativeAi!, source.MonsterId, out var missile));
-        var action = Assert.Single(world.CaptureNativeCatacombsRangedActions());
+        var action = Assert.Single(world.CaptureNativeRangedActions());
         Emit(processor, source, player, action, missile);
-        Assert.Equal(2, world.CaptureNativeCatacombsArrows().Count);
+        Assert.Equal(2, world.CaptureNativeArrows().Count);
         Assert.Equal(2, world.Projectiles.Count);
         var before = Snapshot(world);
 
@@ -43,7 +43,7 @@ public sealed class AuthoritativeCatacombsArrowOwnerTests
         var projectile = LaunchAtPreparedRelease(fixture, world,
             Processor(fixture, world, random), player);
         var source = world.CombatTargets[projectile.SourceEntityId];
-        var first = Assert.Single(world.CaptureNativeCatacombsArrows());
+        var first = Assert.Single(world.CaptureNativeArrows());
         var destination = Enumerable.Range(0, 8)
             .Select(direction => DeterministicGridDirections.GetDisplacement(
                 (DeterministicGridDirection)direction))
@@ -57,7 +57,7 @@ public sealed class AuthoritativeCatacombsArrowOwnerTests
         var actorBefore = JsonSerializer.Serialize(source.CaptureCohortState());
         var projectileBefore = JsonSerializer.Serialize(projectile);
 
-        var live = Assert.Single(world.CaptureNativeCatacombsArrows());
+        var live = Assert.Single(world.CaptureNativeArrows());
 
         Assert.Equal((source.PositionX, source.PositionY),
             (live.SourcePositionX, live.SourcePositionY));
@@ -67,7 +67,7 @@ public sealed class AuthoritativeCatacombsArrowOwnerTests
         Assert.Equal(first.StartX, live.StartX);
         Assert.Equal(first.StartY, live.StartY);
         Assert.Equal(first.MissileDistance, live.MissileDistance);
-        Assert.Equal(live, Assert.Single(world.CaptureNativeCatacombsArrows()));
+        Assert.Equal(live, Assert.Single(world.CaptureNativeArrows()));
         Assert.Equal(actorBefore, JsonSerializer.Serialize(source.CaptureCohortState()));
         Assert.Equal(projectileBefore, JsonSerializer.Serialize(projectile));
         Assert.Equal(0x12345678U, random.State);
@@ -85,7 +85,7 @@ public sealed class AuthoritativeCatacombsArrowOwnerTests
         world.AddLevel(new AuthoritativeLevel(6, 112, 112));
         var player = Participant(fixture, first, classId);
         LaunchAtPreparedRelease(fixture, world, Processor(fixture, world), player);
-        var beforeArrows = JsonSerializer.Serialize(world.CaptureNativeCatacombsArrows());
+        var beforeArrows = JsonSerializer.Serialize(world.CaptureNativeArrows());
         var beforeProjectiles = JsonSerializer.Serialize(world.Projectiles.Values);
         var next = fixture.CreateBuild(6, 6, world.CaptureCathedralItems()!.UniqueItemFlags.ToHashSet());
         var before = Snapshot(world);
@@ -96,7 +96,7 @@ public sealed class AuthoritativeCatacombsArrowOwnerTests
         world.CommitNativeCatacombsFloorAdmission(admission);
 
         Assert.True(world.OwnsNativePopulationLevel(6));
-        Assert.Equal(beforeArrows, JsonSerializer.Serialize(world.CaptureNativeCatacombsArrows()));
+        Assert.Equal(beforeArrows, JsonSerializer.Serialize(world.CaptureNativeArrows()));
         Assert.Equal(beforeProjectiles, JsonSerializer.Serialize(world.Projectiles.Values));
         world.ValidateNativePopulationState([player]);
     }
@@ -146,7 +146,7 @@ public sealed class AuthoritativeCatacombsArrowOwnerTests
         else
             projectile.TargetX = projectile.TargetX == 111 ? 110 : projectile.TargetX + 1;
 
-        Assert.Throws<InvalidDataException>(() => world.CaptureNativeCatacombsArrows());
+        Assert.Throws<InvalidDataException>(() => world.CaptureNativeArrows());
     }
 
     private static DiabloWorldState CreateWorld(QualifiedCatacombsBuilderFixture fixture,
@@ -181,9 +181,9 @@ public sealed class AuthoritativeCatacombsArrowOwnerTests
                 && value.NativeInitialization!.InitialState.Mode == 0)
             .OrderBy(value => value.NativeInitialization!.Binding.NativeSlot).First();
         Assert.True(fixture.Activation.MonsterMissiles!.TryGet(source.NativeAi!, source.MonsterId, out var missile));
-        world.StartNativeCatacombsRangedAction(source, missile, player, 123);
+        world.StartNativeRangedAction(source, missile, player, 123);
         for (var tick = 0; tick < 256; tick++) {
-            var step = world.AdvanceNativeCatacombsRangedAction(source, missile,
+            var step = world.AdvanceNativeRangedAction(source, missile,
                 player.FuturePositionX, player.FuturePositionY);
             if (step.Release) {
                 var ids = world.Projectiles.Keys.ToHashSet();
@@ -196,10 +196,10 @@ public sealed class AuthoritativeCatacombsArrowOwnerTests
     }
 
     private static void Emit(DiabloCombatCommandProcessor processor, AuthoritativeCombatTarget source,
-        AuthoritativePlayerState player, AuthoritativeNativeCatacombsRangedAction action,
+        AuthoritativePlayerState player, AuthoritativeNativeRangedAction action,
         AuthoritativeMonsterMissileDefinition missile)
     {
-        var method = typeof(DiabloCombatCommandProcessor).GetMethod("CreateNativeCatacombsArrowProjectile",
+        var method = typeof(DiabloCombatCommandProcessor).GetMethod("CreateNativeArrowProjectile",
             BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.NotNull(method);
         method.Invoke(processor, [source, player, action, missile]);
@@ -210,8 +210,8 @@ public sealed class AuthoritativeCatacombsArrowOwnerTests
             Geometry = world.LevelGeometry, Backing = world.World!.Levels,
             Actors = world.CombatTargets.Values.Select(value => value.CaptureCohortState()).ToArray(),
             Projectiles = world.Projectiles.Values.ToArray(),
-            Arrows = world.CaptureNativeCatacombsArrows(),
-            Ranged = world.CaptureNativeCatacombsRangedActions(), Items = world.CaptureCathedralItems(),
-            Doors = world.CaptureNativeCatacombsDoorStates(), Phases = world.CaptureNativeCatacombsMonsterPhases(),
+            Arrows = world.CaptureNativeArrows(),
+            Ranged = world.CaptureNativeRangedActions(), Items = world.CaptureCathedralItems(),
+            Doors = world.CaptureNativeCatacombsDoorStates(), Phases = world.CaptureNativeMonsterPhases(),
         });
 }

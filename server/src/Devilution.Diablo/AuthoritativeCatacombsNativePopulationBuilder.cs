@@ -1,3 +1,4 @@
+using Devilution.Domain;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Devilution.Data;
@@ -8,14 +9,27 @@ namespace Devilution.Diablo;
 internal sealed record AuthoritativeCatacombsNativePopulationBuild(
     AuthoritativeCatacombsLevelReadyResult Ready,
     string MonsterMetadataFingerprint,
-    AuthoritativeCatacombsMonsterRuntimeAdapterResult Monsters,
+    AuthoritativeNativeMonsterRuntimeAdapterResult Monsters,
     IReadOnlyList<AuthoritativeWorldObject> Objects,
     AuthoritativeCathedralItemRuntimeProfile Items,
     AuthoritativeCatacombsNativePopulationPolicy Policy,
     AuthoritativeCatacombsDoorCatalog DoorCatalog,
     IReadOnlyDictionary<string, int> NativeAiCounts,
     int PlayerMinionCount,
-    int ScavengerCount);
+    int ScavengerCount)
+{
+    internal AuthoritativeNativeDungeonFloorBuild AsDungeonFloor()
+    {
+        var request = Ready.Request.FreshLevel.Request;
+        var hero = request.Hero;
+        return new(Policy.Bindings, Policy.CharacterClassId, Ready.Request.FreshLevel.Population.FinalRandomState,
+            new(hero.MaximumLifeBase, hero.MaximumManaBase, hero.LightRadius, hero.IdleFrames,
+                hero.PreEntryFuture, hero.LevelChanging, hero.LevelLoading),
+            Ready.Player.LifeCurrentQ6, request.InitialUniqueItemFlags, Monsters, Objects, Items,
+            (world, saved) => world.ConfigureNativeCatacombsDoors(Policy.Bindings, DoorCatalog, saved),
+            world => world.RequireNativeCatacombsDoorCatalog(DoorCatalog));
+    }
+}
 
 internal static class AuthoritativeCatacombsNativePopulationBuilder
 {
@@ -57,7 +71,7 @@ internal static class AuthoritativeCatacombsNativePopulationBuilder
         var request = fresh.Request;
         var metadata = request.Metadata;
         var depth = request.Depth;
-        if (depth is < 5 or > 8 || ready.Stage != AuthoritativeCathedralLevelReadyStage.PreparedBeforeJoin
+        if (!NativeDungeonFamilies.Catacombs.Contains(depth) || ready.Stage != AuthoritativeCathedralLevelReadyStage.PreparedBeforeJoin
             || ready.Request.FreshLevel.Geometry.GenerationResult.Depth != depth
             || ready.Request.FreshLevel.FullPopulationRequest.InitialPopulation.Depth != depth
             || ready.Player.Level != depth || !ready.Player.Active || !ready.Player.LevelChanging)

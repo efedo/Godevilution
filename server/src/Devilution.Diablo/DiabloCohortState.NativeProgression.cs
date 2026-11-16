@@ -1,3 +1,4 @@
+using Devilution.Domain;
 namespace Devilution.Diablo;
 
 /** First-entry generation contexts and mutable initial emergence for an explicit native run. */
@@ -9,9 +10,9 @@ public sealed record DiabloNativeProgressionCheckpoint(
 /** Mutable Catacombs owner state for the v12 run; door geometry is reapplied from Doors. */
 public sealed record DiabloNativeCatacombsCheckpoint(
     IReadOnlyList<AuthoritativeCatacombsDoorState> Doors,
-    IReadOnlyList<AuthoritativeNativeCatacombsMonsterPhase> MonsterPhases,
-    IReadOnlyList<AuthoritativeNativeCatacombsRangedAction> RangedActions,
-    IReadOnlyList<AuthoritativeNativeCatacombsArrowState> Arrows)
+    IReadOnlyList<AuthoritativeNativeMonsterPhase> MonsterPhases,
+    IReadOnlyList<AuthoritativeNativeRangedAction> RangedActions,
+    IReadOnlyList<AuthoritativeNativeArrowState> Arrows)
 {
     internal void ValidateShape(IReadOnlySet<uint> levels)
     {
@@ -101,7 +102,7 @@ public sealed partial record DiabloCohortState
         }
         var run = NativeProgression
             ?? throw new InvalidDataException("A native progression cohort requires its explicit run checkpoint.");
-        var deepest = CatacombsFloorsAllowed ? AuthoritativeCatacombsNativeDepths.LastDepth
+        var deepest = DungeonFloorsAllowed ? NativeDungeonFamilies.MaximumAvailableDepth
             : AuthoritativeCathedralDepthGenerator.MaximumSupportedDepth;
         var allowedEntries = nativeDepthProgression ? deepest - 1 : 1;
         if (!AuthoritativeNativeMonsterInitialization.IsFingerprint(run.RunFingerprint)
@@ -112,10 +113,10 @@ public sealed partial record DiabloCohortState
         var entryLevels = run.Entries.Select(entry => entry?.LevelId ?? 0U).ToArray();
         if (!entryLevels.SequenceEqual(entryLevels.Distinct().Order())
             || run.Entries.Any(entry => entry is null || entry.LevelId < 2 || entry.LevelId > deepest || entry.Hero is null
-                || (entry.CatacombsLifeQ6 is > 0) != AuthoritativeCatacombsNativeDepths.Owns(entry.LevelId)
-                || entry.CatacombsLifeQ6 is <= 0
-                || entry.CatacombsEntry is not (null or AuthoritativeCatacombsEntry.TownWarpDown)
-                || entry.CatacombsEntry is not null && entry.LevelId != AuthoritativeCatacombsNativeDepths.FirstDepth
+                || (entry.CurrentLifeQ6 is > 0) != AuthoritativeCatacombsNativeDepths.Owns(entry.LevelId)
+                || entry.CurrentLifeQ6 is <= 0
+                || entry.DungeonEntry is not (null or AuthoritativeCatacombsEntry.TownWarpDown)
+                || entry.DungeonEntry is not null && entry.LevelId != AuthoritativeCatacombsNativeDepths.FirstDepth
                 || !AuthoritativeNativeMonsterInitialization.IsFingerprint(entry.GenerationFingerprint)
                 || entry.InitialUniqueItemFlags is null
                 || entry.InitialUniqueItemFlags.Any(flag => flag is < 0 or >= 128)

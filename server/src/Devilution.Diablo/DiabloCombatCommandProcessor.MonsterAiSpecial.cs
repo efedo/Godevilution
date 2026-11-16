@@ -387,7 +387,7 @@ public sealed partial class DiabloCombatCommandProcessor
     {
         if (!world.CombatTargets.ContainsKey(target.EntityId))
             return;
-        world.RefreshNativeCatacombsArrowSource(target);
+        world.RefreshNativeArrowSource(target);
         world.InterruptNativeInitialSpecialStand(target.EntityId);
         world.CompleteNativeSarcophagusActorDeath(target.EntityId);
         world.CompleteNativeBarrelActorDeath(target.EntityId);
@@ -732,7 +732,7 @@ public sealed partial class DiabloCombatCommandProcessor
     {
         // Native FallenAi (normal goal) and ScavengerAi (not healing) end in
         // SkeletonAi; their complete family tuning does not replace it on L5-L8.
-        if (target.NativeInitialization is { CatacombsDepth: >= 5 and <= 8 }
+        if (target.NativeInitialization is { IsDungeonMonster: true }
             && (UsesNativeAi(target, "Fallen") || UsesNativeAi(target, "Scavenger")))
             return true;
         if (monsterTypes?.TryGet(target.MonsterId, out var definition) == true) {
@@ -1755,8 +1755,8 @@ public sealed partial class DiabloCombatCommandProcessor
         if (monster.AdvanceRangedDelay())
             return true;
 
-        var nativeCatacombsRangedController = IsNativeCatacombsRangedController(monster, missile);
-        if (HasActiveMonsterArrow(monster) && !nativeCatacombsRangedController)
+        var nativeRangedController = IsNativeRangedController(monster, missile);
+        if (HasActiveMonsterArrow(monster) && !nativeRangedController)
             return true;
 
         var attackSeed = unchecked((uint)tick ^ monster.EntityId ^ player.EntityId);
@@ -1805,8 +1805,8 @@ public sealed partial class DiabloCombatCommandProcessor
             // navigation.
             return true;
 
-        if (nativeCatacombsRangedController
-            && TryStartNativeCatacombsRangedAction(monster, player, missile, attackSeed))
+        if (nativeRangedController
+            && TryStartNativeRangedAction(monster, player, missile, attackSeed))
             return true;
 
         var created = CreateNativeRangedAttackProjectile(

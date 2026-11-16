@@ -1,3 +1,4 @@
+using Devilution.Domain;
 using System.Collections.Frozen;
 
 namespace Devilution.Diablo;
@@ -105,7 +106,7 @@ public sealed class AuthoritativeCatacombsFullPopulationRequest
 			|| itemPolicy.Difficulty != DiabloDifficulty.Normal
 			|| itemPolicy.Hellfire || itemPolicy.Spawn || itemPolicy.QuestEnabled || itemPolicy.SetLevel
 			|| !itemPolicy.LegacyLevelItemGenerationAllowed
-			|| itemPolicy.CurrentDungeonLevel is < 0 or > 8
+			|| (itemPolicy.CurrentDungeonLevel < 0 || itemPolicy.CurrentDungeonLevel > NativeDungeonFamilies.MaximumAvailableDepth)
 			|| (itemPolicy.CurrentDungeonLevel != 0 && itemPolicy.CurrentDungeonLevel != initialPopulation.Depth))
 			throw new InvalidDataException("Only ordinary original-Diablo Catacombs Normal generation is supported.");
 		if (maximumPlacementAttempts <= 0 || maximumItemPlacementAttempts <= 0)

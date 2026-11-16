@@ -12,7 +12,7 @@ public sealed class AuthoritativeNativeCatacombsArrowTests
         .GetField("projectedLevels", BindingFlags.Instance | BindingFlags.NonPublic)
         ?? throw new InvalidOperationException("The projected-level test seam is missing.");
     private static readonly MethodInfo CreateArrowMethod = typeof(DiabloCombatCommandProcessor)
-        .GetMethod("CreateNativeCatacombsArrowProjectile", BindingFlags.Instance | BindingFlags.NonPublic)
+        .GetMethod("CreateNativeArrowProjectile", BindingFlags.Instance | BindingFlags.NonPublic)
         ?? throw new InvalidOperationException("The Catacombs Arrow release seam is missing.");
     private static readonly MethodInfo ApplyResolvedDamageMethod = typeof(DiabloCombatCommandProcessor)
         .GetMethods(BindingFlags.Instance | BindingFlags.NonPublic)
@@ -26,7 +26,7 @@ public sealed class AuthoritativeNativeCatacombsArrowTests
         var target = scenario.FindClearAdjacentTarget();
         var projectile = scenario.LaunchArrow(target.X, target.Y);
         scenario.FreezeActors();
-        var initial = Assert.Single(scenario.World.CaptureNativeCatacombsArrows());
+        var initial = Assert.Single(scenario.World.CaptureNativeArrows());
         var initialProjectile = CaptureFlight(projectile);
         var initialRemainingTicks = projectile.RemainingTicks;
         var initialRandom = scenario.Random.State;
@@ -34,7 +34,7 @@ public sealed class AuthoritativeNativeCatacombsArrowTests
         scenario.Player.LevelId = scenario.Build.Policy.LevelId + 100;
         scenario.Processor.AdvanceTick(1, [scenario.Player]);
 
-        Assert.Equal(initial, Assert.Single(scenario.World.CaptureNativeCatacombsArrows()));
+        Assert.Equal(initial, Assert.Single(scenario.World.CaptureNativeArrows()));
         Assert.Equal(initialProjectile, CaptureFlight(projectile));
         Assert.Equal(initialRandom, scenario.Random.State);
 
@@ -42,7 +42,7 @@ public sealed class AuthoritativeNativeCatacombsArrowTests
         scenario.PlacePlayerAtClearCell(projectile);
         scenario.Processor.AdvanceTick(2, [scenario.Player]);
 
-        var advanced = Assert.Single(scenario.World.CaptureNativeCatacombsArrows());
+        var advanced = Assert.Single(scenario.World.CaptureNativeArrows());
         Assert.Equal(1U, advanced.MissileDistance);
         Assert.Equal(initialRemainingTicks - 1, projectile.RemainingTicks);
         scenario.World.ValidateNativePopulationState([scenario.Player]);
@@ -78,9 +78,9 @@ public sealed class AuthoritativeNativeCatacombsArrowTests
         Assert.Equal(twoArrows ? 2 : 1, damageEvents.Length);
         Assert.All(damageEvents, value => Assert.Equal(scenario.Source.EntityId, value.SourceEntityId));
         Assert.True(scenario.Player.Life < startLife);
-        Assert.False(scenario.World.HasNativeCatacombsArrow(first.EntityId));
+        Assert.False(scenario.World.HasNativeArrow(first.EntityId));
         if (second is not null)
-            Assert.False(scenario.World.HasNativeCatacombsArrow(second.EntityId));
+            Assert.False(scenario.World.HasNativeArrow(second.EntityId));
         Assert.Empty(scenario.World.Projectiles);
         scenario.World.ValidateNativePopulationState([scenario.Player]);
     }
@@ -109,7 +109,7 @@ public sealed class AuthoritativeNativeCatacombsArrowTests
         Assert.Equal(sourcePosition,
             (scenario.World.Corpses[scenario.Source.EntityId].PositionX,
                 scenario.World.Corpses[scenario.Source.EntityId].PositionY));
-        var arrow = Assert.Single(scenario.World.CaptureNativeCatacombsArrows());
+        var arrow = Assert.Single(scenario.World.CaptureNativeArrows());
         Assert.Equal(sourcePosition, (arrow.SourcePositionX, arrow.SourcePositionY));
         Assert.True(arrow.MissileDistance > 0);
         Assert.True(scenario.World.Projectiles.ContainsKey(projectile.EntityId));
@@ -140,10 +140,10 @@ public sealed class AuthoritativeNativeCatacombsArrowTests
             scenario.FreezeActors();
             scenario.PlacePlayerAtClearCell(projectile);
 
-            for (ulong tick = 1; tick <= 12 && scenario.World.HasNativeCatacombsArrow(projectile.EntityId); tick++)
+            for (ulong tick = 1; tick <= 12 && scenario.World.HasNativeArrow(projectile.EntityId); tick++)
                 scenario.Processor.AdvanceTick(tick, [scenario.Player]);
 
-            Assert.False(scenario.World.HasNativeCatacombsArrow(projectile.EntityId));
+            Assert.False(scenario.World.HasNativeArrow(projectile.EntityId));
             Assert.False(scenario.World.Projectiles.ContainsKey(projectile.EntityId));
         } finally {
             scenario.Source.PositionX = sourcePosition.PositionX;
@@ -254,7 +254,7 @@ public sealed class AuthoritativeNativeCatacombsArrowTests
         DiabloCombatCommandProcessor processor,
         AuthoritativeCombatTarget source,
         AuthoritativePlayerState player,
-        AuthoritativeNativeCatacombsRangedAction action,
+        AuthoritativeNativeRangedAction action,
         AuthoritativeMonsterMissileDefinition missile)
         => CreateArrowMethod.Invoke(processor, [source, player, action, missile]);
 }
@@ -262,7 +262,7 @@ public sealed class AuthoritativeNativeCatacombsArrowTests
 /** Qualified owner fixture and production release seam shared with native readers. */
 internal sealed class NativeCatacombsArrowTestScenario : IDisposable
 {
-    private readonly List<AuthoritativeNativeCatacombsRangedAction> actionSamples = [];
+    private readonly List<AuthoritativeNativeRangedAction> actionSamples = [];
 
     internal NativeCatacombsArrowTestScenario(
         QualifiedCatacombsBuilderFixture fixture,
@@ -292,9 +292,9 @@ internal sealed class NativeCatacombsArrowTestScenario : IDisposable
     internal DeterministicLegacyRandom Random { get; }
     internal AuthoritativeCombatTarget Source { get; }
     internal AuthoritativeMonsterMissileDefinition Missile { get; }
-    internal IReadOnlyList<AuthoritativeNativeCatacombsRangedAction> ActionSamples
+    internal IReadOnlyList<AuthoritativeNativeRangedAction> ActionSamples
         => Array.AsReadOnly(actionSamples.ToArray());
-    internal AuthoritativeNativeCatacombsRangedAction? ReleasedAction { get; private set; }
+    internal AuthoritativeNativeRangedAction? ReleasedAction { get; private set; }
 
     internal void FreezeActors()
     {
@@ -389,13 +389,13 @@ internal sealed class NativeCatacombsArrowTestScenario : IDisposable
         Player.CombatMode = DiabloPlayerCombatMode.Stand;
         Player.CombatModeEndTick = 0;
         Player.CurrentAction = null;
-        World.StartNativeCatacombsRangedAction(Source, Missile, Player, attackSeed);
+        World.StartNativeRangedAction(Source, Missile, Player, attackSeed);
         var priorProjectileIds = World.Projectiles.Keys.ToHashSet();
         for (var tick = 0; tick < 512; tick++) {
-            var action = World.CaptureNativeCatacombsRangedActions()
+            var action = World.CaptureNativeRangedActions()
                 .Single(value => value.EntityId == Source.EntityId);
             actionSamples.Add(action);
-            var step = World.AdvanceNativeCatacombsRangedAction(Source, Missile,
+            var step = World.AdvanceNativeRangedAction(Source, Missile,
                 Player.FuturePositionX, Player.FuturePositionY);
             if (step.Release) {
                 ReleasedAction = step.Action;
@@ -403,13 +403,13 @@ internal sealed class NativeCatacombsArrowTestScenario : IDisposable
                     Processor, Source, Player, step.Action, Missile);
                 var projectile = World.Projectiles.Values
                     .Single(value => !priorProjectileIds.Contains(value.EntityId));
-                World.CancelNativeCatacombsRangedAction(Source.EntityId);
+                World.CancelNativeRangedAction(Source.EntityId);
                 return projectile;
             }
             if (step.Completed)
                 break;
         }
-        World.CancelNativeCatacombsRangedAction(Source.EntityId);
+        World.CancelNativeRangedAction(Source.EntityId);
         throw new InvalidOperationException("The qualified ranged action ended without its native effect-frame release.");
     }
 

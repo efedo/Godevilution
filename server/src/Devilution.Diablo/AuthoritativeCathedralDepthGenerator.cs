@@ -1,3 +1,4 @@
+using Devilution.Domain;
 namespace Devilution.Diablo;
 
 /** The supported non-campaign Cathedral generation policy. */
@@ -50,7 +51,7 @@ public sealed record AuthoritativeCathedralDepthResult(
 public static class AuthoritativeCathedralDepthGenerator
 {
 	public const int MinimumSupportedDepth = 1;
-	public const int MaximumSupportedDepth = 4;
+	public const int MaximumSupportedDepth = NativeDungeonFamilies.CathedralLastDepth;
 
 	public static AuthoritativeCathedralDepthResult Generate(
 		int depth,

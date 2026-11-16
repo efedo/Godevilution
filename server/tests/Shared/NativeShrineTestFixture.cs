@@ -234,13 +234,13 @@ internal sealed class NativeShrineTestFixture
         if (depth >= 5) {
             PopulationField.SetValue(World, owner);
             World.ConfigureNativeCatacombsDoors(owner, AuthoritativeCatacombsDoorCatalog.Load(Catacombs.Value), []);
-            IReadOnlyList<AuthoritativeNativeCatacombsMonsterPhase> phases = nativeActor?.NativeInitialization
+            IReadOnlyList<AuthoritativeNativeMonsterPhase> phases = nativeActor?.NativeInitialization
                 is { InitialState.Mode: 7, InitialState.Ai: 12 } gargoyle ? [new(4, nativeActor.EntityId, level,
                     gargoyle.Binding.NativeTypeId, Fingerprint, gargoyle.NativeSpecialAttackFrameCount,
-                    gargoyle.NativeSpecialAttackTicksPerFrame, 0, 0, AuthoritativeNativeCatacombsMonsterPhaseState.Frozen)] : [];
-            World.ConfigureNativeCatacombsMonsterPhases(new(depth, level, actors, phases), phases);
-            World.ConfigureNativeCatacombsRangedActions(owner, new AuthoritativeMonsterMissileCatalog(nativeMissile is null ? [new("Bat", "Lightning", AuthoritativeProjectileBehavior.MonsterMagic, MonsterId: 43, SpellId: 3, DamageType: AuthoritativeDamageType.Lightning, IsPostMeleeMissile: true)] : [nativeMissile]), []);
-            World.RestoreNativeCatacombsArrows(owner, []);
+                    gargoyle.NativeSpecialAttackTicksPerFrame, 0, 0, AuthoritativeNativeMonsterPhaseState.Frozen)] : [];
+            World.ConfigureNativeMonsterPhases(new(depth, level, actors, phases), phases);
+            World.ConfigureNativeRangedActions(owner, new AuthoritativeMonsterMissileCatalog(nativeMissile is null ? [new("Bat", "Lightning", AuthoritativeProjectileBehavior.MonsterMagic, MonsterId: 43, SpellId: 3, DamageType: AuthoritativeDamageType.Lightning, IsPostMeleeMissile: true)] : [nativeMissile]), []);
+            World.RestoreNativeArrows(owner, []);
         }
         foreach (var saved in restoredSarcophagi ?? []) {
             World.Objects[saved.EntityId].Activated = saved.Opened;

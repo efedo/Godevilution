@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Devilution.Domain;
 
 namespace Devilution.Diablo;
 
@@ -31,6 +32,10 @@ public sealed record AuthoritativeNativeMonsterInitialization(
     /** Explicit additive family admission; legacy Cathedral initialization retains zero. */
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int CatacombsDepth { get; init; }
+    // The strict cohort codec reflects public CLR member names; retain the legacy storage member.
+    internal int DungeonDepth { get => CatacombsDepth; init => CatacombsDepth = value; }
+    [JsonIgnore] internal bool IsDungeonMonster => NativeDungeonFamilies.IsAvailable(DungeonDepth)
+        && DungeonDepth > NativeDungeonFamilies.Cathedral.LastDepth;
 
     /** C2-only Special graphic metadata; absent from legacy serialized initialization. */
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -68,8 +73,8 @@ public sealed record AuthoritativeNativeMonsterInitialization(
             || SpecialAttackEffectFrame is < sbyte.MinValue or > sbyte.MaxValue
             || NativeAttackFrameCount is < 0 or > sbyte.MaxValue
             || NativeAttackTicksPerFrame is < 0 or > sbyte.MaxValue
-            || (CatacombsDepth != 0 && CatacombsDepth is < 5 or > 8)
-            || CatacombsDepth == 0 && (NativeSpecialAttackFrameCount != 0 || NativeSpecialAttackTicksPerFrame != 0)
+            || (DungeonDepth != 0 && !IsDungeonMonster)
+            || DungeonDepth == 0 && (NativeSpecialAttackFrameCount != 0 || NativeSpecialAttackTicksPerFrame != 0)
             || NativeSpecialAttackFrameCount is < 0 or > sbyte.MaxValue
             || NativeSpecialAttackTicksPerFrame is < 0 or > sbyte.MaxValue
             || NativeHitRecoveryFrameCount is < 0 or > sbyte.MaxValue

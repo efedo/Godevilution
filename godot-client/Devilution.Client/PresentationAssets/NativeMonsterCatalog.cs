@@ -1,3 +1,4 @@
+using Devilution.Protocol;
 using System.Collections.Frozen;
 using System.Text.Json;
 
@@ -82,8 +83,8 @@ public sealed class NativeMonsterCatalog
             throw new InvalidDataException("Native monster catalog collections exceed their bounds.");
         var bindings = new HashSet<(string, uint)>();
         foreach (var binding in data.ProfileBindings) {
-            if (binding is null || !NativeMonsterCatalogFormat.IsHash(binding.ContentManifestHash) || binding.LevelId > 8
-                || binding.Location != (binding.LevelId == 0 ? "town" : binding.LevelId < 5 ? "cathedral" : "catacombs")
+            if (binding is null || !NativeMonsterCatalogFormat.IsHash(binding.ContentManifestHash) || (binding.LevelId != 0 && !NativeDungeonFamilies.IsAvailable(binding.LevelId))
+                || binding.Location != NativeDungeonFamilies.Location(binding.LevelId)
                 || !bindings.Add((binding.ContentManifestHash, binding.LevelId))) throw new InvalidDataException("Invalid or duplicate native monster profile binding.");
         }
         var sources = new HashSet<string>(StringComparer.Ordinal);

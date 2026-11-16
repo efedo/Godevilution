@@ -1,3 +1,4 @@
+using Devilution.Domain;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -12,16 +13,18 @@ public sealed record DiabloNativeFloorEntry(
 {
     /** Catacombs only: the entering participant's life, an input of the native ready phase. */
     public int? CatacombsLifeQ6 { get; init; }
+    internal int? CurrentLifeQ6 { get => CatacombsLifeQ6; init => CatacombsLifeQ6 = value; }
 
     /** L5 only: TownWarpDown when the floor was first entered by the Town warp; null is Main. */
     public AuthoritativeCatacombsEntry? CatacombsEntry { get; init; }
+    internal AuthoritativeCatacombsEntry? DungeonEntry { get => CatacombsEntry; init => CatacombsEntry = value; }
 }
 
 /** Explicit depth-run definition; all mutable owners remain local to a simulation. */
 internal sealed class AuthoritativeCathedralNativeProgression
 {
     private readonly Func<DiabloNativeFloorEntry, AuthoritativeCathedralNativePopulationBuild> build;
-    private readonly Func<DiabloNativeFloorEntry, AuthoritativeCatacombsNativePopulationBuild>? buildCatacombs;
+    private readonly IReadOnlyDictionary<NativeDungeonFamily, AuthoritativeNativeDungeonFamilyPipeline> families;
     private readonly AuthoritativePlayerAnimationCatalog animations;
     private readonly IReadOnlyDictionary<uint, AuthoritativeCathedralDoorDefinition>? doors;
     internal AuthoritativeCathedralNativeProgression(string fingerprint,
@@ -30,10 +33,24 @@ internal sealed class AuthoritativeCathedralNativeProgression
         int maximumDepth = 2,
         int cohortFormatVersion = DiabloCohortState.NativeProgressionFormatVersion,
         IEnumerable<AuthoritativeCathedralDoorDefinition>? doors = null,
-        Func<DiabloNativeFloorEntry, AuthoritativeCatacombsNativePopulationBuild>? buildCatacombs = null)
+        Func<DiabloNativeFloorEntry, AuthoritativeCatacombsNativePopulationBuild>? buildCatacombs = null,
+        IReadOnlyList<AuthoritativeNativeDungeonFamilyPipeline>? dungeonFamilies = null)
     {
         if (!AuthoritativeNativeMonsterInitialization.IsFingerprint(fingerprint))
             throw new InvalidDataException("Native progression requires its complete validated run identity.");
+        if (buildCatacombs is not null && dungeonFamilies is not null)
+            throw new InvalidDataException("A family pipeline may be supplied only once.");
+        var installed = dungeonFamilies ?? (buildCatacombs is null ? [] : new[] {
+            new AuthoritativeNativeDungeonFamilyPipeline(NativeDungeonFamilies.Catacombs, entry => buildCatacombs(entry).AsDungeonFloor()),
+        });
+        var previous = NativeDungeonFamilies.Cathedral;
+        foreach (var pipeline in installed) {
+            var descriptor = pipeline.Descriptor;
+            if (!descriptor.Available || descriptor.PreviousFamily != previous.Family || descriptor.FirstDepth != previous.LastDepth + 1)
+                throw new InvalidDataException("Native family pipelines must form an available, ordered, contiguous dungeon chain.");
+            previous = descriptor;
+        }
+        families = installed.ToDictionary(pipeline => pipeline.Descriptor.Family);
         var isLegacyProgression = maximumDepth == 2
             && cohortFormatVersion == DiabloCohortState.NativeProgressionFormatVersion
             && doors is null;
@@ -41,16 +58,15 @@ internal sealed class AuthoritativeCathedralNativeProgression
             && cohortFormatVersion is DiabloCohortState.NativeDepthProgressionFormatVersion or DiabloCohortState.NativeTownProgressionFormatVersion
             && doors is not null;
         // Batch 2.2a: the Town run continues below L4 into the Catacombs.
-        var isCatacombsProgression = maximumDepth == AuthoritativeCatacombsNativeDepths.LastDepth
+        var isCatacombsProgression = maximumDepth == previous.LastDepth && installed.Count > 0
             && cohortFormatVersion == DiabloCohortState.NativeCatacombsProgressionFormatVersion
-            && doors is not null && buildCatacombs is not null;
+            && doors is not null && installed.Count > 0;
         if (!isLegacyProgression && !isDepthProgression && !isCatacombsProgression
-            || buildCatacombs is not null && !isCatacombsProgression)
+            || installed.Count > 0 && !isCatacombsProgression)
             throw new InvalidDataException("Native progression requires a supported depth and cohort format.");
         Fingerprint = fingerprint;
         this.animations = animations;
         this.build = build;
-        this.buildCatacombs = buildCatacombs;
         MaximumDepth = maximumDepth;
         CohortFormatVersion = cohortFormatVersion;
         if (!isLegacyProgression) {
@@ -68,17 +84,20 @@ internal sealed class AuthoritativeCathedralNativeProgression
 
     internal Func<DiabloContentActivation>? FreshActivation { get; init; }
     /** The trusted monster missile mappings Catacombs floors admit with. */
-    internal AuthoritativeMonsterMissileCatalog? CatacombsMissiles { get; init; }
+    internal AuthoritativeMonsterMissileCatalog? DungeonMissiles { get; init; }
     internal string Fingerprint { get; }
     internal int MaximumDepth { get; }
     internal int CohortFormatVersion { get; }
     internal bool Supports(uint levelId) => levelId > 1 && levelId <= MaximumDepth;
-    internal bool IsCatacombs(uint levelId) => buildCatacombs is not null && AuthoritativeCatacombsNativeDepths.Owns(levelId);
+    internal bool IsDungeonFamily(uint levelId) => NativeDungeonFamilies.At(levelId) is { } descriptor && families.ContainsKey(descriptor.Family);
+    private AuthoritativeNativeDungeonFamilyPipeline FamilyFor(uint levelId)
+        => NativeDungeonFamilies.At(levelId) is { } descriptor && families.TryGetValue(descriptor.Family, out var family)
+            ? family : throw new InvalidDataException("The native floor has no installed family pipeline.");
 
     internal AuthoritativeCathedralDoorDefinition GetDoor(uint levelId,
         AuthoritativeCathedralDoorCatalog initialDoors)
     {
-        if (!Supports(levelId) || IsCatacombs(levelId))
+        if (!Supports(levelId) || IsDungeonFamily(levelId))
             throw new InvalidDataException("A native progression door belongs to an unsupported floor.");
         if (doors is not null) {
             if (!doors.TryGetValue(levelId, out var definition))
@@ -93,7 +112,7 @@ internal sealed class AuthoritativeCathedralNativeProgression
     internal (DiabloNativeFloorEntry Entry, AuthoritativeCathedralNativePopulationBuild Build) Prepare(
         uint levelId, AuthoritativePlayerState player, IReadOnlySet<int> uniqueFlags)
     {
-        if (IsCatacombs(levelId))
+        if (IsDungeonFamily(levelId))
             throw new InvalidDataException("A Catacombs floor entry uses its own native owner.");
         return BuildCathedralEntry(SampleEntry(levelId, player, uniqueFlags));
     }
@@ -105,26 +124,26 @@ internal sealed class AuthoritativeCathedralNativeProgression
         return (entry with { GenerationFingerprint = prepared.Policy.Fingerprint }, prepared);
     }
 
-    internal (DiabloNativeFloorEntry Entry, AuthoritativeCatacombsNativePopulationBuild Build) PrepareCatacombs(
+    internal (DiabloNativeFloorEntry Entry, AuthoritativeNativeDungeonFloorBuild Build) PrepareDungeon(
         uint levelId, AuthoritativePlayerState player, IReadOnlySet<int> uniqueFlags,
         AuthoritativeCatacombsEntry? firstEntry = null)
     {
-        if (!IsCatacombs(levelId) || firstEntry is not (null or AuthoritativeCatacombsEntry.TownWarpDown))
+        if (!IsDungeonFamily(levelId) || firstEntry is not (null or AuthoritativeCatacombsEntry.TownWarpDown))
             throw new InvalidDataException("A Catacombs floor entry requires a Catacombs depth and stair or Town warp.");
         var townWarp = firstEntry == AuthoritativeCatacombsEntry.TownWarpDown;
-        if (townWarp && (levelId != AuthoritativeCatacombsNativeDepths.FirstDepth || player.LevelId != 0))
+        if (townWarp && (levelId != FamilyFor(levelId).Descriptor.FirstDepth || player.LevelId != 0))
             throw new InvalidDataException("The native Town warp enters only L5 from Town.");
         var entry = SampleEntry(levelId, player, uniqueFlags, townWarp) with {
-            CatacombsLifeQ6 = player.Life, CatacombsEntry = firstEntry,
+            CurrentLifeQ6 = player.Life, DungeonEntry = firstEntry,
         };
-        return BuildCatacombsEntry(entry);
+        return BuildDungeonEntry(entry);
     }
 
-    internal (DiabloNativeFloorEntry Entry, AuthoritativeCatacombsNativePopulationBuild Build) BuildCatacombsEntry(
+    internal (DiabloNativeFloorEntry Entry, AuthoritativeNativeDungeonFloorBuild Build) BuildDungeonEntry(
         DiabloNativeFloorEntry entry)
     {
-        var prepared = buildCatacombs!(entry);
-        return (entry with { GenerationFingerprint = prepared.Policy.Fingerprint }, prepared);
+        var prepared = FamilyFor(entry.LevelId).Build(entry);
+        return (entry with { GenerationFingerprint = prepared.Fingerprint }, prepared);
     }
 
     /** A plausible first entry for a throwaway run; its generated floor is never shown or saved. */
@@ -135,7 +154,7 @@ internal sealed class AuthoritativeCathedralNativeProgression
         return new DiabloNativeFloorEntry(levelId,
             new(life, mana, 10, animations.GetRequired(classId).IdleFrames, new(0, 0), true, true),
             uniqueFlags.Order().ToArray(), string.Empty) {
-            CatacombsLifeQ6 = IsCatacombs(levelId) ? life : null,
+            CurrentLifeQ6 = IsDungeonFamily(levelId) ? life : null,
         };
     }
 
@@ -160,21 +179,21 @@ internal sealed class AuthoritativeCathedralNativeProgression
         return generated;
     }
 
-    internal AuthoritativeCatacombsNativePopulationBuild RestoreCatacombs(DiabloNativeFloorEntry entry)
+    internal AuthoritativeNativeDungeonFloorBuild RestoreDungeon(DiabloNativeFloorEntry entry)
     {
         ValidateRetainedEntry(entry, catacombs: true);
-        var generated = buildCatacombs!(entry);
-        if (entry.GenerationFingerprint != generated.Policy.Fingerprint)
+        var generated = FamilyFor(entry.LevelId).Build(entry);
+        if (entry.GenerationFingerprint != generated.Fingerprint)
             throw new InvalidDataException("A retained native floor changed its first-entry generation identity.");
         return generated;
     }
 
     private void ValidateRetainedEntry(DiabloNativeFloorEntry entry, bool catacombs)
     {
-        if (!Supports(entry.LevelId) || IsCatacombs(entry.LevelId) != catacombs
-            || (entry.CatacombsLifeQ6 is > 0) != catacombs || entry.Hero is null || entry.InitialUniqueItemFlags is null
-            || entry.CatacombsEntry is not (null or AuthoritativeCatacombsEntry.TownWarpDown)
-            || entry.CatacombsEntry is not null && entry.LevelId != AuthoritativeCatacombsNativeDepths.FirstDepth
+        if (!Supports(entry.LevelId) || IsDungeonFamily(entry.LevelId) != catacombs
+            || (entry.CurrentLifeQ6 is > 0) != catacombs || entry.Hero is null || entry.InitialUniqueItemFlags is null
+            || entry.DungeonEntry is not (null or AuthoritativeCatacombsEntry.TownWarpDown)
+            || entry.DungeonEntry is not null && entry.LevelId != FamilyFor(entry.LevelId).Descriptor.FirstDepth
             || entry.InitialUniqueItemFlags.Any(flag => flag is < 0 or >= 128)
             || !entry.InitialUniqueItemFlags.SequenceEqual(entry.InitialUniqueItemFlags.Distinct().Order()))
             throw new InvalidDataException("A retained native floor has an invalid first-entry context.");
@@ -192,5 +211,5 @@ internal sealed record NativeProgressionRestoreContext(
     DiabloWorldGeometryState BackingGeometry)
 {
     /** Catacombs floors regenerated from their saved first-entry contexts (format 12). */
-    internal IReadOnlyList<AuthoritativeCatacombsNativePopulationBuild> CatacombsFloors { get; init; } = [];
+    internal IReadOnlyList<AuthoritativeNativeDungeonFloorBuild> DungeonFloors { get; init; } = [];
 }

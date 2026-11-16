@@ -1,7 +1,8 @@
+using Devilution.Domain;
 namespace Devilution.Diablo;
 
 /** Detached identity and impact-time source facts for one native C2 monster Arrow. */
-public sealed record AuthoritativeNativeCatacombsArrowState(
+public sealed record AuthoritativeNativeArrowState(
     uint ProjectileEntityId,
     uint SourceEntityId,
     int NativeSlot,
@@ -37,10 +38,10 @@ public sealed record AuthoritativeNativeCatacombsArrowState(
     private const int LevelWidth = AuthoritativeCathedralThemeRoomState.Width;
     private const uint FlightDuration = 256;
 
-    internal static AuthoritativeNativeCatacombsArrowState Create(
+    internal static AuthoritativeNativeArrowState Create(
         AuthoritativeCombatTarget source,
         AuthoritativeProjectile projectile,
-        AuthoritativeNativeCatacombsRangedAction action,
+        AuthoritativeNativeRangedAction action,
         AuthoritativeMonsterMissileDefinition missile,
         AuthoritativeNativePopulationBindings bindings,
         int characterClassId,
@@ -65,7 +66,7 @@ public sealed record AuthoritativeNativeCatacombsArrowState(
             || projectile.TargetX != effectiveDestination.X || projectile.TargetY != effectiveDestination.Y
             || direction16 != expectedDirection16)
             throw new InvalidDataException("A native Catacombs Arrow changed its requested or effective launch direction.");
-        var state = new AuthoritativeNativeCatacombsArrowState(
+        var state = new AuthoritativeNativeArrowState(
             projectile.EntityId,
             source.EntityId,
             initialization.Binding.NativeSlot,
@@ -78,7 +79,7 @@ public sealed record AuthoritativeNativeCatacombsArrowState(
             source.NativeAi ?? string.Empty,
             initialization.MetadataFingerprint,
             bindings.Fingerprint,
-            AuthoritativeNativeCatacombsRangedAction.ComputeMissileMappingFingerprint(missile),
+            AuthoritativeNativeRangedAction.ComputeMissileMappingFingerprint(missile),
             projectile.StartX,
             projectile.StartY,
             action.TargetX,
@@ -107,7 +108,7 @@ public sealed record AuthoritativeNativeCatacombsArrowState(
     {
         if (ProjectileEntityId == 0 || SourceEntityId == 0 || NativeSlot is < 0 or >= AuthoritativeCathedralThemeRoomState.MonsterCapacity
             || ContentMonsterId == 0 || NativeTypeId is < 0 or >= AuthoritativeCathedralRawMonsterDefinition.RawCatalogCount
-            || LevelId == 0 || Depth is < 5 or > 8 || TargetEntityId == 0
+            || LevelId == 0 || (!NativeDungeonFamilies.IsAvailable(Depth) || Depth <= NativeDungeonFamilies.Cathedral.LastDepth) || TargetEntityId == 0
             || CharacterClassId is not (0 or 1 or 2)
             || NativeAi is not ("SkeletonRanged" or "GoatRanged")
             || !AuthoritativeNativeMonsterInitialization.IsFingerprint(MetadataFingerprint)
@@ -201,7 +202,7 @@ public sealed record AuthoritativeNativeCatacombsArrowState(
             || source.EntityId != SourceEntityId || source.MonsterId != ContentMonsterId || source.LevelId != LevelId
             || source.NativeAi != NativeAi
             || source.NativeInitialization is not { } initialization
-            || initialization.CatacombsDepth != Depth
+            || initialization.DungeonDepth != Depth
             || initialization.Binding.NativeSlot != NativeSlot
             || initialization.Binding.NativeTypeId != NativeTypeId
             || initialization.MetadataFingerprint != MetadataFingerprint)
@@ -216,7 +217,7 @@ public sealed record AuthoritativeNativeCatacombsArrowState(
             SourcePositionX, SourcePositionY, SourceMonsterLevel, SourceToHit, SourceMinimumDamage,
             SourceMaximumDamage, 0, SourceIsPlayerMinion, SourceIsBerserked);
 
-    internal AuthoritativeNativeCatacombsArrowState RefreshSource(AuthoritativeCombatTarget source)
+    internal AuthoritativeNativeArrowState RefreshSource(AuthoritativeCombatTarget source)
     {
         ArgumentNullException.ThrowIfNull(source);
         if (source.EntityId != SourceEntityId || source.LevelId != LevelId
@@ -242,7 +243,7 @@ public sealed record AuthoritativeNativeCatacombsArrowState(
         return refreshed;
     }
 
-    internal AuthoritativeNativeCatacombsArrowState Advance(uint distance, short collisionHash)
+    internal AuthoritativeNativeArrowState Advance(uint distance, short collisionHash)
     {
         ValidateShape();
         if (distance != MissileDistance + 1 || distance >= FlightDuration)

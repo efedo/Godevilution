@@ -21,7 +21,7 @@ public sealed partial class DiabloSimulation
             native.ValidateTarget(target.EntityId, target.MonsterId, target.LevelId,
                 target.IsUnique, target.UniqueIdentity);
             // Catacombs actors carry their floor owner's C2 metadata identity.
-            var expected = native.CatacombsDepth == 0 ? fingerprint
+            var expected = native.DungeonDepth == 0 ? fingerprint
                 : WorldState.NativePopulationForLevel(target.LevelId)?.MonsterMetadataFingerprint;
             if (expected != native.MetadataFingerprint)
                 throw new InvalidDataException("Native actor initialization uses different runtime metadata.");

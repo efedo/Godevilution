@@ -35,8 +35,8 @@ public sealed partial class DiabloWorldState
                 throw new InvalidDataException("Native restored floor owners do not match the explicit run and item registry.");
             foreach (var owner in restored.Owners)
                 Bind(ref LevelStateFor(owner.LevelId).Population, owner.Bindings);
-            foreach (var build in restored.CatacombsFloors)
-                Bind(ref LevelStateFor(build.Policy.Bindings.LevelId).Population, build.Policy.Bindings);
+            foreach (var build in restored.DungeonFloors)
+                Bind(ref LevelStateFor(build.Owner.LevelId).Population, build.Owner);
         } else {
             nativePopulationPolicy.ValidateItemProfile(options.NativeCathedralItems);
         }
@@ -103,7 +103,7 @@ public sealed partial class DiabloWorldState
         DiabloCathedralDoorCheckpoint.RequireSameGeometry(trustedCathedralDoorBackingGeometry, checkpoint.BackingGeometry);
         var backing = new AuthoritativeWorld();
         backing.RestoreGeometryState(checkpoint.BackingGeometry);
-        var owners = NativePopulationOwners.Where(owner => owner.Family != AuthoritativeNativePopulationFamily.Catacombs)
+        var owners = NativePopulationOwners.Where(owner => !owner.UsesExtendedMonsterState)
             .OrderBy(policy => policy.LevelId).ToArray();
         if (!checkpoint.DoorLevels.Select(level => level.LevelId).SequenceEqual(owners.Select(owner => owner.LevelId)))
             throw new InvalidDataException("Native doors require every retained floor owner exactly once.");
@@ -112,7 +112,7 @@ public sealed partial class DiabloWorldState
         if (!effective.Keys.Order().SequenceEqual(legitimate.Keys.Order()))
             throw new InvalidDataException("Native door checkpoint changed complete level coverage.");
         // Catacombs floors restart from generated geometry; their door owner reapplies saved states.
-        foreach (var owner in NativePopulationOwners.Where(owner => owner.Family == AuthoritativeNativePopulationFamily.Catacombs))
+        foreach (var owner in NativePopulationOwners.Where(owner => owner.UsesExtendedMonsterState))
             effective[owner.LevelId] = legitimate[owner.LevelId];
         foreach (var entry in effective)
             if (!owners.Any(owner => owner.LevelId == entry.Key))
