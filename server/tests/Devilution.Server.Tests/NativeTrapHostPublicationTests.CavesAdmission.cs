@@ -8,7 +8,7 @@ namespace Devilution.Server.Tests;
 
 public sealed partial class NativeTrapHostPublicationTests
 {
-    [Theory] [InlineData(74, 1)] [InlineData(75, 1)] [InlineData(74, 7)] [InlineData(75, 7)]
+    [Theory] [InlineData(74, 0)] [InlineData(75, 0)] [InlineData(74, 1)] [InlineData(75, 1)] [InlineData(74, 7)] [InlineData(75, 7)]
     public void CavesDoorWallMissilesReachBothSnapshotAdmissionLayers(int nativeDoor, int missileType)
     {
         var missile = new BoundaryMissile(new(missileType, false, 56, 56, 60, 60, false, 2588, TriggerType: 42), 8, 0);
@@ -19,6 +19,8 @@ public sealed partial class NativeTrapHostPublicationTests
             [], [], objects, [], projectiles, null));
         AuthoritativeSnapshotValidator.Validate(wire);
         new AuthoritativeClientModel().Apply(new AuthoritativeClientMessage(Snapshot: wire));
+        // Ordinary arrows retain the existing owner-agnostic weapon-projectile wire shape.
+        if (missileType == 0) return;
         var wrong = wire.Clone();
         wrong.Objects.Single(o => o.NativeObjectId == nativeDoor).NativeObjectId = 96;
         Assert.Throws<InvalidDataException>(() => AuthoritativeSnapshotValidator.Validate(wrong));
