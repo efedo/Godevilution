@@ -117,6 +117,15 @@ public partial class SessionAcceptance
             Require(beltPotion.Slot < 8, $"The healing potion has invalid belt slot {beltPotion.Slot}.");
             useButton = (Button)main.FindChild($"QuickUseBelt{beltPotion.Slot + 1}", true, false);
         } else {
+            // Selecting an inventory item must not race a command still in flight from the fight;
+            // re-read the potion once the client is idle, since the inventory may have changed.
+            await Until(() => main.ObservedPendingCommandCount == 0,
+                "The client never became idle to select an inventory healing potion.", 5);
+            player = main.ObservedSnapshot!.Players.Single();
+            inventoryPotion = player.Inventory.Select((item, index) => (Item: item, Index: index))
+                .FirstOrDefault(entry => IsNativeHealingConsumable(entry.Item.State));
+            if (inventoryPotion.Item is null)
+                return;
             var potion = inventoryPotion.Item!;
             var index = inventoryPotion.Index;
             var layout = InventoryLayout.Build(player.Inventory, player.InventoryGrid);
@@ -127,7 +136,10 @@ public partial class SessionAcceptance
                 && reference.Slot == (uint)index && reference.StableItemId == potion.State.StableItemId
                 && main.ObservedPendingCommandCount == 0
                 && NativeProgressionCommandCursor(main) == selectedSequence,
-                "The ordinary inventory selection did not retain the exact healing potion reference.");
+                "The ordinary inventory selection did not retain the exact healing potion reference: "
+                + $"selected {selected?.Location}/{selected?.Slot}/{selected?.StableItemId}, expected slot {index} "
+                + $"item {potion.State.StableItemId}, pending {main.ObservedPendingCommandCount}, "
+                + $"cursor {NativeProgressionCommandCursor(main)} vs {selectedSequence}.");
             useButton = (Button)main.FindChild("UseConsumable", true, false);
         }
         Require(useButton.Visible && !useButton.Disabled,

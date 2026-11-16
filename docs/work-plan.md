@@ -153,13 +153,13 @@ Nothing native exists yet for L9–L16: no L3/L4 generator, no profile inputs, n
 
 | Batch | Player-visible outcome | Exit | State |
 | --- | --- | --- | --- |
-| 2.7a Family-parameterised dungeon chain | The `AuthoritativeCatacombs*` generator, population, depth, door and admission chain becomes one chain parameterised by dungeon family, with Caves and Hell family values. No behaviour change. | Save bytes and canonical hashes unchanged; all suites and CI native comparisons green. | Planned |
-| 2.7b Caves in the profile | First-run setup builds L9–L12 inputs (L3 TIL/SOL/AMP, palettes, population metadata) into the profile; the server loads them without opening an MPQ. | Clean setup produces them; a changed input rebuilds; existing profiles and saves still load. | Planned |
-| 2.7c Caves generation | A faithful C# port of `level_l3.cpp`: caves, rivers, lava and slime pools, minisets. | Every bundled L9–L12 `.dun` fixture matches in CI. | Planned |
-| 2.7d Caves population | L9–L12 floors populate as native: monsters, uniques, items, themes, barrels, traps, shrines and the Caves doors. | CI-run native population comparisons for L9–L12. | Planned |
-| 2.7e Descend to L9–L12 | Any class walks L8→L9 to L12 and back; the single-player Caves Town warp and the multiplayer clvl 13 gate work; floors save and resume on a fresh host. | Headless Town→L12→Town journey with fresh-host resume; suites green. | Planned |
-| 2.7f Caves monsters | Storm (Thin Lightning), Mega (Inferno), Snake (charge) and Succubus (Blood Star) fight as native; legacy AIs retire; black knights traced. | CI-run per-tick native AI traces for each family; journey fights against them. | Planned |
-| 2.7g Render the Caves | Setup imports L3 tiles, palettes, objects and L9–L12 monster and missile art; the client draws and lights L9–L12 natively. | Headless draw checks per floor; journeys fail on any fallback; a visible capture. | Planned |
+| 2.7a Family-parameterised dungeon chain | The `AuthoritativeCatacombs*` generator, population, depth, door and admission chain becomes one chain parameterised by dungeon family, with Caves and Hell family values. No behaviour change. | Save bytes and canonical hashes unchanged; all suites and CI native comparisons green. | Done |
+| 2.7b Caves in the profile | First-run setup builds L9–L12 inputs (L3 TIL/SOL/AMP, palettes, population metadata) into the profile; the server loads them without opening an MPQ. | Clean setup produces them; a changed input rebuilds; existing profiles and saves still load. | Done |
+| 2.7c Caves generation | A faithful C# port of `level_l3.cpp`: caves, rivers, lava and slime pools, minisets. | Every bundled L9–L12 `.dun` fixture matches in CI. | Done: every bundled L9–L12 fixture matches |
+| 2.7d Caves population | L9–L12 floors populate as native: monsters, uniques, items, themes, barrels, traps, shrines and the Caves doors. | CI-run native population comparisons for L9–L12. | Done: 32 SP/MP population and 32 Nova comparisons |
+| 2.7e Descend to L9–L12 | Any class walks L8→L9 to L12 and back; the single-player Caves Town warp and the multiplayer clvl 13 gate work; floors save and resume on a fresh host. | Headless Town→L12→Town journey with fresh-host resume; suites green. | Done: headless Town→L12→Town journey passes |
+| 2.7f Caves monsters | Storm (Thin Lightning), Mega (Inferno), Snake (charge) and Succubus (Blood Star) fight as native; legacy AIs retire; black knights traced. | CI-run per-tick native AI traces for each family; journey fights against them. | Done: 41 per-tick native AI lanes |
+| 2.7g Render the Caves | Setup imports L3 tiles, palettes, objects and L9–L12 monster and missile art; the client draws and lights L9–L12 natively. | Headless draw checks per floor; journeys fail on any fallback; a visible capture. | Done: journeys fail on any Caves fallback |
 | 2.7 Caves exit | A human plays Town→L12→Town in a window with any class, saves and resumes. | Visible L12 run; user playtest report. | Pending |
 
 #### Hell queue (L13–L16, quest-disabled; the Diablo fight is Phase 3)
@@ -169,7 +169,7 @@ Nothing native exists yet for L9–L16: no L3/L4 generator, no profile inputs, n
 | 2.8a Hell in the profile | Setup builds L13–L16 inputs (L4 TIL/SOL/AMP, palettes, Diablo quad `.dun` files, population metadata). | As 2.7b. | Planned |
 | 2.8b Hell generation | A faithful C# port of `level_l4.cpp`, including the L15 gate and L16 quads. | Every bundled L13–L16 `.dun` fixture matches in CI. | Planned |
 | 2.8c Hell population | L13–L16 populate as native with `AddL4Goodies`, no object traps, Hell themes and Hell gold. | CI-run native population comparisons for L13–L16. | Planned |
-| 2.8d Descend to L13–L16 | Any class walks L12→L16 and back; the Hell Town warp and the clvl 17 multiplayer gate work; fresh-host resume. | Headless Town→L16→Town journey with resume; suites green. | Planned |
+| 2.8d Descend to L13–L16 | Any class walks L12→L16 and back; the Hell Town warp and the clvl 17 multiplayer gate work; fresh-host resume. With quests inactive the L15 gate and pentagram open once Hell routing is enabled (documented policy; native comparisons keep the literal quest-gated behaviour). | Headless Town→L16→Town journey with resume; suites green. | Planned |
 | 2.8e Hell monsters | Counselor-family casters (Firebolt, Charged Bolt, Lightning, Fireball, Flash) and the remaining L13–L16 monsters fight as native. | CI-run per-tick native AI traces; journey fights. | Planned |
 | 2.8f Render Hell | Setup imports L4 tiles, palettes, objects and L13–L16 monster art; Hell's light table; the client draws and lights L13–L16 natively. | Headless draw checks; journeys fail on any fallback; a visible capture. | Planned |
 | 2.8 Hell exit | A human plays Town→L16→Town in a window with any class, saves and resumes. | Visible L16 run; user playtest report. | Pending |

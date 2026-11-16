@@ -174,6 +174,8 @@ Passing a scoped test or adding a schema version does not close a milestone.
 - Since 2.6j–2.6m solid objects block movement opened or not, every L1–L8 object and Town
   Portal draws native art, non-native helper overlays are off by default, and an optional
   smooth lighting mode blends light per pixel; journeys fail on any placeholder draw.
+- Since 2.7a–2.7g the Caves (L9–L12) generate, populate, fight and draw as native and can be
+  walked from L8 and through the Town warp; a headless Town→L12→Town journey resumes on a fresh host.
 - Optional original player, Town, resident and Cathedral object art pass scoped
   native comparisons; see [test history](test-history.md). Live animation phase,
   lighting, palette cycling, transparency and rendered comparisons remain open.
