@@ -53,9 +53,17 @@ public sealed partial class DiabloCombatCommandProcessor
             || NativeWalk(context, rightFirst ? NativeLeft(direction) : NativeRight(direction));
     }
 
+    /** monsters.cpp SnakeAi -> LineClear(IsTileAvailable): normalized tie-breaking; endpoints never block success. */
     private bool NativeSnakeLineClear(NativeRangedAiContext context)
-        => Devilution.Engine.DeterministicGridLineTraversal.HasLineOfSight(context.Target.PositionX, context.Target.PositionY,
-            context.EnemyX, context.EnemyY, (x, y) => !NativeChargeTileAvailable(context.Target, x, y, context.Players));
+        => Devilution.Engine.DeterministicGridLineTraversal.HasNativeLineClear(context.Target.PositionX, context.Target.PositionY,
+            context.EnemyX, context.EnemyY, (x, y) => x == context.EnemyX && y == context.EnemyY
+                || NativeChargeTileAvailable(context.Target, x, y, context.Players));
+
+    /** monsters.cpp MegaAi -> LineClearMissile: BlockMissile terrain only, with the same native endpoint rule. */
+    private bool NativeMegaLineClear(NativeRangedAiContext context)
+        => Devilution.Engine.DeterministicGridLineTraversal.HasNativeLineClear(context.Target.PositionX, context.Target.PositionY,
+            context.EnemyX, context.EnemyY, (x, y) => x == context.EnemyX && y == context.EnemyY
+                || !world.IsMissileGeometryBlocked(context.Target.LevelId, x, y));
 
     /** legacy-native/game/monsters/monsters.cpp SkeletonAi, also MegaAi's distance >= 5 branch. */
     private void NativeSkeletonAi(NativeRangedAiContext context)
@@ -101,7 +109,7 @@ public sealed partial class DiabloCombatCommandProcessor
         if (context.Vars.Goal == NativeNormalGoal) {
             if ((distance >= 3 && v < 5 * (monster.Intelligence + 2)
                     || v < 5 * (monster.Intelligence + 1) || context.Vars.GoalVar3 == 4)
-                && world.HasMissileLineOfSight(monster.LevelId, monster.PositionX, monster.PositionY, context.EnemyX, context.EnemyY)) {
+                && NativeMegaLineClear(context)) {
                 StartNativeRangedAttack(context, "InfernoControl", 0, special: true);
             } else if (distance >= 2) {
                 v = random.GenerateRnd(100);

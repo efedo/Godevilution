@@ -46,7 +46,7 @@ public sealed partial class DiabloCombatCommandProcessor
         if (lightning) {
             duration--;
             foreach (var tile in MoveNativeProjectile(controller)) {
-                if (world.IsMissileBlocked(controller.LevelId, tile.X, tile.Y)) {
+                if (world.IsMissileGeometryBlocked(controller.LevelId, tile.X, tile.Y)) {
                     controller.PositionX = tile.X; controller.PositionY = tile.Y;
                     duration = 0; break;
                 }
@@ -59,7 +59,7 @@ public sealed partial class DiabloCombatCommandProcessor
         }
         if (controller.PositionX != previousX || controller.PositionY != previousY) {
             if (world.ContainsPosition(controller.LevelId, controller.PositionX, controller.PositionY)
-                && !world.IsMissileBlocked(controller.LevelId, controller.PositionX, controller.PositionY)) {
+                && !world.IsMissileGeometryBlocked(controller.LevelId, controller.PositionX, controller.PositionY)) {
                 CreateNativeCavesMissileSegment(controller, lightning, damage);
             } else duration = 0;
             if (!lightning) controller.PathIndex++;
@@ -135,6 +135,19 @@ public sealed partial class DiabloCombatCommandProcessor
             if (other.EntityId != monster.EntityId && other.LevelId == monster.LevelId
                 && (other.DeathTicksRemaining > 0 || other.IsPetrified)
                 && other.PositionX == x && other.PositionY == y) return false;
+        return NativeChargeTileSafe(monster, x, y);
+    }
+
+    /** monsters.cpp IsTileSafe: only Fire Wall/Lightning Wall flags, and immunity rather than resistance. */
+    private bool NativeChargeTileSafe(AuthoritativeCombatTarget monster, int x, int y)
+    {
+        var diablo = monster.NativeInitialization?.Binding.NativeTypeId == 110; // MT_DIABLO always fears both walls.
+        foreach (var missile in world.Projectiles.Values) {
+            if (missile.LevelId != monster.LevelId || missile.PositionX != x || missile.PositionY != y
+                || missile.RemainingTicks == 0 || missile.Behavior != AuthoritativeProjectileBehavior.FireWallSegment) continue;
+            if (missile.DamageType == AuthoritativeDamageType.Fire && (diablo || monster.FireResistance < 100)
+                || missile.DamageType == AuthoritativeDamageType.Lightning && (diablo || monster.LightningResistance < 100)) return false;
+        }
         return true;
     }
 
@@ -144,6 +157,10 @@ public sealed partial class DiabloCombatCommandProcessor
     {
         if (!world.CombatTargets.TryGetValue(projectile.SourceEntityId, out var monster)
             || monster.HitPointsQ6 <= 0 || monster.NativeAiVars is not { Charging: true }) {
+            world.Projectiles.Remove(projectile.EntityId); return;
+        }
+        if (monster.IsPetrified) {
+            monster.RestoreNativeAiVars(monster.NativeAiVars with { Charging = false });
             world.Projectiles.Remove(projectile.EntityId); return;
         }
         var previous = CalculateMissileTile(projectile.StartX, projectile.StartY, projectile.TraveledX, projectile.TraveledY);
@@ -165,10 +182,11 @@ public sealed partial class DiabloCombatCommandProcessor
             random.AdvanceRndSeed(); // MissToMonst -> startHit(0) -> playEffect(Hit).
             // Native's collision position is the one-step position, even when only the two-step lookahead was blocked.
             var victim = players.FirstOrDefault(player => player.LevelId == monster.LevelId && player.Life >= 64
-                && player.PositionX == next.X && player.PositionY == next.Y && !player.IsMoving);
+                && player.PositionX == next.X && player.PositionY == next.Y);
             if (victim is not null && !IsPlayerProtectedByFlash(victim) && !IsPlayerEtherealized(victim))
                 ResolveMonsterMeleeEffect(monster, victim, players, tick, events, victim.ArmorClass,
-                    unchecked((uint)tick ^ monster.EntityId ^ victim.EntityId), usesSpecialAttack: true, attackToHitOverride: 500);
+                    unchecked((uint)tick ^ monster.EntityId ^ victim.EntityId), usesSpecialAttack: true, attackToHitOverride: 500,
+                    nativeChargeDamage: true);
             world.Projectiles.Remove(projectile.EntityId);
             return;
         }

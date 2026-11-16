@@ -993,6 +993,9 @@ public sealed partial class DiabloCombatCommandProcessor
      */
     private bool IsNativeRetreatTarget(AuthoritativeCombatTarget target)
     {
+        // Monster::isPossibleToHit also excludes Charge, for melee and every missile hit path using these goal gates.
+        if (target.NativeAiVars is { Charging: true })
+            return true;
         if (UsesNativeCounselorAi(target) && target.CounselorRetreatTicks != 0)
             return true;
 

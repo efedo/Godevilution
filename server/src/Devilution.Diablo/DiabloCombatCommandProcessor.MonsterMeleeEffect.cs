@@ -14,7 +14,7 @@ public sealed partial class DiabloCombatCommandProcessor
         ICollection<DiabloDirectedGameplayEvent> events,
         int armorClass,
         uint attackSeed,
-        bool usesSpecialAttack, int? attackToHitOverride = null, int damageAdjustment = 0)
+        bool usesSpecialAttack, int? attackToHitOverride = null, int damageAdjustment = 0, bool nativeChargeDamage = false)
     {
         var usesNativeCombatStream = gameMode == DiabloGameMode.SinglePlayer
             || gameMode == DiabloGameMode.Multiplayer
@@ -54,11 +54,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 // Q6 damage and one charge is consumed.
                 if (victim.ReflectCharges > 0) {
                     victim.ReflectCharges--;
-                    var reflectedBaseQ6 = AuthoritativeEquipmentIncomingDamageRules
-                        .ApplyGetHitQ6(
-                            checked(RollEffectiveMonsterDamageQ6(target, usesSpecialAttack) + damageAdjustment * DeterministicFixedPointQ6.Scale),
-                            DeterministicFixedPointQ6.Scale,
-                            victim.Equipment);
+                    var reflectedBaseQ6 = RollMonsterMeleeDamageQ6(target, victim, usesSpecialAttack, damageAdjustment, nativeChargeDamage);
                     var reflectMinimum = reflectSpell?.ReflectDamagePercentMinimum > 0
                         ? reflectSpell.ReflectDamagePercentMinimum
                         : NativeReflectDamagePercentMinimum;
@@ -90,10 +86,7 @@ public sealed partial class DiabloCombatCommandProcessor
             && attackToHit > 0;
         int damageQ6;
         if (usesNativeFixedPointDamage) {
-            damageQ6 = AuthoritativeEquipmentIncomingDamageRules.ApplyGetHitQ6(
-                checked(RollEffectiveMonsterDamageQ6(target, usesSpecialAttack) + damageAdjustment * DeterministicFixedPointQ6.Scale),
-                DeterministicFixedPointQ6.Scale,
-                victim.Equipment);
+            damageQ6 = RollMonsterMeleeDamageQ6(target, victim, usesSpecialAttack, damageAdjustment, nativeChargeDamage);
         } else {
             var attackDamage = usesSpecialAttack
                 ? usesNativeCombatStream
@@ -225,4 +218,15 @@ public sealed partial class DiabloCombatCommandProcessor
             && IsFamiliarLightningMissile(postMeleeMissile))
             CreateFamiliarLightningProjectile(target, victim, postMeleeMissile);
     }
+    /** MonsterAttackPlayer clamps a successful charge hit after _pIGetHit, even when a Snake's special damage is zero. */
+    private int RollMonsterMeleeDamageQ6(AuthoritativeCombatTarget target, AuthoritativePlayerState victim,
+        bool special, int adjustment, bool nativeCharge)
+    {
+        var damage = checked(RollEffectiveMonsterDamageQ6(target, special) + adjustment * DeterministicFixedPointQ6.Scale);
+        if (nativeCharge)
+            return Math.Max(DeterministicFixedPointQ6.Scale, checked(damage
+                + AuthoritativeEquipmentIncomingDamageRules.ResolveGetHitBonus(victim.Equipment) * DeterministicFixedPointQ6.Scale));
+        return AuthoritativeEquipmentIncomingDamageRules.ApplyGetHitQ6(damage, DeterministicFixedPointQ6.Scale, victim.Equipment);
+    }
+
 }
