@@ -47,9 +47,17 @@ public sealed class NativeCavesPlayerMissileBoundaryTests
     [InlineData(32, "Nova", false)]
     public void OnlyARetreatingIllusionWeaverEscapesPlayerMissiles(int nativeType, string path, bool hittable)
     {
+        AssertRetreatHit(nativeType, path, hittable, target => target.StartSneakRetreat(9));
+        // Live native SneakAi records the Retreat goal without the compatibility countdown.
+        AssertRetreatHit(nativeType, path, hittable,
+            target => target.RestoreNativeSneakState(new AuthoritativeNativeSneakState(0, 0, true, 0)));
+    }
+
+    private static void AssertRetreatHit(int nativeType, string path, bool hittable, Action<AuthoritativeCombatTarget> retreat)
+    {
         // isPossibleToHit excludes Retreat only for MT_ILLWEAV; Hidden, Stalker and Unseen stay hittable.
         var f = new NativeMonsterAnimationFixture(nativeType: nativeType);
-        f.Target.StartSneakRetreat(9);
+        retreat(f.Target);
         f.Target.IsPetrified = true;
         f.Player.PositionX = 50; f.Player.PositionY = 50;
         var playerClass = f.NativeWorld.Classes.Definitions.Single(value => value.IsDefault);

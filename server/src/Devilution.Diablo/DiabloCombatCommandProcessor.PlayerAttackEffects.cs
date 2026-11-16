@@ -1000,8 +1000,10 @@ public sealed partial class DiabloCombatCommandProcessor
             return true;
 
         // Only Illusion Weaver (MT_ILLWEAV) is unhittable while retreating; other Sneak
-        // monsters stay hittable. Its retreat countdown represents MonsterGoal::Retreat.
-        return UsesNativeAi(target, "Sneak") && target.SneakRetreatTicks != 0
+        // monsters stay hittable. Native SneakAi keeps MonsterGoal::Retreat in NativeSneak;
+        // the compatibility path uses the retreat countdown.
+        return UsesNativeAi(target, "Sneak")
+            && (target.SneakRetreatTicks != 0 || target.NativeSneak is { Retreat: true })
             && IsNativeIllusionWeaver(target);
     }
 
