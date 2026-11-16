@@ -12,6 +12,7 @@ internal static class Program
     private const string DoorUsage = "Cathedral.Playtest --base-directory <pack> --geometry-directory <semantic TSVs> --output-directory <new directory> --depth-seeds <seed1,seed2,seed3,seed4> --cathedral-doors [--placement-policy <none|authored-diagnostic>]";
     private const string PopulationMetadataUsage = "Cathedral.Playtest --compile-population-metadata --metadata-directory <complete semantic TSVs> --output-directory <new directory>";
     private const string CavesPopulationMetadataUsage = "Cathedral.Playtest --compile-caves-population-metadata --metadata-directory <complete semantic TSVs> --output-directory <new directory>";
+    private const string HellPopulationMetadataUsage = "Cathedral.Playtest --compile-hell-population-metadata --metadata-directory <complete semantic TSVs> --output-directory <new directory>";
     private const string CatacombsPopulationMetadataUsage = "Cathedral.Playtest --compile-catacombs-population-metadata --metadata-directory <complete semantic TSVs> --output-directory <new directory>";
     private const string NativePopulationUsage = "Cathedral.Playtest --native-cathedral-population --base-directory <pack> --geometry-directory <semantic TSVs> --metadata-directory <complete population pack> --monster-runtime-table <TSV> --inventory-footprints <captured TSV> --output-directory <new directory> --depth-seeds 2588,2588,1,4294967295";
     private const string NativeDepthProgressionUsage = "Cathedral.Playtest --native-cathedral-depth-progression --base-directory <pack> --geometry-directory <semantic TSVs> --metadata-directory <complete population pack> --monster-runtime-table <TSV> --inventory-footprints <captured TSV> --output-directory <new directory> --depth-seeds 2588,2588,1,4294967295";
@@ -29,6 +30,7 @@ internal static class Program
                 Console.WriteLine(PopulationMetadataUsage);
                 Console.WriteLine(CatacombsPopulationMetadataUsage);
                 Console.WriteLine(CavesPopulationMetadataUsage);
+                Console.WriteLine(HellPopulationMetadataUsage);
                 Console.WriteLine(NativePopulationUsage);
                 Console.WriteLine(NativePopulationUsage.Replace("--native-cathedral-population", "--native-cathedral-progression"));
                 Console.WriteLine(NativeDepthProgressionUsage);
@@ -45,6 +47,8 @@ internal static class Program
                 || args.Contains("--native-cathedral-progression", StringComparer.Ordinal)
                 || args.Contains("--native-cathedral-depth-progression", StringComparer.Ordinal))
                 return CompileNativePopulation(args);
+            if (args.Contains("--compile-hell-population-metadata", StringComparer.Ordinal))
+                return CompilePopulationMetadata(args, hell: true);
             if (args.Contains("--compile-caves-population-metadata", StringComparer.Ordinal))
                 return CompilePopulationMetadata(args, caves: true);
             if (args.Contains("--compile-catacombs-population-metadata", StringComparer.Ordinal))
@@ -160,10 +164,10 @@ internal static class Program
         return 0;
     }
 
-    private static int CompilePopulationMetadata(string[] args, bool catacombs = false, bool caves = false)
+    private static int CompilePopulationMetadata(string[] args, bool catacombs = false, bool caves = false, bool hell = false)
     {
-        var mode = caves ? "--compile-caves-population-metadata" : catacombs ? "--compile-catacombs-population-metadata" : "--compile-population-metadata";
-        var usage = caves ? CavesPopulationMetadataUsage : catacombs ? CatacombsPopulationMetadataUsage : PopulationMetadataUsage;
+        var mode = hell ? "--compile-hell-population-metadata" : caves ? "--compile-caves-population-metadata" : catacombs ? "--compile-catacombs-population-metadata" : "--compile-population-metadata";
+        var usage = hell ? HellPopulationMetadataUsage : caves ? CavesPopulationMetadataUsage : catacombs ? CatacombsPopulationMetadataUsage : PopulationMetadataUsage;
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         var flag = false;
         for (var index = 0; index < args.Length; index++) {
@@ -179,7 +183,11 @@ internal static class Program
         if (!flag || !values.TryGetValue("--metadata-directory", out var input)
             || !values.TryGetValue("--output-directory", out var output))
             throw new ArgumentException(usage);
-        if (caves) {
+        if (hell) {
+            var receipt = HellPopulationMetadataCompiler.CompileDirectory(input, output);
+            Console.WriteLine($"Compiled complete Hell population metadata: {receipt.OutputDirectory}");
+            Console.WriteLine($"Metadata: {receipt.Fingerprint}; manifest: {receipt.ManifestHash}");
+        } else if (caves) {
             var receipt = CavesPopulationMetadataCompiler.CompileDirectory(input, output);
             Console.WriteLine($"Compiled complete Caves population metadata: {receipt.OutputDirectory}");
             Console.WriteLine($"Metadata: {receipt.Fingerprint}; manifest: {receipt.ManifestHash}");

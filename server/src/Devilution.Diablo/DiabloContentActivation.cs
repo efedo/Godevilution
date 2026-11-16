@@ -115,6 +115,7 @@ public sealed record DiabloContentActivation
 
     /** Optional detached Caves inputs. Family availability and the installed runtime pipelines remain unchanged. */
     public AuthoritativeCavesPopulationMetadata? NativeCavesMetadata { get; init; }
+    public AuthoritativeHellPopulationMetadata? NativeHellMetadata { get; init; }
 
     internal DiabloSimulationOptions? TrustedOptions { get; init; }
 

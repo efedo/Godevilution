@@ -1712,6 +1712,7 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
                     : null,
             NativeCharacterStart = nativeCharacterStart,
             NativeCavesMetadata = nativePopulation ? AuthoritativeCavesPopulationMetadata.LoadProfileSidecar(content.Manifest) : null,
+            NativeHellMetadata = nativePopulation ? AuthoritativeHellPopulationMetadata.LoadProfileSidecar(content.Manifest) : null,
             NativeCatacombsMetadata = nativePopulation
                 ? AuthoritativeCatacombsPopulationMetadata.LoadProfileSidecar(content.Manifest) : null,
             };

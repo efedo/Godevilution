@@ -242,6 +242,9 @@ public static class NativePlayerArtProfiles
         if (allClass && Directory.Exists(Path.Combine(root, AuthoritativeCavesPopulationMetadata.ProfileSidecarDirectory)))
             packs = [.. packs, ContentPackLoader.LoadManifestDirectory(ResolveProfileDirectory(root,
                 AuthoritativeCavesPopulationMetadata.ProfileSidecarDirectory, profilePath))];
+        if (allClass && Directory.Exists(Path.Combine(root, AuthoritativeHellPopulationMetadata.ProfileSidecarDirectory)))
+            packs = [.. packs, ContentPackLoader.LoadManifestDirectory(ResolveProfileDirectory(root,
+                AuthoritativeHellPopulationMetadata.ProfileSidecarDirectory, profilePath))];
         var manifest = new ContentManifest(baseProfile.ContentPack.Id, baseProfile.ContentPack.Version, packs);
         var declaredHash = RequiredString(townDocument, "contentManifestHash");
         if (!Sha256Pattern.IsMatch(declaredHash)

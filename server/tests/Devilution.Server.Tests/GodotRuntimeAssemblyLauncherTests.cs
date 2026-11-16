@@ -249,6 +249,7 @@ public sealed class GodotRuntimeAssemblyLauncherTests
             "$ErrorActionPreference = 'Stop'",
             $"$launcherPath = {QuotePowerShell(launcherPath)}",
             "$launcherText = [IO.File]::ReadAllText($launcherPath)",
+            "if ([IO.Path]::GetFileName($launcherPath) -eq 'run-local-client.ps1') { $launcherText += \"`r`n\" + [IO.File]::ReadAllText((Join-Path (Split-Path $launcherPath -Parent) 'LocalClient.ProfileHelpers.ps1')) }",
             "$tokens = $null",
             "$parseErrors = $null",
             "$launcherAst = [System.Management.Automation.Language.Parser]::ParseInput($launcherText, [ref]$tokens, [ref]$parseErrors)",

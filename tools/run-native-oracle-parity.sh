@@ -92,6 +92,10 @@ client_classes=(NativeArchiveOracleTests)
 captures+=("theme_item_generation_test|ThemeRoomGenerationTest.CaptureCavesPopulation|GODEVILUTION_CAVES_POPULATION_ORACLE_DIRECTORY")
 diablo_classes+=(AuthoritativeCavesPopulationNativeOracleTests)
 
+# 2.8b: archive-free Hell generation, bundled Diablo quads and seeded RNG boundaries.
+captures+=("theme_item_generation_test|ThemeRoomGenerationTest.CaptureHellGeneration|GODEVILUTION_HELL_GENERATION_ORACLE_DIRECTORY")
+diablo_classes+=(AuthoritativeHellGenerationNativeOracleTests)
+
 # 2.5c part B: archive-free fountains, random shrines and burning crosses.
 captures+=("theme_item_generation_test|ThemeRoomGenerationTest.CaptureNativeThemeEffectsPartB|GODEVILUTION_THEME_EFFECTS_PART_B_ORACLE_DIRECTORY")
 diablo_classes+=(NativeThemeEffectsPartBNativeOracleTests)

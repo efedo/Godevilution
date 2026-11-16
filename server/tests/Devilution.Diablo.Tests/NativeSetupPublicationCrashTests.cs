@@ -9,7 +9,7 @@ namespace Devilution.Diablo.Tests;
 public sealed class NativeSetupPublicationCrashTests : IDisposable
 {
     private readonly string root = Directory.CreateTempSubdirectory("native-publication-crash-").FullName;
-    private static readonly string[] Packs = ["content", "native_cathedral_population", "native_cathedral_runtime", "native_town_geometry", "native_catacombs_population", "native_caves_population"];
+    private static readonly string[] Packs = ["content", "native_cathedral_population", "native_cathedral_runtime", "native_town_geometry", "native_catacombs_population", "native_caves_population", "native_hell_population"];
     private static readonly string[] Entries = [.. Packs, "cathedral-native-class-progression-playtest.json", NativeSetupBuilder.TownProfileFileName];
     public void Dispose() => Directory.Delete(root, true);
     public static IEnumerable<object[]> CrashPoints => new[] { "TransactionCreated", "IntentFlushed", "IntentPublished", "BeforeCommit", "CommitFlushed", "CommitPublished", "TransactionRemoved", "JournalRemoved" }
@@ -73,6 +73,23 @@ public sealed class NativeSetupPublicationCrashTests : IDisposable
     {
         var state = Prepare();
         Directory.Delete(Path.Combine(state.ProfileDirectory, "native_caves_population"), true);
+        var old = Tree(state.ProfileDirectory);
+        var built = Built("repair", "new"); var repaired = Tree(built);
+        Assert.Throws<ProcessDeath>(() => NativeSetupProfilePublication.Publish(root, built, step => { if (step == point) throw new ProcessDeath(); }));
+        Assert.Equal(point == "CommitPublished", NativeSetupBuilder.TryReuse(root, root, state.Fingerprint) is not null);
+        Assert.Equal(point == "CommitPublished" ? repaired : old, Tree(state.ProfileDirectory));
+        Assert.Equal("saved cohort", File.ReadAllText(Path.Combine(state.ProfileDirectory, "sessions", "save", "cohort.json")));
+    }
+
+    [Theory]
+    [InlineData("IntentPublished")]
+    [InlineData("Installed:native_hell_population")]
+    [InlineData("CommitFlushed")]
+    [InlineData("CommitPublished")]
+    public void MissingOldHellSidecarRollsBackWithoutInventingABackup(string point)
+    {
+        var state = Prepare();
+        Directory.Delete(Path.Combine(state.ProfileDirectory, "native_hell_population"), true);
         var old = Tree(state.ProfileDirectory);
         var built = Built("repair", "new"); var repaired = Tree(built);
         Assert.Throws<ProcessDeath>(() => NativeSetupProfilePublication.Publish(root, built, step => { if (step == point) throw new ProcessDeath(); }));
@@ -147,7 +164,7 @@ public sealed class NativeSetupPublicationCrashTests : IDisposable
             return NativeSetupBuilder.FileToResource(root, Path.GetDirectoryName(path)!, "catalog.json");
         }).ToArray();
         var state = new NativeSetupState(NativeSetupFingerprint.SchemaVersion, new string('a', 64), "DIABDAT.MPQ", target, new string('b', 64),
-            catalogs[0], catalogs[1], catalogs[2], catalogs[3], catalogs[4], catalogs[5], catalogs[6], CavesMetadataTestFixture.Metadata.Fingerprint);
+            catalogs[0], catalogs[1], catalogs[2], catalogs[3], catalogs[4], catalogs[5], catalogs[6], CavesMetadataTestFixture.Metadata.Fingerprint, HellMetadataTestFixture.Metadata.Fingerprint);
         File.WriteAllText(Path.Combine(root, NativeSetupBuilder.StateFileName), JsonSerializer.Serialize(state,
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         var save = Path.Combine(target, "sessions", "save"); Directory.CreateDirectory(save);
@@ -157,12 +174,13 @@ public sealed class NativeSetupPublicationCrashTests : IDisposable
     private string Built(string name, string contents)
     {
         var built = Directory.CreateDirectory(Path.Combine(root, ".build-" + name, "all-classes")).FullName;
-        foreach (var pack in Packs.Where(n => n != "native_caves_population")) {
+        foreach (var pack in Packs.Where(n => n is not ("native_caves_population" or "native_hell_population"))) {
             var folder = Directory.CreateDirectory(Path.Combine(built, pack)).FullName;
             File.WriteAllText(Path.Combine(folder, "content-pack.json"), "{}");
             File.WriteAllText(Path.Combine(folder, "pack-data"), contents);
         }
         CavesMetadataTestFixture.WriteSidecar(built);
+        HellMetadataTestFixture.WriteSidecar(built);
         // The outer profile JSON deliberately matches: the input fingerprint and intended profile identity did not change.
         File.WriteAllText(Path.Combine(built, NativeSetupBuilder.TownProfileFileName), JsonSerializer.Serialize(new { contentManifestHash = new string('b', 64) }));
         File.WriteAllText(Path.Combine(built, "cathedral-native-class-progression-playtest.json"), contents);

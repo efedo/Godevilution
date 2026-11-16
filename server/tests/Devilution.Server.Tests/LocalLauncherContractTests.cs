@@ -10,7 +10,7 @@ public sealed class LocalLauncherContractTests
     public void NativeCathedralJourneyAndResumeUseOnlyThePinnedHeadlessCohortProfile()
     {
         var root = FindRepositoryRoot();
-        var launcher = File.ReadAllText(Path.Combine(root, "godot-client/run-local-client.ps1"));
+        var launcher = ReadLauncher(root);
         var driver = File.ReadAllText(Path.Combine(root, "tools/test-godot-session.ps1"));
 
         Assert.Contains("[string]$CathedralNativeProfileDirectory", launcher, StringComparison.Ordinal);
@@ -40,7 +40,7 @@ public sealed class LocalLauncherContractTests
     {
         var root = FindRepositoryRoot();
         var wrapper = File.ReadAllText(Path.Combine(root, "run-godot-lifecycle-preview.ps1"));
-        var harness = File.ReadAllText(Path.Combine(root, "godot-client/run-local-client.ps1"));
+        var harness = ReadLauncher(root);
         var acceptance = File.ReadAllText(Path.Combine(root, "tools/test-godot-session.ps1"));
         Assert.Contains("param()", wrapper);
         Assert.Contains("& $godotLauncher -LifecyclePreviewContent", wrapper);
@@ -80,7 +80,7 @@ public sealed class LocalLauncherContractTests
     public void TestParticipantStaysAnAutomatedNativeAcceptanceOption()
     {
         var root = FindRepositoryRoot();
-        var launcher = File.ReadAllText(Path.Combine(root, "godot-client/run-local-client.ps1"));
+        var launcher = ReadLauncher(root);
         // A played-character test hero never reaches a normal launch.
         Assert.Contains("if ($TestParticipantPath -and (-not $Automated -or [string]::IsNullOrWhiteSpace($AcceptancePhase) -or", launcher, StringComparison.Ordinal);
         Assert.Contains("[string]::IsNullOrWhiteSpace($CathedralNativeTownProfileDirectory)", launcher, StringComparison.Ordinal);
@@ -277,7 +277,7 @@ public sealed class LocalLauncherContractTests
     [Fact]
     public void GodotLauncherBuildsBothProjectsAndOwnsOnlyItsProcesses()
     {
-        var launcher = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "godot-client/run-local-client.ps1"));
+        var launcher = ReadLauncher(FindRepositoryRoot());
         Assert.Contains("--command-scheduling clock-gated", launcher, StringComparison.Ordinal);
         Assert.Contains("Unexpected command scheduling:", launcher, StringComparison.Ordinal);
         var launch = launcher.IndexOf("$serverProcess = Start-Process", StringComparison.Ordinal);
@@ -303,7 +303,7 @@ public sealed class LocalLauncherContractTests
     public void VisibleAutomationUsesOnePolicyForSceneDeadlineAndCrashDialogs()
     {
         var root = FindRepositoryRoot();
-        var launcher = File.ReadAllText(Path.Combine(root, "godot-client/run-local-client.ps1"));
+        var launcher = ReadLauncher(root);
         var normal = File.ReadAllText(Path.Combine(root, "run-godot-client.ps1"));
         Assert.Contains("[switch]$Automated", launcher, StringComparison.Ordinal);
         Assert.Contains("$clientRunPolicy = Get-GodotClientRunPolicy ([bool]$Headless) ([bool]$Automated) $AcceptancePhase $QuitAfterSeconds", launcher, StringComparison.Ordinal);
@@ -321,7 +321,7 @@ public sealed class LocalLauncherContractTests
         var root = FindRepositoryRoot();
         var normal = File.ReadAllText(Path.Combine(root, "run-godot-client.ps1"));
         var preview = File.ReadAllText(Path.Combine(root, "run-godot-preview.ps1"));
-        var harness = File.ReadAllText(Path.Combine(root, "godot-client/run-local-client.ps1"));
+        var harness = ReadLauncher(root);
         var acceptance = File.ReadAllText(Path.Combine(root, "tools/test-godot-session.ps1"));
         Assert.Contains("param()", preview);
         Assert.DoesNotContain("PreviewContent", normal);
@@ -343,7 +343,7 @@ public sealed class LocalLauncherContractTests
         var root = FindRepositoryRoot();
         var original = File.ReadAllText(Path.Combine(root, "run-godot-preview.ps1"));
         var portal = File.ReadAllText(Path.Combine(root, "run-godot-portal-preview.ps1"));
-        var harness = File.ReadAllText(Path.Combine(root, "godot-client/run-local-client.ps1"));
+        var harness = ReadLauncher(root);
         Assert.Contains("param()", portal);
         Assert.Contains("& $godotLauncher -PreviewContent", original);
         Assert.DoesNotContain("PortalPreviewContent", original);
@@ -365,7 +365,7 @@ public sealed class LocalLauncherContractTests
     {
         var root = FindRepositoryRoot();
         var wrapper = File.ReadAllText(Path.Combine(root, "run-godot-multiplayer.ps1"));
-        var launcher = File.ReadAllText(Path.Combine(root, "godot-client/run-local-client.ps1"));
+        var launcher = ReadLauncher(root);
         var acceptance = File.ReadAllText(Path.Combine(root, "tools/test-godot-session.ps1"));
         Assert.Contains("param()", wrapper);
         Assert.Contains("& $godotLauncher -Multiplayer", wrapper);
@@ -395,7 +395,7 @@ public sealed class LocalLauncherContractTests
     [Fact]
     public void GodotLauncherRecordsProcessOutcomesAndPreservesPrimaryFailures()
     {
-        var launcher = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "godot-client/run-local-client.ps1"));
+        var launcher = ReadLauncher(FindRepositoryRoot());
         Assert.Contains("if ($null -eq $Tracked.Record.EndedUtc)", launcher, StringComparison.Ordinal);
         Assert.Contains("if ($null -eq $Tracked.Record.ExitCode)", launcher, StringComparison.Ordinal);
         Assert.Contains("$Tracked.Record.ExitCode = $Tracked.Process.ExitCode", launcher, StringComparison.Ordinal);
@@ -411,7 +411,7 @@ public sealed class LocalLauncherContractTests
     public void PerformanceCreateAndResumeUseDedicatedSinglePlayerRoutes()
     {
         var root = FindRepositoryRoot();
-        var launcher = File.ReadAllText(Path.Combine(root, "godot-client/run-local-client.ps1"));
+        var launcher = ReadLauncher(root);
 
         Assert.Contains("'PerformanceCreate', 'PerformanceResume'", launcher, StringComparison.Ordinal);
         Assert.Contains("$performanceCreate = $AcceptancePhase -eq 'PerformanceCreate'", launcher, StringComparison.Ordinal);
@@ -429,7 +429,7 @@ public sealed class LocalLauncherContractTests
     public void PerformanceResumeBaselineIsResumeOnlyAndEvidenceMatchesHandlers()
     {
         var root = FindRepositoryRoot();
-        var launcher = File.ReadAllText(Path.Combine(root, "godot-client/run-local-client.ps1"));
+        var launcher = ReadLauncher(root);
 
         Assert.Contains("[string]$PerformanceResumeBaselinePath", launcher, StringComparison.Ordinal);
         Assert.Contains("[IO.Path]::IsPathFullyQualified($PerformanceResumeBaselinePath)", launcher, StringComparison.Ordinal);
@@ -447,7 +447,7 @@ public sealed class LocalLauncherContractTests
     {
         var root = FindRepositoryRoot();
         var handler = File.ReadAllText(Path.Combine(root, "godot-client/Devilution.Client/Acceptance/SessionAcceptance.PerformanceResume.cs"));
-        var launcher = File.ReadAllText(Path.Combine(root, "godot-client/run-local-client.ps1"));
+        var launcher = ReadLauncher(root);
 
         var handshakeValidation = handler.IndexOf(
             "PerformanceResumeStateContract.ValidateResumeHandshakeAndFirstWire(",
@@ -504,7 +504,7 @@ public sealed class LocalLauncherContractTests
     {
         var root = FindRepositoryRoot();
         var wrapper = File.ReadAllText(Path.Combine(root, "tools/measure-godot-client.ps1"));
-        var launcher = File.ReadAllText(Path.Combine(root, "godot-client/run-local-client.ps1"));
+        var launcher = ReadLauncher(root);
         var normal = File.ReadAllText(Path.Combine(root, "run-godot-client.ps1"));
         Assert.Contains("param()", wrapper);
         Assert.Contains("-PerformanceParticipants 1", wrapper);
@@ -550,6 +550,10 @@ public sealed class LocalLauncherContractTests
         Assert.Contains("--command-scheduling", fixture, StringComparison.Ordinal);
         Assert.Contains("CommandSchedulingMode? commandSchedulingMode = null", fixture, StringComparison.Ordinal);
     }
+
+    private static string ReadLauncher(string root)
+        => File.ReadAllText(Path.Combine(root, "godot-client/run-local-client.ps1")) + "\n"
+            + File.ReadAllText(Path.Combine(root, "godot-client/LocalClient.ProfileHelpers.ps1"));
 
     private static string FindRepositoryRoot()
     {

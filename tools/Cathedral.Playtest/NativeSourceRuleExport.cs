@@ -64,6 +64,17 @@ public static class NativeSourceRuleExport
     }
     public static IReadOnlyList<int> CavesStoryMessages(string textDataRoot) => SpeechIds(textDataRoot, ["TEXT_BOOK13", "TEXT_BOOK23", "TEXT_BOOK33"]);
 
+    public static IReadOnlyList<AuthoritativeHellPopulationDepthRule> HellDepthRules(string textDataRoot)
+    {
+        var table = Load(textDataRoot, "levels", "level_generation.tsv");
+        return Devilution.Domain.NativeDungeonFamilies.Hell.Depths.Select(depth => {
+            var row = table.Rows.FirstOrDefault(r => r.RequiredInt32("minLevel") <= depth && depth <= r.RequiredInt32("maxLevel"))
+                ?? throw new InvalidDataException($"level_generation.tsv has no Hell depth {depth}.");
+            return new AuthoritativeHellPopulationDepthRule(depth, row.RequiredInt32("monsterDensityDivisor"),
+                row.RequiredInt32("mpMonsterMultiplierPercent"), row.RequiredInt32("trapPercent"), OrdinaryMonsterCapacity);
+        }).ToArray();
+    }
+
     private static IReadOnlyList<int> SpeechIds(string textDataRoot, IEnumerable<string> names)
     {
         var table = Load(textDataRoot, "text", "textdat.tsv");

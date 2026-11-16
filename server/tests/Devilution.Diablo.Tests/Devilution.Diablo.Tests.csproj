@@ -24,6 +24,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/CavesMetadataTestFixture.cs" Link="CavesMetadataTestFixture.cs" />
+    <Compile Include="../Shared/HellMetadataTestFixture.cs" Link="HellMetadataTestFixture.cs" />
     <Compile Include="../Shared/NativeShrineTestFixture.cs" Link="NativeShrineTestFixture.cs" />
     <Compile Include="../Shared/NativeMonsterAnimationFixture.cs" Link="NativeMonsterAnimationFixture.cs" />
   </ItemGroup>
