@@ -137,7 +137,11 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
         case AuthoritativeProjectileBehavior.Fireball: case AuthoritativeProjectileBehavior.Elemental:
             g = impact ? NativeMissileGraphic.BigExplosion : p.Behavior == AuthoritativeProjectileBehavior.Elemental ? NativeMissileGraphic.Elemental : NativeMissileGraphic.Fireball; break;
         case AuthoritativeProjectileBehavior.HolyBolt: g = impact ? NativeMissileGraphic.HolyBoltExplosion : NativeMissileGraphic.HolyBolt; break;
-        case AuthoritativeProjectileBehavior.BloodStar: g = impact ? NativeMissileGraphic.BloodStarExplosion : NativeMissileGraphic.BloodStar; break;
+        case AuthoritativeProjectileBehavior.BloodStar:
+            if (p.NativeMonsterMissile is { } blood && NativeMissileGraphics.TryGet(blood.MissileId, out var bloodGraphic))
+                g = (NativeMissileGraphic)bloodGraphic.Id;
+            else g = impact ? NativeMissileGraphic.BloodStarExplosion : NativeMissileGraphic.BloodStar;
+            break;
         case AuthoritativeProjectileBehavior.MonsterMagic:
             if (p.NativeMissileId == "Firebolt") g = impact ? NativeMissileGraphic.MagmaBallExplosion : NativeMissileGraphic.Fireball;
             else {
@@ -160,7 +164,11 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
         case AuthoritativeProjectileBehavior.AcidPuddle: g = NativeMissileGraphic.AcidPuddle; break;
         case AuthoritativeProjectileBehavior.LightningSegment:
             g = p.NativeMissileId == "Lightning" || p.NativeTrapArrow is not null ? NativeMissileGraphic.Lightning : NativeMissileGraphic.ThinLightning; break;
-        case AuthoritativeProjectileBehavior.Lightning: case AuthoritativeProjectileBehavior.ChainLightningBolt: case AuthoritativeProjectileBehavior.NovaBall:
+        case AuthoritativeProjectileBehavior.Lightning:
+            g = p.NativeMonsterMissile?.Kind == AuthoritativeNativeMonsterMissileKind.ThinLightningControl
+                ? NativeMissileGraphic.ThinLightning : NativeMissileGraphic.Lightning;
+            break;
+        case AuthoritativeProjectileBehavior.ChainLightningBolt: case AuthoritativeProjectileBehavior.NovaBall:
             g = NativeMissileGraphic.Lightning; break;
         case AuthoritativeProjectileBehavior.FireWallSegment: case AuthoritativeProjectileBehavior.FlameWaveSegment:
             g = p.DamageType == AuthoritativeDamageType.Lightning ? NativeMissileGraphic.Lightning : NativeMissileGraphic.FireWall; break;

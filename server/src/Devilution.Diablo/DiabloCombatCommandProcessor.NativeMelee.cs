@@ -83,6 +83,8 @@ public sealed partial class DiabloCombatCommandProcessor
 		if (initialization.NativeHitRecoveryFrameCount <= 0)
 			throw new InvalidOperationException("Native hit-recovery animation metadata is unavailable.");
 
+		if (target.NativeAiVars is { Charging: true } vars)
+			target.RestoreNativeAiVars(vars with { Charging = false });
 		target.ClearNativePresentationCursor();
 		target.RestoreNativeMeleeCursor(new AuthoritativeNativeMeleeCursor(0, 0) {
 			HitRecovery = true,
@@ -144,6 +146,17 @@ public sealed partial class DiabloCombatCommandProcessor
 		var effectFrame = !cursor.HitRecovery && cursor.Fade == AuthoritativeNativeFade.None
 			&& cursor.FrameIndex == effectFrameIndex - 1
 			&& !(cursor.RangedMissile is not null && cursor.UsesSpecialAttack && cursor.TickCounter != 0);
+		// monsters.cpp MonsterRangedSpecialAttack holds Mega's effect frame using var2/MFLAG_ALLOW_SPECIAL.
+		if (target.NativeAi == "Mega" && cursor is { UsesSpecialAttack: true, RangedMissile: "InfernoControl" }
+			&& cursor.FrameIndex == effectFrameIndex - 1) {
+			var hold = cursor.SpecialHoldTicks + 1;
+			effectFrame &= cursor.SpecialHoldTicks == 0;
+			cursor = cursor with { SpecialHoldTicks = Math.Min(15, hold) };
+			if (hold < 15) {
+				target.RestoreNativeMeleeCursor(cursor);
+				return new(cursor.FrameIndex, effectFrame, Completed: false, UsesSpecialAttack: true);
+			}
+		}
 		if (cursor.FrameIndex == frameCount - 1) {
 			// Native enters Stand before processAnimation when already on the last frame.
 			target.RestoreNativeMeleeCursor(null);

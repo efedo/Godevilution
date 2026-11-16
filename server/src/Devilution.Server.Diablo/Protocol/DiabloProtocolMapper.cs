@@ -1472,12 +1472,7 @@ internal static partial class DiabloProtocolMapper
                 NativeAnimation = RestoreMissileAnimation(projectile.NativeAnimation),
                 NativeDrawFlag = projectile.PresentationKind == ProjectilePresentationKind.Hidden ? false : projectile.NativeAnimation is not null ? true : null,
                 Behavior = (AuthoritativeProjectileBehavior)projectile.Behavior,
-                NativeMissileId = (AuthoritativeProjectileBehavior)projectile.Behavior == AuthoritativeProjectileBehavior.MonsterMagic
-                    ? string.IsNullOrEmpty(projectile.NativeMissileId)
-                        ? ResolveNativeMonsterMissileId(projectile.NativeVisual)
-                        : projectile.NativeMissileId
-                    : NativeMissileIdentityOf((AuthoritativeProjectileBehavior)projectile.Behavior) is { } identity
-                        && projectile.NativeMissileId == identity ? identity : null,
+                NativeMissileId = RestoredNativeMissileIdentity(projectile),
                 Phase = (AuthoritativeProjectilePhase)projectile.Phase,
                 StartX = projectile.StartX,
                 StartY = projectile.StartY,

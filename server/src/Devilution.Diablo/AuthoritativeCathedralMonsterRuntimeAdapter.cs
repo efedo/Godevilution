@@ -266,13 +266,30 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 	{
 		familyContext.RequireMatch(familyContext.Depth);
         if (!familyContext.IsExtended) throw new InvalidDataException("Extended native actor admission requires a lower dungeon family.");
-		ArgumentNullException.ThrowIfNull(state);
-		ArgumentNullException.ThrowIfNull(runtimeCatalog);
-		ArgumentNullException.ThrowIfNull(bindings);
-		ArgumentNullException.ThrowIfNull(populationMonsters);
-		return AdaptCore(state, runtimeCatalog, metadataFingerprint, bindings, difficulty,
-			uniqueDefinitions, monsterTypeCatalog, uniqueIdentities, populationMonsters,
-			AdmissionPolicy.Dungeon, familyContext.Depth);
+        return AdaptDungeonMonstersWithBindings(familyContext.Depth, state, runtimeCatalog, metadataFingerprint,
+            bindings, populationMonsters, difficulty, uniqueDefinitions, monsterTypeCatalog, uniqueIdentities);
+    }
+
+    /** Actor mechanics can be admitted independently of installed floor generation (including oracle arenas). */
+    internal static AuthoritativeCathedralMonsterRuntimeAdapterResult AdaptDungeonMonstersWithBindings(
+        int depth, AuthoritativeCathedralThemeRoomState state,
+        AuthoritativeCathedralMonsterRuntimeCatalog runtimeCatalog, string metadataFingerprint,
+        IReadOnlyList<AuthoritativeCathedralMonsterRuntimeBinding> bindings,
+        IReadOnlyList<AuthoritativeCathedralRawMonsterDefinition> populationMonsters,
+        DiabloDifficulty difficulty = DiabloDifficulty.Normal,
+        IReadOnlyList<AuthoritativeCathedralUniqueDefinition>? uniqueDefinitions = null,
+        AuthoritativeMonsterTypeCatalog? monsterTypeCatalog = null,
+        IReadOnlyDictionary<int, string>? uniqueIdentities = null)
+    {
+        if (NativeDungeonFamilies.At(depth) is not { Family: not NativeDungeonFamily.Cathedral })
+            throw new ArgumentOutOfRangeException(nameof(depth));
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(runtimeCatalog);
+        ArgumentNullException.ThrowIfNull(bindings);
+        ArgumentNullException.ThrowIfNull(populationMonsters);
+        return AdaptCore(state, runtimeCatalog, metadataFingerprint, bindings, difficulty,
+            uniqueDefinitions, monsterTypeCatalog, uniqueIdentities, populationMonsters,
+            AdmissionPolicy.Dungeon, depth);
 	}
 
 	private static AuthoritativeCathedralMonsterRuntimeAdapterResult AdaptCore(

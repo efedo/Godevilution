@@ -14,12 +14,12 @@ public sealed partial class DiabloCombatCommandProcessor
         ICollection<DiabloDirectedGameplayEvent> events,
         int armorClass,
         uint attackSeed,
-        bool usesSpecialAttack)
+        bool usesSpecialAttack, int? attackToHitOverride = null, int damageAdjustment = 0)
     {
         var usesNativeCombatStream = gameMode == DiabloGameMode.SinglePlayer
             || gameMode == DiabloGameMode.Multiplayer
                 && target.UsesNativeRandomSeeds;
-        var attackToHit = GetEffectiveMonsterToHit(target, usesSpecialAttack);
+        var attackToHit = attackToHitOverride ?? GetEffectiveMonsterToHit(target, usesSpecialAttack);
         if (usesNativeCombatStream && attackToHit > 0) {
             var hitChance = rules.ResolveMonsterAttackHitChance(
                 attackToHit,
@@ -56,7 +56,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     victim.ReflectCharges--;
                     var reflectedBaseQ6 = AuthoritativeEquipmentIncomingDamageRules
                         .ApplyGetHitQ6(
-                            RollEffectiveMonsterDamageQ6(target, usesSpecialAttack),
+                            checked(RollEffectiveMonsterDamageQ6(target, usesSpecialAttack) + damageAdjustment * DeterministicFixedPointQ6.Scale),
                             DeterministicFixedPointQ6.Scale,
                             victim.Equipment);
                     var reflectMinimum = reflectSpell?.ReflectDamagePercentMinimum > 0
@@ -91,7 +91,7 @@ public sealed partial class DiabloCombatCommandProcessor
         int damageQ6;
         if (usesNativeFixedPointDamage) {
             damageQ6 = AuthoritativeEquipmentIncomingDamageRules.ApplyGetHitQ6(
-                RollEffectiveMonsterDamageQ6(target, usesSpecialAttack),
+                checked(RollEffectiveMonsterDamageQ6(target, usesSpecialAttack) + damageAdjustment * DeterministicFixedPointQ6.Scale),
                 DeterministicFixedPointQ6.Scale,
                 victim.Equipment);
         } else {

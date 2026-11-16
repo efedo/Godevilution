@@ -1,0 +1,137 @@
+namespace Devilution.Diablo;
+
+public sealed partial class DiabloCombatCommandProcessor
+{
+    private const int NativeChargeMode = 14;
+
+    /** legacy-native/game/monsters/monsters.cpp SnakeAi. */
+    private void NativeSnakeAi(NativeRangedAiContext context)
+    {
+        var monster = context.Target;
+        if (monster.ActiveForTicks == 0) return;
+        ReadOnlySpan<int> pattern = [1, 1, 0, -1, -1, 0];
+        var md = context.LastDirection;
+        monster.RestoreDirection(md);
+        var distance = context.Distance;
+        if (distance >= 2) {
+            if (distance < 3 && NativeSnakeLineClear(context) && context.Vars.Var1 != NativeChargeMode) {
+                CreateNativeSnakeCharge(context);
+            } else if (context.Vars.Var1 == NativeDelayMode || random.GenerateRnd(100) >= 35 - 2 * monster.Intelligence) {
+                var turn = pattern[context.Vars.GoalVar1 % pattern.Length];
+                if (turn == -1) md = NativeLeft(md);
+                else if (turn == 1) md = NativeRight(md);
+                context.Vars = context.Vars with { GoalVar1 = (context.Vars.GoalVar1 + 1) % pattern.Length };
+                var targetDirection = context.Vars.GoalVar2;
+                if (md != targetDirection) {
+                    var drift = (md - targetDirection + 8) % 8;
+                    if (drift < 4) md = NativeRight(targetDirection);
+                    else if (drift > 4) md = NativeLeft(targetDirection);
+                    context.Vars = context.Vars with { GoalVar2 = md };
+                }
+                if (!NativeWalk(context, md)) NativeRandomWalk2(context, monster.Direction);
+            } else {
+                NativeAiDelay(context, 15 - monster.Intelligence + random.GenerateRnd(10));
+            }
+        } else {
+            if (context.Vars.Var1 is NativeDelayMode or NativeChargeMode
+                || random.GenerateRnd(100) < monster.Intelligence + 20) {
+                BeginNativeMelee(monster);
+                monster.RestoreDirection(context.EnemyDirection);
+            } else {
+                NativeAiDelay(context, 10 - monster.Intelligence + random.GenerateRnd(10));
+            }
+        }
+    }
+
+    /** legacy-native/game/monsters/monsters.cpp RandomWalk2: the coin is drawn even if straight is available. */
+    private bool NativeRandomWalk2(NativeRangedAiContext context, int direction)
+    {
+        var straight = NativeIsDirOk(context, direction);
+        var rightFirst = random.FlipCoin(2);
+        if (straight) return NativeWalk(context, direction);
+        return NativeWalk(context, rightFirst ? NativeRight(direction) : NativeLeft(direction))
+            || NativeWalk(context, rightFirst ? NativeLeft(direction) : NativeRight(direction));
+    }
+
+    private bool NativeSnakeLineClear(NativeRangedAiContext context)
+        => Devilution.Engine.DeterministicGridLineTraversal.HasLineOfSight(context.Target.PositionX, context.Target.PositionY,
+            context.EnemyX, context.EnemyY, (x, y) => !NativeChargeTileAvailable(context.Target, x, y, context.Players));
+
+    /** legacy-native/game/monsters/monsters.cpp SkeletonAi, also MegaAi's distance >= 5 branch. */
+    private void NativeSkeletonAi(NativeRangedAiContext context)
+    {
+        var monster = context.Target;
+        if (monster.ActiveForTicks == 0) return;
+        var md = context.LastDirection;
+        monster.RestoreDirection(md);
+        if (context.Distance >= 2) {
+            if (context.Vars.Var1 == NativeDelayMode || random.GenerateRnd(100) >= 35 - 4 * monster.Intelligence)
+                NativeRandomWalk(context, md);
+            else NativeAiDelay(context, 15 - 2 * monster.Intelligence + random.GenerateRnd(10));
+        } else {
+            if (context.Vars.Var1 == NativeDelayMode || random.GenerateRnd(100) < 2 * monster.Intelligence + 20) {
+                BeginNativeMelee(monster);
+                monster.RestoreDirection(context.EnemyDirection);
+            } else NativeAiDelay(context, 2 * (5 - monster.Intelligence) + random.GenerateRnd(10));
+        }
+    }
+
+    /** legacy-native/game/monsters/monsters.cpp MegaAi. */
+    private void NativeMegaAi(NativeRangedAiContext context)
+    {
+        var distance = context.Distance;
+        if (distance >= 5) { NativeSkeletonAi(context); return; }
+        var monster = context.Target;
+        if (monster.ActiveForTicks == 0) return;
+        var md = context.LastDirection;
+        if (monster.ActiveForTicks < NativeFullActiveWindow) NativeMonstCheckDoors(context);
+        var v = random.GenerateRnd(100);
+        if (distance >= 2 && monster.ActiveForTicks == NativeFullActiveWindow && context.SameTransparencyRegion) {
+            if (context.Vars.Goal == NativeMoveGoal || distance >= 3) {
+                if (context.Vars.Goal != NativeMoveGoal)
+                    context.Vars = context.Vars with { GoalVar1 = 0, GoalVar2 = random.GenerateRnd(2) };
+                context.Vars = context.Vars with { Goal = NativeMoveGoal, GoalVar3 = 4 };
+                var goalVar1 = context.Vars.GoalVar1;
+                context.Vars = context.Vars with { GoalVar1 = Math.Min(short.MaxValue, goalVar1 + 1) };
+                if (goalVar1 < 2 * distance || !NativeIsDirOk(context, md)) {
+                    if (v < 5 * (monster.Intelligence + 16)) NativeRoundWalk(context, md);
+                } else context.Vars = context.Vars with { Goal = NativeNormalGoal };
+            }
+        } else context.Vars = context.Vars with { Goal = NativeNormalGoal };
+        if (context.Vars.Goal == NativeNormalGoal) {
+            if ((distance >= 3 && v < 5 * (monster.Intelligence + 2)
+                    || v < 5 * (monster.Intelligence + 1) || context.Vars.GoalVar3 == 4)
+                && world.HasMissileLineOfSight(monster.LevelId, monster.PositionX, monster.PositionY, context.EnemyX, context.EnemyY)) {
+                StartNativeRangedAttack(context, "InfernoControl", 0, special: true);
+            } else if (distance >= 2) {
+                v = random.GenerateRnd(100);
+                if (v < 2 * (5 * monster.Intelligence + 25)
+                    || IsNativeMoveMode(context.Vars.Var1) && context.Vars.Var2 == 0 && v < 2 * (5 * monster.Intelligence + 40))
+                    NativeRandomWalk(context, md);
+            } else if (random.GenerateRnd(100) < 10 * (monster.Intelligence + 4)) {
+                monster.RestoreDirection(md);
+                if (random.FlipCoin(2)) StartNativeRangedAttack(context, "InfernoControl", 0, special: true);
+                else { BeginNativeMelee(monster); monster.RestoreDirection(context.EnemyDirection); }
+            }
+            context.Vars = context.Vars with { GoalVar3 = 1 };
+        }
+        if (IsNativeStanding(context)) NativeAiDelay(context, random.GenerateRnd(10) + 5);
+    }
+    /** legacy-native/game/objects/objects.cpp MonstCheckDoors, in native neighbour order. */
+    private void NativeMonstCheckDoors(NativeRangedAiContext context)
+    {
+        ReadOnlySpan<int> directions = [5, 1, 4, 6, 0, 2, 3, 7];
+        foreach (var direction in directions) {
+            var offset = DirectionDisplacements[direction];
+            foreach (var value in world.Objects.Values) {
+                if (value.LevelId != context.Target.LevelId || value.Activated || value.Destroyed
+                    || value.PositionX != context.Target.PositionX + offset.X
+                    || value.PositionY != context.Target.PositionY + offset.Y) continue;
+                // The installed families own door geometry. A later family supplies its operator at this boundary.
+                if (value.NativeObjectId is 1 or 2) world.TryOperateCathedralDoor(value.EntityId, context.Players);
+                else if (value.NativeObjectId is 42 or 43) world.TryOperateNativeCatacombsDoor(value.EntityId, context.Players);
+            }
+        }
+    }
+
+}

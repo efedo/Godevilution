@@ -102,6 +102,7 @@ struct CatacombsAiLane {
 	int depth;
 	_monster_id type;
 	int x = 50;
+	int uniqueId = -1;
 };
 
 /**
@@ -205,6 +206,23 @@ void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesys
 				for (size_t index = 0; index < 6; ++index) stream << (index != 0 ? "," : "") << static_cast<int>(data.rate[index]);
 				stream << ']';
 			}
+			if (lane.uniqueId >= 0) {
+				const auto &unique = UniqueMonstersData[lane.uniqueId];
+				row.Key("uniqueData");
+				JsonObject json(stream);
+				json.Number("id", lane.uniqueId);
+				json.Number("level", unique.mlevel);
+				json.Number("maxHp", unique.mmaxhp);
+				json.Number("ai", unique.mAi);
+				json.Number("intelligence", unique.mint);
+				json.Number("minDamage", unique.mMinDamage);
+				json.Number("maxDamage", unique.mMaxDamage);
+				json.Number("resistance", unique.mMagicRes);
+				json.Number("monsterPack", unique.monsterPack);
+				json.Number("customToHit", unique.customToHit);
+				json.Number("customArmorClass", unique.customArmorClass);
+				json.Number("talkMessage", unique.mtalkmsg);
+			}
 			row.Number("toHit", actor->toHit(sgGameInitInfo.nDifficulty));
 			row.Number("toHitSpecial", actor->toHitSpecial(sgGameInitInfo.nDifficulty));
 			row.Number("level", actor->level(sgGameInitInfo.nDifficulty));
@@ -305,3 +323,43 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsRangedAi)
 	    "prepared-original-diablo-catacombs-ranged-ai-free-run", lanes, true);
 }
 
+
+/** Caves family AI/missile lanes use the same archive-free arena and real ProcessMonsters/ProcessMissiles. */
+TEST_F(ThemeRoomGenerationTest, CaptureNativeCavesAi)
+{
+	const char *directory = std::getenv("GODEVILUTION_CAVES_AI_ORACLE_DIRECTORY");
+	if (directory == nullptr || *directory == '\0') GTEST_SKIP() << "Set the Caves AI oracle directory.";
+	const std::filesystem::path root = std::filesystem::absolute(directory);
+	ASSERT_TRUE(std::filesystem::is_directory(root));
+	ASSERT_TRUE(std::filesystem::is_empty(root));
+	const std::array<CatacombsAiLane, 24> lanes { {
+		{ "storm", 9, MT_STORM }, { "red-storm", 10, MT_RSTORM },
+		{ "storm-lord", 11, MT_STORML }, { "maelstrom", 12, MT_MAEL },
+		{ "mega", 9, MT_MEGA }, { "guardian", 10, MT_GUARD },
+		{ "vortex-lord", 11, MT_VTEXLRD }, { "balrog", 12, MT_BALROG },
+		{ "snake", 9, MT_NSNAKE }, { "red-snake", 10, MT_RSNAKE },
+		{ "black-snake", 11, MT_BSNAKE }, { "gold-snake", 12, MT_GSNAKE },
+		{ "succubus", 12, MT_SUCCUBUS }, { "snow-witch", 12, MT_SNOWWICH },
+		{ "hell-spawn", 12, MT_HLSPWN }, { "soul-burner", 12, MT_SOLBRNR },
+		{ "black-knight", 12, MT_NBLACK },
+		{ "mega-adjacent", 9, MT_MEGA, 59 }, { "snake-adjacent", 9, MT_NSNAKE, 59 },
+		// Real unique AI overrides keep their base type's missile graphic and damage metadata.
+		{ "blightfire", 9, MT_RGOATBW, 50, 47 }, { "doomgrin", 10, MT_REDDTH, 50, 56 },
+		{ "madburner", 11, MT_FLAMLRD, 50, 57 }, { "bonesaw", 12, MT_LTCHDMN, 50, 58 },
+		{ "festerskull", 12, MT_UDEDBLRG, 50, 71 },
+	} };
+	CaptureNativeCatacombsAiLanes(
+	    [this](const CatacombsAiLane &lane) {
+		    Monster *actor = PrepareCatacombsActor(lane.depth, lane.type,
+		        lane.uniqueId < 0 ? nullptr : &UniqueMonstersData[lane.uniqueId], lane.x);
+		    currentLevel().setId(LevelId { .levelNum = static_cast<uint8_t>(lane.depth), .type = DTYPE_CAVES });
+		    // Real levels have missile-blocking boundaries; the open test arena must not let a controller leave the grid.
+		    tileProperties()[1] = TileProperties::Solid | TileProperties::BlockMissile;
+		    for (int i = 0; i < 112; ++i) {
+			    tileAt(1, i).setPiece(1); tileAt(110, i).setPiece(1);
+			    tileAt(i, 1).setPiece(1); tileAt(i, 110).setPiece(1);
+		    }
+		    return actor;
+	    }, root, "native-caves-ai.json", "godevilution-caves-ai",
+	    "prepared-original-diablo-caves-ai-free-run", lanes, true);
+}

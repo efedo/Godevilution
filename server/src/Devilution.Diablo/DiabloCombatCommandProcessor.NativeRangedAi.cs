@@ -3,8 +3,8 @@ using Devilution.Engine;
 namespace Devilution.Diablo;
 
 /**
- * Native L5-L8 ranged families (monsters.cpp SkeletonBowAi, AiRanged, AiRangedAvoidance, and the
- * Familiar's BatAi)
+ * Native dungeon ranged families (monsters.cpp SkeletonBowAi, AiRanged, AiRangedAvoidance,
+ * Familiar BatAi, SnakeAi and MegaAi)
  * with the Stand, Delay, attack and ranged-attack mode handlers they rely on. State lives on
  * the actor: NativeAiVars (var1/var2/goal) and the shared animation cursor.
  */
@@ -26,7 +26,8 @@ public sealed partial class DiabloCombatCommandProcessor
 
     private static bool IsNativeRangedFamily(AuthoritativeCombatTarget target)
         => IsNativeCatacombsActor(target)
-            && (target.NativeAi is "SkeletonRanged" or "GoatRanged" or "Acid" or "Magma" || IsNativeFamiliar(target));
+            && (target.NativeAi is "SkeletonRanged" or "GoatRanged" or "Acid" or "Magma"
+                or "Storm" or "Succubus" or "LazarusSuccubus" or "Mega" or "Snake" || IsNativeFamiliar(target));
 
     private static bool IsNativeFamiliar(AuthoritativeCombatTarget target)
         => target.NativeAi == "Bat" && target.NativeInitialization?.Binding.NativeTypeId == NativeFamiliarTypeId;
@@ -64,7 +65,7 @@ public sealed partial class DiabloCombatCommandProcessor
             .FirstOrDefault();
 
     private static bool IsNativeStanding(AuthoritativeCombatTarget target)
-        => target.NativeMeleeCursor is null && !target.IsMoving && target.NativeAiVars is not { Delaying: true };
+        => target.NativeMeleeCursor is null && !target.IsMoving && target.NativeAiVars is not ({ Delaying: true } or { Charging: true });
 
     /** Native startStand: var1 records the completed mode and var2 restarts the stand count. */
     private static void StartNativeStand(AuthoritativeCombatTarget target, int completedMode)
@@ -86,7 +87,10 @@ public sealed partial class DiabloCombatCommandProcessor
         if (target.IsMoving)
             return false;
         var vars = target.NativeAiVars ?? InitialNativeAiVars;
+        if (vars.Charging) return false;
         if (target.NativeMeleeCursor is { } cursor) {
+            if (target.NativeAi == "Snake" && !cursor.HitRecovery && cursor.RangedMissile is null && cursor.FrameIndex == 0)
+                random.AdvanceRndSeed(); // MonsterAttack: Snake's attack sound is on frame zero, not the hit frame.
             var step = AdvanceNativeMelee(target);
             if (step.EffectFrame) {
                 if (cursor.RangedMissile is { } missile) {
@@ -99,8 +103,18 @@ public sealed partial class DiabloCombatCommandProcessor
                         ResolveMonsterMeleeEffect(target, enemy, players, tick, events, enemy.ArmorClass,
                             unchecked((uint)tick ^ target.EntityId ^ enemy.EntityId), step.UsesSpecialAttack);
                     // MonsterAttack's playEffect picks a sound variant.
-                    random.AdvanceRndSeed();
+                    if (target.NativeAi != "Snake") random.AdvanceRndSeed();
                 }
+            }
+            // MonsterAttack gives Storm a second strike on native frame 13, with -20 to-hit and +4 damage.
+            if (target.NativeInitialization?.Binding.NativeTypeId is >= 76 and <= 79
+                && cursor is { HitRecovery: false, RangedMissile: null, FrameIndex: 12 }) {
+                if (enemy is not null && DeterministicGridMetrics.ChebyshevDistance(target.PositionX, target.PositionY, enemy.PositionX, enemy.PositionY) <= 1
+                    && !IsPlayerProtectedByFlash(enemy) && !IsPlayerEtherealized(enemy))
+                    ResolveMonsterMeleeEffect(target, enemy, players, tick, events, enemy.ArmorClass,
+                        unchecked((uint)tick ^ target.EntityId ^ enemy.EntityId), false,
+                        attackToHitOverride: GetEffectiveMonsterToHit(target, false) - 20, damageAdjustment: 4);
+                random.AdvanceRndSeed();
             }
             if (!step.Completed || target.HitPointsQ6 <= 0)
                 return false;
@@ -141,8 +155,16 @@ public sealed partial class DiabloCombatCommandProcessor
         case "SkeletonRanged":
             NativeSkeletonBowAi(context);
             break;
+        case "Succubus":
+        case "LazarusSuccubus":
         case "GoatRanged":
             NativeAiRanged(context);
+            break;
+        case "Snake":
+            NativeSnakeAi(context);
+            break;
+        case "Mega":
+            NativeMegaAi(context);
             break;
         case "Bat":
             NativeFamiliarBatAi(context);
@@ -173,7 +195,7 @@ public sealed partial class DiabloCombatCommandProcessor
             StartNativeRangedAttack(context, "Arrow", 4, special: false);
     }
 
-    /** AiRanged (GoatRanged): pause after each shot, back away from a close enemy, then shoot. */
+    /** AiRanged (GoatRanged/Succubus): pause after each shot, back away from a close enemy, then shoot. */
     private void NativeAiRanged(NativeRangedAiContext context)
     {
         var target = context.Target;
@@ -187,7 +209,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     NativeRandomWalk(context, Opposite(md));
             }
             if (IsNativeStanding(context) && NativeLineClearMovingMissile(context))
-                StartNativeRangedAttack(context, "Arrow", 0, special: false);
+                StartNativeRangedAttack(context, target.NativeAi == "GoatRanged" ? "Arrow" : "BloodStar", 0, special: false);
             return;
         }
         if (target.ActiveForTicks != 0)
@@ -228,7 +250,7 @@ public sealed partial class DiabloCombatCommandProcessor
         }
     }
 
-    /** AiRangedAvoidance (Acid, Magma): circle a distant enemy, cast specials, melee when adjacent. */
+    /** AiRangedAvoidance (Acid, Magma, Storm): circle a distant enemy, cast specials, melee when adjacent. */
     private void NativeAiRangedAvoidance(NativeRangedAiContext context)
     {
         var target = context.Target;
@@ -236,7 +258,8 @@ public sealed partial class DiabloCombatCommandProcessor
             return;
         var md = context.LastDirection;
         var lessMissiles = target.NativeAi == "Acid" ? 1 : 0;
-        var missile = target.NativeAi == "Acid" ? "Acid" : "MagmaBall";
+        var missile = target.NativeAi switch { "Acid" => "Acid", "Storm" => "ThinLightningControl", _ => "MagmaBall" };
+        if (target.NativeAi == "Storm" && target.ActiveForTicks < NativeFullActiveWindow) NativeMonstCheckDoors(context);
         var intelligence = target.Intelligence;
         var v = random.GenerateRnd(10000);
         var distance = context.Distance;
@@ -292,7 +315,7 @@ public sealed partial class DiabloCombatCommandProcessor
     }
 
     private static bool IsNativeStanding(NativeRangedAiContext context)
-        => context.Target.NativeMeleeCursor is null && !context.Target.IsMoving && !context.Vars.Delaying;
+        => context.Target.NativeMeleeCursor is null && !context.Target.IsMoving && !context.Vars.Delaying && !context.Vars.Charging;
 
     private static bool IsNativeMoveMode(int mode) => mode is >= 1 and <= 3;
 
@@ -370,8 +393,13 @@ public sealed partial class DiabloCombatCommandProcessor
             CreateNativeMonsterProjectile(target, enemy.EntityId, enemyX, enemyY,
                 Enum.Parse<AuthoritativeNativeMonsterMissileKind>(missile), mapping);
             return true;
+        case "BloodStar":
+        case "ThinLightningControl":
+        case "InfernoControl":
+            CreateNativeCavesMonsterMissile(target, enemy, missile, damage);
+            return true;
         default:
-            throw new NotSupportedException($"Native missile {missile} has no L5-L8 monster implementation.");
+            throw new NotSupportedException($"Native missile {missile} has no monster implementation.");
         }
     }
 
