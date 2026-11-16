@@ -54,6 +54,8 @@ namespace Devilution.Client
             selectedItemReference = selected;
             ApplyNativeHeldItem(player);
         }
+        // Inventory and belt rendering both use this production method.
+        internal void ApplyHeadlessNativeCell(ItemStateSnapshot? item) => NativeCellIcon(new Godot.Button(), item);
         internal bool NativeHeldVisible => heldNativeIcon?.Visible == true;
         internal Godot.Texture2D? NativeHeldTexture => heldNativeIcon?.Texture;
     }

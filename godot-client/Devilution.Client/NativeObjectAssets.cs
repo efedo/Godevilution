@@ -64,6 +64,14 @@ internal sealed class NativeObjectAssets
             else
                 loadDiagnostic = siblingDiagnostic ?? "Native Catacombs object catalog does not describe the Catacombs family.";
         }
+        if (PresentationAssetPath.TryCombineResourcePath(normalizedPath, "native-object-catalog-caves.json", out var cavesPath, out _)
+            && FileAccess.FileExists(cavesPath)) {
+            if (TryLoadCatalog(cavesPath, out var caves, out var cavesDiagnostic)
+                && caves!.Location == NativeObjectCatalog.CavesLocation)
+                families.Add(new Family(cavesPath, caves));
+            else
+                loadDiagnostic = cavesDiagnostic ?? "Native Caves object catalog does not describe the Caves family.";
+        }
     }
 
     /** The bound family's catalog, or the Cathedral catalog while no family is bound. */

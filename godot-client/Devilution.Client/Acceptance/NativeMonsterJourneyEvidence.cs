@@ -36,7 +36,7 @@ internal sealed class NativeMonsterJourneyEvidence
     internal void ObserveFrame(uint level, IReadOnlyList<MonsterSnapshot> monsters, IReadOnlyList<CorpseSnapshot> corpses,
         IReadOnlyList<NativeMonsterDrawObservation> draws)
     {
-        if (failure is not null || !NativeDungeonFamilies.IsAvailable(level)) return;
+        if (failure is not null || !NativeDungeonArtScope.Contains(level)) return;
         try {
             var floor = ForLevel(level);
             for (var index = 0; index < monsters.Count; index++) {
@@ -83,7 +83,7 @@ internal sealed class NativeMonsterJourneyEvidence
             if (draw.LevelId != level || draw.SnapshotTick < minimumTick || !draw.AnchorInsideViewport) continue;
             // The original archive has no Worm sheets; native never spawns these types.
             // Do not label their allowed fallback as native drawing evidence.
-            if (draw.NativeMonsterType is >= 56 and <= 59) {
+            if (draw.NativeMonsterType is >= 56 and <= 59 && !NativeCavesArtEvidence.IsCaves(level)) {
                 if (!draw.Corpse && draw.EntityId == target) {
                     var exempted = ForLevel(level);
                     exempted.ExemptedEntities.Add(draw.EntityId); exempted.ExemptedTypes.Add(draw.NativeMonsterType.Value);
@@ -126,7 +126,7 @@ internal sealed class NativeMonsterJourneyEvidence
     internal NativeMonsterFloorEvidence[] Capture(uint first, uint last)
     {
         ThrowIfFailed();
-        if (!NativeDungeonFamilies.IsAvailable(first) || last < first || !NativeDungeonFamilies.IsAvailable(last)) throw new InvalidOperationException("Native monster art evidence has an invalid floor range.");
+        if (!NativeDungeonArtScope.Contains(first) || last < first || !NativeDungeonArtScope.Contains(last)) throw new InvalidOperationException("Native monster art evidence has an invalid floor range.");
         for (var level = first; level <= last; level++) {
             if (!floors.TryGetValue(level, out var floor) || floor.Entities.Count == 0 && floor.ExemptedEntities.Count == 0)
                 throw new InvalidOperationException($"L{level} has no native monster fight draw evidence.");

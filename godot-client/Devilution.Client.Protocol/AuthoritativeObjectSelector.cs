@@ -104,7 +104,7 @@ public static class AuthoritativeObjectSelector
             return IsValidNativeSarcophagusInteraction(@object);
         if (@object.CathedralDoor is not null)
             return IsValidCathedralDoorInteraction(@object);
-        // Native OBJ_L2LDOOR/OBJ_L2RDOOR: the server opens or closes the Catacombs door it owns.
+        // Native L2/L3 doors: the server opens or closes the dungeon door it owns.
         if (@object.NativeObjectId is 42 or 43 or 74 or 75)
             return true;
         return @object.EffectKind != 0
@@ -116,7 +116,7 @@ public static class AuthoritativeObjectSelector
             || @object.TrapArmed;
     }
 
-    /** Validates native L1-L8 trap triggers without inferring authority from armed state alone. */
+    /** Validates native dungeon trap triggers without inferring authority from armed state alone. */
     public static bool IsValidNativeTrapInteraction(ObjectSnapshot @object)
     {
         ArgumentNullException.ThrowIfNull(@object);
@@ -125,7 +125,7 @@ public static class AuthoritativeObjectSelector
             || @object.NativeSarcophagusInteractable && @object.NativeObjectId != 48
             || @object.NativeObjectId == 48 && !@object.NativeSarcophagusInteractable
             || @object.NativeBarrelMeleeBreakable
-            || @object.NativeObjectId is not (1 or 2 or 5 or 6 or 7 or 42 or 43 or 74 or 75 or 48 or 68 or 69 or 70)
+            || @object.NativeObjectId is not (1 or 2 or 5 or 6 or 7 or 42 or 43 or 48 or 68 or 69 or 70 or 74 or 75)
             || @object.LevelId == 0
             || @object.Activated
             || @object.Destroyed)

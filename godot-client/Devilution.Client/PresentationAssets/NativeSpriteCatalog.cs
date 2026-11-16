@@ -47,7 +47,7 @@ public sealed class NativeSpriteCatalog
                 || data.Atlases.Count is < 1 or > 4096 || data.Aliases.Count > 4096 || data.Sources.Count > 4096
                 || data.PackId != NativeSpriteCatalogFormat.PackId(data)) throw new InvalidDataException("Invalid sprite pack identity or bounds.");
             foreach (var b in data.ProfileBindings)
-                if (!NativeSpriteCatalogFormat.IsHash(b.ContentManifestHash) || (b.LevelId != 0 && !NativeDungeonFamilies.IsAvailable(b.LevelId)) || b.Location != Location(b.LevelId))
+                if (!NativeSpriteCatalogFormat.IsHash(b.ContentManifestHash) || (b.LevelId != 0 && !NativeDungeonArtScope.Contains(b.LevelId)) || b.Location != Location(b.LevelId))
                     throw new InvalidDataException("Invalid sprite profile binding.");
             var ids = new HashSet<int>(); var paths = new HashSet<string>(StringComparer.Ordinal);
             foreach (var a in data.Atlases)
@@ -58,7 +58,7 @@ public sealed class NativeSpriteCatalog
                 if (!NativeSpriteCatalogFormat.IsPath(s.Path) || !NativeSpriteCatalogFormat.IsHash(s.Sha256)) throw new InvalidDataException("Invalid sprite source identity.");
             var byId = data.Atlases.ToDictionary(a => a.Id);
             foreach (var c in data.Clips) {
-                if (c.Kind is not ("drop" or "icon" or "missile" or "missile-unique") || c.Id < 0 || !NativeDungeonFamilies.IsAvailableLocation(c.Location)
+                if (c.Kind is not ("drop" or "icon" or "missile" or "missile-unique") || c.Id < 0 || !NativeDungeonArtScope.ContainsLocation(c.Location)
                     || c.Blend is not ("opaque" or "additive" or "translucent") || c.Delays is null || c.Delays.Length is < 1 or > 16
                     || c.Delays.Any(d => d is < 0 or > 255) || c.Frames is null || c.Frames.Count is < 1 or > 1024)
                     throw new InvalidDataException("Invalid sprite clip.");

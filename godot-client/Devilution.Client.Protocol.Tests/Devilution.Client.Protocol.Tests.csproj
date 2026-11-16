@@ -33,6 +33,7 @@
     <Compile Include="../Devilution.Client/WorldPresentation.ActorPositions.cs"
              Link="Presentation/WorldPresentation.ActorPositions.cs" />
     <Compile Include="../Devilution.Client/WorldPresentation.SmoothLighting.cs" Link="Presentation/WorldPresentation.SmoothLighting.cs" />
+    <Compile Include="../Devilution.Client/WorldPresentation.CavesLighting.cs" Link="Presentation/WorldPresentation.CavesLighting.cs" />
     <Compile Include="../Devilution.Client/WorldPresentation.Lighting.cs"
              Link="Presentation/WorldPresentation.Lighting.cs" />
     <Compile Include="../Devilution.Client/WorldPresentation.ActorLighting.cs"
@@ -67,6 +68,7 @@
              Link="Acceptance/NativeCatacombsChestStage.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeDepthResumeEvidence.cs"
              Link="Acceptance/NativeDepthResumeEvidence.cs" />
+    <Compile Include="../Devilution.Client/Acceptance/NativeCavesArtEvidence.cs" Link="Acceptance/NativeCavesArtEvidence.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeSpriteJourneyEvidence.cs" Link="Acceptance/NativeSpriteJourneyEvidence.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeMonsterJourneyEvidence.cs" Link="Acceptance/NativeMonsterJourneyEvidence.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeMonsterFightCaptureEvidence.cs" Link="Acceptance/NativeMonsterFightCaptureEvidence.cs" />

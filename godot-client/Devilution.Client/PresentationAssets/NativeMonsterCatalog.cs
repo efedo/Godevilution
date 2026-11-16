@@ -83,7 +83,7 @@ public sealed class NativeMonsterCatalog
             throw new InvalidDataException("Native monster catalog collections exceed their bounds.");
         var bindings = new HashSet<(string, uint)>();
         foreach (var binding in data.ProfileBindings) {
-            if (binding is null || !NativeMonsterCatalogFormat.IsHash(binding.ContentManifestHash) || (binding.LevelId != 0 && !NativeDungeonFamilies.IsAvailable(binding.LevelId))
+            if (binding is null || !NativeMonsterCatalogFormat.IsHash(binding.ContentManifestHash) || (binding.LevelId != 0 && !NativeDungeonArtScope.Contains(binding.LevelId))
                 || binding.Location != NativeDungeonFamilies.Location(binding.LevelId)
                 || !bindings.Add((binding.ContentManifestHash, binding.LevelId))) throw new InvalidDataException("Invalid or duplicate native monster profile binding.");
         }
@@ -115,9 +115,14 @@ public sealed class NativeMonsterCatalog
             referenced.Add(clip.AtlasId);
             for (var index = 0; index < clip.Frames.Count; index++) {
                 var frame = clip.Frames[index];
+                var frameAtlas = atlas;
+                if (frame?.AtlasId is { } page) {
+                    if (!atlases.TryGetValue(page, out frameAtlas)) throw new InvalidDataException("A native monster frame references a missing atlas page.");
+                    referenced.Add(page);
+                }
                 if (frame is null || frame.Direction != index / clip.FrameCount || frame.Frame != index % clip.FrameCount
                     || frame.X < 0 || frame.Y < 0 || frame.Width is < 1 or > 576 || frame.Height is < 1 or > 2048
-                    || (long)frame.X + frame.Width > atlas.Width || (long)frame.Y + frame.Height > atlas.Height
+                    || (long)frame.X + frame.Width > frameAtlas.Width || (long)frame.Y + frame.Height > frameAtlas.Height
                     || frame.AnchorX != -(clip.NativeWidth / 2) || frame.AnchorY != 1 - frame.Height)
                     throw new InvalidDataException("Native monster frame bounds, order or anchor is invalid.");
             }
@@ -133,7 +138,10 @@ public sealed class NativeMonsterCatalog
         foreach (var a in ReadArray(root, "atlases")) Shape(a, "id", "path", "width", "height", "sha256");
         foreach (var c in ReadArray(root, "clips")) {
             Shape(c, "nativeMonsterType", "nativeUniqueType", "location", "graphic", "nativeWidth", "frameCount", "ticksPerFrame", "atlasId", "frames");
-            foreach (var f in ReadArray(c, "frames")) Shape(f, "direction", "frame", "x", "y", "width", "height", "anchorX", "anchorY");
+            foreach (var f in ReadArray(c, "frames")) {
+                if (f.ValueKind == JsonValueKind.Object && f.TryGetProperty("atlasId", out _)) Shape(f, "direction", "frame", "x", "y", "width", "height", "anchorX", "anchorY", "atlasId");
+                else Shape(f, "direction", "frame", "x", "y", "width", "height", "anchorX", "anchorY");
+            }
         }
     }
     private static JsonElement.ArrayEnumerator ReadArray(JsonElement root, string name)

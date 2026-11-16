@@ -1,9 +1,9 @@
 namespace Devilution.Client.PresentationAssets;
 
-public enum NativeLightSourceKind { Player, Object, Monster, Missile, Portal }
+public enum NativeLightSourceKind { Player, Object, Monster, Missile, Portal, Terrain }
 public readonly record struct NativeLightSource(NativeLightSourceKind Kind, int X, int Y, int Radius, int OffsetX = 0, int OffsetY = 0);
 
-/** Vanilla L1-L8 LightManager tables and dLight accumulation, without palette/MPQ dependencies. */
+/** Vanilla LightManager tables and dLight accumulation, without palette/MPQ dependencies. */
 public sealed class NativeDungeonLighting
 {
     public const byte Darkness = 15;

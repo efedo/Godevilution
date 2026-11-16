@@ -41,7 +41,7 @@ public static class NativeMissileArtCompiler
                 if (active.Contains(missile)) throw new InvalidDataException("Native missile expiry metadata contains a cycle.");
                 if (!included.Add(missile) || !native.TryGetValue(missile, out var data)) return; // Hellfire graphics are outside the base pack.
                 active.Add(missile);
-                var symbol = data["graphic"];
+                var symbol = NativeMonsterGraphic(u.Type, data["graphic"]);
                 if (NativeMissileGraphics.TryGet(symbol, out var definition)) {
                     graphics.Add(definition.Id);
                     // These native process functions switch an existing missile instead of creating an expiry missile.
@@ -54,6 +54,17 @@ public static class NativeMissileArtCompiler
         }).Where(t => t is not null).Select(t => t!).ToArray();
         return Import(o with { MonsterMissilesTable = bindingFile }, NativeSpritePackWriter.Bindings(o.ProfileDirectories), translations);
     }
+    /** missiles.cpp AddGenericMagicMissile/AddMissileExplosion choose colour by the source's base type. */
+    internal static string NativeMonsterGraphic(int type, string graphic)
+    {
+        var colour = type switch { 102 => "Blue", 103 => "Red", 104 => "Yellow", _ => "" };
+        return graphic switch {
+            "BloodStar" => "BloodStar" + colour,
+            "BloodStarExplosion" => "BloodStar" + colour + "Explosion",
+            _ => graphic,
+        };
+    }
+
     internal static NativeMissileImportResult Import(NativeMissileImportOptions o, IReadOnlyList<NativeSpriteBinding> bindings, IReadOnlyList<NativeMissileUniqueTranslation>? uniques = null)
     {
         var path = Path.Combine(o.TextDataRoot, "missiles", "missile_sprites.tsv"); var bytes = File.ReadAllBytes(path);

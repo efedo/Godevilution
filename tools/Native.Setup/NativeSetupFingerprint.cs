@@ -11,7 +11,7 @@ namespace Godevilution.Tools.Setup;
  */
 public static class NativeSetupFingerprint
 {
-    public const int SchemaVersion = 9; // 2.7b reserves the value after the concurrent 2.6k/2.6l schema 8.
+    public const int SchemaVersion = 10; // L9-L12 scene, object, actor, item and missile packs.
 
     /** Repository-relative inputs; directories are hashed recursively without bin/obj. */
     public static IReadOnlyList<string> InputPaths { get; } = [
@@ -38,6 +38,8 @@ public static class NativeSetupFingerprint
         "godot-client/Devilution.Client/PresentationAssets/NativeSpriteCatalogData.cs",
         "godot-client/Devilution.Client/PresentationAssets/NativeSpriteCatalog.cs",
         "godot-client/Devilution.Client/PresentationAssets/NativeMonsterCatalogData.cs",
+        "godot-client/Devilution.Client/PresentationAssets/NativeObjectArtDefinitions.cs",
+        "godot-client/Devilution.Client/PresentationAssets/NativeDungeonArtScope.cs",
         "tools/Native.Setup",
     ];
 

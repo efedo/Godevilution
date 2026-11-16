@@ -8,7 +8,13 @@ namespace Devilution.Client.PresentationAssets;
 public sealed record NativeMonsterProfileBinding(string ContentManifestHash, uint LevelId, string Location);
 public sealed record NativeMonsterSourceHash(string Path, string Sha256);
 public sealed record NativeMonsterAtlas(int Id, string Path, int Width, int Height, string Sha256);
-public sealed record NativeMonsterFrameRegion(int Direction, int Frame, int X, int Y, int Width, int Height, int AnchorX, int AnchorY);
+public sealed record NativeMonsterFrameRegion(int Direction, int Frame, int X, int Y, int Width, int Height, int AnchorX, int AnchorY)
+{
+    // Oversized native sheets keep the same clip and anchors while frames use bounded atlas pages.
+    // Absent on every historical single-atlas clip, preserving its JSON and pack id.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? AtlasId { get; init; }
+}
 public sealed record NativeMonsterClipData(int NativeMonsterType, int? NativeUniqueType, string Location,
     int Graphic, int NativeWidth, int FrameCount, int TicksPerFrame, int AtlasId, IReadOnlyList<NativeMonsterFrameRegion> Frames);
 public sealed record NativeMonsterCatalogData(int SchemaVersion, string PackId,

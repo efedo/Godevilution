@@ -58,7 +58,7 @@ public sealed record NativeObjectDefinition(
  * Immutable, strict catalog for one original object art family: the Cathedral (L1 doors, chests, sarcophagus,
  * trap holes and barrels on level 1) or, since batch 2.3, the Catacombs (L2 doors and the shared sprites on L5-L8).
  */
-public sealed class NativeObjectCatalog
+public sealed partial class NativeObjectCatalog
 {
     public const int CurrentSchemaVersion = 1;
     public const int MaximumDocumentCharacters = 8 * 1024 * 1024;
@@ -312,8 +312,10 @@ public sealed class NativeObjectCatalog
     {
         foreach (var entry in bindingEntries.EnumerateArray()) {
             if (entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("location", out var location)
-                && location.ValueKind == JsonValueKind.String && location.GetString() == CatacombsLocation)
-                return Catacombs;
+                && location.ValueKind == JsonValueKind.String) {
+                if (location.GetString() == CavesLocation) return Caves;
+                if (location.GetString() == CatacombsLocation) return Catacombs;
+            }
             break;
         }
         return Cathedral;

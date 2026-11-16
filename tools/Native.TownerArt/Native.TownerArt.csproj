@@ -11,6 +11,7 @@
              Link="NativeTownerPickingData.cs" />
     <Compile Include="../../godot-client/Devilution.Client/PresentationAssets/NativeSpriteCatalog.cs" Link="NativeSpriteCatalog.cs" />
     <Compile Include="../../godot-client/Devilution.Client/PresentationAssets/NativeSpriteCatalogData.cs" Link="NativeSpriteCatalogData.cs" />
+    <Compile Include="../../godot-client/Devilution.Client/PresentationAssets/NativeDungeonArtScope.cs" Link="NativeDungeonArtScope.cs" />
     <ProjectReference Include="../Native.PlayerArt/Native.PlayerArt.csproj" />
     <ProjectReference Include="../../protocol/Devilution.Protocol/Devilution.Protocol.csproj" />
   </ItemGroup>
