@@ -32,11 +32,21 @@ public sealed partial class NativeObjectArtImporterTests
             Assert.True(catalog.TryResolveFrame(definition.Id, 1, out _));
             Assert.True(catalog.TryResolveFrame(definition.Id, (uint)definition.MinimumFrames, out _));
         }
-        for (uint level = 9; level <= 12; level++) foreach (uint type in new uint[] { 74, 75 }) for (uint frame = 1; frame <= 4; frame++) {
-            var state = new ObjectSnapshot { EntityId = 100, LevelId = level, NativeObjectId = type, AnimationFrame = frame };
+        for (uint level = 9; level <= 12; level++) foreach (uint type in new uint[] { 74, 75 }) for (uint frame = 1; frame <= 4; frame++) foreach (var armed in new[] { false, true }) {
+            var state = new ObjectSnapshot { EntityId = 100, LevelId = level, PositionX = 50, PositionY = 50,
+                NativeObjectId = type, AnimationFrame = frame, TrapArmed = armed, NativeTrapInteractable = armed };
             Assert.True(AuthoritativeObjectSelector.HasAuthoritativeInteraction(state));
             Assert.True(NativeObjectPresentation.TryResolve(catalog, state, hash, level, out var resolved, out var diagnostic), diagnostic);
             Assert.Equal(frame, resolved!.NativeFrame); Assert.Equal(64, resolved.NativeWidth);
+            var snapshot = new Snapshot { Players = { new PlayerSnapshot { EntityId = 7, LevelId = level, PositionX = 50, PositionY = 51 } }, Objects = { state } };
+            Assert.Same(state, AuthoritativeObjectSelector.SelectAt(snapshot, 50, 50));
+            Assert.Same(state, AuthoritativeObjectSelector.SelectFirst(snapshot));
+            if (armed) {
+                state.NativeChestInteractable = true; // A door can never acquire a chest's capability.
+                Assert.False(AuthoritativeObjectSelector.HasAuthoritativeInteraction(state));
+                Assert.Null(AuthoritativeObjectSelector.SelectAt(snapshot, 50, 50));
+                Assert.False(NativeObjectPresentation.TryResolve(catalog, state, hash, level, out _, out _));
+            }
         }
         File.Delete(Path.Combine(source, "objects/l3doors.cel"));
         var failed = Path.Combine(f.Root, "missing-caves-door");
