@@ -39,9 +39,11 @@ public sealed partial class DiabloCombatCommandProcessor
     private void AdvanceNativeCavesMissileController(AuthoritativeProjectile controller)
     {
         var state = controller.NativeMonsterMissile!;
-        var lightning = state.Kind == AuthoritativeNativeMonsterMissileKind.ThinLightningControl;
+        var lightning = state.Kind is AuthoritativeNativeMonsterMissileKind.ThinLightningControl or AuthoritativeNativeMonsterMissileKind.LightningControl;
         var duration = (int)controller.RemainingTicks - 1;
-        var damage = lightning ? 2 * random.RandomIntBetween(state.SourceMinimumDamage, state.SourceMaximumDamage) : 0;
+        var range = state.Kind == AuthoritativeNativeMonsterMissileKind.LightningControl
+            ? NativeCounselorDamageRange(state) : (Minimum: state.SourceMinimumDamage, Maximum: state.SourceMaximumDamage);
+        var damage = lightning ? 2 * random.RandomIntBetween(range.Minimum, range.Maximum) : 0;
         var previousX = controller.PositionX; var previousY = controller.PositionY;
         if (lightning) {
             duration--;
@@ -72,7 +74,9 @@ public sealed partial class DiabloCombatCommandProcessor
     /** missiles.cpp AddLightning and AddInferno: parent offset/start, native duration, damage and random frame. */
     private void CreateNativeCavesMissileSegment(AuthoritativeProjectile parent, bool lightning, int damage)
     {
-        var kind = lightning ? AuthoritativeNativeMonsterMissileKind.ThinLightning : AuthoritativeNativeMonsterMissileKind.Inferno;
+        var kind = parent.NativeMonsterMissile!.Kind == AuthoritativeNativeMonsterMissileKind.LightningControl
+            ? AuthoritativeNativeMonsterMissileKind.CounselorLightning
+            : lightning ? AuthoritativeNativeMonsterMissileKind.ThinLightning : AuthoritativeNativeMonsterMissileKind.Inferno;
         var state = parent.NativeMonsterMissile! with { Kind = kind, LastCollisionTargetHash = 0 };
         int? frame = lightning ? random.RandomIntBetween(1, 8) - 1 : null;
         if (!lightning) damage = random.RandomIntBetween(state.SourceMinimumDamage, state.SourceMaximumDamage);

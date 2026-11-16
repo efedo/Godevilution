@@ -105,6 +105,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 // active window before dispatching their AI.
                 target.RestoreActiveForTicks(byte.MaxValue);
             }
+            UpdateNativeCounselorLastSeen(target, players);
             if (AdvanceNativeCatacombsGargoyle(target, players))
                 continue;
             if (AdvanceNativeRangedAction(target, players))

@@ -27,7 +27,8 @@ public sealed partial class DiabloCombatCommandProcessor
     private static bool IsNativeRangedFamily(AuthoritativeCombatTarget target)
         => IsNativeCatacombsActor(target)
             && (target.NativeAi is "SkeletonRanged" or "GoatRanged" or "Acid" or "Magma"
-                or "Storm" or "Succubus" or "LazarusSuccubus" or "Mega" or "Snake" || IsNativeFamiliar(target));
+                or "Storm" or "Succubus" or "LazarusSuccubus" or "Mega" or "Snake" or "Counselor" || IsNativeFamiliar(target)
+                || target.NativeAi == "SkeletonMelee" && target.NativeInitialization!.DungeonDepth >= 13);
 
     private static bool IsNativeFamiliar(AuthoritativeCombatTarget target)
         => target.NativeAi == "Bat" && target.NativeInitialization?.Binding.NativeTypeId == NativeFamiliarTypeId;
@@ -88,6 +89,12 @@ public sealed partial class DiabloCombatCommandProcessor
             return false;
         var vars = target.NativeAiVars ?? InitialNativeAiVars;
         if (vars.Charging) return false;
+        if (target.NativeMeleeCursor is { Fade: not AuthoritativeNativeFade.None } fading) {
+            if (!AdvanceNativeMelee(target).Completed) return false;
+            if (fading.Fade == AuthoritativeNativeFade.Out) target.SetSneakHidden(true);
+            StartNativeStand(target, fading.Fade == AuthoritativeNativeFade.In ? 8 : 9);
+            return true;
+        }
         if (target.NativeMeleeCursor is { } cursor) {
             if (target.NativeAi == "Snake" && !cursor.HitRecovery && cursor.RangedMissile is null && cursor.FrameIndex == 0)
                 random.AdvanceRndSeed(); // MonsterAttack: Snake's attack sound is on frame zero, not the hit frame.
@@ -149,8 +156,9 @@ public sealed partial class DiabloCombatCommandProcessor
         var sameRegion = world.World?.Levels.FirstOrDefault(level => level.LevelId == target.LevelId)
             ?.IsSameTransparencyRegion(target.PositionX, target.PositionY, enemy.FuturePositionX, enemy.FuturePositionY)
             ?? true;
-        var context = new NativeRangedAiContext(target, enemy, players,
-            target.NativeAiVars ?? InitialNativeAiVars) { SameTransparencyRegion = sameRegion };
+        var vars = target.NativeAiVars ?? InitialNativeAiVars;
+        if (target.NativeAi == "Counselor") vars = NativeCounselorVars(target);
+        var context = new NativeRangedAiContext(target, enemy, players, vars) { SameTransparencyRegion = sameRegion };
         switch (target.NativeAi) {
         case "SkeletonRanged":
             NativeSkeletonBowAi(context);
@@ -159,6 +167,12 @@ public sealed partial class DiabloCombatCommandProcessor
         case "LazarusSuccubus":
         case "GoatRanged":
             NativeAiRanged(context);
+            break;
+        case "SkeletonMelee":
+            NativeSkeletonAi(context);
+            break;
+        case "Counselor":
+            NativeCounselorAi(context);
             break;
         case "Snake":
             NativeSnakeAi(context);
@@ -368,7 +382,10 @@ public sealed partial class DiabloCombatCommandProcessor
         AuthoritativeNativeMeleeCursor cursor,
         string missile)
     {
-        var created = enemy is not null && AddNativeMonsterMissile(target, enemy, missile, cursor.RangedDamage);
+        var created = false;
+        // MonsterRangedAttack emits three ChargedBolts and plays one attack sound after the volley.
+        for (var count = 0; count < (missile == "ChargedBolt" ? 3 : 1); count++)
+            created |= enemy is not null && AddNativeMonsterMissile(target, enemy, missile, cursor.RangedDamage);
         if (created || !cursor.UsesSpecialAttack)
             random.AdvanceRndSeed();
     }
@@ -383,6 +400,14 @@ public sealed partial class DiabloCombatCommandProcessor
         var enemyX = enemy.FuturePositionX;
         var enemyY = enemy.FuturePositionY;
         switch (missile) {
+        case "Null":
+            return false;
+        case "Firebolt":
+        case "ChargedBolt":
+        case "LightningControl":
+        case "Fireball":
+            CreateNativeHellMonsterMissile(target, enemy, missile, damage);
+            return true;
         case "Arrow":
             CreateNativeMonsterArrow(target, enemy.EntityId, enemyX, enemyY);
             return true;
@@ -425,7 +450,8 @@ public sealed partial class DiabloCombatCommandProcessor
         public int EnemyDirection => GetDirection(Target.PositionX, Target.PositionY, EnemyX, EnemyY);
 
         /** GetDirection(tile, position.last); a visible enemy's last position is its future tile. */
-        public int LastDirection => EnemyDirection;
+        public int LastDirection => Vars.LastSeenEnemy is { } last
+            ? GetDirection(Target.PositionX, Target.PositionY, last.X, last.Y) : EnemyDirection;
 
         public bool SameTransparencyRegion { get; init; } = true;
     }

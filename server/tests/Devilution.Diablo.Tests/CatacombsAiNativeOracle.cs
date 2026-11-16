@@ -16,7 +16,7 @@ internal static class CatacombsAiNativeOracle
     internal sealed record Arena(DiabloWorldState World, DiabloCombatCommandProcessor Processor,
         DeterministicLegacyRandom Random, AuthoritativePlayerState Player)
     {
-        public static Arena Create(JsonElement row)
+        public static Arena Create(JsonElement row, IReadOnlyList<int>? extraBlockedCells = null, bool fullyVisible = false)
         {
             var depth = N(row, "depth");
             var levelId = (uint)depth;
@@ -80,9 +80,15 @@ internal static class CatacombsAiNativeOracle
             var level = new AuthoritativeWorld();
             var boundary = depth <= 8 ? Array.Empty<int>() : Enumerable.Range(0, 112 * 112)
                 .Where(cell => cell % 112 is 1 or 110 || cell / 112 is 1 or 110).ToArray();
-            level.AddLevel(new AuthoritativeLevel(levelId, 112, 112, blockedCells: boundary,
-                missileBlockedCells: boundary, nativeVisionBlockedCells: []));
-            var world = new DiabloWorldState(world: level, combatTargets: [target]);
+            level.AddLevel(new AuthoritativeLevel(levelId, 112, 112, blockedCells: [.. boundary, .. extraBlockedCells ?? []],
+                missileBlockedCells: [.. boundary, .. extraBlockedCells ?? []], nativeVisionBlockedCells: []));
+            var cells = boundary.Concat(extraBlockedCells ?? []).ToArray();
+            // The native capture explicitly marks every tile visible. A geometry-free arena preserves that
+            // input while retaining the same native collision tiles; regular level fixtures keep real vision.
+            var world = fullyVisible
+                ? new DiabloWorldState(combatTargets: [target], fallbackWidth: 112, fallbackHeight: 112,
+                    fallbackBlockedCells: cells, fallbackMissileBlockedCells: cells)
+                : new DiabloWorldState(world: level, combatTargets: [target]);
             if (phases is not null) world.ConfigureNativeMonsterPhases(phases);
             if (depth > 8) {
                 Assert.True(level.IsMissileBlocked(levelId, 110, 50));
@@ -113,13 +119,13 @@ internal static class CatacombsAiNativeOracle
     }
 
     /** Reads one capture by its environment directory, file, format, policy and lane order. */
-    internal static JsonDocument ReadCorpus(string environment, string file, string format, string policy, string[] lanes)
+    internal static JsonDocument ReadCorpus(string environment, string file, string format, string policy, string[] lanes, int maximumBytes = 32 * 1024 * 1024)
     {
         var directory = Environment.GetEnvironmentVariable(environment);
         if (string.IsNullOrWhiteSpace(directory))
             throw new InvalidDataException($"An explicit native Catacombs AI reference directory ({environment}) is required.");
         var info = new FileInfo(Path.Combine(directory, file));
-        if (!info.Exists || info.Length is <= 0 or > 32 * 1024 * 1024)
+        if (!info.Exists || (info.Length <= 0 || info.Length > maximumBytes))
             throw new InvalidDataException("The native Catacombs AI reference is missing or outside its size limit.");
         var document = JsonDocument.Parse(File.ReadAllBytes(info.FullName), new JsonDocumentOptions { MaxDepth = 32 });
         var root = document.RootElement;
