@@ -74,6 +74,10 @@ public sealed class NativeSetupProfilePublicationTests : IDisposable
     {
         var profile = Directory.CreateDirectory(Path.Combine(setup, ".build-" + name, "all-classes")).FullName;
         File.WriteAllText(Path.Combine(profile, NativeSetupBuilder.TownProfileFileName), JsonSerializer.Serialize(new { contentManifestHash = ContentHash, revision }));
+        foreach (var pack in new[] { "content", "native_cathedral_population", "native_cathedral_runtime", "native_town_geometry", "native_catacombs_population" }) {
+            var directory = Directory.CreateDirectory(Path.Combine(profile, pack)).FullName;
+            File.WriteAllText(Path.Combine(directory, "content-pack.json"), "{}");
+        }
         CavesMetadataTestFixture.WriteSidecar(profile);
         return profile;
     }

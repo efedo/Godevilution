@@ -94,6 +94,10 @@ public sealed class NativeSetupTests : IDisposable
         var setup = Directory.CreateDirectory(Path.Combine(root, "setup")).FullName;
         var profile = Directory.CreateDirectory(Path.Combine(setup, "profile-0123456789abcdef")).FullName;
         File.WriteAllText(Path.Combine(profile, NativeSetupBuilder.TownProfileFileName), "{}");
+        foreach (var name in new[] { "content", "native_cathedral_population", "native_cathedral_runtime", "native_town_geometry", "native_catacombs_population" }) {
+            var directory = Directory.CreateDirectory(Path.Combine(profile, name)).FullName;
+            File.WriteAllText(Path.Combine(directory, "content-pack.json"), "{}");
+        }
         CavesMetadataTestFixture.WriteSidecar(profile);
         var packs = new[] { "native-players", "native-scenes", "native-towners", "native-objects", "native-monsters", "native-items", "native-missiles" }.Select(folder => {
             var directory = Directory.CreateDirectory(Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), folder, "setup-0123456789abcdef")).FullName;

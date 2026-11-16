@@ -67,6 +67,7 @@ public static class NativeSetupBuilder
     /** The published state when it matches the fingerprint and every output still exists. */
     public static NativeSetupState? TryReuse(string setupRoot, string repositoryRoot, string fingerprint)
     {
+        using var publication = NativeSetupProfilePublication.LockForReuse(setupRoot);
         var path = Path.Combine(setupRoot, StateFileName);
         if (!File.Exists(path))
             return null;
@@ -79,6 +80,8 @@ public static class NativeSetupBuilder
         if (state is null || state.SchemaVersion != NativeSetupFingerprint.SchemaVersion || state.Fingerprint != fingerprint
             || string.IsNullOrEmpty(state.ProfileDirectory)
             || !File.Exists(Path.Combine(state.ProfileDirectory, TownProfileFileName))
+            || new[] { "content", "native_cathedral_population", "native_cathedral_runtime", "native_town_geometry", "native_catacombs_population" }
+                .Any(name => !File.Exists(Path.Combine(state.ProfileDirectory, name, "content-pack.json")))
             || new[] { state.PlayerPack, state.ScenePack, state.TownerPack, state.ObjectPack, state.MonsterPack, state.ItemPack, state.MissilePack }
                 .Any(pack => string.IsNullOrWhiteSpace(pack) || !File.Exists(ResourceToFile(repositoryRoot, pack))))
             return null;
@@ -162,57 +165,9 @@ public static class NativeSetupBuilder
         }
     }
 
-    /**
-     * Keep profile-<content hash>/sessions at its stable path. Matching outer JSON does not prove
-     * the published packs are intact: rebuilds replace every compiled pack and publish JSON last.
-     */
+    /** Compiled packs publish as a recoverable transaction; session storage stays at its original path. */
     private static string PublishProfile(string setupRoot, string builtProfile)
-    {
-        setupRoot = Path.GetFullPath(setupRoot);
-        builtProfile = Path.GetFullPath(builtProfile);
-        var directories = Directory.GetDirectories(builtProfile);
-        if (directories.Any(path => Path.GetFileName(path).Equals("sessions", StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidDataException("Compiled profiles must not contain session storage.");
-        var built = File.ReadAllBytes(Path.Combine(builtProfile, TownProfileFileName));
-        using var document = JsonDocument.Parse(built);
-        var contentHash = document.RootElement.GetProperty("contentManifestHash").GetString()!;
-        var target = Path.Combine(setupRoot, ProfilePrefix + contentHash[..16]);
-        if (!Directory.Exists(target)) {
-            Directory.Move(builtProfile, target);
-            return target;
-        }
-        foreach (var directory in directories.Order(StringComparer.Ordinal))
-            PublishProfileDataDirectory(setupRoot, directory, Path.Combine(target, Path.GetFileName(directory)));
-        // Staged files and published files are on the same volume; each overwrite is a rename.
-        foreach (var file in Directory.GetFiles(builtProfile)
-            .OrderBy(path => Path.GetFileName(path) == TownProfileFileName ? 1 : 0).ThenBy(path => path, StringComparer.Ordinal))
-            File.Move(file, Path.Combine(target, Path.GetFileName(file)), overwrite: true);
-        return target;
-    }
-
-    /** Swap only compiled data, never the profile or sessions directory; restore the old pack on publication failure. */
-    private static void PublishProfileDataDirectory(string setupRoot, string source, string target)
-    {
-        if (!Directory.Exists(target)) {
-            Directory.Move(source, target);
-            return;
-        }
-        // This owned backup stays outside the profile's closed directory schema and the build's cleanup tree.
-        var backup = Path.Combine(setupRoot, ".profile-data-" + Guid.NewGuid().ToString("N"));
-        Directory.Move(target, backup);
-        try {
-            Directory.Move(source, target);
-        } catch (Exception failure) {
-            try {
-                Directory.Move(backup, target);
-            } catch (Exception rollback) {
-                failure.Data["NativeSetupProfileBackup"] = backup;
-                failure.Data["NativeSetupProfileRollbackError"] = rollback.Message;
-            }
-            throw;
-        }
-        Directory.Delete(backup, recursive: true);
-    }
+        => NativeSetupProfilePublication.Publish(setupRoot, builtProfile);
 
     /** The --native-cathedral-depth-progression path of Cathedral.Playtest, starting every base-game class. */
     private static void CompileClassProfile(string repositoryRoot, NativeSourceExportLayout sources, string metadataDirectory,
