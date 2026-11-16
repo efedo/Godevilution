@@ -11,7 +11,7 @@ namespace Godevilution.Tools.Setup;
  */
 public static class NativeSetupFingerprint
 {
-    public const int SchemaVersion = 11; // 2.8a: Hell inputs and native Diablo set dungeons on top of the Caves packs (10).
+    public const int SchemaVersion = 12; // 2.8f: Hell scene, object and monster art, with native Hell light tables.
 
     /** Repository-relative inputs; directories are hashed recursively without bin/obj. */
     public static IReadOnlyList<string> InputPaths { get; } = [

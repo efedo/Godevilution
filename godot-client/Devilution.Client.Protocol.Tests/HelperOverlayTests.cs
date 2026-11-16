@@ -36,13 +36,13 @@ public sealed class HelperOverlayTests
     [Theory] [MemberData(nameof(DrawKinds))]
     public void AnyTransientPlaceholderFailsTownAndEveryDungeonJourney(NativeWorldDrawKind kind)
     {
-        foreach (uint level in Enumerable.Range(0, 9)) {
+        foreach (uint level in Enumerable.Range(0, 17)) {
             var e = new NativeWorldDrawEvidence(); e.Record(true, level, kind, true, 8, 10);
             Assert.Equal(0, e.Capture().PlaceholderDraws);
             e.Record(true, level, kind, false, 8, 11); e.Record(true, level, kind, true, 8, 12);
             Assert.Contains(kind.ToString(), Assert.Throws<InvalidOperationException>(e.ThrowIfFailed).Message);
         }
-        var grid = new NativeWorldDrawEvidence(); grid.Record(false, 1, kind, false, 8, 10); grid.Record(true, 9, kind, false, 8, 10);
+        var grid = new NativeWorldDrawEvidence(); grid.Record(false, 1, kind, false, 8, 10); grid.Record(true, 17, kind, false, 8, 10);
         Assert.Equal(0, grid.Capture().PlaceholderDraws);
     }
     [Fact]

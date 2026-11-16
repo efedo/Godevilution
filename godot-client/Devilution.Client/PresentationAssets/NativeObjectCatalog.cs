@@ -316,7 +316,7 @@ public sealed partial class NativeObjectCatalog
         // Exact historical sets remain accepted; arbitrary extra objects still fail ParseObjects.
         var objectCount = RequiredArray(root, "objects").GetArrayLength();
         // The Caves spec is already the complete vanilla table; only the older families grow.
-        if (!ReferenceEquals(family, Caves)) {
+        if (!ReferenceEquals(family, Caves) && !ReferenceEquals(family, Hell)) {
             if (schemaVersion == 2)
                 family = WithRemainingObjects(WithThemeObjects(WithNativeInteractions(family)));
             else if (objectCount == family.Objects.Length + 5)
@@ -337,6 +337,7 @@ public sealed partial class NativeObjectCatalog
         foreach (var entry in bindingEntries.EnumerateArray()) {
             if (entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("location", out var location)
                 && location.ValueKind == JsonValueKind.String) {
+                if (location.GetString() == HellLocation) return Hell;
                 if (location.GetString() == CavesLocation) return Caves;
                 if (location.GetString() == CatacombsLocation) return Catacombs;
             }

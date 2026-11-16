@@ -38,6 +38,9 @@ public static partial class NativeMonsterArtProfiles
             var cavesPath = Path.Combine(directory, AuthoritativeCavesPopulationMetadata.ProfileSidecarDirectory);
             if (Directory.Exists(cavesPath))
                 IncludePack(cavesPath, bindings.Where(b => Devilution.Domain.NativeDungeonFamilies.Caves.Contains(b.LevelId)).Select(b => b.LevelId));
+            var hellPath = Path.Combine(directory, AuthoritativeHellPopulationMetadata.ProfileSidecarDirectory);
+            if (Directory.Exists(hellPath))
+                IncludePack(hellPath, bindings.Where(b => Devilution.Domain.NativeDungeonFamilies.Hell.Contains(b.LevelId)).Select(b => b.LevelId));
         }
         // GetLevelMTypes/InitGolems reserve this type even though its ordinary availability is Never.
         foreach (var location in bindings.Select(b => b.Location).Distinct())

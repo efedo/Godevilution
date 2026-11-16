@@ -14,8 +14,11 @@ public static partial class NativeMonsterArtProfiles
             var level = binding.LevelId; var location = binding.Location;
             types.Add(new(AuthoritativeCathedralPopulationParameters.GolemNativeType, location));
             if (level == 0) continue;
-            var eligible = pool.Monsters.Where(row => row.Availability != AuthoritativeCathedralMonsterAvailability.Never
-                && level >= row.MinDungeonLevel && level <= row.MaxDungeonLevel).Select(row => row.NativeMonsterId).ToHashSet();
+            // monsters.cpp GetLevelMTypes: L16 bypasses ordinary availability (Diablo is Never).
+            // InitMonsters still calls PlaceUniqueMonsters afterwards: Sir Gorash uses the loaded Blood Knight.
+            var eligible = level == 16 ? new HashSet<int> { 108, 96, 110 } // MT_ADVOCATE, MT_RBLACK, MT_DIABLO
+                : pool.Monsters.Where(row => row.Availability != AuthoritativeCathedralMonsterAvailability.Never
+                    && level >= row.MinDungeonLevel && level <= row.MaxDungeonLevel).Select(row => row.NativeMonsterId).ToHashSet();
             foreach (var type in eligible) types.Add(new(type, location));
             // PlaceUniqueMonsters skips a row unless GetLevelMTypes could include its base type.
             // Unused rows such as Soulslash/MT_UNRAV have no archive art and can never spawn.

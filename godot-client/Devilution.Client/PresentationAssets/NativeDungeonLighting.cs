@@ -10,7 +10,8 @@ public sealed class NativeDungeonLighting
     private static readonly byte[] Falloffs = MakeFalloffs();
     private static readonly byte[] Cones = MakeCones();
     private static readonly byte[] Tables = MakeLightTables();
-    private static readonly float[] Luminances = MakeLuminances();
+    private static readonly byte[] HellTables = MakeHellLightTables();
+    private static readonly float[] Luminances = MakeLuminances(hell: false), HellLuminances = MakeLuminances(hell: true);
     private readonly byte[] levels, old;
     public int Width { get; }
     public int Height { get; }
@@ -42,9 +43,9 @@ public sealed class NativeDungeonLighting
         if ((uint)radius > 15) throw new ArgumentOutOfRangeException(nameof(radius));
         return (uint)distance < 128 ? Falloffs[radius * 128 + distance] : Darkness;
     }
-    public static byte Remap(byte shade, byte paletteIndex) => Tables[Math.Min(shade, Darkness) * 256 + paletteIndex];
-    public static float Luminance(byte shade) => Luminances[Math.Min(shade, Darkness)];
-    public static byte ShadeChannel(byte shade, byte channel) => (byte)Math.Clamp((int)(channel * Luminance(shade) + 0.5f), 0, 255);
+    public static byte Remap(byte shade, byte paletteIndex, bool hell = false) => (hell ? HellTables : Tables)[Math.Min(shade, Darkness) * 256 + paletteIndex];
+    public static float Luminance(byte shade, bool hell = false) => (hell ? HellLuminances : Luminances)[Math.Min(shade, Darkness)];
+    public static byte ShadeChannel(byte shade, byte channel, bool hell = false) => (byte)Math.Clamp((int)(channel * Luminance(shade, hell) + 0.5f), 0, 255);
 
     /** engine/lighting.cpp LightManager::DoLighting and RotateRadius, with bounds checked for off-map missile sources. */
     private void DoLighting(NativeLightSource source)
@@ -112,7 +113,19 @@ public sealed class NativeDungeonLighting
         }
         return tables; // The native last row is explicitly all black.
     }
-    private static float[] MakeLuminances()
+    /** engine/lighting.cpp MakeLightTable DTYPE_HELL: the lava/colour-cycle range is remapped even in fully lit cells. */
+    private static byte[] MakeHellLightTables()
+    {
+        var tables = (byte[])Tables.Clone();
+        for (var shade = 0; shade < 15; shade++) for (var step = 0; step < 16; step++) {
+            var color = (byte)(240 / 15 * (15 - shade) / 16 * (step + 1));
+            color = (byte)(1 + (color >> 4));
+            tables[shade * 256 + step + 1] = color;
+            tables[shade * 256 + 31 - step] = color;
+        }
+        return tables;
+    }
+    private static float[] MakeLuminances(bool hell)
     {
         // RGBA packs discard palette indices. Use the mean luminance of native ramp remapping,
         // treating each 8/16-colour ramp as linear, rather than altering the brightness setting.
@@ -123,10 +136,11 @@ public sealed class NativeDungeonLighting
         var total = 0f; for (var i = 0; i < 256; i++) total += palette[i];
         var result = new float[16];
         for (byte shade = 0; shade < 16; shade++) {
-            var sum = 0f; for (var i = 0; i < 256; i++) sum += palette[Remap(shade, (byte)i)];
+            var sum = 0f; for (var i = 0; i < 256; i++) sum += palette[Remap(shade, (byte)i, hell)];
             result[shade] = sum / total;
         }
-        result[0] = 1; result[15] = 0;
+        if (!hell) result[0] = 1;
+        result[15] = 0;
         return result;
     }
 }

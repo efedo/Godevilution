@@ -61,7 +61,7 @@ public partial class SessionAcceptance
         var scene = main.ObservedNativeSceneDrawing!;
         if (levelId >= NativeWarriorTownWarpDepth)
             Require(!main.ObservedNativeObjectDrawing.Any(item => item.LevelId == levelId && item.GenericFallback
-                    && (NativeCavesArtEvidence.IsCaves(levelId) || NativeCatacombsObjectIds.Contains(item.NativeObjectId))),
+                    && (NativeCavesArtEvidence.RequiresCompleteArt(levelId) || NativeCatacombsObjectIds.Contains(item.NativeObjectId))),
                 $"L{levelId} drew a supported dungeon object without native art.");
         var residents = main.ObservedNativeTownerDrawing.Count(resident => resident.NativeArt);
         string? capture = null;

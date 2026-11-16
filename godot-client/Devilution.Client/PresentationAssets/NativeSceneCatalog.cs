@@ -478,7 +478,7 @@ public sealed class NativeSceneCatalog
             return false;
         }
         if (!TryGetLocation(entry, "location", out location)) {
-            error = $"Native scene {path} location must be town, cathedral, catacombs or caves.";
+            error = $"Native scene {path} location must be town, cathedral, catacombs, caves or hell.";
             return false;
         }
         key = new NativeSceneLevelBindingKey(hash!, levelId);
@@ -501,11 +501,11 @@ public sealed class NativeSceneCatalog
         if (!ValidateProperties(entry, path, FamilyProperties, out error))
             return false;
         if (!TryGetLocation(entry, "location", out var location)) {
-            error = $"Native scene {path} location must be town, cathedral, catacombs or caves.";
+            error = $"Native scene {path} location must be town, cathedral, catacombs, caves or hell.";
             return false;
         }
         if (!TryGetByte(entry, "microTileLength", out var microTileLength)
-            || microTileLength != (location == NativeSceneLocation.Town ? 16 : 10)) {
+            || microTileLength != (location == NativeSceneLocation.Town ? 16 : location == NativeSceneLocation.Hell ? 12 : 10)) {
             error = $"Native scene {path} microTileLength does not match the native location.";
             return false;
         }
@@ -521,7 +521,7 @@ public sealed class NativeSceneCatalog
         if (!TryParseSourceHashes(entry, path, out var sourceHashes, out error)
             || !TryParseAtlases(entry, path, location, out var atlases, out var atlasesById, out error)
             || !TryParseMegaTiles(entry, path, pieceCount, out var megaTiles, out error)
-            || !TryParseFrames(entry, path, pieceCount, microTileLength, atlasesById, out var frames, out var framesById, out error)
+            || !TryParseFrames(entry, path, pieceCount, location == NativeSceneLocation.Hell ? (byte)16 : microTileLength, atlasesById, out var frames, out var framesById, out error)
             || !TryParseDPieces(entry, path, pieceCount, out var pieces, out var piecesById, out error)
             || !TryParseSlots(entry, path, pieceCount, microTileLength, piecesById, framesById, atlasesById, out var slots, out error)
             || !TryParseSpecials(entry, path, location, atlasesById, out var specials, out error))
@@ -1190,6 +1190,7 @@ public sealed class NativeSceneCatalog
             "cathedral" => NativeSceneLocation.Cathedral,
             "catacombs" => NativeSceneLocation.Catacombs,
             "caves" => NativeSceneLocation.Caves,
+            "hell" => NativeSceneLocation.Hell,
             _ => default,
         };
         if (value == "town") return true;

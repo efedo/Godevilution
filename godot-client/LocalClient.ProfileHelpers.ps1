@@ -844,4 +844,3 @@ function Assert-GodotRuntimeAssemblyEvidence($Observations, $ExpectedManifest) {
     if ($observedRoles.Count -ne $expectedRoles.Count) { throw 'Godot runtime assembly evidence is missing a required role.' }
     return $validated
 }
-

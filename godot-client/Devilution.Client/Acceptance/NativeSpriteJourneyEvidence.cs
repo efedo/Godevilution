@@ -41,7 +41,7 @@ public sealed class NativeSpriteJourneyEvidence(string kind)
     public void ObserveObjectDraw(ulong tick, uint entity, uint type, uint sourceLevel, uint presentedLevel,
         bool native, bool genericFallback, string? diagnostic)
     {
-        if (presentedLevel > 8) return;
+        if (presentedLevel != 0 && !NativeDungeonArtScope.Contains(presentedLevel)) return;
         Observe(new NativeSpriteDrawObservation(tick, entity, presentedLevel, (int)type, native && !genericFallback, true, diagnostic));
     }
     public void ThrowIfFailed() { if (failure is not null) throw new InvalidOperationException(failure); }

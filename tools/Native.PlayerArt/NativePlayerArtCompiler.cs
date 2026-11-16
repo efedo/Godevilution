@@ -316,6 +316,7 @@ public static class NativePlayerArtCompiler
         // Native players draw every dungeon type with the same animations.
         bindings = bindings.Select(binding => binding.Location == NativePlayerArtNames.CatacombsLocation
             || binding.Location == NativePlayerArtNames.CavesLocation && Devilution.Domain.NativeDungeonFamilies.Caves.Contains(binding.LevelId)
+            || binding.Location == NativePlayerArtNames.HellLocation && Devilution.Domain.NativeDungeonFamilies.Hell.Contains(binding.LevelId)
             ? binding with { Location = NativePlayerArtNames.CathedralLocation } : binding).ToArray();
         var admitted = normalizedHashes.ToHashSet(StringComparer.Ordinal);
         var seen = new HashSet<(string Hash, uint LevelId)>();

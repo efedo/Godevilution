@@ -21,6 +21,7 @@ namespace Godot
         public ImageTexture? CurrentMap { get; private set; }
         public ImageTexture? PreviousMap { get; private set; }
         public ImageTexture? WallsMap { get; private set; }
+        public ImageTexture? LuminanceMap { get; private set; }
         public float Blend { get; private set; } = 1;
         public int BlendAssignments { get; private set; }
         public void SetShaderParameter(StringName name, ImageTexture value) {
@@ -28,6 +29,7 @@ namespace Godot
             if (name.Text == "native_lightmap") CurrentMap = value;
             if (name.Text == "native_light_previous") PreviousMap = value;
             if (name.Text == "native_light_walls") WallsMap = value;
+            if (name.Text == "native_light_luminance") LuminanceMap = value;
         }
         public void SetShaderParameter(StringName name, float value) { Blend = value; BlendAssignments++; }
         public void SetShaderParameter(StringName name, Vector2 value)
@@ -41,14 +43,16 @@ namespace Godot
     {
         public enum Format { R8, Rf }
         public int SetDataCount { get; private set; }
-        public static Image CreateFromData(int width, int height, bool mipmaps, Format format, byte[] data) => new();
+        public byte[] InitialData { get; private set; } = [];
+        public static Image CreateFromData(int width, int height, bool mipmaps, Format format, byte[] data) => new() { InitialData = (byte[])data.Clone() };
         public void SetData(int width, int height, bool mipmaps, Format format, byte[] data) => SetDataCount++;
         public void Dispose() { }
     }
     public sealed class ImageTexture : IDisposable
     {
         public int Updates { get; private set; }
-        public static ImageTexture CreateFromImage(Image image) => new();
+        public byte[] InitialData { get; private set; } = [];
+        public static ImageTexture CreateFromImage(Image image) => new() { InitialData = image.InitialData };
         public void Update(Image image) => Updates++;
         public void Dispose() { }
     }
@@ -193,6 +197,7 @@ namespace Devilution.Client
         internal Vector2 LightTestOrigin => Material!.Origin;
         internal byte LightTestLevelAt(int x, int y) => dungeonLight!.At(x, y);
         internal ReadOnlySpan<byte> LightTestPixels => dungeonLightPixels;
+        internal ReadOnlySpan<byte> LightTestLuminance => Material!.LuminanceMap!.InitialData;
         internal static Vector2 LightTestCell(int x, int y)
         {
             var canvas = new CanvasItem();

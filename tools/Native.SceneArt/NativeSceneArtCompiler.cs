@@ -16,6 +16,7 @@ public static class NativeSceneArtCompiler
     public const string CatacombsPaletteRelativePath = "levels/l2data/l2_1.pal";
 
     public const string CavesPaletteRelativePath = "levels/l3data/l3_1.pal";
+    public const string HellPaletteRelativePath = "levels/l4data/l4_1.pal";
 
     private static readonly JsonSerializerOptions JsonOptions = new() {
         WriteIndented = true,
@@ -61,6 +62,14 @@ public static class NativeSceneArtCompiler
                 ReadRequired(sourceRoot, $"levels/l3data/l3_{palette}.pal", NativePlayerArtNames.CavesLocation,
                     inputFiles, ref aggregateSourceBytes, expectedLength: NativeSceneArtDecoder.PaletteByteCount);
             decodedFamilies.Add(DecodeFamily(NativePlayerArtNames.CavesLocation, cavesInputs, inputFiles));
+        }
+        if (levelBindings.Any(binding => binding.Location == NativePlayerArtNames.HellLocation)) {
+            var hellInputs = LoadFamilyInputs(sourceRoot, NativePlayerArtNames.HellLocation, HellPaletteRelativePath, inputFiles, ref aggregateSourceBytes);
+            // LoadRndLvlPal has four Hell palettes; retain their identities with the palette-1 RGBA policy.
+            for (var palette = 2; palette <= 4; palette++)
+                ReadRequired(sourceRoot, $"levels/l4data/l4_{palette}.pal", NativePlayerArtNames.HellLocation,
+                    inputFiles, ref aggregateSourceBytes, expectedLength: NativeSceneArtDecoder.PaletteByteCount);
+            decodedFamilies.Add(DecodeFamily(NativePlayerArtNames.HellLocation, hellInputs, inputFiles));
         }
         var sourceHashes = inputFiles.Select(file => NativeSceneSourceHash.FromBytes(file.RelativePath, file.Bytes))
             .OrderBy(file => file.Path, StringComparer.Ordinal)
@@ -356,7 +365,7 @@ public static class NativeSceneArtCompiler
     {
         var town = location == "town";
         // Native LoadLvlGFX: DTYPE_CATHEDRAL reads levels/l1data/l1.*, DTYPE_CATACOMBS levels/l2data/l2.*.
-        var dungeon = location switch { "catacombs" => "levels/l2data/l2", "caves" => "levels/l3data/l3", _ => "levels/l1data/l1" };
+        var dungeon = location switch { "catacombs" => "levels/l2data/l2", "caves" => "levels/l3data/l3", "hell" => "levels/l4data/l4", _ => "levels/l1data/l1" };
         var cel = ReadRequired(sourceRoot, town ? SelectTownSourcePath("town.cel", sourceRoot.Exists) : $"{dungeon}.cel", location, sources, ref aggregateSourceBytes);
         var min = ReadRequired(sourceRoot, town ? SelectTownSourcePath("town.min", sourceRoot.Exists) : $"{dungeon}.min", location, sources, ref aggregateSourceBytes);
         var til = ReadRequired(sourceRoot, town ? SelectTownSourcePath("town.til", sourceRoot.Exists) : $"{dungeon}.til", location, sources, ref aggregateSourceBytes);
@@ -364,7 +373,7 @@ public static class NativeSceneArtCompiler
         var palette = ReadRequired(sourceRoot, paletteRelativePath, location, sources, ref aggregateSourceBytes,
             expectedLength: NativeSceneArtDecoder.PaletteByteCount);
         var specials = ReadRequired(sourceRoot,
-            town ? "levels/towndata/towns.cel" : location == "caves" ? "levels/l1data/l1s.cel" : $"{dungeon}s.cel", location, sources, ref aggregateSourceBytes);
+            town ? "levels/towndata/towns.cel" : location is "caves" or "hell" ? "levels/l1data/l1s.cel" : $"{dungeon}s.cel", location, sources, ref aggregateSourceBytes);
         return new FamilyInputs(cel, min, til, sol, palette, specials);
     }
 
@@ -454,7 +463,7 @@ public static class NativeSceneArtCompiler
         => Path.GetExtension(relativePath).ToLowerInvariant() switch {
             ".pal" => NativeSceneArtDecoder.PaletteByteCount,
             ".sol" => NativeSceneArtDecoder.NativePieceCount,
-            ".min" => checked((long)NativeSceneArtDecoder.NativePieceCount * (location == "town" ? 16 : 10) * sizeof(ushort)),
+            ".min" => checked((long)NativeSceneArtDecoder.NativePieceCount * (location is "town" or "hell" ? 16 : 10) * sizeof(ushort)),
             ".til" => 65_535L * 8,
             _ => MaximumSourceBytes,
         };
@@ -471,7 +480,7 @@ public static class NativeSceneArtCompiler
                 throw new InvalidDataException($"Native {location} SOL '{relativePath}' exceeds {NativeSceneArtDecoder.NativePieceCount} bytes.");
             break;
         case ".min": {
-            var microTileLength = location == "town" ? 16 : 10;
+            var microTileLength = location is "town" or "hell" ? 16 : 10;
             var pieceByteLength = checked(microTileLength * sizeof(ushort));
             if (length < pieceByteLength || length % pieceByteLength != 0)
                 throw new InvalidDataException($"Native {location} MIN '{relativePath}' must contain complete d-piece records.");

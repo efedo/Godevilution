@@ -14,7 +14,7 @@ internal sealed class NativeMonsterFightCaptureEvidence
     private readonly uint first, last;
     internal NativeMonsterFightCaptureEvidence(uint first, uint last)
     {
-        if (first < 1 || last > 8 || first > last) throw new ArgumentOutOfRangeException(nameof(first));
+        if (first < 1 || !NativeDungeonArtScope.Contains(last) || first > last) throw new ArgumentOutOfRangeException(nameof(first));
         this.first = first; this.last = last;
     }
     internal bool Includes(uint level) => level >= first && level <= last;

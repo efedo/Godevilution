@@ -83,7 +83,7 @@ internal sealed class NativeMonsterJourneyEvidence
             if (draw.LevelId != level || draw.SnapshotTick < minimumTick || !draw.AnchorInsideViewport) continue;
             // The original archive has no Worm sheets; native never spawns these types.
             // Do not label their allowed fallback as native drawing evidence.
-            if (draw.NativeMonsterType is >= 56 and <= 59 && !NativeCavesArtEvidence.IsCaves(level)) {
+            if (draw.NativeMonsterType is >= 56 and <= 59 && !NativeCavesArtEvidence.RequiresCompleteArt(level)) {
                 if (!draw.Corpse && draw.EntityId == target) {
                     var exempted = ForLevel(level);
                     exempted.ExemptedEntities.Add(draw.EntityId); exempted.ExemptedTypes.Add(draw.NativeMonsterType.Value);
