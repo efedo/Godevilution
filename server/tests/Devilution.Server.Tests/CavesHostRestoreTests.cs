@@ -61,6 +61,16 @@ public sealed class CavesHostRestoreTests
             var combat = (DiabloCombatCommandProcessor)typeof(DiabloSimulation).GetField("combatCommands", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(simulation)!;
             combat.ProcessTrapNova(Assert.Single(simulation.WorldState.Projectiles.Values));
             Assert.Equal(36, simulation.WorldState.Projectiles.Count);
+            var initialFanout = new DiabloCohortCodec();
+            Assert.Equal(36, initialFanout.Deserialize(initialFanout.Serialize(simulation.CaptureCohortState(runtime))).Projectiles.Count);
+            // Retain native flight progress, not just the unopened chest or the initial fanout.
+            foreach (var ball in simulation.WorldState.Projectiles.Values.ToArray())
+                combat.ProcessObjectTrapMissile(1, ball, (int)chest.LevelId, [player], []);
+            Assert.NotEmpty(simulation.WorldState.Projectiles);
+            Assert.All(simulation.WorldState.Projectiles.Values, p => {
+                Assert.Equal(1U, p.NativeTrapArrow!.MissileDistance);
+                Assert.NotEqual((0, 0), (p.TraveledX, p.TraveledY));
+            });
         }
         var before = DiabloProtocolMapper.ToProtocolSnapshot(simulation.CapturePresentationSnapshot(player, 0),
             [simulation.CapturePlayerState(player)], player.PlayerClass?.Flags.HasFlag(DiabloPlayerClassFlags.TrapSense) ?? true,
@@ -82,10 +92,10 @@ public sealed class CavesHostRestoreTests
         var cohort = simulation.CaptureCohortState(runtime);
         var codec = new DiabloCohortCodec();
         if (maximum == 12 && requireNova) {
-            Assert.Equal(36, cohort.Projectiles.Count);
-            var tooMany = cohort with { Projectiles = [.. cohort.Projectiles, cohort.Projectiles[0] with { EntityId = uint.MaxValue }] };
+            var tooMany = cohort with { Projectiles = Enumerable.Range(0, 37)
+                .Select(i => cohort.Projectiles[0] with { EntityId = 0xE1000000U + (uint)i }).ToArray() };
             Assert.Throws<InvalidDataException>(() => codec.Serialize(tooMany));
-            var badAim = cohort.Projectiles[0] with { TargetX = cohort.Projectiles[0].StartX + 3 };
+            var badAim = cohort.Projectiles[0] with { TargetX = cohort.Projectiles[0].StartX + 3, TargetY = cohort.Projectiles[0].StartY };
             Assert.Throws<InvalidDataException>(() => badAim.NativeTrapArrow!.ValidateShape(badAim));
         }
         var module = new AuthoritativeModuleCohortState("devilution.diablo", 1, cohort.Tick,
