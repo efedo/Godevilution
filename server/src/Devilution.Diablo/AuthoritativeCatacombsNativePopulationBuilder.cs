@@ -178,7 +178,7 @@ internal static class AuthoritativeCatacombsNativePopulationBuilder
             targets.Count(target => string.Equals(target.NativeAi, "Scavenger", StringComparison.Ordinal)));
     }
 
-    private static IReadOnlyList<AuthoritativeWorldObject> BuildObjects(
+    internal static IReadOnlyList<AuthoritativeWorldObject> BuildObjects(
         AuthoritativeCathedralThemeRoomState state,
         uint levelId,
         int depth,
@@ -202,9 +202,8 @@ internal static class AuthoritativeCatacombsNativePopulationBuilder
                 || raw.AnimFrame > byte.MaxValue)
                 throw new InvalidDataException("A Catacombs active object row lost its native slot, type, or frame bounds.");
             var definition = definitions[raw.Type];
-            if ((raw.Type is 42 or 43) != raw.DoorFlag
-                || raw.DoorFlag && raw.Type != (int)AuthoritativeCatacombsDoorCatalog.LeftNativeObjectId
-                    && raw.Type != (int)AuthoritativeCatacombsDoorCatalog.RightNativeObjectId)
+            var isDoor = depth >= 9 ? raw.Type is 74 or 75 : raw.Type is 42 or 43;
+            if (isDoor != raw.DoorFlag)
                 throw new InvalidDataException("Catacombs door type and raw door flag must remain paired.");
             if (raw.DoorFlag && !doorPositions.Add((raw.Position.X, raw.Position.Y)))
                 throw new InvalidDataException("Native Catacombs doors must have unique owner cells.");
@@ -232,7 +231,7 @@ internal static class AuthoritativeCatacombsNativePopulationBuilder
         return Array.AsReadOnly(result.ToArray());
     }
 
-    private static AuthoritativeCathedralItemLevelProfile BuildItemLevelProfile(
+    internal static AuthoritativeCathedralItemLevelProfile BuildItemLevelProfile(
         AuthoritativeCathedralThemeRoomState state,
         uint levelId,
         int depth,
@@ -253,7 +252,8 @@ internal static class AuthoritativeCatacombsNativePopulationBuilder
                 | (raw.BreakFlag != 0 ? 32 : 0);
             var mutationPolicy = raw.DoorFlag
                 ? AuthoritativeCathedralItemObjectMutationPolicy.CatacombsDoor
-                : AuthoritativeNativePopulationBindings.IsSupportedNativeCatacombsChest(state, raw)
+                : (depth >= 9 ? AuthoritativeNativePopulationBindings.IsSupportedNativeCavesChest(state, raw)
+                    : AuthoritativeNativePopulationBindings.IsSupportedNativeCatacombsChest(state, raw))
                     ? AuthoritativeCathedralItemObjectMutationPolicy.NativeChest
                     : AuthoritativeNativePopulationBindings.IsSupportedNativeSarcophagus(state, raw)
                         ? AuthoritativeCathedralItemObjectMutationPolicy.NativeSarcophagus

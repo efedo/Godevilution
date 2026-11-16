@@ -20,8 +20,10 @@ public sealed partial class DiabloWorldState
         AuthoritativeItemCatalog items,
         AuthoritativeSpellCatalog spells,
         AuthoritativeMonsterMissileCatalog missiles,
-        IReadOnlyList<AuthoritativeNativeRangedAction>? rangedActions = null)
-        => CreateNativeDungeonFloorCore(build, items, spells, missiles, null, null, [], rangedActions);
+        IReadOnlyList<AuthoritativeNativeRangedAction>? rangedActions = null,
+        IReadOnlyList<AuthoritativeCatacombsDoorState>? savedDoors = null,
+        DiabloCathedralItemCheckpoint? savedItems = null)
+        => CreateNativeDungeonFloorCore(build, items, spells, missiles, null, null, [], rangedActions, savedDoors, savedItems);
 
     private static DiabloWorldState CreateNativeDungeonFloorCore(
         AuthoritativeNativeDungeonFloorBuild build,
@@ -31,7 +33,9 @@ public sealed partial class DiabloWorldState
         AuthoritativeNativeTownCatalog? town,
         DiabloNativeTownCheckpoint? townState,
         IEnumerable<AuthoritativeLevel> townLevels,
-        IReadOnlyList<AuthoritativeNativeRangedAction>? rangedActions = null)
+        IReadOnlyList<AuthoritativeNativeRangedAction>? rangedActions = null,
+        IReadOnlyList<AuthoritativeCatacombsDoorState>? savedDoors = null,
+        DiabloCathedralItemCheckpoint? savedItems = null)
     {
         ArgumentNullException.ThrowIfNull(build);
         ArgumentNullException.ThrowIfNull(missiles);
@@ -50,11 +54,17 @@ public sealed partial class DiabloWorldState
         };
         floor.deferCohortInitialization = false;
         floor.RebuildProjectedGeometry();
-        build.BindDoors(floor, null);
+        if (savedDoors is not null) foreach (var door in savedDoors) {
+            if (!floor.Objects.TryGetValue(door.EntityId, out var value))
+                throw new InvalidDataException("A restored native door is not on its generated floor.");
+            value.AnimationFrame = door.AnimationFrame;
+            value.MissilePassable = door.MissFlag;
+        }
+        build.BindDoors(floor, savedDoors);
         floor.ConfigureNativeMonsterPhases(build.Monsters);
         floor.ConfigureNativeRangedActions(owner, missiles, rangedActions);
         floor.ConfigureNativePopulationBindings(owner, build.Items, build.Monsters.SharedRuntime.MetadataFingerprint);
-        floor.ConfigureNativeFamilyItems(build.Items, null, [owner], items, spells);
+        floor.ConfigureNativeFamilyItems(build.Items, savedItems, [owner], items, spells, publishRestoredPool: savedItems is not null);
         floor.ValidateNativePopulationState([]);
         return floor;
     }
@@ -153,9 +163,7 @@ public sealed partial class DiabloWorldState
                 && (CaptureNativeAdmissionParticipants(admission.Participants) != admission.ExpectedParticipants
                     || CaptureNativeFamilyAdmissionState(this) != admission.ExpectedWorld
                     || CaptureNativeFamilyAdmissionState(floor) != admission.ExpectedFloor
-                    || CaptureNativeAdmissionItems(admission.Items) != admission.ExpectedItems)
-            || nativeCatacombsDoorCatalogFingerprint is not null
-                && nativeCatacombsDoorCatalogFingerprint != floor.nativeCatacombsDoorCatalogFingerprint)
+                    || CaptureNativeAdmissionItems(admission.Items) != admission.ExpectedItems))
             throw new InvalidOperationException("A prepared Catacombs floor is stale.");
         RequireAdoptableLevelStates(floor);
         AdoptFloorEntities(floor, apply: false);
@@ -169,8 +177,6 @@ public sealed partial class DiabloWorldState
         projectedLevels[levelId] = floor.projectedLevels[levelId];
         AdoptFloorEntities(floor, apply: true);
         AdoptLevelStates(floor);
-        nativeCatacombsDoorCatalog ??= floor.nativeCatacombsDoorCatalog;
-        nativeCatacombsDoorCatalogFingerprint ??= floor.nativeCatacombsDoorCatalogFingerprint;
         cathedralItems = admission.Items;
     }
 

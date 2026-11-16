@@ -366,7 +366,7 @@ internal static class AuthoritativeCathedralNativePopulationBuilder
             var candidates = contentItems.Definitions
                 .Where(definition => definition.NativeItemIndex == nativeIndex
                     && string.Equals(definition.StableSymbol, semantic.StableItemSymbol, StringComparison.Ordinal)
-                    && (familyContext is { IsCatacombs: true }
+                    && (familyContext is { IsExtended: true }
                         && AuthoritativeCatacombsNativeItemBindings.MatchesElixir(native, definition, stableSpellId)
                         || MatchesNativeItemDefinition(native, definition, stableSpellId, includeNativeDepthItems: true)))
                 .ToArray();

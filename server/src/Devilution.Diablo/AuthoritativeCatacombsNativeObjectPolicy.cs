@@ -50,6 +50,7 @@ public enum AuthoritativeCatacombsChestTrapKind
 {
     Arrow = 0,
     FireArrow = 1,
+    Nova = 2,
 }
 
 public enum AuthoritativeCatacombsChestTrapState
@@ -190,13 +191,14 @@ public static class AuthoritativeCatacombsNativeObjectPolicy
     internal static AuthoritativeCatacombsChestTrapPlan? PlanIntrinsicTrap(
         AuthoritativeCatacombsNativeChestFacts chest,
         int playerX,
-        int playerY)
+        int playerY, bool allowNova = false)
     {
         if (!chest.TrapFlag || chest.NativeObjectId is not (>= 68 and <= 70))
             return null;
         var kind = chest.Var4 switch {
             0 => AuthoritativeCatacombsChestTrapKind.Arrow,
             1 => AuthoritativeCatacombsChestTrapKind.FireArrow,
+            2 when allowNova => AuthoritativeCatacombsChestTrapKind.Nova,
             _ => throw new InvalidDataException("Intrinsic Catacombs chest trap Var4 must select Arrow (0) or FireArrow (1)."),
         };
         return new(
@@ -204,7 +206,7 @@ public static class AuthoritativeCatacombsNativeObjectPolicy
             AuthoritativeCatacombsChestTrapState.Fired,
             AuthoritativeCatacombsChestTrapState.Disarmed,
             kind,
-            kind == AuthoritativeCatacombsChestTrapKind.Arrow ? "Arrow" : "FireArrow",
+            kind.ToString(),
             chest.PositionX,
             chest.PositionY,
             playerX,

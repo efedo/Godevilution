@@ -317,7 +317,7 @@ public static class AuthoritativeCathedralLevelReadyGenerator
 		return new(request, output);
 	}
 
-	private static AuthoritativeNativeLevelReadyOutput GenerateCore(
+	internal static AuthoritativeNativeLevelReadyOutput GenerateCore(
 		AuthoritativeNativeFreshLevelView fresh,
 		AuthoritativeCathedralLevelReadyPlayerContext playerContext,
 		bool portalsAbsent,

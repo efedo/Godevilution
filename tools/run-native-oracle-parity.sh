@@ -88,6 +88,10 @@ diablo_classes=(
 )
 client_classes=(NativeArchiveOracleTests)
 
+# 2.7d: archive-free Caves geometry/population, including multiplayer and all L9-L12 depths.
+captures+=("theme_item_generation_test|ThemeRoomGenerationTest.CaptureCavesPopulation|GODEVILUTION_CAVES_POPULATION_ORACLE_DIRECTORY")
+diablo_classes+=(AuthoritativeCavesPopulationNativeOracleTests)
+
 # 2.5c part B: archive-free fountains, random shrines and burning crosses.
 captures+=("theme_item_generation_test|ThemeRoomGenerationTest.CaptureNativeThemeEffectsPartB|GODEVILUTION_THEME_EFFECTS_PART_B_ORACLE_DIRECTORY")
 diablo_classes+=(NativeThemeEffectsPartBNativeOracleTests)

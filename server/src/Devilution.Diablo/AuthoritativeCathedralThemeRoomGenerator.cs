@@ -740,7 +740,7 @@ public static class AuthoritativeCathedralThemeRoomGenerator
                     CreateRandomItem(new(x, y), false);
                     ItemNoFlippy();
                 }
-                if (familyContext.IsCatacombs && rv >= chance - 2)
+                if (familyContext.IsExtended && rv >= chance - 2)
                     HalveLastActiveGoldValue();
             }
             PlaceThemeMonsters(region, MonsterFrequency(4));
@@ -826,7 +826,7 @@ public static class AuthoritativeCathedralThemeRoomGenerator
                 FitObj3(region);
                 AddObject(ObjArmorStand, new(themex, themey));
             }
-            var frequency = familyContext.IsCatacombs ? 8 : 6;
+            var frequency = familyContext.IsCaves ? 3 : familyContext.IsExtended ? 8 : 6;
             for (var y = 0; y < Width; y++) for (var x = 0; x < Width; x++) {
                 if (IsRegion(x, y, region) && NotSolid(x, y) && CheckObj3(new(x, y), region, 0)
                     && random.FlipCoin((uint)frequency))
@@ -842,7 +842,7 @@ public static class AuthoritativeCathedralThemeRoomGenerator
                 FitObj3(region);
                 AddObject(ObjWeaponRack, new(themex, themey));
             }
-            var frequency = familyContext.IsCatacombs ? 8 : 6;
+            var frequency = familyContext.IsCaves ? 5 : familyContext.IsExtended ? 8 : 6;
             for (var y = 0; y < Width; y++) for (var x = 0; x < Width; x++) {
                 if (IsRegion(x, y, region) && NotSolid(x, y) && CheckObj3(new(x, y), region, 0)
                     && random.FlipCoin((uint)frequency))
@@ -855,7 +855,7 @@ public static class AuthoritativeCathedralThemeRoomGenerator
         private bool FitObj3(sbyte region)
         {
             for (var y = 1; y < Width - 1; y++) for (var x = 1; x < Width - 1; x++)
-                if (CheckObj3(new(x, y), region, 4)) {
+                if (CheckObj3(new(x, y), region, familyContext.IsCaves ? 3 : 4)) {
                     themex = x;
                     themey = y;
                     return true;
@@ -1267,12 +1267,12 @@ public static class AuthoritativeCathedralThemeRoomGenerator
 
         // Native themes.cpp indexes these tables from the selected dungeon
         // family: the first entry remains Cathedral and Catacombs uses index 1.
-        private int BarrelFrequency() => familyContext.IsCatacombs ? 6 : 2;
-        private int TreasureFrequency() => familyContext.IsCatacombs ? 9 : 4;
-        private int LibraryFrequency() => familyContext.IsCatacombs ? 2 : 1;
-        private int TortureFrequency() => familyContext.IsCatacombs ? 8 : 6;
-        private int BurningCrossFrequency() => familyContext.IsCatacombs ? 7 : 5;
-        private int MonsterFrequency(int theme) => (theme, familyContext.IsCatacombs) switch {
+        private int BarrelFrequency() => familyContext.IsCaves ? 4 : familyContext.IsExtended ? 6 : 2;
+        private int TreasureFrequency() => familyContext.IsCaves ? 7 : familyContext.IsExtended ? 9 : 4;
+        private int LibraryFrequency() => familyContext.IsExtended ? 2 : 1;
+        private int TortureFrequency() => familyContext.IsCaves ? 3 : familyContext.IsExtended ? 8 : 6;
+        private int BurningCrossFrequency() => familyContext.IsCaves ? 3 : familyContext.IsExtended ? 7 : 5;
+        private int MonsterFrequency(int theme) => familyContext.IsCaves ? 3 : (theme, familyContext.IsExtended) switch {
             (0, false) => 5, (0, true) => 7,
             (1, false) => 6, (1, true) => 6,
             (2, false) => 6, (2, true) => 7,
@@ -1360,9 +1360,10 @@ public static class AuthoritativeCathedralThemeRoomGenerator
             }
             if (value.Themes.Count > MaxThemes
                 || value.Themes.Any(theme => theme is null || theme.ThemeType == 12
-                    || (!familyContext.IsCatacombs && (theme.ThemeType is 10 or 16))
+                    || (familyContext.IsCaves && theme.ThemeType is 1 or 3 or 5)
+                    || (!familyContext.IsExtended && (theme.ThemeType is 10 or 16))
                     || theme.ThemeType is < 0 or > 16 || theme.RegionId is < sbyte.MinValue or > sbyte.MaxValue))
-                throw new InvalidDataException(familyContext.IsCatacombs
+                throw new InvalidDataException(familyContext.IsExtended
                     ? "Catacombs theme IDs are outside the ordinary supported theme set."
                     : "Only the fourteen ordinary Cathedral theme IDs are supported.");
             if (value.MaximumPlacementAttempts <= 0)
@@ -1392,7 +1393,7 @@ public static class AuthoritativeCathedralThemeRoomGenerator
                 || policy.Hellfire || policy.Spawn || policy.QuestEnabled || policy.SetLevel
                 || !policy.LegacyLevelItemGenerationAllowed
                 || (policy.CurrentDungeonLevel != 0 && policy.CurrentDungeonLevel != policy.Depth))
-                throw new InvalidDataException(familyContext.IsCatacombs
+                throw new InvalidDataException(familyContext.IsExtended
                     ? "Only ordinary original-Diablo Catacombs SP Normal generation is supported."
                     : "Only ordinary original-Diablo Cathedral SP Normal generation is supported.");
         }

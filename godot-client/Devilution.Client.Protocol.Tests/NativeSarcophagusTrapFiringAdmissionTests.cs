@@ -33,6 +33,7 @@ public sealed class NativeSarcophagusTrapFiringAdmissionTests
     [Theory]
     [InlineData(1U)] [InlineData(2U)] [InlineData(5U)] [InlineData(6U)]
     [InlineData(7U)] [InlineData(42U)] [InlineData(43U)] [InlineData(48U)]
+    [InlineData(74U)] [InlineData(75U)]
     public void ExistingDoorAndChestTriggerKindsRemainAdmittedAlongsideSarcophagi(uint type)
     {
         var snapshot = Fired(); snapshot.Objects[0].NativeObjectId = type;

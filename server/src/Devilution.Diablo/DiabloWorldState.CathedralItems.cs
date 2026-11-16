@@ -21,7 +21,7 @@ public sealed partial class DiabloWorldState
         AuthoritativeItemCatalog? contentItems, AuthoritativeSpellCatalog spells)
     {
         if (profile is null || contentItems is null
-            || !NativePopulationOwners.Any(owner => owner.Family == AuthoritativeNativePopulationFamily.Catacombs))
+            || !NativePopulationOwners.Any(owner => owner.UsesExtendedMonsterState))
             ConfigureCathedralItems(profile, checkpoint, monsterMetadataFingerprint, contentItems, spells);
         else
             ConfigureNativeFamilyItems(profile, checkpoint,
@@ -31,7 +31,7 @@ public sealed partial class DiabloWorldState
     /** Mixed-family admission supplies the exact immutable owner for every item level. */
     internal void ConfigureNativeFamilyItems(AuthoritativeCathedralItemRuntimeProfile profile,
         DiabloCathedralItemCheckpoint? checkpoint, IReadOnlyList<AuthoritativeNativePopulationBindings> owners,
-        AuthoritativeItemCatalog contentItems, AuthoritativeSpellCatalog spells)
+        AuthoritativeItemCatalog contentItems, AuthoritativeSpellCatalog spells, bool publishRestoredPool = false)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(owners);
@@ -43,14 +43,14 @@ public sealed partial class DiabloWorldState
             throw new InvalidDataException("Native family items require every exact registered floor owner.");
         var contexts = owners.ToDictionary(owner => owner.LevelId, owner => owner.ItemFamilyContext);
         var metadata = owners.ToDictionary(owner => owner.LevelId, owner => owner.MonsterMetadataFingerprint);
-        ConfigureCathedralItemsCore(profile, checkpoint, null, contentItems, spells, contexts, metadata);
+        ConfigureCathedralItemsCore(profile, checkpoint, null, contentItems, spells, contexts, metadata, publishRestoredPool);
     }
 
     private void ConfigureCathedralItemsCore(AuthoritativeCathedralItemRuntimeProfile? profile,
         DiabloCathedralItemCheckpoint? checkpoint, string? monsterMetadataFingerprint,
         AuthoritativeItemCatalog? contentItems, AuthoritativeSpellCatalog spells,
         IReadOnlyDictionary<uint, AuthoritativeNativeDungeonFamilyContext>? familyContexts,
-        IReadOnlyDictionary<uint, string>? monsterMetadataByLevel)
+        IReadOnlyDictionary<uint, string>? monsterMetadataByLevel, bool publishRestoredPool = false)
     {
         if (profile is null) {
             if (checkpoint is not null)
@@ -102,7 +102,7 @@ public sealed partial class DiabloWorldState
         }
         var ownedLevels = candidate.CaptureCheckpoint().Levels.Select(value => value.LevelId).ToHashSet();
         var existingOwnedItems = WorldItems.Values.Where(value => ownedLevels.Contains(value.LevelId)).ToArray();
-        var publishInitialPool = checkpoint is null && existingOwnedItems.Length == 0;
+        var publishInitialPool = (checkpoint is null || publishRestoredPool) && existingOwnedItems.Length == 0;
         if (!publishInitialPool
             && (existingOwnedItems.Length != projected.Count || projected.Values.Any(value =>
                 !WorldItems.TryGetValue(value.EntityId, out var actual) || !SameWorldItem(actual, value))))

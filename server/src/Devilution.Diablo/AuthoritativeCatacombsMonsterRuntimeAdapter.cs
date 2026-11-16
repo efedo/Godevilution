@@ -10,7 +10,7 @@ internal sealed class AuthoritativeNativeMonsterRuntimeAdapterResult
         AuthoritativeCathedralMonsterRuntimeAdapterResult sharedRuntime,
         IReadOnlyList<AuthoritativeNativeMonsterPhase> gargoylePhases)
     {
-        if ((!NativeDungeonFamilies.IsAvailable(depth) || depth <= NativeDungeonFamilies.Cathedral.LastDepth) || levelId == 0)
+        if ((NativeDungeonFamilies.At(depth) is not { } descriptor || !AuthoritativeNativeDungeonFamilyContext.HasPopulation(descriptor) || depth <= NativeDungeonFamilies.Cathedral.LastDepth) || levelId == 0)
             throw new InvalidDataException("Catacombs actor admission requires an explicit L5-L8 identity.");
         ArgumentNullException.ThrowIfNull(sharedRuntime);
         ArgumentNullException.ThrowIfNull(gargoylePhases);
@@ -48,10 +48,13 @@ internal static class AuthoritativeCatacombsMonsterRuntimeAdapter
         DiabloDifficulty difficulty = DiabloDifficulty.Normal,
         IReadOnlyList<AuthoritativeCathedralUniqueDefinition>? uniqueDefinitions = null,
         AuthoritativeMonsterTypeCatalog? monsterTypeCatalog = null,
-        IReadOnlyDictionary<int, string>? uniqueIdentities = null)
+        IReadOnlyDictionary<int, string>? uniqueIdentities = null,
+        AuthoritativeNativeDungeonFamilyContext? familyContext = null)
     {
-        if (!NativeDungeonFamilies.Catacombs.Contains(depth))
+        if (familyContext is null && !NativeDungeonFamilies.Catacombs.Contains(depth))
             throw new ArgumentOutOfRangeException(nameof(depth));
+        var context = familyContext ?? AuthoritativeNativeDungeonFamilyContext.Catacombs(depth);
+        context.RequireMatch(depth);
         if (levelId == 0)
             throw new ArgumentOutOfRangeException(nameof(levelId));
         ArgumentNullException.ThrowIfNull(state);
@@ -67,7 +70,7 @@ internal static class AuthoritativeCatacombsMonsterRuntimeAdapter
             throw new InvalidDataException("Catacombs monster bindings must preserve the active order and one explicit floor identity.");
 
         var shared = AuthoritativeCathedralMonsterRuntimeAdapter.AdaptDungeonWithBindings(
-            AuthoritativeNativeDungeonFamilyContext.Catacombs(depth), state, runtimeCatalog, metadataFingerprint, bindings, populationMonsters,
+            context, state, runtimeCatalog, metadataFingerprint, bindings, populationMonsters,
             difficulty, uniqueDefinitions, monsterTypeCatalog, uniqueIdentities);
         var phases = new List<AuthoritativeNativeMonsterPhase>();
         foreach (var record in shared.Records)
@@ -77,7 +80,7 @@ internal static class AuthoritativeCatacombsMonsterRuntimeAdapter
             {
                 if (record.Target is null || record.UnsupportedReason != AuthoritativeCathedralMonsterRuntimeUnsupportedReason.None
                     || initial.Ai != NativeGargoyleAi || initial.Mode != NativeGargoyleSpecialMode
-                    || initial.UniqueType != byte.MaxValue || (initial.Flags & NativeAllowSpecial) == 0
+                    || initial.UniqueType != byte.MaxValue && !context.IsCaves || (initial.Flags & NativeAllowSpecial) == 0
                     || initial.AnimCurrentFrame != 0 || initial.AnimTickCounter != 0
                     || record.Initialization.NativeSpecialAttackFrameCount is < 1 or > sbyte.MaxValue
                     || record.Initialization.NativeSpecialAttackTicksPerFrame is < 1 or > sbyte.MaxValue)

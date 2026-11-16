@@ -108,7 +108,7 @@ public sealed record AuthoritativeNativeArrowState(
     {
         if (ProjectileEntityId == 0 || SourceEntityId == 0 || NativeSlot is < 0 or >= AuthoritativeCathedralThemeRoomState.MonsterCapacity
             || ContentMonsterId == 0 || NativeTypeId is < 0 or >= AuthoritativeCathedralRawMonsterDefinition.RawCatalogCount
-            || LevelId == 0 || (!NativeDungeonFamilies.IsAvailable(Depth) || Depth <= NativeDungeonFamilies.Cathedral.LastDepth) || TargetEntityId == 0
+            || LevelId == 0 || (NativeDungeonFamilies.At(Depth) is not { } descriptor || !AuthoritativeNativeDungeonFamilyContext.HasPopulation(descriptor) || Depth <= NativeDungeonFamilies.Cathedral.LastDepth) || TargetEntityId == 0
             || CharacterClassId is not (0 or 1 or 2)
             || NativeAi is not ("SkeletonRanged" or "GoatRanged")
             || !AuthoritativeNativeMonsterInitialization.IsFingerprint(MetadataFingerprint)
@@ -176,7 +176,7 @@ public sealed record AuthoritativeNativeArrowState(
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(bindings);
         ValidateShape();
-        if (bindings.Family != AuthoritativeNativePopulationFamily.Catacombs
+        if (!bindings.UsesExtendedMonsterState
             || bindings.LevelId != LevelId || bindings.Depth != Depth
             || bindings.Fingerprint != PopulationFingerprint
             || bindings.MonsterMetadataFingerprint != MetadataFingerprint)
@@ -195,7 +195,7 @@ public sealed record AuthoritativeNativeArrowState(
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(bindings);
-        if (bindings.Family != AuthoritativeNativePopulationFamily.Catacombs
+        if (!bindings.UsesExtendedMonsterState
             || bindings.LevelId != LevelId || bindings.Depth != Depth
             || bindings.Fingerprint != PopulationFingerprint
             || bindings.MonsterMetadataFingerprint != MetadataFingerprint

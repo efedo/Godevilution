@@ -15,7 +15,7 @@ public sealed class CavesProfileLoadingTests : IDisposable
     public void Dispose() => Directory.Delete(root, true);
 
     [Fact]
-    public void ProfileSidecarLoadsThroughTheProductionPackLoaderWithoutInstallingCaves()
+    public void ProfileSidecarLoadsThroughTheProductionPackLoaderWithoutEnablingCavesRouting()
     {
         CavesMetadataTestFixture.WriteSidecar(root);
         var expected = CavesMetadataTestFixture.Metadata;
@@ -30,7 +30,7 @@ public sealed class CavesProfileLoadingTests : IDisposable
         Assert.False(NativeDungeonFamilies.Caves.Available);
         Assert.False(NativeDungeonFamilies.IsAvailable(9));
         Assert.Equal(8, NativeDungeonFamilies.MaximumAvailableDepth);
-        Assert.Throws<InvalidDataException>(() => AuthoritativeNativeDungeonFamilyContext.For(AuthoritativeNativeDungeonFamily.Caves, 9));
+        Assert.Equal(NativeDungeonFamilies.Caves, AuthoritativeNativeDungeonFamilyContext.For(AuthoritativeNativeDungeonFamily.Caves, 9).Descriptor);
     }
 
     [Theory(Explicit = true)]

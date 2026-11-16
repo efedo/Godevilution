@@ -20,14 +20,15 @@ public sealed partial class DiabloWorldState
         AuthoritativeCatacombsDoorState State);
 
     private readonly Dictionary<uint, NativeCatacombsDoorEntry> nativeCatacombsDoorsByEntityId = [];
-    private string? nativeCatacombsDoorCatalogFingerprint;
 
-    internal bool HasNativeCatacombsDoors => nativeCatacombsDoorCatalogFingerprint is not null;
+
+    internal bool HasNativeCatacombsDoors => LevelValues(state => state.DungeonDoorCatalog).Any();
 
     internal void RequireNativeCatacombsDoorCatalog(AuthoritativeCatacombsDoorCatalog catalog)
     {
-        if (nativeCatacombsDoorCatalogFingerprint is not null && nativeCatacombsDoorCatalogFingerprint != catalog.Fingerprint)
-            throw new InvalidDataException("A Catacombs run cannot change its door source catalog.");
+        if (LevelValues(state => state.DungeonDoorCatalog).Any(pair => pair.Value.Family == catalog.Family
+            && pair.Value.Fingerprint != catalog.Fingerprint))
+            throw new InvalidDataException("A native family cannot change its door source catalog.");
     }
 
     /** Binds all L2 doors from the owner's ordered raw object pool before publishing any state. */
@@ -38,15 +39,13 @@ public sealed partial class DiabloWorldState
     {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(catalog);
-        if (owner.Family != AuthoritativeNativePopulationFamily.Catacombs
-            || !NativeDungeonFamilies.Catacombs.Contains(owner.Depth)
+        if (owner.Family != catalog.Family
+            || !catalog.Definitions.Any(d => d.Depth == owner.Depth)
             || owner.LevelId == 0
             || owner.CatacombsDoorCatalogFingerprint != catalog.Fingerprint
             || World is null
             || !ReferenceEquals(NativePopulationForLevel(owner.LevelId), owner)
-            || FindLevelState(owner.LevelId)?.DungeonDoorOwner is not null
-            || nativeCatacombsDoorCatalogFingerprint is not null
-                && !string.Equals(nativeCatacombsDoorCatalogFingerprint, catalog.Fingerprint, StringComparison.Ordinal))
+            || FindLevelState(owner.LevelId)?.DungeonDoorOwner is not null)
             throw new InvalidOperationException("Native Catacombs doors require one explicit owner and stable catalog per level.");
 
         _ = catalog.ForDepth(checked((uint)owner.Depth));
@@ -66,8 +65,7 @@ public sealed partial class DiabloWorldState
         var positions = new HashSet<(int X, int Y)>();
         var seenDoorRows = 0;
         foreach (var raw in activeRows) {
-            var isDoorType = raw.Type == (int)AuthoritativeCatacombsDoorCatalog.LeftNativeObjectId
-                || raw.Type == (int)AuthoritativeCatacombsDoorCatalog.RightNativeObjectId;
+            var isDoorType = catalog.IsDoor((uint)raw.Type);
             if (!isDoorType && !raw.DoorFlag)
                 continue;
 
@@ -96,8 +94,7 @@ public sealed partial class DiabloWorldState
         }
 
         var projectedDoors = Objects.Values.Count(value => value.LevelId == owner.LevelId
-            && (value.NativeObjectId == AuthoritativeCatacombsDoorCatalog.LeftNativeObjectId
-                || value.NativeObjectId == AuthoritativeCatacombsDoorCatalog.RightNativeObjectId));
+            && catalog.IsDoor(value.NativeObjectId));
         if (seenDoorRows != owner.InitialDoorCount
             || projectedDoors != prepared.Count
             || prepared.Keys.Any(nativeCatacombsDoorsByEntityId.ContainsKey))
@@ -120,14 +117,13 @@ public sealed partial class DiabloWorldState
         }
 
         // Publish only after every raw row, entity and geometry binding has passed.
-        nativeCatacombsDoorCatalogFingerprint ??= catalog.Fingerprint;
         projectedLevels[owner.LevelId] = currentLevel;
         var level = LevelStateFor(owner.LevelId);
         (level.DungeonDoorOwner, level.DungeonDoorLevel) = (owner, currentLevel);
         foreach (var (entityId, state) in prepared)
             nativeCatacombsDoorsByEntityId.Add(entityId,
                 new(owner.LevelId, owner.Depth, state));
-        nativeCatacombsDoorCatalog ??= catalog;
+        level.DungeonDoorCatalog = catalog;
     }
 
     /** Applies one native OperateL2LDoor/OperateL2RDoor transition to its bound entity. */
@@ -138,7 +134,7 @@ public sealed partial class DiabloWorldState
         ArgumentNullException.ThrowIfNull(participants);
         if (!nativeCatacombsDoorsByEntityId.TryGetValue(entityId, out var entry))
             return false;
-        var catalog = RequireNativeCatacombsDoorCatalog();
+        var catalog = RequireNativeCatacombsDoorCatalog(entry.LevelId);
         ValidateNativeCatacombsDoor(entry);
         if (Objects[entityId].TrapArmed && !IsNativeTrapTrigger(Objects[entityId]))
             return false;
@@ -227,7 +223,6 @@ public sealed partial class DiabloWorldState
     {
         if (!HasNativeCatacombsDoors)
             return Array.Empty<AuthoritativeNativeCatacombsDoorFloorState>();
-        var catalogFingerprint = RequireNativeCatacombsDoorCatalog().Fingerprint;
         var result = LevelValues(state => state.DungeonDoorOwner).OrderBy(pair => pair.Key).Select(pair => {
             var (levelId, owner) = (pair.Key, pair.Value);
             ValidateNativeCatacombsDoors(owner);
@@ -236,7 +231,7 @@ public sealed partial class DiabloWorldState
                 .Select(entry => entry.Value.State)
                 .OrderBy(state => state.PositionY).ThenBy(state => state.PositionX).ToArray();
             return new AuthoritativeNativeCatacombsDoorFloorState(
-                levelId, owner.Depth, owner.Fingerprint, catalogFingerprint,
+                levelId, owner.Depth, owner.Fingerprint, RequireNativeCatacombsDoorCatalog(levelId).Fingerprint,
                 owner.CreateBackingLevel(), levelStates[levelId].DungeonDoorLevel!, Array.AsReadOnly(states));
         }).ToArray();
         return Array.AsReadOnly(result);
@@ -257,14 +252,13 @@ public sealed partial class DiabloWorldState
         var level = bound?.DungeonDoorLevel;
         var boundOwner = bound?.DungeonDoorOwner;
         var backing = World?.Levels.SingleOrDefault(value => value.LevelId == levelId);
-        var catalog = RequireNativeCatacombsDoorCatalog();
-        var fingerprint = nativeCatacombsDoorCatalogFingerprint;
+        var catalog = RequireNativeCatacombsDoorCatalog(levelId);
+        var fingerprint = catalog.Fingerprint;
         var projected = projectedLevels.GetValueOrDefault(levelId);
         var entries = nativeCatacombsDoorsByEntityId.Where(pair => pair.Value.LevelId == levelId).ToArray();
         var doorIds = entries.Select(pair => pair.Value.State.EntityId).ToHashSet();
         var objects = Objects.Values.Where(value => value.LevelId == levelId
-                && (doorIds.Contains(value.EntityId) || value.NativeObjectId is AuthoritativeCatacombsDoorCatalog.LeftNativeObjectId
-                    or AuthoritativeCatacombsDoorCatalog.RightNativeObjectId))
+                && (doorIds.Contains(value.EntityId) || catalog.IsDoor(value.NativeObjectId)))
             .ToDictionary(value => value.EntityId,
                 value => (State: DiabloSimulation.CaptureObject(value), HasCathedralDoor: value.CathedralDoor is not null));
         return () => {
@@ -307,11 +301,10 @@ public sealed partial class DiabloWorldState
                     throw new InvalidDataException("A Catacombs door object projection changed its retained raw identity or scalar state.");
                 owner.ValidateObjectProjection(value);
             }
-            if (owner.Family != AuthoritativeNativePopulationFamily.Catacombs
+            if (owner.Family != catalog.Family
                 || fingerprint != catalog.Fingerprint || owner.CatacombsDoorCatalogFingerprint != catalog.Fingerprint
                 || entries.Length != owner.InitialDoorCount || rawDoors.Length != entries.Length
-                || objects.Values.Count(value => value.State.NativeObjectId is AuthoritativeCatacombsDoorCatalog.LeftNativeObjectId
-                    or AuthoritativeCatacombsDoorCatalog.RightNativeObjectId) != entries.Length
+                || objects.Values.Count(value => catalog.IsDoor(value.State.NativeObjectId)) != entries.Length
                 || catalog.ForDepth(checked((uint)owner.Depth)).Depth != owner.Depth
                 || !ReferenceEquals(projected, level))
                 throw new InvalidDataException("Retained Catacombs door coverage or level projection changed.");
@@ -325,7 +318,7 @@ public sealed partial class DiabloWorldState
         if (FindLevelState(levelId) is not { DungeonDoorOwner: { } configuredOwner, DungeonDoorLevel: { } level }
             || !ReferenceEquals(configuredOwner, owner))
             throw new InvalidDataException("A Catacombs door level has no exact retained owner.");
-        var catalog = RequireNativeCatacombsDoorCatalog();
+        var catalog = RequireNativeCatacombsDoorCatalog(levelId);
         if (World is null || !World.ContainsLevel(levelId))
             throw new InvalidDataException("A Catacombs door owner lost its backing world level.");
         owner.ValidateBackingLevel(World.Levels.Single(level => level.LevelId == levelId));
@@ -356,29 +349,22 @@ public sealed partial class DiabloWorldState
         }
         foreach (var pair in entries)
             ValidateNativeCatacombsDoor(pair.Value);
-        if (owner.Family != AuthoritativeNativePopulationFamily.Catacombs
-            || nativeCatacombsDoorCatalogFingerprint != catalog.Fingerprint
+        if (owner.Family != catalog.Family
+            || RequireNativeCatacombsDoorCatalog(levelId).Fingerprint != catalog.Fingerprint
             || owner.CatacombsDoorCatalogFingerprint != catalog.Fingerprint
             || entries.Length != owner.InitialDoorCount
             || rawDoors.Length != entries.Length
             || Objects.Values.Count(value => value.LevelId == levelId
-                && (value.NativeObjectId == AuthoritativeCatacombsDoorCatalog.LeftNativeObjectId
-                    || value.NativeObjectId == AuthoritativeCatacombsDoorCatalog.RightNativeObjectId)) != entries.Length
+                && (catalog.IsDoor(value.NativeObjectId))) != entries.Length
             || catalog.ForDepth(checked((uint)owner.Depth)).Depth != owner.Depth
             || !ReferenceEquals(projectedLevels.GetValueOrDefault(levelId), level)
             || World is null || !World.ContainsLevel(levelId))
             throw new InvalidDataException("Retained Catacombs door coverage or level projection changed.");
     }
 
-    private AuthoritativeCatacombsDoorCatalog RequireNativeCatacombsDoorCatalog()
-    {
-        if (nativeCatacombsDoorCatalogFingerprint is null)
-            throw new InvalidOperationException("The world has no configured native Catacombs door catalog.");
-        return nativeCatacombsDoorCatalog
-            ?? throw new InvalidOperationException("The native Catacombs door catalog instance is unavailable.");
-    }
-
-    private AuthoritativeCatacombsDoorCatalog? nativeCatacombsDoorCatalog;
+    private AuthoritativeCatacombsDoorCatalog RequireNativeCatacombsDoorCatalog(uint levelId)
+        => FindLevelState(levelId)?.DungeonDoorCatalog
+            ?? throw new InvalidOperationException("The native floor door catalog is unavailable.");
 
     private void ValidateNativeCatacombsDoor(NativeCatacombsDoorEntry entry)
     {
@@ -386,7 +372,7 @@ public sealed partial class DiabloWorldState
             || owner.Depth != entry.Depth
             || !Objects.TryGetValue(entry.State.EntityId, out var value))
             throw new InvalidDataException("A Catacombs door state lost its owner, level or object.");
-        var catalog = RequireNativeCatacombsDoorCatalog();
+        var catalog = RequireNativeCatacombsDoorCatalog(entry.LevelId);
         AuthoritativeCatacombsDoors.Validate(level, checked((uint)entry.Depth), catalog, entry.State);
         if (value.EntityId != entry.State.EntityId || value.LevelId != entry.LevelId
             || value.NativeObjectId != entry.State.NativeObjectId

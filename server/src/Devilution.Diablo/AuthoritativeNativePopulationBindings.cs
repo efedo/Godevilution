@@ -39,7 +39,7 @@ internal sealed partial class AuthoritativeNativePopulationBindings
         ArgumentNullException.ThrowIfNull(preparedBacking);
         ArgumentNullException.ThrowIfNull(monsterDefinitions);
         if (!Enum.IsDefined(family)
-            || (!NativeDungeonFamilies.For((NativeDungeonFamily)family).Available || !NativeDungeonFamilies.For((NativeDungeonFamily)family).Contains(depth))
+            || (!AuthoritativeNativeDungeonFamilyContext.HasPopulation(NativeDungeonFamilies.For((NativeDungeonFamily)family)) || !NativeDungeonFamilies.For((NativeDungeonFamily)family).Contains(depth))
             || (family == AuthoritativeNativePopulationFamily.Cathedral) != (cathedralPolicy is not null))
             throw new InvalidDataException("Native population bindings require an explicit family and depth.");
         ObjectPolicy = objectPolicy ?? DefaultObjectPolicy(family);
@@ -157,7 +157,7 @@ internal sealed partial class AuthoritativeNativePopulationBindings
 
     internal AuthoritativeNativePopulationFamily Family { get; }
     internal bool UsesExtendedMonsterState => Family != AuthoritativeNativePopulationFamily.Cathedral
-        && ItemFamilyContext.Descriptor.Available;
+        && AuthoritativeNativeDungeonFamilyContext.HasPopulation(ItemFamilyContext.Descriptor);
     internal string? CatacombsDoorCatalogFingerprint { get; }
     internal AuthoritativeCathedralNativePopulationPolicy? CathedralPolicy { get; }
     internal int Depth { get; }

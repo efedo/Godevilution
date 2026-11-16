@@ -44,17 +44,25 @@ internal readonly record struct AuthoritativeNativeDungeonFamilyContext
 	internal static AuthoritativeNativeDungeonFamilyContext For(AuthoritativeNativeDungeonFamily family, int depth)
 	{
 		var descriptor = NativeDungeonFamilies.For((NativeDungeonFamily)family);
-		if (!descriptor.Available || !descriptor.Contains(depth))
+		if (!HasPopulation(descriptor) || !descriptor.Contains(depth))
 			throw new InvalidDataException("Native population requires an available family at its declared depth.");
 		return new(family, depth);
 	}
 
+	/** Population can be installed before routing is enabled (Caves, batch 2.7d). */
+	internal static bool HasPopulation(Devilution.Domain.NativeDungeonFamilyDescriptor descriptor)
+		=> descriptor.Available || descriptor.Family == Devilution.Domain.NativeDungeonFamily.Caves;
+
+	internal static AuthoritativeNativeDungeonFamilyContext Caves(int depth)
+		=> For(AuthoritativeNativeDungeonFamily.Caves, depth);
+
+	internal bool IsCaves => Family == AuthoritativeNativeDungeonFamily.Caves;
 	internal bool IsExtended => Family != AuthoritativeNativeDungeonFamily.Cathedral;
 	internal bool IsCatacombs => Family == AuthoritativeNativeDungeonFamily.Catacombs;
 
 	internal void RequireMatch(int depth)
 	{
-		if (!Descriptor.Available || !Descriptor.Contains(Depth) || Depth != depth)
+		if (!HasPopulation(Descriptor) || !Descriptor.Contains(Depth) || Depth != depth)
 			throw new InvalidDataException("Native dungeon family context does not match its phase depth.");
 	}
 }

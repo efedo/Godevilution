@@ -397,7 +397,7 @@ public static class AuthoritativeCathedralFullPopulationGenerator
 
         var light = request.InitialLight.ToArray();
         var preLight = request.InitialPreLight.ToArray();
-        if (request.FamilyContext.IsCatacombs)
+        if (request.FamilyContext.IsExtended)
             AuthoritativeCathedralInitialObjectLighting.ApplyCatacombs(light, preLight, initial.Population);
         else
             AuthoritativeCathedralInitialObjectLighting.Apply(light, preLight, initial.Population);

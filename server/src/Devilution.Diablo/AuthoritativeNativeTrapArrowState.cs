@@ -1,7 +1,7 @@
 namespace Devilution.Diablo;
 
 /** Existing Arrow extension, additively carrying source-less L1-L8 object missile stages. */
-public sealed record AuthoritativeNativeTrapArrowState(
+public sealed partial record AuthoritativeNativeTrapArrowState(
     int NativeObjectSlot,
     uint MissileDistance,
     short LastCollisionTargetHash)
@@ -32,6 +32,10 @@ public sealed record AuthoritativeNativeTrapArrowState(
         };
         if (projectile.EntityId == 0 || projectile.LevelId == 0 || projectile != canonical)
             throw new InvalidDataException("An object trap missile carries unrelated projectile state.");
+        if (MissileTypeId is 4 or 42) {
+            ValidateNova(projectile);
+            return;
+        }
         if (MissileTypeId != 0 || IntrinsicChest) {
             ValidateObjectMissileShape(projectile);
             return;
@@ -135,12 +139,12 @@ public sealed record AuthoritativeNativeTrapArrowState(
                 || !backedOff && (projectile.TraveledX != traveled.X || projectile.TraveledY != traveled.Y)
                 || (projectile.PositionX, projectile.PositionY) != frozenTile
                 || Stage == NativeObjectMissileStage.Explosion && projectile.Damage != 0
-                || Stage == NativeObjectMissileStage.LightningSegment && projectile.Damage is < 2 or > 23)
+                || Stage == NativeObjectMissileStage.LightningSegment && projectile.Damage is < 2 or > 35)
                 throw new InvalidDataException("A stationary object trap missile changed its frozen native trajectory or payload.");
             return;
         }
         if (MissileTypeId != 1 && projectile.Damage != 0
-            || MissileTypeId == 1 && projectile.Damage is < 1 or > 23)
+            || MissileTypeId == 1 && projectile.Damage is < 1 or > 35)
             throw new InvalidDataException("An object trap missile changed its native L1-L8 damage range.");
         var speed = MissileTypeId == 1 ? 26 : 32;
         var velocity = DiabloCombatCommandProcessor.NativeObjectMissileVelocity(

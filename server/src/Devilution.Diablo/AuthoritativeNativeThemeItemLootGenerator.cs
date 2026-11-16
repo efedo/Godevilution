@@ -10,7 +10,7 @@ public static class AuthoritativeNativeThemeItemLootGenerator
     {
         ArgumentNullException.ThrowIfNull(request);
         var policy = request.Policy;
-        if (!Supports(request.NativeObjectId) || !NativeDungeonFamilies.IsAvailable(policy.Depth)
+        if (!Supports(request.NativeObjectId) || (NativeDungeonFamilies.At(policy.Depth) is not { } family || !AuthoritativeNativeDungeonFamilyContext.HasPopulation(family))
             || policy.Hellfire || policy.SetLevel || policy.QuestEnabled || policy.Spawn
             || !policy.LegacyLevelItemGenerationAllowed
             || policy.CurrentDungeonLevel != 0 && policy.CurrentDungeonLevel != policy.Depth
@@ -93,7 +93,7 @@ public static class AuthoritativeNativeThemeItemLootGenerator
 
     private static AuthoritativeNativeDungeonFamilyContext Family(int depth)
         => depth <= 4 ? AuthoritativeNativeDungeonFamilyContext.Cathedral(depth)
-            : AuthoritativeNativeDungeonFamilyContext.Catacombs(depth);
+            : depth <= 8 ? AuthoritativeNativeDungeonFamilyContext.Catacombs(depth) : AuthoritativeNativeDungeonFamilyContext.Caves(depth);
 
     private static AuthoritativeNativeThemeItemLootResult Result(AuthoritativeNativeThemeItemLootRequest value,
         AuthoritativeCathedralThemeItemWorldResult generated, int frame)

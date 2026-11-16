@@ -13,6 +13,12 @@ public sealed partial class DiabloCombatCommandProcessor
         uint triggerEntityId, uint levelId, int objectSlot, int sx, int sy, int tx, int ty, int direction,
         int missileType, bool intrinsicChest, DeterministicLegacyRandom random, int depth = 0)
     {
+        if (missileType == 42) {
+            if (!intrinsicChest || !NativeDungeonFamilies.Caves.Contains(depth))
+                throw new InvalidDataException("Only a Caves intrinsic chest can create a source-less Nova.");
+            return AddTrapNova(entityId, sourceEntityId, triggerEntityId, levelId,
+                objectSlot, sx, sy, tx, ty, direction, random, depth);
+        }
         int? nativeStartFrame = null;
         var (speed, damage) = missileType switch {
             0 => AddArrow(), 1 => AddFirebolt(depth, random),
@@ -48,7 +54,7 @@ public sealed partial class DiabloCombatCommandProcessor
     /** Native missiles.cpp AddFirebolt, TARGET_PLAYERS source-less branch. */
     private static (int Speed, int Damage) AddFirebolt(int depth, DeterministicLegacyRandom random)
     {
-        if (!NativeDungeonFamilies.IsAvailable(depth))
+        if ((NativeDungeonFamilies.At(depth) is not { } descriptor || !AuthoritativeNativeDungeonFamilyContext.HasPopulation(descriptor)))
             throw new InvalidDataException("A trap Firebolt requires its owned native floor depth.");
         return (26, ProjectileTrapDamage(depth, random));
     }
@@ -90,6 +96,12 @@ public sealed partial class DiabloCombatCommandProcessor
             return;
         }
         switch (state.MissileTypeId) {
+        case 42:
+            ProcessTrapNova(projectile);
+            break;
+        case 4:
+            ProcessTrapNovaBall(tick, projectile, players, events);
+            break;
         case 0:
             ProcessArrow(tick, projectile, depth, players, events);
             break;
@@ -208,8 +220,10 @@ public sealed partial class DiabloCombatCommandProcessor
     /** Native missiles.cpp MoveMissileAndCheckMissileCol; retains signed occupant collision suppression. */
     private void MoveMissileAndCheckMissileCol(ulong tick, AuthoritativeProjectile projectile, int minimum, int maximum,
         AuthoritativeDamageType damageType, bool backOffHitTile, ref int duration,
-        IReadOnlyList<AuthoritativePlayerState> players, ICollection<DiabloDirectedGameplayEvent> events)
+        IReadOnlyList<AuthoritativePlayerState> players, ICollection<DiabloDirectedGameplayEvent> events,
+        bool restoreOnActorHit = false)
     {
+        var remaining = duration;
         var visited = MoveNativeProjectile(projectile);
         foreach (var tile in visited) {
             if (!world.ContainsPosition(projectile.LevelId, tile.X, tile.Y)) {
@@ -221,6 +235,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 continue;
             var hit = CheckMissileCol(tick, projectile, tile.X, tile.Y, minimum, maximum,
                 damageType, false, ref duration, players, events);
+            if (hit && restoreOnActorHit) duration = remaining;
             if (duration != 0)
                 continue;
             if (!hit && !world.IsMissileBlocked(projectile.LevelId, tile.X, tile.Y))
@@ -240,9 +255,11 @@ public sealed partial class DiabloCombatCommandProcessor
             break;
         }
         var occupants = world.NativeActorOccupants(projectile.LevelId, projectile.PositionX, projectile.PositionY, players);
-        if (visited.Count == 0 && projectile.NativeTrapArrow!.LastCollisionTargetHash != occupants.Hash)
-            _ = CheckMissileCol(tick, projectile, projectile.PositionX, projectile.PositionY,
+        if (visited.Count == 0 && projectile.NativeTrapArrow!.LastCollisionTargetHash != occupants.Hash) {
+            var hit = CheckMissileCol(tick, projectile, projectile.PositionX, projectile.PositionY,
                 minimum, maximum, damageType, false, ref duration, players, events);
+            if (hit && restoreOnActorHit) duration = remaining;
+        }
         projectile.NativeTrapArrow = projectile.NativeTrapArrow! with { LastCollisionTargetHash = occupants.Hash };
     }
 

@@ -22,12 +22,16 @@ public sealed class AuthoritativeCatacombsDoorCatalog
     private AuthoritativeCatacombsDoorCatalog(
         AuthoritativeCatacombsPopulationMetadata metadata,
         IReadOnlyList<AuthoritativeCatacombsDoorDefinition> values)
+        : this(metadata.ManifestHash, metadata.Fingerprint, ProfileId, values) { }
+
+    private AuthoritativeCatacombsDoorCatalog(string manifestHash, string populationFingerprint,
+        string profileId, IReadOnlyList<AuthoritativeCatacombsDoorDefinition> values)
     {
-        PopulationManifestHash = metadata.ManifestHash;
-        PopulationFingerprint = metadata.Fingerprint;
+        PopulationManifestHash = manifestHash;
+        PopulationFingerprint = populationFingerprint;
         definitions = Array.AsReadOnly(values.ToArray());
         var canonical = string.Join("\n", new[] {
-            ProfileId,
+            profileId,
             Revision.ToString(CultureInfo.InvariantCulture),
             PopulationManifestHash,
             PopulationFingerprint,
@@ -65,6 +69,29 @@ public sealed class AuthoritativeCatacombsDoorCatalog
                 (uint)depth, LeftNativeObjectId, RightNativeObjectId))
             .ToArray();
         return new AuthoritativeCatacombsDoorCatalog(metadata, definitions);
+    }
+
+    internal bool IsDoor(uint? type) => type.HasValue && definitions.Any(d => d.LeftNativeObjectId == type || d.RightNativeObjectId == type);
+    internal AuthoritativeNativePopulationFamily Family => definitions[0].Depth >= 9
+        ? AuthoritativeNativePopulationFamily.Caves : AuthoritativeNativePopulationFamily.Catacombs;
+    internal bool IsCaves => Family == AuthoritativeNativePopulationFamily.Caves;
+    internal ushort Piece(bool left, bool open) => IsCaves
+        ? (ushort)(open ? left ? 537 : 540 : left ? 530 : 533)
+        : (ushort)(open ? left ? 12 : 16 : left ? 537 : 539);
+    internal ushort Special(bool left, bool open) => (ushort)(!IsCaves && open ? left ? 5 : 6 : 0);
+
+    /** Native L3 doors share L2 transitions but keep L3 piece/SOL identity. */
+    internal static AuthoritativeCatacombsDoorCatalog LoadCaves(AuthoritativeCavesPopulationMetadata metadata)
+    {
+        ArgumentNullException.ThrowIfNull(metadata);
+        foreach (var type in new[] { 74, 75 }) {
+            var value = metadata.Population.Objects[type];
+            if (value.NativeType != type || value.Flags != 24 || value.AnimDelay != (type == 74 ? 1 : 2)
+                || value.AnimLength != 0 || value.AnimWidth != 64 || value.SelectionRegion != 3)
+                throw new InvalidDataException("Invalid native L3 door metadata.");
+        }
+        return new(metadata.ManifestHash, metadata.Fingerprint, "original-diablo.caves-l3-doors",
+            NativeDungeonFamilies.Caves.Depths.Select(d => new AuthoritativeCatacombsDoorDefinition((uint)d, 74, 75)).ToArray());
     }
 
     private static void ValidateNativeDefinition(

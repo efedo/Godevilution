@@ -63,7 +63,7 @@ public sealed class AuthoritativeCathedralThemeParameters
         if (!familyContext.Descriptor.Contains(depth))
             throw new InvalidDataException("Native theme depth does not match its explicit dungeon family.");
         if (nextTransparencyValue is < -128
-            || (familyContext.IsCatacombs ? nextTransparencyValue > sbyte.MaxValue : nextTransparencyValue > 126))
+            || (familyContext.IsExtended ? nextTransparencyValue > sbyte.MaxValue : nextTransparencyValue > 126))
             throw new InvalidDataException("The native int8 next transparency value is outside the safe theme-loop range.");
         if (maximumThemeSelectionAttempts <= 0)
             throw new ArgumentOutOfRangeException(nameof(maximumThemeSelectionAttempts));
@@ -221,7 +221,7 @@ public static class AuthoritativeCathedralThemeGenerator
         ArgumentNullException.ThrowIfNull(generatedRooms);
         ArgumentNullException.ThrowIfNull(selectedBestiaryNativeIds);
         familyContext.RequireMatch(parameters.Depth);
-        if (!familyContext.IsCatacombs || parameters.FamilyContext != familyContext)
+        if (!familyContext.IsExtended || parameters.FamilyContext != familyContext)
             throw new InvalidDataException("Generated L2 themes require explicit Catacombs parameters.");
         return new ThemePhase(parameters, familyContext, generatedRooms, selectedBestiaryNativeIds, startingRandomState).GenerateCatacombs();
     }
@@ -258,7 +258,7 @@ public static class AuthoritativeCathedralThemeGenerator
 
         public AuthoritativeCathedralThemeResult Generate()
         {
-            if (familyContext.IsCatacombs)
+            if (familyContext.IsExtended)
                 throw new InvalidOperationException("Catacombs theme selection requires the ordered generated rooms.");
             // The native int8 loop checks a region, then breaks only when the current
             // region is greater than nextTransparencyValue; therefore next+1 is visited.
@@ -288,7 +288,7 @@ public static class AuthoritativeCathedralThemeGenerator
         public (AuthoritativeCathedralThemeResult Themes, IReadOnlyList<AuthoritativeCatacombsSelectedTheme> Selections)
             GenerateCatacombs()
         {
-            if (!familyContext.IsCatacombs || generatedRooms is null)
+            if (!familyContext.IsExtended || generatedRooms is null)
                 throw new InvalidOperationException("Catacombs theme selection requires the explicit generated-room list.");
             if (generatedRooms.Count > AuthoritativeCathedralThemeParameters.MaxThemes)
                 throw new InvalidDataException("Catacombs generated theme rooms exceed the native theme limit.");
@@ -404,7 +404,7 @@ public static class AuthoritativeCathedralThemeGenerator
             case ThemeArmorStand:
             case ThemeBurningCross:
             case ThemeWeaponRack:
-                return FitObj3(region, 4);
+                return FitObj3(region, familyContext.IsCaves ? 3U : 4U);
             case ThemeTreasure:
                 flags.TreasureAvailable = false;
                 return true;
@@ -419,10 +419,10 @@ public static class AuthoritativeCathedralThemeGenerator
             case ThemeShrine:
             case ThemeSkeletonRoom:
             case ThemeLibrary:
-                return true;
+                return !familyContext.IsCaves;
             case ThemeArmorStand:
             case ThemeWeaponRack:
-                return familyContext.IsCatacombs;
+                return familyContext.IsExtended;
             case ThemeCauldron:
                 return false;
             case ThemeBloodFountain:

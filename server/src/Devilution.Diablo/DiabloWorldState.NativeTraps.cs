@@ -94,7 +94,7 @@ public sealed partial class DiabloWorldState
         if (!TryGetNativeTrapFacts(value, out var facts) || facts.Count == 0)
             return false;
         var rawType = checked((int)value.NativeObjectId);
-        return rawType is 1 or 2 or 42 or 43 || (rawType is 5 or 6 or 7 or 48) && !value.Activated;
+        return rawType is 1 or 2 or 42 or 43 or 74 or 75 || (rawType is 5 or 6 or 7 or 48) && !value.Activated;
     }
 
     internal bool TryGetNativeTrapFacts(

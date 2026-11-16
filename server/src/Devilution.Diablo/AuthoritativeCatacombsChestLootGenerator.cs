@@ -84,7 +84,7 @@ public static class AuthoritativeCatacombsChestLootGenerator
             throw new InvalidDataException("Native chest Var1 item count is outside its AddChest tier range.");
         if (chest.Var2 is < 0 or > 7)
             throw new InvalidDataException("Native chest Var2 item branch is outside its generated range.");
-        if (intrinsicTrap && chest.Var4 is not 0 and not 1)
+        if (intrinsicTrap && (chest.Var4 < 0 || chest.Var4 > (familyContext.IsCaves ? 2 : 1)))
             throw new InvalidDataException("Intrinsic Catacombs chest trap Var4 must select Arrow (0) or FireArrow (1).");
         if ((uint)chest.PositionX >= AuthoritativeCathedralThemeItemWorldState.Width
             || (uint)chest.PositionY >= AuthoritativeCathedralThemeItemWorldState.Height
@@ -116,7 +116,7 @@ public static class AuthoritativeCatacombsChestLootGenerator
             };
         var loot = AuthoritativeCathedralChestLootGenerator.Generate(itemRequest, familyContext);
         var trapPlan = AuthoritativeCatacombsNativeObjectPolicy.PlanIntrinsicTrap(
-            chest, request.CurrentPlayerX, request.CurrentPlayerY);
+            chest, request.CurrentPlayerX, request.CurrentPlayerY, familyContext.IsCaves);
         return new(
             chest,
             loot,

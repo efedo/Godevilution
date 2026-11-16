@@ -17,13 +17,28 @@ internal static class CavesMetadataTestFixture
             if (File.Exists(Path.Combine(dir.FullName, "assets/txtdata/levels/level_generation.tsv"))) return dir.FullName;
         throw new DirectoryNotFoundException("Repository-owned metadata was not found.");
     }
-    internal static IReadOnlyList<TsvTable> CreateTables(int paletteChange = 0)
+    internal static IReadOnlyList<TsvTable> CreateTables(int paletteChange = 0, bool population = false)
     {
         var til = new byte[156 * 8];
         for (var i = 0; i < til.Length / 2; i++) BinaryPrimitives.WriteUInt16LittleEndian(til.AsSpan(i * 2), (ushort)(i % 500));
         var sol = new byte[560]; sol[0] = 0x40; sol[1] = 0xBF;
         var amp = new byte[312];
         for (var i = 0; i < 156; i++) BinaryPrimitives.WriteUInt16LittleEndian(amp.AsSpan(i * 2), (ushort)(i * 17));
+        if (population) {
+            // Authored synthetic TIL/SOL: ceiling, open floor, native stairs and both door orientations.
+            for (var id = 1; id <= 156; id++) for (var quadrant = 0; quadrant < 4; quadrant++) {
+                ushort piece = id == 8 ? (ushort)9 : (ushort)10;
+                if (id == 25 && quadrant == 0) piece = 55;
+                if (id == 48 && quadrant == 1) piece = 170;
+                if (id == 46 && quadrant == 1) piece = 167;
+                if (id == 153 && quadrant == 1) piece = 548;
+                if (id == 146 && quadrant == 0) piece = 530;
+                if (id == 147 && quadrant == 0) piece = 533;
+                BinaryPrimitives.WriteUInt16LittleEndian(til.AsSpan((id - 1) * 8 + quadrant * 2), piece);
+            }
+            Array.Clear(sol); sol[9] = 0x87; sol[55] = 7; sol[530] = 7; sol[533] = 7;
+            Array.Clear(amp);
+        }
         var palettes = AuthoritativeCavesPopulationMetadata.PalettePaths.Select((p, index) => (p, bytes: Enumerable.Range(0, 768)
             .Select(i => (byte)((i + index + paletteChange) % 256)).ToArray())).ToDictionary(p => p.p, p => p.bytes);
         var root = RepositoryRoot(); var text = Path.Combine(root, "assets/txtdata");

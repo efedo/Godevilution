@@ -19,7 +19,7 @@ public static class AuthoritativeNativeTrapFiringState
                 || trigger is null || trigger.LevelId != source.LevelId || trigger.Destroyed || trigger.TrapArmed
                 || trigger.NativeObjectId == 48 && !trigger.Activated
                 || source.HasNativeTrapFiredTick && source.NativeTrapFiredTick > snapshotTick
-                || trigger.NativeObjectId is not (1 or 2 or 5 or 6 or 7 or 42 or 43 or 48))
+                || trigger.NativeObjectId is not (1 or 2 or 5 or 6 or 7 or 42 or 43 or 48 or 74 or 75))
                 throw new InvalidDataException("A retained native trap firing has an invalid wall source or trigger link.");
         }
     }

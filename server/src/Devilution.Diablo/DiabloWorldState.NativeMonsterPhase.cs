@@ -85,7 +85,7 @@ public sealed partial class DiabloWorldState
     /** Validates mutable phase clocks against the complete immutable per-floor admission. */
     internal void ValidateNativeMonsterPhases(AuthoritativeNativePopulationBindings owner)
     {
-        if (owner.Family != AuthoritativeNativePopulationFamily.Catacombs
+        if (!owner.UsesExtendedMonsterState
             || !ReferenceEquals(NativePopulationForLevel(owner.LevelId), owner)
             || FindLevelState(owner.LevelId) is not { MonsterPhaseBindings: { } bindings }
             || nativeMonsterPhases.Values.Count(phase => phase.LevelId == owner.LevelId) != bindings.Count)
@@ -268,6 +268,7 @@ public sealed partial class DiabloWorldState
             || initialization.NativeSpecialAttackTicksPerFrame != phase.TicksPerFrame
             || initialization.InitialState.Mode != 7 || initialization.InitialState.Ai != 12
             || initialization.InitialState.UniqueType != byte.MaxValue
+                && !Devilution.Domain.NativeDungeonFamilies.Caves.Contains(initialization.DungeonDepth)
             || (initialization.InitialState.Flags & (1U << 2)) == 0)
             throw new InvalidDataException("Catacombs phase no longer matches its bound native Gargoyle initialization.");
     }

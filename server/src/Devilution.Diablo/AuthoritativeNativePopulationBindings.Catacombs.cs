@@ -27,6 +27,12 @@ internal sealed partial class AuthoritativeNativePopulationBindings
         return raw.TrapFlag == linked && (!linked || HasSupportedNativeTrapLink(state, raw));
     }
 
+    internal static bool IsSupportedNativeCavesChest(AuthoritativeCathedralThemeRoomState state,
+        AuthoritativeCathedralPopulationObjectState raw)
+        => raw.Type is >= 68 and <= 70 && raw.Var4 == 2
+            ? IsSupportedNativeCatacombsChest(state, raw with { Var4 = 1 })
+            : IsSupportedNativeCatacombsChest(state, raw);
+
     internal bool TryGetNativeChestFacts(AuthoritativeWorldObject value,
         out AuthoritativeCatacombsNativeChestFacts? facts)
     {

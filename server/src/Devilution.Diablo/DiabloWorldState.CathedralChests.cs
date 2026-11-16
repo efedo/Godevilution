@@ -62,7 +62,7 @@ public sealed partial class DiabloWorldState
             };
         AuthoritativeCathedralItemChestTransaction transaction;
         var owner = NativePopulationForLevel(chest.LevelId)!;
-        if (owner.Family == AuthoritativeNativePopulationFamily.Catacombs) {
+        if (owner.UsesExtendedMonsterState) {
             if (!owner.TryGetNativeChestFacts(chest, out var facts))
                 return null;
             var prepared = cathedralItems.PrepareCatacombsChestLoot(chest.LevelId,

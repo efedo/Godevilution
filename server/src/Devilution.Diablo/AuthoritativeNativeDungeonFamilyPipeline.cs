@@ -25,11 +25,11 @@ internal sealed class AuthoritativeNativeDungeonFamilyPipeline(
     Func<DiabloNativeFloorEntry, AuthoritativeNativeDungeonFloorBuild> generate)
 {
     internal NativeDungeonFamilyDescriptor Descriptor { get; } = descriptor == NativeDungeonFamilies.For(descriptor.Family)
-        && descriptor.Available ? descriptor : throw new InvalidDataException("A dungeon pipeline requires an installed family descriptor.");
+        && AuthoritativeNativeDungeonFamilyContext.HasPopulation(descriptor) ? descriptor : throw new InvalidDataException("A dungeon pipeline requires an installed family descriptor.");
 
     internal AuthoritativeNativeDungeonFloorBuild Build(DiabloNativeFloorEntry entry)
     {
-        if (!Descriptor.Available || !Descriptor.Contains(entry.LevelId))
+        if (!AuthoritativeNativeDungeonFamilyContext.HasPopulation(Descriptor) || !Descriptor.Contains(entry.LevelId))
             throw new InvalidDataException("A native family pipeline cannot generate an unavailable or foreign depth.");
         var result = generate(entry);
         if ((NativeDungeonFamily)result.Owner.Family != Descriptor.Family

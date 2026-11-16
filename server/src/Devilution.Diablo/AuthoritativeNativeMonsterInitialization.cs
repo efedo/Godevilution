@@ -34,7 +34,8 @@ public sealed record AuthoritativeNativeMonsterInitialization(
     public int CatacombsDepth { get; init; }
     // The strict cohort codec reflects public CLR member names; retain the legacy storage member.
     internal int DungeonDepth { get => CatacombsDepth; init => CatacombsDepth = value; }
-    [JsonIgnore] internal bool IsDungeonMonster => NativeDungeonFamilies.IsAvailable(DungeonDepth)
+    [JsonIgnore] internal bool IsDungeonMonster => NativeDungeonFamilies.At((uint)DungeonDepth) is { } family
+        && AuthoritativeNativeDungeonFamilyContext.HasPopulation(family)
         && DungeonDepth > NativeDungeonFamilies.Cathedral.LastDepth;
 
     /** C2-only Special graphic metadata; absent from legacy serialized initialization. */

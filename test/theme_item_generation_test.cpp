@@ -34,6 +34,7 @@
 #include "game/items/items.hpp"
 #include "game/levels/dungeon_common.h"
 #include "game/levels/level.hpp"
+#include "game/levels/level_l3.h"
 #include "game/levels/themes.h"
 #include "game/levels/tile_properties.hpp"
 #include "game/levels/triggers.h"
@@ -1856,6 +1857,7 @@ void WriteChestMissiles(std::ostream &out, WorldTilePosition operationTarget);
 
 #include "theme_item_generation_objects_test.inc"
 #include "theme_item_generation_population_test.inc"
+#include "theme_item_generation_caves_population_test.inc"
 #include "theme_item_generation_missiles_test.inc"
 #include "theme_item_generation_actors_test.inc"
 #include "theme_item_generation_traps_test.inc"

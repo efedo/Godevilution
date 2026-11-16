@@ -23,10 +23,18 @@ internal sealed partial class AuthoritativeNativePopulationBindings
             else deferred.Add(world.CaptureNativeCatacombsDoorValidation(owner));
         });
 
+    private static readonly AuthoritativeNativeDungeonObjectPolicy CavesObjects = new(
+        AuthoritativeNativePopulationFamily.Caves, true, true, AuthoritativeCathedralItemObjectMutationPolicy.CatacombsDoor,
+        type => type is 74 or 75, _ => true, IsSupportedNativeCavesChest, (world, owner, deferred) => {
+            if (deferred is null) world.ValidateNativeCatacombsDoors(owner);
+            else deferred.Add(world.CaptureNativeCatacombsDoorValidation(owner));
+        });
+
     private static AuthoritativeNativeDungeonObjectPolicy DefaultObjectPolicy(AuthoritativeNativePopulationFamily family)
         => family switch {
             AuthoritativeNativePopulationFamily.Cathedral => CathedralObjects,
             AuthoritativeNativePopulationFamily.Catacombs => CatacombsObjects,
+            AuthoritativeNativePopulationFamily.Caves => CavesObjects,
             _ => throw new InvalidDataException("A native family must supply its object and door policy."),
         };
 

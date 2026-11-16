@@ -35,7 +35,7 @@ public sealed partial class DiabloWorldCommandProcessor
             result = !applyEffects || world.TryOperateCathedralDoor(value.EntityId, participants)
                 ? DiabloWorldIntentResult.Accepted : DiabloWorldIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
             return true;
-        case 42: case 43:
+        case 42: case 43: case 74: case 75:
             result = !applyEffects || world.TryOperateNativeCatacombsDoor(value.EntityId, participants)
                 ? DiabloWorldIntentResult.Accepted : DiabloWorldIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
             return true;
@@ -76,8 +76,8 @@ public sealed partial class DiabloWorldCommandProcessor
                 AllocateAuthoredProjectileEntityId(), chest.EntityId, chest.EntityId,
                 chest.LevelId, facts!.ObjectSlot, trapPlan.SourceX, trapPlan.SourceY,
                 trapPlan.TargetX, trapPlan.TargetY, trapPlan.Direction,
-                trapPlan.Kind == AuthoritativeCatacombsChestTrapKind.Arrow ? 0 : 27,
-                intrinsicChest: true, random);
+                trapPlan.Kind switch { AuthoritativeCatacombsChestTrapKind.Arrow => 0, AuthoritativeCatacombsChestTrapKind.FireArrow => 27, _ => 42 },
+                intrinsicChest: true, random, owner.Depth);
             world.Projectiles.Add(missile.EntityId, missile);
         }
         return DiabloWorldIntentResult.Accepted;

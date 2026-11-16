@@ -69,10 +69,11 @@ public static class AuthoritativeCathedralPopulationGenerator
             for (var index = 0; index < 4; index++) AddMonster(0, new(1, 0));
             var afterGolems = random.State;
             random.Discard(1);
-            if (familyContext.IsCatacombs) {
-                if (input.Depth == 8) AddStoryBooks();
-                AddCatacombsDoors();
-                AddCatacombsTorches();
+            if (familyContext.IsExtended) {
+                if (input.Depth == 9) AddSlainHero();
+                if (input.Depth is 8 or 12) AddStoryBooks();
+                if (familyContext.IsCaves) AddCavesDoors();
+                else { AddCatacombsDoors(); AddCatacombsTorches(); }
                 AddBarrelGroups();
                 AddRandomObjects(5, 10, Chest1, -1, 1, -1, 1);
                 AddRandomObjects(3, 6, Chest2, -1, 1, -1, 1);
@@ -105,7 +106,7 @@ public static class AuthoritativeCathedralPopulationGenerator
             var index = Index(position);
             if (input.Geometry.MonsterOccupied[index] || input.Geometry.PlayerOccupied[index]
                 || objectRefs[index] != 0 || input.Geometry.Populated[index] || IsSolid(position)) return false;
-            return familyContext.IsCatacombs || pieces[index] <= 125 || pieces[index] >= 143;
+            return familyContext.IsExtended || pieces[index] <= 125 || pieces[index] >= 143;
         }
         private bool AreaAllowed(Point position, int minX, int maxX, int minY, int maxY)
         {
@@ -129,6 +130,22 @@ public static class AuthoritativeCathedralPopulationGenerator
             for (var index = 0; index < count; index++)
                 AddObject(type, RequirePlacement(p => AreaAllowed(p, minX, maxX, minY, maxY)));
         }
+        // Native GetRndObjLoc/AddSlainHero. Full quest mode still places this ordinary L9 object with every quest disabled.
+        private void AddSlainHero()
+        {
+            var area = 5;
+            for (var tries = 1; tries <= input.MaximumPlacementAttempts; tries++) {
+                if (tries > 1000 && area > 1) area--;
+                var p = new Point(random.GenerateRnd(Width), random.GenerateRnd(Width));
+                if ((uint)p.X >= Width || (uint)p.Y >= Width || p.X + area > Width || p.Y + area > Width) continue;
+                if (AreaAllowed(p, 0, area - 1, 0, area - 1)) {
+                    AddObject(96, new(p.X + 2, p.Y + 2));
+                    return;
+                }
+            }
+            throw new InvalidDataException("Native L9 slain-hero placement exhausted its safety bound.");
+        }
+
         private void AddStoryBooks()
         {
             // Native's legitimate finite bound includes attempt 20000. Failure
@@ -152,6 +169,16 @@ public static class AuthoritativeCathedralPopulationGenerator
                     if (piece is 43 or 50 or 213) AddObject(LeftDoor, position);
                     if (piece is 45 or 55) AddObject(RightDoor, position);
                 }
+            }
+        }
+
+        // Native objects.cpp AddL3Objs: y-major scan, before barrels/chests/traps.
+        private void AddCavesDoors()
+        {
+            for (var y = 0; y < Width; y++) for (var x = 0; x < Width; x++) {
+                var piece = pieces[x + y * Width];
+                if (piece == 530) AddObject(74, new(x, y));
+                if (piece == 533) AddObject(75, new(x, y));
             }
         }
 
@@ -210,7 +237,7 @@ public static class AuthoritativeCathedralPopulationGenerator
                     objects[slot] = chest with {
                         Type = trappedType,
                         TrapFlag = true,
-                        Var4 = random.GenerateRnd(2),
+                        Var4 = random.GenerateRnd(familyContext.IsCaves ? 3 : 2),
                     };
                 }
             }
@@ -280,11 +307,13 @@ public static class AuthoritativeCathedralPopulationGenerator
                 break;
             }
             case CatacombsLeftDoor:
-            case CatacombsRightDoor: {
+            case CatacombsRightDoor:
+            case 74:
+            case 75: {
                 var positionIndex = Index(position);
                 item = item with { DoorFlag = true, MissilePassable = false, SelectionRegion = 3 };
-                special[positionIndex] = 0;
-                pieces[positionIndex] = (ushort)(type == CatacombsLeftDoor ? 537 : 539);
+                if (type is not (74 or 75)) special[positionIndex] = 0;
+                pieces[positionIndex] = type switch { 74 => 530, 75 => 533, CatacombsLeftDoor => 537, _ => 539 };
                 break;
             }
             case Chest1:
@@ -307,6 +336,9 @@ public static class AuthoritativeCathedralPopulationGenerator
                 var row = (int)((input.StorySeed >> 16) % 3);
                 item = item with { Var1 = row, Var2 = input.StoryMessages[row], Var3 = input.Depth / 4 + 3 * row - 1,
                     AnimFrame = (uint)(5 - 2 * row), Var4 = 6 - 2 * row };
+                break;
+            case 96:
+                item = item with { RndSeed = random.AdvanceSeed() };
                 break;
             case LeftTrap:
             case RightTrap:

@@ -394,7 +394,7 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 				uniqueIdentity);
 
 			var reason = GetUnsupportedReason(stateRow, definition, state.MonsterPetrified[nativeSlot],
-				admissionPolicy, populationMonsters?[stateRow.Type], unique, uniqueIdentity);
+				admissionPolicy, populationMonsters?[stateRow.Type], unique, uniqueIdentity, dungeonDepth);
 			AuthoritativeCombatTarget? target = null;
 			if (reason == AuthoritativeCathedralMonsterRuntimeUnsupportedReason.None) {
 				try {
@@ -559,7 +559,7 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 		AdmissionPolicy admissionPolicy,
         AuthoritativeCathedralRawMonsterDefinition? nativeDefinition,
 		AuthoritativeCathedralUniqueDefinition? unique,
-		string uniqueIdentity)
+		string uniqueIdentity, int dungeonDepth)
 	{
 		if (state.Invalid)
 			return AuthoritativeCathedralMonsterRuntimeUnsupportedReason.InvalidNativeState;
@@ -598,7 +598,11 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 			&& state.AnimCurrentFrame >= 0 && state.AnimCurrentFrame < state.AnimNumberOfFrames
 			&& state.AnimTickCounter >= 0 && state.AnimTickCounter < state.AnimTicksPerFrame;
 		var supportedCatacombsGargoyle = admissionPolicy == AdmissionPolicy.Dungeon
-			&& state.Mode == 7 && state.Ai == 12 && state.UniqueType == byte.MaxValue
+			&& state.Mode == 7 && state.Ai == 12
+            && (state.UniqueType == byte.MaxValue || unique is not null
+                && NativeDungeonFamilies.Caves.Contains(dungeonDepth) && unique.DungeonLevel == dungeonDepth && unique.Ai == 12
+                && unique.MonsterType == state.Type && unique.NativeUniqueId == state.UniqueType
+                && !string.IsNullOrWhiteSpace(uniqueIdentity))
 			&& (state.Flags & (1U << 2)) != 0
 			&& (state.Flags & ~(1U << 2 | 1U << 9)) == 0
 			&& state.Tile != default && state.Future == state.Tile && state.Old == state.Tile

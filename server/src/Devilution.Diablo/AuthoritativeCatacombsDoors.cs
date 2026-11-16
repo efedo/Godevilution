@@ -88,11 +88,9 @@ public static class AuthoritativeCatacombsDoors
         var definition = catalog.ForDepth(depth);
         if (raw.AnimFrame > byte.MaxValue)
             throw new InvalidDataException("Native Catacombs door frame is outside the object byte field.");
-        var kind = raw.Type switch {
-            (int)AuthoritativeCatacombsDoorCatalog.LeftNativeObjectId => AuthoritativeCatacombsDoorKind.Left,
-            (int)AuthoritativeCatacombsDoorCatalog.RightNativeObjectId => AuthoritativeCatacombsDoorKind.Right,
-            _ => throw new InvalidDataException("Only native Catacombs L2 door types 42 and 43 are admitted."),
-        };
+        var kind = (uint)raw.Type == definition.LeftNativeObjectId ? AuthoritativeCatacombsDoorKind.Left
+            : (uint)raw.Type == definition.RightNativeObjectId ? AuthoritativeCatacombsDoorKind.Right
+            : throw new InvalidDataException("Native door type does not match its family catalog.");
         var expectedType = kind == AuthoritativeCatacombsDoorKind.Left
             ? definition.LeftNativeObjectId : definition.RightNativeObjectId;
         if ((uint)raw.Type != expectedType)
@@ -203,9 +201,8 @@ public static class AuthoritativeCatacombsDoors
         var expectedObjectId = isLeft ? definition.LeftNativeObjectId : definition.RightNativeObjectId;
         var closed = door.Status == AuthoritativeCatacombsDoorStatus.Closed;
         var cell = Cell(level, door.PositionX, door.PositionY);
-        var expectedPiece = closed ? (isLeft ? ClosedLeftPiece : ClosedRightPiece)
-            : (isLeft ? OpenLeftPiece : OpenRightPiece);
-        var expectedSpecial = closed ? (ushort)0 : isLeft ? OpenLeftSpecial : OpenRightSpecial;
+        var expectedPiece = catalog.Piece(isLeft, !closed);
+        var expectedSpecial = catalog.Special(isLeft, !closed);
         var baseFrame = isLeft ? 1 : 2;
         if (door.EntityId == 0 || door.LevelId != level.LevelId
             || door.NativeObjectId != expectedObjectId
@@ -216,7 +213,7 @@ public static class AuthoritativeCatacombsDoors
             || door.SelectionRegion != (closed ? 3 : 2)
             || door.PreFlag != !closed || door.MissFlag != !closed || door.SolidFlag
             || level.NativePieceLayer[cell] != expectedPiece
-            || level.NativeSpecialLayer[cell] != expectedSpecial
+            || !catalog.IsCaves && level.NativeSpecialLayer[cell] != expectedSpecial
             || !level.NativePieceProperties.ContainsKey(expectedPiece))
             throw new InvalidDataException("Catacombs door state or retained L2 geometry is invalid.");
 
@@ -260,9 +257,9 @@ public static class AuthoritativeCatacombsDoors
         var special = level.NativeSpecialLayer.ToArray();
         var cell = Cell(level, door.PositionX, door.PositionY);
         var previousPiece = pieces[cell];
-        pieces[cell] = open ? (isLeft ? OpenLeftPiece : OpenRightPiece)
-            : (isLeft ? ClosedLeftPiece : ClosedRightPiece);
-        special[cell] = open ? isLeft ? OpenLeftSpecial : OpenRightSpecial : (ushort)0;
+        pieces[cell] = catalog.Piece(isLeft, open);
+        // L3 SetDoorStateOpen/Closed leave the special layer untouched.
+        if (!catalog.IsCaves) special[cell] = catalog.Special(isLeft, open);
 
         var blocked = level.BlockedCells.ToHashSet();
         var missile = level.MissileBlockedCells.ToHashSet();

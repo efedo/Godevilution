@@ -273,11 +273,11 @@ internal sealed class NativeShrineTestFixture
             Assert.True(owner.TryCommitNativeChestOpen(chest));
     }
 
-    private sealed record ProductionItemContent(AuthoritativeItemCatalog Items, AuthoritativeCathedralNativeItemSidecars Sidecars);
+    internal sealed record ProductionItemContent(AuthoritativeItemCatalog Items, AuthoritativeCathedralNativeItemSidecars Sidecars);
     private static readonly Lazy<ProductionItemContent> CathedralItemContent = new(() => CreateProductionItemContent(false));
     private static readonly Lazy<ProductionItemContent> CatacombsItemContent = new(() => CreateProductionItemContent(true));
 
-    private static ProductionItemContent CreateProductionItemContent(bool catacombs)
+    internal static ProductionItemContent CreateProductionItemContent(bool catacombs)
     {
         var pack = ContentPackLoader.LoadManifestDirectory(Path.Combine(RepositoryRoot(), "server/content/base"));
         var activation = DiabloModule.Instance.ContentBootstrap.Activate(ComposedContent.Compose(new(pack.Id, pack.Version, [pack])));
