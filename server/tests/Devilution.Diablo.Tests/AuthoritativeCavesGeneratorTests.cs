@@ -117,7 +117,7 @@ public sealed class AuthoritativeCavesGeneratorTests
     public void Pass3UsesSuppliedTilPiecesAndNativeEightExteriorWithoutAnArchive()
     {
         var result = AuthoritativeCavesGenerator.Generate(9, 262005438, AuthoritativeCavesEntry.Main);
-        var definitions = Enumerable.Range(0, 206).Select(i => new AuthoritativeDunPieceDefinition((uint)i,
+        var definitions = Enumerable.Range(0, 156).Select(i => new AuthoritativeDunPieceDefinition((uint)i,
             (uint)i * 4, (uint)i * 4 + 1, (uint)i * 4 + 2, (uint)i * 4 + 3)).ToArray();
         var pieces = AuthoritativeCavesPieceMaterializer.Materialize(result, new(definitions));
         Assert.Equal(112 * 112, pieces.Count);
@@ -127,7 +127,7 @@ public sealed class AuthoritativeCavesGeneratorTests
                 Assert.Equal((ushort)((mega - 1) * 4 + y % 2 * 2 + x % 2), pieces[y * 112 + x]);
             }
         Assert.Throws<NotSupportedException>(() => ((IList<ushort>)pieces)[0] = 1);
-        Assert.Throws<InvalidDataException>(() => AuthoritativeCavesPieceMaterializer.Materialize(result, new(definitions.Take(205))));
+        Assert.Throws<InvalidDataException>(() => AuthoritativeCavesPieceMaterializer.Materialize(result, new(definitions.Take(155))));
     }
 
     private static ushort[] Words(string relative)

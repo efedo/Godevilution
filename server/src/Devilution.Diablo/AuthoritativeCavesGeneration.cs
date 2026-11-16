@@ -15,6 +15,8 @@ public sealed record AuthoritativeCavesGenerationResult(
     AuthoritativeCavesRectangle SetPieceRoom, AuthoritativeCavesRectangle SetPiece, int NextTransparencyValue,
     bool AnvilAvailable = false)
 {
+    // Stock L3 TIL has 156 eight-byte records; level_l3.cpp Warp emits the last four one-based IDs, 153-156.
+    public const int NativeMegaTileCount = 156;
     public const int MegaWidth = 40, MegaHeight = 40, FineWidth = 112, FineHeight = 112;
     public ushort GetMegaTile(int x, int y) => MegaTiles[Cell(x, y, MegaWidth, MegaHeight)];
     public byte GetTransparency(int x, int y) => NativeTransparency[Cell(x, y, FineWidth, FineHeight)];
@@ -25,7 +27,7 @@ public sealed record AuthoritativeCavesGenerationResult(
             throw new InvalidDataException("Caves generation requires an L9-L12 depth and its native entry.");
         if (MegaTiles.Count != 1600 || ReplacementMegaTiles.Count != 1600 || ProtectedMegaTiles.Count != 1600
             || NativeTransparency.Count != 112 * 112 || NativeTileFlags.Count != 112 * 112
-            || MegaTiles.Any(v => v is 0 or > 206) || ReplacementMegaTiles.Any(v => v is 0 or > 206))
+            || MegaTiles.Any(v => v is 0 or > NativeMegaTileCount) || ReplacementMegaTiles.Any(v => v is 0 or > NativeMegaTileCount))
             throw new InvalidDataException("Caves generation layers are incomplete or outside the native L3 tile range.");
         if (!MegaTiles.SequenceEqual(ReplacementMegaTiles) || SetPieceRoom != default || NextTransparencyValue is < 1 or > 51
             || MinimumBounds != new AuthoritativeCathedralPoint(16, 16) || MaximumBounds != new AuthoritativeCathedralPoint(96, 96)
@@ -61,8 +63,8 @@ public static class AuthoritativeCavesPieceMaterializer
     {
         ArgumentNullException.ThrowIfNull(result); ArgumentNullException.ThrowIfNull(pieces); result.Validate();
         var definitions = pieces.Definitions;
-        if (definitions.Count != 206 || definitions.Where((value, index) => value.MegaTileId != index).Any())
-            throw new InvalidDataException("Caves Pass3 requires the ordered 206-record L3 TIL catalog.");
+        if (definitions.Count != AuthoritativeCavesGenerationResult.NativeMegaTileCount || definitions.Where((value, index) => value.MegaTileId != index).Any())
+            throw new InvalidDataException($"Caves Pass3 requires the ordered {AuthoritativeCavesGenerationResult.NativeMegaTileCount}-record L3 TIL catalog.");
         var fine = new ushort[112 * 112];
         for (var y = 0; y < 112; y += 2)
             for (var x = 0; x < 112; x += 2) Expand(x, y, 8);

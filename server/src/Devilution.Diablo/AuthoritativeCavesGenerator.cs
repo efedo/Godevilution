@@ -29,7 +29,7 @@ public static partial class AuthoritativeCavesGenerator
         ReadOnlySpan<ushort> anvilDun)
     {
         ValidateInputs(10, entry, AuthoritativeCavesGenerationPolicy.QuestDisabledOriginalDiabloStairs);
-        if (anvilDun.Length < 83 || anvilDun[0] != 9 || anvilDun[1] != 9 || anvilDun.Slice(2, 81).ContainsAnyExceptInRange((ushort)0, (ushort)206))
+        if (anvilDun.Length < 83 || anvilDun[0] != 9 || anvilDun[1] != 9 || anvilDun.Slice(2, 81).ContainsAnyExceptInRange((ushort)0, (ushort)AuthoritativeCavesGenerationResult.NativeMegaTileCount))
             throw new InvalidDataException("The native Anvil fixture requires its bounded 9x9 coarse DUN layer.");
         return new GenerationState(10, dungeonSeed, entry, null, anvilDun.Slice(2, 81).ToArray()).Run();
     }
