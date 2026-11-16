@@ -601,7 +601,7 @@ public partial class AuthoritativeCathedralItemRuntime
                 request.Unique,
                 request.Player);
         var family = NativeItemFamily(request.LevelId);
-        var loot = family.IsCatacombs
+        var loot = family.IsExtended
             ? AuthoritativeCathedralMonsterLootGenerator.SpawnLoot(lootRequest, family)
             : AuthoritativeCathedralMonsterLootGenerator.SpawnLoot(lootRequest);
 
@@ -1458,7 +1458,7 @@ public partial class AuthoritativeCathedralItemRuntime
         ValidateCells(profile.InitialObjectRefs, nameof(profile.InitialObjectRefs));
         ArgumentNullException.ThrowIfNull(profile.ObjectBindings);
         var bindings = profile.ObjectBindings.ToArray();
-        var catacombs = familyContexts is not null && familyContexts[profile.LevelId].IsCatacombs;
+        var catacombs = familyContexts is not null && familyContexts[profile.LevelId].IsExtended;
         if (bindings.Any(binding => binding is not null
             && (binding.MutationPolicy == AuthoritativeCathedralItemObjectMutationPolicy.CatacombsDoor && !catacombs
                 || binding.MutationPolicy == AuthoritativeCathedralItemObjectMutationPolicy.CathedralDoor && catacombs)))

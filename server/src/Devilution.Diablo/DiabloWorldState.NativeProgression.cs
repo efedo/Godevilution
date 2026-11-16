@@ -29,13 +29,13 @@ public sealed partial class DiabloWorldState
         => AllowsNativePopulationLevel(levelId) || nativeProgression?.Supports(levelId) == true;
 
     /** A prepared first entry of either native family; exactly one admission is set. */
-    internal sealed record NativeProgressionAdmission(NativeFloorAdmission? Cathedral, NativeCatacombsFloorAdmission? Catacombs)
+    internal sealed record NativeProgressionAdmission(NativeFloorAdmission? Cathedral, NativeDungeonFloorAdmission? Dungeon)
     {
-        internal DiabloWorldState Floor => Cathedral?.Floor ?? Catacombs!.Floor;
+        internal DiabloWorldState Floor => Cathedral?.Floor ?? Dungeon!.Floor;
         internal uint FinalRandomState => Cathedral?.Build.Generated.Population.FinalRandomState
-            ?? Catacombs!.Build.Ready.Request.FreshLevel.Population.FinalRandomState;
-        internal uint LevelId => Cathedral?.Build.Policy.LevelId ?? Catacombs!.Build.Policy.Bindings.LevelId;
-        internal string GenerationFingerprint => Cathedral?.Build.Policy.Fingerprint ?? Catacombs!.Build.Policy.Fingerprint;
+            ?? Dungeon!.Build.FinalRandomState;
+        internal uint LevelId => Cathedral?.Build.Policy.LevelId ?? Dungeon!.Build.Owner.LevelId;
+        internal string GenerationFingerprint => Cathedral?.Build.Policy.Fingerprint ?? Dungeon!.Build.Fingerprint;
     }
 
     internal (NativeProgressionAdmission Admission, DiabloNativeFloorEntry Entry)? PrepareNativeProgressionEntry(
@@ -45,10 +45,10 @@ public sealed partial class DiabloWorldState
     {
         if (OwnsNativePopulationLevel(levelId) || levelId == 0 || nativeProgression is null)
             return null;
-        if (nativeProgression.IsCatacombs(levelId)) {
-            var catacombs = nativeProgression.PrepareCatacombs(levelId, player, cathedralItems!.UniqueItemFlags, firstEntry);
-            return (new(null, PrepareNativeCatacombsFloorAdmission(catacombs.Build, items, spells,
-                nativeProgression.CatacombsMissiles!, players, verifyAtCommit)), catacombs.Entry);
+        if (nativeProgression.IsDungeonFamily(levelId)) {
+            var catacombs = nativeProgression.PrepareDungeon(levelId, player, cathedralItems!.UniqueItemFlags, firstEntry);
+            return (new(null, PrepareNativeDungeonFloorAdmission(catacombs.Build, items, spells,
+                nativeProgression.DungeonMissiles!, players, verifyAtCommit)), catacombs.Entry);
         }
         var prepared = nativeProgression.Prepare(levelId, player, cathedralItems!.UniqueItemFlags);
         // The new floor has a complete allowlist independent of carried item state.
@@ -72,10 +72,10 @@ public sealed partial class DiabloWorldState
         for (var levelId = 2U; definition.Supports(levelId); levelId++) {
             var entry = definition.CreateWarmupEntry(levelId, nativePopulationParticipantClassId ?? 0,
                 cathedralItems!.UniqueItemFlags);
-            if (definition.IsCatacombs(levelId)) {
-                var catacombs = definition.BuildCatacombsEntry(entry);
-                var floor = PrepareNativeCatacombsFloorAdmission(catacombs.Build, items, spells,
-                    definition.CatacombsMissiles!, [], verifyAtCommit: false);
+            if (definition.IsDungeonFamily(levelId)) {
+                var catacombs = definition.BuildDungeonEntry(entry);
+                var floor = PrepareNativeDungeonFloorAdmission(catacombs.Build, items, spells,
+                    definition.DungeonMissiles!, [], verifyAtCommit: false);
                 CommitNativeProgressionEntry(new NativeProgressionAdmission(null, floor), catacombs.Entry);
                 continue;
             }
@@ -95,7 +95,7 @@ public sealed partial class DiabloWorldState
         if (admission.Cathedral is { } cathedral)
             CommitNativeFloorAdmission(cathedral);
         else
-            CommitNativeCatacombsFloorAdmission(admission.Catacombs!);
+            CommitNativeDungeonFloorAdmission(admission.Dungeon!);
         Bind(ref LevelStateFor(entry.LevelId).FloorEntry, CopyFloorEntry(entry));
     }
 
@@ -103,25 +103,25 @@ public sealed partial class DiabloWorldState
         => CommitNativeProgressionEntry(new NativeProgressionAdmission(admission, null), entry);
 
     internal NativeProgressionRestoreContext CaptureNativeProgressionOwners(
-        IReadOnlyList<AuthoritativeCatacombsNativePopulationBuild>? catacombs = null)
+        IReadOnlyList<AuthoritativeNativeDungeonFloorBuild>? catacombs = null)
     {
-        var floors = (catacombs ?? []).OrderBy(build => build.Policy.Bindings.LevelId).ToArray();
-        if (!NativePopulationOwners.Where(owner => owner.Family == AuthoritativeNativePopulationFamily.Catacombs)
-                .Select(owner => owner.LevelId).Order().SequenceEqual(floors.Select(build => build.Policy.Bindings.LevelId))
-            || floors.Any(build => !ReferenceEquals(NativePopulationForLevel(build.Policy.Bindings.LevelId), build.Policy.Bindings)))
+        var floors = (catacombs ?? []).OrderBy(build => build.Owner.LevelId).ToArray();
+        if (!NativePopulationOwners.Where(owner => owner.UsesExtendedMonsterState)
+                .Select(owner => owner.LevelId).Order().SequenceEqual(floors.Select(build => build.Owner.LevelId))
+            || floors.Any(build => !ReferenceEquals(NativePopulationForLevel(build.Owner.LevelId), build.Owner)))
             throw new InvalidDataException("Native progression capture requires every admitted Catacombs floor build.");
-        return new(NativePopulationOwners.Where(owner => owner.Family != AuthoritativeNativePopulationFamily.Catacombs)
+        return new(NativePopulationOwners.Where(owner => !owner.UsesExtendedMonsterState)
                 .Select(owner => owner.CathedralPolicy
                     ?? throw new InvalidDataException("Legacy progression cannot capture a different native family."))
                 .OrderBy(policy => policy.LevelId).ToArray(), cathedralItems!.Profile,
-            cathedralDoorCatalog!, World!.CaptureGeometryState()) { CatacombsFloors = floors };
+            cathedralDoorCatalog!, World!.CaptureGeometryState()) { DungeonFloors = floors };
     }
 
     internal void RestoreNativeProgressionOwners(NativeProgressionRestoreContext owners,
         AuthoritativeCathedralNativeProgression definition, DiabloCohortState state)
     {
         foreach (var bindings in owners.Owners.Select(policy => policy.Bindings)
-                     .Concat(owners.CatacombsFloors.Select(build => build.Policy.Bindings))) {
+                     .Concat(owners.DungeonFloors.Select(build => build.Owner))) {
             var levelId = bindings.LevelId;
             ConfigureNativeSarcophagi(bindings, state.FormatVersion,
                 state.NativeSarcophagi!.Where(value => Objects[value.EntityId].LevelId == levelId).ToArray());
@@ -134,15 +134,15 @@ public sealed partial class DiabloWorldState
         }
         // Doors rebind from the restored objects and effective geometry; the rest restores from format 12.
         var catacombs = state.NativeCatacombs;
-        foreach (var build in owners.CatacombsFloors) {
-            var bindings = build.Policy.Bindings;
-            ConfigureNativeCatacombsDoors(bindings, build.DoorCatalog,
+        foreach (var build in owners.DungeonFloors) {
+            var bindings = build.Owner;
+            build.BindDoors(this,
                 catacombs!.Doors.Where(value => value.LevelId == bindings.LevelId).ToArray());
-            ConfigureNativeCatacombsMonsterPhases(build.Monsters,
+            ConfigureNativeMonsterPhases(build.Monsters,
                 catacombs!.MonsterPhases.Where(value => value.LevelId == bindings.LevelId).ToArray());
-            ConfigureNativeCatacombsRangedActions(bindings, definition.CatacombsMissiles!,
+            ConfigureNativeRangedActions(bindings, definition.DungeonMissiles!,
                 catacombs.RangedActions.Where(value => value.LevelId == bindings.LevelId).ToArray());
-            RestoreNativeCatacombsArrows(bindings, catacombs.Arrows.Where(value => value.LevelId == bindings.LevelId).ToArray());
+            RestoreNativeArrows(bindings, catacombs.Arrows.Where(value => value.LevelId == bindings.LevelId).ToArray());
         }
         nativePopulationLifecycleConfigured = true;
         // Item restoration follows this method; configure the run after that boundary.

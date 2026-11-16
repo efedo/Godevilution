@@ -4,7 +4,7 @@ namespace Devilution.Diablo;
 
 public sealed partial class DiabloCombatCommandProcessor
 {
-    private void AdvanceNativeCatacombsArrow(
+    private void AdvanceNativeArrow(
         ulong tick,
         AuthoritativeProjectile projectile,
         IReadOnlyList<AuthoritativePlayerState> players,
@@ -14,8 +14,8 @@ public sealed partial class DiabloCombatCommandProcessor
             return;
 
         if (world.CombatTargets.TryGetValue(projectile.SourceEntityId, out var liveSource))
-            world.RefreshNativeCatacombsArrowSource(liveSource);
-        if (!world.TryGetNativeCatacombsArrow(projectile, out var state))
+            world.RefreshNativeArrowSource(liveSource);
+        if (!world.TryGetNativeArrow(projectile, out var state))
             throw new InvalidDataException("A native Catacombs Arrow lost its private flight owner.");
 
         if (projectile.RemainingTicks == 0)
@@ -30,8 +30,8 @@ public sealed partial class DiabloCombatCommandProcessor
             var occupants = world.NativeTrapArrowOccupants(projectile.LevelId,
                 projectile.PositionX, projectile.PositionY, players);
             if (state.LastCollisionTargetHash != occupants.Hash
-                && ResolveNativeCatacombsArrowTile(tick, projectile, facts, nextDistance, players, events)) {
-                world.RemoveNativeCatacombsArrow(projectile.EntityId);
+                && ResolveNativeArrowTile(tick, projectile, facts, nextDistance, players, events)) {
+                world.RemoveNativeArrow(projectile.EntityId);
                 return;
             }
             finalCollisionHash = occupants.Hash;
@@ -43,8 +43,8 @@ public sealed partial class DiabloCombatCommandProcessor
                 projectile.TraveledY = tile.TraveledY;
                 if (tile.X == projectile.StartX && tile.Y == projectile.StartY)
                     continue;
-                if (ResolveNativeCatacombsArrowTile(tick, projectile, facts, nextDistance, players, events)) {
-                    world.RemoveNativeCatacombsArrow(projectile.EntityId);
+                if (ResolveNativeArrowTile(tick, projectile, facts, nextDistance, players, events)) {
+                    world.RemoveNativeArrow(projectile.EntityId);
                     return;
                 }
             }
@@ -55,15 +55,15 @@ public sealed partial class DiabloCombatCommandProcessor
         // Native PutMissile marks a projectile for deletion as soon as its
         // updated tile leaves the dungeon bounds.
         if (!world.ContainsPosition(projectile.LevelId, projectile.PositionX, projectile.PositionY)) {
-            world.RemoveNativeCatacombsArrow(projectile.EntityId);
+            world.RemoveNativeArrow(projectile.EntityId);
             return;
         }
 
         if (projectile.RemainingTicks == 0) {
-            world.RemoveNativeCatacombsArrow(projectile.EntityId);
+            world.RemoveNativeArrow(projectile.EntityId);
             return;
         }
-        world.UpdateNativeCatacombsArrow(state.Advance(nextDistance, finalCollisionHash), projectile);
+        world.UpdateNativeArrow(state.Advance(nextDistance, finalCollisionHash), projectile);
     }
 
     /** ProcessArrow for a native L5-L8 monster Arrow carried on its projectile. */
@@ -87,7 +87,7 @@ public sealed partial class DiabloCombatCommandProcessor
             var occupants = world.NativeActorOccupants(projectile.LevelId,
                 projectile.PositionX, projectile.PositionY, players);
             if (state.LastCollisionTargetHash != occupants.Hash
-                && ResolveNativeCatacombsArrowTile(tick, projectile, state, nextDistance, players, events)) {
+                && ResolveNativeArrowTile(tick, projectile, state, nextDistance, players, events)) {
                 world.Projectiles.Remove(projectile.EntityId);
                 return;
             }
@@ -100,7 +100,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 projectile.TraveledY = tile.TraveledY;
                 if (tile.X == projectile.StartX && tile.Y == projectile.StartY)
                     continue;
-                if (ResolveNativeCatacombsArrowTile(tick, projectile, state, nextDistance, players, events)) {
+                if (ResolveNativeArrowTile(tick, projectile, state, nextDistance, players, events)) {
                     world.Projectiles.Remove(projectile.EntityId);
                     return;
                 }
@@ -123,9 +123,9 @@ public sealed partial class DiabloCombatCommandProcessor
     /** AddArrow for a monster: a 256-tick, speed-32 flight towards dst, stepped once if dst is the source tile. */
     private void CreateNativeMonsterArrow(AuthoritativeCombatTarget monster, uint targetEntityId, int targetX, int targetY)
     {
-        var destination = AuthoritativeNativeCatacombsArrowState.ResolveEffectiveDestination(
+        var destination = AuthoritativeNativeArrowState.ResolveEffectiveDestination(
             monster.PositionX, monster.PositionY, targetX, targetY, monster.Direction);
-        var direction16 = AuthoritativeNativeCatacombsArrowState.ResolveDirection16(
+        var direction16 = AuthoritativeNativeArrowState.ResolveDirection16(
             monster.PositionX, monster.PositionY, destination.X, destination.Y);
         var velocity = CalculateVelocity(monster.PositionX, monster.PositionY, destination.X, destination.Y, 32);
         var projectile = new AuthoritativeProjectile(
@@ -147,7 +147,7 @@ public sealed partial class DiabloCombatCommandProcessor
     }
 
     /** Native CheckMissileCol order: monster, player, then tile/object blocker. */
-    private bool ResolveNativeCatacombsArrowTile(
+    private bool ResolveNativeArrowTile(
         ulong tick,
         AuthoritativeProjectile projectile,
         AuthoritativeNativeMonsterMissileState state,
@@ -164,10 +164,10 @@ public sealed partial class DiabloCombatCommandProcessor
         var stopped = false;
         var observer = players.First(player => player.LevelId == projectile.LevelId);
         if (occupants.Monster is { } monster)
-            stopped |= ResolveNativeCatacombsArrowMonsterHit(state, projectile.SourceEntityId, monster,
+            stopped |= ResolveNativeArrowMonsterHit(state, projectile.SourceEntityId, monster,
                 checked((int)distance), observer, events);
         if (occupants.Player is { } player)
-            stopped |= ResolveNativeCatacombsArrowPlayerHit(tick, state, projectile.SourceEntityId,
+            stopped |= ResolveNativeArrowPlayerHit(tick, state, projectile.SourceEntityId,
                 checked((int)distance), player, players, events);
         if (world.IsMissileBlocked(projectile.LevelId, projectile.PositionX, projectile.PositionY)) {
             BreakMissileBlockingObject(projectile.LevelId, projectile.PositionX, projectile.PositionY);
@@ -176,7 +176,7 @@ public sealed partial class DiabloCombatCommandProcessor
         return stopped;
     }
 
-    private bool ResolveNativeCatacombsArrowMonsterHit(
+    private bool ResolveNativeArrowMonsterHit(
         AuthoritativeNativeMonsterMissileState state,
         uint sourceEntityId,
         AuthoritativeCombatTarget target,
@@ -205,7 +205,7 @@ public sealed partial class DiabloCombatCommandProcessor
         if (hit >= hitChance && !target.IsPetrified)
             return false;
 
-        var damageRange = ResolveNativeCatacombsArrowDamageRange(state, source);
+        var damageRange = ResolveNativeArrowDamageRange(state, source);
         var damageQ6 = checked(random.RandomIntBetween(damageRange.Minimum, damageRange.Maximum)
             * DeterministicFixedPointQ6.Scale);
         var hardHit = DeterministicFixedPointQ6.ToWholeTruncated(damageQ6)
@@ -231,7 +231,7 @@ public sealed partial class DiabloCombatCommandProcessor
         return true;
     }
 
-    private (int Minimum, int Maximum) ResolveNativeCatacombsArrowDamageRange(
+    private (int Minimum, int Maximum) ResolveNativeArrowDamageRange(
         AuthoritativeNativeMonsterMissileState state,
         AuthoritativeCombatTarget? source)
     {
@@ -242,7 +242,7 @@ public sealed partial class DiabloCombatCommandProcessor
             rules.DifficultyRules.ApplyDamageScaling(state.SourceMaximumDamage, difficulty));
     }
 
-    private bool ResolveNativeCatacombsArrowPlayerHit(
+    private bool ResolveNativeArrowPlayerHit(
         ulong tick,
         AuthoritativeNativeMonsterMissileState state,
         uint sourceEntityId,
@@ -282,7 +282,7 @@ public sealed partial class DiabloCombatCommandProcessor
         if (hitRoll >= hitChance)
             return false;
 
-        var range = ResolveNativeCatacombsArrowDamageRange(state, source);
+        var range = ResolveNativeArrowDamageRange(state, source);
         var damageQ6 = checked(random.RandomIntBetween(
             checked(range.Minimum * DeterministicFixedPointQ6.Scale),
             checked(range.Maximum * DeterministicFixedPointQ6.Scale))

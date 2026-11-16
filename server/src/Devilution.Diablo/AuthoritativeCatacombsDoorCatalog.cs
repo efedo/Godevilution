@@ -1,3 +1,4 @@
+using Devilution.Domain;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -54,12 +55,12 @@ public sealed class AuthoritativeCatacombsDoorCatalog
         AuthoritativeCatacombsPopulationMetadata metadata)
     {
         ArgumentNullException.ThrowIfNull(metadata);
-        if (!metadata.DepthRules.Select(rule => rule.Depth).SequenceEqual([5, 6, 7, 8]))
+        if (!metadata.DepthRules.Select(rule => rule.Depth).SequenceEqual(NativeDungeonFamilies.Catacombs.Depths))
             throw new InvalidDataException("Catacombs doors require the ordered native depths five through eight.");
 
         ValidateNativeDefinition(metadata.Population.Objects, LeftNativeObjectId);
         ValidateNativeDefinition(metadata.Population.Objects, RightNativeObjectId);
-        var definitions = Enumerable.Range(5, 4)
+        var definitions = NativeDungeonFamilies.Catacombs.Depths
             .Select(depth => new AuthoritativeCatacombsDoorDefinition(
                 (uint)depth, LeftNativeObjectId, RightNativeObjectId))
             .ToArray();

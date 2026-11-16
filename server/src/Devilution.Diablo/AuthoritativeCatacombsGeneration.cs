@@ -1,3 +1,4 @@
+using Devilution.Domain;
 namespace Devilution.Diablo;
 
 /** Explicit entry policies for ordinary quest-disabled Catacombs generation. */
@@ -71,7 +72,7 @@ public sealed record AuthoritativeCatacombsGenerationResult(
 
     internal void Validate()
     {
-        if (Depth is < 5 or > 8 || Policy != AuthoritativeCatacombsGenerationPolicy.QuestDisabledOriginalDiabloStairs
+        if (!NativeDungeonFamilies.Catacombs.Contains(Depth) || Policy != AuthoritativeCatacombsGenerationPolicy.QuestDisabledOriginalDiabloStairs
             || !Enum.IsDefined(Entry) || (Entry == AuthoritativeCatacombsEntry.TownWarpDown && Depth != 5))
             throw new InvalidDataException("Catacombs generation requires its explicit L5-L8 policy and supported entry.");
         if (MegaTiles is null || MegaTiles.Count != MegaWidth * MegaHeight

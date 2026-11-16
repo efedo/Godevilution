@@ -1,3 +1,4 @@
+using Devilution.Domain;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -13,7 +14,7 @@ internal sealed class AuthoritativeCatacombsNativePopulationPolicy
         AuthoritativeCatacombsLevelReadyResult ready,
         uint levelId,
         AuthoritativeCathedralNativeCharacterStart characterStart,
-        AuthoritativeCatacombsMonsterRuntimeAdapterResult monsters,
+        AuthoritativeNativeMonsterRuntimeAdapterResult monsters,
         IReadOnlyList<AuthoritativeWorldObject> objects,
         AuthoritativeCathedralItemRuntimeProfile itemProfile)
     {
@@ -29,7 +30,7 @@ internal sealed class AuthoritativeCatacombsNativePopulationPolicy
         var request = fresh.Request;
         var metadata = request.Metadata;
         var depth = request.Depth;
-        if (depth is < 5 or > 8 || ready.Stage != AuthoritativeCathedralLevelReadyStage.PreparedBeforeJoin
+        if (!NativeDungeonFamilies.Catacombs.Contains(depth) || ready.Stage != AuthoritativeCathedralLevelReadyStage.PreparedBeforeJoin
             || ready.Request.FreshLevel.Geometry.GenerationResult.Depth != depth
             || ready.Request.FreshLevel.FullPopulationRequest.InitialPopulation.Depth != depth
             || ready.State.ActiveMonsterCount != monsters.SharedRuntime.ActiveMonsterCount

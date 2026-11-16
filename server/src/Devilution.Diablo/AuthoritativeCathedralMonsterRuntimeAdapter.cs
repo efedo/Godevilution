@@ -1,3 +1,4 @@
+using Devilution.Domain;
 using System.Security.Cryptography;
 using System.Text;
 using Devilution.Domain.Protocol;
@@ -126,7 +127,7 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 	{
 		LegacyCathedral,
 		CathedralFirstEntry,
-		Catacombs,
+		Dungeon,
 	}
 
 	private const string FingerprintDomain = "godevilution.cathedral-monster-runtime-adapter";
@@ -244,16 +245,34 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 		IReadOnlyList<AuthoritativeCathedralUniqueDefinition>? uniqueDefinitions = null,
 		AuthoritativeMonsterTypeCatalog? monsterTypeCatalog = null,
 		IReadOnlyDictionary<int, string>? uniqueIdentities = null)
+    {
+        if (!NativeDungeonFamilies.Catacombs.Contains(catacombsDepth))
+            throw new ArgumentOutOfRangeException(nameof(catacombsDepth));
+        return AdaptDungeonWithBindings(AuthoritativeNativeDungeonFamilyContext.Catacombs(catacombsDepth), state, runtimeCatalog,
+            metadataFingerprint, bindings, populationMonsters, difficulty, uniqueDefinitions, monsterTypeCatalog, uniqueIdentities);
+    }
+
+	internal static AuthoritativeCathedralMonsterRuntimeAdapterResult AdaptDungeonWithBindings(
+		AuthoritativeNativeDungeonFamilyContext familyContext,
+		AuthoritativeCathedralThemeRoomState state,
+		AuthoritativeCathedralMonsterRuntimeCatalog runtimeCatalog,
+		string metadataFingerprint,
+		IReadOnlyList<AuthoritativeCathedralMonsterRuntimeBinding> bindings,
+		IReadOnlyList<AuthoritativeCathedralRawMonsterDefinition> populationMonsters,
+		DiabloDifficulty difficulty = DiabloDifficulty.Normal,
+		IReadOnlyList<AuthoritativeCathedralUniqueDefinition>? uniqueDefinitions = null,
+		AuthoritativeMonsterTypeCatalog? monsterTypeCatalog = null,
+		IReadOnlyDictionary<int, string>? uniqueIdentities = null)
 	{
-		if (catacombsDepth is < 5 or > 8)
-			throw new ArgumentOutOfRangeException(nameof(catacombsDepth));
+		familyContext.RequireMatch(familyContext.Depth);
+        if (!familyContext.IsExtended) throw new InvalidDataException("Extended native actor admission requires a lower dungeon family.");
 		ArgumentNullException.ThrowIfNull(state);
 		ArgumentNullException.ThrowIfNull(runtimeCatalog);
 		ArgumentNullException.ThrowIfNull(bindings);
 		ArgumentNullException.ThrowIfNull(populationMonsters);
 		return AdaptCore(state, runtimeCatalog, metadataFingerprint, bindings, difficulty,
 			uniqueDefinitions, monsterTypeCatalog, uniqueIdentities, populationMonsters,
-			AdmissionPolicy.Catacombs, catacombsDepth);
+			AdmissionPolicy.Dungeon, familyContext.Depth);
 	}
 
 	private static AuthoritativeCathedralMonsterRuntimeAdapterResult AdaptCore(
@@ -267,7 +286,7 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 		IReadOnlyDictionary<int, string>? uniqueIdentities,
 		IReadOnlyList<AuthoritativeCathedralRawMonsterDefinition>? populationMonsters,
 		AdmissionPolicy admissionPolicy,
-		int catacombsDepth = 0)
+		int dungeonDepth = 0)
 	{
 		ValidateFingerprint(metadataFingerprint, nameof(metadataFingerprint));
 		if (difficulty != DiabloDifficulty.Normal)
@@ -328,10 +347,10 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 			var nativeHitRecoveryTicksPerFrame = populationMonsters is null ? 0 : populationMonsters[stateRow.Type].Rates[3];
 			var nativeWalkFrameCount = populationMonsters is null ? 0 : populationMonsters[stateRow.Type].Frames[1];
 			var nativeWalkTicksPerFrame = populationMonsters is null ? 0 : populationMonsters[stateRow.Type].Rates[1];
-			var nativeSpecialAttackFrameCount = admissionPolicy == AdmissionPolicy.Catacombs && populationMonsters is not null
+			var nativeSpecialAttackFrameCount = admissionPolicy == AdmissionPolicy.Dungeon && populationMonsters is not null
 				? populationMonsters[stateRow.Type].Frames[5]
 				: 0;
-			var nativeSpecialAttackTicksPerFrame = admissionPolicy == AdmissionPolicy.Catacombs && populationMonsters is not null
+			var nativeSpecialAttackTicksPerFrame = admissionPolicy == AdmissionPolicy.Dungeon && populationMonsters is not null
 				? populationMonsters[stateRow.Type].Rates[5]
 				: 0;
 			var binding = bindingBySlot[nativeSlot];
@@ -358,7 +377,7 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 				state.MonsterPetrified[nativeSlot]) {
 				NativeAttackFrameCount = nativeAttackFrameCount,
 				NativeAttackTicksPerFrame = nativeAttackTicksPerFrame,
-				CatacombsDepth = catacombsDepth,
+				DungeonDepth = dungeonDepth,
 				NativeHitRecoveryFrameCount = nativeHitRecoveryFrameCount,
 				NativeHitRecoveryTicksPerFrame = nativeHitRecoveryTicksPerFrame,
 				NativeWalkFrameCount = nativeWalkFrameCount,
@@ -564,7 +583,7 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
             && state.AnimTicksPerFrame == Math.Max(1, nativeDefinition.Rates[5])
             && state.AnimCurrentFrame >= 0 && state.AnimCurrentFrame < state.AnimNumberOfFrames
             && state.AnimTickCounter >= 0 && state.AnimTickCounter < state.AnimTicksPerFrame;
-		var supportedCatacombsRangedSkeletonStand = admissionPolicy == AdmissionPolicy.Catacombs
+		var supportedCatacombsRangedSkeletonStand = admissionPolicy == AdmissionPolicy.Dungeon
 			&& state.Mode == 11 && state.Ai == 3 && NativeSkeletonTypes.Contains(state.Type)
 			&& state.UniqueType == byte.MaxValue && state.Tile != default
 			&& state.Future == state.Tile && state.Old == state.Tile
@@ -578,7 +597,7 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 			&& state.AnimTicksPerFrame == nativeDefinition.Rates[5]
 			&& state.AnimCurrentFrame >= 0 && state.AnimCurrentFrame < state.AnimNumberOfFrames
 			&& state.AnimTickCounter >= 0 && state.AnimTickCounter < state.AnimTicksPerFrame;
-		var supportedCatacombsGargoyle = admissionPolicy == AdmissionPolicy.Catacombs
+		var supportedCatacombsGargoyle = admissionPolicy == AdmissionPolicy.Dungeon
 			&& state.Mode == 7 && state.Ai == 12 && state.UniqueType == byte.MaxValue
 			&& (state.Flags & (1U << 2)) != 0
 			&& (state.Flags & ~(1U << 2 | 1U << 9)) == 0
@@ -623,7 +642,7 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 		AuthoritativeCathedralUniqueDefinition? unique,
 		string uniqueIdentity,
 		AdmissionPolicy admissionPolicy)
-		=> admissionPolicy == AdmissionPolicy.Catacombs
+		=> admissionPolicy == AdmissionPolicy.Dungeon
 			&& unique is not null
 			&& !string.IsNullOrWhiteSpace(uniqueIdentity)
 			&& unique.MonsterType == state.Type

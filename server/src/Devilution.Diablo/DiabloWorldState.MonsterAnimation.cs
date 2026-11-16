@@ -26,14 +26,14 @@ public sealed partial class DiabloWorldState
             var frame = reverse ? count - 1 - cursor.FrameIndex : cursor.FrameIndex;
             return Animation(graphic, frame, cursor.TickCounter, count, rate, reverse: reverse);
         }
-        if (nativeCatacombsRangedActions.TryGetValue(target.EntityId, out var ranged))
+        if (nativeRangedActions.TryGetValue(target.EntityId, out var ranged))
             return Animation(ranged.UsesSpecialAttack ? AuthoritativeMonsterGraphic.Special : AuthoritativeMonsterGraphic.Attack,
                 ranged.FrameIndex, ranged.TickCounter, ranged.ActionFrameCount, ranged.TicksPerFrame);
-        if (nativeCatacombsMonsterPhases.TryGetValue(target.EntityId, out var gargoyle)
-            && gargoyle.State is AuthoritativeNativeCatacombsMonsterPhaseState.Frozen or AuthoritativeNativeCatacombsMonsterPhaseState.Playing)
+        if (nativeMonsterPhases.TryGetValue(target.EntityId, out var gargoyle)
+            && gargoyle.State is AuthoritativeNativeMonsterPhaseState.Frozen or AuthoritativeNativeMonsterPhaseState.Playing)
             return Animation(AuthoritativeMonsterGraphic.Special, gargoyle.FrameIndex, gargoyle.TickCounter,
                 gargoyle.FrameCount, gargoyle.TicksPerFrame,
-                held: gargoyle.State == AuthoritativeNativeCatacombsMonsterPhaseState.Frozen);
+                held: gargoyle.State == AuthoritativeNativeMonsterPhaseState.Frozen);
         if (nativeInitialSpecialStand.TryGetValue(target.EntityId, out var initial) && !initial.Completed)
             return Animation(AuthoritativeMonsterGraphic.Special, initial.FrameIndex, initial.TickCounter,
                 initial.FrameCount, initial.TicksPerFrame);

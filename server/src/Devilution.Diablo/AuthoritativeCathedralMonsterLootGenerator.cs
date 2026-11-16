@@ -1,3 +1,4 @@
+using Devilution.Domain;
 using Devilution.Engine;
 
 namespace Devilution.Diablo;
@@ -308,9 +309,9 @@ public static class AuthoritativeCathedralMonsterLootGenerator
         ArgumentNullException.ThrowIfNull(request.Policy);
         ArgumentNullException.ThrowIfNull(request.MonsterCatalog);
         familyContext.RequireMatch(request.Policy.Depth);
-        if (!familyContext.IsCatacombs
-            || request.Policy.Depth is < 5 or > 8
-            || request.Policy.CurrentDungeonLevel is < 0 or > 8
+        if (!familyContext.IsExtended
+            || !familyContext.Descriptor.Contains(request.Policy.Depth)
+            || (request.Policy.CurrentDungeonLevel < 0 || request.Policy.CurrentDungeonLevel > NativeDungeonFamilies.MaximumAvailableDepth)
             || request.Policy.GameMode is not (DiabloGameMode.SinglePlayer or DiabloGameMode.Multiplayer)
             || request.Policy.Difficulty != DiabloDifficulty.Normal
             || request.Policy.Hellfire || request.Policy.Spawn

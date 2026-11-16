@@ -1,7 +1,7 @@
 namespace Devilution.Diablo;
 
 /** Runtime disposition of a generated Gargoyle statue's native special animation. */
-public enum AuthoritativeNativeCatacombsMonsterPhaseState : byte
+public enum AuthoritativeNativeMonsterPhaseState : byte
 {
     Frozen = 0,
     Playing = 1,
@@ -10,7 +10,7 @@ public enum AuthoritativeNativeCatacombsMonsterPhaseState : byte
 }
 
 /** Detached, identity-bound cursor for one generated L5-L8 Gargoyle. */
-public sealed record AuthoritativeNativeCatacombsMonsterPhase(
+public sealed record AuthoritativeNativeMonsterPhase(
     int NativeSlot,
     uint EntityId,
     uint LevelId,
@@ -20,7 +20,7 @@ public sealed record AuthoritativeNativeCatacombsMonsterPhase(
     int TicksPerFrame,
     int FrameIndex,
     int TickCounter,
-    AuthoritativeNativeCatacombsMonsterPhaseState State)
+    AuthoritativeNativeMonsterPhaseState State)
 {
     public void ValidateShape()
     {
@@ -33,23 +33,23 @@ public sealed record AuthoritativeNativeCatacombsMonsterPhase(
             || FrameIndex < 0 || FrameIndex >= FrameCount
             || TickCounter < 0 || TickCounter >= TicksPerFrame
             || !Enum.IsDefined(State)
-            || (State is AuthoritativeNativeCatacombsMonsterPhaseState.Frozen
-                or AuthoritativeNativeCatacombsMonsterPhaseState.Completed
-                or AuthoritativeNativeCatacombsMonsterPhaseState.Interrupted)
+            || (State is AuthoritativeNativeMonsterPhaseState.Frozen
+                or AuthoritativeNativeMonsterPhaseState.Completed
+                or AuthoritativeNativeMonsterPhaseState.Interrupted)
                 && (FrameIndex != 0 || TickCounter != 0))
             throw new InvalidDataException("A Catacombs monster animation phase is outside its bound native identity or cursor.");
     }
 
-    internal AuthoritativeNativeCatacombsMonsterPhase Advance()
+    internal AuthoritativeNativeMonsterPhase Advance()
     {
         ValidateShape();
-        if (State != AuthoritativeNativeCatacombsMonsterPhaseState.Playing)
+        if (State != AuthoritativeNativeMonsterPhaseState.Playing)
             return this;
         if (FrameIndex == FrameCount - 1)
             return this with {
                 FrameIndex = 0,
                 TickCounter = 0,
-                State = AuthoritativeNativeCatacombsMonsterPhaseState.Completed,
+                State = AuthoritativeNativeMonsterPhaseState.Completed,
             };
         if (TickCounter + 1 < TicksPerFrame)
             return this with { TickCounter = TickCounter + 1 };
@@ -58,23 +58,23 @@ public sealed record AuthoritativeNativeCatacombsMonsterPhase(
         throw new InvalidOperationException("A Catacombs special cursor exceeded its native terminal frame.");
     }
 
-    internal AuthoritativeNativeCatacombsMonsterPhase Start()
+    internal AuthoritativeNativeMonsterPhase Start()
     {
         ValidateShape();
-        return State == AuthoritativeNativeCatacombsMonsterPhaseState.Frozen
-            ? this with { State = AuthoritativeNativeCatacombsMonsterPhaseState.Playing }
+        return State == AuthoritativeNativeMonsterPhaseState.Frozen
+            ? this with { State = AuthoritativeNativeMonsterPhaseState.Playing }
             : this;
     }
 
-    internal AuthoritativeNativeCatacombsMonsterPhase Interrupt()
+    internal AuthoritativeNativeMonsterPhase Interrupt()
     {
         ValidateShape();
-        return State is AuthoritativeNativeCatacombsMonsterPhaseState.Frozen
-                or AuthoritativeNativeCatacombsMonsterPhaseState.Playing
+        return State is AuthoritativeNativeMonsterPhaseState.Frozen
+                or AuthoritativeNativeMonsterPhaseState.Playing
             ? this with {
                 FrameIndex = 0,
                 TickCounter = 0,
-                State = AuthoritativeNativeCatacombsMonsterPhaseState.Interrupted,
+                State = AuthoritativeNativeMonsterPhaseState.Interrupted,
             }
             : this;
     }

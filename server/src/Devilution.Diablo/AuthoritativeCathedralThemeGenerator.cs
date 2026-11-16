@@ -1,3 +1,4 @@
+using Devilution.Domain;
 using Devilution.Engine;
 
 namespace Devilution.Diablo;
@@ -59,7 +60,7 @@ public sealed class AuthoritativeCathedralThemeParameters
         AuthoritativeNativeDungeonFamilyContext familyContext)
     {
         familyContext.RequireMatch(depth);
-        if (familyContext.IsCatacombs != (depth is >= 5 and <= 8))
+        if (!familyContext.Descriptor.Contains(depth))
             throw new InvalidDataException("Native theme depth does not match its explicit dungeon family.");
         if (nextTransparencyValue is < -128
             || (familyContext.IsCatacombs ? nextTransparencyValue > sbyte.MaxValue : nextTransparencyValue > 126))

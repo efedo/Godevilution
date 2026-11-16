@@ -1,3 +1,4 @@
+using Devilution.Domain;
 namespace Devilution.Diablo;
 
 /** Ordinary Diablo item objects. Object state and items commit together through the shared pool. */
@@ -9,7 +10,7 @@ public static class AuthoritativeNativeThemeItemLootGenerator
     {
         ArgumentNullException.ThrowIfNull(request);
         var policy = request.Policy;
-        if (!Supports(request.NativeObjectId) || policy.Depth is < 1 or > 8
+        if (!Supports(request.NativeObjectId) || !NativeDungeonFamilies.IsAvailable(policy.Depth)
             || policy.Hellfire || policy.SetLevel || policy.QuestEnabled || policy.Spawn
             || !policy.LegacyLevelItemGenerationAllowed
             || policy.CurrentDungeonLevel != 0 && policy.CurrentDungeonLevel != policy.Depth

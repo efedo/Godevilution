@@ -8,10 +8,10 @@ public sealed partial class DiabloWorldState
 {
     private sealed class LevelState
     {
-        public AuthoritativeNativePopulationBindings? Population, CatacombsDoorOwner;
-        public AuthoritativeLevel? CathedralDoorLevel, CatacombsDoorLevel;
+        public AuthoritativeNativePopulationBindings? Population, DungeonDoorOwner;
+        public AuthoritativeLevel? CathedralDoorLevel, DungeonDoorLevel;
         // Immutable admitted Gargoyle phases, in native order; set once phases are configured.
-        public IReadOnlyList<AuthoritativeNativeCatacombsMonsterPhase>? MonsterPhaseBindings;
+        public IReadOnlyList<AuthoritativeNativeMonsterPhase>? MonsterPhaseBindings;
         public AuthoritativeMonsterMissileCatalog? RangedMissiles;
         public DiabloNativeFloorEntry? FloorEntry;
     }

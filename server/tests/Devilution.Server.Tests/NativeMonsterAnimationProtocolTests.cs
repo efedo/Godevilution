@@ -84,7 +84,7 @@ public sealed class NativeMonsterAnimationProtocolTests
     {
         var fixture = new NativeMonsterAnimationFixture(nativeType: type);
         var world = fixture.Simulation.WorldState;
-        world.StartNativeCatacombsRangedAction(fixture.Target, fixture.Missile!, fixture.Player, 2588);
+        world.StartNativeRangedAction(fixture.Target, fixture.Missile!, fixture.Player, 2588);
         var frames = graphic == MonsterGraphic.Special ? fixture.Target.NativeInitialization!.NativeSpecialAttackFrameCount
             : fixture.Target.NativeInitialization!.NativeAttackFrameCount;
         for (var frame = 0; frame < frames; frame++) {
@@ -93,7 +93,7 @@ public sealed class NativeMonsterAnimationProtocolTests
             Assert.NotNull(animation);
             Assert.Equal(graphic, animation.Graphic);
             Assert.Equal(((uint)frame, 0U), (animation.Frame, animation.FrameTick));
-            _ = world.AdvanceNativeCatacombsRangedAction(fixture.Target, fixture.Missile!, fixture.Player.PositionX, fixture.Player.PositionY);
+            _ = world.AdvanceNativeRangedAction(fixture.Target, fixture.Missile!, fixture.Player.PositionX, fixture.Player.PositionY);
         }
         Assert.Null(Assert.Single(Project(fixture.Capture((ulong)frames)).Monsters).Animation);
     }

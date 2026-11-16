@@ -1,3 +1,4 @@
+using Devilution.Domain;
 namespace Devilution.Diablo;
 
 /** One native CreateRndItem attempt made by an ordinary barrel. */
@@ -241,8 +242,8 @@ public static class AuthoritativeCathedralBarrelOperationGenerator
         AuthoritativeNativeDungeonFamilyContext familyContext)
     {
         familyContext.RequireMatch(policy.Depth);
-        if (!familyContext.IsCatacombs
-            || policy.Depth is < 5 or > 8
+        if (!familyContext.IsExtended
+            || !familyContext.Descriptor.Contains(policy.Depth)
             || policy.CurrentDungeonLevel != 0 && policy.CurrentDungeonLevel != policy.Depth
             || policy.Hellfire || policy.SetLevel
             || policy.GameMode is not (DiabloGameMode.SinglePlayer or DiabloGameMode.Multiplayer)

@@ -200,7 +200,7 @@ public sealed partial class DiabloWorldState
                 Level: level,
                 Cathedral: cathedralDoorCatalog?.Definitions.Any(value => value.LevelId == level.LevelId) == true,
                 Town: catalog is not null && catalog.LevelId == level.LevelId,
-                Catacombs: FindLevelState(level.LevelId)?.CatacombsDoorOwner is not null)).ToArray();
+                Catacombs: FindLevelState(level.LevelId)?.DungeonDoorOwner is not null)).ToArray();
             deferredValidations.Add(() => {
                 if (levels.Any(entry => entry.Level.StaticObjectBlockedCells.Count != 0))
                     throw new InvalidDataException("Live static-object collision must not be stored as canonical geometry.");
@@ -221,7 +221,7 @@ public sealed partial class DiabloWorldState
             level.NativeSpecialLayer.Count != 0
                 && cathedralDoorCatalog?.Definitions.Any(value => value.LevelId == level.LevelId) != true
                 && !IsOwnedNativeTownLevel(level)
-                && FindLevelState(level.LevelId)?.CatacombsDoorOwner is null))
+                && FindLevelState(level.LevelId)?.DungeonDoorOwner is null))
             throw new InvalidDataException("Special-layer persistence requires a mapped versioned capability.");
     }
 

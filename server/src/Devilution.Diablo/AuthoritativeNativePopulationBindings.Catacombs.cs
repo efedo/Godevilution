@@ -59,7 +59,5 @@ internal sealed partial class AuthoritativeNativePopulationBindings
     }
 
     internal AuthoritativeNativeDungeonFamilyContext ItemFamilyContext
-        => Family == AuthoritativeNativePopulationFamily.Catacombs
-            ? AuthoritativeNativeDungeonFamilyContext.Catacombs(Depth)
-            : AuthoritativeNativeDungeonFamilyContext.Cathedral(Depth);
+        => AuthoritativeNativeDungeonFamilyContext.For((AuthoritativeNativeDungeonFamily)Family, Depth);
 }

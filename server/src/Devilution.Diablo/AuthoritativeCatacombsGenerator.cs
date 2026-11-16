@@ -1,3 +1,4 @@
+using Devilution.Domain;
 namespace Devilution.Diablo;
 
 /**
@@ -79,7 +80,7 @@ public static partial class AuthoritativeCatacombsGenerator
 		uint? retainedLevelSeed = null,
 		AuthoritativeCatacombsGenerationPolicy policy = AuthoritativeCatacombsGenerationPolicy.QuestDisabledOriginalDiabloStairs)
 	{
-		if (depth is < 5 or > 8)
+		if (!NativeDungeonFamilies.Catacombs.Contains(depth))
 			throw new ArgumentOutOfRangeException(nameof(depth), depth, "Catacombs depth must be between 5 and 8.");
 		if (policy != AuthoritativeCatacombsGenerationPolicy.QuestDisabledOriginalDiabloStairs)
 			throw new ArgumentOutOfRangeException(nameof(policy), policy, "Unsupported Catacombs generation policy.");

@@ -292,9 +292,9 @@ internal sealed class NativeTrapRestoreFixture
             PopulationField.SetValue(restored, owner);
             restored.ConfigureNativeCatacombsDoors(owner, AuthoritativeCatacombsDoorCatalog.Load(Catacombs.Value),
                 savedDoors ?? OpenCatacombsDoors());
-            restored.ConfigureNativeCatacombsMonsterPhases(new((int)level, level, actors, []), []);
-            restored.ConfigureNativeCatacombsRangedActions(owner, RangedMissiles, []);
-            restored.RestoreNativeCatacombsArrows(owner, []);
+            restored.ConfigureNativeMonsterPhases(new((int)level, level, actors, []), []);
+            restored.ConfigureNativeRangedActions(owner, RangedMissiles, []);
+            restored.RestoreNativeArrows(owner, []);
         }
         foreach (var door in objects.Where(value => value.NativeObjectId is 1 or 2))
             Assert.True(restored.TryOperateCathedralDoor(door.EntityId, []));

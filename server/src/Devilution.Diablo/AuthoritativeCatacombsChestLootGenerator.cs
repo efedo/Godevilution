@@ -1,3 +1,4 @@
+using Devilution.Domain;
 namespace Devilution.Diablo;
 
 /** One C2 chest command input with raw native identity and trap fields retained. */
@@ -50,8 +51,8 @@ public static class AuthoritativeCatacombsChestLootGenerator
         ArgumentNullException.ThrowIfNull(request.Policy);
         ArgumentNullException.ThrowIfNull(request.Chest);
         familyContext.RequireMatch(request.Policy.Depth);
-        if (!familyContext.IsCatacombs
-            || request.Policy.Depth is < 5 or > 8
+        if (!familyContext.IsExtended
+            || !familyContext.Descriptor.Contains(request.Policy.Depth)
             || request.Policy.CurrentDungeonLevel != 0 && request.Policy.CurrentDungeonLevel != request.Policy.Depth
             || request.Policy.Hellfire || request.Policy.SetLevel
             || request.Policy.GameMode is not (DiabloGameMode.SinglePlayer or DiabloGameMode.Multiplayer)

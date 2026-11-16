@@ -23,10 +23,10 @@ public sealed class AuthoritativeNativeCatacombsArrowStateTests
         Assert.Equal((10, 10), (state.StartX, state.StartY));
         Assert.NotEqual((state.StartX, state.StartY), (state.DestinationX, state.DestinationY));
         Assert.Equal((state.DestinationX, state.DestinationY),
-            AuthoritativeNativeCatacombsArrowState.ResolveEffectiveDestination(
+            AuthoritativeNativeArrowState.ResolveEffectiveDestination(
                 state.StartX, state.StartY, state.RequestedTargetX, state.RequestedTargetY,
                 state.LaunchFacingDirection));
-        Assert.Equal(state.Direction16, AuthoritativeNativeCatacombsArrowState.ResolveDirection16(
+        Assert.Equal(state.Direction16, AuthoritativeNativeArrowState.ResolveDirection16(
             state.StartX, state.StartY, state.DestinationX, state.DestinationY));
 
         Assert.Throws<InvalidDataException>(() => (state with {
@@ -139,7 +139,7 @@ public sealed class AuthoritativeNativeCatacombsArrowStateTests
     }
 
     private static AuthoritativeProjectile CreateProjectile(
-        AuthoritativeNativeCatacombsArrowState state,
+        AuthoritativeNativeArrowState state,
         AuthoritativeDamageType damageType = AuthoritativeDamageType.Physical,
         int areaRadius = 0,
         int damageQ6 = 0,
@@ -196,16 +196,16 @@ public sealed class AuthoritativeNativeCatacombsArrowStateTests
         };
     }
 
-    private static AuthoritativeNativeCatacombsArrowState CreateState(
+    private static AuthoritativeNativeArrowState CreateState(
         int facing,
         int requestedTargetX = 10,
         int requestedTargetY = 10)
     {
         const int startX = 10;
         const int startY = 10;
-        var destination = AuthoritativeNativeCatacombsArrowState.ResolveEffectiveDestination(
+        var destination = AuthoritativeNativeArrowState.ResolveEffectiveDestination(
             startX, startY, requestedTargetX, requestedTargetY, facing);
-        return new AuthoritativeNativeCatacombsArrowState(
+        return new AuthoritativeNativeArrowState(
             ProjectileEntityId: 1,
             SourceEntityId: 2,
             NativeSlot: 0,
@@ -226,7 +226,7 @@ public sealed class AuthoritativeNativeCatacombsArrowStateTests
             LaunchFacingDirection: facing,
             DestinationX: destination.X,
             DestinationY: destination.Y,
-            Direction16: AuthoritativeNativeCatacombsArrowState.ResolveDirection16(
+            Direction16: AuthoritativeNativeArrowState.ResolveDirection16(
                 startX, startY, destination.X, destination.Y),
             MissileDistance: 0,
             LastCollisionTargetHash: 0,

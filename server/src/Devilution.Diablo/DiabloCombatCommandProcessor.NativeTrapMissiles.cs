@@ -1,3 +1,4 @@
+using Devilution.Domain;
 using Devilution.Engine;
 
 namespace Devilution.Diablo;
@@ -47,7 +48,7 @@ public sealed partial class DiabloCombatCommandProcessor
     /** Native missiles.cpp AddFirebolt, TARGET_PLAYERS source-less branch. */
     private static (int Speed, int Damage) AddFirebolt(int depth, DeterministicLegacyRandom random)
     {
-        if (depth is < 1 or > 8)
+        if (!NativeDungeonFamilies.IsAvailable(depth))
             throw new InvalidDataException("A trap Firebolt requires its owned native floor depth.");
         return (26, ProjectileTrapDamage(depth, random));
     }

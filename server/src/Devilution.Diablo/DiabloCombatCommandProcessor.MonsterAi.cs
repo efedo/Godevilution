@@ -8,7 +8,7 @@ public sealed partial class DiabloCombatCommandProcessor
 {
     /** L5-L8 actors whose AI draws the shared native stream, including audio-variant picks. */
     private static bool IsNativeCatacombsActor(AuthoritativeCombatTarget target)
-        => target.NativeInitialization is { CatacombsDepth: >= 5 and <= 8 } && target.UsesNativeRandomSeeds;
+        => target.NativeInitialization is { IsDungeonMonster: true } && target.UsesNativeRandomSeeds;
 
     /** The L5-L8 skeleton-family actor whose native Delay expired this update (SkeletonAi's var1 == Delay). */
     private uint? nativeSkeletonDelayExpired;
@@ -37,7 +37,7 @@ public sealed partial class DiabloCombatCommandProcessor
             target.ClearFallenRallyAttack();
             if (target.IsMoving && !target.IsPetrified && !OwnsNativeMonsterTiming(target))
                 target.CompleteMovement();
-            if (target.NativeInitialization is not { CatacombsDepth: >= 5 and <= 8 })
+            if (target.NativeInitialization is not { IsDungeonMonster: true })
                 AuthoritativeMonsterGroupUnity.Apply(
                     target,
                     world.CombatTargets,
@@ -47,7 +47,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 AdvancePlayerMinion(target, tick, players, events);
                 continue;
             }
-            if (target.NativeInitialization is { CatacombsDepth: >= 5 and <= 8 }) {
+            if (target.NativeInitialization is { IsDungeonMonster: true }) {
                 var emergence = world.AdvanceNativeCatacombsInitialSpecialStand(target);
                 if (emergence.CompletedNaturally)
                     ApplyNativeCatacombsGroupUnityAfterModeCompletion(target);
@@ -64,7 +64,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     || world.AdvanceNativeBarrelSpecialStand(target)))
                 continue;
             if (target.HitPoints <= 0) {
-                world.CancelNativeCatacombsRangedAction(target.EntityId);
+                world.CancelNativeRangedAction(target.EntityId);
                 // Native Stone Curse keeps a dead target in its petrified
                 // shatter state instead of converting it into a corpse tile.
                 if (target.IsPetrified)
@@ -84,21 +84,21 @@ public sealed partial class DiabloCombatCommandProcessor
             ApplyNativeMonsterRegeneration(target, rules.MonsterRegenerationLevelDivisor);
             if (target.IsPetrified)
                 continue;
-            if (world.HasNativeCatacombsRangedAction(target.EntityId)
+            if (world.HasNativeRangedAction(target.EntityId)
                 && target.NativeMeleeCursor is { HitRecovery: true })
-                world.CancelNativeCatacombsRangedAction(target.EntityId);
+                world.CancelNativeRangedAction(target.EntityId);
             if (world.World is not null
                 && players.Count > 0
                 && !IsMonsterVisibleToAnyPlayer(target, players)) {
                 if (target.ActiveForTicks > 0 && !target.IsDiablo)
                     target.RestoreActiveForTicks(target.ActiveForTicks - 1);
                 if (target.ActiveForTicks == 0
-                    && !world.HasNativeCatacombsMonsterPhase(target.EntityId)
-                    && !world.HasNativeCatacombsRangedAction(target.EntityId)
-                    && !(target.NativeInitialization is { CatacombsDepth: >= 5 and <= 8 }
+                    && !world.HasNativeMonsterPhase(target.EntityId)
+                    && !world.HasNativeRangedAction(target.EntityId)
+                    && !(target.NativeInitialization is { IsDungeonMonster: true }
                         && target.NativeMeleeCursor is not null)
                     // Native still runs UpdateModeStance, counting Stand and Delay, for an idle ranged actor.
-                    && !IsNativeCatacombsRangedFamily(target))
+                    && !IsNativeRangedFamily(target))
                     continue;
             } else if (world.World is not null && players.Count > 0) {
                 // Native ProcessMonsters wakes visible monsters for the full
@@ -107,15 +107,15 @@ public sealed partial class DiabloCombatCommandProcessor
             }
             if (AdvanceNativeCatacombsGargoyle(target, players))
                 continue;
-            if (AdvanceNativeCatacombsRangedAction(target, players))
+            if (AdvanceNativeRangedAction(target, players))
                 continue;
             if (OwnsNativeMonsterTiming(target) && target.IsMoving) {
                 if (!AdvanceNativeWalk(target, tick))
                     continue;
                 ApplyNativeCatacombsGroupUnityAfterModeCompletion(target);
             }
-            if (IsNativeCatacombsRangedFamily(target)) {
-                AdvanceNativeCatacombsRangedFamily(target, players, tick, events);
+            if (IsNativeRangedFamily(target)) {
+                AdvanceNativeRangedFamily(target, players, tick, events);
                 continue;
             }
             if (OwnsNativeMonsterTiming(target) && target.NativeMeleeCursor is not null) {
@@ -148,7 +148,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     _ => 4,
                 });
                 ApplyNativeCatacombsGroupUnityAfterModeCompletion(target);
-                if (target.NativeInitialization is { CatacombsDepth: >= 5 and <= 8 }
+                if (target.NativeInitialization is { IsDungeonMonster: true }
                     && target.ActiveForTicks == 0)
                     continue;
                 // Native UpdateModeStance repeats AI in the same update after entering Stand.
@@ -211,9 +211,9 @@ public sealed partial class DiabloCombatCommandProcessor
             // Acid owns one continuous controller from the travelling missile
             // through its splat and persistent puddle. Never admit a second
             // Acid controller while that chain is still live.
-            var nativeCatacombsRangedController = TryGetMonsterMissile(target, out var nativeCatacombsMissile)
-                && IsNativeCatacombsRangedController(target, nativeCatacombsMissile);
-            if (!nativeCatacombsRangedController
+            var nativeRangedController = TryGetMonsterMissile(target, out var nativeCatacombsMissile)
+                && IsNativeRangedController(target, nativeCatacombsMissile);
+            if (!nativeRangedController
                 && target.NativeAi is ("Acid" or "AcidUnique")
                 && world.Projectiles.Values.Any(projectile =>
                     projectile.SourceEntityId == target.EntityId
@@ -377,7 +377,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     // Legacy C1 initialization has no Special graphic metadata. New
                     // family admission binds it explicitly before enabling that cursor.
                     var nativeSpecial = usesSpecialAttack
-                        && target.NativeInitialization is { CatacombsDepth: >= 5 and <= 8 };
+                        && target.NativeInitialization is { IsDungeonMonster: true };
                     BeginNativeMelee(target, nativeSpecial);
                     var animation = AdvanceNativeMelee(target);
                     if (animation.EffectFrame && !IsPlayerProtectedByFlash(victim) && !IsPlayerEtherealized(victim))
@@ -760,7 +760,7 @@ public sealed partial class DiabloCombatCommandProcessor
     {
         if (monster.FallenRallyAttackPending)
             return false;
-        if (monster.NativeInitialization is { CatacombsDepth: >= 5 and <= 8 } && monster.UsesNativeRandomSeeds
+        if (monster.NativeInitialization is { IsDungeonMonster: true } && monster.UsesNativeRandomSeeds
             && monster.SkeletonMeleeDelayTicks > 0) {
             // Native MonsterDelay spends its first count in the update that
             // starts it and reruns SkeletonAi, without its roll, when it expires.

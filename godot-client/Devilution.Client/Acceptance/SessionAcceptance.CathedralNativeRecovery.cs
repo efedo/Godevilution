@@ -1,3 +1,4 @@
+using Devilution.Protocol;
 using System.Text.Json;
 using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
@@ -180,7 +181,7 @@ public partial class SessionAcceptance
         var progressionCombat = IsNativeProgressionCombatFloor(main);
         var phase = System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE");
         // The depth journeys (Rogue to L4, Warrior to L8) fight while drinking.
-        var depthProgressionCombat = player.LevelId is >= 1 and <= 8
+        var depthProgressionCombat = NativeDungeonFamilies.IsAvailable(player.LevelId)
             && (IsNativeDepthProgressionPhase(phase) || phase is "NativeDepthJourney" or "NativeDepthResume");
         var concurrentCombat = progressionCombat || depthProgressionCombat;
         var exactPotionConsumed = CountNativeHealingItemOccurrences(after, potionStableId, potionSeed) == beforeCount - 1;

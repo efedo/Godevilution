@@ -1,3 +1,4 @@
+using Devilution.Protocol;
 using Devilution.Client.PresentationAssets;
 using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
@@ -61,7 +62,7 @@ public partial class WorldPresentation
 
     private void RefreshDungeonLighting(PlayerSnapshot? player, double tick)
     {
-        if (snapshot is null || player is null || player.LevelId is 0 or > 8 || currentLevel.Width <= 0 || currentLevel.Height <= 0) {
+        if (snapshot is null || player is null || !NativeDungeonFamilies.IsAvailable(player.LevelId) || currentLevel.Width <= 0 || currentLevel.Height <= 0) {
             if (!lightingWasTown) Material = null;
             lightingWasTown = true; lightPlayerPose = null;
             return;

@@ -57,7 +57,7 @@ public sealed class AuthoritativeNativeCatacombsRangedNativeOracleTests
             SpellId: identity.Behavior is AuthoritativeProjectileBehavior.Acid
                 or AuthoritativeProjectileBehavior.MonsterMagic ? 1U : 0U);
         var future = first.GetProperty("beforePlayerFuture");
-        var action = new AuthoritativeNativeCatacombsRangedAction(
+        var action = new AuthoritativeNativeRangedAction(
             N(beforeActor, "slot"),
             checked((uint)(500 + N(beforeActor, "slot"))),
             checked((uint)N(row, "nativeType")),
@@ -66,7 +66,7 @@ public sealed class AuthoritativeNativeCatacombsRangedNativeOracleTests
             identity.Ai,
             MetadataFingerprint,
             PopulationFingerprint,
-            AuthoritativeNativeCatacombsRangedAction.ComputeMissileMappingFingerprint(missile),
+            AuthoritativeNativeRangedAction.ComputeMissileMappingFingerprint(missile),
             identity.MissileId,
             identity.Behavior,
             identity.AttackMode,
@@ -180,7 +180,7 @@ public sealed class AuthoritativeNativeCatacombsRangedNativeOracleTests
         }
     }
 
-    private static AuthoritativeNativeCatacombsRangedAction CreateActionFromBoundary(
+    private static AuthoritativeNativeRangedAction CreateActionFromBoundary(
         JsonElement row,
         JsonElement tick,
         RangedIdentity identity)
@@ -195,7 +195,7 @@ public sealed class AuthoritativeNativeCatacombsRangedNativeOracleTests
             N(actor, "slot"), checked((uint)(500 + N(actor, "slot"))),
             checked((uint)N(row, "nativeType")), checked((uint)N(row, "depth")),
             N(row, "nativeType"), identity.Ai, MetadataFingerprint, PopulationFingerprint,
-            AuthoritativeNativeCatacombsRangedAction.ComputeMissileMappingFingerprint(missile),
+            AuthoritativeNativeRangedAction.ComputeMissileMappingFingerprint(missile),
             identity.MissileId, identity.Behavior, identity.AttackMode, missile.SpellId, 900,
             N(future, "x"), N(future, "y"), identity.Special, 2588,
             N(actor, "animNumberOfFrames"), Math.Max(1, N(actor, "animTicksPerFrame")),

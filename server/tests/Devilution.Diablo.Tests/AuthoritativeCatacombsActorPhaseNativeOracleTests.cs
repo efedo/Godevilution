@@ -38,16 +38,16 @@ public sealed class AuthoritativeCatacombsActorPhaseNativeOracleTests
         Assert.Equal(3, ticks.Length);
         foreach (var tick in ticks) {
             processor.AdvanceTick((ulong)N(tick, "tick") + 1, [player]);
-            var leader = pair.World.NativeCatacombsMonsterPhase(pair.Leader.EntityId)!;
-            var follower = pair.World.NativeCatacombsMonsterPhase(pair.Follower.EntityId)!;
+            var leader = pair.World.NativeMonsterPhase(pair.Leader.EntityId)!;
+            var follower = pair.World.NativeMonsterPhase(pair.Follower.EntityId)!;
             var expected = tick.GetProperty("follower");
-            Assert.Equal(AuthoritativeNativeCatacombsMonsterPhaseState.Completed, leader.State);
+            Assert.Equal(AuthoritativeNativeMonsterPhaseState.Completed, leader.State);
             Assert.Equal(0, N(tick.GetProperty("leader"), "mode"));
             Assert.Equal(7, N(expected, "mode"));
             Assert.Equal(N(expected, "animCurrentFrame"), follower.FrameIndex);
             Assert.Equal(N(expected, "animTickCounter"), follower.TickCounter);
             Assert.Equal((U(expected, "flags") & 4) != 0,
-                follower.State == AuthoritativeNativeCatacombsMonsterPhaseState.Frozen);
+                follower.State == AuthoritativeNativeMonsterPhaseState.Frozen);
             Assert.Equal(initialLife, pair.Follower.HitPointsQ6);
             Assert.Equal(0, N(expected, "activeForTicks"));
             Assert.Equal(0, pair.Follower.ActiveForTicks);
@@ -153,8 +153,8 @@ public sealed class AuthoritativeCatacombsActorPhaseNativeOracleTests
 
     private static void CompareGargoyle(JsonElement row, AuthoritativeCathedralRawMonsterDefinition raw, JsonElement[] ticks, int lane)
     {
-        var phase = new AuthoritativeNativeCatacombsMonsterPhase(0, 900, 5, 81, new string('A', 64),
-            raw.Frames[5], Math.Max(1, raw.Rates[5]), 0, 0, AuthoritativeNativeCatacombsMonsterPhaseState.Frozen);
+        var phase = new AuthoritativeNativeMonsterPhase(0, 900, 5, 81, new string('A', 64),
+            raw.Frames[5], Math.Max(1, raw.Rates[5]), 0, 0, AuthoritativeNativeMonsterPhaseState.Frozen);
         foreach (var tick in ticks) {
             var number = N(tick, "tick");
             if (number == 3 && lane is 3 or 4) phase = phase.Start();
@@ -162,18 +162,18 @@ public sealed class AuthoritativeCatacombsActorPhaseNativeOracleTests
             phase = phase.Advance();
             Assert.Equal(N(row, "initialPlayerLifeQ6"), N(tick, "playerLifeQ6"));
             Assert.Equal(U(row, "inputSeed"), U(tick, "random"));
-            if (phase.State == AuthoritativeNativeCatacombsMonsterPhaseState.Completed) {
+            if (phase.State == AuthoritativeNativeMonsterPhaseState.Completed) {
                 Assert.Equal(0, N(tick, "mode"));
             } else {
                 Assert.Equal(7, N(tick, "mode"));
                 Assert.Equal(N(tick, "frame"), phase.FrameIndex);
                 Assert.Equal(N(tick, "counter"), phase.TickCounter);
-                Assert.Equal(phase.State == AuthoritativeNativeCatacombsMonsterPhaseState.Frozen,
+                Assert.Equal(phase.State == AuthoritativeNativeMonsterPhaseState.Frozen,
                     (U(tick, "flags") & 4) != 0);
             }
         }
-        Assert.Equal(lane == 2 ? AuthoritativeNativeCatacombsMonsterPhaseState.Frozen
-            : AuthoritativeNativeCatacombsMonsterPhaseState.Completed, phase.State);
+        Assert.Equal(lane == 2 ? AuthoritativeNativeMonsterPhaseState.Frozen
+            : AuthoritativeNativeMonsterPhaseState.Completed, phase.State);
     }
 
     private static JsonElement LoadCorpus()

@@ -1,3 +1,5 @@
+using Devilution.Domain;
+
 namespace Devilution.Diablo;
 
 /** Explicit family scope for shared native population phases. */
@@ -5,6 +7,8 @@ internal enum AuthoritativeNativeDungeonFamily
 {
 	Cathedral,
 	Catacombs,
+	Caves,
+	Hell,
 }
 
 /**
@@ -24,28 +28,33 @@ internal readonly record struct AuthoritativeNativeDungeonFamilyContext
 
 	internal static AuthoritativeNativeDungeonFamilyContext Cathedral(int depth)
 	{
-		if (depth is < 1 or > 4)
+		if (!NativeDungeonFamilies.Cathedral.Contains(depth))
 			throw new InvalidDataException("Cathedral population requires depth 1 through 4.");
 		return new(AuthoritativeNativeDungeonFamily.Cathedral, depth);
 	}
 
 	internal static AuthoritativeNativeDungeonFamilyContext Catacombs(int depth)
 	{
-		if (depth is < 5 or > 8)
+		if (!NativeDungeonFamilies.Catacombs.Contains(depth))
 			throw new InvalidDataException("Catacombs population requires depth 5 through 8.");
 		return new(AuthoritativeNativeDungeonFamily.Catacombs, depth);
 	}
 
+	internal NativeDungeonFamilyDescriptor Descriptor => NativeDungeonFamilies.For((NativeDungeonFamily)Family);
+	internal static AuthoritativeNativeDungeonFamilyContext For(AuthoritativeNativeDungeonFamily family, int depth)
+	{
+		var descriptor = NativeDungeonFamilies.For((NativeDungeonFamily)family);
+		if (!descriptor.Available || !descriptor.Contains(depth))
+			throw new InvalidDataException("Native population requires an available family at its declared depth.");
+		return new(family, depth);
+	}
+
+	internal bool IsExtended => Family != AuthoritativeNativeDungeonFamily.Cathedral;
 	internal bool IsCatacombs => Family == AuthoritativeNativeDungeonFamily.Catacombs;
 
 	internal void RequireMatch(int depth)
 	{
-		var validRange = Family switch {
-			AuthoritativeNativeDungeonFamily.Cathedral => Depth is >= 1 and <= 4,
-			AuthoritativeNativeDungeonFamily.Catacombs => Depth is >= 5 and <= 8,
-			_ => false,
-		};
-		if (!validRange || Depth != depth)
+		if (!Descriptor.Available || !Descriptor.Contains(Depth) || Depth != depth)
 			throw new InvalidDataException("Native dungeon family context does not match its phase depth.");
 	}
 }

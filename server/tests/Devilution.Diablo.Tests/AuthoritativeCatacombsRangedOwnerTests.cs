@@ -19,19 +19,19 @@ public sealed class AuthoritativeCatacombsRangedOwnerTests
         var victim = Victim(fixture, target, 0);
         Assert.True(missiles.TryGet(target.NativeAi!, target.MonsterId, out var missile));
         var changed = missile with { ProjectileSpeed = missile.ProjectileSpeed + 1 };
-        Assert.Throws<InvalidDataException>(() => world.StartNativeCatacombsRangedAction(target, changed, victim, 123));
-        Assert.Empty(world.CaptureNativeCatacombsRangedActions());
-        world.StartNativeCatacombsRangedAction(target, missile, victim, 123);
-        var captured = JsonSerializer.Serialize(world.CaptureNativeCatacombsRangedActions());
+        Assert.Throws<InvalidDataException>(() => world.StartNativeRangedAction(target, changed, victim, 123));
+        Assert.Empty(world.CaptureNativeRangedActions());
+        world.StartNativeRangedAction(target, missile, victim, 123);
+        var captured = JsonSerializer.Serialize(world.CaptureNativeRangedActions());
         var actor = JsonSerializer.Serialize(target.CaptureCohortState());
-        Assert.Equal(captured, JsonSerializer.Serialize(world.CaptureNativeCatacombsRangedActions()));
+        Assert.Equal(captured, JsonSerializer.Serialize(world.CaptureNativeRangedActions()));
         Assert.Equal(actor, JsonSerializer.Serialize(target.CaptureCohortState()));
-        Assert.Throws<InvalidDataException>(() => world.AdvanceNativeCatacombsRangedAction(target, changed, null, null));
+        Assert.Throws<InvalidDataException>(() => world.AdvanceNativeRangedAction(target, changed, null, null));
         var clone = new AuthoritativeCombatTarget(target.EntityId, target.PositionX, target.PositionY,
             100, levelId: target.LevelId, monsterId: target.MonsterId, nativeAi: target.NativeAi);
-        Assert.Throws<InvalidDataException>(() => world.TryGetNativeCatacombsRangedAction(clone, out _));
-        Assert.Throws<InvalidDataException>(() => world.ConfigureNativeCatacombsRangedActions(build.Policy.Bindings, missiles));
-        Assert.Equal(captured, JsonSerializer.Serialize(world.CaptureNativeCatacombsRangedActions()));
+        Assert.Throws<InvalidDataException>(() => world.TryGetNativeRangedAction(clone, out _));
+        Assert.Throws<InvalidDataException>(() => world.ConfigureNativeRangedActions(build.Policy.Bindings, missiles));
+        Assert.Equal(captured, JsonSerializer.Serialize(world.CaptureNativeRangedActions()));
     }
 
     [Fact(Explicit = true)]
@@ -44,20 +44,20 @@ public sealed class AuthoritativeCatacombsRangedOwnerTests
         var target = RangedActor(world);
         var victim = Victim(fixture, target, 0);
         Assert.True(missiles.TryGet(target.NativeAi!, target.MonsterId, out var missile));
-        world.StartNativeCatacombsRangedAction(target, missile, victim, 123);
-        world.AdvanceNativeCatacombsRangedAction(target, missile, null, null);
-        var saved = Assert.Single(world.CaptureNativeCatacombsRangedActions());
+        world.StartNativeRangedAction(target, missile, victim, 123);
+        world.AdvanceNativeRangedAction(target, missile, null, null);
+        var saved = Assert.Single(world.CaptureNativeRangedActions());
         var detachedBuild = fixture.CreateBuild(5, 5);
         var restored = DiabloWorldState.CreateNativeCatacombsFloor(detachedBuild, fixture.Items,
             fixture.Spells, missiles, [saved]);
-        Assert.Equal(saved, Assert.Single(restored.CaptureNativeCatacombsRangedActions()));
+        Assert.Equal(saved, Assert.Single(restored.CaptureNativeRangedActions()));
         var forged = saved with { MissileMappingFingerprint = new string('A', 64) };
         Assert.Throws<InvalidDataException>(() => DiabloWorldState.CreateNativeCatacombsFloor(
             detachedBuild, fixture.Items, fixture.Spells, missiles, [forged]));
         Assert.Throws<InvalidDataException>(() => DiabloWorldState.CreateNativeCatacombsFloor(
             detachedBuild, fixture.Items, fixture.Spells, missiles, [saved, saved]));
-        Assert.Equal(saved, Assert.Single(world.CaptureNativeCatacombsRangedActions()));
-        Assert.Equal(saved, Assert.Single(restored.CaptureNativeCatacombsRangedActions()));
+        Assert.Equal(saved, Assert.Single(world.CaptureNativeRangedActions()));
+        Assert.Equal(saved, Assert.Single(restored.CaptureNativeRangedActions()));
     }
 
     [Theory(Explicit = true)]
@@ -72,26 +72,26 @@ public sealed class AuthoritativeCatacombsRangedOwnerTests
         var target = RangedActor(world);
         var victim = Victim(fixture, target, classId);
         Assert.True(missiles.TryGet(target.NativeAi!, target.MonsterId, out var missile));
-        world.StartNativeCatacombsRangedAction(target, missile, victim, 123);
+        world.StartNativeRangedAction(target, missile, victim, 123);
         foreach (var other in world.CombatTargets.Values.Where(value => value.EntityId != target.EntityId))
             other.IsPetrified = true;
         var random = new DeterministicLegacyRandom(0x12345678);
         var processor = new DiabloCombatCommandProcessor(world, fixture.Spells,
             new AuthoritativeCombatRules(10, 1, 100), random,
             monsterMissiles: missiles, monsterTypes: fixture.Activation.TrustedOptions!.MonsterTypes);
-        var before = Assert.Single(world.CaptureNativeCatacombsRangedActions());
+        var before = Assert.Single(world.CaptureNativeRangedActions());
         victim.LevelId = 0;
         processor.AdvanceTick(1, [victim]);
-        Assert.Equal(before, Assert.Single(world.CaptureNativeCatacombsRangedActions()));
+        Assert.Equal(before, Assert.Single(world.CaptureNativeRangedActions()));
         Assert.Equal(0x12345678U, random.State);
         victim.LevelId = 5;
         target.IsPetrified = true;
         processor.AdvanceTick(2, [victim]);
-        Assert.Equal(before, Assert.Single(world.CaptureNativeCatacombsRangedActions()));
+        Assert.Equal(before, Assert.Single(world.CaptureNativeRangedActions()));
         Assert.Equal(0x12345678U, random.State);
         target.IsPetrified = false;
         processor.AdvanceTick(3, [victim]);
-        Assert.Equal(before.Advance().Action, Assert.Single(world.CaptureNativeCatacombsRangedActions()));
+        Assert.Equal(before.Advance().Action, Assert.Single(world.CaptureNativeRangedActions()));
         Assert.Empty(world.Projectiles);
         Assert.Equal(0x12345678U, random.State);
     }
@@ -108,7 +108,7 @@ public sealed class AuthoritativeCatacombsRangedOwnerTests
         var target = RangedActor(world);
         var victim = Victim(fixture, target, 0);
         Assert.True(missiles.TryGet(target.NativeAi!, target.MonsterId, out var missile));
-        world.StartNativeCatacombsRangedAction(target, missile, victim, 123);
+        world.StartNativeRangedAction(target, missile, victim, 123);
         foreach (var other in world.CombatTargets.Values.Where(value => value.EntityId != target.EntityId))
             other.IsPetrified = true;
         target.RestoreActiveForTicks(0);
@@ -122,8 +122,8 @@ public sealed class AuthoritativeCatacombsRangedOwnerTests
 
         processor.AdvanceTick(1, [victim]);
 
-        Assert.False(world.HasNativeCatacombsRangedAction(target.EntityId));
-        Assert.Empty(world.CaptureNativeCatacombsRangedActions());
+        Assert.False(world.HasNativeRangedAction(target.EntityId));
+        Assert.Empty(world.CaptureNativeRangedActions());
         Assert.DoesNotContain(world.Projectiles.Values, value => value.SourceEntityId == target.EntityId);
     }
 

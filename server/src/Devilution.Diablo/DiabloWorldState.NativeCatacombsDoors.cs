@@ -1,3 +1,4 @@
+using Devilution.Domain;
 namespace Devilution.Diablo;
 
 /** Immutable door-owned state captured independently from the legacy C1 checkpoint. */
@@ -23,6 +24,12 @@ public sealed partial class DiabloWorldState
 
     internal bool HasNativeCatacombsDoors => nativeCatacombsDoorCatalogFingerprint is not null;
 
+    internal void RequireNativeCatacombsDoorCatalog(AuthoritativeCatacombsDoorCatalog catalog)
+    {
+        if (nativeCatacombsDoorCatalogFingerprint is not null && nativeCatacombsDoorCatalogFingerprint != catalog.Fingerprint)
+            throw new InvalidDataException("A Catacombs run cannot change its door source catalog.");
+    }
+
     /** Binds all L2 doors from the owner's ordered raw object pool before publishing any state. */
     internal void ConfigureNativeCatacombsDoors(
         AuthoritativeNativePopulationBindings owner,
@@ -32,12 +39,12 @@ public sealed partial class DiabloWorldState
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(catalog);
         if (owner.Family != AuthoritativeNativePopulationFamily.Catacombs
-            || owner.Depth is < 5 or > 8
+            || !NativeDungeonFamilies.Catacombs.Contains(owner.Depth)
             || owner.LevelId == 0
             || owner.CatacombsDoorCatalogFingerprint != catalog.Fingerprint
             || World is null
             || !ReferenceEquals(NativePopulationForLevel(owner.LevelId), owner)
-            || FindLevelState(owner.LevelId)?.CatacombsDoorOwner is not null
+            || FindLevelState(owner.LevelId)?.DungeonDoorOwner is not null
             || nativeCatacombsDoorCatalogFingerprint is not null
                 && !string.Equals(nativeCatacombsDoorCatalogFingerprint, catalog.Fingerprint, StringComparison.Ordinal))
             throw new InvalidOperationException("Native Catacombs doors require one explicit owner and stable catalog per level.");
@@ -116,7 +123,7 @@ public sealed partial class DiabloWorldState
         nativeCatacombsDoorCatalogFingerprint ??= catalog.Fingerprint;
         projectedLevels[owner.LevelId] = currentLevel;
         var level = LevelStateFor(owner.LevelId);
-        (level.CatacombsDoorOwner, level.CatacombsDoorLevel) = (owner, currentLevel);
+        (level.DungeonDoorOwner, level.DungeonDoorLevel) = (owner, currentLevel);
         foreach (var (entityId, state) in prepared)
             nativeCatacombsDoorsByEntityId.Add(entityId,
                 new(owner.LevelId, owner.Depth, state));
@@ -136,10 +143,10 @@ public sealed partial class DiabloWorldState
         if (Objects[entityId].TrapArmed && !IsNativeTrapTrigger(Objects[entityId]))
             return false;
         var transition = AuthoritativeCatacombsDoors.Operate(
-            levelStates[entry.LevelId].CatacombsDoorLevel!, checked((uint)entry.Depth), catalog,
+            levelStates[entry.LevelId].DungeonDoorLevel!, checked((uint)entry.Depth), catalog,
             entry.State, IsNativeCatacombsDoorOccupied(entry.LevelId, entry.State, participants));
         nativeCatacombsDoorsByEntityId[entityId] = entry with { State = transition.Door };
-        levelStates[entry.LevelId].CatacombsDoorLevel = transition.Level;
+        levelStates[entry.LevelId].DungeonDoorLevel = transition.Level;
         projectedLevels[entry.LevelId] = transition.Level;
         ApplyNativeCatacombsDoorFields(Objects[entityId], transition.Door);
         return true;
@@ -165,7 +172,7 @@ public sealed partial class DiabloWorldState
     /** Reinstates door-owned piece/special geometry after a generic geometry projection rebuild. */
     internal void PreserveNativeCatacombsDoorProjection()
     {
-        foreach (var (levelId, retained) in LevelValues(state => state.CatacombsDoorLevel)) {
+        foreach (var (levelId, retained) in LevelValues(state => state.DungeonDoorLevel)) {
             if (World is null || !World.ContainsLevel(levelId))
                 throw new InvalidDataException("A retained Catacombs door lost its world level.");
             projectedLevels[levelId] = retained;
@@ -175,7 +182,7 @@ public sealed partial class DiabloWorldState
                 throw new InvalidDataException("A retained Catacombs door lost its object entity.");
             ApplyNativeCatacombsDoorFields(value, entry.State);
         }
-        foreach (var (_, owner) in LevelValues(state => state.CatacombsDoorOwner))
+        foreach (var (_, owner) in LevelValues(state => state.DungeonDoorOwner))
             ValidateNativeCatacombsDoors(owner);
     }
 
@@ -221,7 +228,7 @@ public sealed partial class DiabloWorldState
         if (!HasNativeCatacombsDoors)
             return Array.Empty<AuthoritativeNativeCatacombsDoorFloorState>();
         var catalogFingerprint = RequireNativeCatacombsDoorCatalog().Fingerprint;
-        var result = LevelValues(state => state.CatacombsDoorOwner).OrderBy(pair => pair.Key).Select(pair => {
+        var result = LevelValues(state => state.DungeonDoorOwner).OrderBy(pair => pair.Key).Select(pair => {
             var (levelId, owner) = (pair.Key, pair.Value);
             ValidateNativeCatacombsDoors(owner);
             var states = nativeCatacombsDoorsByEntityId
@@ -230,14 +237,14 @@ public sealed partial class DiabloWorldState
                 .OrderBy(state => state.PositionY).ThenBy(state => state.PositionX).ToArray();
             return new AuthoritativeNativeCatacombsDoorFloorState(
                 levelId, owner.Depth, owner.Fingerprint, catalogFingerprint,
-                owner.CreateBackingLevel(), levelStates[levelId].CatacombsDoorLevel!, Array.AsReadOnly(states));
+                owner.CreateBackingLevel(), levelStates[levelId].DungeonDoorLevel!, Array.AsReadOnly(states));
         }).ToArray();
         return Array.AsReadOnly(result);
     }
 
     /** The checkpoint needs ordered door values, not newly built backing levels. */
     internal IReadOnlyList<AuthoritativeCatacombsDoorState> CaptureNativeCatacombsDoorsForDeferredEncoding()
-        => LevelValues(state => state.CatacombsDoorOwner).OrderBy(pair => pair.Key)
+        => LevelValues(state => state.DungeonDoorOwner).OrderBy(pair => pair.Key)
             .SelectMany(pair => nativeCatacombsDoorsByEntityId.Values.Where(entry => entry.LevelId == pair.Key)
                 .OrderBy(entry => entry.State.PositionY).ThenBy(entry => entry.State.PositionX)
                 .Select(entry => entry.State)).ToArray();
@@ -247,8 +254,8 @@ public sealed partial class DiabloWorldState
     {
         var levelId = owner.LevelId;
         var bound = FindLevelState(levelId);
-        var level = bound?.CatacombsDoorLevel;
-        var boundOwner = bound?.CatacombsDoorOwner;
+        var level = bound?.DungeonDoorLevel;
+        var boundOwner = bound?.DungeonDoorOwner;
         var backing = World?.Levels.SingleOrDefault(value => value.LevelId == levelId);
         var catalog = RequireNativeCatacombsDoorCatalog();
         var fingerprint = nativeCatacombsDoorCatalogFingerprint;
@@ -315,7 +322,7 @@ public sealed partial class DiabloWorldState
     {
         ArgumentNullException.ThrowIfNull(owner);
         var levelId = owner.LevelId;
-        if (FindLevelState(levelId) is not { CatacombsDoorOwner: { } configuredOwner, CatacombsDoorLevel: { } level }
+        if (FindLevelState(levelId) is not { DungeonDoorOwner: { } configuredOwner, DungeonDoorLevel: { } level }
             || !ReferenceEquals(configuredOwner, owner))
             throw new InvalidDataException("A Catacombs door level has no exact retained owner.");
         var catalog = RequireNativeCatacombsDoorCatalog();
@@ -375,7 +382,7 @@ public sealed partial class DiabloWorldState
 
     private void ValidateNativeCatacombsDoor(NativeCatacombsDoorEntry entry)
     {
-        if (FindLevelState(entry.LevelId) is not { CatacombsDoorOwner: { } owner, CatacombsDoorLevel: { } level }
+        if (FindLevelState(entry.LevelId) is not { DungeonDoorOwner: { } owner, DungeonDoorLevel: { } level }
             || owner.Depth != entry.Depth
             || !Objects.TryGetValue(entry.State.EntityId, out var value))
             throw new InvalidDataException("A Catacombs door state lost its owner, level or object.");

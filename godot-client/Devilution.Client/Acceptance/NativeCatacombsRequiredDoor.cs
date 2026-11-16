@@ -1,3 +1,4 @@
+using Devilution.Protocol;
 using System.Globalization;
 using Devilution.Protocol.V1;
 
@@ -11,7 +12,7 @@ internal sealed record NativeCatacombsRequiredDoor(uint Level, int X, int Y)
 
     internal static NativeCatacombsRequiredDoor Parse(string? level, string? x, string? y)
     {
-        if (!uint.TryParse(level, NumberStyles.None, CultureInfo.InvariantCulture, out var depth) || depth is < 5 or > 8
+        if (!uint.TryParse(level, NumberStyles.None, CultureInfo.InvariantCulture, out var depth) || !NativeDungeonFamilies.Catacombs.Contains(depth)
             || !int.TryParse(x, NumberStyles.None, CultureInfo.InvariantCulture, out var px) || px is < 0 or >= 112
             || !int.TryParse(y, NumberStyles.None, CultureInfo.InvariantCulture, out var py) || py is < 0 or >= 112)
             throw new InvalidDataException("Required Catacombs door needs the launcher's native level and tile coordinates.");

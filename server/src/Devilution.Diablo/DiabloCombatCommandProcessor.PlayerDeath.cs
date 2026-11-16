@@ -798,7 +798,7 @@ public sealed partial class DiabloCombatCommandProcessor
             target.ApplyDamageQ6(target.HitPointsQ6);
         if (OwnsNativeMonsterTiming(target)) {
             if (target.HitPointsQ6 <= 0) {
-                world.CancelNativeCatacombsRangedAction(target.EntityId);
+                world.CancelNativeRangedAction(target.EntityId);
                 InterruptNativeMelee(target);
                 world.InterruptNativeInitialSpecialStand(target.EntityId);
                 world.InterruptNativeCatacombsGargoyle(target.EntityId);
@@ -809,7 +809,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     || target.NativeAi is "Sneak" or "Stalker" or "Unseen" or "IllWeav")) {
                 target.CancelMovement();
                 BeginNativeHitRecovery(target);
-                world.CancelNativeCatacombsRangedAction(target.EntityId);
+                world.CancelNativeRangedAction(target.EntityId);
                 world.InterruptNativeInitialSpecialStand(target.EntityId);
                 world.InterruptNativeCatacombsGargoyle(target.EntityId);
                 world.InterruptNativeSarcophagusSpecialStand(target);

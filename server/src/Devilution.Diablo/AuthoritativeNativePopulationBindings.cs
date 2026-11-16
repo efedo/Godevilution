@@ -1,9 +1,10 @@
+using Devilution.Domain;
 using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace Devilution.Diablo;
 
-internal enum AuthoritativeNativePopulationFamily { Cathedral, Catacombs }
+internal enum AuthoritativeNativePopulationFamily { Cathedral, Catacombs, Caves, Hell }
 
 /** Stable immutable pool, identity, footprint and lifecycle bindings shared by native families. */
 internal sealed partial class AuthoritativeNativePopulationBindings
@@ -29,7 +30,8 @@ internal sealed partial class AuthoritativeNativePopulationBindings
         IReadOnlyList<AuthoritativeCathedralPopulationMonsterDefinition> monsterDefinitions,
         AuthoritativeCathedralItemRuntimeProfile? itemProfile,
         AuthoritativeCathedralNativePopulationPolicy? cathedralPolicy = null,
-        string? catacombsDoorCatalogFingerprint = null)
+        string? catacombsDoorCatalogFingerprint = null,
+        AuthoritativeNativeDungeonObjectPolicy? objectPolicy = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(monsters);
@@ -37,10 +39,13 @@ internal sealed partial class AuthoritativeNativePopulationBindings
         ArgumentNullException.ThrowIfNull(preparedBacking);
         ArgumentNullException.ThrowIfNull(monsterDefinitions);
         if (!Enum.IsDefined(family)
-            || (family == AuthoritativeNativePopulationFamily.Cathedral ? depth is < 1 or > 4 : depth is < 5 or > 8)
+            || (!NativeDungeonFamilies.For((NativeDungeonFamily)family).Available || !NativeDungeonFamilies.For((NativeDungeonFamily)family).Contains(depth))
             || (family == AuthoritativeNativePopulationFamily.Cathedral) != (cathedralPolicy is not null))
             throw new InvalidDataException("Native population bindings require an explicit family and depth.");
-        if (family == AuthoritativeNativePopulationFamily.Catacombs
+        ObjectPolicy = objectPolicy ?? DefaultObjectPolicy(family);
+        if (ObjectPolicy.Family != family)
+            throw new InvalidDataException("A native object policy belongs to a different dungeon family.");
+        if (ObjectPolicy.RequiresDoorCatalog
             ? !AuthoritativeNativeMonsterInitialization.IsFingerprint(catacombsDoorCatalogFingerprint)
             : catacombsDoorCatalogFingerprint is not null)
             throw new InvalidDataException("Native door catalog identity must match its explicit population family.");
@@ -138,7 +143,7 @@ internal sealed partial class AuthoritativeNativePopulationBindings
                 || projection.ActivateOnOccupancy
                 || !identities.Add(projection.EntityId))
                 throw new InvalidDataException("A native object projection changed its raw provenance or added authored behavior.");
-            if (raw.DoorFlag && ((Family == AuthoritativeNativePopulationFamily.Cathedral ? raw.Type is not (1 or 2) : raw.Type is not (42 or 43)) || projection.HideWhenActivated))
+            if (raw.DoorFlag && (!ObjectPolicy.IsDoorType(raw.Type) || projection.HideWhenActivated))
                 throw new NotSupportedException("Generated Cathedral doors require a supported type and persistent visible projection.");
             objectRows.Add(projection.EntityId, raw);
             objectEntitiesBySlot.Add(raw.Slot, projection.EntityId);
@@ -151,6 +156,8 @@ internal sealed partial class AuthoritativeNativePopulationBindings
     }
 
     internal AuthoritativeNativePopulationFamily Family { get; }
+    internal bool UsesExtendedMonsterState => Family != AuthoritativeNativePopulationFamily.Cathedral
+        && ItemFamilyContext.Descriptor.Available;
     internal string? CatacombsDoorCatalogFingerprint { get; }
     internal AuthoritativeCathedralNativePopulationPolicy? CathedralPolicy { get; }
     internal int Depth { get; }
@@ -244,7 +251,7 @@ internal sealed partial class AuthoritativeNativePopulationBindings
         }
         if (expected.TrapArmed && !current.TrapArmed
             && (HasSupportedNativeTrapLink(InitialState, raw)
-                || Family == AuthoritativeNativePopulationFamily.Catacombs && raw.Type is >= 68 and <= 70)) {
+                || ObjectPolicy.SupportsIntrinsicChestTraps && raw.Type is >= 68 and <= 70)) {
             // Wall-trap lifecycle and chest operations own this one-way flag clear.
             current = current with { TrapArmed = expected.TrapArmed };
         }
@@ -297,7 +304,7 @@ internal sealed partial class AuthoritativeNativePopulationBindings
         var raw = objectRows[value.EntityId];
         var supportedLinkedTrapDoor = raw.TrapFlag && HasSupportedNativeTrapLink(InitialState, raw);
         return raw.DoorFlag && (!raw.TrapFlag || supportedLinkedTrapDoor)
-                && (Family == AuthoritativeNativePopulationFamily.Catacombs || value.CathedralDoor is not null)
+                && ObjectPolicy.HasDoorProjection(value)
             || CanOperateNativeChest(value)
             || CanOperateNativeSarcophagus(value)
             || CanOperateNativeThemeItem(value)
@@ -366,9 +373,7 @@ internal sealed partial class AuthoritativeNativePopulationBindings
     }
 
     private bool IsSupportedNativeChest(AuthoritativeCathedralPopulationObjectState raw)
-        => Family == AuthoritativeNativePopulationFamily.Catacombs
-            ? IsSupportedNativeCatacombsChest(InitialState, raw)
-            : IsSupportedNativeChest(InitialState, raw);
+        => ObjectPolicy.SupportsChest(InitialState, raw);
 
     private static int GetOpenedChestAnimationFrame(AuthoritativeCathedralPopulationObjectState raw)
         => checked((int)raw.AnimFrame + 2);
@@ -424,14 +429,11 @@ internal sealed partial class AuthoritativeNativePopulationBindings
         world.ValidateNativeSarcophagusState(this);
         world.ValidateNativeBarrelState(this);
         world.ValidateNativeTrapState(this);
-        if (Family == AuthoritativeNativePopulationFamily.Catacombs) {
-            if (deferredValidations is null)
-                world.ValidateNativeCatacombsDoors(this);
-            else
-                deferredValidations.Add(world.CaptureNativeCatacombsDoorValidation(this));
-            world.ValidateNativeCatacombsMonsterPhases(this);
-            world.ValidateNativeCatacombsRangedActions(this);
-            world.ValidateNativeCatacombsArrows(this);
+        if (UsesExtendedMonsterState) {
+            ObjectPolicy.ValidateDoors(world, this, deferredValidations);
+            world.ValidateNativeMonsterPhases(this);
+            world.ValidateNativeRangedActions(this);
+            world.ValidateNativeArrows(this);
         }
         foreach (var entry in liveInitializations) {
             if (world.CombatTargets.TryGetValue(entry.Key, out var current)) {
@@ -471,9 +473,7 @@ internal sealed partial class AuthoritativeNativePopulationBindings
             if (!objectRows.TryGetValue(binding.EntityId, out var raw))
                 throw new InvalidDataException("A native item object binding has no population row.");
             var expectedPolicy = raw.DoorFlag
-                ? Family == AuthoritativeNativePopulationFamily.Catacombs
-                    ? AuthoritativeCathedralItemObjectMutationPolicy.CatacombsDoor
-                    : AuthoritativeCathedralItemObjectMutationPolicy.CathedralDoor
+                ? ObjectPolicy.DoorMutationPolicy
                 : IsSupportedNativeChest(raw)
                     ? AuthoritativeCathedralItemObjectMutationPolicy.NativeChest
                     : IsSupportedNativeSarcophagus(InitialState, raw)

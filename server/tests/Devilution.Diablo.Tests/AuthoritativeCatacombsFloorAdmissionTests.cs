@@ -20,9 +20,9 @@ public sealed class AuthoritativeCatacombsFloorAdmissionTests
         var firstDoor = world.CaptureNativeCatacombsDoorStates().Single().Doors.First();
         Assert.True(world.TryOperateNativeCatacombsDoor(firstDoor.EntityId, [player]));
         var beforeDoors = JsonSerializer.Serialize(world.CaptureNativeCatacombsDoorStates().Single());
-        var beforePhases = JsonSerializer.Serialize(world.CaptureNativeCatacombsMonsterPhases(5));
+        var beforePhases = JsonSerializer.Serialize(world.CaptureNativeMonsterPhases(5));
         StartRanged(world, fixture, player.EntityId);
-        var beforeRanged = JsonSerializer.Serialize(world.CaptureNativeCatacombsRangedActions(5));
+        var beforeRanged = JsonSerializer.Serialize(world.CaptureNativeRangedActions(5));
         var beforeItems = JsonSerializer.Serialize(world.CaptureCathedralItems()!.Levels.Single());
         var history = world.CaptureCathedralItems()!.UniqueItemFlags.ToHashSet();
         var next = fixture.CreateBuild(6, 6, history);
@@ -35,14 +35,14 @@ public sealed class AuthoritativeCatacombsFloorAdmissionTests
         Assert.True(world.OwnsNativePopulationLevel(6));
         world.ValidateNativePopulationState([player]);
         Assert.Equal(beforeDoors, JsonSerializer.Serialize(world.CaptureNativeCatacombsDoorStates().Single(row => row.LevelId == 5)));
-        Assert.Equal(beforePhases, JsonSerializer.Serialize(world.CaptureNativeCatacombsMonsterPhases(5)));
-        Assert.Equal(beforeRanged, JsonSerializer.Serialize(world.CaptureNativeCatacombsRangedActions(5)));
+        Assert.Equal(beforePhases, JsonSerializer.Serialize(world.CaptureNativeMonsterPhases(5)));
+        Assert.Equal(beforeRanged, JsonSerializer.Serialize(world.CaptureNativeRangedActions(5)));
         StartRanged(world, fixture, player.EntityId, levelId: 6);
-        Assert.Single(world.CaptureNativeCatacombsRangedActions(6));
+        Assert.Single(world.CaptureNativeRangedActions(6));
         Assert.Equal(beforeItems, JsonSerializer.Serialize(world.CaptureCathedralItems()!.Levels.Single(row => row.LevelId == 5)));
         Assert.Equal(new uint[] { 5, 6 }, world.CaptureCathedralItems()!.Levels.Select(row => row.LevelId));
         Assert.Equal(new uint[] { 5, 6 }, world.CaptureNativeCatacombsDoorStates().Select(row => row.LevelId));
-        Assert.Equal(next.Monsters.GargoylePhases, world.CaptureNativeCatacombsMonsterPhases(6));
+        Assert.Equal(next.Monsters.GargoylePhases, world.CaptureNativeMonsterPhases(6));
         Assert.Throws<InvalidDataException>(() => world.CaptureCathedralItems()!.ValidateShape());
         Assert.Throws<InvalidDataException>(() => world.CaptureCathedralDoors());
         var published = Snapshot(world);
@@ -175,7 +175,7 @@ public sealed class AuthoritativeCatacombsFloorAdmissionTests
             StartRanged(admission.Floor, fixture, player.EntityId, levelId: 6);
         else {
             Assert.True(fixture.Activation.MonsterMissiles!.TryGet(live.NativeAi!, live.MonsterId, out var missile));
-            world.AdvanceNativeCatacombsRangedAction(live, missile, null, null);
+            world.AdvanceNativeRangedAction(live, missile, null, null);
         }
         var before = Snapshot(world);
         Assert.Throws<InvalidOperationException>(() => world.CommitNativeCatacombsFloorAdmission(admission));
@@ -216,7 +216,7 @@ public sealed class AuthoritativeCatacombsFloorAdmissionTests
             target.PositionX + 4, target.PositionY);
         victim.EntityId = targetEntityId;
         victim.LevelId = levelId;
-        world.StartNativeCatacombsRangedAction(target, missile, victim, attackSeed: 123);
+        world.StartNativeRangedAction(target, missile, victim, attackSeed: 123);
         return target;
     }
 
@@ -237,7 +237,7 @@ public sealed class AuthoritativeCatacombsFloorAdmissionTests
             Actors = world.CombatTargets.Values.Select(target => target.CaptureCohortState()).ToArray(),
             Objects = world.Objects.Values.Select(DiabloSimulation.CaptureObject).ToArray(),
             Items = world.CaptureCathedralItems(), Doors = world.CaptureNativeCatacombsDoorStates(),
-            Phases = world.CaptureNativeCatacombsMonsterPhases(),
-            Ranged = world.CaptureNativeCatacombsRangedActions(),
+            Phases = world.CaptureNativeMonsterPhases(),
+            Ranged = world.CaptureNativeRangedActions(),
         });
 }

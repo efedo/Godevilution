@@ -1,3 +1,4 @@
+using Devilution.Protocol;
 using System.Text.Json;
 using Devilution.Protocol.V1;
 using Godot;
@@ -21,8 +22,8 @@ public partial class SessionAcceptance
 
     private const int NativeWarriorAttacksPerFloor = 160;
     // L5-L8 melee families fight as native since batch 2.4a, so every floor records a kill.
-    private const uint NativeWarriorDeepestFloor = 8;
-    private const uint NativeWarriorFoughtFloor = 8;
+    private static uint NativeWarriorDeepestFloor => (uint)NativeDungeonFamilies.MaximumAvailableDepth;
+    private static uint NativeWarriorFoughtFloor => NativeWarriorDeepestFloor;
     private const uint NativeWarriorTownWarpDepth = 5;
     private const int NativeWarriorTravelAttempts = 16;
     private int nativeWarriorRouteCount;
@@ -34,7 +35,7 @@ public partial class SessionAcceptance
 
     private static uint NativeWarriorFirstFightFloor
         => uint.TryParse(System.Environment.GetEnvironmentVariable(FirstFightEnvironmentVariable), out var first)
-            && first is >= 1 and <= NativeWarriorDeepestFloor ? first : 1U;
+            && first >= 1 && first <= NativeWarriorDeepestFloor ? first : 1U;
     private const int NativeWarriorGrindKillsPerFloor = 40;
     // Single ordinary steps toward the nearest reachable monster on a whole floor.
     private const int NativeWarriorSearchMoves = 200;
@@ -92,7 +93,7 @@ public partial class SessionAcceptance
 
         // A per-floor test descends to its target floor (default L4) with a test hero of matching strength.
         var target = uint.TryParse(System.Environment.GetEnvironmentVariable(TargetEnvironmentVariable), out var requested)
-            && requested is >= 1 and <= NativeWarriorDeepestFloor ? requested : 4U;
+            && requested >= 1 && requested <= NativeWarriorDeepestFloor ? requested : 4U;
         if (phase == "NativeDepthJourney" && System.Environment.GetEnvironmentVariable(GrindEnvironmentVariable) == "1") {
             await GrindNativeWarriorAsync(main, directory);
             return;
@@ -923,7 +924,7 @@ public partial class SessionAcceptance
         if (expected.Objects is not null)
             VerifyNativeCatacombsObjects(snapshot, expected.Objects);
         if (expected.Shrine is not null) VerifyNativeShrineRetention(snapshot, expected.Shrine);
-        Require(expected.Floors.Length is >= 1 and <= (int)NativeWarriorDeepestFloor
+        Require(expected.Floors.Length >= 1 && expected.Floors.Length <= (int)NativeWarriorDeepestFloor
             && expected.Floors.Select(floor => floor.LevelId).SequenceEqual(Enumerable.Range(1, expected.Floors.Length).Select(level => (uint)level)),
             "The depth checkpoint omitted or reordered a floor.");
         foreach (var floor in expected.Floors) {
