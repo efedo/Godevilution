@@ -1,3 +1,4 @@
+using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
 
 namespace Devilution.Client.PresentationAssets;
@@ -219,7 +220,7 @@ public static class NativePlayerPresentation
         var armor = FindEquipped(player, ChestSlot);
         if (!IsUsable(player, armor))
             return NativePlayerArmor.Light;
-        return armor!.State.ItemType switch {
+        return NativePlayerItemTypes.Resolve(armor!.State) switch {
             ItemTypeHeavyArmor => NativePlayerArmor.Heavy,
             ItemTypeMediumArmor => NativePlayerArmor.Medium,
             _ => NativePlayerArmor.Light,
@@ -233,9 +234,9 @@ public static class NativePlayerPresentation
         var hasShield = IsHoldingShield(left) || IsHoldingShield(right);
         var weapon = NativePlayerWeapon.Unarmed;
         if (IsUsableWeapon(player, left))
-            weapon = MapWeaponType(left!.State.ItemType);
+            weapon = MapWeaponType(NativePlayerItemTypes.Resolve(left!.State));
         if (IsUsableWeapon(player, right))
-            weapon = MapWeaponType(right!.State.ItemType);
+            weapon = MapWeaponType(NativePlayerItemTypes.Resolve(right!.State));
 
         return weapon switch {
             NativePlayerWeapon.Unarmed when hasShield => NativePlayerWeapon.UnarmedShield,
@@ -345,7 +346,7 @@ public static class NativePlayerPresentation
     }
 
     private static bool IsHoldingShield(EquippedItemSnapshot? item)
-        => item?.State is { Deleted: false, ItemType: ItemTypeShield, StatFlag: true };
+        => item?.State is { Deleted: false, StatFlag: true } state && NativePlayerItemTypes.Resolve(state) == ItemTypeShield;
 
     private static NativePlayerWeapon MapWeaponType(int itemType)
         => itemType switch {

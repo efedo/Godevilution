@@ -10,6 +10,10 @@
     <ProjectReference Include="../../protocol/Devilution.Protocol/Devilution.Protocol.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Open native item identities, not retail art or simulation state. -->
+    <EmbeddedResource Include="../../assets/txtdata/items/itemdat.tsv" LogicalName="Devilution.Client.Protocol.NativePlayerItems.tsv" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="../../server/src/Devilution.Diablo/NativeObjectCollision.cs" Link="NativeObjectCollision.cs" />
     <Compile Include="../../server/src/Devilution.Diablo/NativeMissileGraphics.cs" Link="NativeMissileGraphics.cs" />
     <!-- Share native path ordering for visual prediction without a simulation dependency. -->

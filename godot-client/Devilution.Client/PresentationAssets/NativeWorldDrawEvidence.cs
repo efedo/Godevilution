@@ -10,12 +10,12 @@ public sealed class NativeWorldDrawEvidence
 {
     private long nativeDraws, placeholders, helpers;
     private string? failure;
-    public void Record(bool nativeScene, uint level, NativeWorldDrawKind kind, bool native, uint entity, ulong tick)
+    public void Record(bool nativeScene, uint level, NativeWorldDrawKind kind, bool native, uint entity, ulong tick, string? detail = null)
     {
         if (!nativeScene || level > 8) return;
         if (native) { nativeDraws++; return; }
         placeholders++;
-        failure ??= $"Native world placeholder: {kind}, L{level}, entity {entity}, tick {tick}.";
+        failure ??= $"Native world placeholder: {kind}, L{level}, entity {entity}, tick {tick}." + (detail is null ? "" : $" {detail}");
     }
     public void RecordHelper(bool nativeScene, uint level, HelperOverlayKind kind, ulong tick)
     {

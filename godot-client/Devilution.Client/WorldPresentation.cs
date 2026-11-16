@@ -761,7 +761,8 @@ public partial class WorldPresentation : Node2D
                         history.RemoveAt(0);
                 }
             }
-            RecordWorldDraw(NativeWorldDrawKind.Player, center, false, player.EntityId);
+            RecordWorldDraw(NativeWorldDrawKind.Player, center, false, player.EntityId,
+                detail: nativePackConfigured ? $"Player art: {nativeBinding.Diagnostic ?? "no native selection"}." : "No native player pack.");
             if (actorFrame is { } semanticFrame)
                 DrawTextureFrame(semanticFrame, new Rect2(center - new Vector2(13, 13), new Vector2(26, 26)), color);
             else if (actorSelection is not null)
@@ -843,7 +844,8 @@ public partial class WorldPresentation : Node2D
                 anchorWidth: clip.EffectiveAnchorWidth);
         }
 
-        RecordWorldDraw(NativeWorldDrawKind.Player, anchor, binding.Frame is not null, player.EntityId, new Rect2((float)destination.X, (float)destination.Y, (float)destination.Width, (float)destination.Height));
+        RecordWorldDraw(NativeWorldDrawKind.Player, anchor, binding.Frame is not null, player.EntityId, new Rect2((float)destination.X, (float)destination.Y, (float)destination.Width, (float)destination.Height),
+            binding.Frame is null ? $"Player art: clip {selection?.ClipKey?.ToString() ?? "none"}; {binding.Diagnostic ?? "no frame"}." : null);
         if (binding.Frame is { } nativeFrame) {
             var rect = new Rect2(
                 (float)destination.X,
