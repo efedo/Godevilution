@@ -610,6 +610,7 @@ Windows toolchain command.
   rows), the corpse direction and the server's current action animation
   (`MonsterGraphic`, frame and timing; on a corpse, its death animation). They are excluded from canonical
   gameplay hashing; absent values keep the legacy marker drawing.
+- Optional `ObjectSnapshot.native_animation` field 51 carries the native object animation cursor (`_oAnimFrame`, `_oAnimCnt`, `_oAnimDelay`, `_oAnimLen`) for animated objects. It is presentation-only: excluded from canonical hashes, state identity and save bytes; older hosts omit it.
 - Optional `ProjectileSnapshot.native_animation` field 58 carries the server's
   presentation-only native missile graphic, direction and animation cursor
   (held, reversed or looping). It is excluded from canonical gameplay hashing;
