@@ -170,6 +170,7 @@ public sealed partial class DiabloCohortCodec
                 && property.GetIndexParameters().Length == 0
                 && !(key.Type == typeof(DiabloMonsterState) && property.Name is nameof(DiabloMonsterState.NativeMonsterType)
                     or nameof(DiabloMonsterState.NativeUniqueType) or nameof(DiabloMonsterState.Animation))
+                && !(key.Type == typeof(DiabloObjectState) && property.Name == nameof(DiabloObjectState.NativeAnimation))
                 && !(key.Type == typeof(DiabloCorpseState) && property.Name == nameof(DiabloCorpseState.Animation))
                 && !(key.Type == typeof(DiabloProjectileState) && property.Name is nameof(DiabloProjectileState.NativeAnimation) or nameof(DiabloProjectileState.NativeDrawFlag))
                 && (property.SetMethod is not null

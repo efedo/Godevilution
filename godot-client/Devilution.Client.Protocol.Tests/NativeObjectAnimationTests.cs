@@ -49,9 +49,38 @@ public sealed class NativeObjectAnimationTests
         evidence.ObserveObjectDraw(2, 9, type, level, false, true, "missing native object sheet");
         Assert.Contains($"L{level}", Assert.Throws<InvalidOperationException>(() => evidence.Capture()).Message);
         var legacy = new NativeSpriteJourneyEvidence("object");
-        legacy.ObserveObjectDraw(1, 9, type, 0, false, true, "Town");
         legacy.ObserveObjectDraw(1, 9, type, 9, false, true, "Later floor");
         Assert.Empty(legacy.Capture());
+    }
+
+    [Theory]
+    [InlineData(0)] [InlineData(1)] [InlineData(4)] [InlineData(5)] [InlineData(7)] [InlineData(8)]
+    public void CompatibilityWildcardDrawsAreAttributedToThePresentedLevelIncludingTown(uint presentedLevel)
+    {
+        var state = new ObjectSnapshot { EntityId = 70, NativeObjectId = 0, LevelId = 0 };
+        var evidence = new NativeSpriteJourneyEvidence("object");
+        evidence.ObserveObjectDraw(5, state.EntityId, state.NativeObjectId, state.LevelId, presentedLevel, true, false, null);
+        Assert.Equal(presentedLevel, Assert.Single(evidence.Capture(true)).LevelId);
+        evidence.ObserveObjectDraw(6, state.EntityId, state.NativeObjectId, state.LevelId, presentedLevel, false, true, "missing brazier sheet");
+        Assert.Contains($"L{presentedLevel}", Assert.Throws<InvalidOperationException>(evidence.ThrowIfFailed).Message);
+    }
+
+    [Fact]
+    public void NativePartialFrameAdvancesOnTheNextTickAndLateClientsAgree()
+    {
+        // Native SetupObject: one-based frame 3, delay 2, _oAnimCnt 1.
+        Assert.Equal(3U, NativeObjectAnimationClock.AdvanceFrame(2, 1, 2, 4, 100, 100));
+        Assert.Equal(3U, NativeObjectAnimationClock.AdvanceFrame(2, 1, 2, 4, 100, 100.99));
+        Assert.Equal(4U, NativeObjectAnimationClock.AdvanceFrame(2, 1, 2, 4, 100, 101));
+        Assert.Equal(1U, NativeObjectAnimationClock.AdvanceFrame(2, 1, 2, 4, 100, 103));
+        Assert.Equal(3U, NativeObjectAnimationClock.AdvanceFrame(2, 1, 2, 4, 100, 99));
+        Assert.Equal(3U, NativeObjectAnimationClock.AdvanceFrame(2, 1, 2, 4, 100, double.NaN));
+        Assert.Equal(3U, NativeObjectAnimationClock.AdvanceFrame(2, 1, 2, 4, 100, double.PositiveInfinity));
+        for (var elapsed = 0; elapsed < 80; elapsed++) {
+            var frame = (uint)((2 + (1 + elapsed) / 2) % 4); var count = (uint)((1 + elapsed) % 2);
+            Assert.Equal(NativeObjectAnimationClock.AdvanceFrame(2, 1, 2, 4, 100, 100 + elapsed + 0.75),
+                NativeObjectAnimationClock.AdvanceFrame(frame, count, 2, 4, (ulong)(100 + elapsed), 100 + elapsed + 0.75));
+        }
     }
 
     [Fact]

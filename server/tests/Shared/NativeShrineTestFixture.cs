@@ -38,11 +38,11 @@ internal sealed class NativeShrineTestFixture
     internal AuthoritativeCathedralItemRuntimeProfile ItemProfile => items;
     internal AuthoritativeWorldObject Shrine => World.Objects[ShrineEntityId];
 
-    internal NativeShrineTestFixture(int depth, int shrineType, uint seed = 2588, DiabloGameMode mode = DiabloGameMode.SinglePlayer, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null)
-        : this(depth, shrineType, seed, Cathedral.Value.Items.Catalog, mode, restoredItems, chestItemCount, nativeObjectType, nativeObjectSelectable, additionalNativeObjectType, productionItemBindings, sarcophagusTrapMissile, restoredSarcophagi, restoredTraps, nativeActor, nativeMissile) { }
+    internal NativeShrineTestFixture(int depth, int shrineType, uint seed = 2588, DiabloGameMode mode = DiabloGameMode.SinglePlayer, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null, int? nativeCandleAnimationCount = null)
+        : this(depth, shrineType, seed, Cathedral.Value.Items.Catalog, mode, restoredItems, chestItemCount, nativeObjectType, nativeObjectSelectable, additionalNativeObjectType, productionItemBindings, sarcophagusTrapMissile, restoredSarcophagi, restoredTraps, nativeActor, nativeMissile, nativeCandleAnimationCount) { }
 
     internal NativeShrineTestFixture(int depth, int shrineType, uint seed,
-        AuthoritativeCathedralThemeItemCatalog nativeItems, DiabloGameMode mode, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null)
+        AuthoritativeCathedralThemeItemCatalog nativeItems, DiabloGameMode mode, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null, int? nativeCandleAnimationCount = null)
     {
         if (sarcophagusTrapMissile is not null) { nativeObjectType = 48; additionalNativeObjectType = 53; }
         level = (uint)depth;
@@ -106,6 +106,11 @@ internal sealed class NativeShrineTestFixture
                 Var2 = sarcophagusTrapMissile is not null && slot == 3 ? 50 : 0,
                 Var3 = sarcophagusTrapMissile is int missile && slot == 3 ? missile : 0,
             };
+            // Canonical OBJ_CANDLE2 metadata supplies an ambient-loop fixture with the retained native counter.
+            if (slot == 2 && nativeCandleAnimationCount is int candleCount) {
+                if (nativeObjectType != 9 || candleCount is < 0 or > 1) throw new ArgumentOutOfRangeException(nameof(nativeCandleAnimationCount));
+                slots[slot] = slots[slot] with { AnimFlag = 1, AnimDelay = 2, AnimCount = candleCount, AnimLength = 4 };
+            }
             refs[value.PositionY * 112 + value.PositionX] = slot + 1;
             if (value.NativeObjectId == 48) refs[(value.PositionY - 1) * 112 + value.PositionX] = -(slot + 1);
         }

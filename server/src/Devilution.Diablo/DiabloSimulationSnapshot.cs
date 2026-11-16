@@ -306,7 +306,7 @@ public sealed record DiabloCorpseState(
 
 
 /** Immutable protocol-neutral world-object projection. */
-public sealed record DiabloObjectState(
+public sealed partial record DiabloObjectState(
     uint EntityId,
     uint ObjectId,
     uint LevelId,
@@ -964,6 +964,7 @@ public sealed partial class DiabloSimulation
                     PresentationKind = @object.PresentationKind,
                     HideWhenActivated = @object.HideWhenActivated,
                     AnimationFrame = @object.AnimationFrame,
+                    NativeAnimation = includeDoorPersistence ? null : WorldState.CaptureNativeObjectAnimation(@object, tick),
                     ActivatedAnimationFrame = @object.ActivatedAnimationFrame,
                     DialogueMessageId = @object.DialogueMessageId,
                     NativeRandomSeed = @object.NativeRandomSeed,

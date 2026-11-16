@@ -34,10 +34,15 @@ public sealed class NativeSpriteJourneyEvidence(string kind)
         if (!row.Native) failure ??= $"Native {kind} fallback on L{row.LevelId}, entity {row.EntityId}, graphic {row.Graphic}: {row.Diagnostic}";
     }
     /** Object draw rows are emitted only for intersecting raster/fallback bounds; an offscreen anchor does not exclude them. */
-    public void ObserveObjectDraw(ulong tick, uint entity, uint type, uint level, bool native, bool genericFallback, string? diagnostic)
+    public void ObserveObjectDraw(ulong tick, uint entity, uint type, uint presentedLevel, bool native, bool genericFallback, string? diagnostic)
+        => ObserveObjectDraw(tick, entity, type, presentedLevel, presentedLevel, native, genericFallback, diagnostic);
+
+    /** Level zero on the object is a compatibility wildcard, not its render destination. Town itself is presented level zero. */
+    public void ObserveObjectDraw(ulong tick, uint entity, uint type, uint sourceLevel, uint presentedLevel,
+        bool native, bool genericFallback, string? diagnostic)
     {
-        if (level is < 1 or > 8) return;
-        Observe(new NativeSpriteDrawObservation(tick, entity, level, (int)type, native && !genericFallback, true, diagnostic));
+        if (presentedLevel > 8) return;
+        Observe(new NativeSpriteDrawObservation(tick, entity, presentedLevel, (int)type, native && !genericFallback, true, diagnostic));
     }
     public void ThrowIfFailed() { if (failure is not null) throw new InvalidOperationException(failure); }
     public IReadOnlyList<NativeSpriteLevelEvidence> Capture(bool requireAny = false)

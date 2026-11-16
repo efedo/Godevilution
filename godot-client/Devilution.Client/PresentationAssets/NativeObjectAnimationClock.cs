@@ -10,6 +10,15 @@ public sealed class NativeObjectAnimationClock
     private readonly record struct Phase(uint Type, uint Frame, int X, int Y, ulong Since);
     public void Reset() { phases.Clear(); level = null; }
 
+    /** ProcessObjects increments the retained counter before testing the native delay, including partial frames. */
+    internal static uint AdvanceFrame(uint frame, uint frameTick, uint ticksPerFrame, uint frameCount,
+        ulong snapshotTick, double presentationTick)
+    {
+        var elapsed = double.IsFinite(presentationTick) ? Math.Max(0, presentationTick - snapshotTick) : 0;
+        var steps = Math.Floor((frameTick + elapsed) / ticksPerFrame) % frameCount;
+        return 1 + (uint)((frame + steps) % frameCount);
+    }
+
     public uint Frame(NativeObjectDefinition definition, ObjectSnapshot state, ulong snapshotTick, double presentationTick)
     {
         if (!definition.Animated || definition.AnimLen <= 1 || state.AnimationFrame < 1 || state.AnimationFrame > definition.AnimLen)

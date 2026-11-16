@@ -10,7 +10,7 @@ internal sealed record NativeObjectDrawObservation(ulong SnapshotTick, uint Enti
     uint LevelId, int PositionX, int PositionY, uint NativeFrame, bool Activated, bool Destroyed, bool TrapArmed,
     bool NativeArt, bool GenericFallback, string? PackId, string? AtlasPath, int NativeWidth,
     float AnchorX, float AnchorY, float DrawX, float DrawY, int Width, int Height,
-    bool AnchorInsideViewport, string? Diagnostic, uint DrawnFrame = 0);
+    bool AnchorInsideViewport, string? Diagnostic, uint DrawnFrame = 0, uint PresentedLevelId = 0);
 
 public partial class WorldPresentation
 {
@@ -29,7 +29,7 @@ public partial class WorldPresentation
         for (var i = 0; i < nativeObjectDraws.Count; i++) {
             var row = nativeObjectDraws[i];
             // These rows exist only for intersecting raster/fallback bounds, including sprites whose anchor is offscreen.
-            evidence.ObserveObjectDraw(row.SnapshotTick, row.EntityId, row.NativeObjectId, row.LevelId, row.NativeArt, row.GenericFallback, row.Diagnostic);
+            evidence.ObserveObjectDraw(row.SnapshotTick, row.EntityId, row.NativeObjectId, row.LevelId, row.PresentedLevelId, row.NativeArt, row.GenericFallback, row.Diagnostic);
         }
     }
 
@@ -85,6 +85,6 @@ public partial class WorldPresentation
             state.LevelId, state.PositionX, state.PositionY, state.AnimationFrame, state.Activated, state.Destroyed, state.TrapArmed,
             native, !native, packId, atlasPath, nativeWidth, anchor.X, anchor.Y, bounds.Position.X, bounds.Position.Y,
             (int)bounds.Size.X, (int)bounds.Size.Y, anchor.X >= 0 && anchor.Y >= 0 && anchor.X < size.X && anchor.Y < size.Y,
-            diagnostic, drawnFrame));
+            diagnostic, drawnFrame, currentLevel.Id));
     }
 }
