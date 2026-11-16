@@ -9,6 +9,16 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-11-16 — Solid objects, object art, portals, smooth lighting (2.6j–2.6m)
+
+On `b0a5dbf64`: server 2538, Diablo 4194 and client 2594 passed; native comparisons 5 Domain
+and 261 Diablo cases. One client allocation test (`NativeMonsterFrameSamplingTests`) failed in
+the full run and passes alone. Journeys then exposed a shield hidden by its authored item type;
+player art now uses the native item type (`e9cff032c`). A visible L8 run on `e767cfec8`
+passed and its captures show native braziers and wall torches with no fallback marker; its
+fresh-host resume died in a fight on L6. Headless on `e767cfec8`: normal L8, door, shrine,
+theme and 10 Hz micro passed first time; 20 Hz micro passed on rerun after an asset import
+timeout; sarcophagus passed on the third run after two journey-bot deaths.
 ### 2026-11-15 — Bot chase, item and missile art, lighting (2.6f–2.6i)
 
 On `0b95704b8`: server 2461, Diablo 4097 and client 2444 passed; native comparisons 5 Domain
