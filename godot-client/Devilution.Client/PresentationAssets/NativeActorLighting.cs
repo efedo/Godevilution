@@ -7,6 +7,8 @@ namespace Devilution.Client.PresentationAssets;
 /** Per-sprite rules from world_renderer.cpp; colour translations are supplied by the native art. */
 public readonly record struct NativeActorLighting(bool FullBright = false, int Bias = 0, bool Infravision = false, bool HideInDarkness = false)
 {
+    public NativeActorShade Resolve(float light) => new(FullBright || Infravision && light > 8, Bias, !HideInDarkness || light < 15);
+
     public NativeActorShade Resolve(byte light) => new(FullBright || Infravision && light > 8, Bias, !HideInDarkness || light < 15);
 
     /** DrawPlayerSprite: MyPlayer is unshaded in vanilla; other players use max(light-5,0). */

@@ -84,23 +84,28 @@ public partial class WorldPresentation
             dungeonLightMaterial.SetShaderParameter(LightSizeParameter, new Vector2(currentLevel.Width, currentLevel.Height));
             dungeonLightMaterial.SetShaderParameter(TileSizeParameter, TileSize);
         }
-        if (rebuilt || lightingWasTown) Material = dungeonLightMaterial;
+        var changed = false;
         NativeDungeonLightSources.CollectKnown(snapshot, player.LevelId, Math.Floor(tick), dungeonSources, localVisualPosition, currentLevel.Blocked, currentLevel.Width);
         var sources = CollectionsMarshal.AsSpan(dungeonSources);
         if (rebuilt || lightingWasTown || !sources.SequenceEqual(CollectionsMarshal.AsSpan(previousDungeonSources))) {
             if (dungeonLight!.Update(sources) || rebuilt) {
+                changed = true;
                 for (var i = 0; i < dungeonLightPixels.Length; i++) dungeonLightPixels[i] = (byte)(dungeonLight.Levels[i] * 17);
                 dungeonLightImage!.SetData(currentLevel.Width, currentLevel.Height, false, Image.Format.R8, dungeonLightPixels);
                 dungeonLightTexture!.Update(dungeonLightImage);
             }
             previousDungeonSources.Clear(); previousDungeonSources.AddRange(dungeonSources);
         }
+        var material = SmoothLighting ? RefreshSmoothLighting(tick, changed, rebuilt || lightingWasTown) : dungeonLightMaterial!;
+        if (rebuilt || lightingWasTown || boundLightSmooth != SmoothLighting) {
+            Material = material; boundLightSmooth = SmoothLighting; lastLightOrigin = null; lastLightIsometric = null;
+        }
         lightingWasTown = false;
         var isometric = nativeSceneViewport is not null;
         var screenOrigin = nativeSceneViewport is { } view ? new Vector2((float)view.OriginX, (float)view.OriginY) : new Vector2(OriginX, OriginY);
         var origin = new Vector2(GlobalPosition.X + screenOrigin.X, GlobalPosition.Y + screenOrigin.Y);
-        if (origin != lastLightOrigin) { dungeonLightMaterial!.SetShaderParameter(LightOriginParameter, origin); lastLightOrigin = origin; }
-        if (lastLightIsometric != isometric) { dungeonLightMaterial!.SetShaderParameter(IsometricParameter, isometric); lastLightIsometric = isometric; }
+        if (origin != lastLightOrigin) { material.SetShaderParameter(LightOriginParameter, origin); lastLightOrigin = origin; }
+        if (lastLightIsometric != isometric) { material.SetShaderParameter(IsometricParameter, isometric); lastLightIsometric = isometric; }
     }
 
     private static void SetRetainedLightCell(CanvasItem canvas, int x, int y)

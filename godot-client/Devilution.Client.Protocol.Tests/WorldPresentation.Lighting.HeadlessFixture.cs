@@ -1,4 +1,5 @@
 using Devilution.Client.Protocol;
+using Devilution.Client.PresentationAssets;
 using Devilution.Protocol.V1;
 using Godot;
 
@@ -17,7 +18,18 @@ namespace Godot
         public Vector2 Origin { get; private set; }
         public int OriginAssignments { get; private set; }
         public ImageTexture? Texture { get; private set; }
-        public void SetShaderParameter(StringName name, ImageTexture value) => Texture = value;
+        public ImageTexture? CurrentMap { get; private set; }
+        public ImageTexture? PreviousMap { get; private set; }
+        public ImageTexture? WallsMap { get; private set; }
+        public float Blend { get; private set; } = 1;
+        public int BlendAssignments { get; private set; }
+        public void SetShaderParameter(StringName name, ImageTexture value) {
+            Texture = value;
+            if (name.Text == "native_lightmap") CurrentMap = value;
+            if (name.Text == "native_light_previous") PreviousMap = value;
+            if (name.Text == "native_light_walls") WallsMap = value;
+        }
+        public void SetShaderParameter(StringName name, float value) { Blend = value; BlendAssignments++; }
         public void SetShaderParameter(StringName name, Vector2 value)
         {
             if (name.Text == "native_light_origin") { Origin = value; OriginAssignments++; }
@@ -27,7 +39,7 @@ namespace Godot
     }
     public sealed class Image : IDisposable
     {
-        public enum Format { R8 }
+        public enum Format { R8, Rf }
         public int SetDataCount { get; private set; }
         public static Image CreateFromData(int width, int height, bool mipmaps, Format format, byte[] data) => new();
         public void SetData(int width, int height, bool mipmaps, Format format, byte[] data) => SetDataCount++;
@@ -43,12 +55,21 @@ namespace Godot
     public partial class CanvasItem
     {
         public Vector2 LightCell { get; private set; }
+        public Vector2 LightPosition { get; private set; }
         public bool Visible { get; set; } = true; // CanvasItem/Control startup visibility matches Godot.
         public bool Unlit { get; private set; }
+        public bool LightActor { get; private set; }
         public int Bias { get; private set; }
         public int UniformAssignments { get; private set; }
-        public void SetInstanceShaderParameter(StringName name, Vector2 value) => LightCell = value;
-        public void SetInstanceShaderParameter(StringName name, bool value) { Unlit = value; UniformAssignments++; }
+        public void SetInstanceShaderParameter(StringName name, Vector2 value) {
+            if (name.Text == "native_light_position") LightPosition = value;
+            else LightCell = value;
+        }
+        public void SetInstanceShaderParameter(StringName name, bool value) {
+            if (name.Text == "native_light_actor") LightActor = value;
+            else Unlit = value;
+            UniformAssignments++;
+        }
         public void SetInstanceShaderParameter(StringName name, int value) { Bias = value; UniformAssignments++; }
         public void QueueRedraw() { }
     }
@@ -103,6 +124,7 @@ namespace Devilution.Client
             var actor = retainedActors.Values.SelectMany(value => value).Single(value => value.EntityId == id);
             lightTestDraws[id] = 0;
             lightTestSlots[id] = new RetainedActorSlot(this, actor.Cell.X, actor.Cell.Y) { Actor = actor };
+            BindRetainedActorPositions();
         }
         internal void RebindLightProbe(uint slotId, uint actorId) => lightTestSlots[slotId].Actor = lightTestSlots[actorId].Actor;
         internal void AdvanceLightProbes(byte light)
@@ -123,11 +145,12 @@ namespace Devilution.Client
             viewport = AuthoritativeWorldViewport.Create(808, 520, width, height, 15, 15);
         }
 
-        internal void AdvanceLightTest(NativeSceneViewport? native, ClientPresentationPosition? local = null)
+        internal void AdvanceLightTest(NativeSceneViewport? native, ClientPresentationPosition? local = null, double? tick = null)
         {
             nativeSceneViewport = native;
             localVisualPosition = local;
-            RefreshDungeonLighting(snapshot!.Players[0], snapshot.Tick);
+            nativePlayerPresentationTick = tick ?? snapshot!.Tick;
+            RefreshDungeonLighting(snapshot!.Players[0], tick ?? snapshot.Tick);
         }
 
         internal NativeSceneRefresh LightTestRetention(NativeSceneViewport view)
@@ -137,10 +160,35 @@ namespace Devilution.Client
             snapshot!.Players[0].LevelId = level;
             currentLevel = new(level, currentLevel.Width, currentLevel.Height, currentLevel.Blocked);
         }
+        internal void SetLightTestSolids(params int[] blocked)
+            => currentLevel = currentLevel with { Blocked = new HashSet<int>(blocked) };
+        internal string LightTestNativeShader => DungeonLightingShader;
+        internal string LightTestActiveShader => Material?.Shader?.Code ?? "";
+        internal float LightTestBlend => Material!.Blend;
+        internal (bool Current, bool Previous, bool Walls) LightTestBindings
+            => (ReferenceEquals(Material?.CurrentMap, dungeonLightTexture), ReferenceEquals(Material?.PreviousMap, smoothPreviousTexture), ReferenceEquals(Material?.WallsMap, smoothWallsTexture));
+        internal int LightTestPreviousUploads => smoothPreviousTexture?.Updates ?? 0;
+        internal int LightTestWallUploads => smoothWallsTexture?.Updates ?? 0;
+        internal float LightTestSample(double x, double y) => NativeSmoothLighting.Sample(smoothLightTransition!.Target,
+            smoothLightTransition.Previous, smoothWallPixels, currentLevel.Width, currentLevel.Height, x, y, lightBlend);
+        internal ReadOnlySpan<byte> LightTestWalls => smoothWallPixels;
+        internal ReadOnlySpan<float> LightTestPrevious => System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(smoothPreviousPixels);
+        internal void SetLightProbePresentedPosition(uint id, ClientPresentationPosition position) {
+            var anchor = nativeSceneViewport!.Value.CellBottomAnchor(position.X, position.Y);
+            displayedPositions[id] = new Vector2((float)anchor.X, (float)anchor.Y);
+        }
+        internal void AddLightProbeAt(uint id, NativeActorLighting lighting, int x, int y) {
+            AddNativeSceneActorCommand(retainedActors, x, y, 2, id, 0, 0, () => lightTestDraws[id]++, lighting: lighting);
+            BindLightProbe(id);
+        }
+        internal bool LightProbeIsActor(uint id) => lightTestSlots[id].Canvas.LightActor;
+        internal Vector2 LightProbePosition(uint id) => lightTestSlots[id].Canvas.LightPosition;
+        internal float LightProbeLevel(uint id) => SmoothActorLevel(lightTestSlots[id].Actor!);
+        internal void RefreshLightProbePositions() => RefreshRetainedActorPositions(nativeSceneViewport!.Value);
         internal bool HasLightTestMaterial => Material is not null;
         internal int LightTestUploads => dungeonLightTexture?.Updates ?? 0;
-        internal int LightTestOriginUpdates => dungeonLightMaterial?.OriginAssignments ?? 0;
-        internal Vector2 LightTestOrigin => dungeonLightMaterial!.Origin;
+        internal int LightTestOriginUpdates => Material?.OriginAssignments ?? 0;
+        internal Vector2 LightTestOrigin => Material!.Origin;
         internal byte LightTestLevelAt(int x, int y) => dungeonLight!.At(x, y);
         internal ReadOnlySpan<byte> LightTestPixels => dungeonLightPixels;
         internal static Vector2 LightTestCell(int x, int y)
