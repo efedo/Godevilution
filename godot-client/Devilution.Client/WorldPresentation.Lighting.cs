@@ -62,7 +62,7 @@ public partial class WorldPresentation
 
     private void RefreshDungeonLighting(PlayerSnapshot? player, double tick)
     {
-        if (snapshot is null || player is null || !NativeDungeonFamilies.IsAvailable(player.LevelId) || currentLevel.Width <= 0 || currentLevel.Height <= 0) {
+        if (snapshot is null || player is null || !NativeDungeonArtScope.Contains(player.LevelId) || currentLevel.Width <= 0 || currentLevel.Height <= 0) {
             if (!lightingWasTown) Material = null;
             lightingWasTown = true; lightPlayerPose = null;
             return;
@@ -86,18 +86,19 @@ public partial class WorldPresentation
             dungeonLightMaterial.SetShaderParameter(LightSizeParameter, new Vector2(currentLevel.Width, currentLevel.Height));
             dungeonLightMaterial.SetShaderParameter(TileSizeParameter, TileSize);
         }
+        var preLightChanged = RefreshCavePreLight(player.LevelId);
         var changed = false;
         NativeDungeonLightSources.CollectKnown(snapshot, player.LevelId, Math.Floor(tick), dungeonSources, localVisualPosition, currentLevel.Blocked, currentLevel.Width, dungeonSourceIds);
         var sources = CollectionsMarshal.AsSpan(dungeonSources);
         var ids = CollectionsMarshal.AsSpan(dungeonSourceIds);
         var identitiesChanged = !ids.SequenceEqual(CollectionsMarshal.AsSpan(previousDungeonSourceIds));
-        var resetBlend = rebuilt || lightingWasTown;
+        var resetBlend = rebuilt || lightingWasTown || preLightChanged;
         if (SmoothLighting) resetBlend |= ObserveLightPlayerSnap(player)
             || !NativeDungeonLightSources.CanBlendMovement(CollectionsMarshal.AsSpan(previousDungeonSources),
                 CollectionsMarshal.AsSpan(previousDungeonSourceIds), sources, ids);
         else lightPlayerPose = null;
-        if (rebuilt || lightingWasTown || identitiesChanged || !sources.SequenceEqual(CollectionsMarshal.AsSpan(previousDungeonSources))) {
-            if (dungeonLight!.Update(sources) || rebuilt) {
+        if (rebuilt || lightingWasTown || preLightChanged || identitiesChanged || !sources.SequenceEqual(CollectionsMarshal.AsSpan(previousDungeonSources))) {
+            if (dungeonLight!.Update(sources, preLight: cavePreLight) || rebuilt || preLightChanged) {
                 changed = true;
                 for (var i = 0; i < dungeonLightPixels.Length; i++) dungeonLightPixels[i] = (byte)(dungeonLight.Levels[i] * 17);
                 dungeonLightImage!.SetData(currentLevel.Width, currentLevel.Height, false, Image.Format.R8, dungeonLightPixels);

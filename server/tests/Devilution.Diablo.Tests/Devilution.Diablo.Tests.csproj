@@ -23,6 +23,7 @@
     <ProjectReference Include="../../../tools/Native.Setup/Native.Setup.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../Shared/CavesRunTestFixture.cs" Link="CavesRunTestFixture.cs" />
     <Compile Include="../Shared/CavesMetadataTestFixture.cs" Link="CavesMetadataTestFixture.cs" />
     <Compile Include="../Shared/HellMetadataTestFixture.cs" Link="HellMetadataTestFixture.cs" />
     <Compile Include="../Shared/NativeShrineTestFixture.cs" Link="NativeShrineTestFixture.cs" />

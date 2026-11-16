@@ -448,7 +448,7 @@ public sealed partial class DiabloWorldState
                 throw new InvalidDataException("Native actor occupancy is outside its level.");
             var index = y * 112 + x;
             if (grid[index] != 0 && Math.Abs(grid[index]) != Math.Abs(marker))
-                throw new InvalidDataException("Native actor occupancy has conflicting bindings.");
+                throw new InvalidDataException($"Native actor occupancy on L{levelId} at ({x},{y}) conflicts: {grid[index]} and {marker}.");
             grid[index] = marker;
         }
         // Native dPlayer holds player index + 1 (negated on the future tile); multiplayer
@@ -466,7 +466,7 @@ public sealed partial class DiabloWorldState
             var native = monster.NativeInitialization
                 ?? throw new InvalidDataException("Native item placement has an unbound monster.");
             var marker = native.InitialState.Slot + 1;
-            Mark(monsterRefs, monster.PositionX, monster.PositionY, marker);
+            Mark(monsterRefs, monster.PositionX, monster.PositionY, monster.NativeAiVars is { Charging: true } ? -marker : marker);
             if (monster.IsMoving) Mark(monsterRefs, monster.FuturePositionX, monster.FuturePositionY, -marker);
         }
         return (playerRefs, monsterRefs);

@@ -993,12 +993,18 @@ public sealed partial class DiabloCombatCommandProcessor
      */
     private bool IsNativeRetreatTarget(AuthoritativeCombatTarget target)
     {
+        // Monster::isPossibleToHit also excludes Charge, for melee and every missile hit path using these goal gates.
+        if (target.NativeAiVars is { Charging: true })
+            return true;
         if (UsesNativeCounselorAi(target) && target.CounselorRetreatTicks != 0)
             return true;
 
-        // Illusion Weaver uses the native Sneak controller; its retreat
-        // countdown is the authoritative representation of MonsterGoal::Retreat.
-        return UsesNativeAi(target, "Sneak") && target.SneakRetreatTicks != 0;
+        // Only Illusion Weaver (MT_ILLWEAV) is unhittable while retreating; other Sneak
+        // monsters stay hittable. Native SneakAi keeps MonsterGoal::Retreat in NativeSneak;
+        // the compatibility path uses the retreat countdown.
+        return UsesNativeAi(target, "Sneak")
+            && (target.SneakRetreatTicks != 0 || target.NativeSneak is { Retreat: true })
+            && IsNativeIllusionWeaver(target);
     }
 
     /**

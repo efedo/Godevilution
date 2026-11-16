@@ -7,11 +7,13 @@ param(
     [switch]$CommandTimingTrace,
     # All-class profile only: the deepest floor this test reaches, and the played-character
     # definition that starts it (tools/native-test-heroes); a fresh Warrior when omitted.
-    [ValidateRange(1, 8)] [int]$TargetDepth = 4,
+    [ValidateRange(1, 12)] [int]$TargetDepth = 4,
     # All-class profile only, for development runs: floors above this one are traversed without a
     # kill. Acceptance evidence uses the default of 1 (a kill on every floor).
-    [ValidateRange(1, 8)] [int]$FirstFightDepth = 1,
+    [ValidateRange(1, 12)] [int]$FirstFightDepth = 1,
     [string]$TestParticipant,
+    # Opt in to the Caves route; the ordinary journey remains limited to L8.
+    [switch]$IncludeCaves,
     # Optional C2 dungeon seed; omitted preserves the existing fixed seed 2588.
     [Nullable[System.UInt32]]$CatacombsSeed,
     [switch]$RequireTrappedDoor,
@@ -48,6 +50,16 @@ if (($allClass -and ($profileMetadata.formatVersion -ne 6 -or
     throw 'The supplied directory is not the explicit native Town/L1-L4 profile.'
 }
 
+function Assert-NativeDepthJourneyDestination([bool]$AllClass, [bool]$IncludeCaves, [uint32]$TargetDepth, [uint32]$FirstFightDepth) {
+    if (-not ('Devilution.Client.Acceptance.NativeDepthResumeEvidence' -as [type])) {
+        Add-Type -Path (Join-Path $repositoryRoot 'godot-client/Devilution.Client/Acceptance/NativeDepthResumeEvidence.cs') -ErrorAction Stop
+    }
+    [Devilution.Client.Acceptance.NativeDepthResumeEvidence]::VerifyCavesOption($IncludeCaves, $AllClass, $TargetDepth, $FirstFightDepth)
+}
+Assert-NativeDepthJourneyDestination $allClass $IncludeCaves $TargetDepth $FirstFightDepth
+if ($IncludeCaves -and -not (Test-Path -LiteralPath (Join-Path $profileRoot 'native_caves_population') -PathType Container)) {
+    throw '-IncludeCaves requires the setup-built Caves metadata sidecar in this profile.'
+}
 $sessionDirectory = Join-Path $profileRoot ('sessions/depth-progression-' + [guid]::NewGuid().ToString('N'))
 $launcher = Join-Path $repositoryRoot 'godot-client/run-local-client.ps1'
 $arguments = @{
@@ -105,17 +117,21 @@ $previousMissilePack = $env:GODEVILUTION_NATIVE_MISSILE_PACK
 $previousRequiredMissileArt = $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MISSILE_ART
 $previousItemPack = $env:GODEVILUTION_NATIVE_ITEM_PACK
 $previousRequiredItemArt = $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_ITEM_ART
+$previousRequiredObjectArt = $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_OBJECT_ART
 $previousMonsterPack = $env:GODEVILUTION_NATIVE_MONSTER_PACK
 $previousRequiredMonsterArt = $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MONSTER_ART
+$previousCaves = $env:GODEVILUTION_NATIVE_DEPTH_CAVES
 $previousTarget = $env:GODEVILUTION_NATIVE_DEPTH_TARGET
 $previousFirstFight = $env:GODEVILUTION_NATIVE_DEPTH_FIRST_FIGHT
 try {
 $env:GODEVILUTION_NATIVE_MONSTER_PACK = $resolvedMonsterPack
 $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MONSTER_ART = '1'
 $env:GODEVILUTION_NATIVE_ITEM_PACK = $resolvedItemPack
+$env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_OBJECT_ART = '1'
 $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_ITEM_ART = '1'
 $env:GODEVILUTION_NATIVE_MISSILE_PACK = $resolvedMissilePack
 $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MISSILE_ART = '1'
+$env:GODEVILUTION_NATIVE_DEPTH_CAVES = if ($IncludeCaves) { '1' } else { $null }
 $env:GODEVILUTION_NATIVE_DEPTH_TARGET = [string]$TargetDepth
 $env:GODEVILUTION_NATIVE_DEPTH_FIRST_FIGHT = [string]$FirstFightDepth
 $journeyPhase = if ($allClass) { 'NativeDepthJourney' } else { 'CathedralNativeDepthProgressionJourney' }
@@ -191,7 +207,7 @@ function Assert-NativeDepthObjectEvidence($journey, [int]$TargetDepth, [bool]$Ha
         throw 'The Catacombs journey lacks its required door-trap evidence.'
     }
     if ($RequireShrine -and ($journey.ShrineOperated -ne $true -or $route.Shrine.Entity -le 0 -or
-        $route.Shrine.Level -lt 1 -or $route.Shrine.Level -gt 8 -or [string]::IsNullOrWhiteSpace($route.Shrine.Message) -or
+        $route.Shrine.Level -lt 1 -or $route.Shrine.Level -gt $TargetDepth -or [string]::IsNullOrWhiteSpace($route.Shrine.Message) -or
         [string]$route.Shrine.PlayerAfterEffect -notmatch '^[A-Za-z0-9+/]+={0,2}$')) {
         throw 'The Catacombs journey lacks its required shrine and lasting-effect evidence.'
     }
@@ -217,20 +233,21 @@ if ($allClass) {
         throw "The Warrior Journey lacks its Town checkpoint or a kill with XP on every floor through L$TargetDepth."
     }
     Assert-NativeDepthMonsterEvidence $journey $FirstFightDepth $TargetDepth
+    Assert-NativeWorldArtEvidence $journey.NativeWorldArt
+    Assert-NativeSpriteEvidence $journey.NativeObjectArt 'object'
     Assert-NativeSpriteEvidence $journey.NativeItemArt 'item'
     Assert-NativeSpriteEvidence $journey.NativeMissileArt 'missile' $journey.NativeMissileArtExpectedLevels
     if ($Visible) { Assert-NativeDepthFightCaptures $journey $FirstFightDepth $TargetDepth $sessionDirectory }
     Assert-NativeDepthObjectEvidence $journey $TargetDepth ($null -ne $env:GODEVILUTION_NATIVE_CATACOMBS_SEED) ([bool]$RequireTrappedDoor) ([bool]$RequireShrine) ([bool]$RequireThemeObject) ([bool]$RequireTrappedSarcophagus)
-    # From L5 down, the Warrior returns by L5's warp-up, which opens the Town warp (batch 2.2c).
-    if ($TargetDepth -ge 5 -and ($journey.TownWarp.Opened -ne $true -or $journey.TownWarp.ArrivalX -ne 49 -or $journey.TownWarp.ArrivalY -ne 22)) {
-        throw 'The Warrior Journey did not open and take the single-player Town warp.'
-    }
+    # Caves runs return through L9, ordinary runs through L5; both unlock the native Town shortcut.
+    [Devilution.Client.Acceptance.NativeDepthResumeEvidence]::VerifyReturnWarp([uint32]$TargetDepth,
+        ($journey.TownWarp.Opened -eq $true), [int]$journey.TownWarp.ArrivalX, [int]$journey.TownWarp.ArrivalY)
     # Town, each floor on first entry, and Town again, each drawn with native scene layers;
     # L5-L8 with the Catacombs family and the native player (batch 2.3).
     $draws = @($journey.NativeDraws)
     if ([string]::Join(',', [string[]]@($draws | ForEach-Object { $_.LevelId })) -cne [string]::Join(',', @(0) + @(1..$TargetDepth) + @(0)) -or
         @($draws | Where-Object { $_.FloorDraws -le 0 -or $_.ContentDraws -le 0 -or $_.ActorDraws -le 0 }).Count -ne 0 -or
-        @($draws | Where-Object { $_.LevelId -ge 5 -and ($_.Location -cne 'catacombs' -or $_.NativePlayer -ne $true) }).Count -ne 0 -or
+        @($draws | Where-Object { $_.LevelId -ge 5 -and ($_.Location -cne [Devilution.Client.Acceptance.NativeDepthResumeEvidence]::ExpectedSceneLocation([uint32]$_.LevelId) -or $_.NativePlayer -ne $true) }).Count -ne 0 -or
         $journey.Visible -ne [bool]$Visible -or
         ($Visible -and @($draws | Where-Object { -not $_.Capture -or
             -not (Test-Path -LiteralPath (Join-Path $sessionDirectory $_.Capture) -PathType Leaf) }).Count -ne 0)) {
@@ -409,6 +426,7 @@ Write-Output "Native Town/L1-L4 Journey and fresh-host retention passed: $summar
     $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MISSILE_ART = $previousRequiredMissileArt
     $env:GODEVILUTION_NATIVE_ITEM_PACK = $previousItemPack
     $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_ITEM_ART = $previousRequiredItemArt
+    $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_OBJECT_ART = $previousRequiredObjectArt
     $env:GODEVILUTION_NATIVE_MONSTER_PACK = $previousMonsterPack
     $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MONSTER_ART = $previousRequiredMonsterArt
     $env:GODEVILUTION_NATIVE_CATACOMBS_SEED = $previousCatacombsSeed
@@ -419,6 +437,7 @@ Write-Output "Native Town/L1-L4 Journey and fresh-host retention passed: $summar
     $env:GODEVILUTION_NATIVE_DEPTH_TRAPPED_DOOR_LEVEL = $previousDoorLevel
     $env:GODEVILUTION_NATIVE_DEPTH_TRAPPED_DOOR_X = $previousDoorX
     $env:GODEVILUTION_NATIVE_DEPTH_TRAPPED_DOOR_Y = $previousDoorY
+    $env:GODEVILUTION_NATIVE_DEPTH_CAVES = $previousCaves
     $env:GODEVILUTION_NATIVE_DEPTH_TARGET = $previousTarget
     $env:GODEVILUTION_NATIVE_DEPTH_FIRST_FIGHT = $previousFirstFight
 }

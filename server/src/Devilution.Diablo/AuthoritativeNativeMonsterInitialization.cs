@@ -38,7 +38,7 @@ public sealed record AuthoritativeNativeMonsterInitialization(
         && AuthoritativeNativeDungeonFamilyContext.HasPopulation(family)
         && DungeonDepth > NativeDungeonFamilies.Cathedral.LastDepth;
 
-    /** C2-only Special graphic metadata; absent from legacy serialized initialization. */
+    /** Native dungeon Special graphic metadata; absent from legacy serialized initialization. */
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int NativeSpecialAttackFrameCount { get; init; }
 

@@ -10,6 +10,7 @@ public static class NativePlayerArtNames
     public const string CathedralLocation = "cathedral";
     /** Scene and object art location of L5-L8; players use the dungeon (Cathedral) animations there. */
     public const string CatacombsLocation = "catacombs";
+    public const string CavesLocation = "caves";
 }
 
 public sealed record NativePlayerClipMetadata(

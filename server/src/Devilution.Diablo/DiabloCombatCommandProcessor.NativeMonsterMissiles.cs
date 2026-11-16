@@ -36,6 +36,7 @@ public sealed partial class DiabloCombatCommandProcessor
         switch (state.Kind) {
         case AuthoritativeNativeMonsterMissileKind.Acid:
         case AuthoritativeNativeMonsterMissileKind.MagmaBall:
+        case AuthoritativeNativeMonsterMissileKind.BloodStar:
             AdvanceNativeGenericProjectile(tick, projectile, players, events);
             break;
         case AuthoritativeNativeMonsterMissileKind.AcidSplat:
@@ -45,11 +46,23 @@ public sealed partial class DiabloCombatCommandProcessor
             AdvanceNativeAcidPuddle(tick, projectile, players, events);
             break;
         case AuthoritativeNativeMonsterMissileKind.MagmaBallExplosion:
+        case AuthoritativeNativeMonsterMissileKind.BloodStarExplosion:
             if (--projectile.RemainingTicks == 0)
                 world.Projectiles.Remove(projectile.EntityId);
             break;
+        case AuthoritativeNativeMonsterMissileKind.ThinLightning:
         case AuthoritativeNativeMonsterMissileKind.Lightning:
             AdvanceNativeMonsterLightning(tick, projectile, players, events);
+            break;
+        case AuthoritativeNativeMonsterMissileKind.ThinLightningControl:
+        case AuthoritativeNativeMonsterMissileKind.InfernoControl:
+            AdvanceNativeCavesMissileController(projectile);
+            break;
+        case AuthoritativeNativeMonsterMissileKind.Inferno:
+            AdvanceNativeMonsterInferno(tick, projectile, players, events);
+            break;
+        case AuthoritativeNativeMonsterMissileKind.Rhino:
+            AdvanceNativeSnakeCharge(tick, projectile, players, events);
             break;
         default:
             throw new InvalidDataException("A native monster missile has no process function.");
@@ -188,25 +201,25 @@ public sealed partial class DiabloCombatCommandProcessor
         }
         world.Projectiles.Remove(projectile.EntityId);
         var acid = state.Kind == AuthoritativeNativeMonsterMissileKind.Acid;
+        var bloodStar = state.Kind == AuthoritativeNativeMonsterMissileKind.BloodStar;
+        var expiryKind = acid ? AuthoritativeNativeMonsterMissileKind.AcidSplat
+            : bloodStar ? AuthoritativeNativeMonsterMissileKind.BloodStarExplosion : AuthoritativeNativeMonsterMissileKind.MagmaBallExplosion;
+        var expiryState = state with { Kind = expiryKind, LastCollisionTargetHash = 0 };
+        var expiryFrames = bloodStar ? (state.BloodStarGraphic == "BloodStar" ? 7 : 6) : NativeMagmaBallExplosionAnimationLength;
         // The expiry missile's AddMissileExplosion copies the parent's tile, start and traveled.
         var expiry = new AuthoritativeProjectile(
             AllocateProjectileEntityId(), projectile.SourceEntityId, 0, projectile.SpellId, projectile.LevelId,
             projectile.StartX, projectile.StartY, projectile.PositionX, projectile.PositionY,
             0, projectile.DamageType, 0,
-            (uint)(acid ? NativeAcidSplatAnimationLength : NativeMagmaBallExplosionAnimationLength), allowZeroSpellId: true) {
-            Behavior = acid ? AuthoritativeProjectileBehavior.AcidSplat : AuthoritativeProjectileBehavior.MonsterMagic,
+            (uint)(acid ? NativeAcidSplatAnimationLength : expiryFrames), allowZeroSpellId: true) {
+            Behavior = acid ? AuthoritativeProjectileBehavior.AcidSplat : bloodStar ? AuthoritativeProjectileBehavior.BloodStar : AuthoritativeProjectileBehavior.MonsterMagic,
             Phase = acid ? AuthoritativeProjectilePhase.Travel : AuthoritativeProjectilePhase.Impact,
-            NativeMissileId = (acid ? AuthoritativeNativeMonsterMissileKind.AcidSplat
-                : AuthoritativeNativeMonsterMissileKind.MagmaBallExplosion).ToString(),
+            NativeMissileId = expiryState.MissileId,
             ImpactLifetime = 0,
             TraveledX = projectile.TraveledX,
             TraveledY = projectile.TraveledY,
             OriginalDirection = projectile.OriginalDirection,
-            NativeMonsterMissile = state with {
-                Kind = acid ? AuthoritativeNativeMonsterMissileKind.AcidSplat
-                    : AuthoritativeNativeMonsterMissileKind.MagmaBallExplosion,
-                LastCollisionTargetHash = 0,
-            },
+            NativeMonsterMissile = expiryState,
         };
         expiry.PositionX = projectile.PositionX;
         expiry.PositionY = projectile.PositionY;

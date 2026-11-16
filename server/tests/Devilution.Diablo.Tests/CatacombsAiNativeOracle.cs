@@ -57,15 +57,37 @@ internal static class CatacombsAiNativeOracle
                         1, 2, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 1,
                         [0, 0, 4, 0, 0, 0], [0, 0, 2, 0, 0, 0]))
                 .ToArray();
-            var admission = AuthoritativeCatacombsMonsterRuntimeAdapter.AdaptWithBindings(depth, levelId,
+            AuthoritativeCathedralUniqueDefinition[]? uniques = null;
+            Dictionary<int, string>? uniqueIdentities = null;
+            if (row.TryGetProperty("uniqueData", out var unique)) {
+                var id = N(unique, "id");
+                uniques = [new(id, nativeType, N(unique, "level"), N(unique, "maxHp"), N(unique, "ai"),
+                    N(unique, "intelligence"), N(unique, "minDamage"), N(unique, "maxDamage"), N(unique, "resistance"),
+                    state.ReducePlayerStrength, state.ReducePlayerMagic, state.ReducePlayerDexterity,
+                    state.ReducePlayerVitality, state.ReducePlayerMaxHP, state.ReducePlayerMaxMana,
+                    (AuthoritativeCathedralUniquePack)N(unique, "monsterPack"), N(unique, "customToHit"),
+                    N(unique, "customArmorClass"), N(unique, "talkMessage"), false)];
+                uniqueIdentities = new() { [id] = $"native_oracle_unique_{id}" };
+            }
+            var phases = depth <= 8 ? AuthoritativeCatacombsMonsterRuntimeAdapter.AdaptWithBindings(depth, levelId,
                 AuthoritativeCatacombsMonsterRuntimeAdapterTests.CreateState(state), runtime, Fingerprint,
-                [new(0, EntityId, content.MonsterId, levelId)], bestiary, monsterTypeCatalog: monsterTypes);
-            var target = Assert.IsType<AuthoritativeCombatTarget>(Assert.Single(admission.SharedRuntime.Records).Target);
+                [new(0, EntityId, content.MonsterId, levelId)], bestiary, uniqueDefinitions: uniques, monsterTypeCatalog: monsterTypes, uniqueIdentities: uniqueIdentities) : null;
+            var admission = phases?.SharedRuntime ?? AuthoritativeCathedralMonsterRuntimeAdapter.AdaptDungeonMonstersWithBindings(depth,
+                AuthoritativeCatacombsMonsterRuntimeAdapterTests.CreateState(state), runtime, Fingerprint,
+                [new(0, EntityId, content.MonsterId, levelId)], bestiary, uniqueDefinitions: uniques, monsterTypeCatalog: monsterTypes, uniqueIdentities: uniqueIdentities);
+            var target = Assert.IsType<AuthoritativeCombatTarget>(Assert.Single(admission.Records).Target);
             // An open floor with no vision geometry: every tile is walkable and visible, as in the native arena.
             var level = new AuthoritativeWorld();
-            level.AddLevel(new AuthoritativeLevel(levelId, 112, 112, nativeVisionBlockedCells: []));
+            var boundary = depth <= 8 ? Array.Empty<int>() : Enumerable.Range(0, 112 * 112)
+                .Where(cell => cell % 112 is 1 or 110 || cell / 112 is 1 or 110).ToArray();
+            level.AddLevel(new AuthoritativeLevel(levelId, 112, 112, blockedCells: boundary,
+                missileBlockedCells: boundary, nativeVisionBlockedCells: []));
             var world = new DiabloWorldState(world: level, combatTargets: [target]);
-            world.ConfigureNativeMonsterPhases(admission);
+            if (phases is not null) world.ConfigureNativeMonsterPhases(phases);
+            if (depth > 8) {
+                Assert.True(level.IsMissileBlocked(levelId, 110, 50));
+                Assert.True(world.IsMissileBlocked(levelId, 110, 50));
+            }
             var random = new DeterministicLegacyRandom(U(row, "initialRandom"));
             var processor = new DiabloCombatCommandProcessor(world,
                 new AuthoritativeSpellCatalog([new AuthoritativeSpellDefinition(1, 1, 1, 0, 0, 0)]),

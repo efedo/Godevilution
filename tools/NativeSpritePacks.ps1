@@ -26,10 +26,16 @@ function Assert-NativeSpriteEvidence($Rows, [string]$Kind, [uint32[]]$RequiredLe
             throw "The journey observed a $Kind on L$level without any native draws."
         }
     }
-    if ($Kind -eq 'item' -and @($Rows).Count -eq 0) { throw 'The journey observed no native floor item draws.' }
+    if ($Kind -in @('item', 'object') -and @($Rows).Count -eq 0) { throw "The journey observed no native $Kind draws." }
     foreach ($row in @($Rows)) {
         if ($null -eq $row -or $row.Fallbacks -ne 0 -or $row.Entities -lt 1 -or $row.NativeDraws -lt 1) {
             throw "Native $Kind draw evidence contains a fallback or an invalid count."
         }
+    }
+}
+
+function Assert-NativeWorldArtEvidence($Evidence) {
+    if ($null -eq $Evidence -or $Evidence.NativeDraws -lt 1 -or $Evidence.PlaceholderDraws -ne 0 -or $Evidence.HelperOverlayDraws -ne 0) {
+        throw 'Native world draw evidence is missing or contains a placeholder/helper overlay.'
     }
 }

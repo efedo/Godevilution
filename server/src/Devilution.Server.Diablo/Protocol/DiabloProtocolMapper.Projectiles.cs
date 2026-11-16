@@ -24,7 +24,8 @@ internal static partial class DiabloProtocolMapper
             projectile.NativeMonsterMissile?.ValidateShape(projectile);
             // Native Arrow and Acid-family missiles keep their behavior's identity; other ids name monster magic.
             // MagmaBallExplosion has no native visual yet and draws as generic monster magic.
-            if (!objectTrap && projectile.NativeMissileId is not null
+            var nativeCaves = projectile.NativeMonsterMissile is { Kind: >= AuthoritativeNativeMonsterMissileKind.ThinLightningControl };
+            if (!objectTrap && !nativeCaves && projectile.NativeMissileId is not null
                 && NativeMissileIdentityOf(projectile.Behavior) != projectile.NativeMissileId
                 && !(projectile.Behavior == AuthoritativeProjectileBehavior.MonsterMagic
                     && projectile.NativeMissileId == "MagmaBallExplosion")
@@ -97,6 +98,15 @@ internal static partial class DiabloProtocolMapper
     }
 
     /** The one native missile identity a non-magic behavior may carry, or null. */
+    private static string? RestoredNativeMissileIdentity(ProjectileSnapshot projectile)
+    {
+        if (NativeMonsterMissileIdentity.IsCavesIdentity(projectile)) return projectile.NativeMissileId;
+        return (AuthoritativeProjectileBehavior)projectile.Behavior == AuthoritativeProjectileBehavior.MonsterMagic
+            ? string.IsNullOrEmpty(projectile.NativeMissileId) ? ResolveNativeMonsterMissileId(projectile.NativeVisual) : projectile.NativeMissileId
+            : NativeMissileIdentityOf((AuthoritativeProjectileBehavior)projectile.Behavior) is { } identity
+                && projectile.NativeMissileId == identity ? identity : null;
+    }
+
     private static string? NativeMissileIdentityOf(AuthoritativeProjectileBehavior behavior)
         => behavior switch {
             AuthoritativeProjectileBehavior.MonsterArrow => "Arrow",

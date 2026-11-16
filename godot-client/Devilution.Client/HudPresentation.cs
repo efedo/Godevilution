@@ -84,6 +84,9 @@ public partial class HudPresentation : CanvasLayer
     private readonly Button clearEvents = new() { Name = "ClearEvents", Text = "Clear events" };
     private readonly CheckButton diagnosticsToggle = new() { Text = "Diagnostics (F3)" };
     private readonly CheckButton highContrastToggle = new() { Text = "High contrast (F4)" };
+    private readonly CheckButton helperOverlaysToggle = new() { Name = "HelperOverlays", Text = "Show helper overlays" };
+    public event Action<bool>? HelperOverlaysChanged;
+    public void SetHelperOverlays(bool enabled) => helperOverlaysToggle.SetPressedNoSignal(enabled);
     private readonly CheckButton smoothLightingToggle = new() {
         Name = "SmoothLighting", Text = "Smooth lighting",
         TooltipText = "Blend dungeon light while moving. Off preserves native lighting.",
@@ -309,6 +312,7 @@ public partial class HudPresentation : CanvasLayer
             BrightnessChanged?.Invoke(brightness);
         };
         ShowBrightnessCaption(NativeBrightnessSetting.Default);
+        helperOverlaysToggle.Toggled += enabled => HelperOverlaysChanged?.Invoke(enabled);
 
         status.Text = "Starting...";
         statusEffects.Text = "Statuses: waiting for authoritative snapshot";

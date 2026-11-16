@@ -10,20 +10,20 @@ public partial class SessionAcceptance
     // Read the preceding real _Draw observations before Main prepares/clears the next frame.
     private void CaptureNativeMonsterArtDraws()
     {
-        if (RequiresNativeMonsterArt && timingObservedMain is { } main)
+        if (timingObservedMain is { } main && (RequiresNativeMonsterArt || IsCavesArtFrame(main)))
             main.ObserveNativeMonsterArtFrame(nativeMonsterJourneyEvidence);
     }
 
     private void CheckNativeMonsterArtDraws()
     {
         CheckNativeSpriteArtDraws();
-        if (RequiresNativeMonsterArt) nativeMonsterJourneyEvidence.ThrowIfFailed();
+        if (RequiresNativeMonsterArt || cavesArtObserved) nativeMonsterJourneyEvidence.ThrowIfFailed();
         if (nativeFightCaptureFailure is not null) throw new InvalidOperationException("Visible native fight capture failed.", nativeFightCaptureFailure);
     }
 
     private async Task RequireNativeMonsterCorpseAfterKillAsync(Main main, uint level, uint entity)
     {
-        if (!RequiresNativeMonsterArt) return;
+        if (!RequiresNativeMonsterArt && !NativeCavesArtEvidence.IsCaves(level)) return;
         nativeMonsterJourneyEvidence.RecordKill(level, entity);
         // Do not leave via a nearby stair before the kill snapshot has had a real canvas draw.
         await Until(() => nativeMonsterJourneyEvidence.HasRequiredCorpseDraw(level, entity)
@@ -34,7 +34,8 @@ public partial class SessionAcceptance
 
     private async Task RequireNativeMonsterArtBeforeClickAsync(Main main, int x, int y)
     {
-        if (!RequiresNativeMonsterArt || main.ObservedSnapshot is not { } snapshot || snapshot.Players.Count == 0) return;
+        if (main.ObservedSnapshot is not { } snapshot || snapshot.Players.Count == 0
+            || !RequiresNativeMonsterArt && !NativeCavesArtEvidence.IsCaves(snapshot.Players[0].LevelId)) return;
         var target = AuthoritativeTargetSelector.SelectCombatTarget(snapshot, snapshot.Players[0].EntityId, x, y);
         if (target is null || !snapshot.Monsters.Any(monster => monster.EntityId == target)) return;
         var level = snapshot.Players[0].LevelId;

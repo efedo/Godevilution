@@ -1096,6 +1096,7 @@ public sealed partial class AuthoritativeClientModel
         ObjectSnapshot @object,
         IReadOnlySet<uint> questIds)
     {
+        Devilution.Protocol.AuthoritativeObjectAnimationState.Validate(@object.NativeAnimation);
         var transitionKind = @object.QuestTransitionKind;
         var rewardKind = @object.RewardKind;
         var followUpKind = @object.QuestSequenceFollowUpKind;

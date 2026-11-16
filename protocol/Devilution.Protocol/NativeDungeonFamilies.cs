@@ -38,7 +38,7 @@ public static class NativeDungeonFamilies
         266, 270, 558, 1001, 1099, 1201, 1202, true);
     public static readonly NativeDungeonFamilyDescriptor Caves = new(NativeDungeonFamily.Caves,
         CavesFirstDepth, CavesLastDepth, 3, NativeDungeonFamily.Catacombs, "caves", "native_caves_population/",
-        170, 167, 548, 1001, 1099, 1203, 1204, false);
+        170, 167, 548, 1001, 1099, 1203, 1204, true);
     public static readonly NativeDungeonFamilyDescriptor Hell = new(NativeDungeonFamily.Hell,
         HellFirstDepth, HellLastDepth, 4, NativeDungeonFamily.Caves, "hell", "native_hell_population/",
         82, 119, 421, 1001, 1099, 1205, 1206, false);

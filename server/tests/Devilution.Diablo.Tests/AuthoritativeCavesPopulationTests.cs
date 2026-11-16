@@ -17,12 +17,12 @@ public sealed class AuthoritativeCavesPopulationTests
     [InlineData(9, 262005438U)] [InlineData(10, 1630062353U)]
     [InlineData(11, 384626536U)] [InlineData(12, 2104541047U)]
     [Trait("Category", "Slow")]
-    public void NativePhasesPopulateAllCavesDepthsWithoutEnablingRoutes(int depth, uint seed)
+    public void NativePhasesPopulateAllCavesDepthsWithInstalledRouting(int depth, uint seed)
     {
         var result = AuthoritativeCavesPopulationGenerator.Generate(Metadata, depth, seed, 0x13579BDF,
             new(11776, 1664, 10, 10, new(30, 31), true));
-        Assert.False(NativeDungeonFamilies.Caves.Available);
-        Assert.Equal(8, NativeDungeonFamilies.MaximumAvailableDepth);
+        Assert.True(NativeDungeonFamilies.Caves.Available);
+        Assert.Equal(12, NativeDungeonFamilies.MaximumAvailableDepth);
         Assert.InRange(result.Bestiary.Entries.Count, 2, 24);
         Assert.InRange(result.State.ActiveMonsterCount, 5, 200);
         Assert.InRange(result.State.ActiveObjectCount, 1, 127);
@@ -179,6 +179,6 @@ public sealed class AuthoritativeCavesPopulationTests
             }
             Assert.False(restoredWorld.CanOperateNativeChest(chest));
         }
-        Assert.False(NativeDungeonFamilies.IsAvailable(depth));
+        Assert.True(NativeDungeonFamilies.IsAvailable(depth));
     }
 }

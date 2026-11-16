@@ -4,14 +4,14 @@ using System.Text.Json;
 
 namespace Devilution.Client.PresentationAssets;
 
-public readonly record struct NativeMonsterClipKey(int Type, int? Unique, string Location, int Graphic);
+public readonly record struct NativeMonsterClipKey(int Type, int? Unique, string Location, int Graphic, bool Petrified = false);
 
 public sealed class NativeMonsterClip
 {
     private readonly NativeMonsterFrameRegion[] frames;
     internal NativeMonsterClip(NativeMonsterClipData data)
     {
-        Key = new(data.NativeMonsterType, data.NativeUniqueType, data.Location, data.Graphic);
+        Key = new(data.NativeMonsterType, data.NativeUniqueType, data.Location, data.Graphic, data.Petrified);
         NativeWidth = data.NativeWidth; FrameCount = data.FrameCount; TicksPerFrame = data.TicksPerFrame; AtlasId = data.AtlasId;
         frames = data.Frames.ToArray();
     }
@@ -28,14 +28,14 @@ public sealed class NativeMonsterCatalog
 {
     public const int MaximumDocumentCharacters = 64 * 1024 * 1024;
     public const int MaximumAtlasFileBytes = 128 * 1024 * 1024;
-    public const long MaximumAggregateAtlasPixels = 1024L * 1024 * 1024;
+    public const long MaximumAggregateAtlasPixels = 2L * 1024 * 1024 * 1024;
     private readonly FrozenDictionary<NativeMonsterClipKey, NativeMonsterClip> clips;
     private readonly FrozenDictionary<int, NativeMonsterAtlas> atlases;
     private readonly FrozenDictionary<(string Hash, uint Level), string> locations;
     private NativeMonsterCatalog(NativeMonsterCatalogData data)
     {
         PackId = data.PackId;
-        clips = data.Clips.ToFrozenDictionary(c => new NativeMonsterClipKey(c.NativeMonsterType, c.NativeUniqueType, c.Location, c.Graphic), c => new NativeMonsterClip(c));
+        clips = data.Clips.ToFrozenDictionary(c => new NativeMonsterClipKey(c.NativeMonsterType, c.NativeUniqueType, c.Location, c.Graphic, c.Petrified), c => new NativeMonsterClip(c));
         atlases = data.Atlases.ToFrozenDictionary(a => a.Id);
         locations = data.ProfileBindings.ToFrozenDictionary(b => (b.ContentManifestHash, b.LevelId), b => b.Location);
         Atlases = Array.AsReadOnly(data.Atlases.ToArray()); MissingAssets = Array.AsReadOnly(data.MissingAssets.ToArray());
@@ -49,10 +49,10 @@ public sealed class NativeMonsterCatalog
         if (contentHash is not null && locations.TryGetValue((contentHash, level), out location!)) return true;
         location = ""; return false;
     }
-    public bool TryGetClip(uint type, int? unique, string location, int graphic, out NativeMonsterClip clip)
+    public bool TryGetClip(uint type, int? unique, string location, int graphic, out NativeMonsterClip clip, bool petrified = false)
         {
         clip = null!;
-        return type <= 137 && clips.TryGetValue(new((int)type, unique, location, graphic), out clip!);
+        return type <= 137 && clips.TryGetValue(new((int)type, unique, location, graphic, petrified), out clip!);
     }
     public bool TryGetAtlas(int id, out NativeMonsterAtlas atlas) => atlases.TryGetValue(id, out atlas!);
 
@@ -74,7 +74,7 @@ public sealed class NativeMonsterCatalog
 
     private static void Validate(NativeMonsterCatalogData data)
     {
-        if (data.SchemaVersion != NativeMonsterCatalogFormat.SchemaVersion || data.PackId != NativeMonsterCatalogFormat.PackId(data))
+        if (data.SchemaVersion is not (1 or NativeMonsterCatalogFormat.SchemaVersion) || data.PackId != NativeMonsterCatalogFormat.PackId(data))
             throw new InvalidDataException("Native monster catalog schema/pack identity is invalid.");
         if (data.ProfileBindings is null || data.ProfileBindings.Count is < 1 or > 4096
             || data.Atlases is null || data.Atlases.Count > 2048 || data.Clips is null || data.Clips.Count > 4096
@@ -83,7 +83,7 @@ public sealed class NativeMonsterCatalog
             throw new InvalidDataException("Native monster catalog collections exceed their bounds.");
         var bindings = new HashSet<(string, uint)>();
         foreach (var binding in data.ProfileBindings) {
-            if (binding is null || !NativeMonsterCatalogFormat.IsHash(binding.ContentManifestHash) || (binding.LevelId != 0 && !NativeDungeonFamilies.IsAvailable(binding.LevelId))
+            if (binding is null || !NativeMonsterCatalogFormat.IsHash(binding.ContentManifestHash) || (binding.LevelId != 0 && !NativeDungeonArtScope.Contains(binding.LevelId))
                 || binding.Location != NativeDungeonFamilies.Location(binding.LevelId)
                 || !bindings.Add((binding.ContentManifestHash, binding.LevelId))) throw new InvalidDataException("Invalid or duplicate native monster profile binding.");
         }
@@ -108,19 +108,34 @@ public sealed class NativeMonsterCatalog
         var keys = new HashSet<NativeMonsterClipKey>(); var referenced = new HashSet<int>();
         foreach (var clip in data.Clips) {
             if (clip is null || clip.NativeMonsterType is < 0 or > 137 || clip.NativeUniqueType is < 0 or > 99
+                || clip.Petrified && (data.SchemaVersion == 1 || clip.NativeUniqueType is not null)
                 || clip.Graphic is < 1 or > 6 || clip.NativeWidth is < 1 or > 512 || clip.FrameCount is < 1 or > 64 || clip.TicksPerFrame is < 1 or > 64
                 || !data.ProfileBindings.Any(b => b.Location == clip.Location) || !atlases.TryGetValue(clip.AtlasId, out var atlas)
                 || clip.Frames is null || clip.Frames.Count != 8 * clip.FrameCount
-                || !keys.Add(new(clip.NativeMonsterType, clip.NativeUniqueType, clip.Location, clip.Graphic))) throw new InvalidDataException("Invalid or duplicate native monster clip.");
+                || !keys.Add(new(clip.NativeMonsterType, clip.NativeUniqueType, clip.Location, clip.Graphic, clip.Petrified))) throw new InvalidDataException("Invalid or duplicate native monster clip.");
             referenced.Add(clip.AtlasId);
             for (var index = 0; index < clip.Frames.Count; index++) {
                 var frame = clip.Frames[index];
+                var frameAtlas = atlas;
+                if (frame?.AtlasId is { } page) {
+                    if (!atlases.TryGetValue(page, out frameAtlas)) throw new InvalidDataException("A native monster frame references a missing atlas page.");
+                    referenced.Add(page);
+                }
                 if (frame is null || frame.Direction != index / clip.FrameCount || frame.Frame != index % clip.FrameCount
                     || frame.X < 0 || frame.Y < 0 || frame.Width is < 1 or > 576 || frame.Height is < 1 or > 2048
-                    || (long)frame.X + frame.Width > atlas.Width || (long)frame.Y + frame.Height > atlas.Height
+                    || (long)frame.X + frame.Width > frameAtlas.Width || (long)frame.Y + frame.Height > frameAtlas.Height
                     || frame.AnchorX != -(clip.NativeWidth / 2) || frame.AnchorY != 1 - frame.Height)
                     throw new InvalidDataException("Native monster frame bounds, order or anchor is invalid.");
             }
+        }
+        if (data.SchemaVersion >= 2 && data.Clips.Any(c => c.Petrified) && !sources.Contains("plrgfx/stone.trn"))
+            throw new InvalidDataException("Native stone translation source hash is missing.");
+        if (data.SchemaVersion >= 2) {
+            var indexed = data.Clips.ToDictionary(c => new NativeMonsterClipKey(c.NativeMonsterType, c.NativeUniqueType, c.Location, c.Graphic, c.Petrified));
+            foreach (var c in data.Clips.Where(c => !c.Petrified && c.NativeUniqueType is null))
+                if (!indexed.TryGetValue(new(c.NativeMonsterType, null, c.Location, c.Graphic, true), out var stone)
+                    || stone.FrameCount != c.FrameCount || stone.NativeWidth != c.NativeWidth)
+                    throw new InvalidDataException("Native monster stone variant is missing or inconsistent.");
         }
         if (referenced.Count != atlases.Count) throw new InvalidDataException("Native monster pack contains unreferenced atlases.");
     }
@@ -132,8 +147,12 @@ public sealed class NativeMonsterCatalog
         foreach (var s in ReadArray(root, "sourceHashes")) Shape(s, "path", "sha256");
         foreach (var a in ReadArray(root, "atlases")) Shape(a, "id", "path", "width", "height", "sha256");
         foreach (var c in ReadArray(root, "clips")) {
-            Shape(c, "nativeMonsterType", "nativeUniqueType", "location", "graphic", "nativeWidth", "frameCount", "ticksPerFrame", "atlasId", "frames");
-            foreach (var f in ReadArray(c, "frames")) Shape(f, "direction", "frame", "x", "y", "width", "height", "anchorX", "anchorY");
+            var fields = new[] { "nativeMonsterType", "nativeUniqueType", "location", "graphic", "nativeWidth", "frameCount", "ticksPerFrame", "atlasId", "frames" };
+            Shape(c, c.TryGetProperty("petrified", out _) ? [.. fields, "petrified"] : fields);
+            foreach (var f in ReadArray(c, "frames")) {
+                if (f.ValueKind == JsonValueKind.Object && f.TryGetProperty("atlasId", out _)) Shape(f, "direction", "frame", "x", "y", "width", "height", "anchorX", "anchorY", "atlasId");
+                else Shape(f, "direction", "frame", "x", "y", "width", "height", "anchorX", "anchorY");
+            }
         }
     }
     private static JsonElement.ArrayEnumerator ReadArray(JsonElement root, string name)

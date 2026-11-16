@@ -11,7 +11,7 @@ namespace Godevilution.Tools.Setup;
  */
 public static class NativeSetupFingerprint
 {
-    public const int SchemaVersion = 10; // 2.8a: detached Hell inputs and native Diablo set dungeons.
+    public const int SchemaVersion = 11; // 2.8a: Hell inputs and native Diablo set dungeons on top of the Caves packs (10).
 
     /** Repository-relative inputs; directories are hashed recursively without bin/obj. */
     public static IReadOnlyList<string> InputPaths { get; } = [
@@ -31,6 +31,7 @@ public static class NativeSetupFingerprint
         "tools/Native.TownerArt",
         "godot-client/Devilution.Client/PresentationAssets/NativeTownerPickingData.cs",
         "tools/Native.ObjectArt",
+        "godot-client/Devilution.Client/PresentationAssets/NativeObjectArtDefinitions.cs",
         "tools/Native.MonsterArt",
         "tools/Native.ItemArt",
         "tools/Native.MissileArt",
@@ -38,6 +39,8 @@ public static class NativeSetupFingerprint
         "godot-client/Devilution.Client/PresentationAssets/NativeSpriteCatalogData.cs",
         "godot-client/Devilution.Client/PresentationAssets/NativeSpriteCatalog.cs",
         "godot-client/Devilution.Client/PresentationAssets/NativeMonsterCatalogData.cs",
+        "godot-client/Devilution.Client/PresentationAssets/NativeObjectArtDefinitions.cs",
+        "godot-client/Devilution.Client/PresentationAssets/NativeDungeonArtScope.cs",
         "tools/Native.Setup",
     ];
 
@@ -49,6 +52,10 @@ public static class NativeSetupFingerprint
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         Append(hash, $"schema\t{SchemaVersion}");
         Append(hash, $"archive\t{archive.FullName}\t{archive.Length}\t{archive.LastWriteTimeUtc.Ticks}");
+        if (Devilution.Tools.NativeMissileArt.NativeMissileArtCompiler.FindPlayerStatusArchive(archivePath) is { } statusPath) {
+            var status = new FileInfo(statusPath);
+            Append(hash, $"player-status-archive\t{status.FullName}\t{status.Length}\t{status.LastWriteTimeUtc.Ticks}");
+        }
         foreach (var (relative, content) in InputFiles(repositoryRoot)) {
             Append(hash, $"file\t{relative}\t{Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(content)))}");
         }
@@ -74,6 +81,10 @@ public static class NativeSetupFingerprint
                 throw new FileNotFoundException($"Native setup input '{input}' is missing.");
             }
         }
+        // Reflect is separately licensed Hellfire art; an optional asset overlay must invalidate setup when added/changed.
+        const string reflect = "assets/missiles/reflect.cl2";
+        var reflectPath = Path.Combine(repositoryRoot, reflect);
+        if (File.Exists(reflectPath)) files.Add((reflect, reflectPath));
         return files.OrderBy(file => file.Item1, StringComparer.Ordinal);
     }
 

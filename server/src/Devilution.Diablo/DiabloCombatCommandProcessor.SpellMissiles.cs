@@ -1823,6 +1823,7 @@ public sealed partial class DiabloCombatCommandProcessor
             .Where(candidate => candidate.HitPointsQ6 > 0
                 && !candidate.SneakHidden
                 && !candidate.StoneCurseImmune
+                && candidate.NativeAiVars is not { Charging: true } // AddStoneCurse excludes MonsterMode::Charge.
                 && (candidate.LevelId == 0 || candidate.LevelId == levelId)
                 && ((candidate.PositionX == positionX
                         && candidate.PositionY == positionY)

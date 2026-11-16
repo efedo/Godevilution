@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Devilution.Client.Protocol.Tests;
 
-public sealed class NativeSceneArtImporterTests
+public sealed partial class NativeSceneArtImporterTests
 {
     [Fact]
     public void SelectsEachTownAssetWithNativeNLevelsFallbackPrecedence()

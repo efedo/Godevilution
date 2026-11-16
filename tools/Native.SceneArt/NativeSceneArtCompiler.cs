@@ -15,6 +15,8 @@ public static class NativeSceneArtCompiler
     /** Native LoadRndLvlPal picks l2_1..l2_4; the pack is fixed to palette 1, as the Cathedral is to l1_1. */
     public const string CatacombsPaletteRelativePath = "levels/l2data/l2_1.pal";
 
+    public const string CavesPaletteRelativePath = "levels/l3data/l3_1.pal";
+
     private static readonly JsonSerializerOptions JsonOptions = new() {
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -49,9 +51,17 @@ public static class NativeSceneArtCompiler
 
         var town = DecodeFamily("town", townInputs, inputFiles);
         var cathedral = DecodeFamily("cathedral", cathedralInputs, inputFiles);
-        var decodedFamilies = catacombsInputs is null
-            ? new[] { town, cathedral }
-            : [town, cathedral, DecodeFamily(NativePlayerArtNames.CatacombsLocation, catacombsInputs, inputFiles)];
+        var decodedFamilies = new List<DecodedSourceFamily> { town, cathedral };
+        if (catacombsInputs is not null)
+            decodedFamilies.Add(DecodeFamily(NativePlayerArtNames.CatacombsLocation, catacombsInputs, inputFiles));
+        if (levelBindings.Any(binding => binding.Location == NativePlayerArtNames.CavesLocation)) {
+            var cavesInputs = LoadFamilyInputs(sourceRoot, NativePlayerArtNames.CavesLocation, CavesPaletteRelativePath, inputFiles, ref aggregateSourceBytes);
+            // Keep all four native palette inputs bound, even with the existing palette-1 RGBA pack policy.
+            for (var palette = 2; palette <= 4; palette++)
+                ReadRequired(sourceRoot, $"levels/l3data/l3_{palette}.pal", NativePlayerArtNames.CavesLocation,
+                    inputFiles, ref aggregateSourceBytes, expectedLength: NativeSceneArtDecoder.PaletteByteCount);
+            decodedFamilies.Add(DecodeFamily(NativePlayerArtNames.CavesLocation, cavesInputs, inputFiles));
+        }
         var sourceHashes = inputFiles.Select(file => NativeSceneSourceHash.FromBytes(file.RelativePath, file.Bytes))
             .OrderBy(file => file.Path, StringComparer.Ordinal)
             .ToArray();
@@ -66,7 +76,7 @@ public static class NativeSceneArtCompiler
         Directory.CreateDirectory(staging);
         try {
             var totalPngBytes = 0L;
-            var familyCatalogs = new List<NativeSceneArtFamilyCatalog>(decodedFamilies.Length);
+            var familyCatalogs = new List<NativeSceneArtFamilyCatalog>(decodedFamilies.Count);
             foreach (var family in decodedFamilies)
                 familyCatalogs.Add(BuildFamilyCatalog(family, sourceHashes, staging, ref totalPngBytes));
             var catalogPayload = new NativeSceneArtCatalog(
@@ -346,7 +356,7 @@ public static class NativeSceneArtCompiler
     {
         var town = location == "town";
         // Native LoadLvlGFX: DTYPE_CATHEDRAL reads levels/l1data/l1.*, DTYPE_CATACOMBS levels/l2data/l2.*.
-        var dungeon = location == NativePlayerArtNames.CatacombsLocation ? "levels/l2data/l2" : "levels/l1data/l1";
+        var dungeon = location switch { "catacombs" => "levels/l2data/l2", "caves" => "levels/l3data/l3", _ => "levels/l1data/l1" };
         var cel = ReadRequired(sourceRoot, town ? SelectTownSourcePath("town.cel", sourceRoot.Exists) : $"{dungeon}.cel", location, sources, ref aggregateSourceBytes);
         var min = ReadRequired(sourceRoot, town ? SelectTownSourcePath("town.min", sourceRoot.Exists) : $"{dungeon}.min", location, sources, ref aggregateSourceBytes);
         var til = ReadRequired(sourceRoot, town ? SelectTownSourcePath("town.til", sourceRoot.Exists) : $"{dungeon}.til", location, sources, ref aggregateSourceBytes);
@@ -354,7 +364,7 @@ public static class NativeSceneArtCompiler
         var palette = ReadRequired(sourceRoot, paletteRelativePath, location, sources, ref aggregateSourceBytes,
             expectedLength: NativeSceneArtDecoder.PaletteByteCount);
         var specials = ReadRequired(sourceRoot,
-            town ? "levels/towndata/towns.cel" : $"{dungeon}s.cel", location, sources, ref aggregateSourceBytes);
+            town ? "levels/towndata/towns.cel" : location == "caves" ? "levels/l1data/l1s.cel" : $"{dungeon}s.cel", location, sources, ref aggregateSourceBytes);
         return new FamilyInputs(cel, min, til, sol, palette, specials);
     }
 

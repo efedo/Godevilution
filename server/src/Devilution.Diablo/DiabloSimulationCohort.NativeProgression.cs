@@ -12,6 +12,11 @@ public sealed partial class DiabloSimulation
                 throw new InvalidDataException("The native progression profile requires its separate cohort schema.");
             return options;
         }
+        if (state.NativeProgression is { } saved && options.NativeProgression is { LegacyActivation: { } legacy } run
+            && saved.RunFingerprint != run.Fingerprint) {
+            var previous = legacy().TrustedOptions!;
+            if (previous.NativeProgression?.Fingerprint == saved.RunFingerprint) options = previous;
+        }
         if (options.NativeProgression?.FreshActivation is not { } activate
             || options.NativeProgression.CohortFormatVersion != state.FormatVersion
             || state.NativeProgression?.RunFingerprint != options.NativeProgression.Fingerprint)

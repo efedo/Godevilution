@@ -15,7 +15,7 @@ public sealed class CavesProfileLoadingTests : IDisposable
     public void Dispose() => Directory.Delete(root, true);
 
     [Fact]
-    public void ProfileSidecarLoadsThroughTheProductionPackLoaderWithoutEnablingCavesRouting()
+    public void ProfileSidecarLoadsThroughTheProductionPackLoaderWithCavesFamilyAvailable()
     {
         CavesMetadataTestFixture.WriteSidecar(root);
         var expected = CavesMetadataTestFixture.Metadata;
@@ -27,9 +27,9 @@ public sealed class CavesProfileLoadingTests : IDisposable
         Assert.Equal(expected.ManifestHash, loaded.ManifestHash);
         Assert.Equal(NativeDungeonFamilies.Caves.MetadataSource + AuthoritativeCavesPopulationMetadata.AutomapTableName,
             pack.Tables.Single(t => t.SourcePath.EndsWith(AuthoritativeCavesPopulationMetadata.AutomapTableName, StringComparison.Ordinal)).SourcePath);
-        Assert.False(NativeDungeonFamilies.Caves.Available);
-        Assert.False(NativeDungeonFamilies.IsAvailable(9));
-        Assert.Equal(8, NativeDungeonFamilies.MaximumAvailableDepth);
+        Assert.True(NativeDungeonFamilies.Caves.Available);
+        Assert.True(NativeDungeonFamilies.IsAvailable(9));
+        Assert.Equal(12, NativeDungeonFamilies.MaximumAvailableDepth);
         Assert.Equal(NativeDungeonFamilies.Caves, AuthoritativeNativeDungeonFamilyContext.For(AuthoritativeNativeDungeonFamily.Caves, 9).Descriptor);
     }
 
@@ -49,7 +49,7 @@ public sealed class CavesProfileLoadingTests : IDisposable
         var withCaves = DiabloModule.Instance.CathedralNativeTownProgressionContentBootstrap.ActivateNativeTownClass(content, classId, 2588);
         Assert.Equal(expected.Fingerprint, withCaves.NativeCavesMetadata!.Fingerprint);
         Assert.NotNull(withCaves.NativeCatacombsMetadata);
-        Assert.DoesNotContain(withCaves.Simulation.WorldState.World!.WarpTargets, w => w.TargetLevelId >= 9);
+        Assert.Contains(withCaves.Simulation.WorldState.World!.WarpTargets, w => w.SourceLevelId == 8 && w.TargetLevelId == 9);
         var oldContent = ComposedContent.Compose(new ContentManifest(packs[0].Id, packs[0].Version, packs));
         var old = DiabloModule.Instance.CathedralNativeTownProgressionContentBootstrap.ActivateNativeTownClass(oldContent, classId, 2588);
         Assert.Null(old.NativeCavesMetadata);

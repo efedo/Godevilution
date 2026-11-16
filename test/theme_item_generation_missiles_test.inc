@@ -381,6 +381,13 @@ void WriteRangedMissile(std::ostream &out, const Missile &missile)
 	json.Number("animationFrame", missile._miAnimFrame);
 	json.Number("animationLength", missile._miAnimLen);
 	json.Number("animationDelay", missile._miAnimDelay);
+	json.Number("frameTick", missile._miAnimCnt);
+	json.Boolean("draw", missile._miDrawFlag);
+	json.Number("lightRadius", missile._mlid == NO_LIGHT ? 0 : CurrentLightManager.lights_[missile._mlid].radius);
+	json.Key("lightTile");
+	WriteRoomPoint(out, missile._mlid == NO_LIGHT ? Point { 0, 0 } : Point { CurrentLightManager.lights_[missile._mlid].position.tile.x, CurrentLightManager.lights_[missile._mlid].position.tile.y });
+	json.Key("lightOffset");
+	WriteRoomPoint(out, missile._mlid == NO_LIGHT ? Point { 0, 0 } : Point { CurrentLightManager.lights_[missile._mlid].position.offset.deltaX, CurrentLightManager.lights_[missile._mlid].position.offset.deltaY });
 	json.Number("duration", missile.duration);
 	json.Boolean("delete", missile._miDelFlag);
 	json.Key("start");

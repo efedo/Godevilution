@@ -9,7 +9,7 @@ using Godevilution.Tools.Archive;
 namespace Devilution.Tools.NativeMissileArt;
 
 public sealed record NativeMissileImportOptions(string SourceRoot, string TextDataRoot, IReadOnlyList<string> ProfileDirectories,
-    string OutputRoot, NativeArchiveSource? Archive = null, string? MonsterMissilesTable = null);
+    string OutputRoot, NativeArchiveSource? Archive = null, string? MonsterMissilesTable = null, NativeArchiveSource? PlayerStatusArchive = null);
 public sealed record NativeMissileUniqueTranslation(int UniqueType, string Location, string Path, IReadOnlyList<int>? Graphics = null);
 public sealed record NativeMissileImportResult(string OutputDirectory, string PackId, int Graphics);
 
@@ -17,6 +17,16 @@ public sealed record NativeMissileImportResult(string OutputDirectory, string Pa
 public static class NativeMissileArtCompiler
 {
     public const string CatalogFileName = "native-missile-catalog.json";
+    /** GOG stores the separately owned Reflect sheet alongside Diablo or in its hellfire child. Only presentation reads it. */
+    public static string? FindPlayerStatusArchive(string archivePath)
+    {
+        var directory = Path.GetDirectoryName(Path.GetFullPath(archivePath))!;
+        foreach (var path in new[] { "hellfire.mpq", "HELLFIRE.MPQ", "hellfire/hellfire.mpq", "Hellfire/hellfire.mpq" }) {
+            var candidate = Path.Combine(directory, path);
+            if (File.Exists(candidate)) return Path.GetFullPath(candidate);
+        }
+        return null;
+    }
     public static NativeMissileImportResult Import(NativeMissileImportOptions o)
     {
         var selection = NativeMonsterArtProfiles.Load(o.ProfileDirectories);
@@ -41,7 +51,7 @@ public static class NativeMissileArtCompiler
                 if (active.Contains(missile)) throw new InvalidDataException("Native missile expiry metadata contains a cycle.");
                 if (!included.Add(missile) || !native.TryGetValue(missile, out var data)) return; // Hellfire graphics are outside the base pack.
                 active.Add(missile);
-                var symbol = data["graphic"];
+                var symbol = NativeMonsterGraphic(u.Type, data["graphic"]);
                 if (NativeMissileGraphics.TryGet(symbol, out var definition)) {
                     graphics.Add(definition.Id);
                     // These native process functions switch an existing missile instead of creating an expiry missile.
@@ -54,6 +64,17 @@ public static class NativeMissileArtCompiler
         }).Where(t => t is not null).Select(t => t!).ToArray();
         return Import(o with { MonsterMissilesTable = bindingFile }, NativeSpritePackWriter.Bindings(o.ProfileDirectories), translations);
     }
+    /** missiles.cpp AddGenericMagicMissile/AddMissileExplosion choose colour by the source's base type. */
+    internal static string NativeMonsterGraphic(int type, string graphic)
+    {
+        var colour = type switch { 102 => "Blue", 103 => "Red", 104 => "Yellow", _ => "" };
+        return graphic switch {
+            "BloodStar" => "BloodStar" + colour,
+            "BloodStarExplosion" => "BloodStar" + colour + "Explosion",
+            _ => graphic,
+        };
+    }
+
     internal static NativeMissileImportResult Import(NativeMissileImportOptions o, IReadOnlyList<NativeSpriteBinding> bindings, IReadOnlyList<NativeMissileUniqueTranslation>? uniques = null)
     {
         var path = Path.Combine(o.TextDataRoot, "missiles", "missile_sprites.tsv"); var bytes = File.ReadAllBytes(path);
@@ -64,6 +85,8 @@ public static class NativeMissileArtCompiler
         if (o.MonsterMissilesTable is not null) pack.Track("metadata/monster_missiles.tsv", File.ReadAllBytes(o.MonsterMissilesTable));
         foreach (var metadata in new[] { "missiles/misdat.tsv", "monsters/monstdat.tsv", "monsters/unique_monstdat.tsv" })
             if (File.Exists(Path.Combine(o.TextDataRoot, metadata))) pack.Track("metadata/" + metadata, File.ReadAllBytes(Path.Combine(o.TextDataRoot, metadata)));
+        var infra = pack.Read("plrgfx/infra.trn");
+        if (infra.Length != 256) throw new InvalidDataException("Invalid native Infravision TRN.");
         var translations = new Dictionary<NativeMissileUniqueTranslation, byte[]>();
         foreach (var unique in uniques ?? []) {
             if (unique.UniqueType is < 0 or > 99 || !bindings.Any(b => b.Location == unique.Location)) throw new InvalidDataException("Invalid unique missile source binding.");
@@ -91,12 +114,26 @@ public static class NativeMissileArtCompiler
                 pack.Clip("missile", id, location, directions, d.Delays.Take(d.Groups).Select(delay => d.Animated ? Math.Max(1, delay) : 0).ToArray(),
                     // world_renderer.cpp DrawMissilePrivate uses ClxDraw/TRN/Light, with no additive/translucency pass.
                     blend: "opaque", anchorX: -32 - d.Width2);
+                if (id == (int)NativeMissileGraphic.ManaShield)
+                    pack.Clip("player-status-infra", id, location, directions, [0], anchorX: -32 - d.Width2, translation: infra);
                 foreach (var (unique, trn) in translations.Where(k => k.Key.Location == location && (k.Key.Graphics is null || k.Key.Graphics.Contains(id))))
                     pack.Clip("missile-unique", checked((unique.UniqueType + 1) * 64 + id), location, directions,
                         d.Delays.Take(d.Groups).Select(delay => d.Animated ? Math.Max(1, delay) : 0).ToArray(),
                         anchorX: -32 - d.Width2, translation: trn);
             }
             count++;
+        }
+        var reflectPath = "missiles/reflect.cl2";
+        var primaryReflect = o.Archive?.Exists(reflectPath) ?? File.Exists(Path.Combine(o.SourceRoot, reflectPath));
+        if (primaryReflect || o.PlayerStatusArchive is not null) {
+            var reflectBytes = primaryReflect ? pack.Read(reflectPath) : o.PlayerStatusArchive!.ReadBounded(reflectPath, NativeCl2SpriteSheetDecoder.MaximumInputBytes, "Native Reflect icon");
+            pack.Track(reflectPath, reflectBytes);
+            var sheet = NativeCl2SpriteSheetDecoder.DecodeSingleDirection(reflectBytes, 160, 1);
+            IReadOnlyList<NativeTownerCelFrame>[] directions = [sheet.Directions[0].Select(f => new NativeTownerCelFrame(f.Width, f.Height, f.Indices, f.Opacity)).ToArray()];
+            foreach (var location in bindings.Select(b => b.Location).Distinct().OrderBy(s => s, StringComparer.Ordinal)) {
+                pack.Clip("player-status", 47, location, directions, [0], anchorX: -96);
+                pack.Clip("player-status-infra", 47, location, directions, [0], anchorX: -96, translation: infra);
+            }
         }
         return new(Path.GetFullPath(o.OutputRoot), pack.Publish(CatalogFileName), count);
     }

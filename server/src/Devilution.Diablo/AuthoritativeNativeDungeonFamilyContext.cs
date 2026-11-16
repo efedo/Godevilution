@@ -56,6 +56,12 @@ internal readonly record struct AuthoritativeNativeDungeonFamilyContext
 	internal static AuthoritativeNativeDungeonFamilyContext Caves(int depth)
 		=> For(AuthoritativeNativeDungeonFamily.Caves, depth);
 
+	internal static bool IsExtendedLevel(uint levelId) => NativeDungeonFamilies.At(levelId) is { Available: true, Family: not NativeDungeonFamily.Cathedral };
+	internal static AuthoritativeNativeDungeonFamilyContext ForLevel(uint levelId)
+		=> NativeDungeonFamilies.At(levelId) is { Available: true } descriptor
+			? For((AuthoritativeNativeDungeonFamily)descriptor.Family, (int)levelId)
+			: throw new InvalidDataException("A native floor requires an installed family.");
+
 	internal bool IsCaves => Family == AuthoritativeNativeDungeonFamily.Caves;
 	internal bool IsExtended => Family != AuthoritativeNativeDungeonFamily.Cathedral;
 	internal bool IsCatacombs => Family == AuthoritativeNativeDungeonFamily.Catacombs;

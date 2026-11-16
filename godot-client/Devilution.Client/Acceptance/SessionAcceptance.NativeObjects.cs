@@ -32,6 +32,7 @@ public partial class SessionAcceptance
     {
         if (nativeObjectMain is not { ObservedSnapshot: { } snapshot } main)
             return;
+        main.ObserveNativeObjectArtFrame(nativeObjectJourneyEvidence);
         var draws = main.ObservedNativeObjectDrawing.Where(draw => draw.LevelId == 1 && IsNativeObjectArtId(draw.NativeObjectId)).ToArray();
         if (draws.Select(draw => draw.EntityId).Distinct().Count() != draws.Length)
             nativeObjectCaptureFailure = "The renderer drew a native object more than once at its occupied cells.";
@@ -53,6 +54,7 @@ public partial class SessionAcceptance
     {
         await Until(() => {
             CaptureNativeObjectDraws();
+            nativeObjectJourneyEvidence.ThrowIfFailed();
             Require(nativeObjectCaptureFailure is null, nativeObjectCaptureFailure ?? string.Empty);
             return main.ObservedNativeObjectDrawing.Any(draw => draw.EntityId == id && draw.NativeFrame == frame
                 && draw.NativeArt && !draw.GenericFallback && draw.AnchorInsideViewport);
@@ -138,6 +140,7 @@ public partial class SessionAcceptance
         if (nativeObjectMain is null)
             return null;
         CaptureNativeObjectDraws();
+        nativeObjectJourneyEvidence.ThrowIfFailed();
         Require(nativeObjectCaptureFailure is null, nativeObjectCaptureFailure ?? string.Empty);
         var pack = main.ObservedNativeObjectPack;
         Require(pack is { IsLoaded: true } && pack.ContentManifestHash == main.ObservedIdentity!.ContentManifestHash
@@ -145,7 +148,7 @@ public partial class SessionAcceptance
         if (resumed)
             Require(nativeObjectColdVerified, "Native object cold frame/state/collision retention was not checked before input.");
         else
-            Require(pack is { AtlasesReady: true } && pack.LoadedAtlasPaths.Count == 8 && pack.MissingAtlasPaths.Count == 0
+            Require(pack is { AtlasesReady: true } && pack.ExpectedAtlasCount > 0 && pack.LoadedAtlasPaths.Count == pack.ExpectedAtlasCount && pack.MissingAtlasPaths.Count == 0
                 && nativeObjectSamples.Count > 0 && nativeObjectInteraction is not null,
                 "Native object acceptance omitted its complete atlas preflight, actual draws or ordinary interaction.");
         return new {

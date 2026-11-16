@@ -210,14 +210,14 @@ public sealed class AuthoritativeNativeTownCatalog
     /**
      * The same single-player Town after native WM_DIABTWARPUP set pTownWarps (batch 2.2c).
      * It is one run with the base catalog, so it keeps the fingerprint; CreateTown reseeds
-     * from the same state and the Catacombs branch draws no RNG.
+     * from the same state and opening Catacombs/Caves draws no RNG.
      */
     public AuthoritativeNativeTownCatalog WithWarpUnlocks(AuthoritativeTownWarpUnlocks unlocks)
     {
         if (unlocks == Settings.WarpUnlocks)
             return this;
-        if (Settings.IsMultiplayer || (unlocks & ~AuthoritativeTownWarpUnlocks.Catacombs) != 0)
-            throw new InvalidDataException("Only the single-player Catacombs Town warp unlock is supported.");
+        if (Settings.IsMultiplayer || (unlocks & ~(AuthoritativeTownWarpUnlocks.Catacombs | AuthoritativeTownWarpUnlocks.Caves)) != 0)
+            throw new InvalidDataException("Only installed single-player Catacombs/Caves Town warp unlocks are supported.");
         return new AuthoritativeNativeTownCatalog(Settings with { WarpUnlocks = unlocks }, PieceCatalog,
             TileProperties, nativeSourceFlags, sector1South, sector2South, sector3South, sector4South, automap,
             Roster, Fingerprint);

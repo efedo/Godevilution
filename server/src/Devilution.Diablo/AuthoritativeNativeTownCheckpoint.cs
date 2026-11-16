@@ -170,13 +170,14 @@ public sealed record DiabloNativeTownCheckpoint
             throw new InvalidDataException("Native Town checkpoint contains invalid warp-policy settings.", exception);
         }
         // Multiplayer opens every non-Hellfire warp, which also skips the closed-Hell RNG draws.
-        // Single-player opens only the Catacombs warp, once L5's warp-up is taken (batch 2.2c).
+        // Single-player sets each installed shortcut bit when its native warp-up is taken.
         var multiplayer = Settings.IsMultiplayer;
-        var catacombs = multiplayer || Settings.WarpUnlocks == AuthoritativeTownWarpUnlocks.Catacombs;
+        var catacombs = multiplayer || (Settings.WarpUnlocks & AuthoritativeTownWarpUnlocks.Catacombs) != 0;
+        var caves = multiplayer || (Settings.WarpUnlocks & AuthoritativeTownWarpUnlocks.Caves) != 0;
         if (Settings.IsSpawn
             || Settings.IsHellfire
             || Settings.CharacterLevel != 1
-            || Settings.WarpUnlocks is not (AuthoritativeTownWarpUnlocks.None or AuthoritativeTownWarpUnlocks.Catacombs)
+            || (Settings.WarpUnlocks & ~(AuthoritativeTownWarpUnlocks.Catacombs | AuthoritativeTownWarpUnlocks.Caves)) != 0
             || multiplayer && Settings.WarpUnlocks != AuthoritativeTownWarpUnlocks.None
             || Settings.FarmerQuestState != AuthoritativeTownFarmerQuestState.Other
             || Settings.GraveQuestState != AuthoritativeTownGraveQuestState.Other
@@ -184,7 +185,7 @@ public sealed record DiabloNativeTownCheckpoint
             || Settings.TownWarpFrom != 0
             || Settings.WaterQuestState != AuthoritativeTownWaterQuestState.NotAvailable
             || InitialRandomState != Settings.InitialRandomState
-            || WarpOpenings != new AuthoritativeTownWarpOpenings(catacombs, multiplayer, multiplayer, false, multiplayer)
+            || WarpOpenings != new AuthoritativeTownWarpOpenings(catacombs, caves, multiplayer, false, multiplayer)
             || (ViewPositionX, ViewPositionY) != (75, 68)
             || (MinimumDungeonPositionX, MinimumDungeonPositionY,
                 MaximumDungeonPositionX, MaximumDungeonPositionY) != (10, 10, 84, 84)

@@ -965,6 +965,11 @@ public sealed partial class DiabloCombatCommandProcessor
             return true;
         }
 
+        // MonsterMHit excludes Charge/retreat at impact, including arrows
+        // whose compatibility payload already contains their damage roll.
+        if (IsNativeRetreatTarget(target))
+            return false;
+
         var gameplayEvents = new List<DiabloGameplayEvent>();
         if (string.Equals(target.NativeAi, "Gargoyle", StringComparison.Ordinal)
             && IsNativeGargoyleWakePending(target)) {

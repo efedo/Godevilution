@@ -9,25 +9,25 @@ public sealed class NativeDungeonFamilyChainTests
     [Theory]
     [InlineData(1, NativeDungeonFamily.Cathedral, true)] [InlineData(4, NativeDungeonFamily.Cathedral, true)]
     [InlineData(5, NativeDungeonFamily.Catacombs, true)] [InlineData(8, NativeDungeonFamily.Catacombs, true)]
-    [InlineData(9, NativeDungeonFamily.Caves, false)] [InlineData(12, NativeDungeonFamily.Caves, false)]
+    [InlineData(9, NativeDungeonFamily.Caves, true)] [InlineData(12, NativeDungeonFamily.Caves, true)]
     [InlineData(13, NativeDungeonFamily.Hell, false)] [InlineData(16, NativeDungeonFamily.Hell, false)]
-    public void PopulationInstallationDoesNotEnablePlayerRouting(int depth, NativeDungeonFamily family, bool available)
+    public void AvailableDescriptorsFollowTheInstalledFamilyChain(int depth, NativeDungeonFamily family, bool available)
     {
         var descriptor = NativeDungeonFamilies.At(depth)!;
         Assert.Equal((int)family + 1, descriptor.LevelType);
         Assert.Equal(family, descriptor.Family); Assert.Equal(available, NativeDungeonFamilies.IsAvailable(depth));
         if (available || family == NativeDungeonFamily.Caves) Assert.Equal(descriptor, AuthoritativeNativeDungeonFamilyContext.For((AuthoritativeNativeDungeonFamily)family, depth).Descriptor);
         else Assert.Throws<InvalidDataException>(() => AuthoritativeNativeDungeonFamilyContext.For((AuthoritativeNativeDungeonFamily)family, depth));
-        Assert.Equal(8, NativeDungeonFamilies.MaximumAvailableDepth);
+        Assert.Equal(12, NativeDungeonFamilies.MaximumAvailableDepth);
     }
 
     [Fact]
     public void UnavailableRoutingDoesNotPermitInventedDescriptors()
     {
         var caves = new AuthoritativeNativeDungeonFamilyPipeline(NativeDungeonFamilies.Caves, _ => throw new Exception());
-        Assert.False(caves.Descriptor.Available); // Population is installed before player routing (2.7e).
+        Assert.True(caves.Descriptor.Available); // Caves routing is installed in 2.7e; Hell remains unavailable.
         Assert.Throws<InvalidDataException>(() => new AuthoritativeNativeDungeonFamilyPipeline(NativeDungeonFamilies.Hell, _ => throw new Exception()));
-        Assert.Throws<InvalidDataException>(() => new AuthoritativeNativeDungeonFamilyPipeline(NativeDungeonFamilies.Caves with { Available = true }, _ => throw new Exception()));
+        Assert.Throws<InvalidDataException>(() => new AuthoritativeNativeDungeonFamilyPipeline(NativeDungeonFamilies.Caves with { Available = false }, _ => throw new Exception()));
         Assert.Throws<InvalidDataException>(() => AuthoritativeNativeDungeonFamilyContext.Catacombs(9));
         Assert.False(NativeDungeonFamilies.IsAvailable(0)); Assert.Null(NativeDungeonFamilies.At(uint.MaxValue));
     }

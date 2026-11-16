@@ -246,13 +246,13 @@ public sealed partial class DiabloWorldState
         return UpdateTrapState(0, facts.TriggerNativeTypeId, doorStatus ?? 0, !trigger.Activated, trigger.TrapArmed);
     }
 
-    /** Native objects.cpp UpdateTrapState, L1-L8 door/chest/sarcophagus branches in their native order. */
+    /** Native objects.cpp UpdateTrapState, L1-L12 door/chest/sarcophagus branches in their native order. */
     internal static bool UpdateTrapState(int trapVar4, int triggerType, int doorVar4, bool canInteract, bool trapFlag)
     {
         if (trapVar4 != 0)
             return false;
         switch (triggerType) {
-        case 1: case 2: case 42: case 43:
+        case 1: case 2: case 42: case 43: case 74: case 75:
             if (doorVar4 == 0 && trapFlag)
                 return false;
             break;

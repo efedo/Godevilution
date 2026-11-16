@@ -1,0 +1,33 @@
+using Devilution.Diablo;
+
+namespace Devilution.Tools.NativeMonsterArt;
+
+public static partial class NativeMonsterArtProfiles
+{
+    /** GetLevelMTypes/PlaceUniques: all possible pool entries, eligible uniques, and the reserved Golem. */
+    internal static NativeMonsterProfileSelection SelectPopulation(AuthoritativeCathedralPopulationCatalog pool,
+        AuthoritativeCathedralUniqueMonsterCatalog uniques, IReadOnlyList<Devilution.Client.PresentationAssets.NativeMonsterProfileBinding> bindings)
+    {
+        var types = new HashSet<NativeMonsterTypeBinding>();
+        var uniqueTypes = new HashSet<NativeMonsterUniqueBinding>();
+        foreach (var binding in bindings) {
+            var level = binding.LevelId; var location = binding.Location;
+            types.Add(new(AuthoritativeCathedralPopulationParameters.GolemNativeType, location));
+            if (level == 0) continue;
+            var eligible = pool.Monsters.Where(row => row.Availability != AuthoritativeCathedralMonsterAvailability.Never
+                && level >= row.MinDungeonLevel && level <= row.MaxDungeonLevel).Select(row => row.NativeMonsterId).ToHashSet();
+            foreach (var type in eligible) types.Add(new(type, location));
+            // PlaceUniqueMonsters skips a row unless GetLevelMTypes could include its base type.
+            // Unused rows such as Soulslash/MT_UNRAV have no archive art and can never spawn.
+            foreach (var row in uniques.Definitions)
+                if (level == row.DungeonLevel && eligible.Contains(row.MonsterType)
+                    && !AuthoritativeCathedralUniqueMonsterCatalog.QuestOnlyNativeIds.Contains(row.NativeUniqueId)) {
+                    types.Add(new(row.MonsterType, location)); uniqueTypes.Add(new(row.NativeUniqueId, row.MonsterType, location));
+                }
+        }
+        return new(bindings, types.OrderBy(value => value.Type).ThenBy(value => value.Location, StringComparer.Ordinal).ToArray(),
+            uniqueTypes.OrderBy(value => value.UniqueType).ThenBy(value => value.Location, StringComparer.Ordinal).ToArray()) {
+                Definitions = pool.Monsters.ToDictionary(value => value.NativeMonsterId),
+            };
+    }
+}

@@ -21,6 +21,8 @@ internal sealed class NativeMonsterArtFixture : IDisposable
         for (var graphic = 0; graphic < 6; graphic++) Write($"monsters/test/test{"nwahds"[graphic]}.cl2", Sheet(new[] { 2, 3, 2, 1, 2, 3 }[graphic]));
         var baseTrn = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray(); baseTrn[5] = 7; baseTrn[7] = 255;
         var uniqueTrn = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray(); uniqueTrn[7] = 10; uniqueTrn[0] = 12;
+        var stone = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray(); stone[7] = 33;
+        Write("plrgfx/stone.trn", stone);
         Write("monsters/test/base.trn", baseTrn); Write("monsters/monsters/unique.trn", uniqueTrn);
         foreach (var (path, channel) in new[] { ("levels/towndata/town.pal", 2), ("levels/l1data/l1_1.pal", 0), ("levels/l2data/l2_1.pal", 1) }) {
             var palette = new byte[768]; for (var i = 0; i < 256; i++) palette[i * 3 + channel] = (byte)i;
@@ -56,7 +58,7 @@ internal sealed class NativeMonsterArtFixture : IDisposable
         var options = Options(); NativeMonsterArtCompiler.Import(options, Selection(unique, golem));
         return JsonSerializer.Deserialize<NativeMonsterCatalogData>(File.ReadAllText(Path.Combine(options.OutputRoot, NativeMonsterArtCompiler.CatalogFileName)), NativeMonsterCatalogFormat.Json)!;
     }
-    internal static byte[] Sheet(int count)
+    internal static byte[] Sheet(int count, int width = 2, int height = 2)
     {
         using var output = new MemoryStream(); using var writer = new BinaryWriter(output);
         for (var d = 0; d < 8; d++) writer.Write((uint)0);
@@ -66,6 +68,14 @@ internal sealed class NativeMonsterArtFixture : IDisposable
             writer.Write((uint)count);
             var headerSize = (count + 2) * 4;
             var pixels = new byte[] { 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 254, 5, 7, 254, 8, 9 };
+            if (width != 2 || height != 2) {
+                var raster = new List<byte> { 10, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+                for (var row = 0; row < height; row++) {
+                    for (var remaining = width - 1; remaining > 0;) { var n = Math.Min(127, remaining); raster.Add((byte)n); remaining -= n; }
+                    raster.Add(255); raster.Add(5);
+                }
+                pixels = raster.ToArray();
+            }
             for (var f = 0; f <= count; f++) writer.Write((uint)(headerSize + f * pixels.Length));
             for (var f = 0; f < count; f++) writer.Write(pixels);
         }

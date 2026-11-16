@@ -376,6 +376,7 @@ internal static partial class DiabloProtocolMapper
                     && source.NativeTrapInteractableEntityIds.Contains(@object.EntityId),
                 KeepVisibleAfterActivation = !@object.HideWhenActivated,
                 AnimationFrame = checked((uint)@object.AnimationFrame),
+                NativeAnimation = ProjectObjectAnimation(@object.NativeAnimation),
                 ActivatedAnimationFrame = checked((uint)@object.ActivatedAnimationFrame),
                 DialogueMessageId = @object.DialogueMessageId,
                 ActivateOnOccupancy = @object.ActivateOnOccupancy,
@@ -1424,6 +1425,7 @@ internal static partial class DiabloProtocolMapper
                 PresentationKind = FromProtocolObjectPresentationKind(@object.PresentationKind),
                 HideWhenActivated = !@object.KeepVisibleAfterActivation,
                 AnimationFrame = checked((int)@object.AnimationFrame),
+                NativeAnimation = RestoreObjectAnimation(@object.NativeAnimation),
                 ActivatedAnimationFrame = checked((int)@object.ActivatedAnimationFrame),
                 ActivateOnOccupancy = @object.ActivateOnOccupancy,
             }).ToArray(),
@@ -1472,12 +1474,7 @@ internal static partial class DiabloProtocolMapper
                 NativeAnimation = RestoreMissileAnimation(projectile.NativeAnimation),
                 NativeDrawFlag = projectile.PresentationKind == ProjectilePresentationKind.Hidden ? false : projectile.NativeAnimation is not null ? true : null,
                 Behavior = (AuthoritativeProjectileBehavior)projectile.Behavior,
-                NativeMissileId = (AuthoritativeProjectileBehavior)projectile.Behavior == AuthoritativeProjectileBehavior.MonsterMagic
-                    ? string.IsNullOrEmpty(projectile.NativeMissileId)
-                        ? ResolveNativeMonsterMissileId(projectile.NativeVisual)
-                        : projectile.NativeMissileId
-                    : NativeMissileIdentityOf((AuthoritativeProjectileBehavior)projectile.Behavior) is { } identity
-                        && projectile.NativeMissileId == identity ? identity : null,
+                NativeMissileId = RestoredNativeMissileIdentity(projectile),
                 Phase = (AuthoritativeProjectilePhase)projectile.Phase,
                 StartX = projectile.StartX,
                 StartY = projectile.StartY,

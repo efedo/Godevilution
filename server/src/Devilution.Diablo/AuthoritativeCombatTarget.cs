@@ -19,13 +19,17 @@ public sealed record AuthoritativeNativeMeleeCursor(int FrameIndex, int TickCoun
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public AuthoritativeNativeFade Fade { get; init; }
 
-    /** L5-L8 RangedAttack or SpecialRangedAttack: the native missile (var1) released on the effect frame. */
+    /** Native RangedAttack or SpecialRangedAttack: the native missile (var1) released on the effect frame. */
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public string? RangedMissile { get; init; }
 
     /** Damage passed to AddMissile (native var2, or var3 for a special ranged attack). */
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int RangedDamage { get; init; }
+
+    /** MonsterRangedSpecialAttack's Mega var2: fourteen held updates on the Inferno release frame. */
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int SpecialHoldTicks { get; init; }
 }
 
 /** Native Sneak fade modes carried by the shared animation cursor. */
@@ -43,11 +47,18 @@ public enum AuthoritativeNativeFade
 public sealed record AuthoritativeNativeSneakState(int PreviousMode, int IdleTicks, bool Retreat, int WalkCount);
 
 /**
- * Native var1, var2 and Move goal read by the L5-L8 ranged AIs (AiRanged, AiRangedAvoidance,
+ * Native var1, var2 and Move goal read by the dungeon ranged AIs (AiRanged, AiRangedAvoidance,
  * SkeletonBowAi). Standing, Var1 is the completed mode and Var2 counts stand updates; while
- * Delaying, Var2 is the remaining wait. GoalVar2 is RoundWalk's turn side.
+ * Delaying, Var2 is the remaining wait. GoalVar2 is RoundWalk's turn side or SnakeAi's drift direction.
  */
-public sealed record AuthoritativeNativeAiVars(int Var1, int Var2, bool Delaying, int Goal, int GoalVar1, int GoalVar2);
+public sealed record AuthoritativeNativeAiVars(int Var1, int Var2, bool Delaying, int Goal, int GoalVar1, int GoalVar2)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int GoalVar3 { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Charging { get; init; }
+}
 
 /** Minimal server-owned combat target used by the initial combat boundary. */
 public sealed partial class AuthoritativeCombatTarget
@@ -487,8 +498,11 @@ public sealed partial class AuthoritativeCombatTarget
             && (state.Var1 is < 0 or > 17
                 || state.Var2 is < 0 or > short.MaxValue
                 || state.Goal is not (1 or 2 or 4)
-                || state.GoalVar1 is < 0 or > short.MaxValue
-                || state.GoalVar2 is not (0 or 1)))
+                || state.GoalVar1 < 0 || state.GoalVar1 > (NativeAi == "Snake" ? 5 : short.MaxValue)
+                || state.GoalVar2 < 0 || state.GoalVar2 > (NativeAi == "Snake" ? 7 : 1)
+                || state.GoalVar3 is not (0 or 1 or 4)
+                || state.GoalVar3 != 0 && NativeAi != "Mega"
+                || state.Charging && NativeAi != "Snake"))
             throw new InvalidDataException("Native ranged AI state is outside the source AI's ranges.");
         NativeAiVars = state;
     }
@@ -546,6 +560,9 @@ public sealed partial class AuthoritativeCombatTarget
                 && (cursor.HitRecovery || cursor.Fade != AuthoritativeNativeFade.None
                     || cursor.RangedMissile.Length is 0 or > 64)
             || cursor.RangedMissile is null && cursor.RangedDamage != 0
+            || cursor.SpecialHoldTicks is < 0 or > 15
+            || cursor.SpecialHoldTicks != 0 && (NativeAi != "Mega" || !cursor.UsesSpecialAttack || cursor.RangedMissile != "InfernoControl")
+            || cursor.SpecialHoldTicks is > 0 and < 15 && (cursor.FrameIndex != initialization.SpecialAttackEffectFrame - 1 || cursor.TickCounter != 0)
             || cursor.RangedDamage is < 0 or > 10_000
             || frameCount <= 0
             || cursor.FrameIndex < 0

@@ -58,6 +58,7 @@ captures=(
 	"theme_item_generation_test|ThemeRoomGenerationTest.CaptureNativeCatacombsArrowFlightAndImpact|GODEVILUTION_CATACOMBS_ARROW_FLIGHT_ORACLE_DIRECTORY"
 	"theme_item_generation_test|ThemeRoomGenerationTest.CaptureNativeCatacombsMeleeAi|GODEVILUTION_CATACOMBS_MELEE_AI_ORACLE_DIRECTORY"
 	"theme_item_generation_test|ThemeRoomGenerationTest.CaptureNativeCatacombsRangedAi|GODEVILUTION_CATACOMBS_RANGED_AI_ORACLE_DIRECTORY"
+	"theme_item_generation_test|ThemeRoomGenerationTest.CaptureNativeCavesAi|GODEVILUTION_CAVES_AI_ORACLE_DIRECTORY"
 	# Reads spawn.mpq from the build directory, or GODEVILUTION_MPQ_ORACLE_ARCHIVE when set.
 	"native_mpq_oracle_test|NativeMpqOracle.CaptureReaderDigests|GODEVILUTION_MPQ_ORACLE_DIRECTORY"
 )
@@ -65,6 +66,7 @@ captures=(
 # Managed consumers whose only external input is one of the corpora above.
 domain_classes=(NativeAnimationTimingOracleTests)
 diablo_classes=(
+	AuthoritativeCavesAiNativeOracleTests
 	NativePlayerAnimationContextOracleTests
 	AuthoritativeCathedralThemeItemWorldNativeOracleTests
 	AuthoritativeCathedralThemeStaticLightNativeOracleTests

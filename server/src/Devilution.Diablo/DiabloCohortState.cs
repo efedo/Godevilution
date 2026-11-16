@@ -1,4 +1,5 @@
 using Devilution.Engine;
+using Devilution.Domain;
 
 namespace Devilution.Diablo;
 
@@ -118,7 +119,7 @@ public sealed partial record DiabloCohortState(
     public const int NativeProgressionFormatVersion = 9;
     public const int NativeDepthProgressionFormatVersion = 10;
     public const int NativeTownProgressionFormatVersion = 11;
-    /** Batch 2.2a: the Town run with Catacombs floors L5-L8. */
+    /** Shared native-family run; L9-L12 reuse its per-floor records (no encoding change). */
     public const int NativeCatacombsProgressionFormatVersion = 12;
     /**
      * Codec-only encoding of format 12 that stores each geometry level once.
@@ -156,12 +157,12 @@ public sealed partial record DiabloCohortState(
     public void ValidateShape()
     {
         if (FormatVersion == NativeCatacombsProgressionFormatVersion) {
-            // v12 adds floors 5-8 to the v11 run; their mutable owner state is checked here.
+            // v12 adds native-family floors to the v11 run; immutable owners recheck each family.
             (this with { FormatVersion = NativeTownProgressionFormatVersion, NativeCatacombs = null, DungeonFloorsAllowed = true })
                 .ValidateShape();
             (NativeCatacombs ?? throw new InvalidDataException("Catacombs cohorts require their owner checkpoint."))
                 .ValidateShape(NativeProgression!.Entries.Select(entry => entry.LevelId)
-                    .Where(AuthoritativeCatacombsNativeDepths.Owns).ToHashSet());
+                    .Where(AuthoritativeNativeDungeonFamilyContext.IsExtendedLevel).ToHashSet());
             return;
         }
         if (NativeCatacombs is not null)
@@ -200,9 +201,7 @@ public sealed partial record DiabloCohortState(
                 // v12 levels carry their family; the restored owners recheck each context.
                 AuthoritativeCathedralItemRuntime.ValidateCheckpointShape(CathedralItems, (CathedralItems.Levels ?? [])
                     .Where(level => level is not null).DistinctBy(level => level.LevelId)
-                    .ToDictionary(level => level.LevelId, level => AuthoritativeCatacombsNativeDepths.Owns(level.LevelId)
-                        ? AuthoritativeNativeDungeonFamilyContext.Catacombs(level.Depth)
-                        : AuthoritativeNativeDungeonFamilyContext.Cathedral(level.Depth)));
+                    .ToDictionary(level => level.LevelId, level => AuthoritativeNativeDungeonFamilyContext.ForLevel(level.LevelId)));
             else
                 CathedralItems.ValidateShape();
             if (Configuration.CathedralItemMetadataFingerprint != CathedralItems.MetadataFingerprint
@@ -289,8 +288,8 @@ public sealed partial record DiabloCohortState(
             || !DungeonFloorsAllowed && Projectiles.Any(projectile => projectile?.NativeMonsterMissile is not null))
             throw new InvalidDataException("Catacombs actor state requires its additive cohort format.");
         var nativeSlots = new HashSet<(uint Level, int Slot)>();
-        // v12 Catacombs actors share one C2 metadata identity; their floor owners bind it on restore.
-        string? catacombsMetadata = null;
+        // Actors share metadata within each family; regenerated owners bind the exact identity on restore.
+        var familyMetadata = new Dictionary<NativeDungeonFamily, string>();
         foreach (var target in CombatTargets) {
             if (target.Monster.NativeInitializationPresent != (target.NativeInitialization is not null))
                 throw new InvalidDataException("Native monster policy is missing its initialization provenance.");
@@ -300,12 +299,13 @@ public sealed partial record DiabloCohortState(
                 target.Monster.LevelId, target.Monster.IsUnique, target.Monster.UniqueIdentity);
             if (target.NativePlayerHitRecorded && FormatVersion != NativeBarrelFormatVersion && FormatVersion != NativeTrapFormatVersion && FormatVersion != NativeProgressionFormatVersion && FormatVersion != NativeDepthProgressionFormatVersion)
                 throw new InvalidDataException("Native player-hit credit requires the barrel-state cohort format.");
+            if (native.DungeonDepth != 0) familyMetadata.TryAdd(NativeDungeonFamilies.At(native.DungeonDepth)!.Family, native.MetadataFingerprint);
             if ((FormatVersion != NativeMonsterFormatVersion && FormatVersion != CathedralItemFormatVersion
                     && FormatVersion != NativeCombatFormatVersion && FormatVersion != NativeSarcophagusFormatVersion
                     && FormatVersion != NativeBarrelFormatVersion && FormatVersion != NativeTrapFormatVersion && FormatVersion != NativeProgressionFormatVersion
                     && FormatVersion != NativeDepthProgressionFormatVersion)
                 || native.MetadataFingerprint != (native.DungeonDepth == 0 ? Configuration.NativeMonsterMetadataFingerprint
-                    : catacombsMetadata ??= native.MetadataFingerprint)
+                    : familyMetadata[NativeDungeonFamilies.At(native.DungeonDepth)!.Family])
                 || !nativeSlots.Add((target.Monster.LevelId, native.InitialState.Slot)))
                 throw new InvalidDataException("Native monster initialization conflicts with cohort metadata or slots.");
         }

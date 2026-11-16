@@ -35,7 +35,9 @@ public partial class HudPresentation
         if (item is null) return null;
         var texture = NativeItemPresentation.TryIcon(nativeItemIcons.Catalog, item, nativeItemIcons.Hash, nativeItemIcons.Level, out var selection)
             ? nativeItemIcons.Icon(selection.Region) : null;
-        if (texture is null && System.Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_DEPTH_REQUIRE_ITEM_ART") == "1")
+        // Automatic Caves art evidence includes HUD icons; earlier journeys retain their explicit opt-in.
+        if (texture is null && (System.Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_DEPTH_REQUIRE_ITEM_ART") == "1"
+            || Devilution.Protocol.NativeDungeonFamilies.Caves.Contains(nativeItemIcons.Level)))
             NativeItemIconFailure ??= $"Native item icon fallback: cursor {(item.HasNativeCursorGraphic ? item.NativeCursorGraphic : -1)}; {nativeItemIcons.Diagnostic}";
         return texture;
     }

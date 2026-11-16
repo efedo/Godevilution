@@ -19,7 +19,7 @@ public sealed class NativeMonsterArtImporterTests
         Assert.True(NativeMonsterCatalog.TryParse(json, out var catalog, out var errors), string.Join(" ", errors));
         Assert.True(catalog!.SupportsBinding(NativeMonsterArtFixture.Hash, 1));
         Assert.True(catalog.SupportsBinding(NativeMonsterArtFixture.Hash, 5));
-        Assert.Equal(24, result.ClipCount);
+        Assert.Equal(36, result.ClipCount);
         Assert.True(catalog.Atlases.Count < result.ClipCount); // Byte-identical atlases share storage.
         foreach (var location in new[] { "cathedral", "catacombs" }) {
             foreach (var unique in new int?[] { null, 0 })
@@ -49,6 +49,7 @@ public sealed class NativeMonsterArtImporterTests
     [InlineData("monsters/test/testn.cl2")] [InlineData("monsters/test/testw.cl2")]
     [InlineData("monsters/test/testa.cl2")] [InlineData("monsters/test/testh.cl2")]
     [InlineData("monsters/test/testd.cl2")] [InlineData("monsters/test/tests.cl2")]
+    [InlineData("plrgfx/stone.trn")]
     [InlineData("monsters/test/base.trn")] [InlineData("monsters/monsters/unique.trn")]
     public void MissingRequiredSheetsAndTranslationsAbortInsteadOfPublishingAReusableIncompletePack(string path)
     {
@@ -89,8 +90,8 @@ public sealed class NativeMonsterArtImporterTests
     {
         using var fixture = new NativeMonsterArtFixture(); fixture.WriteMetadata(golem: true);
         var data = fixture.Import(unique: false, golem: true);
-        var stand = Assert.Single(data.Clips.Where(c => c.Location == "cathedral" && c.Graphic == 1));
-        var walk = Assert.Single(data.Clips.Where(c => c.Location == "cathedral" && c.Graphic == 2));
+        var stand = Assert.Single(data.Clips.Where(c => !c.Petrified && c.Location == "cathedral" && c.Graphic == 1));
+        var walk = Assert.Single(data.Clips.Where(c => !c.Petrified && c.Location == "cathedral" && c.Graphic == 2));
         Assert.Equal(walk.FrameCount, stand.FrameCount); Assert.Equal(walk.TicksPerFrame, stand.TicksPerFrame);
         Assert.Equal(walk.AtlasId, stand.AtlasId); Assert.Equal(walk.Frames, stand.Frames);
         Assert.DoesNotContain(data.Clips, c => c.Graphic == 4);
