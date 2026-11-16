@@ -27,7 +27,8 @@ public sealed record NativeSetupState(
     string ObjectPack,
     string MonsterPack = "",
     string ItemPack = "",
-    string MissilePack = "");
+    string MissilePack = "",
+    string CavesMetadataFingerprint = "");
 
 /**
  * Builds the all-class native profile (Town, Cathedral, and the Catacombs inputs) and
@@ -81,6 +82,12 @@ public static class NativeSetupBuilder
             || new[] { state.PlayerPack, state.ScenePack, state.TownerPack, state.ObjectPack, state.MonsterPack, state.ItemPack, state.MissilePack }
                 .Any(pack => string.IsNullOrWhiteSpace(pack) || !File.Exists(ResourceToFile(repositoryRoot, pack))))
             return null;
+        try {
+            if (string.IsNullOrEmpty(state.CavesMetadataFingerprint)
+                || CavesPopulationMetadataCompiler.LoadProfileDirectory(state.ProfileDirectory).Fingerprint != state.CavesMetadataFingerprint) return null;
+        } catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or OverflowException or JsonException or FormatException or InvalidOperationException) {
+            return null;
+        }
         return state;
     }
 
@@ -98,13 +105,16 @@ public static class NativeSetupBuilder
             var sources = NativeSourceExport.Write(archive, assets, Path.Combine(staging, "sources"));
             var metadataDirectory = Path.Combine(staging, "metadata");
             CathedralPopulationMetadataCompiler.CompileDirectory(sources.MetadataDirectory, metadataDirectory);
+            var cavesDirectory = Path.Combine(staging, "caves-metadata");
+            var caves = CavesPopulationMetadataCompiler.CompileDirectory(sources.CavesMetadataDirectory, cavesDirectory);
+            log.WriteLine("Compiled detached L9-L12 Caves geometry, automap, palettes and population inputs (play remains unavailable).");
             log.WriteLine("Compiling the native Warrior, Rogue and Sorcerer profile...");
             var classDirectory = Path.Combine(staging, "all-classes-progression");
             CompileClassProfile(repositoryRoot, sources, metadataDirectory, classDirectory);
             var townDirectory = Path.Combine(staging, ProfileDirectoryName);
             CathedralNativeTownPlaytestCompiler.Compile(new(classDirectory, sources.TownSourceDirectory,
                 Path.Combine(assets, "txtdata", "towners", "towners.tsv"), townDirectory, TownSeed) {
-                    AllClasses = true, CatacombsMetadataDirectory = sources.CatacombsMetadataDirectory,
+                    AllClasses = true, CatacombsMetadataDirectory = sources.CatacombsMetadataDirectory, CavesMetadataDirectory = cavesDirectory,
                 });
             Directory.Delete(classDirectory, recursive: true);
             string[] townProfiles = [townDirectory];
@@ -139,7 +149,7 @@ public static class NativeSetupBuilder
                 FileToResource(repositoryRoot, packs[3], PackFolders[3].Catalog),
                 FileToResource(repositoryRoot, packs[4], PackFolders[4].Catalog),
                 FileToResource(repositoryRoot, packs[5], PackFolders[5].Catalog),
-                FileToResource(repositoryRoot, packs[6], PackFolders[6].Catalog));
+                FileToResource(repositoryRoot, packs[6], PackFolders[6].Catalog), caves.Fingerprint);
             var statePath = Path.Combine(setupRoot, StateFileName);
             File.WriteAllText(statePath + ".tmp", JsonSerializer.Serialize(state, Json).Replace("\n", "\r\n", StringComparison.Ordinal),
                 new UTF8Encoding(false));

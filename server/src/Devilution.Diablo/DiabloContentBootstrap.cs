@@ -1711,6 +1711,7 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
                     ? state => cohortFactory.CreateCohortCandidate(simulationOptions, state)
                     : null,
             NativeCharacterStart = nativeCharacterStart,
+            NativeCavesMetadata = nativePopulation ? AuthoritativeCavesPopulationMetadata.LoadProfileSidecar(content.Manifest) : null,
             NativeCatacombsMetadata = nativePopulation
                 ? AuthoritativeCatacombsPopulationMetadata.LoadProfileSidecar(content.Manifest) : null,
             };

@@ -2147,6 +2147,9 @@ try {
         if ($cathedralNativeTownProfile.CatacombsRoot) {
             $overlayArguments += ' --content-overlay "{0}"' -f $cathedralNativeTownProfile.CatacombsRoot
         }
+        if ($cathedralNativeTownProfile.CavesRoot) {
+            $overlayArguments += ' --content-overlay "{0}"' -f $cathedralNativeTownProfile.CavesRoot
+        }
     }
     function Start-SessionServer([int]$ListenPort, [string]$LogPrefix) {
         $commandTimingArguments = if ($CommandTimingTrace) { '--command-timing-trace true' } else { '' }

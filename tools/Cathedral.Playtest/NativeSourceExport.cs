@@ -14,19 +14,21 @@ public sealed record NativeSourceExportLayout(
     string MonsterRuntimeTable,
     string InventoryFootprintTable,
     string TownSourceDirectory,
-    string CatacombsMetadataDirectory);
+    string CatacombsMetadataDirectory,
+    string CavesMetadataDirectory = "");
 
 /**
  * Builds the native profile compiler inputs without the native engine: archive
  * level and cursor files, open txtdata and fonts, and native source constants.
  * The output is retail-derived and stays local.
  */
-public static class NativeSourceExport
+public static partial class NativeSourceExport
 {
     public const string GeometryDirectoryName = "geometry";
     public const string MetadataDirectoryName = "population-metadata";
     public const string TownSourceDirectoryName = "town";
     public const string CatacombsMetadataDirectoryName = "catacombs-population-metadata";
+    public const string CavesMetadataDirectoryName = "caves-population-metadata";
     public const string CatacombsAutomapPath = "levels\\l2data\\l2.amp";
     private const string OpenTownMap = "automap.dun";
 
@@ -92,7 +94,8 @@ public static class NativeSourceExport
             Path.Combine(outputDirectory, AuthoritativeCathedralMonsterRuntimeCatalog.TableName),
             Path.Combine(outputDirectory, NativeSourceFootprintExport.TableName),
             Path.Combine(outputDirectory, TownSourceDirectoryName),
-            Path.Combine(outputDirectory, CatacombsMetadataDirectoryName));
+            Path.Combine(outputDirectory, CatacombsMetadataDirectoryName),
+            Path.Combine(outputDirectory, CavesMetadataDirectoryName));
         WriteTables(population.Where(table => geometryNames.Contains(table.SourcePath, StringComparer.Ordinal)), layout.GeometryDirectory);
         WriteTables(population, layout.MetadataDirectory);
         var cathedral = AuthoritativeCathedralPopulationMetadata.Load(new ContentPack(
@@ -100,6 +103,7 @@ public static class NativeSourceExport
             schema: new ContentSchemaIdentity(AuthoritativeCathedralPopulationMetadata.SchemaId,
                 AuthoritativeCathedralPopulationMetadata.SchemaVersion)));
         WriteTables(CreateCatacombsTables(archive, assetsRoot, cathedral), layout.CatacombsMetadataDirectory);
+        WriteTables(CreateCavesTables(archive, assetsRoot, cathedral), layout.CavesMetadataDirectory);
         WriteTables([NativeSourceMonsterExport.Runtime(Path.Combine(assetsRoot, "txtdata")).CreateTable(),
             NativeSourceFootprintExport.CreateTable(archive, assetsRoot, items)], outputDirectory);
         // The Town compiler reads these files unchanged; automap.dun ships with the open assets (CMake/Assets.cmake).

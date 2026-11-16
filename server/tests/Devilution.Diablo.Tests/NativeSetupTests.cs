@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Godevilution.Tools.Setup;
+using Devilution.Tests;
 using Xunit;
 
 namespace Devilution.Diablo.Tests;
@@ -93,6 +94,7 @@ public sealed class NativeSetupTests : IDisposable
         var setup = Directory.CreateDirectory(Path.Combine(root, "setup")).FullName;
         var profile = Directory.CreateDirectory(Path.Combine(setup, "profile-0123456789abcdef")).FullName;
         File.WriteAllText(Path.Combine(profile, NativeSetupBuilder.TownProfileFileName), "{}");
+        CavesMetadataTestFixture.WriteSidecar(profile);
         var packs = new[] { "native-players", "native-scenes", "native-towners", "native-objects", "native-monsters", "native-items", "native-missiles" }.Select(folder => {
             var directory = Directory.CreateDirectory(Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), folder, "setup-0123456789abcdef")).FullName;
             File.WriteAllText(Path.Combine(directory, "catalog.json"), "{}");
@@ -101,14 +103,14 @@ public sealed class NativeSetupTests : IDisposable
         Assert.Equal("res://assets/native-players/setup-0123456789abcdef/catalog.json", packs[0]);
         var fingerprint = new string('a', 64);
         var state = new NativeSetupState(NativeSetupFingerprint.SchemaVersion, fingerprint, "DIABDAT.MPQ",
-            profile, new string('b', 64), packs[0], packs[1], packs[2], packs[3], packs[4], packs[5], packs[6]);
+            profile, new string('b', 64), packs[0], packs[1], packs[2], packs[3], packs[4], packs[5], packs[6], CavesMetadataTestFixture.Metadata.Fingerprint);
         var statePath = Path.Combine(setup, NativeSetupBuilder.StateFileName);
 
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         File.WriteAllText(statePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         Assert.Equal(profile, NativeSetupBuilder.TryReuse(setup, repository, fingerprint)!.ProfileDirectory);
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, new string('c', 64)));
-        foreach (var oldSchema in new[] { 1, 2, 3, 4 }) {
+        foreach (var oldSchema in new[] { 1, 2, 3, 4, 5, 8 }) {
             File.WriteAllText(statePath, JsonSerializer.Serialize(state with { SchemaVersion = oldSchema }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
             Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         }
@@ -132,6 +134,19 @@ public sealed class NativeSetupTests : IDisposable
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         File.WriteAllText(monster, "{}");
         Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+
+        var cavesRoot = Path.Combine(profile, AuthoritativeCavesPopulationMetadata.ProfileSidecarDirectory);
+        var cavesPath = Path.Combine(cavesRoot, AuthoritativeCavesPopulationMetadata.ProfileSidecarDirectory, AuthoritativeCavesPopulationMetadata.AutomapTableName);
+        var cavesText = File.ReadAllText(cavesPath); File.Delete(cavesPath);
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.WriteAllText(cavesPath, cavesText);
+        Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        CavesMetadataTestFixture.WriteSidecar(profile, CavesMetadataTestFixture.Load(CavesMetadataTestFixture.CreateTables(paletteChange: 1)));
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        CavesMetadataTestFixture.WriteSidecar(profile);
+        Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.WriteAllText(Path.Combine(cavesRoot, "content-pack.json"), "not JSON");
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
 
         File.Delete(NativeSetupBuilder.ResourceToFile(repository, packs[2]));
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));

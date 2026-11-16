@@ -51,6 +51,19 @@ public static class NativeSourceRuleExport
     public static IReadOnlyList<int> CatacombsStoryMessages(string textDataRoot)
         => SpeechIds(textDataRoot, ["TEXT_BOOK12", "TEXT_BOOK22", "TEXT_BOOK32"]);
 
+    /** leveldat.cpp FindRow for L9-L12; these inputs do not enable the Caves family. */
+    public static IReadOnlyList<AuthoritativeCavesPopulationDepthRule> CavesDepthRules(string textDataRoot)
+    {
+        var table = Load(textDataRoot, "levels", "level_generation.tsv");
+        return Devilution.Domain.NativeDungeonFamilies.Caves.Depths.Select(depth => {
+            var row = table.Rows.FirstOrDefault(r => r.RequiredInt32("minLevel") <= depth && depth <= r.RequiredInt32("maxLevel"))
+                ?? throw new InvalidDataException($"level_generation.tsv has no Caves depth {depth}.");
+            return new AuthoritativeCavesPopulationDepthRule(depth, row.RequiredInt32("monsterDensityDivisor"),
+                row.RequiredInt32("mpMonsterMultiplierPercent"), row.RequiredInt32("trapPercent"), OrdinaryMonsterCapacity);
+        }).ToArray();
+    }
+    public static IReadOnlyList<int> CavesStoryMessages(string textDataRoot) => SpeechIds(textDataRoot, ["TEXT_BOOK13", "TEXT_BOOK23", "TEXT_BOOK33"]);
+
     private static IReadOnlyList<int> SpeechIds(string textDataRoot, IEnumerable<string> names)
     {
         var table = Load(textDataRoot, "text", "textdat.tsv");

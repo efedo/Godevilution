@@ -113,6 +113,9 @@ public sealed record DiabloContentActivation
     /** The profile's Catacombs (L5-L8) metadata; absent outside native profiles built since batch 2.1. */
     public AuthoritativeCatacombsPopulationMetadata? NativeCatacombsMetadata { get; init; }
 
+    /** Optional detached Caves inputs. Family availability and the installed runtime pipelines remain unchanged. */
+    public AuthoritativeCavesPopulationMetadata? NativeCavesMetadata { get; init; }
+
     internal DiabloSimulationOptions? TrustedOptions { get; init; }
 
     /** Trusted activated configuration retained without exposing host persistence. */

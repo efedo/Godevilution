@@ -22,6 +22,9 @@ public sealed record CathedralNativeTownPlaytestCompilerOptions(
 
     /** Flat Catacombs metadata tables (NativeSourceExport); an all-class profile carries them as its fifth pack. */
     public string? CatacombsMetadataDirectory { get; init; }
+
+    /** Optional compiled L9-L12 inputs; carrying them never enables Caves descent. */
+    public string? CavesMetadataDirectory { get; init; }
 }
 
 /** Closed outer profile. The nested format-4 class profile remains the original identity and is copied unchanged. */
@@ -163,6 +166,10 @@ public static class CathedralNativeTownPlaytestCompiler
                     AuthoritativeCatacombsAutomapMetadata.SchemaVersion)))
             : null;
 
+        if (options.CavesMetadataDirectory is not null && !options.AllClasses)
+            throw new ArgumentException("Only the all-class Town profile carries Caves metadata.", nameof(options));
+        var caves = options.CavesMetadataDirectory is { } cavesDirectory ? CavesPopulationMetadataCompiler.LoadDirectory(cavesDirectory) : null;
+
         var classProfilePath = Path.Combine(classRoot, ClassProfileFileName);
         using var classProfileDocument = ReadJsonProfile(classProfilePath);
         var profileSet = NativePlayerArtProfiles.LoadDirectories([classRoot]);
@@ -189,6 +196,9 @@ public static class CathedralNativeTownPlaytestCompiler
                 WritePack(Path.Combine(stagingRoot, AuthoritativeCatacombsPopulationMetadata.ProfileSidecarDirectory),
                     catacombs.ToProfileSidecar(catacombsAutomap));
 
+            if (caves is not null)
+                WritePack(Path.Combine(stagingRoot, AuthoritativeCavesPopulationMetadata.ProfileSidecarDirectory), caves.ToProfileSidecar());
+
             var innerProfile = JsonDocument.Parse(classProfile.GetRawText());
             using (innerProfile) {
                 var contentPack = LoadProfilePack(stagingRoot, innerProfile.RootElement, "contentDirectory");
@@ -203,16 +213,21 @@ public static class CathedralNativeTownPlaytestCompiler
                 if (catacombs is not null)
                     packs = [.. packs, ContentPackLoader.LoadManifestDirectory(
                         Path.Combine(stagingRoot, AuthoritativeCatacombsPopulationMetadata.ProfileSidecarDirectory))];
+                if (caves is not null)
+                    packs = [.. packs, ContentPackLoader.LoadManifestDirectory(Path.Combine(stagingRoot, AuthoritativeCavesPopulationMetadata.ProfileSidecarDirectory))];
                 var manifest = new ContentManifest(contentPack.Id, contentPack.Version, packs);
                 var composed = ComposedContent.Compose(manifest);
                 var townCatalog = AuthoritativeNativeTownCatalog.Load(composed);
                 var town = DiabloModule.Instance.CathedralNativeTownProgressionContentBootstrap;
                 if (options.AllClasses) {
                     var classes = AllClassStarts(runtimePack);
-                    foreach (var start in classes)
-                        if (town.ActivateNativeTownClass(composed, start.ClassId, options.TownSeed)
-                                .NativeCatacombsMetadata?.Fingerprint != catacombs?.Fingerprint)
+                    foreach (var start in classes) {
+                        var activation = town.ActivateNativeTownClass(composed, start.ClassId, options.TownSeed);
+                        if (activation.NativeCavesMetadata?.Fingerprint != caves?.Fingerprint)
+                            throw new InvalidDataException("The server did not load the profile's Caves inputs unchanged.");
+                        if (activation.NativeCatacombsMetadata?.Fingerprint != catacombs?.Fingerprint)
                             throw new InvalidDataException("The server did not load the profile's Catacombs metadata unchanged.");
+                    }
                     var allClassProfile = new CathedralNativeAllClassTownPlaytestProfile(AllClassFormatVersion, AllClassAdapterId,
                         classProfile, TownDirectoryName, publishedTownPack.Id, publishedTownPack.Version,
                         ComputePackTreeHash(Path.Combine(stagingRoot, TownDirectoryName)), townCatalog.Fingerprint,
