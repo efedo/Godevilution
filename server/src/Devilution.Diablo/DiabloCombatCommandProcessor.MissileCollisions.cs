@@ -915,7 +915,7 @@ public sealed partial class DiabloCombatCommandProcessor
         IReadOnlyList<AuthoritativePlayerState> players,
         ICollection<DiabloDirectedGameplayEvent> events)
     {
-        if (!target.IsUndead)
+        if (IsNativeRetreatTarget(target) || !target.IsUndead)
             return false;
         var resistance = GetMonsterResistance(target, projectile.DamageType);
         if (resistance >= 100)
@@ -1225,6 +1225,8 @@ public sealed partial class DiabloCombatCommandProcessor
         IReadOnlyList<AuthoritativePlayerState> players,
         ICollection<DiabloDirectedGameplayEvent> events)
     {
+        if (IsNativeRetreatTarget(target))
+            return false;
         var resistance = GetMonsterResistance(target, projectile.DamageType);
         if (resistance >= 100)
             return false;
@@ -1499,6 +1501,8 @@ public sealed partial class DiabloCombatCommandProcessor
         IReadOnlyList<AuthoritativePlayerState> players,
         ICollection<DiabloDirectedGameplayEvent> events)
     {
+        if (IsNativeRetreatTarget(target))
+            return false;
         var resistance = GetMonsterResistance(target, projectile.DamageType);
         if (resistance >= 100)
             return false;
@@ -1636,6 +1640,8 @@ public sealed partial class DiabloCombatCommandProcessor
         IReadOnlyList<AuthoritativePlayerState> players,
         ICollection<DiabloDirectedGameplayEvent> events)
     {
+        if (IsNativeRetreatTarget(target))
+            return false;
         var resistance = GetMonsterResistance(target, projectile.DamageType);
         if (resistance >= 100)
             return false;

@@ -652,7 +652,7 @@ public sealed partial class DiabloCombatCommandProcessor
         IReadOnlyList<AuthoritativePlayerState> players,
         ICollection<DiabloDirectedGameplayEvent> events)
     {
-        if (target.LightningResistance >= 100)
+        if (IsNativeRetreatTarget(target) || target.LightningResistance >= 100)
             return false;
         var owner = players.FirstOrDefault(player => player.EntityId == projectile.SourceEntityId
             || (projectile.SourceEntityId == 1 && player.EntityId == 0));
@@ -726,7 +726,7 @@ public sealed partial class DiabloCombatCommandProcessor
     {
         var owner = players.FirstOrDefault(player => player.EntityId == projectile.SourceEntityId
             || (projectile.SourceEntityId == 1 && player.EntityId == 0));
-        if (owner is null)
+        if (owner is null || IsNativeRetreatTarget(target))
             return;
 
         var gameplayEvents = new List<DiabloGameplayEvent>();
