@@ -81,6 +81,9 @@ public static class NativeSetupBuilder
             || new[] { state.PlayerPack, state.ScenePack, state.TownerPack, state.ObjectPack, state.MonsterPack, state.ItemPack, state.MissilePack }
                 .Any(pack => string.IsNullOrWhiteSpace(pack) || !File.Exists(ResourceToFile(repositoryRoot, pack))))
             return null;
+        // The all-class setup always publishes both palette catalogs in the same pack.
+        var objectDirectory = Path.GetDirectoryName(ResourceToFile(repositoryRoot, state.ObjectPack))!;
+        if (!File.Exists(Path.Combine(objectDirectory, NativeObjectArtCompiler.CatacombsCatalogFileName))) return null;
         return state;
     }
 
@@ -126,8 +129,11 @@ public static class NativeSetupBuilder
             NativeItemArtCompiler.Import(new(string.Empty, Path.Combine(repositoryRoot, "legacy-native", "game", "items", "items.cpp"),
                 Path.Combine(assets, "data", "inv", "objcurs-widths.txt"), townProfiles, packs[5], source));
 
+            var statusArchivePath = NativeMissileArtCompiler.FindPlayerStatusArchive(archivePath);
+            using var statusArchive = statusArchivePath is null ? null : MpqArchive.Open(statusArchivePath);
             NativeMissileArtCompiler.Import(new(string.Empty, Path.Combine(assets, "txtdata"), townProfiles, packs[6], source,
-                Path.Combine(repositoryRoot, "server", "content", "base", "monster_missiles.tsv")));
+                Path.Combine(repositoryRoot, "server", "content", "base", "monster_missiles.tsv"),
+                statusArchive is null ? null : new NativeArchiveSource(statusArchive)));
 
             var profileDirectory = PublishProfile(setupRoot, townDirectory);
             using var profile = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(profileDirectory, TownProfileFileName)));

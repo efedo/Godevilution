@@ -10,7 +10,8 @@ public sealed partial class DiabloWorldCommandProcessor
         uint objectEntityId,
         IReadOnlyList<AuthoritativePlayerState> participants,
         bool requireAdjacent = true,
-        bool applyEffects = true)
+        bool applyEffects = true,
+        ulong appliedTick = 0)
     {
         if (!participants.Contains(player))
             participants = participants.Append(player).ToArray();
@@ -36,8 +37,10 @@ public sealed partial class DiabloWorldCommandProcessor
         }
         if (!world.CanOperateNativeObject(@object))
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
-        if (TryOperateNativeObject(player, @object, participants, applyEffects, out var nativeResult))
+        if (TryOperateNativeObject(player, @object, participants, applyEffects, out var nativeResult)) {
+            if (applyEffects && nativeResult.Succeeded) world.StartNativeObjectOperationAnimation(@object, appliedTick);
             return nativeResult;
+        }
         if (@object.CathedralDoor is not null)
             return !applyEffects || world.TryOperateCathedralDoor(objectEntityId, participants)
                 ? DiabloWorldIntentResult.Accepted

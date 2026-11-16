@@ -287,6 +287,7 @@ public partial class WorldPresentation
             || target.X < 0 || target.Y < 0
             || target.X >= currentLevel.Width || target.Y >= currentLevel.Height)
             return;
+        if (!AllowHelperOverlay(HelperOverlayKind.TargetPreview)) return;
         var center = sceneViewport.WorldToScreen(target.X, target.Y);
         var point = new Vector2((float)center.X, (float)center.Y);
         var top = point + new Vector2(0, -16);

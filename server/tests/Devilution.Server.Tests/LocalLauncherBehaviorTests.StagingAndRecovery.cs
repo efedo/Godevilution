@@ -82,6 +82,10 @@ public sealed partial class LocalLauncherBehaviorTests
                 [IO.File]::WriteAllBytes((Join-Path $monsterRoot 'legacy-pack/sprites/0.png'), [byte[]]@(137,80,78,71))
                 New-Item -ItemType Directory -Path (Join-Path $source '.godot/imported') -Force | Out-Null
                 [IO.File]::WriteAllText((Join-Path $source '.godot/imported/0.png-stale.ctex'), 'stale texture')
+                $objectRoot = Join-Path $source 'assets/native-objects/setup-synthetic'
+                New-Item -ItemType Directory -Path (Join-Path $objectRoot 'sprites') -Force | Out-Null
+                [IO.File]::WriteAllText((Join-Path $objectRoot '.gdignore'), '')
+                [IO.File]::WriteAllBytes((Join-Path $objectRoot 'sprites/object.png'), [byte[]]@(137,80,78,71))
                 New-Item -ItemType Directory -Path (Join-Path $source 'assets/native-scenes') -Force | Out-Null
                 [IO.File]::WriteAllText((Join-Path $source 'assets/native-scenes/terrain.png'), 'must still import')
                 $solution = Join-Path $source 'Devilution.Client.sln'
@@ -104,6 +108,11 @@ public sealed partial class LocalLauncherBehaviorTests
                 if (-not (Test-Path -LiteralPath (Join-Path $stagedMonsterRoot '.gdignore') -PathType Leaf) -or
                     [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $stagedMonsterRoot 'legacy-pack/sprites/0.png'))) -cne 'iVBORw==') {
                     throw 'Staging lost the monster ignore marker or runtime PNG bytes.'
+                }
+                $stagedObjectRoot = Join-Path $stagePath 'assets/native-objects/setup-synthetic'
+                if (-not (Test-Path -LiteralPath (Join-Path $stagedObjectRoot '.gdignore') -PathType Leaf) -or
+                    [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $stagedObjectRoot 'sprites/object.png'))) -cne 'iVBORw==') {
+                    throw 'Staging lost the object ignore marker or runtime PNG bytes.'
                 }
                 if (Test-Path -LiteralPath (Join-Path $stagePath 'assets/native-scenes/.gdignore')) {
                     throw 'Staging suppressed the scene pack, which needs ResourceLoader imports.'

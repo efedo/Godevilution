@@ -71,7 +71,8 @@ namespace Godot
             UniformAssignments++;
         }
         public void SetInstanceShaderParameter(StringName name, int value) { Bias = value; UniformAssignments++; }
-        public void QueueRedraw() { }
+        public int RedrawRequests { get; private set; }
+        public void QueueRedraw() { RedrawRequests++; }
     }
 }
 

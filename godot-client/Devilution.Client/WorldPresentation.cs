@@ -40,9 +40,6 @@ public partial class WorldPresentation : Node2D
     private ClientPresentationPosition? localVisualPosition;
     private Vector2 cameraDisplacement;
     private ulong lastAcceptedSnapshotRevision;
-    private readonly AuthoritativePresentationEpochGate presentationEpoch = new();
-    private bool presentationEpochPending => presentationEpoch.IsPending;
-    internal ulong PresentationEpochResetCount { get; private set; }
     private Snapshot? snapshot;
     private uint? presentationLevelId;
     private ClientPosition? predictedPlayerPosition;
@@ -70,10 +67,6 @@ public partial class WorldPresentation : Node2D
         uint serverTickRateHz = AuthoritativePresentationClock.DefaultTickRateHz,
         bool transportConnected = true)
         => ApplyCore(next, delta, predicted, serverTickRateHz, acceptedSnapshotContentRevision, transportConnected, acceptedSnapshotRevision);
-
-    /** Freezes presentation animation until a newer admitted model epoch arrives. */
-    internal void MarkPresentationEpochPending(ulong admittedRevision)
-        => presentationEpoch.WaitForAdmission(admittedRevision);
 
     internal PresentationPackObservation ObservePresentationPack()
         => assets.ObservePack();
@@ -137,15 +130,7 @@ public partial class WorldPresentation : Node2D
     {
         if (acceptedSnapshotRevision is { } acceptedRevision)
             lastAcceptedSnapshotRevision = acceptedRevision;
-        if (presentationEpoch.Observe(next is not null, transportConnected, admittedSnapshotRevision)) {
-            ResetSmoothLightingEpoch();
-            presentationClock.Reset();
-            localMovement.Reset();
-            nativePlayerPresentationTick = null;
-            assets.ResetAnimation();
-            nativeTownerClock.Reset();
-            PresentationEpochResetCount++;
-        }
+        var epochReset = ObservePresentationEpoch(next, transportConnected, admittedSnapshotRevision);
         snapshotDataChanged = acceptedSnapshotRevision is null || appliedPresentationRevision != acceptedSnapshotRevision;
         appliedPresentationSnapshot = next;
         appliedPresentationRevision = acceptedSnapshotRevision;
@@ -241,6 +226,7 @@ public partial class WorldPresentation : Node2D
         BindNativeMonsterArt(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
         BindNativeItemArt(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
         BindNativeMissileArt(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
+        ObserveNativePortalSnapshot(snapshot, currentLevel.Id, snapshotDataChanged, epochReset);
         ObserveNativeMissileSources();
         ObserveNativeItemRows();
         if (objectBindingChanges.ShouldUpdate(true, (nativeObjectContentIdentity, localPlayer?.LevelId ?? 0))) {
@@ -738,11 +724,9 @@ public partial class WorldPresentation : Node2D
         var center = isLocal && localVisualPosition is { } visual
             ? ToScreen(visual.X, visual.Y)
             : PositionFor(player.EntityId, player.PositionX, player.PositionY);
-        var statusPresentation = StatusPresentationStyle.ResolvePlayer(player);
-        var statusKinds = statusPresentation.Badges
-            .Select(badge => badge.Kind)
-            .ToHashSet();
-        var etherealized = statusKinds.Contains(StatusPresentationKind.Etherealize);
+        var statusKinds = HelpersVisible ? StatusPresentationStyle.ResolvePlayer(player).Badges
+            .Select(badge => badge.Kind).ToHashSet() : null;
+        var etherealized = statusKinds?.Contains(StatusPresentationKind.Etherealize) == true;
         var color = new Color(
             etherealized
                 ? "dce3eb"
@@ -777,6 +761,7 @@ public partial class WorldPresentation : Node2D
                         history.RemoveAt(0);
                 }
             }
+            RecordWorldDraw(NativeWorldDrawKind.Player, center, false, player.EntityId);
             if (actorFrame is { } semanticFrame)
                 DrawTextureFrame(semanticFrame, new Rect2(center - new Vector2(13, 13), new Vector2(26, 26)), color);
             else if (actorSelection is not null)
@@ -789,7 +774,7 @@ public partial class WorldPresentation : Node2D
                 RecordNativePlayerFallback(player, center, nativeBinding, actorObservation);
         }
         var resources = PlayerResourceBarProjection.Resolve(player);
-        if (resources.LifeVisible || resources.ManaVisible) {
+        if ((resources.LifeVisible || resources.ManaVisible) && AllowHelperOverlay(HelperOverlayKind.PlayerResources)) {
             var bar = new Rect2(center.X - 13, center.Y - 21, 26, 3);
             DrawRect(bar, new Color("24151b"), true);
             if (resources.LifeVisible) {
@@ -807,18 +792,19 @@ public partial class WorldPresentation : Node2D
                     true);
             }
         }
-        if (player.ManaShieldActive)
+        if (nativeSceneViewport is not null) DrawNativePlayerStatus(player, center);
+        if (nativeSceneViewport is null && player.ManaShieldActive)
             DrawArc(center, 17, 0, Mathf.Tau, 32, new Color("6fffe9"), 3);
-        if (player.ReflectCharges > 0)
+        if (nativeSceneViewport is null && player.ReflectCharges > 0)
             DrawArc(center, 20, 0, Mathf.Tau, 32, new Color("d4a5ff"), 2);
-        if (statusKinds.Contains(StatusPresentationKind.Infravision)) {
+        if (statusKinds?.Contains(StatusPresentationKind.Infravision) == true && AllowHelperOverlay(HelperOverlayKind.PlayerStatus)) {
             DrawArc(center, 21, 0, Mathf.Tau, 32, new Color("ef6f6c"), 2);
         }
-        if (statusKinds.Contains(StatusPresentationKind.Search))
+        if (statusKinds?.Contains(StatusPresentationKind.Search) == true && AllowHelperOverlay(HelperOverlayKind.PlayerStatus))
             DrawArc(center, 23, 0, Mathf.Tau, 32, new Color("fff0a8"), 2);
-        if (etherealized)
+        if (etherealized && nativeSceneViewport is null)
             DrawArc(center, 25, 0, Mathf.Tau, 32, new Color("dce3eb", 0.8f), 2);
-        if (!isLocal)
+        if (!isLocal && AllowHelperOverlay(HelperOverlayKind.RemotePlayer))
             DrawArc(center, 14, 0, Mathf.Tau, 24, color, 2);
         DrawActionIndicator(
             player,
@@ -857,6 +843,7 @@ public partial class WorldPresentation : Node2D
                 anchorWidth: clip.EffectiveAnchorWidth);
         }
 
+        RecordWorldDraw(NativeWorldDrawKind.Player, anchor, binding.Frame is not null, player.EntityId, new Rect2((float)destination.X, (float)destination.Y, (float)destination.Width, (float)destination.Height));
         if (binding.Frame is { } nativeFrame) {
             var rect = new Rect2(
                 (float)destination.X,
@@ -966,6 +953,7 @@ public partial class WorldPresentation : Node2D
         var action = player.CurrentAction;
         if (action is null || action.Kind == PlayerActionKind.Unspecified)
             return;
+        if (!AllowHelperOverlay(HelperOverlayKind.CurrentAction)) return;
 
         var color = action.Kind switch {
             PlayerActionKind.Attack => new Color("ff9f43"),
@@ -1028,10 +1016,11 @@ public partial class WorldPresentation : Node2D
                 : presentation == MonsterPresentationKind.PlayerMinion
                     ? new Color("63d6a0")
                 : new Color("d95151");
-        if (!TryDrawNativeMonster(monster, center))
-            DrawTextureOrRect("monster", center, new Vector2(24, 24), color);
+        var nativeMonster = TryDrawNativeMonster(monster, center);
+        if (!nativeMonster) RecordWorldDraw(NativeWorldDrawKind.Monster, center, false, monster.EntityId, new Rect2(center - new Vector2(12, 12), new Vector2(24, 24)));
+        if (!nativeMonster) DrawTextureOrRect("monster", center, new Vector2(24, 24), color);
         var health = MonsterHealthBarProjection.Resolve(monster);
-        if (health.Visible) {
+        if (health.Visible && AllowHelperOverlay(HelperOverlayKind.MonsterHealth)) {
             var bar = new Rect2(center.X - 13, center.Y - 19, 26, 4);
             DrawRect(bar, new Color("24151b"), true);
             DrawRect(
@@ -1039,11 +1028,11 @@ public partial class WorldPresentation : Node2D
                 new Color("e85d75"),
                 true);
         }
-        if (monster.Petrified)
+        if (monster.Petrified && AllowHelperOverlay(HelperOverlayKind.MonsterStatus))
             DrawArc(center, 15, 0, Mathf.Tau, 20, new Color("dce3eb"), 2);
-        else if (presentation == MonsterPresentationKind.Dialogue)
+        else if (presentation == MonsterPresentationKind.Dialogue && AllowHelperOverlay(HelperOverlayKind.MonsterStatus))
             DrawArc(center, 16, 0, Mathf.Tau, 24, new Color("fff0a8"), 3);
-        else if (presentation == MonsterPresentationKind.PlayerMinion)
+        else if (presentation == MonsterPresentationKind.PlayerMinion && AllowHelperOverlay(HelperOverlayKind.MonsterStatus))
             DrawArc(center, 16, 0, Mathf.Tau, 24, new Color("8ff0be"), 3);
     }
 
@@ -1059,18 +1048,22 @@ public partial class WorldPresentation : Node2D
         var size = kind == ItemPresentationKind.Ear
             ? new Vector2(20, 20)
             : new Vector2(18, 18);
-        if (!TryDrawNativeItem(item, center)) DrawTextureOrRect("item", center, size, color);
-        if (searchActive)
+        var nativeItem = TryDrawNativeItem(item, center);
+        if (!nativeItem) RecordWorldDraw(NativeWorldDrawKind.Item, center, false, item.EntityId, new Rect2(center - size / 2, size));
+        if (!nativeItem) DrawTextureOrRect("item", center, size, color);
+        if (searchActive && AllowHelperOverlay(HelperOverlayKind.ItemSearch))
             DrawArc(center, 14, 0, Mathf.Tau, 24, new Color("fff0a8"), 3);
     }
 
     private void DrawObject(ObjectSnapshot @object)
     {
-        if (TryDrawNativeObject(@object))
-            return;
+        var nativeObject = TryDrawNativeObject(@object);
+        if (nativeObject) return;
         var kind = ObjectPresentationStyle.Resolve(@object);
         var frame = ObjectPresentationStyle.ResolveFrame(@object);
         if (kind == ObjectPresentationKind.CathedralDoor) {
+            var doorCenter = PositionFor(@object.EntityId, @object.PositionX, @object.PositionY);
+            RecordWorldDraw(NativeWorldDrawKind.Object, doorCenter, false, @object.EntityId, new Rect2(doorCenter - new Vector2(14, 14), new Vector2(28, 28)));
             DrawCathedralDoor(@object, frame);
             return;
         }
@@ -1089,6 +1082,7 @@ public partial class WorldPresentation : Node2D
             ObjectPresentationKind.NativeWeaponRack => new Vector2(24, 18),
             _ => new Vector2(22, 22),
         };
+        RecordWorldDraw(NativeWorldDrawKind.Object, center, false, @object.EntityId, new Rect2(center - size / 2 - Vector2.One, size + Vector2.One * 2));
         DrawTextureOrRect("object", center, size, color, true);
         if (kind == ObjectPresentationKind.NativeArmorStand)
             DrawArmorStandSilhouette(center, color);
@@ -1096,7 +1090,7 @@ public partial class WorldPresentation : Node2D
             DrawWeaponRackSilhouette(center, color);
         if (frame == ObjectPresentationFrame.Activated)
             DrawActivatedObjectFrame(center, color);
-        if (@object.TrapArmed) {
+        if (@object.TrapArmed && AllowHelperOverlay(HelperOverlayKind.TrapArmed)) {
             var trapColor = new Color("f05d5e");
             DrawArc(center, 15, 0, Mathf.Tau, 20, trapColor, 3);
             DrawLine(center + new Vector2(-6, -6), center + new Vector2(6, 6), trapColor, 2);
@@ -1157,7 +1151,9 @@ public partial class WorldPresentation : Node2D
     private void DrawCorpse(CorpseSnapshot corpse)
     {
         var center = PositionFor(corpse.EntityId, corpse.PositionX, corpse.PositionY);
-        if (TryDrawNativeMonsterCorpse(corpse, center)) return;
+        var nativeCorpse = TryDrawNativeMonsterCorpse(corpse, center);
+        if (!nativeCorpse) RecordWorldDraw(NativeWorldDrawKind.Corpse, center, false, corpse.EntityId, new Rect2(center - new Vector2(12, 12), new Vector2(24, 24)));
+        if (nativeCorpse) return;
         var color = new Color("8f7f72");
         DrawCircle(center, 9, new Color(color, 0.72f));
         DrawArc(center, 11, 0, Mathf.Tau, 20, color, 2);
@@ -1182,6 +1178,8 @@ public partial class WorldPresentation : Node2D
                 viewerLightRadius) is not { } endpoint)
             return;
         var center = PositionFor(portal.PortalId, endpoint.X, endpoint.Y);
+        if (TryDrawNativePortal(portal, center)) return;
+        RecordWorldDraw(NativeWorldDrawKind.Portal, center, false, portal.PortalId, new Rect2(center - new Vector2(15, 15), new Vector2(30, 30)));
         DrawArc(center, 13, 0, Mathf.Tau, 24, new Color("bd7cff"), 3);
         DrawArc(center, 8, 0, Mathf.Tau, 20, new Color("f0c7ff"), 2);
     }
@@ -1191,7 +1189,8 @@ public partial class WorldPresentation : Node2D
         var kind = ProjectilePresentationStyle.Resolve(projectile);
         if (kind == ProjectilePresentationKind.Hidden)
             return;
-        if (TryDrawNativeMissile(projectile)) return;
+        var nativeMissile = TryDrawNativeMissile(projectile);
+        if (nativeMissile) return;
         var beam = kind == ProjectilePresentationKind.Beam;
         var stoneCurse = kind == ProjectilePresentationKind.StoneCurse;
         var guardian = kind == ProjectilePresentationKind.Guardian;
@@ -1254,9 +1253,11 @@ public partial class WorldPresentation : Node2D
                     : movement
                         ? 9
                         : kind == ProjectilePresentationKind.Lightning ? 6 : 5;
+        var fallbackCenter = PositionFor(projectile.EntityId, projectile.PositionX, projectile.PositionY);
+        RecordWorldDraw(NativeWorldDrawKind.Missile, fallbackCenter, false, projectile.EntityId, new Rect2(fallbackCenter - size / 2, size));
         DrawTextureOrCircle(
             beam ? "resurrection_beam" : "projectile",
-            PositionFor(projectile.EntityId, projectile.PositionX, projectile.PositionY),
+            fallbackCenter,
             size,
             color,
             radius);

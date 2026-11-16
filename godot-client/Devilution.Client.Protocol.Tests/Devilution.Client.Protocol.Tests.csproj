@@ -28,10 +28,12 @@
              Link="Acceptance/AcceptanceCommandBoundary.cs" />
     <Compile Include="../Devilution.Client/Acceptance/AcceptanceRouteRecovery.cs"
              Link="Acceptance/AcceptanceRouteRecovery.cs" />
+    <Compile Include="../Devilution.Client/WorldPresentation.HelperCanvases.cs" Link="Presentation/WorldPresentation.HelperCanvases.cs" />
     <Compile Include="../Devilution.Client/WorldPresentation.CanvasTransforms.cs"
              Link="Presentation/WorldPresentation.CanvasTransforms.cs" />
     <Compile Include="../Devilution.Client/WorldPresentation.ActorPositions.cs"
              Link="Presentation/WorldPresentation.ActorPositions.cs" />
+    <Compile Include="../Devilution.Client/WorldPresentation.Epoch.cs" Link="Presentation/WorldPresentation.Epoch.cs" />
     <Compile Include="../Devilution.Client/WorldPresentation.SmoothLighting.cs" Link="Presentation/WorldPresentation.SmoothLighting.cs" />
     <Compile Include="../Devilution.Client/WorldPresentation.Lighting.cs"
              Link="Presentation/WorldPresentation.Lighting.cs" />

@@ -52,12 +52,15 @@ internal static class Program
             if ((sourceRoot is null) == (archivePath is null) || (assetsDirectory is not null && archivePath is null))
                 throw new ArgumentException("Supply exactly one of --source-root or --archive; --assets-directory requires --archive.");
             using var archive = archivePath is null ? null : Godevilution.Tools.Archive.MpqArchive.Open(archivePath);
+            var statusPath = archivePath is null ? null : NativeMissileArtCompiler.FindPlayerStatusArchive(archivePath);
+            using var statusArchive = statusPath is null ? null : Godevilution.Tools.Archive.MpqArchive.Open(statusPath);
             var result = NativeMissileArtCompiler.Import(new NativeMissileImportOptions(
                 sourceRoot ?? string.Empty,
                 textDataRoot ?? throw new ArgumentException("--text-data-root is required."),
                 profiles,
                 outputRoot ?? throw new ArgumentException("--output-root is required."),
-                archive is null ? null : new Godevilution.Tools.Archive.NativeArchiveSource(archive, assetsDirectory), monsterMissilesTable));
+                archive is null ? null : new Godevilution.Tools.Archive.NativeArchiveSource(archive, assetsDirectory), monsterMissilesTable,
+                statusArchive is null ? null : new Godevilution.Tools.Archive.NativeArchiveSource(statusArchive)));
             Console.WriteLine($"Published {result.Graphics} native missile graphics.");
             Console.WriteLine($"Pack: {result.PackId}");
             Console.WriteLine($"Output: {result.OutputDirectory}");

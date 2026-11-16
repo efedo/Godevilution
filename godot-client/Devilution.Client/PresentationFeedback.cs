@@ -47,6 +47,10 @@ public partial class PresentationFeedback : Node
 
     public void Apply(AuthoritativeClientModel model, WorldPresentation? world = null)
     {
+        if (world is { HelpersVisible: false } && floatingNumbers.Count != 0) {
+            foreach (var floating in floatingNumbers) floating.Label.QueueFree();
+            floatingNumbers.Clear();
+        }
         if (appliedEventSequence < model.RecentEventsStartSequence)
             appliedEventSequence = model.RecentEventsStartSequence;
         if (appliedEventSequence > model.RecentEventsEndSequence)
@@ -64,9 +68,10 @@ public partial class PresentationFeedback : Node
                         healing.Play();
                     break;
             }
-            if (world is not null
+            if (world is not null && world.HelpersVisible
                 && AuthoritativeCombatFeedbackMapper.Resolve(gameEvent) is { } feedback
-                && world.ScreenPositionForEntity(feedback.TargetEntityId) is { } position)
+                && world.ScreenPositionForEntity(feedback.TargetEntityId) is { } position
+                && world.AllowHelperOverlay(HelperOverlayKind.FloatingCombatNumbers))
                 AddFloatingNumber(feedback, position);
         }
         appliedEventSequence = model.RecentEventsEndSequence;

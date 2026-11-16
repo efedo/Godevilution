@@ -38,11 +38,11 @@ internal sealed class NativeShrineTestFixture
     internal AuthoritativeCathedralItemRuntimeProfile ItemProfile => items;
     internal AuthoritativeWorldObject Shrine => World.Objects[ShrineEntityId];
 
-    internal NativeShrineTestFixture(int depth, int shrineType, uint seed = 2588, DiabloGameMode mode = DiabloGameMode.SinglePlayer, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null, bool nativeMovement = false)
-        : this(depth, shrineType, seed, Cathedral.Value.Items.Catalog, mode, restoredItems, chestItemCount, nativeObjectType, nativeObjectSelectable, additionalNativeObjectType, productionItemBindings, sarcophagusTrapMissile, restoredSarcophagi, restoredTraps, nativeActor, nativeMissile, nativeMovement) { }
+    internal NativeShrineTestFixture(int depth, int shrineType, uint seed = 2588, DiabloGameMode mode = DiabloGameMode.SinglePlayer, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null, int? nativeCandleAnimationCount = null, bool nativeMovement = false)
+        : this(depth, shrineType, seed, Cathedral.Value.Items.Catalog, mode, restoredItems, chestItemCount, nativeObjectType, nativeObjectSelectable, additionalNativeObjectType, productionItemBindings, sarcophagusTrapMissile, restoredSarcophagi, restoredTraps, nativeActor, nativeMissile, nativeCandleAnimationCount, nativeMovement) { }
 
     internal NativeShrineTestFixture(int depth, int shrineType, uint seed,
-        AuthoritativeCathedralThemeItemCatalog nativeItems, DiabloGameMode mode, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null, bool nativeMovement = false)
+        AuthoritativeCathedralThemeItemCatalog nativeItems, DiabloGameMode mode, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null, int? nativeCandleAnimationCount = null, bool nativeMovement = false)
     {
         if (sarcophagusTrapMissile is not null) { nativeObjectType = 48; additionalNativeObjectType = 53; }
         level = (uint)depth;
@@ -75,7 +75,7 @@ internal sealed class NativeShrineTestFixture
             new AuthoritativeCathedralItemContentBinding(item.NativeItemIndex, item.ItemId, item.StableSymbol,
                 1, 1, item.SpellSourceKind, item.ItemActionKind));
         var objectType = nativeObjectType != 0 ? (uint)nativeObjectType : depth % 2 == 0 ? 60U : 59U;
-        var initialFrame = nativeObjectType is 61 or 63 ? 4 : nativeObjectType == 62 ? 3 : nativeObjectType == 67 ? 8 : 1;
+        var initialFrame = nativeObjectType == 60 ? 12 : nativeObjectType is 61 or 63 ? 4 : nativeObjectType == 62 ? 3 : nativeObjectType == 67 ? 8 : 1;
         if (!nativeObjectSelectable && nativeObjectType is 61 or 64) initialFrame += 2;
         var initial = new[] {
             new AuthoritativeWorldObject(0x09003000, 5, level, 55, 50, nativeObjectId: 5, hideWhenActivated: false, animationFrame: 1),
@@ -97,7 +97,7 @@ internal sealed class NativeShrineTestFixture
         foreach (var value in initial) {
             var slot = (int)(value.EntityId - 0x09003000);
             var itemObject = slot >= 2 && (slot == 2 ? nativeObjectType : additionalNativeObjectType) != 0
-                && value.NativeObjectId is not (26 or 66 or 76 or 79 or 80 or 81 or 82 or 91);
+                && value.NativeObjectId is not (26 or 59 or 60 or 66 or 76 or 79 or 80 or 81 or 82 or 91);
             slots[slot] = slots[slot] with { Type = (int)value.NativeObjectId,
                 Position = new(value.PositionX, value.PositionY), SelectionRegion = value.NativeObjectId is 26 or 91 || slot == 2 && !nativeObjectSelectable ? 0 : 3,
                 SolidFlag = itemObject,
@@ -108,6 +108,15 @@ internal sealed class NativeShrineTestFixture
                 Var2 = sarcophagusTrapMissile is not null && slot == 3 ? 50 : 0,
                 Var3 = sarcophagusTrapMissile is int missile && slot == 3 ? missile : 0,
             };
+            if (value.NativeObjectId == 79) slots[slot] = slots[slot] with { AnimFlag = 1, AnimDelay = 2, AnimCount = 1, AnimLength = 10 };
+            if (value.NativeObjectId == 60) slots[slot] = slots[slot] with { AnimLength = 22 };
+            if (value.NativeObjectId is 57 or 58)
+                slots[slot] = slots[slot] with { AnimDelay = 1000, AnimLength = value.NativeObjectId == 57 ? 9U : 10U, BreakFlag = 1, Var4 = -1 };
+            // Canonical OBJ_CANDLE2 metadata supplies an ambient-loop fixture with the retained native counter.
+            if (slot == 2 && nativeCandleAnimationCount is int candleCount) {
+                if (nativeObjectType != 9 || candleCount is < 0 or > 1) throw new ArgumentOutOfRangeException(nameof(nativeCandleAnimationCount));
+                slots[slot] = slots[slot] with { AnimFlag = 1, AnimDelay = 2, AnimCount = candleCount, AnimLength = 4 };
+            }
             refs[value.PositionY * 112 + value.PositionX] = slot + 1;
             if (value.NativeObjectId == 48) refs[(value.PositionY - 1) * 112 + value.PositionX] = -(slot + 1);
         }
@@ -184,6 +193,7 @@ internal sealed class NativeShrineTestFixture
                         : AuthoritativeCathedralItemObjectMutationPolicy.CatacombsDoor
                     : raw.Type is 5 or 6 or 7 or 68 or 69 or 70
                     ? AuthoritativeCathedralItemObjectMutationPolicy.NativeChest
+                    : raw.Type is 57 or 58 ? AuthoritativeCathedralItemObjectMutationPolicy.NativeBarrel
                     : raw.Type == 48 ? AuthoritativeCathedralItemObjectMutationPolicy.NativeSarcophagus
                     : AuthoritativeCathedralItemObjectMutationPolicy.ExplicitlyRefused);
         }).ToArray();
@@ -247,7 +257,7 @@ internal sealed class NativeShrineTestFixture
             World.Objects[saved.EntityId].AnimationFrame = (int)saved.AnimationFrame;
         }
         foreach (var saved in restoredTraps ?? []) World.Objects[saved.Facts.TriggerEntityId].TrapArmed = saved.TriggerTrapArmed;
-        World.ConfigureNativePopulationBindings(owner, items, Fingerprint, 8, restoredSarcophagi ?? (nativeMovement ? owner.CreateInitialNativeSarcophagusStates() : []), [], restoredTraps ?? []);
+        World.ConfigureNativePopulationBindings(owner, items, Fingerprint, 8, restoredSarcophagi ?? (nativeMovement ? owner.CreateInitialNativeSarcophagusStates() : []), owner.CreateInitialNativeBarrelStates(), restoredTraps ?? []);
         if (nativeActor is not null) Simulation.ConfigureNativeMonsterMetadata(Fingerprint);
         if (restoredItems is not null) {
             var raw = new AuthoritativeCathedralItemRuntime(items, restoredItems, null,
