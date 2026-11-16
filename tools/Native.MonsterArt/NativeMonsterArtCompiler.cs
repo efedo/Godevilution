@@ -16,7 +16,7 @@ public sealed record NativeMonsterImportResult(string OutputDirectory, string Pa
 public static partial class NativeMonsterArtCompiler
 {
     public const string CatalogFileName = NativeMonsterCatalogFormat.FileName;
-    public const long MaximumPackPixels = 1024L * 1024 * 1024;
+    public const long MaximumPackPixels = 2L * 1024 * 1024 * 1024;
     private sealed record Monster(string Symbol, string Suffix, string Translation, int Width, int[] Frames, int[] Rates, bool Special);
 
     public static NativeMonsterImportResult Import(NativeMonsterImportOptions options)
@@ -55,6 +55,7 @@ public static partial class NativeMonsterArtCompiler
             File.WriteAllText(Path.Combine(staging, ".gdignore"), string.Empty);
             foreach (var path in new[] { "monsters/monstdat.tsv", "monsters/unique_monstdat.tsv" })
                 sources.Add(path, new(path, NativeMonsterCatalogFormat.Sha256(File.ReadAllBytes(Path.Combine(options.TextDataRoot, path)))));
+            var stoneTrn = Translation("plrgfx/stone.trn", baseTranslation: false, optional: false)!;
             foreach (var group in selection.Types.OrderBy(t => t.Type).ThenBy(t => t.Location, StringComparer.Ordinal).GroupBy(t => t.Type)) {
                 var type = group.Key; var monster = monsters[type];
                 // Native never spawns Worm types; the original archive intentionally has no Worm sheets.
@@ -84,13 +85,14 @@ public static partial class NativeMonsterArtCompiler
                     }
                     foreach (var binding in group) {
                         WriteVariant(null, null, binding.Location);
+                        WriteVariant(null, stoneTrn, binding.Location, petrified: true);
                         foreach (var unique in selection.UniqueTypes.Where(u => u.Type == type && u.Location == binding.Location)) {
                             var path = $"monsters/monsters/{SourcePart(uniques[unique.UniqueType].Required("trn"))}.trn";
                             if (Translation(path, baseTranslation: false, optional) is { } uniqueTrn) WriteVariant(unique.UniqueType, uniqueTrn, binding.Location);
                         }
                     }
 
-                    void WriteVariant(int? unique, byte[]? uniqueTrn, string location)
+                    void WriteVariant(int? unique, byte[]? uniqueTrn, string location, bool petrified = false)
                     {
                         if (!palettes.TryGetValue(location, out var palette)) {
                             var path = location switch { "town" => "levels/towndata/town.pal", "cathedral" => "levels/l1data/l1_1.pal", "caves" => "levels/l3data/l3_1.pal", _ => "levels/l2data/l2_1.pal" };
@@ -100,10 +102,10 @@ public static partial class NativeMonsterArtCompiler
                         try { packed = PackVariant(sheet, monster.Width, palette, baseTrn, uniqueTrn, staging, atlases, atlasByHash, ref pixels); }
                         catch (InvalidDataException error) { throw new InvalidDataException($"{sourcePath}, type {type}, graphic {graphic}, unique {unique}, {location}: {error.Message}", error); }
                         var atlasId = packed.AtlasId; var regions = packed.Frames;
-                        clips.Add(new(type, unique, location, graphic + 1, monster.Width, monster.Frames[graphic], monster.Rates[graphic], atlasId, regions));
+                        clips.Add(new(type, unique, location, graphic + 1, monster.Width, monster.Frames[graphic], monster.Rates[graphic], atlasId, regions, petrified));
                         // MonsterIdle/startStand use the Walk cycle for a Golem, whose Stand count is zero.
                         if (monster.Symbol == "MT_GOLEM" && graphic == 1)
-                            clips.Add(new(type, unique, location, 1, monster.Width, monster.Frames[graphic], monster.Rates[graphic], atlasId, regions));
+                            clips.Add(new(type, unique, location, 1, monster.Width, monster.Frames[graphic], monster.Rates[graphic], atlasId, regions, petrified));
                     }
                 }
             }

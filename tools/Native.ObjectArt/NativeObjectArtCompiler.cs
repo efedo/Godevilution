@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Devilution.Tools.NativePlayerArt;
 using Devilution.Tools.NativeTownerArt;
+using Devilution.Client.PresentationAssets;
 
 namespace Devilution.Tools.NativeObjectArt;
 
@@ -110,6 +111,24 @@ public static partial class NativeObjectArtCompiler
             MinimumFrames = [.. family.MinimumFrames, 22, 22, 6, 4, 8, 2, 2, 10, 10, 10, 3, 10, 4, 10],
         };
 
+    /** Preserve historical sprite ids, then append every remaining renderable vanilla DUN/quest identity. */
+    private static ObjectFamily WithRemainingObjects(ObjectFamily family)
+    {
+        var ids = family.Objects.Select(value => value.Id).ToHashSet();
+        var objects = family.Objects.Concat(NativeObjectArtDefinitions.Vanilla.Where(value => !ids.Contains(value.Id))
+            .Select(value => new ExpectedObject(value.Id, value.Symbol, value.Stem, value.Delay, value.Length, value.Width, value.Animated))).ToArray();
+        var minimums = NativeObjectArtDefinitions.Vanilla.GroupBy(value => value.Stem)
+            .ToDictionary(group => group.Key, group => group.Max(value => value.MinimumFrames));
+        return family with { Objects = objects, MinimumFrames = objects.Select(value => value.Stem).Distinct().Select(stem => minimums[stem]).ToArray() };
+    }
+
+    public static IReadOnlyList<NativeObjectArtSpec> ReadVanillaObjectArtDefinitions(string textDataRoot)
+    {
+        // Keep the canonical input check shared with the legacy inspector API.
+        _ = ReadBaseObjectDefinitions(textDataRoot);
+        return NativeObjectArtDefinitions.Vanilla;
+    }
+
     public static NativeObjectImportResult Import(NativeObjectImportOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -125,8 +144,8 @@ public static partial class NativeObjectArtCompiler
         if (Directory.Exists(outputRoot) || File.Exists(outputRoot))
             throw new IOException($"Output root already exists: {outputRoot}");
 
-        var cathedral = WithNativeInteractions(CathedralFamily);
-        var catacombs = WithNativeInteractions(CatacombsFamily);
+        var cathedral = WithRemainingObjects(WithNativeInteractions(CathedralFamily));
+        var catacombs = WithRemainingObjects(WithNativeInteractions(CatacombsFamily));
         var bindings = SelectBindings(profileSet, cathedral);
         if (bindings.Length is < 1 or > 256)
             throw new InvalidDataException("Verified native profiles must provide one to 256 explicit Cathedral level bindings.");
@@ -150,6 +169,8 @@ public static partial class NativeObjectArtCompiler
         Directory.CreateDirectory(staging);
 
         try {
+            // Atlases are loaded from PNG bytes, not ResourceLoader; keep Godot from importing every frame sheet.
+            File.WriteAllText(Path.Combine(staging, ".gdignore"), string.Empty);
             var catalog = WriteFamilyCatalog(cathedral, bindings, metadataBytes, options.Archive, sourceRoot, staging);
             if (catacombsBindings.Length != 0)
                 WriteFamilyCatalog(catacombs, catacombsBindings, metadataBytes, options.Archive, sourceRoot, staging);
@@ -261,7 +282,7 @@ public static partial class NativeObjectArtCompiler
         }
 
         var catalogPayload = new NativeObjectArtCatalog(
-            1,
+            2,
             string.Empty,
             Array.AsReadOnly(bindings),
             Array.AsReadOnly(sourceHashes.OrderBy(source => source.Path, StringComparer.Ordinal).ToArray()),

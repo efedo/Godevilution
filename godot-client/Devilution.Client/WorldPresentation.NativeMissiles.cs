@@ -36,7 +36,10 @@ public partial class WorldPresentation
             if (bounds.HasPoint(ToScreen(point.X, point.Y))) evidence.ExpectDraw(currentLevel.Id, projectile.EntityId);
         }
     }
-    private void BindNativeMissileArt(string? hash, uint level) => nativeMissileAssets.Bind(hash, level);
+    private void BindNativeMissileArt(string? hash, uint level) {
+        if (nativeMissileAssets.Hash != hash || nativeMissileAssets.Level != level) nativePortalPresentation.Reset();
+        nativeMissileAssets.Bind(hash, level);
+    }
     private bool TryDrawNativeMissile(ProjectileSnapshot projectile)
     {
         var tick = nativePlayerPresentationTick ?? snapshot!.Tick;
@@ -48,6 +51,7 @@ public partial class WorldPresentation
         var native = resolved && nativeMissileAssets.TryTexture(selection.Region.AtlasId, out _);
         if (native && nativeMissileAssets.TryTexture(selection.Region.AtlasId, out var texture)) {
             var f = selection.Region;
+            RecordWorldDraw(NativeWorldDrawKind.Missile, anchor, true, projectile.EntityId, new Rect2(anchor.X + f.AnchorX, anchor.Y + f.AnchorY, f.Width, f.Height));
             DrawTextureRectRegion(texture, new Rect2(anchor.X + f.AnchorX, anchor.Y + f.AnchorY, f.Width, f.Height), new Rect2(f.X, f.Y, f.Width, f.Height));
         }
         if (recordDrawDiagnostics) {

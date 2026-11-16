@@ -3,9 +3,27 @@ using Devilution.Protocol.V1;
 
 namespace Devilution.Client.PresentationAssets;
 
-/** Resolves the current server-authored dungeon object frame; this type owns no animation clock. */
+/** Resolves server-authored interaction poses and native ambient animation on dungeon floors; this type owns no animation clock. */
 public static class NativeObjectPresentation
 {
+    /** Ambient sprites use native metadata and the presentation clock; operation poses are never interpolated. */
+    public static bool TryResolve(NativeObjectCatalog? catalog, ObjectSnapshot? state, string? contentManifestHash,
+        uint currentLevelId, ulong snapshotTick, double presentationTick, NativeObjectAnimationClock animation,
+        out NativeObjectFrame? frame, out string diagnostic)
+    {
+        if (!TryResolve(catalog, state, contentManifestHash, currentLevelId, out frame, out diagnostic)) return false;
+        if (!Devilution.Protocol.AuthoritativeObjectAnimationState.IsValid(state!.NativeAnimation)) {
+            diagnostic = "Native object animation cursor is outside its frame/counter bounds."; return false;
+        }
+        catalog!.TryGetObject(state.NativeObjectId, out var definition);
+        if (state.NativeAnimation is { } cursor && (!catalog.TryGetSprite(definition.SpriteId, out var sprite) || cursor.Length > sprite.SourceFrameCount)) {
+            diagnostic = "Native object animation length is outside its source art."; return false;
+        }
+        var selected = animation.Frame(definition, state, snapshotTick, presentationTick);
+        if (selected == state.AnimationFrame) return true;
+        return catalog.TryResolveFrame(state.NativeObjectId, selected, out frame!);
+    }
+
     public static bool TryResolve(
         NativeObjectCatalog? catalog,
         ObjectSnapshot? state,

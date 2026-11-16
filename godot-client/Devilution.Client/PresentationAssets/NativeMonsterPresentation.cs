@@ -34,11 +34,15 @@ public sealed class NativeMonsterPresentation
         var tick = double.IsFinite(presentationTick) ? Math.Max(snapshotTick, presentationTick) : snapshotTick;
         if (state.Petrified && state.Animation is null && lastFrames.TryGetValue(state.EntityId, out var last)
             && last.Type == state.NativeMonsterType && last.Unique == unique && last.Level == level) {
-            selection = last.Selection; diagnostic = ""; return true;
+            var frozen = last.Selection;
+            if (catalog.TryGetClip(state.NativeMonsterType, null, location, (int)frozen.Graphic, out var stone, petrified: true))
+                frozen = new(stone, stone.Frame(frozen.Direction, frozen.Frame), frozen.Graphic, frozen.Direction, frozen.Frame);
+            selection = frozen; diagnostic = ""; return true;
         }
         var firstFrozenFrame = state.Petrified && state.Animation is null;
         var graphic = state.Animation?.Graphic ?? (firstFrozenFrame ? MonsterGraphic.Stand : state.Moving ? MonsterGraphic.Walk : MonsterGraphic.Stand);
-        if (!catalog.TryGetClip(state.NativeMonsterType, unique, location, (int)graphic, out var clip)) {
+        var stoneClip = state.Petrified && catalog.TryGetClip(state.NativeMonsterType, null, location, (int)graphic, out _, petrified: true);
+        if (!catalog.TryGetClip(state.NativeMonsterType, stoneClip ? null : unique, location, (int)graphic, out var clip, petrified: stoneClip)) {
             diagnostic = $"Native monster type {state.NativeMonsterType}, variant {unique}, {graphic} art is missing."; return false;
         }
         int frame;

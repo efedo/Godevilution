@@ -12,6 +12,11 @@ public partial class Main
     private bool heldMouseWalk;
     private Vector2I? lastHeldWalkTarget;
     private readonly HeldWalkCadence heldWalkCadence = new();
+    // Held actions follow the last pointer event, not the OS cursor: synthetic input never moves the
+    // real cursor in a visible window, while real mouse movement always delivers motion events.
+    private Vector2? lastPointerPosition;
+
+    private Vector2 PointerPosition(Viewport viewport) => lastPointerPosition ?? viewport.GetMousePosition();
 
     /** The screen-relative step for the WASD keys currently held, including the one just pressed. */
     private static Vector2I HeldScreenWalkDirection(Key pressed = Key.None)
@@ -62,7 +67,7 @@ public partial class Main
         }
         if (!heldMouseWalk || world is null)
             return;
-        var cursor = GetViewport().GetMousePosition();
+        var cursor = PointerPosition(GetViewport());
         if (!worldFrame.GetGlobalRect().HasPoint(cursor))
             return;
         var target = world.ScreenToTile(cursor);

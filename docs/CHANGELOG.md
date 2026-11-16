@@ -5,6 +5,19 @@ acceptance gates are tracked in [working status](migration-status.md); verificat
 is summarized in [test history](test-history.md). Protocol and architecture
 contracts stay in their existing guides.
 
+## 2026-11-16
+
+- Solid objects, object art, portals and smooth lighting (2.6j–2.6m): chests, sarcophagi and
+  other solid objects block walking, pathing and client prediction whether opened or not,
+  and objects draw at their native anchor. Setup imports art for every object L1–L8 can
+  place (braziers, candles, banners, books, wall torches and the rest), animated from a
+  presentation-only server cursor (protocol ObjectSnapshot.native_animation, field 51).
+  Town Portals, mana shield, reflect and etherealize use native art; non-native helper
+  overlays (action rings, target lines, life bars, floating numbers) are off by default
+  under one setting. An optional smooth lighting mode blends light per pixel; the native
+  per-tile look stays the default. Player art picks its armour, weapon and shield by the
+  native item type. Held walking and attacking follow pointer events, and scripted visible
+  runs ignore the physical mouse.
 ## 2026-11-14
 
 - Items, missiles and lighting (2.6f–2.6i): setup imports native item drop animations and

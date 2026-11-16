@@ -118,7 +118,7 @@ function Assert-NativeObjectArtEvidence($Scene, [bool]$Resumed) {
         throw 'Native object art evidence drew a frame other than the ordinary authoritative chest state.'
     }
     if (-not $Resumed -and ($objects.Pack.AtlasesReady -isnot [bool] -or -not $objects.Pack.AtlasesReady -or
-        @($objects.Pack.LoadedAtlasPaths).Count -ne 8 -or @($objects.Pack.MissingAtlasPaths).Count -ne 0 -or
+        ($objects.Pack.ExpectedAtlasCount -lt 1 -or @($objects.Pack.LoadedAtlasPaths).Count -ne $objects.Pack.ExpectedAtlasCount) -or @($objects.Pack.MissingAtlasPaths).Count -ne 0 -or
         @($objects.Samples).Count -eq 0 -or @($objects.Samples | Where-Object {
             $_.NativeArt -isnot [bool] -or -not $_.NativeArt -or
             $_.GenericFallback -isnot [bool] -or $_.GenericFallback -or

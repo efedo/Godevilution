@@ -21,6 +21,8 @@ internal sealed class NativeMonsterArtFixture : IDisposable
         for (var graphic = 0; graphic < 6; graphic++) Write($"monsters/test/test{"nwahds"[graphic]}.cl2", Sheet(new[] { 2, 3, 2, 1, 2, 3 }[graphic]));
         var baseTrn = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray(); baseTrn[5] = 7; baseTrn[7] = 255;
         var uniqueTrn = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray(); uniqueTrn[7] = 10; uniqueTrn[0] = 12;
+        var stone = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray(); stone[7] = 33;
+        Write("plrgfx/stone.trn", stone);
         Write("monsters/test/base.trn", baseTrn); Write("monsters/monsters/unique.trn", uniqueTrn);
         foreach (var (path, channel) in new[] { ("levels/towndata/town.pal", 2), ("levels/l1data/l1_1.pal", 0), ("levels/l2data/l2_1.pal", 1) }) {
             var palette = new byte[768]; for (var i = 0; i < 256; i++) palette[i * 3 + channel] = (byte)i;

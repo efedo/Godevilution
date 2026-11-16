@@ -189,6 +189,8 @@ public partial class SessionAcceptance
                 NativeDraws = draws.ToArray(), NativePanels = panels, NativeControls = controls, TownWarp = townWarp,
                 NativeMissileArt = (RequiresNativeMissileArt || cavesArtObserved) ? nativeMissileJourneyEvidence.Capture() : null,
                 NativeMissileArtExpectedLevels = (RequiresNativeMissileArt || cavesArtObserved) ? nativeMissileJourneyEvidence.ExpectedLevels : null,
+                NativeWorldArt = main.CaptureNativeWorldDraws(),
+                NativeObjectArt = RequiresNativeObjectArt ? nativeObjectJourneyEvidence.Capture(requireAny: true) : null,
                 NativeItemArt = (RequiresNativeItemArt || cavesArtObserved) ? nativeItemJourneyEvidence.Capture(requireAny: true) : null,
                 NativeMonsterArt = (RequiresNativeMonsterArt || cavesArtObserved) ? nativeMonsterJourneyEvidence.Capture(NativeCavesArtEvidence.FirstMonsterEvidenceDepth(NativeWarriorFirstFightFloor, RequiresNativeMonsterArt), target) : null,
                 NativeFightCaptures = nativeFightCaptures?.Capture(),

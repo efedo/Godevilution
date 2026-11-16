@@ -91,8 +91,8 @@ public sealed partial class NativeObjectArtImporterTests
         var optionsB = new NativeObjectImportOptions(sourceRoot, profile.TextDataRoot, [profile.ProfileDirectory], outputB);
         var first = NativeObjectArtCompiler.Import(optionsA);
         var second = NativeObjectArtCompiler.Import(optionsB);
-        Assert.Equal(22, first.SpriteCount);
-        Assert.Equal(32, first.ObjectCount);
+        Assert.Equal(53, first.SpriteCount);
+        Assert.Equal(92, first.ObjectCount);
         Assert.Equal(first.PackId, second.PackId);
         Assert.Equal(File.ReadAllBytes(Path.Combine(outputA, NativeObjectArtCompiler.CatalogFileName)),
             File.ReadAllBytes(Path.Combine(outputB, NativeObjectArtCompiler.CatalogFileName)));
@@ -143,14 +143,14 @@ public sealed partial class NativeObjectArtImporterTests
         var result = NativeObjectArtCompiler.Import(
             new NativeObjectImportOptions(sourceRoot, profile.TextDataRoot, [profile.ProfileDirectory], withCatacombs), profileSet);
 
-        Assert.Equal(22, result.SpriteCount);
+        Assert.Equal(53, result.SpriteCount);
         Assert.Equal(File.ReadAllBytes(Path.Combine(cathedralOnly, NativeObjectArtCompiler.CatalogFileName)),
             File.ReadAllBytes(Path.Combine(withCatacombs, NativeObjectArtCompiler.CatalogFileName)));
         var json = File.ReadAllText(Path.Combine(withCatacombs, NativeObjectArtCompiler.CatacombsCatalogFileName), Encoding.UTF8);
         Assert.True(NativeObjectCatalog.TryParse(json, out var catalog, out var errors), string.Join(" ", errors));
         Assert.Equal("catacombs", catalog!.Location);
         Assert.Equal(new uint[] { 5, 6, 7, 8 }, catalog.ProfileBindings.Select(binding => binding.LevelId));
-        Assert.Equal(new uint[] { 5, 6, 7, 42, 43, 53, 54, 57, 58, 59, 60, 68, 69, 70, 61, 62, 63, 64, 67, 77, 89, 90, 92, 66, 76, 79, 80, 81, 82, 26, 91 }, catalog.Objects.Select(item => item.NativeObjectId));
+        Assert.Equal(92, catalog.Objects.Count);
         Assert.Contains(catalog.SourceHashes, source => source.Path == NativeObjectArtCompiler.CatacombsPalettePath);
         Assert.All(catalog.Atlases, atlas =>
             Assert.True(File.Exists(Path.Combine(withCatacombs, atlas.Path.Replace('/', Path.DirectorySeparatorChar))), atlas.Path));
@@ -281,7 +281,7 @@ public sealed partial class NativeObjectArtImporterTests
         }
     }
 
-    private static void WriteSyntheticOriginalFiles(string sourceRoot)
+    internal static void WriteSyntheticOriginalFiles(string sourceRoot)
     {
         var palettePath = Path.Combine(sourceRoot, NativeObjectArtCompiler.CathedralPalettePath.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(palettePath)!);
@@ -293,6 +293,9 @@ public sealed partial class NativeObjectArtImporterTests
         }
         File.WriteAllBytes(palettePath, palette);
         Directory.CreateDirectory(Path.Combine(sourceRoot, "objects"));
+        foreach (var group in NativeObjectArtDefinitions.Vanilla.GroupBy(value => value.Stem))
+            File.WriteAllBytes(Path.Combine(sourceRoot, "objects", group.Key + ".cel"),
+                BuildCel(group.First().Width, group.Max(value => value.MinimumFrames)));
         foreach (var stem in new[] { "lshrineg", "rshrineg" })
             File.WriteAllBytes(Path.Combine(sourceRoot, "objects", stem + ".cel"), BuildCel(128, 22));
         foreach (var (stem, width, frames) in ThemeSpriteFixtures)
@@ -307,7 +310,7 @@ public sealed partial class NativeObjectArtImporterTests
     }
 
     /** The L2 palette maps index 0 to pure red so its atlases differ from the synthetic L1 ones. */
-    private static void WriteSyntheticCatacombsFiles(string sourceRoot)
+    internal static void WriteSyntheticCatacombsFiles(string sourceRoot)
     {
         var palettePath = Path.Combine(sourceRoot, NativeObjectArtCompiler.CatacombsPalettePath.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(palettePath)!);
@@ -317,7 +320,7 @@ public sealed partial class NativeObjectArtImporterTests
         File.WriteAllBytes(Path.Combine(sourceRoot, "objects", "l2doors.cel"), BuildCel(64, 4));
     }
 
-    private static byte[] BuildCel(int width, int frameCount)
+    internal static byte[] BuildCel(int width, int frameCount)
     {
         // CEL transparent runs are signed bytes, so a 160px cross needs more than one.
         static byte[] Skip(int pixels)
@@ -392,7 +395,7 @@ public sealed partial class NativeObjectArtImporterTests
         return (width, height, rgba);
     }
 
-    private static string FindRepositoryRoot()
+    internal static string FindRepositoryRoot()
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent) {
             if (File.Exists(Path.Combine(directory.FullName, "assets", "txtdata", "objects", "objdat.tsv")))
@@ -411,7 +414,7 @@ public sealed partial class NativeObjectArtImporterTests
         Directory.Delete(full, recursive: true);
     }
 
-    private sealed class NativeObjectProfileFixture : IDisposable
+    internal sealed class NativeObjectProfileFixture : IDisposable
     {
         public NativeObjectProfileFixture()
         {

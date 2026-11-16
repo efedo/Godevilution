@@ -631,6 +631,7 @@ public sealed partial class DiabloSimulation
         }
         foreach (var @object in objects) {
             if (WorldState.Objects.TryGetValue(@object.EntityId, out var target)) {
+                target.NativeOperationAnimation = null;
                 target.ObjectId = @object.ObjectId;
                 target.LevelId = @object.LevelId;
                 target.PositionX = @object.PositionX;

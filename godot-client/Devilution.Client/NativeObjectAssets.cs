@@ -17,7 +17,7 @@ internal sealed record NativeObjectPackObservation(
     bool AtlasesReady,
     string? Diagnostic,
     IReadOnlyList<string> LoadedAtlasPaths,
-    IReadOnlyList<string> MissingAtlasPaths);
+    IReadOnlyList<string> MissingAtlasPaths, int ExpectedAtlasCount = 0);
 
 /**
  * Loads the optional Cathedral object family and, since batch 2.3, its Catacombs sibling catalog. Each family
@@ -109,7 +109,7 @@ internal sealed class NativeObjectAssets
         var family = active ?? families.FirstOrDefault();
         return new(family?.CatalogPath ?? catalogPath, family is not null, family?.Catalog.PackId, contentManifestHash, levelId,
             active is not null, active?.AtlasesReady == true, diagnostic ?? loadDiagnostic,
-            family?.LoadedAtlasPaths.ToArray() ?? [], family?.MissingAtlasPaths.ToArray() ?? []);
+            family?.LoadedAtlasPaths.ToArray() ?? [], family?.MissingAtlasPaths.ToArray() ?? [], family?.Catalog.Atlases.Count ?? 0);
     }
 
     private static bool TryLoadCatalog(string path, out NativeObjectCatalog? catalog, out string? failure)

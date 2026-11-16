@@ -171,6 +171,9 @@ Passing a scoped test or adding a schema version does not close a milestone.
   frames on Town and L1–L8; the coloured marker remains only when art is missing.
 - Since 2.6g–2.6i items, item icons and missiles draw with native art and animation, and
   L1–L8 are lit from native player, object, missile and portal lights; Town stays lit.
+- Since 2.6j–2.6m solid objects block movement opened or not, every L1–L8 object and Town
+  Portal draws native art, non-native helper overlays are off by default, and an optional
+  smooth lighting mode blends light per pixel; journeys fail on any placeholder draw.
 - Optional original player, Town, resident and Cathedral object art pass scoped
   native comparisons; see [test history](test-history.md). Live animation phase,
   lighting, palette cycling, transparency and rendered comparisons remain open.

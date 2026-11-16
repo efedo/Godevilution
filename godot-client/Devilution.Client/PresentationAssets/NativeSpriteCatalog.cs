@@ -58,7 +58,7 @@ public sealed class NativeSpriteCatalog
                 if (!NativeSpriteCatalogFormat.IsPath(s.Path) || !NativeSpriteCatalogFormat.IsHash(s.Sha256)) throw new InvalidDataException("Invalid sprite source identity.");
             var byId = data.Atlases.ToDictionary(a => a.Id);
             foreach (var c in data.Clips) {
-                if (c.Kind is not ("drop" or "icon" or "missile" or "missile-unique") || c.Id < 0 || !NativeDungeonArtScope.ContainsLocation(c.Location)
+                if (c.Kind is not ("drop" or "icon" or "missile" or "missile-unique" or "player-status" or "player-status-infra") || c.Id < 0 || !NativeDungeonArtScope.ContainsLocation(c.Location)
                     || c.Blend is not ("opaque" or "additive" or "translucent") || c.Delays is null || c.Delays.Length is < 1 or > 16
                     || c.Delays.Any(d => d is < 0 or > 255) || c.Frames is null || c.Frames.Count is < 1 or > 1024)
                     throw new InvalidDataException("Invalid sprite clip.");

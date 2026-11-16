@@ -18,6 +18,7 @@ public sealed record NativeObjectSpriteFrame(int NativeFrame, int AtlasId, int X
 public sealed class NativeObjectSprite
 {
     private readonly IReadOnlyList<NativeObjectSpriteFrame> frames;
+    private readonly NativeObjectFrame[] resolvedFrames;
 
     internal NativeObjectSprite(int id, string sourcePath, int nativeWidth, int sourceFrameCount, IReadOnlyList<NativeObjectSpriteFrame> frames)
     {
@@ -26,6 +27,8 @@ public sealed class NativeObjectSprite
         NativeWidth = nativeWidth;
         SourceFrameCount = sourceFrameCount;
         this.frames = Array.AsReadOnly(frames.ToArray());
+        resolvedFrames = frames.Select(value => new NativeObjectFrame(value.AtlasId, value.X, value.Y, value.Width, value.Height,
+            nativeWidth, (uint)value.NativeFrame)).ToArray();
     }
 
     public int Id { get; }
@@ -40,8 +43,7 @@ public sealed class NativeObjectSprite
             frame = null!;
             return false;
         }
-        var resolved = frames[checked((int)oneBasedFrame - 1)];
-        frame = new NativeObjectFrame(resolved.AtlasId, resolved.X, resolved.Y, resolved.Width, resolved.Height, NativeWidth, oneBasedFrame);
+        frame = resolvedFrames[checked((int)oneBasedFrame - 1)];
         return true;
     }
 }
@@ -60,7 +62,7 @@ public sealed record NativeObjectDefinition(
  */
 public sealed partial class NativeObjectCatalog
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
     public const int MaximumDocumentCharacters = 8 * 1024 * 1024;
     public const int MaximumAtlasFileBytes = 128 * 1024 * 1024;
     public const int MaximumAtlasDimension = 8192;
@@ -175,6 +177,22 @@ public sealed partial class NativeObjectCatalog
                 (91, family.SpriteStems.Length + 11, 0, 10, 160, true)],
         };
 
+    /** Schema 2 appends the remaining vanilla art without changing any historical sprite ids. */
+    private static FamilySpec WithRemainingObjects(FamilySpec family)
+    {
+        var stems = family.SpriteStems.ToList();
+        foreach (var value in NativeObjectArtDefinitions.Vanilla)
+            if (!stems.Contains(value.Stem)) stems.Add(value.Stem);
+        var specs = NativeObjectArtDefinitions.Vanilla.ToDictionary(value => value.Id);
+        var ids = family.Objects.Select(value => value.Id).Concat(specs.Keys.Where(id => !family.Objects.Any(value => value.Id == id))).ToArray();
+        return family with {
+            SpriteStems = stems.ToArray(),
+            SpriteWidths = stems.Select(stem => specs.Values.First(value => value.Stem == stem).Width).ToArray(),
+            SpriteMinimumFrameCounts = stems.Select(stem => specs.Values.Where(value => value.Stem == stem).Max(value => value.MinimumFrames)).ToArray(),
+            Objects = ids.Select(id => { var value = specs[id]; return (id, stems.IndexOf(value.Stem), value.Delay, value.Length, value.Width, value.Animated); }).ToArray(),
+        };
+    }
+
     private readonly IReadOnlySet<(string Hash, uint LevelId)> bindings;
     private readonly IReadOnlyDictionary<uint, NativeObjectDefinition> objectsById;
     private readonly IReadOnlyDictionary<int, NativeObjectSprite> spritesById;
@@ -281,8 +299,9 @@ public sealed partial class NativeObjectCatalog
     private static NativeObjectCatalog Parse(JsonElement root)
     {
         RequireObject(root, "catalog", RootProperties);
-        if (ReadInt32(root, "schemaVersion") != CurrentSchemaVersion)
-            throw new InvalidDataException($"The native object catalog schemaVersion must be {CurrentSchemaVersion}.");
+        var schemaVersion = ReadInt32(root, "schemaVersion");
+        if (schemaVersion is not (1 or CurrentSchemaVersion))
+            throw new InvalidDataException($"The native object catalog schemaVersion must be 1 or {CurrentSchemaVersion}.");
         var packId = ReadString(root, "packId");
         const string prefix = "native-object-";
         if (!packId.StartsWith(prefix, StringComparison.Ordinal)
@@ -296,7 +315,9 @@ public sealed partial class NativeObjectCatalog
         var family = SelectFamily(bindingEntries);
         // Exact historical sets remain accepted; arbitrary extra objects still fail ParseObjects.
         var objectCount = RequiredArray(root, "objects").GetArrayLength();
-        if (objectCount == family.Objects.Length + 5)
+        if (schemaVersion == 2)
+            family = WithRemainingObjects(WithThemeObjects(WithNativeInteractions(family)));
+        else if (objectCount == family.Objects.Length + 5)
             family = WithNativeInteractions(family);
         else if (objectCount == family.Objects.Length + 22)
             family = WithThemeObjects(WithNativeInteractions(family));
@@ -430,7 +451,7 @@ public sealed partial class NativeObjectCatalog
             if (frameEntries.GetArrayLength() != sourceFrameCount)
                 throw new InvalidDataException($"Native object sprite[{index}] must include every source frame exactly once.");
             totalFrames = checked(totalFrames + sourceFrameCount);
-            if (totalFrames > 512)
+            if (totalFrames > (family.Objects.Length == NativeObjectArtDefinitions.Vanilla.Count ? family.SpriteStems.Length * MaximumSpriteFrames : 512))
                 throw new InvalidDataException("The native object catalog exceeds its aggregate source-frame limit.");
             var frames = new List<NativeObjectSpriteFrame>(sourceFrameCount);
             var maxHeight = 0;

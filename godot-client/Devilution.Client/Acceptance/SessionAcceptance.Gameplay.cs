@@ -206,17 +206,17 @@ public partial class SessionAcceptance
         var point = main.ObservedTileScreenPosition(x, y);
         var area = (Control)main.FindChild("WorldArea", true, false);
         Require(area.GetGlobalRect().HasPoint(point), "The observed target is outside the rendered world area.");
-        // Aim and press in one normal input dispatch. Waiting a scene frame
-        // between them can move the monster or camera off the observed tile.
+        // Aim, press and release in one input dispatch: a click, not a hold. A button still held
+        // on the next frame lets held walk retarget as the camera follows the first step.
         Input.ParseInputEvent(new InputEventMouseMotion { Position = point, GlobalPosition = point });
         Input.ParseInputEvent(new InputEventMouseButton {
             ButtonIndex = button, Position = point, GlobalPosition = point, Pressed = true,
         });
-        Input.FlushBufferedEvents();
-        await Frame();
         Input.ParseInputEvent(new InputEventMouseButton {
             ButtonIndex = button, Position = point, GlobalPosition = point, Pressed = false,
         });
+        Input.FlushBufferedEvents();
+        await Frame();
         await Frame();
     }
 

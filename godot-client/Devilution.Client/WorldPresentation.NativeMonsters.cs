@@ -44,8 +44,10 @@ public partial class WorldPresentation
         if (native) {
             var bounds = NativeMonsterPresentation.Place(anchor.X, anchor.Y, selection);
             var region = selection.Region;
+            RecordWorldDraw(corpse ? NativeWorldDrawKind.Corpse : NativeWorldDrawKind.Monster, anchor, true, entity,
+                new Rect2((float)bounds.X, (float)bounds.Y, bounds.Width, bounds.Height));
             DrawTextureRectRegion(texture!, new Rect2((float)bounds.X, (float)bounds.Y, bounds.Width, bounds.Height),
-                new Rect2(region.X, region.Y, region.Width, region.Height), petrified ? new Color("aeb7c4") : Colors.White);
+                new Rect2(region.X, region.Y, region.Width, region.Height), petrified && !selection.Clip.Key.Petrified ? new Color("aeb7c4") : Colors.White);
             nativeMonsterAssets.Catalog!.TryGetAtlas(selection.AtlasId, out var atlas); atlasPath = atlas.Path;
         }
         var size = nativeSceneViewport is { } viewport ? new Vector2(viewport.ViewportWidth, viewport.ViewportHeight) : GetViewportRect().Size;

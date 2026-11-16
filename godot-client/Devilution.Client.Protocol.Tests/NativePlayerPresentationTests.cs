@@ -177,6 +177,32 @@ public sealed class NativePlayerPresentationTests
         Assert.Equal(NativePlayerWeapon.UnarmedShield, selection.Weapon);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void AuthoredEquipmentUsesNativeIdentityForBlockArt(uint classId)
+    {
+        var catalog = ParseClips(Clip(classId, "cathedral", "heavy", "sword-shield", "block"));
+        var player = NewPlayer(classId);
+        player.CombatMode = PlayerCombatMode.Block;
+        player.Attributes!.Strength.Current = 80;
+        player.Equipment.Add(Equipped(4, 1, weaponClass: true, statFlag: true));
+        player.Equipment[^1].State.ItemIndex = 127; // Bastard sword.
+        player.Equipment.Add(Equipped(5, 7, statFlag: true));
+        player.Equipment[^1].State.ItemIndex = 75; // Tower shield: authored type 7, native Shield.
+        player.Equipment.Add(Equipped(6, 7, statFlag: true));
+        player.Equipment[^1].State.ItemIndex = 69; // Gothic plate: authored type 7, native HeavyArmor.
+        var before = player.Clone();
+        Assert.True(NativePlayerPresentation.TryResolve(player, catalog, NativePlayerLocation.Cathedral, 10, out var selection));
+        Assert.Equal(NativePlayerWeapon.SwordShield, selection.Weapon);
+        Assert.Equal(NativePlayerArmor.Heavy, selection.Armor);
+        Assert.Equal(NativePlayerGraphic.Block, selection.Graphic);
+        Assert.NotNull(selection.FrameIndex);
+        Assert.DoesNotContain("absent", selection.Diagnostic ?? "");
+        Assert.Equal(before, player);
+    }
+
     [Fact]
     public void AppliesTownCastAndDeathWeaponNormalizationAndStableSpellBinding()
     {

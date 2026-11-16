@@ -117,6 +117,7 @@ $previousMissilePack = $env:GODEVILUTION_NATIVE_MISSILE_PACK
 $previousRequiredMissileArt = $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MISSILE_ART
 $previousItemPack = $env:GODEVILUTION_NATIVE_ITEM_PACK
 $previousRequiredItemArt = $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_ITEM_ART
+$previousRequiredObjectArt = $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_OBJECT_ART
 $previousMonsterPack = $env:GODEVILUTION_NATIVE_MONSTER_PACK
 $previousRequiredMonsterArt = $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MONSTER_ART
 $previousCaves = $env:GODEVILUTION_NATIVE_DEPTH_CAVES
@@ -126,6 +127,7 @@ try {
 $env:GODEVILUTION_NATIVE_MONSTER_PACK = $resolvedMonsterPack
 $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MONSTER_ART = '1'
 $env:GODEVILUTION_NATIVE_ITEM_PACK = $resolvedItemPack
+$env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_OBJECT_ART = '1'
 $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_ITEM_ART = '1'
 $env:GODEVILUTION_NATIVE_MISSILE_PACK = $resolvedMissilePack
 $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MISSILE_ART = '1'
@@ -231,6 +233,8 @@ if ($allClass) {
         throw "The Warrior Journey lacks its Town checkpoint or a kill with XP on every floor through L$TargetDepth."
     }
     Assert-NativeDepthMonsterEvidence $journey $FirstFightDepth $TargetDepth
+    Assert-NativeWorldArtEvidence $journey.NativeWorldArt
+    Assert-NativeSpriteEvidence $journey.NativeObjectArt 'object'
     Assert-NativeSpriteEvidence $journey.NativeItemArt 'item'
     Assert-NativeSpriteEvidence $journey.NativeMissileArt 'missile' $journey.NativeMissileArtExpectedLevels
     if ($Visible) { Assert-NativeDepthFightCaptures $journey $FirstFightDepth $TargetDepth $sessionDirectory }
@@ -422,6 +426,7 @@ Write-Output "Native Town/L1-L4 Journey and fresh-host retention passed: $summar
     $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MISSILE_ART = $previousRequiredMissileArt
     $env:GODEVILUTION_NATIVE_ITEM_PACK = $previousItemPack
     $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_ITEM_ART = $previousRequiredItemArt
+    $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_OBJECT_ART = $previousRequiredObjectArt
     $env:GODEVILUTION_NATIVE_MONSTER_PACK = $previousMonsterPack
     $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MONSTER_ART = $previousRequiredMonsterArt
     $env:GODEVILUTION_NATIVE_CATACOMBS_SEED = $previousCatacombsSeed

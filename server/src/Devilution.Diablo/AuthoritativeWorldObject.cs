@@ -16,7 +16,7 @@ public enum AuthoritativeObjectPresentationKind
 }
 
 /** Mutable server-owned object state used by interaction commands. */
-public sealed class AuthoritativeWorldObject
+public sealed partial class AuthoritativeWorldObject
 {
     private uint nativeObjectId;
 

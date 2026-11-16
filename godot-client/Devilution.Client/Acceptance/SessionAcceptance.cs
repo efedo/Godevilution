@@ -17,6 +17,10 @@ public partial class SessionAcceptance : Node
     public override async void _Ready()
     {
         Exception? primaryFailure = null;
+        // Scripted input is synthetic; route the user's physical mouse past a visible acceptance window
+        // so where it rests or moves never retargets held walk/attack or GUI hover.
+        if (DisplayServer.GetName() != "headless")
+            DisplayServer.WindowSetMousePassthrough([Vector2.Zero, new Vector2(1, 0), new Vector2(1, 1)]);
         try {
             await RunAsync();
         } catch (Exception exception) {
