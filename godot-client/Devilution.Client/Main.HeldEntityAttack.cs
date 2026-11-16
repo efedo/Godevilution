@@ -20,6 +20,8 @@ public partial class Main
         var inputStarted = FrameCostTimestamp();
         var inputAllocation = FrameCostAllocation();
         try {
+            if (@event is InputEventMouse mouse)
+                lastPointerPosition = mouse.Position;
             if (@event is InputEventMouseButton {
                 ButtonIndex: MouseButton.Right,
                 Pressed: false,
@@ -82,7 +84,7 @@ public partial class Main
             return;
         }
 
-        var mousePosition = viewport.GetMousePosition();
+        var mousePosition = PointerPosition(viewport);
         var targetEntityId = worldFrame.GetGlobalRect().HasPoint(mousePosition)
             ? world?.CombatTargetEntityIdAt(world.ScreenToTile(mousePosition))
             : null;
