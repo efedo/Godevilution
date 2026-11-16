@@ -10,17 +10,20 @@ public sealed class NativeObjectAnimationClock
     private readonly record struct Phase(uint Type, uint Frame, int X, int Y, ulong Since);
     public void Reset() { phases.Clear(); level = null; }
 
-    /** ProcessObjects increments the retained counter before testing the native delay, including partial frames. */
-    internal static uint AdvanceFrame(uint frame, uint frameTick, uint ticksPerFrame, uint frameCount,
+    /** Native frames are one-based. The retained counter makes fresh/late admissions share exactly one phase. */
+    internal static uint AdvanceFrame(uint frame, uint counter, uint delay, uint length,
         ulong snapshotTick, double presentationTick)
     {
         var elapsed = double.IsFinite(presentationTick) ? Math.Max(0, presentationTick - snapshotTick) : 0;
-        var steps = Math.Floor((frameTick + elapsed) / ticksPerFrame) % frameCount;
-        return 1 + (uint)((frame + steps) % frameCount);
+        var steps = Math.Floor((counter + elapsed) / Math.Max(1U, delay));
+        return 1 + (uint)((frame - 1 + steps % length) % length);
     }
 
     public uint Frame(NativeObjectDefinition definition, ObjectSnapshot state, ulong snapshotTick, double presentationTick)
     {
+        if (state.NativeAnimation is { } cursor && Devilution.Protocol.AuthoritativeObjectAnimationState.IsValid(cursor))
+            return AdvanceFrame(cursor.Frame, cursor.Counter, cursor.Delay, cursor.Length, snapshotTick, presentationTick);
+        // Compatibility hosts lack the counter. Retain their existing ambient loop without changing their operation poses.
         if (!definition.Animated || definition.AnimLen <= 1 || state.AnimationFrame < 1 || state.AnimationFrame > definition.AnimLen)
             return state.AnimationFrame;
         if (level != state.LevelId) { phases.Clear(); level = state.LevelId; }

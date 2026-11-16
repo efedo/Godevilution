@@ -1,7 +1,7 @@
 namespace Devilution.Diablo;
 
 /** A live native ProcessObjects cursor; never gameplay state, RNG state or persisted object state. */
-public sealed record DiabloObjectAnimationState(int Frame, int FrameTick, int TicksPerFrame, int FrameCount)
+public readonly record struct DiabloObjectAnimationState(int Frame, int Counter, int Delay, int Length)
 {
     /** SetupObject's initial frame/count plus authoritative ticks exactly reproduce the generic native loop. */
     internal static DiabloObjectAnimationState? FromInitial(AuthoritativeCathedralPopulationObjectState initial, ulong tick)
@@ -15,8 +15,8 @@ public sealed record DiabloObjectAnimationState(int Frame, int FrameTick, int Ti
         // Split quotient/remainder so even ulong.MaxValue cannot overflow the native phase calculation.
         var remainder = tick % (uint)delay + (uint)initial.AnimCount;
         var steps = tick / (uint)delay % initial.AnimLength + remainder / (uint)delay;
-        return new((int)((initial.AnimFrame - 1 + steps) % initial.AnimLength),
-            (int)(remainder % (uint)delay), delay, (int)initial.AnimLength);
+        return new(1 + (int)((initial.AnimFrame - 1 + steps) % initial.AnimLength),
+            (int)(remainder % (uint)delay), initial.AnimDelay, (int)initial.AnimLength);
     }
 }
 

@@ -42,6 +42,22 @@ public sealed class NativeObjectCoverageTests
                     (value.AnimDelay, value.AnimLen, value.AnimWidth, value.Animated));
                 Assert.True(catalog.TryGetSprite(value.SpriteId, out var sprite));
                 Assert.Equal($"objects/{row[1]}.cel", sprite.SourcePath);
+                if (value.Animated && value.AnimLen > 0) {
+                    var binding = catalog.ProfileBindings[0];
+                    var state = new ObjectSnapshot { EntityId = 8, LevelId = binding.LevelId, NativeObjectId = value.NativeObjectId, AnimationFrame = 1,
+                        NativeAnimation = new() { Frame = 1, Counter = (uint)Math.Max(0, value.AnimDelay - 1), Delay = (uint)value.AnimDelay, Length = (uint)value.AnimLen } };
+                    var clock = new NativeObjectAnimationClock();
+                    Assert.True(NativeObjectPresentation.TryResolve(catalog, state, hash, binding.LevelId, 100, 101, clock, out var advanced, out var error), error);
+                    Assert.Equal(2U, advanced!.NativeFrame);
+                    Assert.Equal(advanced, ResolveLate());
+                    state.NativeAnimation.Length = (uint)sprite.SourceFrameCount + 1;
+                    Assert.False(NativeObjectPresentation.TryResolve(catalog, state, hash, binding.LevelId, 100, 101, clock, out _, out _));
+                    NativeObjectFrame ResolveLate() {
+                        Assert.True(NativeObjectPresentation.TryResolve(catalog, state, hash, binding.LevelId, 100, 101,
+                            new NativeObjectAnimationClock(), out var frame, out var diagnostic), diagnostic);
+                        return frame!;
+                    }
+                }
                 foreach (var binding in catalog.ProfileBindings) {
                     // Typed doors are already covered by the existing authoritative-door tests.
                     if (value.NativeObjectId is 1 or 2 or 42 or 43) continue;
@@ -49,7 +65,7 @@ public sealed class NativeObjectCoverageTests
                         var state = new ObjectSnapshot { EntityId = 7, LevelId = binding.LevelId, NativeObjectId = value.NativeObjectId, AnimationFrame = frame };
                         Assert.True(NativeObjectPresentation.TryResolve(catalog, state, hash, binding.LevelId, out var drawn, out var diagnostic), diagnostic);
                         var bounds = NativeObjectPlacement.ResolveBounds(100, 200, drawn!);
-                        Assert.Equal(100 - (value.AnimWidth - 64) / 2d, bounds.X);
+                        Assert.Equal(100 - value.AnimWidth / 2d, bounds.X);
                         Assert.Equal(200 - drawn!.Height + 1, bounds.Y);
                         Assert.Equal(frame, drawn.NativeFrame);
                         Assert.True(catalog.TryResolveFrame(value.NativeObjectId, frame, out var cached)); Assert.Same(drawn, cached);

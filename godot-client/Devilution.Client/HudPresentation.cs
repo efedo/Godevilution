@@ -87,6 +87,10 @@ public partial class HudPresentation : CanvasLayer
     private readonly CheckButton helperOverlaysToggle = new() { Name = "HelperOverlays", Text = "Show helper overlays" };
     public event Action<bool>? HelperOverlaysChanged;
     public void SetHelperOverlays(bool enabled) => helperOverlaysToggle.SetPressedNoSignal(enabled);
+    private readonly CheckButton smoothLightingToggle = new() {
+        Name = "SmoothLighting", Text = "Smooth lighting",
+        TooltipText = "Blend dungeon light while moving. Off preserves native lighting.",
+    };
     private readonly Label brightnessCaption = new() { Name = "BrightnessCaption" };
     private readonly HSlider brightnessSlider = new() {
         Name = "Brightness",
@@ -124,6 +128,7 @@ public partial class HudPresentation : CanvasLayer
 
     /** The player moved the brightness slider (already normalized to the native step). */
     public event Action<int>? BrightnessChanged;
+    public event Action<bool>? SmoothLightingChanged;
     public event Action<uint>? OpenStoreRequested;
     public event Action? CloseStoreRequested;
     public event Action? OpenStashRequested;
@@ -300,6 +305,7 @@ public partial class HudPresentation : CanvasLayer
         clearEvents.Pressed += () => ClearEventsRequested?.Invoke();
         diagnosticsToggle.Toggled += visible => diagnostics.Visible = visible;
         highContrastToggle.Toggled += _ => ApplyAccessibility();
+        smoothLightingToggle.Toggled += enabled => SmoothLightingChanged?.Invoke(enabled);
         brightnessSlider.ValueChanged += value => {
             var brightness = NativeBrightness.Normalize((int)Math.Round(value));
             ShowBrightnessCaption(brightness);
@@ -437,6 +443,8 @@ public partial class HudPresentation : CanvasLayer
     }
 
     public void ToggleHighContrast() => highContrastToggle.ButtonPressed = !highContrastToggle.ButtonPressed;
+
+    public void SetSmoothLighting(bool enabled) => smoothLightingToggle.SetPressedNoSignal(enabled);
 
     /** Shows a brightness applied elsewhere (saved value, G / Shift+G) without raising BrightnessChanged. */
     public void SetBrightness(int brightness)
@@ -1143,7 +1151,7 @@ public partial class HudPresentation : CanvasLayer
         appliedHighContrast = highContrastToggle.ButtonPressed;
         var color = highContrastToggle.ButtonPressed ? Colors.White : new Color("d5d5e5");
         var muted = highContrastToggle.ButtonPressed ? Colors.White : new Color("b2b2c5");
-        foreach (var control in new Control[] { status, state, statusEffects, victory, inventory, store, dialog, commandFeedback, diagnostics, brightnessCaption }) {
+        foreach (var control in new Control[] { status, state, statusEffects, victory, inventory, store, dialog, commandFeedback, diagnostics, brightnessCaption, smoothLightingToggle }) {
             control.Modulate = control == diagnostics ? muted : color;
             control.AddThemeFontSizeOverride("font_size", highContrastToggle.ButtonPressed ? 18 : 14);
         }

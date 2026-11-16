@@ -74,6 +74,8 @@ public static class NativeMissileArtCompiler
         if (o.MonsterMissilesTable is not null) pack.Track("metadata/monster_missiles.tsv", File.ReadAllBytes(o.MonsterMissilesTable));
         foreach (var metadata in new[] { "missiles/misdat.tsv", "monsters/monstdat.tsv", "monsters/unique_monstdat.tsv" })
             if (File.Exists(Path.Combine(o.TextDataRoot, metadata))) pack.Track("metadata/" + metadata, File.ReadAllBytes(Path.Combine(o.TextDataRoot, metadata)));
+        var infra = pack.Read("plrgfx/infra.trn");
+        if (infra.Length != 256) throw new InvalidDataException("Invalid native Infravision TRN.");
         var translations = new Dictionary<NativeMissileUniqueTranslation, byte[]>();
         foreach (var unique in uniques ?? []) {
             if (unique.UniqueType is < 0 or > 99 || !bindings.Any(b => b.Location == unique.Location)) throw new InvalidDataException("Invalid unique missile source binding.");
@@ -101,6 +103,8 @@ public static class NativeMissileArtCompiler
                 pack.Clip("missile", id, location, directions, d.Delays.Take(d.Groups).Select(delay => d.Animated ? Math.Max(1, delay) : 0).ToArray(),
                     // world_renderer.cpp DrawMissilePrivate uses ClxDraw/TRN/Light, with no additive/translucency pass.
                     blend: "opaque", anchorX: -32 - d.Width2);
+                if (id == (int)NativeMissileGraphic.ManaShield)
+                    pack.Clip("player-status-infra", id, location, directions, [0], anchorX: -32 - d.Width2, translation: infra);
                 foreach (var (unique, trn) in translations.Where(k => k.Key.Location == location && (k.Key.Graphics is null || k.Key.Graphics.Contains(id))))
                     pack.Clip("missile-unique", checked((unique.UniqueType + 1) * 64 + id), location, directions,
                         d.Delays.Take(d.Groups).Select(delay => d.Animated ? Math.Max(1, delay) : 0).ToArray(),
@@ -115,8 +119,10 @@ public static class NativeMissileArtCompiler
             pack.Track(reflectPath, reflectBytes);
             var sheet = NativeCl2SpriteSheetDecoder.DecodeSingleDirection(reflectBytes, 160, 1);
             IReadOnlyList<NativeTownerCelFrame>[] directions = [sheet.Directions[0].Select(f => new NativeTownerCelFrame(f.Width, f.Height, f.Indices, f.Opacity)).ToArray()];
-            foreach (var location in bindings.Select(b => b.Location).Distinct().OrderBy(s => s, StringComparer.Ordinal))
+            foreach (var location in bindings.Select(b => b.Location).Distinct().OrderBy(s => s, StringComparer.Ordinal)) {
                 pack.Clip("player-status", 47, location, directions, [0], anchorX: -96);
+                pack.Clip("player-status-infra", 47, location, directions, [0], anchorX: -96, translation: infra);
+            }
         }
         return new(Path.GetFullPath(o.OutputRoot), pack.Publish(CatalogFileName), count);
     }

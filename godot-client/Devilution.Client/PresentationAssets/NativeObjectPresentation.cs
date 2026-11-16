@@ -12,7 +12,13 @@ public static class NativeObjectPresentation
         out NativeObjectFrame? frame, out string diagnostic)
     {
         if (!TryResolve(catalog, state, contentManifestHash, currentLevelId, out frame, out diagnostic)) return false;
-        catalog!.TryGetObject(state!.NativeObjectId, out var definition);
+        if (!Devilution.Protocol.AuthoritativeObjectAnimationState.IsValid(state!.NativeAnimation)) {
+            diagnostic = "Native object animation cursor is outside its frame/counter bounds."; return false;
+        }
+        catalog!.TryGetObject(state.NativeObjectId, out var definition);
+        if (state.NativeAnimation is { } cursor && (!catalog.TryGetSprite(definition.SpriteId, out var sprite) || cursor.Length > sprite.SourceFrameCount)) {
+            diagnostic = "Native object animation length is outside its source art."; return false;
+        }
         var selected = animation.Frame(definition, state, snapshotTick, presentationTick);
         if (selected == state.AnimationFrame) return true;
         return catalog.TryResolveFrame(state.NativeObjectId, selected, out frame!);

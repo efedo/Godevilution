@@ -247,8 +247,10 @@ public partial class Main : Node2D
         LoadBrightness();
         LoadHelperOverlays();
         hud.HelperOverlaysChanged += enabled => SetHelperOverlays(enabled, persist: true);
+        LoadSmoothLighting();
         LoadGameSpeed();
         hud.BrightnessChanged += ApplyBrightness;
+        hud.SmoothLightingChanged += ApplySmoothLighting;
         feedback = new PresentationFeedback();
         AddChild(feedback);
         characterSetup = new CharacterSetupPresentation { Name = "CharacterSetup" };

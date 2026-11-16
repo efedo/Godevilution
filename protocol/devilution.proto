@@ -1173,6 +1173,19 @@ message ObjectSnapshot {
 	uint32 native_trap_fired_trigger_entity_id = 49;
 	// Exact server firing tick; absent for fired links restored from older saves.
 	optional uint64 native_trap_fired_tick = 50;
+	// Presentation-only native animation cursor (_oAnimFrame/_oAnimCnt); absent from older hosts.
+	// Excluded from canonical hashes, state identity and save bytes.
+	ObjectAnimationSnapshot native_animation = 51;
+}
+
+// Native object animation state for one presentation tick, as native ProcessObjects holds it.
+message ObjectAnimationSnapshot {
+	// One-based _oAnimFrame and its tick counter _oAnimCnt.
+	uint32 frame = 1;
+	uint32 counter = 2;
+	// _oAnimDelay and _oAnimLen; absent animation (_oAnimFlag false) omits the message.
+	uint32 delay = 3;
+	uint32 length = 4;
 }
 
 // Exact native door presentation and cached geometry. The enclosing object

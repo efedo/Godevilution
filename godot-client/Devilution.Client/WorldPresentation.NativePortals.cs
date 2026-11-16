@@ -1,4 +1,5 @@
 using Devilution.Client.PresentationAssets;
+using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
 using Godot;
 
@@ -17,11 +18,16 @@ public partial class WorldPresentation
     }
     private void DrawNativePlayerStatus(PlayerSnapshot player, Vector2 anchor)
     {
+        var viewer = snapshot!.Players[0];
+        var cell = NativeSceneActorPlacement.PlayerCell(player);
+        var light = lightingWasTown ? (byte)0 : dungeonLight?.At(cell.X, cell.Y) ?? 0;
+        var infra = NativePlayerStatusPresentation.UseInfravision(player.EntityId == viewer.EntityId,
+            NativeActorLighting.ViewerInfravision(viewer), light);
         if (player.ManaShieldActive) DrawStatus(false);
         if (player.ReflectCharges > 0) DrawStatus(true);
         void DrawStatus(bool reflect) {
             var resolved = NativePlayerStatusPresentation.TryResolve(nativeMissileAssets.Catalog, reflect,
-                nativeMissileAssets.Hash, currentLevel.Id, out var selection);
+                nativeMissileAssets.Hash, currentLevel.Id, out var selection, infra);
             var position = anchor + new Vector2(0, reflect ? NativePlayerStatusPresentation.ReflectVerticalOffset : 0);
             if (DrawNativeOverlay(resolved, selection, position, NativeWorldDrawKind.PlayerStatus, player.EntityId)) return;
             // Missing art remains a visible fallback, and the continuous native-world evidence refuses it.

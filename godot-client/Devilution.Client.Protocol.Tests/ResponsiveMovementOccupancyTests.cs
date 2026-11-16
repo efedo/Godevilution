@@ -159,6 +159,49 @@ public sealed class ResponsiveMovementOccupancyTests
     }
 
     [Theory]
+    [InlineData(5, false)] [InlineData(5, true)]
+    [InlineData(48, false)] [InlineData(48, true)]
+    public void NativeChestAndSarcophagusDataBlockBothPredictionModesEvenFromALegacyHost(uint type, bool activated)
+    {
+        foreach (var dy in type == 48 ? new[] { 0, -1 } : new[] { 0 })
+        foreach (var click in new[] { false, true }) {
+            var snapshot = SnapshotAt(49, 50 + dy);
+            snapshot.LevelGeometry.Add(new LevelGeometrySnapshot { Width = 112, Height = 112 });
+            snapshot.Objects.Add(new ObjectSnapshot { EntityId = 2, ObjectId = type, NativeObjectId = type,
+                PositionX = 50, PositionY = 50, Activated = activated, KeepVisibleAfterActivation = true });
+            var model = new AuthoritativeClientModel(); model.Apply(new(Snapshot: snapshot));
+            Predict(model, new(50, 50 + dy), click);
+            Assert.Null(model.LocalMovementTarget);
+            Assert.NotEqual(new ClientPosition(50, 50 + dy), model.PredictedPlayerPosition);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public void ASolidObjectBesideADiagonalIsNotASolidTerrainCorner(bool activated)
+    {
+        var snapshot = SnapshotAt(49, 50);
+        snapshot.LevelGeometry.Add(new LevelGeometrySnapshot { Width = 112, Height = 112, StaticObjectBlockedCells = { 50 * 112 + 50 } });
+        snapshot.Objects.Add(new ObjectSnapshot { EntityId = 2, ObjectId = 5, NativeObjectId = 5,
+            PositionX = 50, PositionY = 50, Activated = activated, KeepVisibleAfterActivation = true });
+        var model = new AuthoritativeClientModel(); model.Apply(new(Snapshot: snapshot));
+        model.TrackPredictedMoveTo(1, 50, 49);
+        Assert.Equal(new ClientPosition(50, 49), model.LocalMovementTarget);
+    }
+
+    [Fact]
+    public void BrokenNativeBarrelResidueDoesNotReoccupyTheClearedGeometryCell()
+    {
+        var snapshot = SnapshotAt(49, 50);
+        snapshot.LevelGeometry.Add(new LevelGeometrySnapshot { Width = 112, Height = 112 });
+        snapshot.Objects.Add(new ObjectSnapshot { EntityId = 2, ObjectId = 57, NativeObjectId = 57,
+            PositionX = 50, PositionY = 50, Activated = true, KeepVisibleAfterActivation = true, AnimationFrame = 9 });
+        var model = new AuthoritativeClientModel(); model.Apply(new(Snapshot: snapshot));
+        model.TrackPredictedMoveTo(1, 50, 50);
+        Assert.Equal(new ClientPosition(50, 50), model.LocalMovementTarget);
+    }
+
+    [Theory]
     [InlineData(false)] [InlineData(true)]
     public void MissingNativeObjectFootprintGeometryDisablesPrediction(bool click)
     {

@@ -223,7 +223,7 @@ public partial class WorldPresentation
 
     private static bool ActorVisible(NativeSceneActorCommand actor) => actor.Visible?.Invoke() ?? true;
     private bool ActorDrawable(NativeSceneActorCommand actor) => ActorVisible(actor)
-        && actor.Lighting.Resolve(lightingWasTown ? (byte)0 : dungeonLight?.At(actor.Cell.X, actor.Cell.Y) ?? 0).Visible;
+        && ResolveActorShade(actor, lightingWasTown ? (byte)0 : dungeonLight?.At(actor.Cell.X, actor.Cell.Y) ?? 0).Visible;
     private RetainedSceneCanvas NewRetainedCanvas(Action action) => new() {OwnerView = this, DrawAction = action, UseParentMaterial = true};
     private void DrawRetainedRasters(List<RetainedRaster> rasters)
     {

@@ -20,6 +20,7 @@ public sealed partial class DiabloWorldState
         AuthoritativeNativePopulationBindings? NativePopulationPolicy,
         bool HasCathedralDoors,
         uint[] BrokenBarrelEntityIds,
+        int[] AuthoredSolidCells,
         AuthoritativeLevel Projection);
 
     private readonly Dictionary<uint, PresentationLevelGeometryCacheEntry> presentationLevelGeometryCache = [];
@@ -517,11 +518,13 @@ public sealed partial class DiabloWorldState
             var brokenBarrelEntityIds = nativePopulationPolicy is null
                 ? Array.Empty<uint>()
                 : CaptureBrokenBarrelEntityIds(source.LevelId, nativePopulationPolicy);
+            var authoredSolidCells = nativePopulationPolicy is null ? CaptureAuthoredSolidObjectCells(source) : Array.Empty<int>();
             if (presentationLevelGeometryCache.TryGetValue(source.LevelId, out var cached)
                 && ReferenceEquals(cached.Source, source)
                 && ReferenceEquals(cached.NativePopulationPolicy, nativePopulationPolicy)
                 && cached.HasCathedralDoors == hasCathedralDoors
-                && cached.BrokenBarrelEntityIds.SequenceEqual(brokenBarrelEntityIds)) {
+                && cached.BrokenBarrelEntityIds.SequenceEqual(brokenBarrelEntityIds)
+                && cached.AuthoredSolidCells.SequenceEqual(authoredSolidCells)) {
                 result[index] = cached.Projection;
                 continue;
             }
@@ -546,13 +549,17 @@ public sealed partial class DiabloWorldState
                     projection = AuthoritativeCathedralDoors.CopyLevel(source, staticObjectBlocked: lights);
             }
 
+            if (authoredSolidCells.Length != 0)
+                projection = AuthoritativeCathedralDoors.CopyLevel(projection,
+                    staticObjectBlocked: projection.StaticObjectBlockedCells.Concat(authoredSolidCells));
+
             if (nativeTownCatalog is { } town && source.LevelId == town.LevelId) {
                 var occupied = projection.StaticObjectBlockedCells.Concat(town.Roster.OccupiedCells).ToHashSet();
                 projection = AuthoritativeCathedralDoors.CopyLevel(projection, staticObjectBlocked: occupied);
             }
 
             presentationLevelGeometryCache[source.LevelId] = new(source, nativePopulationPolicy,
-                hasCathedralDoors, brokenBarrelEntityIds, projection);
+                hasCathedralDoors, brokenBarrelEntityIds, authoredSolidCells, projection);
             result[index] = projection;
         }
 
@@ -560,6 +567,24 @@ public sealed partial class DiabloWorldState
                      .Where(levelId => !currentLevelIds.Contains(levelId)).ToArray())
             presentationLevelGeometryCache.Remove(staleLevelId);
         return result;
+    }
+
+    private int[] CaptureAuthoredSolidObjectCells(AuthoritativeLevel source)
+    {
+        List<int>? cells = null;
+        foreach (var value in Objects.Values) {
+            // Untyped legacy objects already project their single-cell occupancy through ObjectSnapshot.
+            if (value.LevelId != source.LevelId || value.NativeObjectId == 0 || value.CathedralDoor is not null || !value.Solid)
+                continue;
+            var footprint = NativeObjectCollision.Footprint(value.NativeObjectId);
+            for (var dy = 1 - footprint.Height; dy <= 0; dy++)
+                for (var dx = 1 - footprint.Width; dx <= 0; dx++) {
+                    var x = (long)value.PositionX + dx; var y = (long)value.PositionY + dy;
+                    if (x >= 0 && y >= 0 && x < source.Width && y < source.Height)
+                        (cells ??= []).Add((int)y * source.Width + (int)x);
+                }
+        }
+        return cells is null ? [] : cells.Distinct().Order().ToArray();
     }
 
     private uint[] CaptureBrokenBarrelEntityIds(uint levelId,

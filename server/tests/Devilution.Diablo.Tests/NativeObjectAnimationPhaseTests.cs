@@ -16,9 +16,9 @@ public sealed class NativeObjectAnimationPhaseTests
         var raw = new AuthoritativeCathedralPopulationObjectState { AnimFlag = 1, AnimDelay = delay, AnimCount = count, AnimLength = length, AnimFrame = frame };
         var nativeFrame = frame; var nativeCount = count;
         for (ulong tick = 0; tick < 200; tick++) {
-            var cursor = DiabloObjectAnimationState.FromInitial(raw, tick)!;
-            Assert.Equal(((int)nativeFrame - 1, nativeCount, Math.Max(1, delay), (int)length),
-                (cursor.Frame, cursor.FrameTick, cursor.TicksPerFrame, cursor.FrameCount));
+            var cursor = DiabloObjectAnimationState.FromInitial(raw, tick)!.Value;
+            Assert.Equal(((int)nativeFrame, nativeCount, delay, (int)length),
+                (cursor.Frame, cursor.Counter, cursor.Delay, cursor.Length));
             nativeCount++;
             if (nativeCount < delay) continue;
             nativeCount = 0; nativeFrame++;
@@ -36,8 +36,8 @@ public sealed class NativeObjectAnimationPhaseTests
         var player = NativeThemeEffectTests.Player(first, depth);
         var saved = first.Simulation.CaptureSnapshot(player, 17);
         var bytes = JsonSerializer.Serialize(saved); var random = first.Random.State;
-        var phase = first.World.CaptureNativeObjectAnimation(first.Shrine, 17)!;
-        Assert.Equal((1, 0), (phase.Frame, phase.FrameTick));
+        var phase = first.World.CaptureNativeObjectAnimation(first.Shrine, 17)!.Value;
+        Assert.Equal((2, 0), (phase.Frame, phase.Counter));
         Assert.All(saved.Objects, value => Assert.Null(value.NativeAnimation));
         var live = first.Simulation.CapturePresentationSnapshot(player, 17);
         Assert.Equal(phase, live.Objects.Single(value => value.EntityId == first.Shrine.EntityId).NativeAnimation);
@@ -58,10 +58,22 @@ public sealed class NativeObjectAnimationPhaseTests
     public void DelayTwoCountOneAdvancesOnTheFirstNativeTickAndHandlesLargeAuthoritativeTicks()
     {
         var raw = new AuthoritativeCathedralPopulationObjectState { AnimFlag = 1, AnimDelay = 2, AnimCount = 1, AnimLength = 4, AnimFrame = 3 };
-        Assert.Equal(new(2, 1, 2, 4), DiabloObjectAnimationState.FromInitial(raw, 0));
-        Assert.Equal(new(3, 0, 2, 4), DiabloObjectAnimationState.FromInitial(raw, 1));
-        Assert.Equal(new(2, 0, 2, 4), DiabloObjectAnimationState.FromInitial(raw, ulong.MaxValue));
+        Assert.Equal(new(3, 1, 2, 4), DiabloObjectAnimationState.FromInitial(raw, 0));
+        Assert.Equal(new(4, 0, 2, 4), DiabloObjectAnimationState.FromInitial(raw, 1));
+        Assert.Equal(new(3, 0, 2, 4), DiabloObjectAnimationState.FromInitial(raw, ulong.MaxValue));
         Assert.Null(DiabloObjectAnimationState.FromInitial(raw with { AnimFlag = 0 }, 10));
         Assert.Null(DiabloObjectAnimationState.FromInitial(raw with { AnimLength = 0 }, 10));
     }
+    [Fact]
+    public void WarmNativeCursorCalculationDoesNotAllocateOrMutateItsOwner()
+    {
+        var fixture = new NativeShrineTestFixture(4, 0, nativeObjectType: 9, nativeCandleAnimationCount: 1);
+        var sum = 0;
+        for (ulong i = 0; i < 10000; i++) sum += fixture.World.CaptureNativeObjectAnimation(fixture.Shrine, i)!.Value.Frame;
+        var bytes = GC.GetAllocatedBytesForCurrentThread();
+        for (ulong i = 0; i < 10000; i++) sum += fixture.World.CaptureNativeObjectAnimation(fixture.Shrine, i)!.Value.Frame;
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - bytes);
+        Assert.True(sum > 0);
+    }
+
 }

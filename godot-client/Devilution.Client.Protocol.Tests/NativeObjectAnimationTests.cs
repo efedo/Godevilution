@@ -66,19 +66,41 @@ public sealed class NativeObjectAnimationTests
     }
 
     [Fact]
+    public void PublishedCountersOverrideFirstDrawTimeAndPreserveNativeZeroDelay()
+    {
+        var definition = new NativeObjectDefinition(9, 0, 2, 4, 96, true);
+        var state = new ObjectSnapshot { EntityId = 1, NativeObjectId = 9, LevelId = 1, AnimationFrame = 3,
+            NativeAnimation = new() { Frame = 3, Counter = 1, Delay = 2, Length = 4 } };
+        var early = new NativeObjectAnimationClock(); var late = new NativeObjectAnimationClock();
+        Assert.Equal(3U, early.Frame(definition, state, 100, 100));
+        Assert.Equal(4U, early.Frame(definition, state, 100, 101));
+        Assert.Equal(4U, late.Frame(definition, state, 100, 101));
+        state.NativeAnimation = new() { Frame = 4, Counter = 0, Delay = 2, Length = 4 };
+        Assert.Equal(4U, early.Frame(definition, state, 101, 102.99));
+        Assert.Equal(1U, early.Frame(definition, state, 101, 103));
+        state.NativeAnimation = new() { Frame = 3, Delay = 0, Length = 4 };
+        Assert.Equal(4U, late.Frame(definition, state, 200, 201));
+        Assert.Equal(1U, late.Frame(definition, state, 200, 202));
+        for (var i = 0; i < 1000; i++) late.Frame(definition, state, 200, 201);
+        var bytes = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1000; i++) late.Frame(definition, state, 200, 201);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - bytes, 0, 128);
+    }
+
+    [Fact]
     public void NativePartialFrameAdvancesOnTheNextTickAndLateClientsAgree()
     {
         // Native SetupObject: one-based frame 3, delay 2, _oAnimCnt 1.
-        Assert.Equal(3U, NativeObjectAnimationClock.AdvanceFrame(2, 1, 2, 4, 100, 100));
-        Assert.Equal(3U, NativeObjectAnimationClock.AdvanceFrame(2, 1, 2, 4, 100, 100.99));
-        Assert.Equal(4U, NativeObjectAnimationClock.AdvanceFrame(2, 1, 2, 4, 100, 101));
-        Assert.Equal(1U, NativeObjectAnimationClock.AdvanceFrame(2, 1, 2, 4, 100, 103));
-        Assert.Equal(3U, NativeObjectAnimationClock.AdvanceFrame(2, 1, 2, 4, 100, 99));
-        Assert.Equal(3U, NativeObjectAnimationClock.AdvanceFrame(2, 1, 2, 4, 100, double.NaN));
-        Assert.Equal(3U, NativeObjectAnimationClock.AdvanceFrame(2, 1, 2, 4, 100, double.PositiveInfinity));
+        Assert.Equal(3U, NativeObjectAnimationClock.AdvanceFrame(3, 1, 2, 4, 100, 100));
+        Assert.Equal(3U, NativeObjectAnimationClock.AdvanceFrame(3, 1, 2, 4, 100, 100.99));
+        Assert.Equal(4U, NativeObjectAnimationClock.AdvanceFrame(3, 1, 2, 4, 100, 101));
+        Assert.Equal(1U, NativeObjectAnimationClock.AdvanceFrame(3, 1, 2, 4, 100, 103));
+        Assert.Equal(3U, NativeObjectAnimationClock.AdvanceFrame(3, 1, 2, 4, 100, 99));
+        Assert.Equal(3U, NativeObjectAnimationClock.AdvanceFrame(3, 1, 2, 4, 100, double.NaN));
+        Assert.Equal(3U, NativeObjectAnimationClock.AdvanceFrame(3, 1, 2, 4, 100, double.PositiveInfinity));
         for (var elapsed = 0; elapsed < 80; elapsed++) {
-            var frame = (uint)((2 + (1 + elapsed) / 2) % 4); var count = (uint)((1 + elapsed) % 2);
-            Assert.Equal(NativeObjectAnimationClock.AdvanceFrame(2, 1, 2, 4, 100, 100 + elapsed + 0.75),
+            var frame = 1 + (uint)((2 + (1 + elapsed) / 2) % 4); var count = (uint)((1 + elapsed) % 2);
+            Assert.Equal(NativeObjectAnimationClock.AdvanceFrame(3, 1, 2, 4, 100, 100 + elapsed + 0.75),
                 NativeObjectAnimationClock.AdvanceFrame(frame, count, 2, 4, (ulong)(100 + elapsed), 100 + elapsed + 0.75));
         }
     }

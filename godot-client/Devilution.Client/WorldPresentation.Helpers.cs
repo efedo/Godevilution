@@ -6,9 +6,7 @@ namespace Devilution.Client;
 
 public partial class WorldPresentation
 {
-    private bool showHelperOverlays;
     private readonly NativeWorldDrawEvidence nativeWorldDrawEvidence = new();
-    public bool ShowHelperOverlays { get => showHelperOverlays; set { if (showHelperOverlays == value) return; showHelperOverlays = value; QueueRedraw(); } }
     internal bool HelpersVisible => nativeSceneViewport is null || showHelperOverlays;
     internal void VerifyNativeWorldDraws() => nativeWorldDrawEvidence.ThrowIfFailed();
     internal NativeWorldDrawSummary CaptureNativeWorldDraws() => nativeWorldDrawEvidence.Capture();

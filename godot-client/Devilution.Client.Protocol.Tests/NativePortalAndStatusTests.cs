@@ -108,5 +108,63 @@ public sealed class NativePortalAndStatusTests
         Assert.True(NativePlayerStatusPresentation.TryResolve(Catalog(data), true, ItemArtFixture.Hash, 1, out _));
         Assert.True(NativePlayerStatusPresentation.TryResolve(Catalog(data), false, ItemArtFixture.Hash, 1, out _));
     }
+    [Theory]
+    [InlineData(100U)] [InlineData(1U)]
+    public void PortalCreatedWhileTheViewerStaysInTownOpensButEntryAndResumeRemainIdle(uint remaining)
+    {
+        using var f = new MissileArtFixture(); var c = Catalog(f.Import()); var clock = new NativePortalPresentation();
+        var state = new Snapshot { Tick = 100 }; clock.Observe(state, 0);
+        var p = Portal(); p.RemainingTicks = remaining; state.Portals.Add(p); state.Tick = 110; clock.Observe(state, 0);
+        for (ulong elapsed = 0; elapsed < 48; elapsed++) {
+            state.Tick = 110 + elapsed; clock.Observe(state, 0);
+            Assert.True(clock.TryResolve(c, p, ItemArtFixture.Hash, 0, state.Tick, state.Tick, out var selected));
+            Assert.Equal(elapsed < 16 ? (0, (int)elapsed) : (1, (int)((elapsed - 16 + 1) % 16)),
+                (selected.Region.Direction, selected.Region.Frame));
+        }
+        clock.Reset(); clock.Observe(state, 0);
+        Assert.True(clock.TryResolve(c, p, ItemArtFixture.Hash, 0, state.Tick, state.Tick, out var resumed));
+        Assert.Equal((1, 0), (resumed.Region.Direction, resumed.Region.Frame));
+        clock.Observe(state, 1);
+        Assert.True(clock.TryResolve(c, p, ItemArtFixture.Hash, 1, state.Tick, state.Tick, out var entered));
+        Assert.Equal((1, 0), (entered.Region.Direction, entered.Region.Frame));
+        state.Portals.Clear(); state.Tick++; clock.Observe(state, 0);
+        state.Portals.Add(p); state.Tick++; clock.Observe(state, 0);
+        Assert.True(clock.TryResolve(c, p, ItemArtFixture.Hash, 0, state.Tick, state.Tick, out var replacement));
+        Assert.Equal((0, 0), (replacement.Region.Direction, replacement.Region.Frame));
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public void RemoteInfravisionStatusIconsUseTheExactNativeTranslationPixels(bool reflect)
+    {
+        using var f = new MissileArtFixture();
+        f.Write("missiles/reflect.cl2", MissileArtFixture.List(160, 1));
+        var trn = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray(); trn[1] = 42;
+        f.Write("plrgfx/infra.trn", trn); var data = f.Import(); var c = Catalog(data);
+        Assert.True(NativePlayerStatusPresentation.UseInfravision(false, true, 9));
+        Assert.False(NativePlayerStatusPresentation.UseInfravision(true, true, 15));
+        Assert.False(NativePlayerStatusPresentation.UseInfravision(false, true, 8));
+        Assert.False(NativePlayerStatusPresentation.UseInfravision(false, false, 15));
+        Assert.True(NativePlayerStatusPresentation.UseInfravision(false, false, 0, tileLit: false));
+        foreach (var level in new uint[] { 0, 1, 5 }) {
+            Assert.True(NativePlayerStatusPresentation.TryResolve(c, reflect, ItemArtFixture.Hash, level, out var translated, infravision: true));
+            Assert.Equal("player-status-infra", translated.Clip.Kind);
+            var r = translated.Region; var atlas = data.Atlases.Single(a => a.Id == r.AtlasId);
+            var png = NativeMonsterArtFixture.Png(File.ReadAllBytes(Path.Combine(f.Output, atlas.Path)));
+            Assert.Equal(42, png.Rgba[(r.Y * png.Width + r.X) * 4]);
+            Assert.True(NativePlayerStatusPresentation.TryResolve(c, reflect, ItemArtFixture.Hash, level, out var normal));
+            Assert.NotEqual(translated.Region.AtlasId, normal.Region.AtlasId);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)] [InlineData(255)]
+    public void MissingOrMalformedInfravisionTranslationCannotPublishAReusablePack(int length)
+    {
+        using var f = new MissileArtFixture(); var file = Path.Combine(f.Root, "plrgfx/infra.trn");
+        if (length == 0) File.Delete(file); else File.WriteAllBytes(file, new byte[length]);
+        Assert.Throws<InvalidDataException>(() => f.Import()); Assert.False(Directory.Exists(f.Output));
+    }
+
     private static PortalSnapshot Portal() => new() { PortalId = 5, OwnerEntityId = 1, SourceLevelId = 1, DestinationLevelId = 0, Bidirectional = true, RemainingTicks = 100 };
 }

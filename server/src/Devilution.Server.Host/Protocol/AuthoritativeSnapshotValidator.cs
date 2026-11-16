@@ -772,6 +772,7 @@ public static class AuthoritativeSnapshotValidator
             .Select(quest => quest.QuestId)
             .ToHashSet();
         foreach (var @object in snapshot.Objects) {
+            AuthoritativeObjectAnimationState.Validate(@object.NativeAnimation);
             var transitionKind = @object.QuestTransitionKind;
             var rewardKind = @object.RewardKind;
             var followUpKind = @object.QuestSequenceFollowUpKind;

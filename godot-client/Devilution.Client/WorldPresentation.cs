@@ -138,6 +138,7 @@ public partial class WorldPresentation : Node2D
         if (acceptedSnapshotRevision is { } acceptedRevision)
             lastAcceptedSnapshotRevision = acceptedRevision;
         if (presentationEpoch.Observe(next is not null, transportConnected, admittedSnapshotRevision)) {
+            ResetSmoothLightingEpoch();
             presentationClock.Reset();
             localMovement.Reset();
             nativePlayerPresentationTick = null;
@@ -208,7 +209,7 @@ public partial class WorldPresentation : Node2D
             transportConnected && !presentationEpochPending ? delta : 0,
             serverTickRateHz);
         var snapshotRewound = presentationClock.LastAdvanceRewound;
-        if (snapshotRewound) localMovement.Reset();
+        if (snapshotRewound) { localMovement.Reset(); ResetSmoothLightingEpoch(); }
         localVisualPosition = localPlayer is null ? null : localMovement.Advance(localPlayer, presentationTick,
             transportConnected && !presentationEpochPending ? predicted : null,
             transportConnected && !presentationEpochPending ? delta : 0, serverTickRateHz);
@@ -240,6 +241,7 @@ public partial class WorldPresentation : Node2D
         BindNativeMonsterArt(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
         BindNativeItemArt(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
         BindNativeMissileArt(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
+        if (snapshotDataChanged) nativePortalPresentation.Observe(snapshot, currentLevel.Id);
         ObserveNativeMissileSources();
         ObserveNativeItemRows();
         if (objectBindingChanges.ShouldUpdate(true, (nativeObjectContentIdentity, localPlayer?.LevelId ?? 0))) {
@@ -269,6 +271,7 @@ public partial class WorldPresentation : Node2D
             var reset = displayedPlayerSnapshots.TryGetValue(player.EntityId, out var previous)
                 && AuthoritativePlayerPositionProjection.RequiresPresentationReset(previous, player)
                 || snapshotRewound;
+            if (reset && player.EntityId == localPlayer?.EntityId) smoothNeedsReset = true;
             UpdatePosition(
                 player.EntityId,
                 ToScreen(
@@ -284,6 +287,7 @@ public partial class WorldPresentation : Node2D
             var reset = displayedMonsterSnapshots.TryGetValue(monster.EntityId, out var previous)
                 && AuthoritativeMonsterPositionProjection.RequiresPresentationReset(previous, monster)
                 || snapshotRewound;
+            if (reset && (monster.IsUnique || monster.IsBerserked)) smoothNeedsReset = true;
             var projected = AuthoritativeMonsterPositionProjection.ResolvePresentation(
                 monster,
                 presentationTick);
@@ -325,6 +329,7 @@ public partial class WorldPresentation : Node2D
             var reset = displayedProjectileSnapshots.TryGetValue(projectile.EntityId, out var previous)
                 && AuthoritativeProjectilePositionProjection.RequiresPresentationReset(previous, projectile)
                 || snapshotRewound;
+            if (reset && projectile.NativeAnimation is { LightRadius: > 0 }) smoothNeedsReset = true;
             // Native art uses collision-bounded 16.16 placement without a second smoothing pass.
             var nativePosition = projectile.NativeAnimation is not null
                 ? AuthoritativeProjectilePositionProjection.ResolvePresentation(projectile, snapshot.Tick, nativePlayerPresentationTick ?? snapshot.Tick, snapshot)

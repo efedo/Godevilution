@@ -13,7 +13,7 @@ public sealed class NativeMissileArtTests
     public void ImportsEveryNamedBaseGraphicEveryDirectionAndPhaseWithItsNativeBoundsAndOpaqueCompositing()
     {
         using var f = new MissileArtFixture(); var data = f.Import(); var catalog = NativeItemArtTests.Parse(data);
-        Assert.Equal(117, data.Clips.Count); Assert.True(File.Exists(Path.Combine(f.Output, ".gdignore")));
+        Assert.Equal(120, data.Clips.Count); Assert.True(File.Exists(Path.Combine(f.Output, ".gdignore")));
         foreach (var d in NativeMissileGraphics.All.Where(d => d.Name.Length != 0))
             foreach (var level in new uint[] { 0, 1, 5 }) {
                 Assert.True(catalog.TryGetClip("missile", d.Id, ItemArtFixture.Hash, level, out var clip));
@@ -217,6 +217,7 @@ internal sealed class MissileArtFixture : IDisposable
         var repo = new DirectoryInfo(AppContext.BaseDirectory); while (repo is not null && !File.Exists(Path.Combine(repo.FullName, "AGENTS.md"))) repo = repo.Parent;
         var table = Path.Combine(Metadata, "missiles/missile_sprites.tsv"); Directory.CreateDirectory(Path.GetDirectoryName(table)!);
         File.Copy(Path.Combine(repo!.FullName, "assets/txtdata/missiles/missile_sprites.tsv"), table);
+        Write("plrgfx/infra.trn", Enumerable.Range(0, 256).Select(i => (byte)i).ToArray());
         foreach (var d in NativeMissileGraphics.All.Where(d => d.Name.Length != 0))
             for (var direction = 0; direction < d.Groups; direction++)
                 Write($"missiles/{d.Name}{(d.Groups == 1 ? "" : (direction + 1).ToString())}.cl2", List(d.Width, d.Lengths[direction]));
