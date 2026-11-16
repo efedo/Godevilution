@@ -3,7 +3,7 @@ using Devilution.Protocol.V1;
 
 namespace Devilution.Client.PresentationAssets;
 
-/** Resolves only the current server-authored L1 or L2 object frame; this type owns no animation clock. */
+/** Resolves the current server-authored dungeon object frame; this type owns no animation clock. */
 public static class NativeObjectPresentation
 {
     public static bool TryResolve(
@@ -40,10 +40,10 @@ public static class NativeObjectPresentation
                 diagnostic = "Native Cathedral door art requires a consistent authoritative door snapshot.";
                 return false;
             }
-        } else if (state.NativeObjectId is 42 or 43) {
-            // Catacombs doors carry no door record; their frame alone is server-authored (batch 2.2c).
+        } else if (state.NativeObjectId is 42 or 43 or 74 or 75) {
+            // L2/L3 doors carry no door record; their frame alone is server-authored (batch 2.2c).
             if (state.CathedralDoor is not null || !AuthoritativeObjectSelector.HasAuthoritativeInteraction(state)) {
-                diagnostic = "Native Catacombs door art requires an authoritative door snapshot without Cathedral state.";
+                diagnostic = "Native dungeon door art requires an authoritative door snapshot without Cathedral state.";
                 return false;
             }
         } else if (state.CathedralDoor is not null) {

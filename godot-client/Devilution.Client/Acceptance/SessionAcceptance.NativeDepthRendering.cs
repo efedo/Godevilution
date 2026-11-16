@@ -53,7 +53,7 @@ public partial class SessionAcceptance
                 && draw.FloorRasterDrawCount > 0 && draw.ContentRasterDrawCount > 0 && draw.ActorDrawCount > 0
                 && draw.MissingAtlasPaths.Count == 0
                 && (!playerArt || main.ObservedNativePlayerDrawing is { IsLoaded: true, UsedFallback: false })
-                && (levelId < NativeWarriorTownWarpDepth || CatacombsDrawReady(main)),
+                && (levelId < NativeWarriorTownWarpDepth || DungeonDrawReady(main, levelId)),
                 failure, 15);
         } catch (InvalidOperationException exception) when (exception.Message == failure) {
             throw new InvalidOperationException($"{failure} State: {DescribeNativeWarriorDraw(main, playerArt)}.", exception);
@@ -61,8 +61,8 @@ public partial class SessionAcceptance
         var scene = main.ObservedNativeSceneDrawing!;
         if (levelId >= NativeWarriorTownWarpDepth)
             Require(!main.ObservedNativeObjectDrawing.Any(item => item.LevelId == levelId && item.GenericFallback
-                    && NativeCatacombsObjectIds.Contains(item.NativeObjectId)),
-                $"L{levelId} drew a supported Catacombs object without native art.");
+                    && (NativeCavesArtEvidence.IsCaves(levelId) || NativeCatacombsObjectIds.Contains(item.NativeObjectId))),
+                $"L{levelId} drew a supported dungeon object without native art.");
         var residents = main.ObservedNativeTownerDrawing.Count(resident => resident.NativeArt);
         string? capture = null;
         if (NativeWarriorVisible) {
@@ -92,9 +92,9 @@ public partial class SessionAcceptance
             + $"tick {observed.SnapshotTick}, frame {observed.NativeFrame}, atlas {observed.AtlasPath}.");
     }
 
-    /** L5-L8 use the Catacombs scene family and the bound Catacombs object catalog (batch 2.3). */
-    private static bool CatacombsDrawReady(Main main)
-        => main.ObservedNativeSceneDrawing is { Location: "catacombs" }
+    /** Each dungeon family requires its own bound scene and object atlases before floor evidence is sampled. */
+    private static bool DungeonDrawReady(Main main, uint levelId)
+        => NativeCavesArtEvidence.MatchesScene(levelId, main.ObservedNativeSceneDrawing?.Location)
             && (string.IsNullOrWhiteSpace(System.Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_OBJECT_PACK"))
                 || main.ObservedNativeObjectPack is { IdentityMatched: true, AtlasesReady: true });
 

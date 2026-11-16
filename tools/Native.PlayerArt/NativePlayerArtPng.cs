@@ -34,15 +34,16 @@ public static class NativePlayerArtPng
         NativeCl2Sheet sheet,
         NativePlayerPalette palette,
         ReadOnlyMemory<byte>? graphicTranslation = null,
-        ReadOnlyMemory<byte>? classTranslation = null)
+        ReadOnlyMemory<byte>? classTranslation = null,
+        bool allowPartialDirections = false)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(palette);
         palette.Validate();
-        var (framesPerDirection, frameWidth, _) = ValidateSheet(sheet);
+        var (framesPerDirection, frameWidth, _) = ValidateSheet(sheet, allowPartialDirections);
         var frameHeight = sheet.Directions.SelectMany(direction => direction).Max(frame => frame.Height);
         var atlasWidth = checked(frameWidth * framesPerDirection);
-        var atlasHeight = checked(frameHeight * NativeCl2SpriteSheetDecoder.DirectionCount);
+        var atlasHeight = checked(frameHeight * sheet.Directions.Count);
         var atlasPixels = checked((long)atlasWidth * atlasHeight);
         if (atlasWidth > MaximumAtlasDimension || atlasHeight > MaximumAtlasDimension || atlasPixels > MaximumAtlasPixels)
             throw new InvalidDataException("Generated PNG atlas exceeds its dimension or pixel limit.");
@@ -114,9 +115,10 @@ public static class NativePlayerArtPng
 
     public static byte[] Sha256(ReadOnlySpan<byte> bytes) => SHA256.HashData(bytes);
 
-    private static (int FramesPerDirection, int CellWidth, int AnchorWidth) ValidateSheet(NativeCl2Sheet sheet)
+    private static (int FramesPerDirection, int CellWidth, int AnchorWidth) ValidateSheet(NativeCl2Sheet sheet, bool allowPartialDirections)
     {
-        if (sheet.Directions.Count != NativeCl2SpriteSheetDecoder.DirectionCount)
+        if (sheet.Directions.Count != NativeCl2SpriteSheetDecoder.DirectionCount
+            && (!allowPartialDirections || sheet.Directions.Count is < 1 or > NativeCl2SpriteSheetDecoder.DirectionCount))
             throw new InvalidDataException("Native player atlas must contain eight direction rows.");
         var framesPerDirection = sheet.Directions[0].Count;
         if (framesPerDirection is < 1 or > NativeCl2SpriteSheetDecoder.MaximumFrameCountPerDirection)

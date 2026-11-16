@@ -56,7 +56,7 @@ internal sealed class NativeMonsterArtFixture : IDisposable
         var options = Options(); NativeMonsterArtCompiler.Import(options, Selection(unique, golem));
         return JsonSerializer.Deserialize<NativeMonsterCatalogData>(File.ReadAllText(Path.Combine(options.OutputRoot, NativeMonsterArtCompiler.CatalogFileName)), NativeMonsterCatalogFormat.Json)!;
     }
-    internal static byte[] Sheet(int count)
+    internal static byte[] Sheet(int count, int width = 2, int height = 2)
     {
         using var output = new MemoryStream(); using var writer = new BinaryWriter(output);
         for (var d = 0; d < 8; d++) writer.Write((uint)0);
@@ -66,6 +66,14 @@ internal sealed class NativeMonsterArtFixture : IDisposable
             writer.Write((uint)count);
             var headerSize = (count + 2) * 4;
             var pixels = new byte[] { 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 254, 5, 7, 254, 8, 9 };
+            if (width != 2 || height != 2) {
+                var raster = new List<byte> { 10, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+                for (var row = 0; row < height; row++) {
+                    for (var remaining = width - 1; remaining > 0;) { var n = Math.Min(127, remaining); raster.Add((byte)n); remaining -= n; }
+                    raster.Add(255); raster.Add(5);
+                }
+                pixels = raster.ToArray();
+            }
             for (var f = 0; f <= count; f++) writer.Write((uint)(headerSize + f * pixels.Length));
             for (var f = 0; f < count; f++) writer.Write(pixels);
         }

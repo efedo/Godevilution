@@ -79,7 +79,7 @@ namespace Devilution.Client
 {
     public partial class WorldPresentation
     {
-        private sealed record HeadlessLightLevel(uint Id, int Width, int Height, IReadOnlySet<int> Blocked);
+        private sealed record HeadlessLightLevel(uint Id, int Width, int Height, IReadOnlySet<int> Blocked) { internal IReadOnlyList<uint> NativePieceLayer { get; init; } = []; }
         private HeadlessLightLevel currentLevel = new(0, 48, 48, new HashSet<int>());
         private AuthoritativeWorldViewport viewport;
         private const int TileSize = 32;
@@ -138,11 +138,11 @@ namespace Devilution.Client
             return (slot.Canvas.Unlit, slot.Canvas.Bias, slot.Canvas.Visible, slot.Canvas.UniformAssignments, lightTestDraws[id]);
         }
 
-        internal void BeginLightTest(Snapshot state, int width = 48, int height = 48)
+        internal void BeginLightTest(Snapshot state, int width = 48, int height = 48, IReadOnlyList<uint>? pieces = null)
         {
             ResetSmoothLightingEpoch();
             snapshot = state;
-            currentLevel = new(state.Players[0].LevelId, width, height, new HashSet<int>());
+            currentLevel = new(state.Players[0].LevelId, width, height, new HashSet<int>()) { NativePieceLayer = pieces ?? [] };
             viewport = AuthoritativeWorldViewport.Create(808, 520, width, height, 15, 15);
         }
 

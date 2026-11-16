@@ -16,12 +16,12 @@ public sealed record NativeMonsterProfileSelection(IReadOnlyList<NativeMonsterPr
 }
 
 /** Reads the verified profile's population pools, including uniques and the always-reserved Golem. */
-public static class NativeMonsterArtProfiles
+public static partial class NativeMonsterArtProfiles
 {
     public static NativeMonsterProfileSelection Load(IReadOnlyList<string> directories)
     {
         var verified = NativePlayerArtProfiles.LoadDirectories(directories);
-        var bindings = verified.LevelBindings.Where(b => b.LevelId <= 8)
+        var bindings = verified.LevelBindings
             .Select(b => new NativeMonsterProfileBinding(b.ContentManifestHash, b.LevelId, b.Location)).ToArray();
         var types = new HashSet<NativeMonsterTypeBinding>(); var uniques = new HashSet<NativeMonsterUniqueBinding>();
         var definitions = new Dictionary<int, AuthoritativeCathedralRawMonsterDefinition>();
@@ -35,6 +35,9 @@ public static class NativeMonsterArtProfiles
             if (Directory.Exists(catacombsPath)) {
                 IncludePack(catacombsPath, bindings.Where(b => b.LevelId is >= 5 and <= 8).Select(b => b.LevelId));
             }
+            var cavesPath = Path.Combine(directory, AuthoritativeCavesPopulationMetadata.ProfileSidecarDirectory);
+            if (Directory.Exists(cavesPath))
+                IncludePack(cavesPath, bindings.Where(b => Devilution.Domain.NativeDungeonFamilies.Caves.Contains(b.LevelId)).Select(b => b.LevelId));
         }
         // GetLevelMTypes/InitGolems reserve this type even though its ordinary availability is Never.
         foreach (var location in bindings.Select(b => b.Location).Distinct())
@@ -67,17 +70,10 @@ public static class NativeMonsterArtProfiles
         void Include(AuthoritativeCathedralPopulationCatalog pool, AuthoritativeCathedralUniqueMonsterCatalog uniquePool,
             IEnumerable<uint> levelIds)
         {
-            foreach (var level in levelIds.Distinct()) {
-                var location = level < 5 ? "cathedral" : "catacombs";
-                foreach (var row in pool.Monsters)
-                    if (row.Availability != AuthoritativeCathedralMonsterAvailability.Never
-                        && level >= row.MinDungeonLevel && level <= row.MaxDungeonLevel) types.Add(new(row.NativeMonsterId, location));
-                foreach (var row in uniquePool.Definitions)
-                    if (level == row.DungeonLevel
-                        && !AuthoritativeCathedralUniqueMonsterCatalog.QuestOnlyNativeIds.Contains(row.NativeUniqueId)) {
-                        types.Add(new(row.MonsterType, location)); uniques.Add(new(row.NativeUniqueId, row.MonsterType, location));
-                    }
-            }
+            var selected = SelectPopulation(pool, uniquePool, levelIds.Distinct()
+                .Select(level => new NativeMonsterProfileBinding("", level, Devilution.Domain.NativeDungeonFamilies.Location(level))).ToArray());
+            types.UnionWith(selected.Types);
+            uniques.UnionWith(selected.UniqueTypes);
         }
     }
 }

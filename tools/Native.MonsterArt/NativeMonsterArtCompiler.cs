@@ -13,7 +13,7 @@ public sealed record NativeMonsterImportOptions(string SourceRoot, string TextDa
 public sealed record NativeMonsterImportResult(string OutputDirectory, string PackId, int ClipCount, IReadOnlyList<string> MissingAssets);
 
 /** Imports only profile population types; the player importer owns the shared CL2 decoder and PNG writer. */
-public static class NativeMonsterArtCompiler
+public static partial class NativeMonsterArtCompiler
 {
     public const string CatalogFileName = NativeMonsterCatalogFormat.FileName;
     public const long MaximumPackPixels = 1024L * 1024 * 1024;
@@ -36,7 +36,7 @@ public static class NativeMonsterArtCompiler
             throw new InvalidDataException("Monster metadata/profile selection exceeds its bounds.");
         foreach (var type in selection.Types)
             if ((uint)type.Type >= monsters.Length || monsters[type.Type].Width is < 1 or > 512
-                || type.Location is not ("town" or "cathedral" or "catacombs")) throw new InvalidDataException("Invalid selected native monster type.");
+                || type.Location is not ("town" or "cathedral" or "catacombs" or "caves")) throw new InvalidDataException("Invalid selected native monster type.");
         foreach (var unique in selection.UniqueTypes)
             if ((uint)unique.UniqueType >= uniques.Length || (uint)unique.Type >= monsters.Length
                 || uniques[unique.UniqueType].Required("type") != monsters[unique.Type].Symbol
@@ -93,28 +93,13 @@ public static class NativeMonsterArtCompiler
                     void WriteVariant(int? unique, byte[]? uniqueTrn, string location)
                     {
                         if (!palettes.TryGetValue(location, out var palette)) {
-                            var path = location switch { "town" => "levels/towndata/town.pal", "cathedral" => "levels/l1data/l1_1.pal", _ => "levels/l2data/l2_1.pal" };
+                            var path = location switch { "town" => "levels/towndata/town.pal", "cathedral" => "levels/l1data/l1_1.pal", "caves" => "levels/l3data/l3_1.pal", _ => "levels/l2data/l2_1.pal" };
                             palettes.Add(location, palette = NativePlayerPalette.Parse(Read(path, optional: false)!, path));
                         }
-                        var png = NativePlayerArtPng.EncodeAtlas(sheet, palette, baseTrn is null ? (ReadOnlyMemory<byte>?)null : new ReadOnlyMemory<byte>(baseTrn),
-                            uniqueTrn is null ? (ReadOnlyMemory<byte>?)null : new ReadOnlyMemory<byte>(uniqueTrn));
-                        var cellWidth = sheet.Directions.SelectMany(d => d).Max(f => f.Width);
-                        var cellHeight = sheet.Directions.SelectMany(d => d).Max(f => f.Height);
-                        var width = checked(cellWidth * monster.Frames[graphic]); var height = checked(cellHeight * 8);
-                        var hash = NativeMonsterCatalogFormat.Sha256(png);
-                        if (!atlasByHash.TryGetValue(hash, out var atlasId)) {
-                            atlasId = atlases.Count; pixels = checked(pixels + (long)width * height);
-                            if (pixels > MaximumPackPixels || atlasId >= 2048) throw new InvalidDataException($"Native monster atlas pack exceeds its pixel/count bound: {pixels} pixels, {atlasId} atlases, type {type}, graphic {graphic}, unique {unique}, family {location}.");
-                            var path = $"sprites/{atlasId}.png"; File.WriteAllBytes(Path.Combine(staging, path), png);
-                            atlases.Add(new(atlasId, path, width, height, hash)); atlasByHash.Add(hash, atlasId);
-                        }
-                        var regions = new List<NativeMonsterFrameRegion>();
-                        for (var direction = 0; direction < 8; direction++)
-                            for (var frame = 0; frame < monster.Frames[graphic]; frame++) {
-                                var raster = sheet.Directions[direction][frame];
-                                regions.Add(new(direction, frame, frame * cellWidth, direction * cellHeight + cellHeight - raster.Height,
-                                    raster.Width, raster.Height, -(monster.Width / 2), 1 - raster.Height));
-                            }
+                        PackedVariant packed;
+                        try { packed = PackVariant(sheet, monster.Width, palette, baseTrn, uniqueTrn, staging, atlases, atlasByHash, ref pixels); }
+                        catch (InvalidDataException error) { throw new InvalidDataException($"{sourcePath}, type {type}, graphic {graphic}, unique {unique}, {location}: {error.Message}", error); }
+                        var atlasId = packed.AtlasId; var regions = packed.Frames;
                         clips.Add(new(type, unique, location, graphic + 1, monster.Width, monster.Frames[graphic], monster.Rates[graphic], atlasId, regions));
                         // MonsterIdle/startStand use the Walk cycle for a Golem, whose Stand count is zero.
                         if (monster.Symbol == "MT_GOLEM" && graphic == 1)

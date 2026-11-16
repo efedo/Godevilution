@@ -186,10 +186,10 @@ public partial class SessionAcceptance
                 RequiredDoorTarget = nativeCatacombsRequiredDoor,
                 UnreachableNativeObjects = nativeCatacombsUnreachableObjects,
                 NativeDraws = draws.ToArray(), NativePanels = panels, NativeControls = controls, TownWarp = townWarp,
-                NativeMissileArt = RequiresNativeMissileArt ? nativeMissileJourneyEvidence.Capture() : null,
-                NativeMissileArtExpectedLevels = RequiresNativeMissileArt ? nativeMissileJourneyEvidence.ExpectedLevels : null,
-                NativeItemArt = RequiresNativeItemArt ? nativeItemJourneyEvidence.Capture(requireAny: true) : null,
-                NativeMonsterArt = RequiresNativeMonsterArt ? nativeMonsterJourneyEvidence.Capture(NativeWarriorFirstFightFloor, target) : null,
+                NativeMissileArt = (RequiresNativeMissileArt || cavesArtObserved) ? nativeMissileJourneyEvidence.Capture() : null,
+                NativeMissileArtExpectedLevels = (RequiresNativeMissileArt || cavesArtObserved) ? nativeMissileJourneyEvidence.ExpectedLevels : null,
+                NativeItemArt = (RequiresNativeItemArt || cavesArtObserved) ? nativeItemJourneyEvidence.Capture(requireAny: true) : null,
+                NativeMonsterArt = (RequiresNativeMonsterArt || cavesArtObserved) ? nativeMonsterJourneyEvidence.Capture(NativeCavesArtEvidence.FirstMonsterEvidenceDepth(NativeWarriorFirstFightFloor, RequiresNativeMonsterArt), target) : null,
                 NativeFightCaptures = nativeFightCaptures?.Capture(),
             });
             GD.Print($"Native Warrior Town/L1-L{target} checkpoint passed; sequence={checkpoint.Sequence}");

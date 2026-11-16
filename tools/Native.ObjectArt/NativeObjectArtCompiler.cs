@@ -7,7 +7,7 @@ using Devilution.Tools.NativeTownerArt;
 namespace Devilution.Tools.NativeObjectArt;
 
 /** Imports the original L1 and L2 object CEL families into profile-bound, client-only atlases. */
-public static class NativeObjectArtCompiler
+public static partial class NativeObjectArtCompiler
 {
     public const int MaximumCatalogBytes = 8 * 1024 * 1024;
     public const int MaximumSourceBytes = 64 * 1024 * 1024;
@@ -153,6 +153,9 @@ public static class NativeObjectArtCompiler
             var catalog = WriteFamilyCatalog(cathedral, bindings, metadataBytes, options.Archive, sourceRoot, staging);
             if (catacombsBindings.Length != 0)
                 WriteFamilyCatalog(catacombs, catacombsBindings, metadataBytes, options.Archive, sourceRoot, staging);
+            var cavesBindings = SelectBindings(profileSet, CavesFamily);
+            if (cavesBindings.Length != 0)
+                WriteFamilyCatalog(CavesFamily, cavesBindings, metadataBytes, options.Archive, sourceRoot, staging);
             Directory.Move(staging, outputRoot);
             return new NativeObjectImportResult(outputRoot, catalog.PackId, catalog.Sprites.Count, catalog.Objects.Count);
         } catch {

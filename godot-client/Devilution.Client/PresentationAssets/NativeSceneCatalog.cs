@@ -357,8 +357,8 @@ public sealed class NativeSceneCatalog
             var families = new Dictionary<NativeSceneLocation, NativeSceneFamily>();
             if (!TryGetArray(root, "families", out var familiesElement)) {
                 errors.Add("The native scene catalog must contain a families array.");
-            } else if (familiesElement.GetArrayLength() < 2 || familiesElement.GetArrayLength() > 1 + NativeDungeonFamilies.All.Count(family => family.Available)) {
-                errors.Add("The native scene catalog must contain the Town and Cathedral families and at most a Catacombs family.");
+            } else if (familiesElement.GetArrayLength() < 2 || familiesElement.GetArrayLength() > 1 + NativeDungeonFamilies.All.Count(family => NativeDungeonArtScope.ContainsLocation(family.Location))) {
+                errors.Add("The native scene catalog must contain the Town and Cathedral families with supported dungeon art families.");
             } else {
                 var index = 0;
                 foreach (var entry in familiesElement.EnumerateArray()) {
@@ -478,7 +478,7 @@ public sealed class NativeSceneCatalog
             return false;
         }
         if (!TryGetLocation(entry, "location", out location)) {
-            error = $"Native scene {path} location must be town, cathedral or catacombs.";
+            error = $"Native scene {path} location must be town, cathedral, catacombs or caves.";
             return false;
         }
         key = new NativeSceneLevelBindingKey(hash!, levelId);
@@ -501,7 +501,7 @@ public sealed class NativeSceneCatalog
         if (!ValidateProperties(entry, path, FamilyProperties, out error))
             return false;
         if (!TryGetLocation(entry, "location", out var location)) {
-            error = $"Native scene {path} location must be town, cathedral or catacombs.";
+            error = $"Native scene {path} location must be town, cathedral, catacombs or caves.";
             return false;
         }
         if (!TryGetByte(entry, "microTileLength", out var microTileLength)
@@ -1189,10 +1189,11 @@ public sealed class NativeSceneCatalog
             "town" => NativeSceneLocation.Town,
             "cathedral" => NativeSceneLocation.Cathedral,
             "catacombs" => NativeSceneLocation.Catacombs,
+            "caves" => NativeSceneLocation.Caves,
             _ => default,
         };
         if (value == "town") return true;
-        var family = NativeDungeonFamilies.All.FirstOrDefault(family => family.Available && family.Location == value);
+        var family = NativeDungeonFamilies.All.FirstOrDefault(family => NativeDungeonArtScope.ContainsLocation(value) && family.Location == value);
         if (family is null) return false;
         location = (NativeSceneLocation)((int)family.Family + 1);
         return true;

@@ -4,7 +4,10 @@ using Devilution.Client.Protocol;
 namespace Devilution.Client.PresentationAssets;
 
 public readonly record struct NativeMonsterSelection(NativeMonsterClip Clip, NativeMonsterFrameRegion Region,
-    MonsterGraphic Graphic, int Direction, int Frame);
+    MonsterGraphic Graphic, int Direction, int Frame)
+{
+    public int AtlasId => Region.AtlasId ?? Clip.AtlasId;
+}
 public readonly record struct NativeMonsterDestination(double X, double Y, int Width, int Height);
 
 /** Projects server action cursors and timed native steps; owns only the last visible frame for petrification. */

@@ -5,7 +5,7 @@ using Devilution.Protocol.V1;
 namespace Devilution.Client.PresentationAssets;
 
 /** Vanilla static and dynamic lights from admitted, presentation-only snapshot state. */
-public static class NativeDungeonLightSources
+public static partial class NativeDungeonLightSources
 {
     /** objects.cpp AddObjectLight/ProcessObjects (vanilla ids); unchanged art ids preserve legacy snapshots. */
     public static int ObjectRadius(uint type) => type switch {
@@ -24,7 +24,7 @@ public static class NativeDungeonLightSources
         ClientPresentationPosition? localVisual, IReadOnlySet<int>? solidCells, int width, List<ulong>? identities)
     {
         sources.Clear(); identities?.Clear();
-        if (!NativeDungeonFamilies.IsAvailable(level)) return;
+        if (!NativeDungeonArtScope.Contains(level)) return;
         // players.cpp InitPlayer: only MyPlayer gets a light id; remote vision is a separate native flag.
         if (snapshot.Players.Count > 0 && snapshot.Players[0].LevelId == level) {
             var player = snapshot.Players[0];

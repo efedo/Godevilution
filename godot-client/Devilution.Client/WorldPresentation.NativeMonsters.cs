@@ -40,13 +40,13 @@ public partial class WorldPresentation
     {
         string? atlasPath = null;
         Texture2D texture = null!;
-        var native = resolved && nativeMonsterAssets.TryGetTexture(selection.Clip.AtlasId, out texture);
+        var native = resolved && nativeMonsterAssets.TryGetTexture(selection.AtlasId, out texture);
         if (native) {
             var bounds = NativeMonsterPresentation.Place(anchor.X, anchor.Y, selection);
             var region = selection.Region;
             DrawTextureRectRegion(texture!, new Rect2((float)bounds.X, (float)bounds.Y, bounds.Width, bounds.Height),
                 new Rect2(region.X, region.Y, region.Width, region.Height), petrified ? new Color("aeb7c4") : Colors.White);
-            nativeMonsterAssets.Catalog!.TryGetAtlas(selection.Clip.AtlasId, out var atlas); atlasPath = atlas.Path;
+            nativeMonsterAssets.Catalog!.TryGetAtlas(selection.AtlasId, out var atlas); atlasPath = atlas.Path;
         }
         var size = nativeSceneViewport is { } viewport ? new Vector2(viewport.ViewportWidth, viewport.ViewportHeight) : GetViewportRect().Size;
         if (recordDrawDiagnostics) nativeMonsterDraws.Add(new(snapshot!.Tick, entity, currentLevel.Id, type, unique,

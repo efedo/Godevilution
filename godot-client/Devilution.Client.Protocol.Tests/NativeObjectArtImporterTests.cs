@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Devilution.Client.Protocol.Tests;
 
-public sealed class NativeObjectArtImporterTests
+public sealed partial class NativeObjectArtImporterTests
 {
     [Fact]
     public void ReadsExactlyTheCanonicalTenL1ObjectsAndEightSharedSpriteFamilies()

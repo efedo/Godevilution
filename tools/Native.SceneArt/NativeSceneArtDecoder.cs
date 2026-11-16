@@ -32,8 +32,8 @@ public static class NativeSceneArtDecoder
         ReadOnlyMemory<byte> sol,
         ReadOnlyMemory<byte> palette)
     {
-        if (location is not "town" and not "cathedral" and not "catacombs")
-            throw new ArgumentException("Native scene location must be 'town', 'cathedral' or 'catacombs'.", nameof(location));
+        if (location is not "town" and not "cathedral" and not "catacombs" and not "caves")
+            throw new ArgumentException("Native scene location must be 'town', 'cathedral' 'catacombs' or 'caves'.", nameof(location));
 
         ValidateInputLength(cel.Length, MaximumCelFileBytes, "Dungeon CEL");
         var microTileLength = checked((byte)(location == "town" ? 16 : 10));

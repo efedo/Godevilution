@@ -105,7 +105,7 @@ public static class AuthoritativeObjectSelector
         if (@object.CathedralDoor is not null)
             return IsValidCathedralDoorInteraction(@object);
         // Native OBJ_L2LDOOR/OBJ_L2RDOOR: the server opens or closes the Catacombs door it owns.
-        if (@object.NativeObjectId is 42 or 43)
+        if (@object.NativeObjectId is 42 or 43 or 74 or 75)
             return true;
         return @object.EffectKind != 0
             || @object.QuestId != 0

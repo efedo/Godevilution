@@ -28,7 +28,7 @@ public sealed class NativeMonsterProfileTests
         for (var id = 0; id < 138; id++) {
             var values = monsterColumns.ToDictionary(c => c, _ => "0"); values["native_monster_id"] = id.ToString();
             values["is_skeleton"] = id is >= 8 and <= 11 or >= 20 and <= 27 ? "1" : "0";
-            values["availability"] = id is 0 or 1 ? "1" : "0"; values["min_dungeon_level"] = id == 1 ? "5" : "1";
+            values["availability"] = id is 0 or 1 or 2 ? "1" : "0"; values["min_dungeon_level"] = id == 1 ? "5" : "1";
             values["max_dungeon_level"] = id == 1 ? "8" : "3"; values["width"] = "64";
             values["minimum_hit_points"] = "1"; values["maximum_hit_points"] = "2";
             for (var i = 0; i < 6; i++) { values[$"frame_{i}"] = "1"; values[$"rate_{i}"] = "1"; }

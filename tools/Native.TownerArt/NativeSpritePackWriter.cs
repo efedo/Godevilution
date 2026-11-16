@@ -42,7 +42,7 @@ public sealed class NativeSpritePackWriter : IDisposable
         int[] delays, bool icon = false, string blend = "opaque", int? anchorX = null, byte[]? translation = null)
     {
         if (!palettes.TryGetValue(location, out var palette)) {
-            var path = location switch { "town" => "levels/towndata/town.pal", "cathedral" => "levels/l1data/l1_1.pal", _ => "levels/l2data/l2_1.pal" };
+            var path = location switch { "town" => "levels/towndata/town.pal", "cathedral" => "levels/l1data/l1_1.pal", "caves" => "levels/l3data/l3_1.pal", _ => "levels/l2data/l2_1.pal" };
             palettes.Add(location, palette = NativePlayerPalette.Parse(Read(path), path));
         }
         var regions = new List<NativeSpriteFrame>();
@@ -75,5 +75,5 @@ public sealed class NativeSpritePackWriter : IDisposable
     }
     public void Dispose() { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
     public static IReadOnlyList<NativeSpriteBinding> Bindings(IReadOnlyList<string> profiles) => NativePlayerArtProfiles.LoadDirectories(profiles).LevelBindings
-        .Where(b => b.LevelId <= 8).Select(b => new NativeSpriteBinding(b.ContentManifestHash, b.LevelId, b.Location)).ToArray();
+        .Select(b => new NativeSpriteBinding(b.ContentManifestHash, b.LevelId, b.Location)).ToArray();
 }
