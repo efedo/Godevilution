@@ -38,17 +38,19 @@ internal sealed class NativeShrineTestFixture
     internal AuthoritativeCathedralItemRuntimeProfile ItemProfile => items;
     internal AuthoritativeWorldObject Shrine => World.Objects[ShrineEntityId];
 
-    internal NativeShrineTestFixture(int depth, int shrineType, uint seed = 2588, DiabloGameMode mode = DiabloGameMode.SinglePlayer, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null)
-        : this(depth, shrineType, seed, Cathedral.Value.Items.Catalog, mode, restoredItems, chestItemCount, nativeObjectType, nativeObjectSelectable, additionalNativeObjectType, productionItemBindings, sarcophagusTrapMissile, restoredSarcophagi, restoredTraps, nativeActor, nativeMissile) { }
+    internal NativeShrineTestFixture(int depth, int shrineType, uint seed = 2588, DiabloGameMode mode = DiabloGameMode.SinglePlayer, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null, bool nativeMovement = false)
+        : this(depth, shrineType, seed, Cathedral.Value.Items.Catalog, mode, restoredItems, chestItemCount, nativeObjectType, nativeObjectSelectable, additionalNativeObjectType, productionItemBindings, sarcophagusTrapMissile, restoredSarcophagi, restoredTraps, nativeActor, nativeMissile, nativeMovement) { }
 
     internal NativeShrineTestFixture(int depth, int shrineType, uint seed,
-        AuthoritativeCathedralThemeItemCatalog nativeItems, DiabloGameMode mode, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null)
+        AuthoritativeCathedralThemeItemCatalog nativeItems, DiabloGameMode mode, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null, bool nativeMovement = false)
     {
         if (sarcophagusTrapMissile is not null) { nativeObjectType = 48; additionalNativeObjectType = 53; }
         level = (uint)depth;
         Spells = AuthoritativeSpellCatalog.LoadTsv("spells.tsv", File.ReadAllText(Path.Combine(RepositoryRoot(), "server/content/base/spells.tsv")));
         SpellBooks = AuthoritativeSpellBookCatalog.LoadTsv("spell_books.tsv", File.ReadAllText(Path.Combine(RepositoryRoot(), "server/content/base/spell_books.tsv")));
         Classes = AuthoritativePlayerClassCatalog.LoadTsv("classes.tsv", File.ReadAllText(Path.Combine(RepositoryRoot(), "server/content/base/classes.tsv")));
+        var animations = nativeMovement ? AuthoritativePlayerAnimationCatalog.LoadTsv("class_animations.tsv",
+            File.ReadAllText(Path.Combine(RepositoryRoot(), "server/content/base/class_animations.tsv")), Classes) : null;
         Items = new AuthoritativeItemCatalog(nativeItems.Items.Select(item => new AuthoritativeItemDefinition(
             (uint)item.NativeItemIndex + 1, item.ItemType, item.Value, item.Value, item.MinimumDamage,
             item.MaximumDamage, item.MinimumArmorClass, item.Durability, item.Durability, 1, 1, false) {
@@ -217,6 +219,7 @@ internal sealed class NativeShrineTestFixture
         var worldGeometry = new AuthoritativeWorld(); worldGeometry.AddLevel(owner.CreateBackingLevel());
         Simulation = DiabloSimulationFactory.Instance.Create(new(new StoreCatalog(), DiabloModule.Instance.Rules) {
             World = worldGeometry, Objects = initial, Items = Items, Spells = Spells, SpellBooks = SpellBooks, PlayerClasses = Classes,
+            PlayerAnimations = animations, UseNativePlayerActionTiming = nativeMovement,
             CombatRules = new AuthoritativeCombatRules(10, 1, 100, pvpEarItemId: 24),
             CathedralDoors = depth <= 4 ? new AuthoritativeCathedralDoorCatalog([new(level, 1, 2)]) : null,
             GameMode = mode, RandomSeed = 1234, Corpses = [new(CorpseId, level, 40, 40)],
@@ -244,7 +247,7 @@ internal sealed class NativeShrineTestFixture
             World.Objects[saved.EntityId].AnimationFrame = (int)saved.AnimationFrame;
         }
         foreach (var saved in restoredTraps ?? []) World.Objects[saved.Facts.TriggerEntityId].TrapArmed = saved.TriggerTrapArmed;
-        World.ConfigureNativePopulationBindings(owner, items, Fingerprint, 8, restoredSarcophagi ?? [], [], restoredTraps ?? []);
+        World.ConfigureNativePopulationBindings(owner, items, Fingerprint, 8, restoredSarcophagi ?? (nativeMovement ? owner.CreateInitialNativeSarcophagusStates() : []), [], restoredTraps ?? []);
         if (nativeActor is not null) Simulation.ConfigureNativeMonsterMetadata(Fingerprint);
         if (restoredItems is not null) {
             var raw = new AuthoritativeCathedralItemRuntime(items, restoredItems, null,
@@ -257,11 +260,16 @@ internal sealed class NativeShrineTestFixture
         }
         if (depth <= 4) World.ConfigureCathedralItems(items, restoredItems, Fingerprint, Items, Spells);
         else World.ConfigureNativeFamilyItems(items, restoredItems, [owner], Items, Spells);
+        if (nativeMovement) World.ConfigureNativeProgression(new(Fingerprint, animations!,
+            _ => throw new InvalidOperationException("Collision fixtures never leave their owned floor."),
+            maximumDepth: 8, cohortFormatVersion: DiabloCohortState.NativeCatacombsProgressionFormatVersion,
+            doors: Enumerable.Range(1, 4).Select(value => new AuthoritativeCathedralDoorDefinition((uint)value, 1, 2)),
+            buildCatacombs: _ => throw new InvalidOperationException("Collision fixtures never leave their owned floor.")));
         Random = new DeterministicLegacyRandom(1234);
-        Rules = new DiabloWorldCommandProcessor(World, items: Items, spells: Spells, spellBooks: SpellBooks, random: Random, gameMode: mode);
+        Rules = new DiabloWorldCommandProcessor(World, playerAnimations: animations, useNativePlayerActionTiming: nativeMovement, items: Items, spells: Spells, spellBooks: SpellBooks, random: Random, gameMode: mode);
         var missiles = new DiabloCombatCommandProcessor(World, Spells, new AuthoritativeCombatRules(10, 1, 100), Random);
         Rules.SetNativeShrineMissileHandler(missiles.AddNativeShrineMissile);
-        foreach (var chest in World.Objects.Values.Where(value => value.NativeObjectId is 5 or 6))
+        foreach (var chest in World.Objects.Values.Where(value => !nativeMovement && value.NativeObjectId is 5 or 6))
             Assert.True(owner.TryCommitNativeChestOpen(chest));
     }
 

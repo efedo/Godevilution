@@ -12,9 +12,13 @@ public partial class WorldPresentation
         internal NativeSceneActorCommand? Actor;
         private bool? unlit;
         private int? bias;
+        private Vector2? lightPosition;
+        private bool smoothActor;
+        private readonly WorldPresentation owner;
 
         internal RetainedActorSlot(WorldPresentation owner, int x, int y)
         {
+            this.owner = owner;
             Canvas = owner.NewRetainedCanvas(Draw);
             SetRetainedLightCell(Canvas, x, y);
         }
@@ -23,11 +27,16 @@ public partial class WorldPresentation
 
         internal bool Refresh(byte light)
         {
-            var shade = Actor?.Lighting.Resolve(light) ?? default;
+            var shade = Actor is { } actor ? owner.ResolveActorShade(actor, light) : default;
             Canvas.Visible = Actor is not null && ActorVisible(Actor) && shade.Visible;
             if (!Canvas.Visible) return false;
             if (unlit != shade.FullBright) { Canvas.SetInstanceShaderParameter(UnlitParameter, shade.FullBright); unlit = shade.FullBright; }
             if (bias != shade.Bias) { Canvas.SetInstanceShaderParameter(LightBiasParameter, shade.Bias); bias = shade.Bias; }
+            if (owner.SmoothLighting && Actor is { } moving) {
+                if (!smoothActor) { Canvas.SetInstanceShaderParameter(LightActorParameter, true); smoothActor = true; }
+                var position = new Vector2((float)moving.Position.X, (float)moving.Position.Y);
+                if (lightPosition != position) { Canvas.SetInstanceShaderParameter(LightPositionParameter, position); lightPosition = position; }
+            }
             Canvas.QueueRedraw();
             return true;
         }

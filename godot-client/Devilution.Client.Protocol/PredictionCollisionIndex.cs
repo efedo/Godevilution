@@ -22,12 +22,13 @@ internal sealed class PredictionCollisionIndex
             if (candidate.LevelId == player.LevelId) { geometry = candidate; break; }
         var nextWidth = geometry?.Width ?? 0;
         var nextHeight = geometry?.Height ?? 0;
-        nextSolids.Clear();
+        nextSolids.Clear(); nextOccupied.Clear(); doors.Clear();
         if (geometry is not null) {
             foreach (var cell in geometry.BlockedCells) nextSolids.Add(cell);
-            foreach (var cell in geometry.StaticObjectBlockedCells) nextSolids.Add(cell);
+            // Native path corner checks inspect terrain SOL flags, never dObject occupancy.
+            foreach (var cell in geometry.StaticObjectBlockedCells)
+                nextOccupied.Add((cell % geometry.Width, cell / geometry.Width));
         }
-        nextOccupied.Clear(); doors.Clear();
         var unknown = false;
         foreach (var value in snapshot.Objects) {
             if (value.LevelId != player.LevelId) continue;
@@ -38,8 +39,15 @@ internal sealed class PredictionCollisionIndex
                     nextOccupied.Add((value.PositionX, value.PositionY));
             } else {
                 if (value.NativeObjectId != 0 && !value.Destroyed) unknown = true;
-                if (!value.ActivateOnOccupancy && !value.Activated && !value.Destroyed)
-                    nextOccupied.Add((value.PositionX, value.PositionY));
+                if (NativeObjectCollision.IsSolid(value.NativeObjectId, value.Activated, value.Destroyed, value.ActivateOnOccupancy)) {
+                    var size = NativeObjectCollision.Footprint(value.NativeObjectId);
+                    for (var dy = 1 - size.Height; dy <= 0; dy++)
+                        for (var dx = 1 - size.Width; dx <= 0; dx++) {
+                            var x = (long)value.PositionX + dx; var y = (long)value.PositionY + dy;
+                            if (x is >= int.MinValue and <= int.MaxValue && y is >= int.MinValue and <= int.MaxValue)
+                                nextOccupied.Add(((int)x, (int)y));
+                        }
+                }
             }
         }
         foreach (var resident in snapshot.NativeTownResidents) {

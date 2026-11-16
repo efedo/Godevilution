@@ -245,8 +245,10 @@ public partial class Main : Node2D
         AddChild(hud);
         AddChild(screenBrightness);
         LoadBrightness();
+        LoadSmoothLighting();
         LoadGameSpeed();
         hud.BrightnessChanged += ApplyBrightness;
+        hud.SmoothLightingChanged += ApplySmoothLighting;
         feedback = new PresentationFeedback();
         AddChild(feedback);
         characterSetup = new CharacterSetupPresentation { Name = "CharacterSetup" };
