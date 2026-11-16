@@ -1,3 +1,4 @@
+using Devilution.Domain;
 using System.Buffers.Binary;
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -221,7 +222,7 @@ public sealed class AuthoritativeCatacombsPopulationMetadata
             schema: new ContentSchemaIdentity(SchemaId, SchemaVersion));
 
     /** Directory and table prefix of the optional fifth pack of an all-class native profile (batch 2.1). */
-    public const string ProfileSidecarDirectory = "native_catacombs_population";
+    public const string ProfileSidecarDirectory = NativeDungeonFamilies.CatacombsMetadataDirectory;
     public const string ProfileSidecarPackId = "godevilution.catacombs-native-population-metadata";
     /** 1.1.0 adds the l2.amp automap tables; 1.0.0 packs (batch 2.1) still load without them. */
     public const string ProfileSidecarPackVersion = "1.1.0";
@@ -368,7 +369,7 @@ public sealed class AuthoritativeCatacombsPopulationMetadata
     }
 
     public AuthoritativeCatacombsPopulationDepthRule RuleForDepth(int depth)
-        => depth is >= 5 and <= 8 ? DepthRules[depth - 5]
+        => NativeDungeonFamilies.Catacombs.Contains(depth) ? DepthRules[depth - NativeDungeonFamilies.Catacombs.FirstDepth]
             : throw new InvalidDataException("Only ordinary Catacombs depths 5-8 are supported.");
 
     private static IReadOnlyList<AuthoritativeCatacombsSourceAsset> ParseSourceAssets(TsvTable table)

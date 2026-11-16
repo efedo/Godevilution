@@ -11,7 +11,7 @@ public partial class AuthoritativeCathedralItemRuntime
         ArgumentNullException.ThrowIfNull(request.WorldState);
         ArgumentNullException.ThrowIfNull(request.Policy);
         var family = NativeItemFamily(levelId);
-        if (!family.IsCatacombs || request.Policy.Depth != family.Depth)
+        if (!family.IsExtended || request.Policy.Depth != family.Depth)
             throw new InvalidDataException("Catacombs chest transactions require their explicit family pool.");
         var level = GetLevel(levelId);
         var chest = request.Chest;

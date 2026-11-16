@@ -1,3 +1,4 @@
+using Devilution.Domain;
 using Devilution.Engine;
 
 namespace Devilution.Diablo;
@@ -186,7 +187,7 @@ public sealed class AuthoritativeCathedralBestiaryParameters
 		AuthoritativeNativeDungeonFamilyContext familyContext)
 	{
 		familyContext.RequireMatch(depth);
-		if (familyContext.IsCatacombs != (depth is >= 5 and <= 8))
+		if (!familyContext.Descriptor.Contains(depth))
 			throw new InvalidDataException("Native bestiary depth does not match its explicit dungeon family.");
 		ArgumentNullException.ThrowIfNull(catalog);
 		if (catalog.Count != AuthoritativeCathedralRawMonsterDefinition.RawCatalogCount)

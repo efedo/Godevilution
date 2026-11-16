@@ -65,7 +65,7 @@ internal static class CatacombsAiNativeOracle
             var level = new AuthoritativeWorld();
             level.AddLevel(new AuthoritativeLevel(levelId, 112, 112, nativeVisionBlockedCells: []));
             var world = new DiabloWorldState(world: level, combatTargets: [target]);
-            world.ConfigureNativeCatacombsMonsterPhases(admission);
+            world.ConfigureNativeMonsterPhases(admission);
             var random = new DeterministicLegacyRandom(U(row, "initialRandom"));
             var processor = new DiabloCombatCommandProcessor(world,
                 new AuthoritativeSpellCatalog([new AuthoritativeSpellDefinition(1, 1, 1, 0, 0, 0)]),

@@ -649,7 +649,7 @@ public sealed partial class DiabloCombatCommandProcessor
         if (missile.AttackMode == AuthoritativeMonsterRangedAttackMode.RangedAvoidance
             && monster.AdvanceRangedAvoidanceDelay())
             return true;
-        var nativeCatacombsRangedController = IsNativeCatacombsRangedController(monster, missile);
+        var nativeRangedController = IsNativeRangedController(monster, missile);
         if (world.Projectiles.Values.Any(projectile =>
             {
                 if (projectile.SourceEntityId != monster.EntityId)
@@ -663,7 +663,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 return missile.ProjectileBehavior == AuthoritativeProjectileBehavior.Acid
                     && (projectile.Behavior == AuthoritativeProjectileBehavior.AcidSplat
                         || projectile.Behavior == AuthoritativeProjectileBehavior.AcidPuddle);
-            }) && !nativeCatacombsRangedController)
+            }) && !nativeRangedController)
             return true;
         var rangedAvoidanceUsesRoundWalk = false;
         var rangedAvoidanceRoundWalkTurn = -1;
@@ -920,7 +920,7 @@ public sealed partial class DiabloCombatCommandProcessor
             return missile.ProjectileBehavior != AuthoritativeProjectileBehavior.InfernoController;
         }
 
-        if (TryStartNativeCatacombsRangedAction(monster, player, missile, attackSeed))
+        if (TryStartNativeRangedAction(monster, player, missile, attackSeed))
             return true;
 
         var spell = spells.Definitions.FirstOrDefault(definition =>

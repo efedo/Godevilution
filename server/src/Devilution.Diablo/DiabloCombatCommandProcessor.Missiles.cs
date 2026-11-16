@@ -190,8 +190,8 @@ public sealed partial class DiabloCombatCommandProcessor
                     continue;
                 }
                 if (projectile.Behavior == AuthoritativeProjectileBehavior.MonsterArrow) {
-                    if (world.HasNativeCatacombsArrow(projectile.EntityId)) {
-                        AdvanceNativeCatacombsArrow(tick, projectile, players, events);
+                    if (world.HasNativeArrow(projectile.EntityId)) {
+                        AdvanceNativeArrow(tick, projectile, players, events);
                         continue;
                     }
                     if (world.CombatTargets.ContainsKey(projectile.SourceEntityId)) {

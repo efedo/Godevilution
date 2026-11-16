@@ -1,3 +1,4 @@
+using Devilution.Domain;
 using Devilution.Data;
 
 namespace Devilution.Diablo;
@@ -9,17 +10,15 @@ namespace Devilution.Diablo;
  */
 internal sealed class AuthoritativeCatacombsNativeDepths
 {
-    internal const int FirstDepth = 5;
-    internal const int LastDepth = 8;
+    internal const int FirstDepth = NativeDungeonFamilies.CatacombsFirstDepth;
+    internal const int LastDepth = NativeDungeonFamilies.CatacombsLastDepth;
     /** The qualified C2 oracle seed, as the Cathedral depths use fixed content seeds. */
     internal const uint DungeonSeed = 2588;
-    private const ushort UpStairPiece = 266;
-    private const ushort DownStairPiece = 270;
-    private const ushort TownWarpUpPiece = 558;
-    private const uint DownWarpIdBase = 1001;
-    private const uint UpWarpIdBase = 1099;
-    private const uint TownWarpDownId = 1201;
-    private const uint TownWarpUpId = 1202;
+    private static ushort UpStairPiece => NativeDungeonFamilies.Catacombs.UpStairPiece;
+    private static ushort DownStairPiece => NativeDungeonFamilies.Catacombs.DownStairPiece;
+    private static ushort TownWarpUpPiece => NativeDungeonFamilies.Catacombs.TownWarpPiece;
+    private static uint TownWarpDownId => NativeDungeonFamilies.Catacombs.TownWarpDownId;
+    private static uint TownWarpUpId => NativeDungeonFamilies.Catacombs.TownWarpUpId;
     /** Native InitTownTriggers and CreateTown ENTRY_TWARPUP for tWarpFrom 5. */
     private static readonly AuthoritativeCathedralPoint TownWarpTrigger = new(49, 21);
     private static readonly AuthoritativeCathedralPoint TownWarpArrival = new(49, 22);
@@ -53,7 +52,7 @@ internal sealed class AuthoritativeCatacombsNativeDepths
 
     internal IReadOnlyList<AuthoritativeLevel> Levels { get; }
     internal string Fingerprint { get; }
-    internal static bool Owns(uint levelId) => levelId is >= FirstDepth and <= LastDepth;
+    internal static bool Owns(uint levelId) => NativeDungeonFamilies.Catacombs.Contains(levelId);
 
     internal static AuthoritativeCatacombsNativeDepths Create(AuthoritativeCatacombsPopulationMetadata metadata,
         AuthoritativeCatacombsAutomapMetadata automap, uint storySeed)
@@ -113,15 +112,7 @@ internal sealed class AuthoritativeCatacombsNativeDepths
     internal IReadOnlyList<AuthoritativeWarpTarget> CreateWarps(AuthoritativeCathedralLevel1RoutePoints level4,
         bool multiplayer = false)
     {
-        var warps = new List<AuthoritativeWarpTarget>();
-        for (var depth = FirstDepth; depth <= LastDepth; depth++) {
-            var target = routes[(uint)depth];
-            var source = depth == FirstDepth ? level4 : routes[(uint)depth - 1];
-            warps.Add(new((uint)(DownWarpIdBase + depth - 1), (uint)depth - 1, source.DownTrigger.X, source.DownTrigger.Y,
-                (uint)depth, target.MainEntry.X, target.MainEntry.Y) { StableSymbol = $"{Symbol(depth - 1)}_to_{Symbol(depth)}" });
-            warps.Add(new((uint)(UpWarpIdBase + depth - 1), (uint)depth, target.UpTrigger.X, target.UpTrigger.Y,
-                (uint)depth - 1, source.PreviousEntry.X, source.PreviousEntry.Y) { StableSymbol = $"{Symbol(depth)}_to_{Symbol(depth - 1)}" });
-        }
+        var warps = AuthoritativeNativeDungeonStairs.Create(NativeDungeonFamilies.Catacombs, routes, level4);
         warps.Add(new(TownWarpDownId, 0, TownWarpTrigger.X, TownWarpTrigger.Y, FirstDepth, townWarp.Entry.X, townWarp.Entry.Y) {
             StableSymbol = $"town_warp_to_{Symbol(FirstDepth)}", RequiredCharacterLevel = multiplayer ? 8U : 0U,
             FirstEntry = AuthoritativeCatacombsEntry.TownWarpDown, RequiredTownWarp = AuthoritativeTownWarpUnlocks.Catacombs,
@@ -140,14 +131,14 @@ internal sealed class AuthoritativeCatacombsNativeDepths
         IReadOnlyCollection<AuthoritativeItemState> storeItems, AuthoritativeCathedralNativeItemSidecars itemSidecars,
         DiabloGameMode gameMode = DiabloGameMode.SinglePlayer)
     {
-        if (!Owns(entry.LevelId) || entry.CatacombsLifeQ6 is not { } life)
+        if (!Owns(entry.LevelId) || entry.CurrentLifeQ6 is not { } life)
             throw new InvalidDataException("A Catacombs first entry requires its depth and sampled life.");
         var depth = (int)entry.LevelId;
         var hero = new AuthoritativeCatacombsFreshLevelHeroContext(entry.Hero.MaximumLifeBase, entry.Hero.MaximumManaBase,
             entry.Hero.LightRadius, entry.Hero.IdleFrames, entry.Hero.PreEntryFuture, entry.Hero.LevelChanging,
             entry.Hero.LevelLoading);
         var fresh = AuthoritativeCatacombsFreshLevelGenerator.Generate(metadata, depth, dungeonSeed, storySeed,
-            entry.CatacombsEntry ?? AuthoritativeCatacombsEntry.Main, hero, Symbol(depth), initialUniqueItemFlags: entry.InitialUniqueItemFlags.ToHashSet(),
+            entry.DungeonEntry ?? AuthoritativeCatacombsEntry.Main, hero, Symbol(depth), initialUniqueItemFlags: entry.InitialUniqueItemFlags.ToHashSet(),
             gameMode: gameMode);
         var ready = AuthoritativeCatacombsLevelReadyGenerator.Generate(new(fresh,
             new(0, false, false, false, life, new(0, 0), new(0, 0), true), automap, portalsAbsent: true));
@@ -155,10 +146,7 @@ internal sealed class AuthoritativeCatacombsNativeDepths
             classes, monsterTypes, items, spells, [], storeItems, itemSidecars);
     }
 
-    internal static string Symbol(int depth)
-        => depth <= AuthoritativeCathedralDepthGenerator.MaximumSupportedDepth
-            ? depth == 1 ? "cathedral" : $"cathedral_depth_{depth}"
-            : $"catacombs_depth_{depth}";
+    internal static string Symbol(int depth) => AuthoritativeNativeDungeonStairs.Symbol(depth);
 
     private static AuthoritativeCathedralPoint FindUniquePiece(AuthoritativeLevel level, ushort piece)
     {

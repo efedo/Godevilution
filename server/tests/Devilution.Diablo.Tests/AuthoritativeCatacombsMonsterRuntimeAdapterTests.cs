@@ -37,9 +37,9 @@ public sealed class AuthoritativeCatacombsMonsterRuntimeAdapterTests
         Assert.Equal((14, 2), (record.Initialization.NativeSpecialAttackFrameCount,
             record.Initialization.NativeSpecialAttackTicksPerFrame));
         Assert.Equal(5, record.Initialization.CatacombsDepth);
-        Assert.Equal(new AuthoritativeNativeCatacombsMonsterPhase(
+        Assert.Equal(new AuthoritativeNativeMonsterPhase(
             0, 501, 7, 81, Fingerprint, 14, 2, 0, 0,
-            AuthoritativeNativeCatacombsMonsterPhaseState.Frozen), Assert.Single(result.GargoylePhases));
+            AuthoritativeNativeMonsterPhaseState.Frozen), Assert.Single(result.GargoylePhases));
     }
 
     [Theory]
@@ -174,15 +174,15 @@ public sealed class AuthoritativeCatacombsMonsterRuntimeAdapterTests
         Assert.Equal(1, phase.NativeSlot);
 
         var world = new DiabloWorldState(combatTargets: [admittedLeader, admittedFollower]);
-        world.ConfigureNativeCatacombsMonsterPhases(admission);
+        world.ConfigureNativeMonsterPhases(admission);
         DiabloCombatCommandProcessor.BeginNativeMelee(admittedLeader, usesSpecialAttack: true);
         Assert.False(world.ApplyNativeCatacombsGargoyleFollowerWakeBeforeAi(admittedFollower));
-        Assert.Equal(AuthoritativeNativeCatacombsMonsterPhaseState.Frozen,
-            world.NativeCatacombsMonsterPhase(admittedFollower.EntityId)!.State);
+        Assert.Equal(AuthoritativeNativeMonsterPhaseState.Frozen,
+            world.NativeMonsterPhase(admittedFollower.EntityId)!.State);
         DiabloCombatCommandProcessor.InterruptNativeMelee(admittedLeader);
         Assert.True(world.ApplyNativeCatacombsGargoyleFollowerWakeBeforeAi(admittedFollower));
-        Assert.Equal(AuthoritativeNativeCatacombsMonsterPhaseState.Playing,
-            world.NativeCatacombsMonsterPhase(admittedFollower.EntityId)!.State);
+        Assert.Equal(AuthoritativeNativeMonsterPhaseState.Playing,
+            world.NativeMonsterPhase(admittedFollower.EntityId)!.State);
     }
 
     [Fact]
@@ -229,34 +229,34 @@ public sealed class AuthoritativeCatacombsMonsterRuntimeAdapterTests
         AdvanceLeaderToLastFrame(leaderFirst.World, leaderFirst.Leader);
         var leaderFirstProcessor = CreateProcessor(leaderFirst.World);
         leaderFirstProcessor.AdvanceTick(1, [CreateProcessorPlayer()]);
-        Assert.Equal(AuthoritativeNativeCatacombsMonsterPhaseState.Completed,
-            leaderFirst.World.NativeCatacombsMonsterPhase(leaderFirst.Leader.EntityId)!.State);
-        var leaderFirstLeaderPhase = leaderFirst.World.NativeCatacombsMonsterPhase(leaderFirst.Leader.EntityId)!;
-        var leaderFirstFollowerPhase = leaderFirst.World.NativeCatacombsMonsterPhase(leaderFirst.Follower.EntityId)!;
+        Assert.Equal(AuthoritativeNativeMonsterPhaseState.Completed,
+            leaderFirst.World.NativeMonsterPhase(leaderFirst.Leader.EntityId)!.State);
+        var leaderFirstLeaderPhase = leaderFirst.World.NativeMonsterPhase(leaderFirst.Leader.EntityId)!;
+        var leaderFirstFollowerPhase = leaderFirst.World.NativeMonsterPhase(leaderFirst.Follower.EntityId)!;
         Assert.Equal(0, leaderFirst.Leader.ActiveForTicks);
         Assert.Equal(0, leaderFirst.Follower.ActiveForTicks);
         Assert.Equal((0, 0), (leaderFirstLeaderPhase.FrameIndex, leaderFirstLeaderPhase.TickCounter));
-        Assert.Equal(AuthoritativeNativeCatacombsMonsterPhaseState.Playing, leaderFirstFollowerPhase.State);
+        Assert.Equal(AuthoritativeNativeMonsterPhaseState.Playing, leaderFirstFollowerPhase.State);
         Assert.Equal((0, 1), (leaderFirstFollowerPhase.FrameIndex, leaderFirstFollowerPhase.TickCounter));
 
         var followerFirst = CreateGargoylePair(leaderEntityId: 502, followerEntityId: 501);
         AdvanceLeaderToLastFrame(followerFirst.World, followerFirst.Leader);
         var followerFirstProcessor = CreateProcessor(followerFirst.World);
         followerFirstProcessor.AdvanceTick(1, [CreateProcessorPlayer()]);
-        var followerFirstLeaderPhase = followerFirst.World.NativeCatacombsMonsterPhase(followerFirst.Leader.EntityId)!;
-        var followerFirstFollowerPhase = followerFirst.World.NativeCatacombsMonsterPhase(followerFirst.Follower.EntityId)!;
+        var followerFirstLeaderPhase = followerFirst.World.NativeMonsterPhase(followerFirst.Leader.EntityId)!;
+        var followerFirstFollowerPhase = followerFirst.World.NativeMonsterPhase(followerFirst.Follower.EntityId)!;
         Assert.Equal(0, followerFirst.Leader.ActiveForTicks);
         Assert.Equal(0, followerFirst.Follower.ActiveForTicks);
-        Assert.Equal(AuthoritativeNativeCatacombsMonsterPhaseState.Completed, followerFirstLeaderPhase.State);
+        Assert.Equal(AuthoritativeNativeMonsterPhaseState.Completed, followerFirstLeaderPhase.State);
         Assert.Equal((0, 0), (followerFirstLeaderPhase.FrameIndex, followerFirstLeaderPhase.TickCounter));
-        Assert.Equal(AuthoritativeNativeCatacombsMonsterPhaseState.Frozen, followerFirstFollowerPhase.State);
+        Assert.Equal(AuthoritativeNativeMonsterPhaseState.Frozen, followerFirstFollowerPhase.State);
         Assert.Equal((0, 0), (followerFirstFollowerPhase.FrameIndex, followerFirstFollowerPhase.TickCounter));
 
         followerFirstProcessor.AdvanceTick(2, [CreateProcessorPlayer()]);
-        var wokenFollowerPhase = followerFirst.World.NativeCatacombsMonsterPhase(followerFirst.Follower.EntityId)!;
+        var wokenFollowerPhase = followerFirst.World.NativeMonsterPhase(followerFirst.Follower.EntityId)!;
         Assert.Equal(0, followerFirst.Leader.ActiveForTicks);
         Assert.Equal(0, followerFirst.Follower.ActiveForTicks);
-        Assert.Equal(AuthoritativeNativeCatacombsMonsterPhaseState.Playing, wokenFollowerPhase.State);
+        Assert.Equal(AuthoritativeNativeMonsterPhaseState.Playing, wokenFollowerPhase.State);
         Assert.Equal((0, 1), (wokenFollowerPhase.FrameIndex, wokenFollowerPhase.TickCounter));
     }
 
@@ -270,8 +270,8 @@ public sealed class AuthoritativeCatacombsMonsterRuntimeAdapterTests
 
         foreach (var target in new[] { pair.Leader, pair.Follower }) {
             Assert.Equal(0, target.ActiveForTicks);
-            var phase = pair.World.NativeCatacombsMonsterPhase(target.EntityId)!;
-            Assert.Equal(AuthoritativeNativeCatacombsMonsterPhaseState.Frozen, phase.State);
+            var phase = pair.World.NativeMonsterPhase(target.EntityId)!;
+            Assert.Equal(AuthoritativeNativeMonsterPhaseState.Frozen, phase.State);
             Assert.Equal((0, 0), (phase.FrameIndex, phase.TickCounter));
         }
     }
@@ -301,13 +301,13 @@ public sealed class AuthoritativeCatacombsMonsterRuntimeAdapterTests
             .Select(record => Assert.IsType<AuthoritativeCombatTarget>(record.Target))
             .ToArray();
         var world = new DiabloWorldState(combatTargets: targets);
-        world.ConfigureNativeCatacombsMonsterPhases(admission);
+        world.ConfigureNativeMonsterPhases(admission);
 
         Assert.True(AuthoritativeMonsterGroupUnity.Apply(
             targets[1], world.CombatTargets, world.HasAiLineOfSight));
         Assert.True(world.ApplyNativeCatacombsGargoyleLeaderWakeAfterGroupUnity(targets[1]));
-        Assert.Equal(AuthoritativeNativeCatacombsMonsterPhaseState.Playing,
-            world.NativeCatacombsMonsterPhase(targets[0].EntityId)!.State);
+        Assert.Equal(AuthoritativeNativeMonsterPhaseState.Playing,
+            world.NativeMonsterPhase(targets[0].EntityId)!.State);
     }
 
     [Fact]
@@ -318,8 +318,8 @@ public sealed class AuthoritativeCatacombsMonsterRuntimeAdapterTests
         Assert.False(world.TryWakeNativeCatacombsGargoyleByProximity(target, distance: 3, maximumDistance: 3));
         Assert.True(world.TryWakeNativeCatacombsGargoyle(target));
         Assert.False(target.GargoyleSpecialActive);
-        Assert.Equal(AuthoritativeNativeCatacombsMonsterPhaseState.Playing,
-            world.NativeCatacombsMonsterPhase(target.EntityId)!.State);
+        Assert.Equal(AuthoritativeNativeMonsterPhaseState.Playing,
+            world.NativeMonsterPhase(target.EntityId)!.State);
 
         var originalHitPoints = target.HitPointsQ6;
         for (var tick = 0; tick < 26; tick++)
@@ -327,8 +327,8 @@ public sealed class AuthoritativeCatacombsMonsterRuntimeAdapterTests
         Assert.False(world.AdvanceNativeCatacombsGargoyle(target));
         Assert.False(target.GargoyleSpecialActive);
         Assert.Equal(originalHitPoints, target.HitPointsQ6);
-        Assert.Equal(AuthoritativeNativeCatacombsMonsterPhaseState.Completed,
-            Assert.Single(world.CaptureNativeCatacombsMonsterPhases()).State);
+        Assert.Equal(AuthoritativeNativeMonsterPhaseState.Completed,
+            Assert.Single(world.CaptureNativeMonsterPhases()).State);
         target.GargoyleSpecialActive = true;
         Assert.False(world.AdvanceNativeCatacombsGargoyle(target));
         Assert.True(target.GargoyleSpecialActive);
@@ -341,16 +341,16 @@ public sealed class AuthoritativeCatacombsMonsterRuntimeAdapterTests
         var (admission, world, target) = CreateWorld(activeForTicks: 1);
         Assert.True(world.TryWakeNativeCatacombsGargoyleByProximity(target, distance: 2, maximumDistance: 3));
         Assert.False(world.TryWakeNativeCatacombsGargoyle(target));
-        var saved = world.CaptureNativeCatacombsMonsterPhases();
+        var saved = world.CaptureNativeMonsterPhases();
         var restoredWorld = new DiabloWorldState(combatTargets: [target]);
-        restoredWorld.ConfigureNativeCatacombsMonsterPhases(admission, saved);
-        Assert.Equal(saved, restoredWorld.CaptureNativeCatacombsMonsterPhases());
+        restoredWorld.ConfigureNativeMonsterPhases(admission, saved);
+        Assert.Equal(saved, restoredWorld.CaptureNativeMonsterPhases());
         Assert.Throws<InvalidDataException>(() => new DiabloWorldState(combatTargets: [target])
-            .ConfigureNativeCatacombsMonsterPhases(admission, [saved[0] with { EntityId = 999 }]));
+            .ConfigureNativeMonsterPhases(admission, [saved[0] with { EntityId = 999 }]));
 
         restoredWorld.InterruptNativeCatacombsGargoyle(target.EntityId);
-        Assert.Equal(AuthoritativeNativeCatacombsMonsterPhaseState.Interrupted,
-            Assert.Single(restoredWorld.CaptureNativeCatacombsMonsterPhases()).State);
+        Assert.Equal(AuthoritativeNativeMonsterPhaseState.Interrupted,
+            Assert.Single(restoredWorld.CaptureNativeMonsterPhases()).State);
     }
 
     [Fact]
@@ -361,30 +361,30 @@ public sealed class AuthoritativeCatacombsMonsterRuntimeAdapterTests
         for (var tick = 0; tick < 26; tick++)
             Assert.True(world.AdvanceNativeCatacombsGargoyle(target));
         Assert.False(world.AdvanceNativeCatacombsGargoyle(target));
-        var saved = world.CaptureNativeCatacombsMonsterPhases();
+        var saved = world.CaptureNativeMonsterPhases();
 
         var movedCorpse = new AuthoritativeCorpse(target.EntityId, target.LevelId, 11, 10);
         var restored = new DiabloWorldState(corpses: [movedCorpse]);
-        restored.ConfigureNativeCatacombsMonsterPhases(admission, saved);
-        Assert.Equal(saved, restored.CaptureNativeCatacombsMonsterPhases());
+        restored.ConfigureNativeMonsterPhases(admission, saved);
+        Assert.Equal(saved, restored.CaptureNativeMonsterPhases());
 
         Assert.Throws<InvalidDataException>(() => new DiabloWorldState(
                 corpses: [new AuthoritativeCorpse(target.EntityId + 1, target.LevelId, 11, 10)])
-            .ConfigureNativeCatacombsMonsterPhases(admission, saved));
+            .ConfigureNativeMonsterPhases(admission, saved));
         Assert.Throws<InvalidDataException>(() => new DiabloWorldState(
                 corpses: [new AuthoritativeCorpse(target.EntityId, target.LevelId + 1, 11, 10)])
-            .ConfigureNativeCatacombsMonsterPhases(admission, saved));
+            .ConfigureNativeMonsterPhases(admission, saved));
     }
 
     [Fact]
     public void SavedCatacombsGargoyleCursorRejectsOutOfRangeAndUnknownDisposition()
     {
-        var phase = new AuthoritativeNativeCatacombsMonsterPhase(
+        var phase = new AuthoritativeNativeMonsterPhase(
             0, 501, 7, 81, Fingerprint, 14, 2, 0, 0,
-            AuthoritativeNativeCatacombsMonsterPhaseState.Frozen);
+            AuthoritativeNativeMonsterPhaseState.Frozen);
         Assert.Throws<InvalidDataException>(() => (phase with { FrameIndex = 14 }).ValidateShape());
         Assert.Throws<InvalidDataException>(() => (phase with { TickCounter = 2 }).ValidateShape());
-        Assert.Throws<InvalidDataException>(() => (phase with { State = (AuthoritativeNativeCatacombsMonsterPhaseState)99 }).ValidateShape());
+        Assert.Throws<InvalidDataException>(() => (phase with { State = (AuthoritativeNativeMonsterPhaseState)99 }).ValidateShape());
     }
 
     [Fact]
@@ -397,13 +397,13 @@ public sealed class AuthoritativeCatacombsMonsterRuntimeAdapterTests
             CreateState(CreateFrozenGargoyle()), catalog, Fingerprint, [new(0, 502, 801, 8)], bestiary);
         var world = new DiabloWorldState(combatTargets: [first.SharedRuntime.Records[0].Target!,
             second.SharedRuntime.Records[0].Target!]);
-        world.ConfigureNativeCatacombsMonsterPhases(second);
-        world.ConfigureNativeCatacombsMonsterPhases(first);
-        Assert.Equal(new uint[] { 501, 502 }, world.CaptureNativeCatacombsMonsterPhases().Select(phase => phase.EntityId));
-        Assert.Equal(first.GargoylePhases, world.CaptureNativeCatacombsMonsterPhases(7));
-        Assert.Equal(second.GargoylePhases, world.CaptureNativeCatacombsMonsterPhases(8));
-        Assert.Throws<InvalidOperationException>(() => world.ConfigureNativeCatacombsMonsterPhases(first));
-        Assert.Equal(2, world.CaptureNativeCatacombsMonsterPhases().Count);
+        world.ConfigureNativeMonsterPhases(second);
+        world.ConfigureNativeMonsterPhases(first);
+        Assert.Equal(new uint[] { 501, 502 }, world.CaptureNativeMonsterPhases().Select(phase => phase.EntityId));
+        Assert.Equal(first.GargoylePhases, world.CaptureNativeMonsterPhases(7));
+        Assert.Equal(second.GargoylePhases, world.CaptureNativeMonsterPhases(8));
+        Assert.Throws<InvalidOperationException>(() => world.ConfigureNativeMonsterPhases(first));
+        Assert.Equal(2, world.CaptureNativeMonsterPhases().Count);
     }
 
     [Fact]
@@ -419,10 +419,10 @@ public sealed class AuthoritativeCatacombsMonsterRuntimeAdapterTests
             catalog, Fingerprint, [new(0, 502, 801, 8), new(1, 501, 801, 8)], bestiary);
         var world = new DiabloWorldState(combatTargets: [first.SharedRuntime.Records[0].Target!,
             incoming.SharedRuntime.Records[0].Target!]);
-        world.ConfigureNativeCatacombsMonsterPhases(first);
-        Assert.Throws<InvalidDataException>(() => world.ConfigureNativeCatacombsMonsterPhases(incoming));
-        Assert.Equal(first.GargoylePhases, world.CaptureNativeCatacombsMonsterPhases());
-        Assert.Empty(world.CaptureNativeCatacombsMonsterPhases(8));
+        world.ConfigureNativeMonsterPhases(first);
+        Assert.Throws<InvalidDataException>(() => world.ConfigureNativeMonsterPhases(incoming));
+        Assert.Equal(first.GargoylePhases, world.CaptureNativeMonsterPhases());
+        Assert.Empty(world.CaptureNativeMonsterPhases(8));
     }
 
     [Fact]
@@ -432,12 +432,12 @@ public sealed class AuthoritativeCatacombsMonsterRuntimeAdapterTests
         var admission = AuthoritativeCatacombsMonsterRuntimeAdapter.AdaptWithBindings(5, 7,
             CreateState(CreateRangedSkeletonSpecialStand()), catalog, Fingerprint, Bindings(7), bestiary);
         var world = new DiabloWorldState(combatTargets: [admission.SharedRuntime.Records[0].Target!]);
-        world.ConfigureNativeCatacombsMonsterPhases(admission);
-        Assert.Empty(world.CaptureNativeCatacombsMonsterPhases());
-        Assert.Throws<InvalidOperationException>(() => world.ConfigureNativeCatacombsMonsterPhases(admission));
+        world.ConfigureNativeMonsterPhases(admission);
+        Assert.Empty(world.CaptureNativeMonsterPhases());
+        Assert.Throws<InvalidOperationException>(() => world.ConfigureNativeMonsterPhases(admission));
     }
 
-    private static (AuthoritativeCatacombsMonsterRuntimeAdapterResult Admission, DiabloWorldState World,
+    private static (AuthoritativeNativeMonsterRuntimeAdapterResult Admission, DiabloWorldState World,
         AuthoritativeCombatTarget Target) CreateWorld(int activeForTicks = 0)
     {
         var (catalog, bestiary) = CreateMetadata();
@@ -446,7 +446,7 @@ public sealed class AuthoritativeCatacombsMonsterRuntimeAdapterTests
             5, 7, state, catalog, Fingerprint, Bindings(7), bestiary);
         var target = Assert.IsType<AuthoritativeCombatTarget>(Assert.Single(admission.SharedRuntime.Records).Target);
         var world = new DiabloWorldState(combatTargets: [target]);
-        world.ConfigureNativeCatacombsMonsterPhases(admission);
+        world.ConfigureNativeMonsterPhases(admission);
         return (admission, world, target);
     }
 
@@ -475,7 +475,7 @@ public sealed class AuthoritativeCatacombsMonsterRuntimeAdapterTests
             nativeTransparency: new ushort[112 * 112],
             nativeVisionBlockedCells: []));
         var world = new DiabloWorldState(world: backingWorld, combatTargets: targets);
-        world.ConfigureNativeCatacombsMonsterPhases(admission);
+        world.ConfigureNativeMonsterPhases(admission);
         return (world,
             targets.Single(target => target.EntityId == leaderEntityId),
             targets.Single(target => target.EntityId == followerEntityId));
@@ -486,8 +486,8 @@ public sealed class AuthoritativeCatacombsMonsterRuntimeAdapterTests
         Assert.True(world.TryWakeNativeCatacombsGargoyle(leader));
         for (var tick = 0; tick < 26; tick++)
             Assert.True(world.AdvanceNativeCatacombsGargoyle(leader));
-        Assert.Equal((13, 0), (world.NativeCatacombsMonsterPhase(leader.EntityId)!.FrameIndex,
-            world.NativeCatacombsMonsterPhase(leader.EntityId)!.TickCounter));
+        Assert.Equal((13, 0), (world.NativeMonsterPhase(leader.EntityId)!.FrameIndex,
+            world.NativeMonsterPhase(leader.EntityId)!.TickCounter));
     }
 
     internal static DiabloCombatCommandProcessor CreateProcessor(
@@ -559,7 +559,7 @@ public sealed class AuthoritativeCatacombsMonsterRuntimeAdapterTests
         var target = Assert.IsType<AuthoritativeCombatTarget>(
             Assert.Single(admission.SharedRuntime.Records).Target);
         var world = new DiabloWorldState(combatTargets: [target]);
-        world.ConfigureNativeCatacombsMonsterPhases(admission);
+        world.ConfigureNativeMonsterPhases(admission);
         return (world, target);
     }
 

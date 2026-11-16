@@ -41,7 +41,7 @@ public sealed partial class AuthoritativeClientModel
     /** Trap ownership is already visible: a retained trigger and its native wall object or chest. */
     private static bool IsNativeObjectTrapProjectile(ProjectileSnapshot projectile, Snapshot snapshot)
     {
-        if (projectile.SpellId != 0 || projectile.LevelId is < 1 or > 8
+        if (projectile.SpellId != 0 || !NativeDungeonFamilies.IsAvailable(projectile.LevelId)
             || projectile.RemainingTicks > 256)
             return false;
         var source = snapshot.Objects.FirstOrDefault(value => value.EntityId == projectile.SourceEntityId);

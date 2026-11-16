@@ -30,12 +30,12 @@ public sealed partial class DiabloSimulation
         var definition = trusted.NativeProgression!;
         if (definition.Fingerprint != state.NativeProgression.RunFingerprint)
             throw new InvalidDataException("Fresh native run activation changed its stable identity.");
-        var catacombs = new List<AuthoritativeCatacombsNativePopulationBuild>();
+        var catacombs = new List<AuthoritativeNativeDungeonFloorBuild>();
         foreach (var entry in state.NativeProgression.Entries) {
-            if (definition.IsCatacombs(entry.LevelId)) {
-                var build = definition.RestoreCatacombs(entry);
-                var floor = fresh.Simulation.WorldState.PrepareNativeCatacombsFloorAdmission(build,
-                    trusted.Items!, trusted.Spells!, definition.CatacombsMissiles!, []);
+            if (definition.IsDungeonFamily(entry.LevelId)) {
+                var build = definition.RestoreDungeon(entry);
+                var floor = fresh.Simulation.WorldState.PrepareNativeDungeonFloorAdmission(build,
+                    trusted.Items!, trusted.Spells!, definition.DungeonMissiles!, []);
                 fresh.Simulation.WorldState.CommitNativeProgressionEntry(new DiabloWorldState.NativeProgressionAdmission(null, floor), entry);
                 catacombs.Add(build);
                 continue;

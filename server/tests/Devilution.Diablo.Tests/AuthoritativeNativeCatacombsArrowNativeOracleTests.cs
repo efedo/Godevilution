@@ -152,7 +152,7 @@ public sealed class AuthoritativeNativeCatacombsArrowNativeOracleTests
             var targetX = N(launch, "requestedTargetX");
             var targetY = N(launch, "requestedTargetY");
             var direction16 = N(launch, "direction16");
-            Assert.Equal(direction16, AuthoritativeNativeCatacombsArrowState.ResolveDirection16(
+            Assert.Equal(direction16, AuthoritativeNativeArrowState.ResolveDirection16(
                 N(start, "x"), N(start, "y"), targetX, targetY));
             var velocity = DeterministicGridVelocity.CalculateNative(
                 N(start, "x"), N(start, "y"), targetX, targetY, 32);

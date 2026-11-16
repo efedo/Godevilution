@@ -1,3 +1,4 @@
+using Devilution.Protocol;
 using System.Collections.Frozen;
 using System.Collections.ObjectModel;
 using System.Security.Cryptography;
@@ -11,6 +12,8 @@ public enum NativeSceneLocation
     Cathedral,
     /** L5-L8 under the L2 art (batch 2.3); packs built before 2.3 lack this family. */
     Catacombs,
+    Caves,
+    Hell,
 }
 
 public enum NativeSceneTileType
@@ -354,7 +357,7 @@ public sealed class NativeSceneCatalog
             var families = new Dictionary<NativeSceneLocation, NativeSceneFamily>();
             if (!TryGetArray(root, "families", out var familiesElement)) {
                 errors.Add("The native scene catalog must contain a families array.");
-            } else if (familiesElement.GetArrayLength() is < 2 or > 3) {
+            } else if (familiesElement.GetArrayLength() < 2 || familiesElement.GetArrayLength() > 1 + NativeDungeonFamilies.All.Count(family => family.Available)) {
                 errors.Add("The native scene catalog must contain the Town and Cathedral families and at most a Catacombs family.");
             } else {
                 var index = 0;
@@ -1188,7 +1191,11 @@ public sealed class NativeSceneCatalog
             "catacombs" => NativeSceneLocation.Catacombs,
             _ => default,
         };
-        return value is "town" or "cathedral" or "catacombs";
+        if (value == "town") return true;
+        var family = NativeDungeonFamilies.All.FirstOrDefault(family => family.Available && family.Location == value);
+        if (family is null) return false;
+        location = (NativeSceneLocation)((int)family.Family + 1);
+        return true;
     }
 
     private static bool TryGetTileType(JsonElement element, string name, out NativeSceneTileType type)
@@ -1245,6 +1252,8 @@ public sealed class NativeSceneCatalog
         => location switch {
             NativeSceneLocation.Town => "town",
             NativeSceneLocation.Catacombs => "catacombs",
+            NativeSceneLocation.Caves => "caves",
+            NativeSceneLocation.Hell => "hell",
             _ => "cathedral",
         };
 }

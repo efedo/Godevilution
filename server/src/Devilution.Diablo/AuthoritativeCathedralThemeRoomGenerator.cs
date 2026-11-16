@@ -1383,8 +1383,8 @@ public static class AuthoritativeCathedralThemeRoomGenerator
         {
             ArgumentNullException.ThrowIfNull(policy);
             familyContext.RequireMatch(policy.Depth);
-            var minimumDepth = familyContext.IsCatacombs ? 5 : 1;
-            var maximumDepth = familyContext.IsCatacombs ? 8 : 4;
+            var minimumDepth = familyContext.Descriptor.FirstDepth;
+            var maximumDepth = familyContext.Descriptor.LastDepth;
             if (policy.Depth < minimumDepth || policy.Depth > maximumDepth
                 || policy.CurrentDungeonLevel < 0 || policy.CurrentDungeonLevel > maximumDepth
                 || !AuthoritativeCathedralThemeItemGenerator.AdmitsGameMode(policy, familyContext)

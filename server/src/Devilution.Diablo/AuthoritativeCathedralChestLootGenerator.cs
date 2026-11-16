@@ -1,3 +1,4 @@
+using Devilution.Domain;
 namespace Devilution.Diablo;
 
 /** Native Object::_otype values for the three ordinary chest variants. */
@@ -123,9 +124,9 @@ public static class AuthoritativeCathedralChestLootGenerator
         ArgumentNullException.ThrowIfNull(request.Catalog);
         ArgumentNullException.ThrowIfNull(request.Policy);
         familyContext.RequireMatch(request.Policy.Depth);
-        if (!familyContext.IsCatacombs)
+        if (!familyContext.IsExtended)
             throw new InvalidDataException("The family-aware chest path is reserved for Catacombs objects.");
-        if (request.Policy.Depth is < 5 or > 8
+        if (!familyContext.Descriptor.Contains(request.Policy.Depth)
             || request.Policy.CurrentDungeonLevel != 0 && request.Policy.CurrentDungeonLevel != request.Policy.Depth
             || request.Policy.Hellfire || request.Policy.SetLevel
             || request.Policy.GameMode is not (DiabloGameMode.SinglePlayer or DiabloGameMode.Multiplayer)

@@ -12,5 +12,6 @@
     <Compile Include="../../godot-client/Devilution.Client/PresentationAssets/NativeSpriteCatalog.cs" Link="NativeSpriteCatalog.cs" />
     <Compile Include="../../godot-client/Devilution.Client/PresentationAssets/NativeSpriteCatalogData.cs" Link="NativeSpriteCatalogData.cs" />
     <ProjectReference Include="../Native.PlayerArt/Native.PlayerArt.csproj" />
+    <ProjectReference Include="../../protocol/Devilution.Protocol/Devilution.Protocol.csproj" />
   </ItemGroup>
 </Project>

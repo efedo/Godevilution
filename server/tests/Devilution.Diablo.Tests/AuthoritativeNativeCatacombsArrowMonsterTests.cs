@@ -9,7 +9,7 @@ namespace Devilution.Diablo.Tests;
 public sealed class AuthoritativeNativeCatacombsArrowMonsterTests
 {
     private static readonly MethodInfo ResolveMonsterArrowHitMethod = typeof(DiabloCombatCommandProcessor)
-        .GetMethod("ResolveNativeCatacombsArrowMonsterHit", BindingFlags.Instance | BindingFlags.NonPublic)
+        .GetMethod("ResolveNativeArrowMonsterHit", BindingFlags.Instance | BindingFlags.NonPublic)
         ?? throw new InvalidOperationException("The native Catacombs Arrow monster-hit leaf is missing.");
 
     private static readonly MethodInfo EffectiveMonsterLevelMethod = typeof(DiabloCombatCommandProcessor)
@@ -47,12 +47,12 @@ public sealed class AuthoritativeNativeCatacombsArrowMonsterTests
             "The generated ranged actor must survive the prepared hard-hit input.");
         target.IsBerserked = true;
         target.IsPetrified = false;
-        scenario.World.StartNativeCatacombsRangedAction(target, targetMissile,
+        scenario.World.StartNativeRangedAction(target, targetMissile,
             scenario.Player, attackSeed: 123);
-        Assert.True(scenario.World.HasNativeCatacombsRangedAction(target.EntityId));
+        Assert.True(scenario.World.HasNativeRangedAction(target.EntityId));
         var targetCell = scenario.FindClearAdjacentTarget();
         scenario.LaunchArrow(targetCell.X, targetCell.Y);
-        var arrow = Assert.Single(scenario.World.CaptureNativeCatacombsArrows());
+        var arrow = Assert.Single(scenario.World.CaptureNativeArrows());
         var hitChance = Math.Clamp(
             90 - EffectiveMonsterArmorClass(scenario, target) - 1, 5, 95);
         scenario.Random.Restore(FindSeedWithFirstRollBelow(hitChance));
@@ -65,8 +65,8 @@ public sealed class AuthoritativeNativeCatacombsArrowMonsterTests
         Assert.Equal(target.MaxHitPointsQ6 - hardHitDamageQ6, target.HitPointsQ6);
         Assert.False(target.IsPetrified);
         Assert.True(target.NativeMeleeCursor is { HitRecovery: true });
-        Assert.False(scenario.World.HasNativeCatacombsRangedAction(target.EntityId));
-        Assert.DoesNotContain(scenario.World.CaptureNativeCatacombsRangedActions(),
+        Assert.False(scenario.World.HasNativeRangedAction(target.EntityId));
+        Assert.DoesNotContain(scenario.World.CaptureNativeRangedActions(),
             value => value.EntityId == target.EntityId);
     }
 
@@ -84,7 +84,7 @@ public sealed class AuthoritativeNativeCatacombsArrowMonsterTests
         scenario.Source.MaxDamage = 1;
         var targetCell = scenario.FindClearAdjacentTarget();
         scenario.LaunchArrow(targetCell.X, targetCell.Y);
-        var arrow = Assert.Single(scenario.World.CaptureNativeCatacombsArrows());
+        var arrow = Assert.Single(scenario.World.CaptureNativeArrows());
         var priorLife = target.HitPointsQ6;
         scenario.Random.Restore(0x27182818);
         var priorRandom = scenario.Random.State;
@@ -117,7 +117,7 @@ public sealed class AuthoritativeNativeCatacombsArrowMonsterTests
         var hitSeed = FindSeedWithFirstRollBelow(hitChance);
         var targetCell = scenario.FindClearAdjacentTarget();
         scenario.LaunchArrow(targetCell.X, targetCell.Y);
-        var arrow = Assert.Single(scenario.World.CaptureNativeCatacombsArrows());
+        var arrow = Assert.Single(scenario.World.CaptureNativeArrows());
         scenario.Random.Restore(hitSeed);
         var expectedRandom = new DeterministicLegacyRandom(hitSeed);
         _ = expectedRandom.GenerateRnd(100);
@@ -160,7 +160,7 @@ public sealed class AuthoritativeNativeCatacombsArrowMonsterTests
         var experienceBefore = scenario.Player.Experience;
         var targetCell = scenario.FindClearAdjacentTarget();
         scenario.LaunchArrow(targetCell.X, targetCell.Y);
-        var arrow = Assert.Single(scenario.World.CaptureNativeCatacombsArrows());
+        var arrow = Assert.Single(scenario.World.CaptureNativeArrows());
         var events = new List<DiabloDirectedGameplayEvent>();
         var expectedExperience = Assert.IsType<uint>(NativeTrapExperienceRewardMethod.Invoke(
             scenario.Processor, [scenario.Player, target]));
@@ -238,7 +238,7 @@ public sealed class AuthoritativeNativeCatacombsArrowMonsterTests
             (scavenger.ScavengerHealingTicks, scavenger.ScavengerCorpseEntityId));
         var targetCell = scenario.FindClearAdjacentTarget();
         scenario.LaunchArrow(targetCell.X, targetCell.Y);
-        var arrow = Assert.Single(scenario.World.CaptureNativeCatacombsArrows());
+        var arrow = Assert.Single(scenario.World.CaptureNativeArrows());
         var lifeBefore = scavenger.HitPointsQ6;
 
         var hit = ResolveMonsterArrowHit(scenario, arrow, scavenger, distance: 1);
@@ -298,7 +298,7 @@ public sealed class AuthoritativeNativeCatacombsArrowMonsterTests
 
     private static bool ResolveMonsterArrowHit(
         NativeCatacombsArrowTestScenario scenario,
-        AuthoritativeNativeCatacombsArrowState arrow,
+        AuthoritativeNativeArrowState arrow,
         AuthoritativeCombatTarget target,
         int distance,
         ICollection<DiabloDirectedGameplayEvent>? events = null)

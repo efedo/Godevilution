@@ -1,3 +1,4 @@
+using Devilution.Domain;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -7,7 +8,7 @@ namespace Devilution.Diablo;
  * Native C2 ranged animation waiting to release its bound missile.
  * EffectFrame is zero-based source metadata; ActionFrameCount is the graphic length.
  */
-public sealed record AuthoritativeNativeCatacombsRangedAction(
+public sealed record AuthoritativeNativeRangedAction(
     int NativeSlot,
     uint EntityId,
     uint ContentMonsterId,
@@ -32,7 +33,7 @@ public sealed record AuthoritativeNativeCatacombsRangedAction(
     int FrameIndex,
     int TickCounter)
 {
-    internal static AuthoritativeNativeCatacombsRangedAction Create(
+    internal static AuthoritativeNativeRangedAction Create(
         AuthoritativeCombatTarget target,
         AuthoritativeMonsterMissileDefinition missile,
         uint targetEntityId,
@@ -47,7 +48,7 @@ public sealed record AuthoritativeNativeCatacombsRangedAction(
             ?? throw new InvalidDataException("A Catacombs ranged action requires retained native initialization.");
         initialization.ValidateTarget(target.EntityId, target.MonsterId, target.LevelId,
             target.IsUnique, target.UniqueIdentity);
-        if (initialization.CatacombsDepth is < 5 or > 8)
+        if (!initialization.IsDungeonMonster)
             throw new InvalidDataException("A Catacombs ranged action requires explicit L5-L8 initialization.");
 
         var special = IsSupportedSpecialController(target, missile);
@@ -71,7 +72,7 @@ public sealed record AuthoritativeNativeCatacombsRangedAction(
         if (sourceEffectFrame is < 1 or > sbyte.MaxValue)
             throw new InvalidDataException("Catacombs ranged action effect-frame metadata is outside native bounds.");
 
-        var action = new AuthoritativeNativeCatacombsRangedAction(
+        var action = new AuthoritativeNativeRangedAction(
             initialization.Binding.NativeSlot,
             target.EntityId,
             target.MonsterId,
@@ -149,7 +150,7 @@ public sealed record AuthoritativeNativeCatacombsRangedAction(
         initialization.ValidateTarget(target.EntityId, target.MonsterId, target.LevelId,
             target.IsUnique, target.UniqueIdentity);
         var special = UsesSpecialAttack;
-        if (initialization.CatacombsDepth is < 5 or > 8
+        if (!initialization.IsDungeonMonster
             || initialization.Binding.NativeSlot != NativeSlot
             || initialization.Binding.NativeTypeId != NativeTypeId
             || target.EntityId != EntityId || target.MonsterId != ContentMonsterId
@@ -175,7 +176,7 @@ public sealed record AuthoritativeNativeCatacombsRangedAction(
     }
 
     /** Native releases normal attacks on every visit to the source effect frame. */
-    internal AuthoritativeNativeCatacombsRangedActionStep Advance()
+    internal AuthoritativeNativeRangedActionStep Advance()
     {
         ValidateShape();
         var release = FrameIndex == EffectFrame
@@ -195,7 +196,7 @@ public sealed record AuthoritativeNativeCatacombsRangedAction(
     internal static bool IsSupportedOrdinaryController(
         AuthoritativeCombatTarget target,
         AuthoritativeMonsterMissileDefinition missile)
-        => target.NativeInitialization is { CatacombsDepth: >= 5 and <= 8 }
+        => target.NativeInitialization is { IsDungeonMonster: true }
             && target.NativeAi is "SkeletonRanged" or "GoatRanged"
             && missile.NativeAi == target.NativeAi
             && missile.MissileId == "Arrow"
@@ -206,7 +207,7 @@ public sealed record AuthoritativeNativeCatacombsRangedAction(
     internal static bool IsSupportedSpecialController(
         AuthoritativeCombatTarget target,
         AuthoritativeMonsterMissileDefinition missile)
-        => target.NativeInitialization is { CatacombsDepth: >= 5 and <= 8 }
+        => target.NativeInitialization is { IsDungeonMonster: true }
             && ((target.NativeAi == "Acid" && missile.NativeAi == "Acid" && missile.MissileId == "Acid"
                     && missile.AttackMode == AuthoritativeMonsterRangedAttackMode.RangedAvoidance
                     && missile.ProjectileBehavior == AuthoritativeProjectileBehavior.Acid)
@@ -227,7 +228,7 @@ public sealed record AuthoritativeNativeCatacombsRangedAction(
     }
 }
 
-internal readonly record struct AuthoritativeNativeCatacombsRangedActionStep(
-    AuthoritativeNativeCatacombsRangedAction Action,
+internal readonly record struct AuthoritativeNativeRangedActionStep(
+    AuthoritativeNativeRangedAction Action,
     bool Release,
     bool Completed);

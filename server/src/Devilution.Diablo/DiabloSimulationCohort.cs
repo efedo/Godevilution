@@ -1467,8 +1467,8 @@ public sealed partial class DiabloSimulation
                 ? new(deferredValidations is null
                         ? WorldState.CaptureNativeCatacombsDoorStates().SelectMany(floor => floor.Doors).ToArray()
                         : WorldState.CaptureNativeCatacombsDoorsForDeferredEncoding(),
-                    WorldState.CaptureNativeCatacombsMonsterPhases(), WorldState.CaptureNativeCatacombsRangedActions(),
-                    WorldState.CaptureNativeCatacombsArrows())
+                    WorldState.CaptureNativeMonsterPhases(), WorldState.CaptureNativeRangedActions(),
+                    WorldState.CaptureNativeArrows())
                 : null,
         };
         if (validateShape)

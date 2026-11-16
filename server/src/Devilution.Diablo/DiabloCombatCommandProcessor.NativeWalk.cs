@@ -1,3 +1,4 @@
+using Devilution.Domain;
 namespace Devilution.Diablo;
 
 /** Persisted native Walk animation, including its initial skipped frame. */
@@ -20,7 +21,7 @@ public sealed partial class DiabloCombatCommandProcessor
             ?? throw new InvalidDataException("An owned native walk lost its animation cursor.");
         var native = target.NativeInitialization!;
         if (cursor.FrameIndex == native.NativeWalkFrameCount - 1) {
-            if (native.CatacombsDepth is >= 5 and <= 8)
+            if (native.IsDungeonMonster)
                 RecordNativeWalkStand(target);
             target.CompleteMovement();
             target.RestoreFallenAnimation(0, 0);
@@ -51,7 +52,7 @@ public sealed partial class DiabloCombatCommandProcessor
     {
         var mode = NativeMovementMode(
             target.FuturePositionX - target.PositionX, target.FuturePositionY - target.PositionY);
-        if (IsNativeCatacombsRangedFamily(target)) {
+        if (IsNativeRangedFamily(target)) {
             StartNativeStand(target, mode);
             return;
         }

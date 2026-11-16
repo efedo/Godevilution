@@ -1,23 +1,24 @@
+using Devilution.Domain;
 namespace Devilution.Diablo;
 
 public sealed partial class DiabloWorldState
 {
-    private readonly Dictionary<uint, AuthoritativeNativeCatacombsRangedAction> nativeCatacombsRangedActions = [];
+    private readonly Dictionary<uint, AuthoritativeNativeRangedAction> nativeRangedActions = [];
 
-    private AuthoritativeMonsterMissileCatalog? NativeCatacombsRangedMissiles(uint levelId)
+    private AuthoritativeMonsterMissileCatalog? NativeRangedMissiles(uint levelId)
         => FindLevelState(levelId)?.RangedMissiles;
 
-    internal IReadOnlyList<AuthoritativeNativeCatacombsRangedAction> CaptureNativeCatacombsRangedActions()
-        => CaptureNativeCatacombsRangedActionsCore(null);
+    internal IReadOnlyList<AuthoritativeNativeRangedAction> CaptureNativeRangedActions()
+        => CaptureNativeRangedActionsCore(null);
 
-    internal IReadOnlyList<AuthoritativeNativeCatacombsRangedAction> CaptureNativeCatacombsRangedActions(
+    internal IReadOnlyList<AuthoritativeNativeRangedAction> CaptureNativeRangedActions(
         uint levelId)
-        => CaptureNativeCatacombsRangedActionsCore(levelId);
+        => CaptureNativeRangedActionsCore(levelId);
 
-    private IReadOnlyList<AuthoritativeNativeCatacombsRangedAction> CaptureNativeCatacombsRangedActionsCore(
+    private IReadOnlyList<AuthoritativeNativeRangedAction> CaptureNativeRangedActionsCore(
         uint? levelId)
     {
-        var values = nativeCatacombsRangedActions.Values
+        var values = nativeRangedActions.Values
             .Where(action => levelId is null || action.LevelId == levelId)
             .OrderBy(action => action.LevelId)
             .ThenBy(action => action.NativeSlot)
@@ -26,36 +27,36 @@ public sealed partial class DiabloWorldState
             action.ValidateShape();
             if (!CombatTargets.TryGetValue(action.EntityId, out var target))
                 throw new InvalidDataException("A pending Catacombs ranged action lost its live actor before capture.");
-            var bindings = RequireNativeCatacombsRangedBindings(target);
+            var bindings = RequireNativeRangedBindings(target);
             action.ValidateTarget(target, bindings.Fingerprint);
-            ValidateNativeCatacombsRangedActor(target, bindings);
-            action.ValidateMissile(ResolveNativeCatacombsRangedMissile(bindings, target, action));
+            ValidateNativeRangedActor(target, bindings);
+            action.ValidateMissile(ResolveNativeRangedMissile(bindings, target, action));
         }
         return Array.AsReadOnly(values.Select(action => action with { }).ToArray());
     }
 
-    internal void ConfigureNativeCatacombsRangedActions(
+    internal void ConfigureNativeRangedActions(
         AuthoritativeNativePopulationBindings bindings,
         AuthoritativeMonsterMissileCatalog missiles,
-        IReadOnlyList<AuthoritativeNativeCatacombsRangedAction>? saved = null)
+        IReadOnlyList<AuthoritativeNativeRangedAction>? saved = null)
     {
         ArgumentNullException.ThrowIfNull(bindings);
         ArgumentNullException.ThrowIfNull(missiles);
-        var actual = saved ?? Array.Empty<AuthoritativeNativeCatacombsRangedAction>();
-        if (bindings.Family != AuthoritativeNativePopulationFamily.Catacombs
-            || bindings.Depth is < 5 or > 8
+        var actual = saved ?? Array.Empty<AuthoritativeNativeRangedAction>();
+        if (!bindings.UsesExtendedMonsterState
+            || !bindings.ItemFamilyContext.Descriptor.Contains(bindings.Depth)
             || bindings.LevelId == 0
             || NativePopulationForLevel(bindings.LevelId) is not { } current
             || !ReferenceEquals(current, bindings)
             || actual.Count > AuthoritativeCathedralThemeRoomState.MonsterCapacity
-            || NativeCatacombsRangedMissiles(bindings.LevelId) is not null)
+            || NativeRangedMissiles(bindings.LevelId) is not null)
             throw new InvalidDataException("Catacombs ranged actions require one exact, unconfigured floor owner.");
 
-        ValidateNativeCatacombsRangedMissileCoverage(bindings, missiles);
+        ValidateNativeRangedMissileCoverage(bindings, missiles);
 
         var ids = new HashSet<uint>();
         var slots = new HashSet<int>();
-        var detached = new List<AuthoritativeNativeCatacombsRangedAction>(actual.Count);
+        var detached = new List<AuthoritativeNativeRangedAction>(actual.Count);
         foreach (var action in actual) {
             ArgumentNullException.ThrowIfNull(action);
             action.ValidateShape();
@@ -64,7 +65,7 @@ public sealed partial class DiabloWorldState
                 || action.MetadataFingerprint != bindings.MonsterMetadataFingerprint
                 || !ids.Add(action.EntityId)
                 || !slots.Add(action.NativeSlot)
-                || nativeCatacombsRangedActions.ContainsKey(action.EntityId)
+                || nativeRangedActions.ContainsKey(action.EntityId)
                 || !CombatTargets.TryGetValue(action.EntityId, out var target))
                 throw new InvalidDataException("A saved Catacombs ranged action changed its floor owner or actor order.");
             if (!missiles.TryGet(target.NativeAi ?? string.Empty, target.MonsterId, out var missile)
@@ -72,67 +73,67 @@ public sealed partial class DiabloWorldState
                 || missile.MissileId != action.MissileId)
                 throw new InvalidDataException("A saved Catacombs ranged action is detached from its configured missile row.");
             action.ValidateTarget(target, bindings.Fingerprint);
-            ValidateNativeCatacombsRangedActor(target, bindings);
+            ValidateNativeRangedActor(target, bindings);
             action.ValidateMissile(missile);
             detached.Add(action with { });
         }
 
         foreach (var action in detached)
-            nativeCatacombsRangedActions.Add(action.EntityId, action);
+            nativeRangedActions.Add(action.EntityId, action);
         LevelStateFor(bindings.LevelId).RangedMissiles = missiles;
     }
 
     /** Checks the complete owner/action relationship before admission, capture, or restore. */
-    internal void ValidateNativeCatacombsRangedActions(AuthoritativeNativePopulationBindings bindings)
+    internal void ValidateNativeRangedActions(AuthoritativeNativePopulationBindings bindings)
     {
         ArgumentNullException.ThrowIfNull(bindings);
-        if (bindings.Family != AuthoritativeNativePopulationFamily.Catacombs
-            || bindings.Depth is < 5 or > 8
+        if (!bindings.UsesExtendedMonsterState
+            || !bindings.ItemFamilyContext.Descriptor.Contains(bindings.Depth)
             || NativePopulationForLevel(bindings.LevelId) is not { } current
             || !ReferenceEquals(current, bindings)
-            || NativeCatacombsRangedMissiles(bindings.LevelId) is null)
+            || NativeRangedMissiles(bindings.LevelId) is null)
             throw new InvalidDataException("Catacombs ranged action state is not configured for this exact floor owner.");
 
         if (LevelValues(state => state.RangedMissiles).Any(entry =>
-                NativePopulationForLevel(entry.Key) is not { Family: AuthoritativeNativePopulationFamily.Catacombs }))
+                NativePopulationForLevel(entry.Key) is not { UsesExtendedMonsterState: true }))
             throw new InvalidDataException("Catacombs ranged configuration contains an orphan floor or missile catalog.");
 
-        foreach (var action in nativeCatacombsRangedActions.Values) {
+        foreach (var action in nativeRangedActions.Values) {
             var actionBindings = NativePopulationForLevel(action.LevelId);
-            if (actionBindings is not { Family: AuthoritativeNativePopulationFamily.Catacombs }
-                || actionBindings.Depth is < 5 or > 8
+            if (actionBindings is not { UsesExtendedMonsterState: true }
+                || !actionBindings.ItemFamilyContext.Descriptor.Contains(actionBindings.Depth)
                 || actionBindings.LevelId != action.LevelId
-                || NativeCatacombsRangedMissiles(action.LevelId) is null
+                || NativeRangedMissiles(action.LevelId) is null
                 || !CombatTargets.TryGetValue(action.EntityId, out var target))
                 throw new InvalidDataException("A pending Catacombs ranged action is detached from its live floor owner or combat target.");
             action.ValidateTarget(target, actionBindings.Fingerprint);
-            ValidateNativeCatacombsRangedActor(target, actionBindings);
-            action.ValidateMissile(ResolveNativeCatacombsRangedMissile(actionBindings, target, action));
+            ValidateNativeRangedActor(target, actionBindings);
+            action.ValidateMissile(ResolveNativeRangedMissile(actionBindings, target, action));
         }
     }
 
-    internal bool HasNativeCatacombsRangedAction(uint entityId)
-        => nativeCatacombsRangedActions.ContainsKey(entityId);
+    internal bool HasNativeRangedAction(uint entityId)
+        => nativeRangedActions.ContainsKey(entityId);
 
-    internal bool TryGetNativeCatacombsRangedAction(
+    internal bool TryGetNativeRangedAction(
         AuthoritativeCombatTarget target,
-        out AuthoritativeNativeCatacombsRangedAction action)
+        out AuthoritativeNativeRangedAction action)
     {
         ArgumentNullException.ThrowIfNull(target);
         action = null!;
-        if (!nativeCatacombsRangedActions.TryGetValue(target.EntityId, out var current))
+        if (!nativeRangedActions.TryGetValue(target.EntityId, out var current))
             return false;
         if (!CombatTargets.TryGetValue(target.EntityId, out var liveTarget) || !ReferenceEquals(target, liveTarget))
             throw new InvalidDataException("A Catacombs ranged action cannot advance a detached target clone.");
-        var bindings = RequireNativeCatacombsRangedBindings(target);
+        var bindings = RequireNativeRangedBindings(target);
         current.ValidateTarget(target, bindings.Fingerprint);
-        ValidateNativeCatacombsRangedActor(target, bindings);
-        current.ValidateMissile(ResolveNativeCatacombsRangedMissile(bindings, target, current));
+        ValidateNativeRangedActor(target, bindings);
+        current.ValidateMissile(ResolveNativeRangedMissile(bindings, target, current));
         action = current with { };
         return true;
     }
 
-    internal void StartNativeCatacombsRangedAction(
+    internal void StartNativeRangedAction(
         AuthoritativeCombatTarget target,
         AuthoritativeMonsterMissileDefinition missile,
         AuthoritativePlayerState victim,
@@ -141,26 +142,26 @@ public sealed partial class DiabloWorldState
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(missile);
         ArgumentNullException.ThrowIfNull(victim);
-        var bindings = RequireNativeCatacombsRangedBindings(target);
-        if (NativeCatacombsRangedMissiles(bindings.LevelId) is null
+        var bindings = RequireNativeRangedBindings(target);
+        if (NativeRangedMissiles(bindings.LevelId) is null
             || !CombatTargets.TryGetValue(target.EntityId, out var currentTarget)
             || !ReferenceEquals(target, currentTarget)
-            || nativeCatacombsRangedActions.ContainsKey(target.EntityId))
+            || nativeRangedActions.ContainsKey(target.EntityId))
             throw new InvalidOperationException("A Catacombs ranged action requires an active, configured actor without another action.");
-        ValidateNativeCatacombsRangedActor(target, bindings);
-        ValidateNativeCatacombsRangedMissile(bindings, target, missile);
+        ValidateNativeRangedActor(target, bindings);
+        ValidateNativeRangedMissile(bindings, target, missile);
         if (victim.EntityId == 0 || victim.LevelId != target.LevelId)
             throw new InvalidDataException("A Catacombs ranged action requires a same-floor target.");
 
-        var action = AuthoritativeNativeCatacombsRangedAction.Create(
+        var action = AuthoritativeNativeRangedAction.Create(
             target, missile, victim.EntityId, victim.FuturePositionX, victim.FuturePositionY,
             attackSeed, bindings.Fingerprint);
         action.ValidateMissile(missile);
         target.ClearNativePresentationCursor();
-        nativeCatacombsRangedActions.Add(target.EntityId, action);
+        nativeRangedActions.Add(target.EntityId, action);
     }
 
-    internal AuthoritativeNativeCatacombsRangedActionStep AdvanceNativeCatacombsRangedAction(
+    internal AuthoritativeNativeRangedActionStep AdvanceNativeRangedAction(
         AuthoritativeCombatTarget target,
         AuthoritativeMonsterMissileDefinition missile,
         int? targetFutureX,
@@ -170,30 +171,30 @@ public sealed partial class DiabloWorldState
         ArgumentNullException.ThrowIfNull(missile);
         if (targetFutureX.HasValue != targetFutureY.HasValue)
             throw new InvalidDataException("A Catacombs ranged target endpoint must provide both coordinates or neither.");
-        if (!TryGetNativeCatacombsRangedAction(target, out var action))
+        if (!TryGetNativeRangedAction(target, out var action))
             throw new InvalidOperationException("No Catacombs ranged action is active for this actor.");
-        var bindings = RequireNativeCatacombsRangedBindings(target);
-        ValidateNativeCatacombsRangedMissile(bindings, target, missile);
+        var bindings = RequireNativeRangedBindings(target);
+        ValidateNativeRangedMissile(bindings, target, missile);
         if (targetFutureX is { } x && targetFutureY is { } y)
             action = action with { TargetX = x, TargetY = y };
         action.ValidateShape();
         var step = action.Advance();
         if (step.Completed)
-            nativeCatacombsRangedActions.Remove(target.EntityId);
+            nativeRangedActions.Remove(target.EntityId);
         else
-            nativeCatacombsRangedActions[target.EntityId] = step.Action;
+            nativeRangedActions[target.EntityId] = step.Action;
         return step;
     }
 
-    internal void CancelNativeCatacombsRangedAction(uint entityId)
-        => nativeCatacombsRangedActions.Remove(entityId);
+    internal void CancelNativeRangedAction(uint entityId)
+        => nativeRangedActions.Remove(entityId);
 
     /** Returns whether a C2 initial SpecialStand cursor still owns this tick and whether it ended naturally. */
     internal (bool Active, bool CompletedNaturally) AdvanceNativeCatacombsInitialSpecialStand(
         AuthoritativeCombatTarget target)
     {
         ArgumentNullException.ThrowIfNull(target);
-        if (target.NativeInitialization is not { CatacombsDepth: >= 5 and <= 8 }
+        if (target.NativeInitialization is not { IsDungeonMonster: true }
             || !nativeInitialSpecialStand.TryGetValue(target.EntityId, out var before)
             || before.Completed)
             return (false, false);
@@ -248,27 +249,27 @@ public sealed partial class DiabloWorldState
             && !target.IsMoving
             && target.NativeMeleeCursor is not { HitRecovery: true };
 
-    private AuthoritativeNativePopulationBindings RequireNativeCatacombsRangedBindings(
+    private AuthoritativeNativePopulationBindings RequireNativeRangedBindings(
         AuthoritativeCombatTarget target)
     {
         var bindings = NativePopulationForEntity(target.EntityId);
         if (bindings is null
-            || bindings.Family != AuthoritativeNativePopulationFamily.Catacombs
-            || bindings.Depth is < 5 or > 8
+            || !bindings.UsesExtendedMonsterState
+            || !bindings.ItemFamilyContext.Descriptor.Contains(bindings.Depth)
             || bindings.LevelId != target.LevelId
             || target.NativeInitialization is not { } initialization
-            || initialization.CatacombsDepth != bindings.Depth
+            || initialization.DungeonDepth != bindings.Depth
             || initialization.MetadataFingerprint != bindings.MonsterMetadataFingerprint)
             throw new InvalidDataException("A Catacombs ranged action has no matching admitted floor binding.");
         return bindings;
     }
 
-    private AuthoritativeMonsterMissileDefinition ResolveNativeCatacombsRangedMissile(
+    private AuthoritativeMonsterMissileDefinition ResolveNativeRangedMissile(
         AuthoritativeNativePopulationBindings bindings,
         AuthoritativeCombatTarget target,
-        AuthoritativeNativeCatacombsRangedAction action)
+        AuthoritativeNativeRangedAction action)
     {
-        if (NativeCatacombsRangedMissiles(bindings.LevelId) is not { } catalog
+        if (NativeRangedMissiles(bindings.LevelId) is not { } catalog
             || !catalog.TryGet(target.NativeAi ?? string.Empty, target.MonsterId, out var missile)
             || missile.NativeAi != target.NativeAi
             || missile.MissileId != action.MissileId)
@@ -276,20 +277,20 @@ public sealed partial class DiabloWorldState
         return missile;
     }
 
-    private void ValidateNativeCatacombsRangedMissile(
+    private void ValidateNativeRangedMissile(
         AuthoritativeNativePopulationBindings bindings,
         AuthoritativeCombatTarget target,
         AuthoritativeMonsterMissileDefinition missile)
     {
-        if (NativeCatacombsRangedMissiles(bindings.LevelId) is not { } catalog
+        if (NativeRangedMissiles(bindings.LevelId) is not { } catalog
             || !catalog.TryGet(target.NativeAi ?? string.Empty, target.MonsterId, out var configured)
             || configured.NativeAi != target.NativeAi
-            || AuthoritativeNativeCatacombsRangedAction.ComputeMissileMappingFingerprint(configured)
-                != AuthoritativeNativeCatacombsRangedAction.ComputeMissileMappingFingerprint(missile))
+            || AuthoritativeNativeRangedAction.ComputeMissileMappingFingerprint(configured)
+                != AuthoritativeNativeRangedAction.ComputeMissileMappingFingerprint(missile))
             throw new InvalidDataException("A Catacombs ranged action changed its admitted missile catalog mapping.");
     }
 
-    private void ValidateNativeCatacombsRangedActor(
+    private void ValidateNativeRangedActor(
         AuthoritativeCombatTarget target,
         AuthoritativeNativePopulationBindings bindings)
     {
@@ -299,7 +300,7 @@ public sealed partial class DiabloWorldState
             || target.HitPointsQ6 <= 0
             || target.IsMoving
             || target.NativeMeleeCursor is not null
-            || HasNativeCatacombsMonsterPhase(target.EntityId)
+            || HasNativeMonsterPhase(target.EntityId)
             || nativeInitialSpecialStand.TryGetValue(target.EntityId, out var emergence) && !emergence.Completed)
             throw new InvalidDataException("A pending Catacombs ranged action changed actor state or overlaps another native mode owner.");
     }
@@ -326,7 +327,7 @@ public sealed partial class DiabloWorldState
             && bindings.IsSarcophagusReservationSpawned(sarcophagus.LinkedMonsterSlot, target.EntityId, this);
     }
 
-    private void ValidateNativeCatacombsRangedMissileCoverage(
+    private void ValidateNativeRangedMissileCoverage(
         AuthoritativeNativePopulationBindings bindings,
         AuthoritativeMonsterMissileCatalog missiles)
     {
@@ -342,8 +343,8 @@ public sealed partial class DiabloWorldState
                 || target.NativeAi != nativeAi
                 || !missiles.TryGet(nativeAi, target.MonsterId, out var missile)
                 || missile.NativeAi != nativeAi
-                || (!AuthoritativeNativeCatacombsRangedAction.IsSupportedOrdinaryController(target, missile)
-                    && !AuthoritativeNativeCatacombsRangedAction.IsSupportedSpecialController(target, missile)))
+                || (!AuthoritativeNativeRangedAction.IsSupportedOrdinaryController(target, missile)
+                    && !AuthoritativeNativeRangedAction.IsSupportedSpecialController(target, missile)))
                 throw new InvalidDataException("A live Catacombs ranged actor lacks its exact supported missile mapping.");
         }
 

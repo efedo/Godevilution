@@ -36,7 +36,7 @@ public sealed class AuthoritativeNativeCatacombsArrowPlayerOracleTests
         var row = document.RootElement.GetProperty("cases").EnumerateArray()
             .Single(value => value.GetProperty("name").GetString() == caseName);
         using var fixture = CreateFixture(row.GetProperty("heroClassId").GetUInt32());
-        var method = typeof(DiabloCombatCommandProcessor).GetMethod("ResolveNativeCatacombsArrowPlayerHit",
+        var method = typeof(DiabloCombatCommandProcessor).GetMethod("ResolveNativeArrowPlayerHit",
             BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.NotNull(method);
         var comparisons = 0;
@@ -134,7 +134,7 @@ public sealed class AuthoritativeNativeCatacombsArrowPlayerOracleTests
         });
     }
 
-    private static AuthoritativeNativeCatacombsArrowState State(JsonElement row, JsonElement source,
+    private static AuthoritativeNativeArrowState State(JsonElement row, JsonElement source,
         JsonElement missile, JsonElement launch, AuthoritativePlayerState player)
     {
         var startX = X(missile, "start");
@@ -142,7 +142,7 @@ public sealed class AuthoritativeNativeCatacombsArrowPlayerOracleTests
         var targetX = N(launch, "requestedTargetX");
         var targetY = N(launch, "requestedTargetY");
         var direction = N(launch, "launchFacingDirection");
-        var destination = AuthoritativeNativeCatacombsArrowState.ResolveEffectiveDestination(
+        var destination = AuthoritativeNativeArrowState.ResolveEffectiveDestination(
             startX, startY, targetX, targetY, direction);
         return new(checked((uint)N(missile, "ordinal")), 0x40000001, N(row, "sourceSlot"), 1,
             N(row, "sourceType"), 5, 5, player.EntityId, N(row, "heroClassId"), "SkeletonRanged",

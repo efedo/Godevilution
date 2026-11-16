@@ -1,3 +1,4 @@
+using Devilution.Protocol;
 using System.Diagnostics.CodeAnalysis;
 using Devilution.Protocol.V1;
 using Godot;
@@ -44,7 +45,7 @@ public partial class SessionAcceptance
     {
         var snapshot = main.ObservedSnapshot!;
         var levelId = snapshot.Players.Single().LevelId;
-        if (levelId is < 5 or > 8)
+        if (!NativeDungeonFamilies.Catacombs.Contains(levelId))
             return nativeCatacombsObjects;
         if (nativeCatacombsRequiredDoor is { } required && required.Level == levelId)
             await RequireNativeCatacombsDoorAsync(main, required);

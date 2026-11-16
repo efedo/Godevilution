@@ -2,23 +2,23 @@ namespace Devilution.Diablo;
 
 public sealed partial class DiabloWorldState
 {
-    private readonly Dictionary<uint, AuthoritativeNativeCatacombsMonsterPhase> nativeCatacombsMonsterPhases = [];
+    private readonly Dictionary<uint, AuthoritativeNativeMonsterPhase> nativeMonsterPhases = [];
 
-    internal IReadOnlyList<AuthoritativeNativeCatacombsMonsterPhase> CaptureNativeCatacombsMonsterPhases()
+    internal IReadOnlyList<AuthoritativeNativeMonsterPhase> CaptureNativeMonsterPhases()
         => Array.AsReadOnly(LevelValues(state => state.MonsterPhaseBindings).OrderBy(entry => entry.Key)
             .SelectMany(entry => entry.Value.Select(phase => phase.EntityId))
-            .Where(nativeCatacombsMonsterPhases.ContainsKey)
-            .Select(entityId => nativeCatacombsMonsterPhases[entityId] with { }).ToArray());
+            .Where(nativeMonsterPhases.ContainsKey)
+            .Select(entityId => nativeMonsterPhases[entityId] with { }).ToArray());
 
-    internal IReadOnlyList<AuthoritativeNativeCatacombsMonsterPhase> CaptureNativeCatacombsMonsterPhases(uint levelId)
+    internal IReadOnlyList<AuthoritativeNativeMonsterPhase> CaptureNativeMonsterPhases(uint levelId)
         => Array.AsReadOnly((FindLevelState(levelId)?.MonsterPhaseBindings ?? [])
             .Select(phase => phase.EntityId)
-            .Where(nativeCatacombsMonsterPhases.ContainsKey)
-            .Select(entityId => nativeCatacombsMonsterPhases[entityId] with { }).ToArray());
+            .Where(nativeMonsterPhases.ContainsKey)
+            .Select(entityId => nativeMonsterPhases[entityId] with { }).ToArray());
 
-    internal void ConfigureNativeCatacombsMonsterPhases(
-        AuthoritativeCatacombsMonsterRuntimeAdapterResult admission,
-        IReadOnlyList<AuthoritativeNativeCatacombsMonsterPhase>? saved = null)
+    internal void ConfigureNativeMonsterPhases(
+        AuthoritativeNativeMonsterRuntimeAdapterResult admission,
+        IReadOnlyList<AuthoritativeNativeMonsterPhase>? saved = null)
     {
         ArgumentNullException.ThrowIfNull(admission);
         if (FindLevelState(admission.LevelId)?.MonsterPhaseBindings is not null)
@@ -29,7 +29,7 @@ public sealed partial class DiabloWorldState
         if (actual.Count != expected.Count)
             throw new InvalidDataException("Catacombs phase state omitted or added a generated Gargoyle.");
 
-        var detached = new Dictionary<uint, AuthoritativeNativeCatacombsMonsterPhase>();
+        var detached = new Dictionary<uint, AuthoritativeNativeMonsterPhase>();
         for (var index = 0; index < expected.Count; index++)
         {
             var phase = actual[index];
@@ -41,7 +41,7 @@ public sealed partial class DiabloWorldState
                     State = bound.State,
                 } != bound
                 || phase.LevelId != admission.LevelId
-                || nativeCatacombsMonsterPhases.ContainsKey(phase.EntityId)
+                || nativeMonsterPhases.ContainsKey(phase.EntityId)
                 || !detached.TryAdd(phase.EntityId, phase with { }))
                 throw new InvalidDataException("Catacombs phase order or immutable monster binding changed.");
 
@@ -59,16 +59,16 @@ public sealed partial class DiabloWorldState
                 if (target.NativeInitialization!.InitialState != admissionRecord.InitialState
                     || target.NativeInitialization.MetadataFingerprint != admission.SharedRuntime.MetadataFingerprint)
                     throw new InvalidDataException("A Catacombs phase actor changed its admitted native initialization.");
-                if ((phase.State is AuthoritativeNativeCatacombsMonsterPhaseState.Frozen
-                    or AuthoritativeNativeCatacombsMonsterPhaseState.Playing)
+                if ((phase.State is AuthoritativeNativeMonsterPhaseState.Frozen
+                    or AuthoritativeNativeMonsterPhaseState.Playing)
                     && (target.IsMoving || target.HitPointsQ6 <= 0
                         || target.PositionX != target.NativeInitialization!.InitialState.Tile.X
                         || target.PositionY != target.NativeInitialization.InitialState.Tile.Y
                         || target.FuturePositionX != target.PositionX || target.FuturePositionY != target.PositionY))
                     throw new InvalidDataException("An active native Gargoyle phase changed position or died without interruption.");
             }
-            else if (phase.State is not (AuthoritativeNativeCatacombsMonsterPhaseState.Completed
-                    or AuthoritativeNativeCatacombsMonsterPhaseState.Interrupted)
+            else if (phase.State is not (AuthoritativeNativeMonsterPhaseState.Completed
+                    or AuthoritativeNativeMonsterPhaseState.Interrupted)
                 || !Corpses.TryGetValue(phase.EntityId, out var corpse)
                 || corpse.LevelId != phase.LevelId
                 || !ContainsPosition(corpse.LevelId, corpse.PositionX, corpse.PositionY))
@@ -78,20 +78,20 @@ public sealed partial class DiabloWorldState
         }
 
         foreach (var phase in actual)
-            nativeCatacombsMonsterPhases.Add(phase.EntityId, phase with { });
+            nativeMonsterPhases.Add(phase.EntityId, phase with { });
         LevelStateFor(admission.LevelId).MonsterPhaseBindings = Array.AsReadOnly(expected.Select(phase => phase with { }).ToArray());
     }
 
     /** Validates mutable phase clocks against the complete immutable per-floor admission. */
-    internal void ValidateNativeCatacombsMonsterPhases(AuthoritativeNativePopulationBindings owner)
+    internal void ValidateNativeMonsterPhases(AuthoritativeNativePopulationBindings owner)
     {
         if (owner.Family != AuthoritativeNativePopulationFamily.Catacombs
             || !ReferenceEquals(NativePopulationForLevel(owner.LevelId), owner)
             || FindLevelState(owner.LevelId) is not { MonsterPhaseBindings: { } bindings }
-            || nativeCatacombsMonsterPhases.Values.Count(phase => phase.LevelId == owner.LevelId) != bindings.Count)
+            || nativeMonsterPhases.Values.Count(phase => phase.LevelId == owner.LevelId) != bindings.Count)
             throw new InvalidDataException("Catacombs phase coverage lost its exact per-floor population owner.");
         foreach (var bound in bindings) {
-            if (!nativeCatacombsMonsterPhases.TryGetValue(bound.EntityId, out var phase))
+            if (!nativeMonsterPhases.TryGetValue(bound.EntityId, out var phase))
                 throw new InvalidDataException("A Catacombs Gargoyle lost its retained phase clock.");
             phase.ValidateShape();
             if (phase with {
@@ -101,15 +101,15 @@ public sealed partial class DiabloWorldState
                 throw new InvalidDataException("A Catacombs phase changed its immutable native identity.");
             if (CombatTargets.TryGetValue(phase.EntityId, out var target)) {
                 ValidateNativeCatacombsPhaseTarget(target, phase);
-                if (phase.State is AuthoritativeNativeCatacombsMonsterPhaseState.Frozen
-                        or AuthoritativeNativeCatacombsMonsterPhaseState.Playing
+                if (phase.State is AuthoritativeNativeMonsterPhaseState.Frozen
+                        or AuthoritativeNativeMonsterPhaseState.Playing
                     && (target.HitPointsQ6 <= 0 || target.IsMoving
                         || target.PositionX != target.NativeInitialization!.InitialState.Tile.X
                         || target.PositionY != target.NativeInitialization.InitialState.Tile.Y
                         || target.FuturePositionX != target.PositionX || target.FuturePositionY != target.PositionY))
                     throw new InvalidDataException("An active Catacombs Gargoyle phase moved or died without interruption.");
-            } else if (phase.State is not (AuthoritativeNativeCatacombsMonsterPhaseState.Completed
-                        or AuthoritativeNativeCatacombsMonsterPhaseState.Interrupted)
+            } else if (phase.State is not (AuthoritativeNativeMonsterPhaseState.Completed
+                        or AuthoritativeNativeMonsterPhaseState.Interrupted)
                 || !Corpses.TryGetValue(phase.EntityId, out var corpse) || corpse.LevelId != owner.LevelId
                 || !ContainsPosition(corpse.LevelId, corpse.PositionX, corpse.PositionY)) {
                 throw new InvalidDataException("A Catacombs Gargoyle phase lost its live actor or terminal corpse.");
@@ -123,12 +123,12 @@ public sealed partial class DiabloWorldState
         ArgumentNullException.ThrowIfNull(target);
         if (target.HitPointsQ6 <= 0
             || !TryGetNativeCatacombsPhase(target, out var phase)
-            || phase.State != AuthoritativeNativeCatacombsMonsterPhaseState.Frozen)
+            || phase.State != AuthoritativeNativeMonsterPhaseState.Frozen)
             return false;
         var playing = phase.Start();
         if (playing == phase)
             return false;
-        nativeCatacombsMonsterPhases[target.EntityId] = playing;
+        nativeMonsterPhases[target.EntityId] = playing;
         return true;
     }
 
@@ -171,9 +171,9 @@ public sealed partial class DiabloWorldState
             || member.LeaderEntityId == 0 || member.LeaderEntityId == member.EntityId
             || !CombatTargets.TryGetValue(member.LeaderEntityId, out var leader)
             || leader.LevelId != member.LevelId
-            || !nativeCatacombsMonsterPhases.ContainsKey(leader.EntityId)
+            || !nativeMonsterPhases.ContainsKey(leader.EntityId)
             || !TryGetNativeCatacombsPhase(leader, out var phase)
-            || phase.State != AuthoritativeNativeCatacombsMonsterPhaseState.Frozen)
+            || phase.State != AuthoritativeNativeMonsterPhaseState.Frozen)
             return false;
 
         return TryStartNativeCatacombsGargoylePhase(leader);
@@ -185,9 +185,9 @@ public sealed partial class DiabloWorldState
         ArgumentNullException.ThrowIfNull(target);
         if (!TryGetNativeCatacombsPhase(target, out var phase))
             return false;
-        if (phase.State == AuthoritativeNativeCatacombsMonsterPhaseState.Frozen)
+        if (phase.State == AuthoritativeNativeMonsterPhaseState.Frozen)
             return true;
-        if (phase.State != AuthoritativeNativeCatacombsMonsterPhaseState.Playing)
+        if (phase.State != AuthoritativeNativeMonsterPhaseState.Playing)
             return false;
         if (target.HitPointsQ6 <= 0 || target.IsMoving)
         {
@@ -196,31 +196,31 @@ public sealed partial class DiabloWorldState
         }
 
         var next = phase.Advance();
-        nativeCatacombsMonsterPhases[target.EntityId] = next;
-        return next.State == AuthoritativeNativeCatacombsMonsterPhaseState.Playing;
+        nativeMonsterPhases[target.EntityId] = next;
+        return next.State == AuthoritativeNativeMonsterPhaseState.Playing;
     }
 
     internal void InterruptNativeCatacombsGargoyle(uint entityId)
     {
-        if (nativeCatacombsMonsterPhases.TryGetValue(entityId, out var phase))
-            nativeCatacombsMonsterPhases[entityId] = phase.Interrupt();
+        if (nativeMonsterPhases.TryGetValue(entityId, out var phase))
+            nativeMonsterPhases[entityId] = phase.Interrupt();
     }
 
-    internal AuthoritativeNativeCatacombsMonsterPhase? NativeCatacombsMonsterPhase(uint entityId)
-        => nativeCatacombsMonsterPhases.TryGetValue(entityId, out var phase) ? phase with { } : null;
+    internal AuthoritativeNativeMonsterPhase? NativeMonsterPhase(uint entityId)
+        => nativeMonsterPhases.TryGetValue(entityId, out var phase) ? phase with { } : null;
 
     /** Lets the C2 tick reach frozen/playing animation before its normal inactive-AI skip. */
-    internal bool HasNativeCatacombsMonsterPhase(uint entityId)
-        => nativeCatacombsMonsterPhases.TryGetValue(entityId, out var phase)
-            && phase.State is AuthoritativeNativeCatacombsMonsterPhaseState.Frozen
-                or AuthoritativeNativeCatacombsMonsterPhaseState.Playing;
+    internal bool HasNativeMonsterPhase(uint entityId)
+        => nativeMonsterPhases.TryGetValue(entityId, out var phase)
+            && phase.State is AuthoritativeNativeMonsterPhaseState.Frozen
+                or AuthoritativeNativeMonsterPhaseState.Playing;
 
     private bool TryStartNativeCatacombsGargoylePhase(AuthoritativeCombatTarget target)
     {
         if (!TryGetNativeCatacombsPhase(target, out var phase)
-            || phase.State != AuthoritativeNativeCatacombsMonsterPhaseState.Frozen)
+            || phase.State != AuthoritativeNativeMonsterPhaseState.Frozen)
             return false;
-        nativeCatacombsMonsterPhases[target.EntityId] = phase.Start();
+        nativeMonsterPhases[target.EntityId] = phase.Start();
         return true;
     }
 
@@ -229,22 +229,22 @@ public sealed partial class DiabloWorldState
         if (target.HitPointsQ6 <= 0)
             return false;
 
-        if (nativeCatacombsMonsterPhases.ContainsKey(target.EntityId)
+        if (nativeMonsterPhases.ContainsKey(target.EntityId)
             && TryGetNativeCatacombsPhase(target, out var phase)
-            && phase.State is (AuthoritativeNativeCatacombsMonsterPhaseState.Frozen
-                or AuthoritativeNativeCatacombsMonsterPhaseState.Playing))
+            && phase.State is (AuthoritativeNativeMonsterPhaseState.Frozen
+                or AuthoritativeNativeMonsterPhaseState.Playing))
             return true;
 
-        return target.NativeInitialization is { CatacombsDepth: >= 5 and <= 8 }
+        return target.NativeInitialization is { IsDungeonMonster: true }
             && target.NativeMeleeCursor is { UsesSpecialAttack: true, HitRecovery: false };
     }
 
     private bool TryGetNativeCatacombsPhase(
         AuthoritativeCombatTarget target,
-        out AuthoritativeNativeCatacombsMonsterPhase phase)
+        out AuthoritativeNativeMonsterPhase phase)
     {
         phase = null!;
-        if (!nativeCatacombsMonsterPhases.TryGetValue(target.EntityId, out var candidate))
+        if (!nativeMonsterPhases.TryGetValue(target.EntityId, out var candidate))
             return false;
         candidate.ValidateShape();
         ValidateNativeCatacombsPhaseTarget(target, candidate);
@@ -254,7 +254,7 @@ public sealed partial class DiabloWorldState
 
     private static void ValidateNativeCatacombsPhaseTarget(
         AuthoritativeCombatTarget target,
-        AuthoritativeNativeCatacombsMonsterPhase phase)
+        AuthoritativeNativeMonsterPhase phase)
     {
         var initialization = target.NativeInitialization;
         if (initialization is null

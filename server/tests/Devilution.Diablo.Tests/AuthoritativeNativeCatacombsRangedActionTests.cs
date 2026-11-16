@@ -10,7 +10,7 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
     public void NormalAttackReleasesOnEachEffectFrameTickAndCompletesAtGraphicEnd()
     {
         var action = CreateClock(frameCount: 3, ticksPerFrame: 2, special: false);
-        var steps = new List<AuthoritativeNativeCatacombsRangedActionStep>();
+        var steps = new List<AuthoritativeNativeRangedActionStep>();
         for (var tick = 0; tick < 5; tick++) {
             var step = action.Advance();
             steps.Add(step);
@@ -29,7 +29,7 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
     public void SpecialAttackReleasesOnlyOnFinalMetadataFrameAtCounterZero()
     {
         var action = CreateClock(frameCount: 3, ticksPerFrame: 2, special: true);
-        var steps = new List<AuthoritativeNativeCatacombsRangedActionStep>();
+        var steps = new List<AuthoritativeNativeRangedActionStep>();
         for (var tick = 0; tick < 5; tick++) {
             var step = action.Advance();
             steps.Add(step);
@@ -47,7 +47,7 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
     public void SourceEffectFrameIsIndependentFromGraphicFrameCount()
     {
         var skeleton = CreateTarget("SkeletonRanged", normalEffectFrame: 2);
-        var normal = AuthoritativeNativeCatacombsRangedAction.Create(
+        var normal = AuthoritativeNativeRangedAction.Create(
             skeleton,
             new AuthoritativeMonsterMissileDefinition(
                 "SkeletonRanged", "Arrow", AuthoritativeProjectileBehavior.MonsterArrow),
@@ -67,7 +67,7 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
         Assert.Equal(7, normalSteps);
 
         var acid = CreateTarget("Acid", specialEffectFrame: 4);
-        var special = AuthoritativeNativeCatacombsRangedAction.Create(
+        var special = AuthoritativeNativeRangedAction.Create(
             acid, CreateAcidMissile(), targetEntityId: 905, targetX: 21, targetY: 11, attackSeed: 2,
             populationFingerprint: PopulationFingerprint);
         Assert.Equal((5, 3), (special.ActionFrameCount, special.EffectFrame));
@@ -85,13 +85,13 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
 
         var normalMismatch = CreateTarget("SkeletonRanged", normalEffectFrame: 3);
         Assert.Throws<InvalidDataException>(() => normal.ValidateTarget(normalMismatch, PopulationFingerprint));
-        Assert.Throws<InvalidDataException>(() => AuthoritativeNativeCatacombsRangedAction.Create(
+        Assert.Throws<InvalidDataException>(() => AuthoritativeNativeRangedAction.Create(
             CreateTarget("SkeletonRanged", normalEffectFrame: 0),
             new AuthoritativeMonsterMissileDefinition(
                 "SkeletonRanged", "Arrow", AuthoritativeProjectileBehavior.MonsterArrow),
             targetEntityId: 907, targetX: 18, targetY: 10,
             attackSeed: 4, populationFingerprint: PopulationFingerprint));
-        Assert.Throws<InvalidDataException>(() => AuthoritativeNativeCatacombsRangedAction.Create(
+        Assert.Throws<InvalidDataException>(() => AuthoritativeNativeRangedAction.Create(
             CreateTarget("Acid", specialEffectFrame: 0), CreateAcidMissile(), targetEntityId: 906,
             targetX: 18, targetY: 10,
             attackSeed: 3, populationFingerprint: PopulationFingerprint));
@@ -122,7 +122,7 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
     {
         var target = CreateTarget("Acid");
         var missile = CreateAcidMissile();
-        var action = AuthoritativeNativeCatacombsRangedAction.Create(
+        var action = AuthoritativeNativeRangedAction.Create(
             target, missile, targetEntityId: 900, targetX: 21, targetY: 12, attackSeed: 0x12345678,
             populationFingerprint: PopulationFingerprint);
 
@@ -147,7 +147,7 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
         var target = CreateTarget("SkeletonRanged");
         var missile = new AuthoritativeMonsterMissileDefinition(
             "SkeletonRanged", "Arrow", AuthoritativeProjectileBehavior.MonsterArrow);
-        var action = AuthoritativeNativeCatacombsRangedAction.Create(
+        var action = AuthoritativeNativeRangedAction.Create(
             target, missile, targetEntityId: 902, targetX: 20, targetY: 10, attackSeed: 99,
             populationFingerprint: PopulationFingerprint);
 
@@ -164,13 +164,13 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
     public void NativeZeroAnimationRateClampsToOneAndLegacyInitializationCannotStartC2Action()
     {
         var target = CreateTarget("Magma", attackTicks: 0, specialTicks: 0);
-        var action = AuthoritativeNativeCatacombsRangedAction.Create(
+        var action = AuthoritativeNativeRangedAction.Create(
             target, CreateMagmaMissile(), targetEntityId: 901, targetX: 20, targetY: 10, attackSeed: 7,
             populationFingerprint: PopulationFingerprint);
         Assert.Equal(1, action.TicksPerFrame);
 
         var legacy = CreateTarget("Magma", catacombsDepth: 0);
-        Assert.Throws<InvalidDataException>(() => AuthoritativeNativeCatacombsRangedAction.Create(
+        Assert.Throws<InvalidDataException>(() => AuthoritativeNativeRangedAction.Create(
             legacy, CreateMagmaMissile(), targetEntityId: 901, targetX: 20, targetY: 10, attackSeed: 7,
             populationFingerprint: PopulationFingerprint));
     }
@@ -182,16 +182,16 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
         var stormMissile = new AuthoritativeMonsterMissileDefinition(
             "Storm", "ThinLightning", AuthoritativeProjectileBehavior.Lightning,
             AuthoritativeMonsterRangedAttackMode.Ranged);
-        Assert.False(AuthoritativeNativeCatacombsRangedAction.IsSupportedOrdinaryController(storm, stormMissile));
-        Assert.False(AuthoritativeNativeCatacombsRangedAction.IsSupportedSpecialController(storm, stormMissile));
+        Assert.False(AuthoritativeNativeRangedAction.IsSupportedOrdinaryController(storm, stormMissile));
+        Assert.False(AuthoritativeNativeRangedAction.IsSupportedSpecialController(storm, stormMissile));
 
         var acidUnique = CreateTarget("AcidUnique");
         var acidMissile = CreateAcidMissile() with {
             NativeAi = "AcidUnique",
             AttackMode = AuthoritativeMonsterRangedAttackMode.Ranged,
         };
-        Assert.True(AuthoritativeNativeCatacombsRangedAction.IsSupportedSpecialController(acidUnique, acidMissile));
-        var acidUniqueAction = AuthoritativeNativeCatacombsRangedAction.Create(
+        Assert.True(AuthoritativeNativeRangedAction.IsSupportedSpecialController(acidUnique, acidMissile));
+        var acidUniqueAction = AuthoritativeNativeRangedAction.Create(
             acidUnique, acidMissile, targetEntityId: 906, targetX: 26, targetY: 14,
             attackSeed: 3, populationFingerprint: PopulationFingerprint);
         Assert.True(acidUniqueAction.UsesSpecialAttack);
@@ -201,12 +201,12 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
         var goat = CreateTarget("GoatRanged");
         var goatMissile = new AuthoritativeMonsterMissileDefinition(
             "GoatRanged", "Arrow", AuthoritativeProjectileBehavior.MonsterArrow);
-        Assert.True(AuthoritativeNativeCatacombsRangedAction.IsSupportedOrdinaryController(goat, goatMissile));
-        Assert.False(AuthoritativeNativeCatacombsRangedAction.IsSupportedOrdinaryController(
+        Assert.True(AuthoritativeNativeRangedAction.IsSupportedOrdinaryController(goat, goatMissile));
+        Assert.False(AuthoritativeNativeRangedAction.IsSupportedOrdinaryController(
             goat, goatMissile with { SpellId = 1 }));
-        Assert.False(AuthoritativeNativeCatacombsRangedAction.IsSupportedSpecialController(
+        Assert.False(AuthoritativeNativeRangedAction.IsSupportedSpecialController(
             acidUnique, acidMissile with { SpellId = 0 }));
-        var goatAction = AuthoritativeNativeCatacombsRangedAction.Create(
+        var goatAction = AuthoritativeNativeRangedAction.Create(
             goat, goatMissile, targetEntityId: 907, targetX: 24, targetY: 11,
             attackSeed: 4, populationFingerprint: PopulationFingerprint);
         Assert.False(goatAction.UsesSpecialAttack);
@@ -217,7 +217,7 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
     public void EffectMetadataIsNotClampedToNativeGraphicFrameCount()
     {
         var target = CreateTarget("SkeletonRanged", normalEffectFrame: 7);
-        var action = AuthoritativeNativeCatacombsRangedAction.Create(
+        var action = AuthoritativeNativeRangedAction.Create(
             target,
             new AuthoritativeMonsterMissileDefinition(
                 "SkeletonRanged", "Arrow", AuthoritativeProjectileBehavior.MonsterArrow),
@@ -247,13 +247,13 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
             fixture, depth: 6, seed: 743271966, nativeAi: "Acid");
         actor.RestoreActiveForTicks(0);
         actor.RestoreRangedAvoidanceMovementState(idleTicks: 13, movementMode: 2);
-        world.StartNativeCatacombsRangedAction(actor, missile, victim, attackSeed: 19);
+        world.StartNativeRangedAction(actor, missile, victim, attackSeed: 19);
 
         var expectedRandom = new DeterministicLegacyRandom(random.State);
         var released = 0;
         var completed = false;
         for (ulong tick = 1; tick <= 100; tick++) {
-            var action = Assert.Single(world.CaptureNativeCatacombsRangedActions(6));
+            var action = Assert.Single(world.CaptureNativeRangedActions(6));
             var releasesNow = action.FrameIndex == action.EffectFrame
                 && (!action.UsesSpecialAttack || action.TickCounter == 0);
             if (releasesNow) {
@@ -280,7 +280,7 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
                 Assert.Equal(beforeRandom, random.State);
             }
 
-            if (!world.HasNativeCatacombsRangedAction(actor.EntityId)) {
+            if (!world.HasNativeRangedAction(actor.EntityId)) {
                 completed = true;
                 break;
             }
@@ -289,7 +289,7 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
         Assert.True(completed, "The production ranged mode must finish on its native terminal graphic frame.");
         Assert.Equal(1, released);
         Assert.Equal((0, 0), (actor.RangedAvoidanceMovementIdleTicks, actor.RangedAvoidanceMovementMode));
-        Assert.Empty(world.CaptureNativeCatacombsRangedActions(6));
+        Assert.Empty(world.CaptureNativeRangedActions(6));
     }
 
     [Fact(Explicit = true)]
@@ -300,7 +300,7 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
             fixture, depth: 6, seed: 2588, nativeAi: "GoatRanged");
         actor.RestoreActiveForTicks(0);
         actor.RestoreRangedDelay(0);
-        world.StartNativeCatacombsRangedAction(actor, missile, victim, attackSeed: 23);
+        world.StartNativeRangedAction(actor, missile, victim, attackSeed: 23);
 
         var initialRandom = random.State;
         var completed = false;
@@ -310,7 +310,7 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
             Assert.Equal(0, actor.ActiveForTicks);
             Assert.Equal(0, actor.RangedDelayTicks);
             releaseObserved |= world.Projectiles.Values.Any(value => value.SourceEntityId == actor.EntityId);
-            if (!world.HasNativeCatacombsRangedAction(actor.EntityId)) {
+            if (!world.HasNativeRangedAction(actor.EntityId)) {
                 completed = true;
                 break;
             }
@@ -329,13 +329,13 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
             fixture, depth: 5, seed: 2588, nativeAi: "SkeletonRanged");
         actor.RestoreActiveForTicks(0);
         actor.RestoreSkeletonRangedMovementState(idleTicks: 13, movementMode: 2);
-        world.StartNativeCatacombsRangedAction(actor, missile, victim, attackSeed: 29);
+        world.StartNativeRangedAction(actor, missile, victim, attackSeed: 29);
         var initialRandom = random.State;
 
         var completed = false;
         var releaseBoundaryObserved = false;
         for (ulong tick = 1; tick <= 100; tick++) {
-            var action = Assert.Single(world.CaptureNativeCatacombsRangedActions(5));
+            var action = Assert.Single(world.CaptureNativeRangedActions(5));
             var releasesNow = action.FrameIndex == action.EffectFrame;
             var projectilesBefore = world.Projectiles.Count;
             processor.AdvanceTick(tick, [victim]);
@@ -343,7 +343,7 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
             if (releasesNow)
                 releaseBoundaryObserved |= world.Projectiles.Count == projectilesBefore + 1
                     && world.Projectiles.Values.Any(value => value.SourceEntityId == actor.EntityId);
-            if (!world.HasNativeCatacombsRangedAction(actor.EntityId)) {
+            if (!world.HasNativeRangedAction(actor.EntityId)) {
                 completed = true;
                 break;
             }
@@ -411,9 +411,9 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
         Assert.Equal(0, actor.ActiveForTicks);
 
         Assert.True(missiles.TryGet("SkeletonRanged", actor.MonsterId, out var rangedMissile));
-        Assert.Throws<InvalidDataException>(() => world.StartNativeCatacombsRangedAction(
+        Assert.Throws<InvalidDataException>(() => world.StartNativeRangedAction(
             actor, rangedMissile, player, attackSeed: 31));
-        Assert.False(world.HasNativeCatacombsRangedAction(actor.EntityId));
+        Assert.False(world.HasNativeRangedAction(actor.EntityId));
         var endTick = checked((ulong)(facts.NativeSpecialFrameCount * Math.Max(1, facts.NativeSpecialTicksPerFrame) + 3));
         for (ulong tick = 2; tick <= endTick
             && world.GetNativeBarrelState(77)!.ActorState == DiabloNativeBarrelActorState.Emerging; tick++)
@@ -430,7 +430,7 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
         Assert.Null(actor.NativeMeleeCursor);
         Assert.True(actor.HitPointsQ6 > 0);
         Assert.Equal(0, actor.ActiveForTicks);
-        Assert.False(world.HasNativeCatacombsMonsterPhase(actor.EntityId));
+        Assert.False(world.HasNativeMonsterPhase(actor.EntityId));
         var initialEmergence = world.CaptureNativeInitialSpecialStand()
             .SingleOrDefault(value => value.EntityId == actor.EntityId);
         Assert.True(initialEmergence is null || initialEmergence.Completed);
@@ -438,9 +438,9 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
         Assert.True(build.Policy.Bindings.IsNativeBarrelReservationSpawned(
             actorInitialization.Binding.NativeSlot, actor.EntityId, world));
 
-        world.StartNativeCatacombsRangedAction(actor, rangedMissile, player, attackSeed: 37);
+        world.StartNativeRangedAction(actor, rangedMissile, player, attackSeed: 37);
         Assert.Equal(actor.NativeInitialization!.Binding.NativeSlot,
-            Assert.Single(world.CaptureNativeCatacombsRangedActions(5)).NativeSlot);
+            Assert.Single(world.CaptureNativeRangedActions(5)).NativeSlot);
         world.ValidateNativePopulationState([]);
     }
 
@@ -504,7 +504,7 @@ public sealed class AuthoritativeNativeCatacombsRangedActionTests
     private const string DifferentFingerprint = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
     private const string MissileFingerprint = "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD";
 
-    private static AuthoritativeNativeCatacombsRangedAction CreateClock(int frameCount, int ticksPerFrame, bool special)
+    private static AuthoritativeNativeRangedAction CreateClock(int frameCount, int ticksPerFrame, bool special)
         => new(0, 501, 1, 5, 22, special ? "Acid" : "SkeletonRanged",
             MetadataFingerprint, PopulationFingerprint, MissileFingerprint, special ? "Acid" : "Arrow",
             special ? AuthoritativeProjectileBehavior.Acid : AuthoritativeProjectileBehavior.MonsterArrow,
