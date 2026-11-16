@@ -39,6 +39,34 @@ public sealed class NativeCavesPlayerMissileBoundaryTests
         }
     }
 
+    [Theory]
+    [InlineData(29, "Lightning", true)]
+    [InlineData(30, "Nova", true)]
+    [InlineData(31, "ChargedBolt", true)]
+    [InlineData(32, "Lightning", false)]
+    [InlineData(32, "Nova", false)]
+    public void OnlyARetreatingIllusionWeaverEscapesPlayerMissiles(int nativeType, string path, bool hittable)
+    {
+        // isPossibleToHit excludes Retreat only for MT_ILLWEAV; Hidden, Stalker and Unseen stay hittable.
+        var f = new NativeMonsterAnimationFixture(nativeType: nativeType);
+        f.Target.StartSneakRetreat(9);
+        f.Target.IsPetrified = true;
+        f.Player.PositionX = 50; f.Player.PositionY = 50;
+        var playerClass = f.NativeWorld.Classes.Definitions.Single(value => value.IsDefault);
+        f.Player.CharacterClassId = playerClass.ClassId;
+        f.Player.Attributes = new(new(playerClass.BaseStrength, playerClass.BaseStrength),
+            new(playerClass.BaseMagic, playerClass.BaseMagic), new(playerClass.BaseDexterity, playerClass.BaseDexterity),
+            new(playerClass.BaseVitality, playerClass.BaseVitality));
+        var world = f.Simulation.WorldState;
+        var projectile = Projectile(path, f);
+        world.Projectiles.Add(projectile.EntityId, projectile);
+        var processor = new DiabloCombatCommandProcessor(world, f.NativeWorld.Spells,
+            new AuthoritativeCombatRules(10, 1, 100), new DeterministicLegacyRandom(1),
+            playerClasses: f.NativeWorld.Classes, items: f.NativeWorld.Items);
+        processor.AdvanceTick(1, [f.Player]);
+        Assert.Equal(hittable, f.Target.HitPointsQ6 < 6400);
+    }
+
     private static (int Life, uint RandomState, AuthoritativeCombatTarget Target,
         IReadOnlyList<DiabloDirectedGameplayEvent> Events) Advance(string path, bool charging, bool absent = false)
     {

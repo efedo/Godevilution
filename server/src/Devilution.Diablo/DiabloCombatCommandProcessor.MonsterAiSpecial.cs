@@ -495,6 +495,17 @@ public sealed partial class DiabloCombatCommandProcessor
 
     private const int NativeHitRecoveryMode = 5;
     private const int NativeUnseenMonsterId = 31;
+    private const int NativeIllusionWeaverMonsterId = 32;
+
+    /** False only for a Sneak target identified as another native type; unidentified authored targets keep their legacy gate. */
+    private bool IsNativeIllusionWeaver(AuthoritativeCombatTarget target)
+    {
+        if (target.NativeInitialization is { } native)
+            return native.Binding.NativeTypeId == NativeIllusionWeaverMonsterId;
+        if (monsterTypes?.TryGet(target.MonsterId, out var definition) == true)
+            return definition.NativeMonsterId == NativeIllusionWeaverMonsterId;
+        return true;
+    }
 
     /**
      * Native SneakAi for L5-L8 actors: hit recovery starts a Retreat goal, the
