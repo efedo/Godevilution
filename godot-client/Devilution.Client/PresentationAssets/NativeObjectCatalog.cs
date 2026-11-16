@@ -315,12 +315,15 @@ public sealed partial class NativeObjectCatalog
         var family = SelectFamily(bindingEntries);
         // Exact historical sets remain accepted; arbitrary extra objects still fail ParseObjects.
         var objectCount = RequiredArray(root, "objects").GetArrayLength();
-        if (schemaVersion == 2)
-            family = WithRemainingObjects(WithThemeObjects(WithNativeInteractions(family)));
-        else if (objectCount == family.Objects.Length + 5)
-            family = WithNativeInteractions(family);
-        else if (objectCount == family.Objects.Length + 22)
-            family = WithThemeObjects(WithNativeInteractions(family));
+        // The Caves spec is already the complete vanilla table; only the older families grow.
+        if (!ReferenceEquals(family, Caves)) {
+            if (schemaVersion == 2)
+                family = WithRemainingObjects(WithThemeObjects(WithNativeInteractions(family)));
+            else if (objectCount == family.Objects.Length + 5)
+                family = WithNativeInteractions(family);
+            else if (objectCount == family.Objects.Length + 22)
+                family = WithThemeObjects(WithNativeInteractions(family));
+        }
         var profileBindings = ParseBindings(bindingEntries, family);
         var sourceHashes = ParseSourceHashes(RequiredArray(root, "sourceHashes"), family);
         var atlases = ParseAtlases(RequiredArray(root, "atlases"), family);
