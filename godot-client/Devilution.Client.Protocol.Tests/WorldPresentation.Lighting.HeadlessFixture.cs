@@ -140,6 +140,7 @@ namespace Devilution.Client
 
         internal void BeginLightTest(Snapshot state, int width = 48, int height = 48)
         {
+            ResetSmoothLightingEpoch();
             snapshot = state;
             currentLevel = new(state.Players[0].LevelId, width, height, new HashSet<int>());
             viewport = AuthoritativeWorldViewport.Create(808, 520, width, height, 15, 15);

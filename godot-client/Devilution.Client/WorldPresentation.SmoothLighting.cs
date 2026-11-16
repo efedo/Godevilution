@@ -1,4 +1,5 @@
 using Devilution.Client.PresentationAssets;
+using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
 using Godot;
 using System.Runtime.InteropServices;
@@ -100,6 +101,38 @@ public partial class WorldPresentation
     private float? lastLightBlend;
     private float lightBlend = 1;
     private bool? boundLightSmooth;
+
+    private readonly record struct LightPlayerPose(uint Entity, uint Level, int X, int Y, int FutureX, int FutureY,
+        bool Walking, bool Alive, PlayerActionKind Action, ulong Started);
+    private LightPlayerPose? lightPlayerPose;
+
+    // A raw-tile correction is discontinuous even when prediction had already reached its destination.
+    // Only a known previous walk may complete onto its reserved tile without resetting the lightmap.
+    private bool ObserveLightPlayerSnap(PlayerSnapshot player)
+    {
+        var future = AuthoritativePlayerPositionProjection.Resolve(player);
+        var action = player.CurrentAction;
+        var current = new LightPlayerPose(player.EntityId, player.LevelId, player.PositionX, player.PositionY,
+            future.X, future.Y, action?.Kind == PlayerActionKind.Move, player.Life > 0,
+            action?.Kind ?? PlayerActionKind.Unspecified, action?.StartedAtTick ?? 0);
+        var reset = false;
+        if (lightPlayerPose is { } previous) {
+            var moved = current.X != previous.X || current.Y != previous.Y;
+            var transition = current.Action is PlayerActionKind.LevelTransition or PlayerActionKind.RestartTown
+                || previous.Action is PlayerActionKind.LevelTransition or PlayerActionKind.RestartTown;
+            reset = current.Entity != previous.Entity || current.Level != previous.Level || previous.Alive && !current.Alive
+                || transition && (current.Action != previous.Action || current.Started != previous.Started || moved)
+                || moved && (!previous.Walking || current.X != previous.FutureX || current.Y != previous.FutureY);
+        }
+        lightPlayerPose = current;
+        return reset;
+    }
+
+    private void ResetSmoothLightingEpoch()
+    {
+        smoothNeedsReset = true;
+        lightPlayerPose = null;
+    }
 
     public bool SmoothLighting { get; private set; }
     public void SetSmoothLighting(bool enabled)

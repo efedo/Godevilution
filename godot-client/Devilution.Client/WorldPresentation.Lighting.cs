@@ -48,6 +48,7 @@ public partial class WorldPresentation
         LightOriginParameter = "native_light_origin", LightCellParameter = "native_light_cell", UnlitParameter = "native_unlit",
         IsometricParameter = "native_isometric", TileSizeParameter = "native_tile_size";
     private readonly List<NativeLightSource> dungeonSources = new(1024), previousDungeonSources = new(1024);
+    private readonly List<ulong> dungeonSourceIds = new(1024), previousDungeonSourceIds = new(1024);
     private NativeDungeonLighting? dungeonLight;
     private uint? dungeonLightLevel;
     private ShaderMaterial? dungeonLightMaterial;
@@ -62,13 +63,13 @@ public partial class WorldPresentation
     {
         if (snapshot is null || player is null || player.LevelId is 0 or > 8 || currentLevel.Width <= 0 || currentLevel.Height <= 0) {
             if (!lightingWasTown) Material = null;
-            lightingWasTown = true;
+            lightingWasTown = true; lightPlayerPose = null;
             return;
         }
         var rebuilt = dungeonLight is null || dungeonLightLevel != player.LevelId || dungeonLight.Width != currentLevel.Width || dungeonLight.Height != currentLevel.Height;
         if (rebuilt) {
             dungeonLight = new(currentLevel.Width, currentLevel.Height); dungeonLightLevel = player.LevelId;
-            dungeonLightPixels = new byte[currentLevel.Width * currentLevel.Height]; previousDungeonSources.Clear();
+            dungeonLightPixels = new byte[currentLevel.Width * currentLevel.Height]; previousDungeonSources.Clear(); previousDungeonSourceIds.Clear();
             dungeonLightImage?.Dispose(); dungeonLightTexture?.Dispose();
             dungeonLightImage = Image.CreateFromData(currentLevel.Width, currentLevel.Height, false, Image.Format.R8, dungeonLightPixels);
             dungeonLightTexture = ImageTexture.CreateFromImage(dungeonLightImage);
@@ -85,9 +86,16 @@ public partial class WorldPresentation
             dungeonLightMaterial.SetShaderParameter(TileSizeParameter, TileSize);
         }
         var changed = false;
-        NativeDungeonLightSources.CollectKnown(snapshot, player.LevelId, Math.Floor(tick), dungeonSources, localVisualPosition, currentLevel.Blocked, currentLevel.Width);
+        NativeDungeonLightSources.CollectKnown(snapshot, player.LevelId, Math.Floor(tick), dungeonSources, localVisualPosition, currentLevel.Blocked, currentLevel.Width, dungeonSourceIds);
         var sources = CollectionsMarshal.AsSpan(dungeonSources);
-        if (rebuilt || lightingWasTown || !sources.SequenceEqual(CollectionsMarshal.AsSpan(previousDungeonSources))) {
+        var ids = CollectionsMarshal.AsSpan(dungeonSourceIds);
+        var identitiesChanged = !ids.SequenceEqual(CollectionsMarshal.AsSpan(previousDungeonSourceIds));
+        var resetBlend = rebuilt || lightingWasTown;
+        if (SmoothLighting) resetBlend |= ObserveLightPlayerSnap(player)
+            || !NativeDungeonLightSources.CanBlendMovement(CollectionsMarshal.AsSpan(previousDungeonSources),
+                CollectionsMarshal.AsSpan(previousDungeonSourceIds), sources, ids);
+        else lightPlayerPose = null;
+        if (rebuilt || lightingWasTown || identitiesChanged || !sources.SequenceEqual(CollectionsMarshal.AsSpan(previousDungeonSources))) {
             if (dungeonLight!.Update(sources) || rebuilt) {
                 changed = true;
                 for (var i = 0; i < dungeonLightPixels.Length; i++) dungeonLightPixels[i] = (byte)(dungeonLight.Levels[i] * 17);
@@ -95,8 +103,9 @@ public partial class WorldPresentation
                 dungeonLightTexture!.Update(dungeonLightImage);
             }
             previousDungeonSources.Clear(); previousDungeonSources.AddRange(dungeonSources);
+            previousDungeonSourceIds.Clear(); previousDungeonSourceIds.AddRange(dungeonSourceIds);
         }
-        var material = SmoothLighting ? RefreshSmoothLighting(tick, changed, rebuilt || lightingWasTown) : dungeonLightMaterial!;
+        var material = SmoothLighting ? RefreshSmoothLighting(tick, changed, resetBlend) : dungeonLightMaterial!;
         if (rebuilt || lightingWasTown || boundLightSmooth != SmoothLighting) {
             Material = material; boundLightSmooth = SmoothLighting; lastLightOrigin = null; lastLightIsometric = null;
         }

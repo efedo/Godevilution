@@ -16,27 +16,32 @@ public static class NativeDungeonLightSources
 
     public static void CollectKnown(Snapshot snapshot, uint level, double tick, List<NativeLightSource> sources,
         ClientPresentationPosition? localVisual = null, IReadOnlySet<int>? solidCells = null, int width = 0)
+        => CollectKnown(snapshot, level, tick, sources, localVisual, solidCells, width, null);
+
+    /** Optional identities follow only emitted sources; shader/native-kernel inputs remain unchanged. */
+    public static void CollectKnown(Snapshot snapshot, uint level, double tick, List<NativeLightSource> sources,
+        ClientPresentationPosition? localVisual, IReadOnlySet<int>? solidCells, int width, List<ulong>? identities)
     {
-        sources.Clear();
+        sources.Clear(); identities?.Clear();
         if (level is 0 or > 8) return;
         // players.cpp InitPlayer: only MyPlayer gets a light id; remote vision is a separate native flag.
         if (snapshot.Players.Count > 0 && snapshot.Players[0].LevelId == level) {
             var player = snapshot.Players[0];
             var position = localVisual ?? AuthoritativePlayerPositionProjection.ResolvePresentation(player, tick);
-            AddAt(sources, NativeLightSourceKind.Player, position.X, position.Y, player.LightRadius is >= 2 and <= 15 ? player.LightRadius : 10, solidCells, width);
+            AddAt(sources, NativeLightSourceKind.Player, position.X, position.Y, player.LightRadius is >= 2 and <= 15 ? player.LightRadius : 10, solidCells, width, identities, player.EntityId);
         }
         for (var i = 0; i < snapshot.Objects.Count; i++) {
             var value = snapshot.Objects[i];
             var radius = ObjectRadius(value.NativeObjectId);
             if (value.LevelId == level && !value.Destroyed && radius >= 0)
-                sources.Add(new(NativeLightSourceKind.Object, value.PositionX, value.PositionY, radius));
+                Add(sources, new(NativeLightSourceKind.Object, value.PositionX, value.PositionY, radius), identities, value.EntityId);
         }
         for (var i = 0; i < snapshot.Monsters.Count; i++) {
             var value = snapshot.Monsters[i];
             // monsters.cpp PlaceUniqueMonst and missiles.cpp AddBerserk (Hellfire Hork Demon excluded from this batch).
             if (value.LevelId != level || !value.Alive || !(value.IsUnique || value.IsBerserked)) continue;
             var position = AuthoritativeMonsterPositionProjection.ResolvePresentation(value, tick);
-            AddAt(sources, NativeLightSourceKind.Monster, position.X, position.Y, 3, solidCells, width);
+            AddAt(sources, NativeLightSourceKind.Monster, position.X, position.Y, 3, solidCells, width, identities, value.EntityId);
         }
         // missiles.cpp AddLight/ChangeLight: the server supplies the current native radius,
         // including impacts. Older hosts and non-emitting missiles leave it absent/zero.
@@ -49,21 +54,21 @@ public static class NativeDungeonLightSources
             var dy = (light.LightOffsetY + Math.Sign(light.LightOffsetY) * 3) / 8;
             var x = value.PositionX + dx; var y = value.PositionY + dy;
             if (solidCells?.Contains(y * width + x) == true) continue;
-            sources.Add(new(NativeLightSourceKind.Missile, x, y, (int)light.LightRadius,
-                light.LightOffsetX - dx * 8, light.LightOffsetY - dy * 8));
+            Add(sources, new(NativeLightSourceKind.Missile, x, y, (int)light.LightRadius,
+                light.LightOffsetX - dx * 8, light.LightOffsetY - dy * 8), identities, value.EntityId);
         }
         for (var i = 0; i < snapshot.Portals.Count; i++) {
             var value = snapshot.Portals[i];
             var radius = TownPortalRadius(value, snapshot.Tick, tick);
             if (radius > 0 && AuthoritativePortalPresentation.Resolve(value, level) is { } endpoint)
-                AddAt(sources, NativeLightSourceKind.Portal, endpoint.X, endpoint.Y, radius, solidCells, width);
+                AddAt(sources, NativeLightSourceKind.Portal, endpoint.X, endpoint.Y, radius, solidCells, width, identities, value.PortalId);
         }
         // monsters.cpp DeleteMonster removes berserk lights, but ordinary unique deaths retain their light.
         for (var i = 0; i < snapshot.Corpses.Count; i++) {
             var value = snapshot.Corpses[i];
             if (value.LevelId == level && value.HasNativeUniqueType
                 && !(solidCells?.Contains(value.PositionY * width + value.PositionX) ?? false))
-                sources.Add(new(NativeLightSourceKind.Monster, value.PositionX, value.PositionY, 3));
+                Add(sources, new(NativeLightSourceKind.Monster, value.PositionX, value.PositionY, 3), identities, value.EntityId);
         }
     }
 
@@ -75,11 +80,34 @@ public static class NativeDungeonLightSources
         return (int)Math.Clamp(100d - portal.RemainingTicks + elapsed, 0, 15);
     }
 
-    private static void AddAt(List<NativeLightSource> sources, NativeLightSourceKind kind, double x, double y, int radius, IReadOnlySet<int>? solidCells, int width)
+    /** Blend only matched light identities moving at most one Chebyshev tile, including their native offsets. */
+    public static bool CanBlendMovement(ReadOnlySpan<NativeLightSource> previous, ReadOnlySpan<ulong> previousIds,
+        ReadOnlySpan<NativeLightSource> current, ReadOnlySpan<ulong> currentIds)
+    {
+        if (previous.Length != current.Length || previousIds.Length != previous.Length || currentIds.Length != current.Length) return false;
+        for (var i = 0; i < current.Length; i++) {
+            if (previousIds[i] != currentIds[i] || previous[i].Kind != current[i].Kind) return false;
+            var dx = ((long)current[i].X - previous[i].X) * 8 + current[i].OffsetX - previous[i].OffsetX;
+            var dy = ((long)current[i].Y - previous[i].Y) * 8 + current[i].OffsetY - previous[i].OffsetY;
+            if (Math.Abs(dx) > 8 || Math.Abs(dy) > 8) return false;
+            // Object/portal emitters have no walk or flight: relocation is always a snap.
+            if ((dx != 0 || dy != 0) && current[i].Kind is NativeLightSourceKind.Object or NativeLightSourceKind.Portal) return false;
+        }
+        return true;
+    }
+
+    private static void Add(List<NativeLightSource> sources, NativeLightSource source, List<ulong>? identities, uint entity)
+    {
+        sources.Add(source);
+        identities?.Add(((ulong)source.Kind << 32) | entity);
+    }
+
+    private static void AddAt(List<NativeLightSource> sources, NativeLightSourceKind kind, double x, double y, int radius,
+        IReadOnlySet<int>? solidCells, int width, List<ulong>? identities, uint entity)
     {
         var tileX = (int)Math.Floor(x); var tileY = (int)Math.Floor(y);
         // LightManager::ProcessLightList skips dynamic lights on Solid tiles. Static object pre-light bypasses it.
         if (solidCells?.Contains(tileY * width + tileX) == true) return;
-        sources.Add(new(kind, tileX, tileY, radius, Math.Clamp((int)((x - tileX) * 8), 0, 7), Math.Clamp((int)((y - tileY) * 8), 0, 7)));
+        Add(sources, new(kind, tileX, tileY, radius, Math.Clamp((int)((x - tileX) * 8), 0, 7), Math.Clamp((int)((y - tileY) * 8), 0, 7)), identities, entity);
     }
 }

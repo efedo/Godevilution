@@ -31,19 +31,20 @@ public sealed class SmoothLightingFrameTests
     {
         var scene = Scene(); var world = new WorldPresentation(); world.BeginLightTest(scene); world.SetSmoothLighting(true);
         world.AdvanceLightTest(View(), tick: 100); Assert.Equal(0, world.LightTestSample(30, 30));
-        scene.Projectiles[0].PositionX = 40;
+        scene.Projectiles[0].PositionX = 31;
         world.AdvanceLightTest(View(), tick: 101);
-        Assert.Equal(15, world.LightTestLevelAt(30, 30)); Assert.Equal(0, world.LightTestBlend);
+        Assert.Equal(2, world.LightTestLevelAt(30, 30)); Assert.Equal(0, world.LightTestBlend);
         Assert.Equal(0, world.LightTestSample(30, 30)); Assert.Equal(0, world.LightTestPrevious[30 * 48 + 30]);
         var uploads = world.LightTestPreviousUploads;
         world.AdvanceLightTest(View(), tick: 101.5);
-        Assert.Equal(0.5f, world.LightTestBlend); Assert.Equal(7.5f, world.LightTestSample(30, 30));
+        Assert.Equal(0.5f, world.LightTestBlend); Assert.Equal(1f, world.LightTestSample(30, 30));
         Assert.Equal(uploads, world.LightTestPreviousUploads);
         scene.Projectiles[0].PositionX = 30; // An interrupted blend must retain its current appearance.
-        world.AdvanceLightTest(View(), tick: 101.5); Assert.Equal(7.5f, world.LightTestSample(30, 30));
-        world.AdvanceLightTest(View(), tick: 102); Assert.Equal(3.75f, world.LightTestSample(30, 30));
+        world.AdvanceLightTest(View(), tick: 101.5); Assert.Equal(1f, world.LightTestSample(30, 30));
+        world.AdvanceLightTest(View(), tick: 102); Assert.Equal(0.5f, world.LightTestSample(30, 30));
         world.AdvanceLightTest(View(), tick: 102.5); Assert.Equal(0, world.LightTestSample(30, 30));
         scene.Projectiles.Clear(); world.AdvanceLightTest(View(), tick: 103);
+        Assert.Equal(1, world.LightTestBlend); Assert.Equal(15, world.LightTestSample(30, 30));
         world.AdvanceLightTest(View(), tick: 104); Assert.Equal(15, world.LightTestSample(30, 30));
         world.AdvanceLightTest(View(), tick: 20); Assert.Equal(1, world.LightTestBlend); Assert.Equal(15, world.LightTestSample(30, 30));
     }
