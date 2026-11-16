@@ -47,6 +47,25 @@ public sealed partial class LocalLauncherBehaviorTests
         Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
     }
     [Fact]
+    public void NativeWorldEvidenceRejectsAnyPlaceholderHelperOrMissingRecorder()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var script = BuildPowerShellHarness(["Assert-NativeWorldArtEvidence"], """
+            Assert-NativeWorldArtEvidence @{ NativeDraws = 100; PlaceholderDraws = 0; HelperOverlayDraws = 0 }
+            foreach ($bad in @($null,
+                    @{ NativeDraws = 0; PlaceholderDraws = 0; HelperOverlayDraws = 0 },
+                    @{ NativeDraws = 100; PlaceholderDraws = 1; HelperOverlayDraws = 0 },
+                    @{ NativeDraws = 100; PlaceholderDraws = 0; HelperOverlayDraws = 1 })) {
+                $rejected = $false
+                try { Assert-NativeWorldArtEvidence $bad } catch { $rejected = $true }
+                if (-not $rejected) { throw 'Non-native or missing world evidence passed.' }
+            }
+            Write-Output 'PASS'
+            """, "tools/NativeSpritePacks.ps1");
+        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SpriteEvidenceRejectsFallbackRowsWithoutRequiringLootOnFloorsWithNoLoot()
     {
         if (!OperatingSystem.IsWindows()) return;

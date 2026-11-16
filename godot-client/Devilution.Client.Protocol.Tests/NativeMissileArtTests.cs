@@ -230,7 +230,7 @@ internal sealed class MissileArtFixture : IDisposable
         return JsonSerializer.Deserialize<NativeSpriteCatalogData>(File.ReadAllText(Path.Combine(Output, NativeMissileArtCompiler.CatalogFileName)), NativeSpriteCatalogFormat.Json)!;
     }
     internal void Write(string path, byte[] bytes) { var file = Path.Combine(Root, path); Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllBytes(file, bytes); }
-    private static byte[] List(int width, int count)
+    internal static byte[] List(int width, int count)
     {
         var frames = new List<byte[]>();
         for (var i = 0; i < count; i++) {

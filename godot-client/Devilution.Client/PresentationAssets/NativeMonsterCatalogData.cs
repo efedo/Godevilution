@@ -10,14 +10,14 @@ public sealed record NativeMonsterSourceHash(string Path, string Sha256);
 public sealed record NativeMonsterAtlas(int Id, string Path, int Width, int Height, string Sha256);
 public sealed record NativeMonsterFrameRegion(int Direction, int Frame, int X, int Y, int Width, int Height, int AnchorX, int AnchorY);
 public sealed record NativeMonsterClipData(int NativeMonsterType, int? NativeUniqueType, string Location,
-    int Graphic, int NativeWidth, int FrameCount, int TicksPerFrame, int AtlasId, IReadOnlyList<NativeMonsterFrameRegion> Frames);
+    int Graphic, int NativeWidth, int FrameCount, int TicksPerFrame, int AtlasId, IReadOnlyList<NativeMonsterFrameRegion> Frames, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Petrified = false);
 public sealed record NativeMonsterCatalogData(int SchemaVersion, string PackId,
     IReadOnlyList<NativeMonsterProfileBinding> ProfileBindings, IReadOnlyList<NativeMonsterSourceHash> SourceHashes,
     IReadOnlyList<NativeMonsterAtlas> Atlases, IReadOnlyList<NativeMonsterClipData> Clips, IReadOnlyList<string> MissingAssets);
 
 public static class NativeMonsterCatalogFormat
 {
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
     public const string FileName = "native-monster-catalog.json";
     public static JsonSerializerOptions Json { get; } = new() {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,

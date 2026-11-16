@@ -67,6 +67,18 @@ public sealed class NativeSetupTests : IDisposable
         File.WriteAllText(Path.Combine(repository, "server", "src", "Devilution.Diablo", "Schema.cs"), "// new schema");
         Assert.NotEqual(changedInput, NativeSetupFingerprint.Compute(repository, archive));
 
+        Assert.Null(Devilution.Tools.NativeMissileArt.NativeMissileArtCompiler.FindPlayerStatusArchive(archive));
+        var beforeStatusArchive = NativeSetupFingerprint.Compute(repository, archive);
+        var status = Path.Combine(root, "hellfire", "hellfire.mpq");
+        Directory.CreateDirectory(Path.GetDirectoryName(status)!); File.WriteAllText(status, "synthetic archive identity");
+        Assert.Equal(status, Devilution.Tools.NativeMissileArt.NativeMissileArtCompiler.FindPlayerStatusArchive(archive));
+        Assert.NotEqual(beforeStatusArchive, NativeSetupFingerprint.Compute(repository, archive));
+        var beforeStatusChange = NativeSetupFingerprint.Compute(repository, archive); File.AppendAllText(status, " changed");
+        Assert.NotEqual(beforeStatusChange, NativeSetupFingerprint.Compute(repository, archive));
+        var beforeReflect = NativeSetupFingerprint.Compute(repository, archive);
+        var reflect = Path.Combine(repository, "assets", "missiles", "reflect.cl2");
+        Directory.CreateDirectory(Path.GetDirectoryName(reflect)!); File.WriteAllText(reflect, "synthetic licensed art override");
+        Assert.NotEqual(beforeReflect, NativeSetupFingerprint.Compute(repository, archive));
         var beforePicking = NativeSetupFingerprint.Compute(repository, archive);
         File.WriteAllText(Path.Combine(repository, "godot-client", "Devilution.Client", "PresentationAssets", "NativeTownerPickingData.cs"), "// changed picking metadata");
         Assert.NotEqual(beforePicking, NativeSetupFingerprint.Compute(repository, archive));

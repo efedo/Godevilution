@@ -129,8 +129,11 @@ public static class NativeSetupBuilder
             NativeItemArtCompiler.Import(new(string.Empty, Path.Combine(repositoryRoot, "legacy-native", "game", "items", "items.cpp"),
                 Path.Combine(assets, "data", "inv", "objcurs-widths.txt"), townProfiles, packs[5], source));
 
+            var statusArchivePath = NativeMissileArtCompiler.FindPlayerStatusArchive(archivePath);
+            using var statusArchive = statusArchivePath is null ? null : MpqArchive.Open(statusArchivePath);
             NativeMissileArtCompiler.Import(new(string.Empty, Path.Combine(assets, "txtdata"), townProfiles, packs[6], source,
-                Path.Combine(repositoryRoot, "server", "content", "base", "monster_missiles.tsv")));
+                Path.Combine(repositoryRoot, "server", "content", "base", "monster_missiles.tsv"),
+                statusArchive is null ? null : new NativeArchiveSource(statusArchive)));
 
             var profileDirectory = PublishProfile(setupRoot, townDirectory);
             using var profile = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(profileDirectory, TownProfileFileName)));

@@ -61,6 +61,7 @@ public partial class WorldPresentation
             if (!bounds.IntersectsViewport((int)size.X, (int)size.Y))
                 return true;
             var destination = new Rect2((float)bounds.X, (float)bounds.Y, bounds.Width, bounds.Height);
+            RecordWorldDraw(NativeWorldDrawKind.Object, anchor, true, state.EntityId, destination);
             DrawTextureRectRegion(texture, destination, new Rect2(frame.X, frame.Y, frame.Width, frame.Height));
             nativeObjectAssets.Catalog!.TryGetAtlas(frame.AtlasId, out var atlas);
             RecordNativeObjectDraw(state, anchor, destination, size, true, pack.PackId, atlas.Path, frame.NativeWidth, null, frame.NativeFrame);

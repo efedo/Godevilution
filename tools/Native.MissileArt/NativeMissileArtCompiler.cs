@@ -9,7 +9,7 @@ using Godevilution.Tools.Archive;
 namespace Devilution.Tools.NativeMissileArt;
 
 public sealed record NativeMissileImportOptions(string SourceRoot, string TextDataRoot, IReadOnlyList<string> ProfileDirectories,
-    string OutputRoot, NativeArchiveSource? Archive = null, string? MonsterMissilesTable = null);
+    string OutputRoot, NativeArchiveSource? Archive = null, string? MonsterMissilesTable = null, NativeArchiveSource? PlayerStatusArchive = null);
 public sealed record NativeMissileUniqueTranslation(int UniqueType, string Location, string Path, IReadOnlyList<int>? Graphics = null);
 public sealed record NativeMissileImportResult(string OutputDirectory, string PackId, int Graphics);
 
@@ -17,6 +17,16 @@ public sealed record NativeMissileImportResult(string OutputDirectory, string Pa
 public static class NativeMissileArtCompiler
 {
     public const string CatalogFileName = "native-missile-catalog.json";
+    /** GOG stores the separately owned Reflect sheet alongside Diablo or in its hellfire child. Only presentation reads it. */
+    public static string? FindPlayerStatusArchive(string archivePath)
+    {
+        var directory = Path.GetDirectoryName(Path.GetFullPath(archivePath))!;
+        foreach (var path in new[] { "hellfire.mpq", "HELLFIRE.MPQ", "hellfire/hellfire.mpq", "Hellfire/hellfire.mpq" }) {
+            var candidate = Path.Combine(directory, path);
+            if (File.Exists(candidate)) return Path.GetFullPath(candidate);
+        }
+        return null;
+    }
     public static NativeMissileImportResult Import(NativeMissileImportOptions o)
     {
         var selection = NativeMonsterArtProfiles.Load(o.ProfileDirectories);
@@ -97,6 +107,16 @@ public static class NativeMissileArtCompiler
                         anchorX: -32 - d.Width2, translation: trn);
             }
             count++;
+        }
+        var reflectPath = "missiles/reflect.cl2";
+        var primaryReflect = o.Archive?.Exists(reflectPath) ?? File.Exists(Path.Combine(o.SourceRoot, reflectPath));
+        if (primaryReflect || o.PlayerStatusArchive is not null) {
+            var reflectBytes = primaryReflect ? pack.Read(reflectPath) : o.PlayerStatusArchive!.ReadBounded(reflectPath, NativeCl2SpriteSheetDecoder.MaximumInputBytes, "Native Reflect icon");
+            pack.Track(reflectPath, reflectBytes);
+            var sheet = NativeCl2SpriteSheetDecoder.DecodeSingleDirection(reflectBytes, 160, 1);
+            IReadOnlyList<NativeTownerCelFrame>[] directions = [sheet.Directions[0].Select(f => new NativeTownerCelFrame(f.Width, f.Height, f.Indices, f.Opacity)).ToArray()];
+            foreach (var location in bindings.Select(b => b.Location).Distinct().OrderBy(s => s, StringComparer.Ordinal))
+                pack.Clip("player-status", 47, location, directions, [0], anchorX: -96);
         }
         return new(Path.GetFullPath(o.OutputRoot), pack.Publish(CatalogFileName), count);
     }

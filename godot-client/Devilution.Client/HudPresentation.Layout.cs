@@ -76,6 +76,7 @@ public partial class HudPresentation
         hero.AddChild(highContrastToggle);
         hero.AddChild(brightnessCaption);
         hero.AddChild(brightnessSlider);
+        hero.AddChild(helperOverlaysToggle);
 
         var items = AddPage("Items");
         items.AddChild(inventory);

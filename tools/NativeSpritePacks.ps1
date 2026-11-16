@@ -33,3 +33,9 @@ function Assert-NativeSpriteEvidence($Rows, [string]$Kind, [uint32[]]$RequiredLe
         }
     }
 }
+
+function Assert-NativeWorldArtEvidence($Evidence) {
+    if ($null -eq $Evidence -or $Evidence.NativeDraws -lt 1 -or $Evidence.PlaceholderDraws -ne 0 -or $Evidence.HelperOverlayDraws -ne 0) {
+        throw 'Native world draw evidence is missing or contains a placeholder/helper overlay.'
+    }
+}

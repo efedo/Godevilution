@@ -40,6 +40,7 @@ public partial class SessionAcceptance
         if (nativeSceneArtMain is null)
             return null;
         CaptureNativeSceneArtDraws();
+        main.VerifyNativeWorldDraws();
         var pack = main.ObservedNativeScenePack;
         Require(pack is { IsLoaded: true, IdentityMatched: true }
             && pack.ContentManifestHash == main.ObservedIdentity!.ContentManifestHash,

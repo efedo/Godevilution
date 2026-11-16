@@ -245,6 +245,8 @@ public partial class Main : Node2D
         AddChild(hud);
         AddChild(screenBrightness);
         LoadBrightness();
+        LoadHelperOverlays();
+        hud.HelperOverlaysChanged += enabled => SetHelperOverlays(enabled, persist: true);
         LoadGameSpeed();
         hud.BrightnessChanged += ApplyBrightness;
         feedback = new PresentationFeedback();

@@ -15,6 +15,7 @@ public partial class SessionAcceptance
         if (RequiresNativeMissileArt && timingObservedMain is { } missileMain) missileMain.ObserveNativeMissileArtFrame(nativeMissileJourneyEvidence);
     }
     private void CheckNativeSpriteArtDraws() {
+        timingObservedMain?.VerifyNativeWorldDraws();
         if (RequiresNativeObjectArt) nativeObjectJourneyEvidence.ThrowIfFailed();
         if (RequiresNativeItemArt) nativeItemJourneyEvidence.ThrowIfFailed();
         if (RequiresNativeMissileArt) nativeMissileJourneyEvidence.ThrowIfFailed();

@@ -219,6 +219,7 @@ if ($allClass) {
         throw "The Warrior Journey lacks its Town checkpoint or a kill with XP on every floor through L$TargetDepth."
     }
     Assert-NativeDepthMonsterEvidence $journey $FirstFightDepth $TargetDepth
+    Assert-NativeWorldArtEvidence $journey.NativeWorldArt
     Assert-NativeSpriteEvidence $journey.NativeObjectArt 'object'
     Assert-NativeSpriteEvidence $journey.NativeItemArt 'item'
     Assert-NativeSpriteEvidence $journey.NativeMissileArt 'missile' $journey.NativeMissileArtExpectedLevels

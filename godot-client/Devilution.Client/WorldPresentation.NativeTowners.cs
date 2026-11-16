@@ -113,6 +113,7 @@ public partial class WorldPresentation
                     var rectangle = new Rect2(position, new Vector2(frame.Width, frame.Height));
                     if (!IntersectsViewport(rectangle, size))
                         return;
+                    RecordWorldDraw(NativeWorldDrawKind.Towner, anchor, true, (uint)resident.ResidentSlot, rectangle);
                     DrawTextureRectRegion(texture, rectangle, new Rect2(frame.X, frame.Y, frame.Width, frame.Height));
                     catalog.TryGetAtlas(frame.AtlasId, out var atlas);
                     if (recordDrawDiagnostics) nativeTownerDraws.Add(new NativeTownerDrawObservation(resident.ResidentSlot, resident.TownerId,
@@ -126,6 +127,7 @@ public partial class WorldPresentation
         var fallback = new Rect2(anchor - new Vector2(18, 32), new Vector2(36, 40));
         if (!IntersectsViewport(fallback, size))
             return;
+        RecordWorldDraw(NativeWorldDrawKind.Towner, anchor, false, (uint)resident.ResidentSlot, fallback);
         var cow = resident.TownerId == 9;
         DrawCircle(anchor - new Vector2(0, 10), cow ? 14 : 10, cow ? new Color("b8aea0") : new Color("b19a65"));
         if (recordDrawDiagnostics) nativeTownerDraws.Add(new NativeTownerDrawObservation(resident.ResidentSlot, resident.TownerId,
