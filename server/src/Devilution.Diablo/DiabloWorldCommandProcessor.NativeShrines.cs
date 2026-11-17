@@ -183,7 +183,7 @@ public sealed partial class DiabloWorldCommandProcessor
             2 * NativeShrineLevelType(player.LevelId), participants);
 
     private int NativeShrineLevelType(uint levelId)
-        => world.NativePopulationForLevel(levelId)!.Family == AuthoritativeNativePopulationFamily.Cathedral ? 1 : 2;
+        => world.NativePopulationForLevel(levelId)!.ItemFamilyContext.Descriptor.LevelType;
 
     /** Native objects.cpp OperateShrineEnchanted. Native SpellsData has 37 vanilla entries. */
     private void OperateShrineEnchanted(DeterministicLegacyRandom rng, AuthoritativePlayerState player)

@@ -123,13 +123,14 @@ public sealed class CathedralNativeTownPlaytestCompilerTests
     }
 
     [Fact]
-    public void ArtImportProfilesBindOptionalHellMetadataWithoutRequestingHellArtOrRouting()
+    public void ArtImportProfilesBindOptionalHellArtWithoutEnablingRouting()
     {
         using var fixture = new TownProfileFixture(hell: true);
         var loaded = NativePlayerArtProfiles.LoadDirectories([fixture.Root]);
         Assert.Equal([fixture.FinalManifestHash], loaded.ContentManifestHashes);
-        Assert.Equal(5, loaded.LevelBindings.Count);
-        Assert.DoesNotContain(loaded.LevelBindings, b => b.LevelId >= 13);
+        // Render Hell (2.8f) imports optional Hell art; population/routing installation remains separate.
+        Assert.Equal(new uint[] { 0, 1, 2, 3, 4, 13, 14, 15, 16 }, loaded.LevelBindings.Select(b => b.LevelId));
+        Assert.False(Devilution.Domain.NativeDungeonFamilies.Hell.Available);
         var setPath = Path.Combine(fixture.Root, "native_hell_population", "native_hell_population",
             AuthoritativeHellPopulationMetadata.SetPiecesTableName);
         File.AppendAllText(setPath, "levels/l4data/diab1.dun\t999\t6\n");

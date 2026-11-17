@@ -26,14 +26,14 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeThemeItemObjectsPartA)
         document.Key("cases"); stream << '[';
         for (bool multiplayer : { false, true }) {
             gbIsMultiplayer = multiplayer;
-            for (int depth = 1; depth <= 8; ++depth) {
+            for (int depth = 1; depth <= 16; ++depth) {
                 for (int type : { 61, 62, 63, 64, 67, 77, 89, 90, 92 }) {
                     for (uint32_t seed : { 0U, 1U, 2588U, UINT32_C(0x80000000), UINT32_MAX, UINT32_C(0x12345678) }) {
                         // Capacity, placement exhaustion and pre-consumed objects each get a lane.
                         for (int variant = 0; variant < 4; ++variant) {
                             PrepareRoom(depth, 0, 1, 0, false);
                             currentLevel().setId(LevelId { .levelNum = static_cast<uint8_t>(depth),
-                                .type = depth <= 4 ? DTYPE_CATHEDRAL : DTYPE_CATACOMBS });
+                                .type = depth <= 4 ? DTYPE_CATHEDRAL : depth <= 8 ? DTYPE_CATACOMBS : depth <= 12 ? DTYPE_CAVES : DTYPE_HELL });
                             MyPlayer->plrlevel = static_cast<uint8_t>(depth);
                             MyPlayer->plrIsOnSetLevel = false;
                             MyPlayer->position.tile = { 60, 60 };
@@ -77,5 +77,5 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeThemeItemObjectsPartA)
         stream << ']'; document.Number("caseCount", cases);
     }
     EXPECT_TRUE(stream.good());
-    EXPECT_EQ(cases, 3456);
+    EXPECT_EQ(cases, 6912);
 }

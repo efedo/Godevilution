@@ -193,7 +193,10 @@ internal sealed partial class AuthoritativeNativePopulationBindings
         actual.AddLevel(level);
         DiabloCathedralDoorCheckpoint.RequireSameLevels([backingGeometry], actual.CaptureGeometryState().Levels);
         if (!level.NativeSpecialLayer.SequenceEqual(InitialState.Special.Select(number => (ushort)number))
-            && !(allowOmittedSpecial && level.NativeSpecialLayer.All(number => number == 0)))
+            && !(allowOmittedSpecial && level.NativeSpecialLayer.All(number => number == 0))
+            // Hell has no mutable dSpecial owner: only its genuinely empty native overlay may be omitted.
+            && !(Family == AuthoritativeNativePopulationFamily.Hell && level.NativeSpecialLayer.Count == 0
+                && InitialState.Special.All(number => number == 0)))
             throw new InvalidDataException("Native backing special bytes differ from the retained population.");
     }
 

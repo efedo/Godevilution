@@ -16,8 +16,9 @@ public sealed class NativeDungeonFamilyChainTests
         var descriptor = NativeDungeonFamilies.At(depth)!;
         Assert.Equal((int)family + 1, descriptor.LevelType);
         Assert.Equal(family, descriptor.Family); Assert.Equal(available, NativeDungeonFamilies.IsAvailable(depth));
-        if (available || family == NativeDungeonFamily.Caves) Assert.Equal(descriptor, AuthoritativeNativeDungeonFamilyContext.For((AuthoritativeNativeDungeonFamily)family, depth).Descriptor);
-        else Assert.Throws<InvalidDataException>(() => AuthoritativeNativeDungeonFamilyContext.For((AuthoritativeNativeDungeonFamily)family, depth));
+        Assert.True(NativeDungeonFamilies.SupportsPopulation(depth));
+        Assert.Equal(descriptor, AuthoritativeNativeDungeonFamilyContext.For((AuthoritativeNativeDungeonFamily)family, depth).Descriptor);
+        Assert.Equal(16, NativeDungeonFamilies.MaximumPopulationDepth);
         Assert.Equal(12, NativeDungeonFamilies.MaximumAvailableDepth);
     }
 
@@ -26,7 +27,9 @@ public sealed class NativeDungeonFamilyChainTests
     {
         var caves = new AuthoritativeNativeDungeonFamilyPipeline(NativeDungeonFamilies.Caves, _ => throw new Exception());
         Assert.True(caves.Descriptor.Available); // Caves routing is installed in 2.7e; Hell remains unavailable.
-        Assert.Throws<InvalidDataException>(() => new AuthoritativeNativeDungeonFamilyPipeline(NativeDungeonFamilies.Hell, _ => throw new Exception()));
+        var hell = new AuthoritativeNativeDungeonFamilyPipeline(NativeDungeonFamilies.Hell, _ => throw new Exception());
+        Assert.False(hell.Descriptor.Available);
+        Assert.Throws<InvalidDataException>(() => new AuthoritativeNativeDungeonFamilyPipeline(NativeDungeonFamilies.Hell with { Available = true }, _ => throw new Exception()));
         Assert.Throws<InvalidDataException>(() => new AuthoritativeNativeDungeonFamilyPipeline(NativeDungeonFamilies.Caves with { Available = false }, _ => throw new Exception()));
         Assert.Throws<InvalidDataException>(() => AuthoritativeNativeDungeonFamilyContext.Catacombs(9));
         Assert.False(NativeDungeonFamilies.IsAvailable(0)); Assert.Null(NativeDungeonFamilies.At(uint.MaxValue));

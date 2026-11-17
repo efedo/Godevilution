@@ -80,7 +80,7 @@ internal static class AuthoritativeCatacombsMonsterRuntimeAdapter
             {
                 if (record.Target is null || record.UnsupportedReason != AuthoritativeCathedralMonsterRuntimeUnsupportedReason.None
                     || initial.Ai != NativeGargoyleAi || initial.Mode != NativeGargoyleSpecialMode
-                    || initial.UniqueType != byte.MaxValue && !context.IsCaves || (initial.Flags & NativeAllowSpecial) == 0
+                    || initial.UniqueType != byte.MaxValue && !context.IsCaves && !context.IsHell || (initial.Flags & NativeAllowSpecial) == 0
                     || initial.AnimCurrentFrame != 0 || initial.AnimTickCounter != 0
                     || record.Initialization.NativeSpecialAttackFrameCount is < 1 or > sbyte.MaxValue
                     || record.Initialization.NativeSpecialAttackTicksPerFrame is < 1 or > sbyte.MaxValue)

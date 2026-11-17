@@ -320,6 +320,14 @@ public static class AuthoritativeCathedralBestiaryGenerator
 		var imageCost = golem.Image;
 		AddMonsterType(golem, PlaceSpecial, selected, byNativeType);
 
+		// monsters.cpp GetLevelMTypes: L16 is fixed and consumes no selection RNG.
+		if (familyContext.IsHell && parameters.Depth == 16) {
+			foreach (var (type, flags) in new[] { (108, PlaceScatter), (96, PlaceScatter), (110, PlaceSpecial) }) {
+				var raw = parameters.Catalog[type];
+				if (AddMonsterType(raw, flags, selected, byNativeType)) imageCost += raw.Image;
+			}
+			return new(selected, random.State, imageCost);
+		}
 		var candidates = parameters.Catalog
 			.Where(value => IsMonsterAvailable(value, parameters.Depth))
 			.ToList();

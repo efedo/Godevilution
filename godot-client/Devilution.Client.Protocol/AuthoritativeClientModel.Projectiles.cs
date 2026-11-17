@@ -41,7 +41,7 @@ public sealed partial class AuthoritativeClientModel
     /** Trap ownership is already visible: a retained trigger and its native wall object or chest. */
     private static bool IsNativeObjectTrapProjectile(ProjectileSnapshot projectile, Snapshot snapshot)
     {
-        if (projectile.SpellId != 0 || !NativeDungeonFamilies.IsAvailable(projectile.LevelId)
+        if (projectile.SpellId != 0 || !NativeDungeonFamilies.SupportsPopulation(projectile.LevelId)
             || projectile.RemainingTicks > 256)
             return false;
         var source = snapshot.Objects.FirstOrDefault(value => value.EntityId == projectile.SourceEntityId);
@@ -64,7 +64,7 @@ public sealed partial class AuthoritativeClientModel
             (AuthoritativeProjectileBehavior.WeaponArrow, "FireArrow", travel
                 or impact) => intrinsic,
             (AuthoritativeProjectileBehavior.NovaController, "Nova", travel)
-                or (AuthoritativeProjectileBehavior.NovaBall, "NovaBall", travel) => intrinsic && NativeDungeonFamilies.Caves.Contains(projectile.LevelId),
+                or (AuthoritativeProjectileBehavior.NovaBall, "NovaBall", travel) => intrinsic && NativeDungeonFamilies.SupportsNovaChestTraps(projectile.LevelId),
             (AuthoritativeProjectileBehavior.Firebolt, "Firebolt", travel) => wall,
             (AuthoritativeProjectileBehavior.Firebolt, "MagmaBallExplosion", impact) => wall,
             (AuthoritativeProjectileBehavior.Lightning, "LightningControl", travel) => wall,

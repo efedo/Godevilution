@@ -281,11 +281,12 @@ public static class AuthoritativeCathedralDoors
         IEnumerable<ushort>? pieces = null, IEnumerable<ushort>? special = null,
         IEnumerable<int>? blocked = null, IEnumerable<int>? missile = null,
         IEnumerable<int>? nativeBlocked = null, IEnumerable<int>? nativeMissile = null,
-        IEnumerable<int>? vision = null, IEnumerable<int>? staticObjectBlocked = null)
+        IEnumerable<int>? vision = null, IEnumerable<int>? staticObjectBlocked = null,
+        IEnumerable<ushort>? transparency = null)
         => new(source.LevelId, source.Width, source.Height,
             blocked ?? source.BlockedCells, missile ?? source.MissileBlockedCells,
             source.IsDefaultStart, source.SuppressMultiplayerDeathDrops,
-            source.NativeTransparency, source.NativeObjectLayer, source.NativeMegaTileLayer,
+            transparency ?? source.NativeTransparency, source.NativeObjectLayer, source.NativeMegaTileLayer,
             pieces ?? source.NativePieceLayer, source.NativePieceProperties,
             nativeBlocked ?? source.NativePieceCollisionCells,
             nativeMissile ?? source.NativePieceMissileBlockedCells,

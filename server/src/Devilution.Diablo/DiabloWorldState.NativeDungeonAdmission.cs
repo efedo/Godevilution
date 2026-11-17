@@ -69,6 +69,16 @@ public sealed partial class DiabloWorldState
         return floor;
     }
 
+    /** Cold candidates may restore a populated family before its routes are installed. Never publishes a warp. */
+    internal void MaterializeNativeDungeonBackingForRestore(AuthoritativeNativeDungeonFloorBuild build)
+    {
+        if (World is null || !HasNativePopulation || NativePopulationForLevel(build.Owner.LevelId) is not null)
+            throw new InvalidOperationException("Native backing materialization requires an unentered family floor.");
+        if (World.ContainsLevel(build.Owner.LevelId)) return;
+        World.AddLevel(build.Owner.CreateBackingLevel());
+        RebuildProjectedGeometry();
+    }
+
     internal NativeDungeonFloorAdmission PrepareNativeDungeonFloorAdmission(
         AuthoritativeNativeDungeonFloorBuild build,
         AuthoritativeItemCatalog items,

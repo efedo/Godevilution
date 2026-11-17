@@ -904,7 +904,7 @@ public static partial class AuthoritativeCathedralThemeItemGenerator
             item = GetBookSpell(item, level, random, catalog, policy);
         if (baseItem.ItemType == ItemTypeGold)
             item = GetGold(item, policy.CurrentDungeonLevel == 0 ? policy.Depth : policy.CurrentDungeonLevel,
-                random, catalog);
+                random, catalog, policy.Depth is >= 13 and <= 16);
         return item;
     }
 
@@ -912,9 +912,11 @@ public static partial class AuthoritativeCathedralThemeItemGenerator
         AuthoritativeCathedralInitialItemState item,
         int level,
         AuthoritativeLegacyRandom random,
-        AuthoritativeCathedralThemeItemCatalog catalog)
+        AuthoritativeCathedralThemeItemCatalog catalog, bool hell)
     {
         var roll = checked(5 * level + GenerateRnd(random, checked(10 * level), "GetItemAttrs gold"));
+        // items.cpp GetGold: Hell adds one eighth after the native gold roll.
+        if (hell) roll += roll / 8;
         var value = Math.Min(roll, GoldMaxLimit);
         var cursor = value >= GoldMediumLimit
             ? catalog.Cursors.GoldLarge

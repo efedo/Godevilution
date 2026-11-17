@@ -39,6 +39,7 @@ public sealed partial class DiabloSimulation
         foreach (var entry in state.NativeProgression.Entries) {
             if (definition.IsDungeonFamily(entry.LevelId)) {
                 var build = definition.RestoreDungeon(entry);
+                fresh.Simulation.WorldState.MaterializeNativeDungeonBackingForRestore(build);
                 var floor = fresh.Simulation.WorldState.PrepareNativeDungeonFloorAdmission(build,
                     trusted.Items!, trusted.Spells!, definition.DungeonMissiles!, []);
                 fresh.Simulation.WorldState.CommitNativeProgressionEntry(new DiabloWorldState.NativeProgressionAdmission(null, floor), entry);

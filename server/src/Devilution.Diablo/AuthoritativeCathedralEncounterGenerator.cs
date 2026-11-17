@@ -306,6 +306,7 @@ public sealed class AuthoritativeCathedralEncounterParameters
 	public AuthoritativeCathedralBestiaryResult? ComposedBestiary { get; }
 	/** Native gbIsMultiplayer: full monster life and the per-depth scatter multiplier. */
 	public bool Multiplayer { get; init; }
+	internal AuthoritativeHellPopulationLayout? HellLayout { get; init; }
 	/** level_generation.tsv mpMonsterMultiplierPercent for Cathedral depths 1-4 (checked by the native export). */
 	public const int NativeMultiplayerMonsterMultiplierPercent = 150;
 	public int MultiplayerMonsterMultiplierPercent { get; init; } = NativeMultiplayerMonsterMultiplierPercent;
@@ -479,6 +480,13 @@ public static class AuthoritativeCathedralEncounterGenerator
 
 		public AuthoritativeCathedralEncounterResult Generate()
 		{
+			// monsters.cpp LoadDiabMonsts/SetMapMonsters precede trigger vision and uniques.
+			if (input.HellLayout is { } layout && input.Population.Depth == 16)
+				foreach (var placement in layout.Monsters()) {
+					var type = FindBestiaryType(placement.Type);
+					if (type < 0) throw new InvalidDataException("Diablo quad references a foreign bestiary type.");
+					PlaceMonster(type, placement.Tile); activeMonsterCount++;
+				}
 			ApplyTriggerVision();
 			PlaceUniqueMonsters();
 			PlaceScatterMonsters();

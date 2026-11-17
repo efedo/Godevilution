@@ -422,6 +422,7 @@ public static class AuthoritativeCathedralFullPopulationGenerator
                 initialTileFlags,
                 bestiary) {
                 Multiplayer = request.ItemPolicy.GameMode == DiabloGameMode.Multiplayer,
+                HellLayout = initial.HellLayout,
             });
 
         var itemTiles = request.InitialItemTiles

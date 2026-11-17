@@ -33,7 +33,7 @@ public sealed partial class DiabloWorldState
                 || !owner.TryGetNativeChestFacts(chest, out var facts)
                 || facts!.ObjectSlot != missile.NativeObjectSlot
                 || !(facts.Var4 switch { 0 => missile.MissileTypeId == 0, 1 => missile.MissileTypeId == 27,
-                    2 when owner.Family == AuthoritativeNativePopulationFamily.Caves => missile.MissileTypeId is 4 or 42, _ => false }))
+                    2 when Devilution.Domain.NativeDungeonFamilies.SupportsNovaChestTraps(owner.Depth) => missile.MissileTypeId is 4 or 42, _ => false }))
                 throw new InvalidDataException("An intrinsic trap missile has no exact opened chest owner.");
             return chest.LevelId;
         }

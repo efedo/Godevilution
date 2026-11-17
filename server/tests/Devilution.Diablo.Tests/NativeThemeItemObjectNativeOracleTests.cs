@@ -19,14 +19,14 @@ public sealed class NativeThemeItemObjectNativeOracleTests
         var corpus = document.RootElement;
         Assert.Equal("godevilution-theme-item-objects-a", S(corpus, "format"));
         Assert.Equal(1, N(corpus, "version"));
-        Assert.Equal(3456, N(corpus, "caseCount"));
+        Assert.Equal(6912, N(corpus, "caseCount"));
         var catalog = ReadCatalog(corpus.GetProperty("catalog"));
         var empty = ReadItem(corpus.GetProperty("emptyItem"));
         var rows = corpus.GetProperty("cases").EnumerateArray().ToArray();
         var keys = rows.Select(row => (N(row, "depth"), B(row, "multiplayer"), N(row, "type"), U(row, "seed"), N(row, "variant"))).ToHashSet();
-        Assert.Equal(3456, rows.Length);
+        Assert.Equal(6912, rows.Length);
         Assert.Equal(rows.Length, keys.Count);
-        foreach (var depth in Enumerable.Range(1, 8))
+        foreach (var depth in Enumerable.Range(1, 16))
             foreach (var multiplayer in new[] {false, true})
                 foreach (var type in new[] {61, 62, 63, 64, 67, 77, 89, 90, 92})
                     foreach (var seed in new uint[] {0, 1, 2588, 0x80000000, uint.MaxValue, 0x12345678})
@@ -72,6 +72,6 @@ public sealed class NativeThemeItemObjectNativeOracleTests
             Assert.True(input.ObjectCanInteract[0]);
             Assert.Equal(U(row, "randomState"), U(row, "repeatedRandomState"));
         }
-        Assert.Equal(3456, count);
+        Assert.Equal(6912, count);
     }
 }

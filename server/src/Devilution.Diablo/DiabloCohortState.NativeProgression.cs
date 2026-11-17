@@ -102,7 +102,7 @@ public sealed partial record DiabloCohortState
         }
         var run = NativeProgression
             ?? throw new InvalidDataException("A native progression cohort requires its explicit run checkpoint.");
-        var deepest = DungeonFloorsAllowed ? NativeDungeonFamilies.MaximumAvailableDepth
+        var deepest = DungeonFloorsAllowed ? NativeDungeonFamilies.MaximumPopulationDepth
             : AuthoritativeCathedralDepthGenerator.MaximumSupportedDepth;
         var allowedEntries = nativeDepthProgression ? deepest - 1 : 1;
         if (!AuthoritativeNativeMonsterInitialization.IsFingerprint(run.RunFingerprint)

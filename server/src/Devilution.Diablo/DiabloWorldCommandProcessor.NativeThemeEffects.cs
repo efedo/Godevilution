@@ -5,14 +5,13 @@ namespace Devilution.Diablo;
 public sealed partial class DiabloWorldCommandProcessor
 {
     /** Native objects.cpp FindValidShrine: the global stream chooses; the effect uses a fresh object-seeded generator. */
-    private int FindValidShrine()
+    internal static int FindValidShrine(DeterministicLegacyRandom random, DiabloGameMode gameMode, int levelType)
     {
         var availability = gameMode == DiabloGameMode.Multiplayer
             ? AuthoritativeNativeShrineAvailability.Multiplayer : AuthoritativeNativeShrineAvailability.SinglePlayer;
         for (;;) {
             var type = random.GenerateRnd(AuthoritativeNativeShrineAvailability.OriginalShrineCount);
-            // All owned floors are Cathedral/Catacombs, so Enchanted is eligible in both families.
-            if (type == 8 || !availability[type]) continue;
+            if (type == 7 && levelType is not (1 or 2) || type == 8 || !availability[type]) continue;
             return type;
         }
     }
@@ -25,7 +24,7 @@ public sealed partial class DiabloWorldCommandProcessor
         if (!owner.TryGetNativeThemeEffectFacts(source, out var raw))
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         random.Restore(raw.RndSeed);
-        var type = FindValidShrine();
+        var type = FindValidShrine(random, gameMode, owner.ItemFamilyContext.Descriptor.LevelType);
         source.Activated = true;
         if (raw.Type == 80) source.AnimationFrame = 3;
         return ApplyNativeShrineEffect(player, source, type, raw.RndSeed, participants);

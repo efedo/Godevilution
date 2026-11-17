@@ -269,6 +269,7 @@ public sealed partial class DiabloWorldState
             || initialization.InitialState.Mode != 7 || initialization.InitialState.Ai != 12
             || initialization.InitialState.UniqueType != byte.MaxValue
                 && !Devilution.Domain.NativeDungeonFamilies.Caves.Contains(initialization.DungeonDepth)
+                && !Devilution.Domain.NativeDungeonFamilies.Hell.Contains(initialization.DungeonDepth)
             || (initialization.InitialState.Flags & (1U << 2)) == 0)
             throw new InvalidDataException("Catacombs phase no longer matches its bound native Gargoyle initialization.");
     }

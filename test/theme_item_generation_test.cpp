@@ -1859,6 +1859,7 @@ void WriteChestMissiles(std::ostream &out, WorldTilePosition operationTarget);
 #include "theme_item_generation_objects_test.inc"
 #include "theme_item_generation_population_test.inc"
 #include "theme_item_generation_caves_population_test.inc"
+#include "theme_item_generation_hell_population_test.inc"
 #include "theme_item_generation_hell_test.inc"
 #include "theme_item_generation_missiles_test.inc"
 #include "theme_item_generation_actors_test.inc"

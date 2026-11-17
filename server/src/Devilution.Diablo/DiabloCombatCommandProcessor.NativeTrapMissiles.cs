@@ -14,8 +14,8 @@ public sealed partial class DiabloCombatCommandProcessor
         int missileType, bool intrinsicChest, DeterministicLegacyRandom random, int depth = 0)
     {
         if (missileType == 42) {
-            if (!intrinsicChest || !NativeDungeonFamilies.Caves.Contains(depth))
-                throw new InvalidDataException("Only a Caves intrinsic chest can create a source-less Nova.");
+            if (!intrinsicChest || !NativeDungeonFamilies.SupportsNovaChestTraps(depth))
+                throw new InvalidDataException("Only a Caves or Hell intrinsic chest can create a source-less Nova.");
             return AddTrapNova(entityId, sourceEntityId, triggerEntityId, levelId,
                 objectSlot, sx, sy, tx, ty, direction, random, depth);
         }

@@ -33,7 +33,7 @@ public sealed class CavesHostRestoreTests
         Check(Activate, () => Activate(), 12, requireNova: false);
     }
 
-    private static void Check(Func<DiabloContentActivation> sourceFactory, Func<DiabloContentActivation> freshFactory, uint maximum, bool requireNova = true)
+    internal static void Check(Func<DiabloContentActivation> sourceFactory, Func<DiabloContentActivation> freshFactory, uint maximum, bool requireNova = true)
     {
         var activation = sourceFactory();
         var simulation = activation.Simulation;

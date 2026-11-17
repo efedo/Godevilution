@@ -49,19 +49,21 @@ internal readonly record struct AuthoritativeNativeDungeonFamilyContext
 		return new(family, depth);
 	}
 
-	/** Population can be installed before routing is enabled (Caves, batch 2.7d). */
+	/** Population and cold restore can be installed before a family becomes routable. */
 	internal static bool HasPopulation(Devilution.Domain.NativeDungeonFamilyDescriptor descriptor)
-		=> descriptor.Available || descriptor.Family == Devilution.Domain.NativeDungeonFamily.Caves;
+		=> NativeDungeonFamilies.SupportsPopulation(descriptor.FirstDepth);
 
 	internal static AuthoritativeNativeDungeonFamilyContext Caves(int depth)
 		=> For(AuthoritativeNativeDungeonFamily.Caves, depth);
 
-	internal static bool IsExtendedLevel(uint levelId) => NativeDungeonFamilies.At(levelId) is { Available: true, Family: not NativeDungeonFamily.Cathedral };
+	internal static bool IsExtendedLevel(uint levelId) => NativeDungeonFamilies.At(levelId) is { Family: not NativeDungeonFamily.Cathedral } descriptor && HasPopulation(descriptor);
 	internal static AuthoritativeNativeDungeonFamilyContext ForLevel(uint levelId)
-		=> NativeDungeonFamilies.At(levelId) is { Available: true } descriptor
+		=> NativeDungeonFamilies.At(levelId) is { } descriptor && HasPopulation(descriptor)
 			? For((AuthoritativeNativeDungeonFamily)descriptor.Family, (int)levelId)
 			: throw new InvalidDataException("A native floor requires an installed family.");
 
+	internal static AuthoritativeNativeDungeonFamilyContext Hell(int depth) => For(AuthoritativeNativeDungeonFamily.Hell, depth);
+	internal bool IsHell => Family == AuthoritativeNativeDungeonFamily.Hell;
 	internal bool IsCaves => Family == AuthoritativeNativeDungeonFamily.Caves;
 	internal bool IsExtended => Family != AuthoritativeNativeDungeonFamily.Cathedral;
 	internal bool IsCatacombs => Family == AuthoritativeNativeDungeonFamily.Catacombs;
