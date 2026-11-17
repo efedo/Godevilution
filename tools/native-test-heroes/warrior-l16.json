@@ -1,11 +1,11 @@
 {
-  "basis": "Native clvl 30 Warrior at experience.tsv level-29 threshold 15571031: 145 earned stat points (80 Strength, 20 Dexterity, 45 Vitality), ordinary heavy armor and a full belt of full healing potions for the Hell depth journey.",
+  "basis": "Native clvl 30 Warrior at the level-29 XP threshold: 145 earned stat points (60 Strength, 40 Dexterity, 45 Vitality). Strength 90 meets plain full plate; native-max Dexterity 60 improves melee accuracy and blocking; remaining points go to Vitality. Ordinary bastard sword, tower shield and great helm; full healing belt and sale Gold. No magic-item bonuses or extra stat points.",
   "classSymbol": "warrior",
   "characterLevel": 30,
   "experience": 15571031,
-  "strength": 110,
+  "strength": 90,
   "magic": 10,
-  "dexterity": 40,
+  "dexterity": 60,
   "vitality": 70,
   "equipment": {
     "0": "great_helm",

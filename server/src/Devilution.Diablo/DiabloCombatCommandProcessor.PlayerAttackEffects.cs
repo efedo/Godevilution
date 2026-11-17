@@ -599,9 +599,20 @@ public sealed partial class DiabloCombatCommandProcessor
         perilActive = false;
         doppelgangerProc = false;
         attackHit = false;
+        var playerClass = GetPlayerClass(player);
+        // Legacy hand-built fixtures may omit class-derived attributes; retain
+        // the global damage fallback for those compatibility templates.
+        var usesNativeClassProfile = playerClass is not null
+            && player.Attributes.Strength.Current > 0
+            && player.Attributes.Dexterity.Current > 0;
+        // PlrHitMonst draws hit, then damage and critical only on a hit. The
+        // tick-derived authored roll must not bias native melee by input cadence.
+        var nativeMeleeRoll = monsterTarget && !ranged
+            && usesNativeClassProfile && OwnsNativeMonsterTiming(target);
+        var nativeRoll = nativeImpactRoll || nativeMeleeRoll;
         if (monsterTarget
             && !deferGargoyleWake
-            && !nativeImpactRoll
+            && !nativeRoll
             && string.Equals(target.NativeAi, "Gargoyle", StringComparison.Ordinal)
             && IsNativeGargoyleWakePending(target)) {
             // Native PlrHitMonst/MonsterMHit calls tryLiftGargoyle before
@@ -624,12 +635,6 @@ public sealed partial class DiabloCombatCommandProcessor
             armorPiercingBonus = checked(armorPiercingBonus + state.PlusEnemyArmorClass);
         }
 
-        var playerClass = GetPlayerClass(player);
-        // Legacy hand-built fixtures may omit class-derived attributes; retain
-        // the global damage fallback for those compatibility templates.
-        var usesNativeClassProfile = playerClass is not null
-            && player.Attributes.Strength.Current > 0
-            && player.Attributes.Dexterity.Current > 0;
         if (nativeImpactRoll && (!ranged || !usesNativeClassProfile))
             throw new InvalidDataException(
                 "Native population arrows require a ranged attack with complete class attributes.");
@@ -656,7 +661,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 rules.BaseAttackDamage,
                 0);
         var rolledBaseDamage = usesNativeClassProfile
-            ? nativeImpactRoll
+            ? nativeRoll
                 ? 0
                 : random.RandomIntBetween(
                     damageProfile.MinimumDamage,
@@ -757,10 +762,10 @@ public sealed partial class DiabloCombatCommandProcessor
         // petrified monster, making Stone Curse a guaranteed-hit boundary.
         if (monsterTarget && target.IsPetrified)
             effectiveHitChance = 100;
-        var nativeHitRoll = nativeImpactRoll
+        var nativeHitRoll = nativeRoll
             ? random.RandomIntLessThan(100)
             : 0;
-        if (nativeImpactRoll
+        if (nativeRoll
             && monsterTarget
             && string.Equals(target.NativeAi, "Gargoyle", StringComparison.Ordinal)
             && IsNativeGargoyleWakePending(target)) {
@@ -770,7 +775,7 @@ public sealed partial class DiabloCombatCommandProcessor
             attackHit = true;
             return 0;
         }
-        attackHit = nativeImpactRoll
+        attackHit = nativeRoll
             ? nativeHitRoll < effectiveHitChance
             : rules.ResolveAttackHit(effectiveHitChance, seed);
         if (!attackHit) {
@@ -778,8 +783,8 @@ public sealed partial class DiabloCombatCommandProcessor
             perilSelfDamageQ6 = 0;
             return 0;
         }
-        if (nativeImpactRoll) {
-            // MonsterMHit draws weapon damage only after the hit check passes.
+        if (nativeRoll) {
+            // PlrHitMonst/MonsterMHit draw weapon damage only after the hit check passes.
             rolledBaseDamage = random.RandomIntBetween(
                 damageProfile.MinimumDamage,
                 damageProfile.MaximumDamage);
@@ -813,8 +818,8 @@ public sealed partial class DiabloCombatCommandProcessor
             player.Equipment,
             target.IsAnimal,
             items);
-        var resolvedDamage = nativeImpactRoll
-            ? criticalDamage <= 0
+        var resolvedDamage = nativeRoll
+            ? criticalDamage <= 0 && !nativeMeleeRoll
                 ? 0
                 : Math.Max(rules.MinimumDamage, criticalDamage)
             : rules.ResolveAttackDamage(

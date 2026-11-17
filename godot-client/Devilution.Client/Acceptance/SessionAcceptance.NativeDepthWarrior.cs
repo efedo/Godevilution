@@ -359,7 +359,7 @@ public partial class SessionAcceptance
         await ClickControl(main, sections, 2, "CloseStore");
         await AcceptedAndSettled(main, closeSequence, "Close Pepin's Healer store");
         var restocked = main.ObservedSnapshot!.Players.Single();
-        nativeCavesCombatRecovery.Restocked();
+        nativeCavesCombatRecovery.Restocked(NativeHealingSupply(main.ObservedSnapshot!.Players.Single()));
         GD.Print($"Native Warrior restocked in Town: potions={NativeHealingSupply(restocked)}; gold={restocked.Gold}");
     }
 
@@ -407,7 +407,7 @@ public partial class SessionAcceptance
             }
             if (fleeBudget?.Exhausted(main.ObservedSnapshot!, NativeHealingSupply(player)) == true)
                 throw new InvalidOperationException($"Native L{origin}: cannot disengage; "
-                    + $"{fleeBudget.Spent} potions spent without a kill while retreating; {DescribeNativeWarriorSurroundings(main)}.");
+                    + $"{fleeBudget.Spent} potions spent without damage or a kill while retreating; {DescribeNativeWarriorSurroundings(main)}.");
             if (player.LevelId != 0 && !flee) {
                 try {
                     await ClearNativeWarriorThreatsAsync(main, player.LevelId, cavesEncounter);
@@ -866,7 +866,7 @@ public partial class SessionAcceptance
                     .Select(monster => $"{monster.EntityId}:type{monster.MonsterId}:lvl{monster.MonsterLevel}:hp{monster.HitPoints}/{monster.MaxHitPoints}:ac{monster.ArmorClass}:dmg{monster.AttackDamage}"))}].");
             Require(player.LevelId == levelId, $"The Warrior left L{levelId} during combat.");
             if (cavesBudget?.Exhausted(snapshot, NativeHealingSupply(player)) == true)
-                throw new NativeWarriorRetreatException($"no deep-floor kill after spending {cavesBudget.Spent} potions; "
+                throw new NativeWarriorRetreatException($"no deep-floor damage or kill after spending {cavesBudget.Spent} potions; "
                     + DescribeNativeWarriorSurroundings(main));
             if (snapshot.Corpses.FirstOrDefault(corpse => attacked.Contains(corpse.EntityId)) is { } corpse)
                 return (corpse.EntityId, attacks);

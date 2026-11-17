@@ -1,12 +1,12 @@
 {
-  "basis": "Native Warrior entering L12, from native Diablo progression on top of warrior-l8: clvl 24 at its XP threshold (a full L8-L11 clear), 5 points per level into Strength/Vitality, ordinary full plate bought or found by L11, a belt of full healing potions and Gold from selling L8-L11 finds.",
+  "basis": "Native clvl 24 Warrior at the level-23 XP threshold: 115 earned stat points (60 Strength, 40 Dexterity, 15 Vitality). Strength 90 meets plain full plate; native-max Dexterity 60 improves melee accuracy and blocking; remaining points go to Vitality. Ordinary bastard sword, tower shield and great helm; full healing belt and sale Gold. No magic-item bonuses or extra stat points.",
   "classSymbol": "warrior",
   "characterLevel": 24,
   "experience": 3168651,
-  "strength": 95,
+  "strength": 90,
   "magic": 10,
-  "dexterity": 30,
-  "vitality": 80,
+  "dexterity": 60,
+  "vitality": 40,
   "equipment": {
     "0": "great_helm",
     "4": "bastard_sword",

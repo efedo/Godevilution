@@ -222,6 +222,62 @@ public sealed class NativeCavesCombatTacticsTests
     public void DeepTacticsDoNotChangeTownEarlierFloorsOrHellfire(uint level)
         => Assert.False(NativeCavesCombatRecovery.SupportsLevel(level));
 
+    [Fact]
+    public void LandedDamageCountsAsProgressButRegenerationCannotRefundPotions()
+    {
+        var scene = Scene();
+        var target = new MonsterSnapshot { EntityId = 10, LevelId = 11, Alive = true, HitPointsQ6 = 6400 };
+        scene.Monsters.Add(target);
+        var budget = new NativeCavesCombatBudget(scene, 16);
+        Assert.False(budget.Exhausted(scene, 15));
+        Assert.False(budget.Exhausted(scene, 14));
+        target.HitPointsQ6 = 4000;
+        Assert.False(budget.Exhausted(scene, 13));
+        Assert.Equal(0, budget.Spent);
+        target.HitPointsQ6 = 6400;
+        Assert.False(budget.Exhausted(scene, 12));
+        target.HitPointsQ6 = 4000;
+        Assert.False(budget.Exhausted(scene, 11));
+        Assert.True(budget.Exhausted(scene, 10));
+        target.HitPointsQ6 = 3999;
+        Assert.False(budget.Exhausted(scene, 9));
+    }
+
+    [Fact]
+    public void NewAndForeignMonstersDoNotPretendTheObservedPackIsTakingDamage()
+    {
+        var scene = Scene();
+        var foreign = new MonsterSnapshot { EntityId = 10, LevelId = 12, Alive = true, HitPointsQ6 = 6400 };
+        scene.Monsters.Add(foreign);
+        var budget = new NativeCavesCombatBudget(scene, 16);
+        Assert.False(budget.Exhausted(scene, 15));
+        Assert.False(budget.Exhausted(scene, 14));
+        foreign.HitPointsQ6 = 4000;
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 11, LevelId = 11, Alive = true, HitPointsQ6 = 1000 });
+        Assert.True(budget.Exhausted(scene, 13));
+    }
+
+    [Fact]
+    public async Task TownTripsOnlyResetTheirLimitForANewHealthLowWhichSurvivesRestocking()
+    {
+        var scene = Scene(); var player = scene.Players[0];
+        var target = new MonsterSnapshot { EntityId = 10, LevelId = 11, Alive = true, HitPointsQ6 = 6400 };
+        scene.Monsters.Add(target);
+        var recovery = new NativeCavesCombatRecovery();
+        var budget = recovery.ClearingBudget(scene, player, 16);
+        Task Trip() => recovery.RestockAsync(11, (_, _) => Task.CompletedTask, () => Task.CompletedTask);
+        await Trip(); await Trip();
+        target.HitPointsQ6 = 4000;
+        Assert.False(budget.Exhausted(scene, 15));
+        await Trip();
+        target.HitPointsQ6 = 6400;
+        Assert.False(budget.Exhausted(scene, 14));
+        target.HitPointsQ6 = 4000;
+        Assert.False(budget.Exhausted(scene, 13));
+        await Trip();
+        await Assert.ThrowsAsync<InvalidOperationException>(Trip);
+    }
+
     private static Snapshot Scene(uint level = 11)
     {
         var scene = new Snapshot { Tick = 1 };

@@ -20,27 +20,46 @@ internal static class NativeCavesHealingStock
     }
 }
 
-/** Potion expenditure is cumulative until a real kill; retreating must not reset it. */
-internal sealed class NativeCavesCombatBudget(Snapshot initial, int supply)
+/** Only a kill or a new per-monster health low counts as progress; regeneration cannot refund expenditure. */
+internal sealed class NativeCavesCombatBudget(Snapshot initial, int supply, Action? progress = null)
 {
-    internal const int PotionsWithoutKill = 3;
+    internal const int PotionsWithoutProgress = 3;
     private readonly uint level = initial.Players.Single().LevelId;
     private readonly HashSet<uint> dead = Dead(initial, initial.Players.Single().LevelId).ToHashSet();
+    private readonly Dictionary<uint, long> lowestLife = initial.Monsters
+        .Where(monster => monster.LevelId == initial.Players.Single().LevelId && monster.Alive && !monster.IsPlayerMinion)
+        .ToDictionary(monster => monster.EntityId, Life);
     private int previousSupply = supply;
     internal int Spent { get; private set; }
 
     internal bool Exhausted(Snapshot snapshot, int remaining)
     {
-        var killed = false;
-        foreach (var entity in Dead(snapshot, level)) killed |= dead.Add(entity);
-        if (killed) {
+        var madeProgress = false;
+        foreach (var entity in Dead(snapshot, level)) madeProgress |= dead.Add(entity);
+        foreach (var monster in snapshot.Monsters) {
+            if (monster.LevelId != level || !monster.Alive || monster.IsPlayerMinion) continue;
+            var life = Life(monster);
+            if (lowestLife.TryGetValue(monster.EntityId, out var previous) && life < previous) madeProgress = true;
+            lowestLife[monster.EntityId] = lowestLife.TryGetValue(monster.EntityId, out previous) ? Math.Min(previous, life) : life;
+        }
+        if (madeProgress) {
             Spent = 0;
+            progress?.Invoke();
         } else if (remaining < previousSupply) {
             Spent += previousSupply - remaining;
         }
         previousSupply = remaining;
-        return Spent >= PotionsWithoutKill;
+        return Spent >= PotionsWithoutProgress;
     }
+
+    internal void Restocked(int? supply)
+    {
+        Spent = 0;
+        if (supply is { } count) previousSupply = count;
+    }
+
+    private static long Life(MonsterSnapshot monster)
+        => monster.HitPointsQ6 > 0 ? monster.HitPointsQ6 : (long)monster.HitPoints * 64;
 
     private static IEnumerable<uint> Dead(Snapshot snapshot, uint level)
     {
@@ -93,7 +112,7 @@ internal sealed class NativeCavesTravelGuard
         => Math.Max(Math.Abs((long)x - targetX), Math.Abs((long)y - targetY));
 }
 
-/** At most two resupply trips per floor, shared by all of that floor's travel attempts. */
+/** At most two resupply trips without new damage or a kill; health lows survive Town returns. */
 internal sealed class NativeCavesCombatRecovery
 {
     private readonly Dictionary<uint, int> retreats = [];
@@ -104,12 +123,16 @@ internal sealed class NativeCavesCombatRecovery
 
     internal NativeCavesCombatBudget ClearingBudget(Snapshot snapshot, PlayerSnapshot player, int supply)
     {
-        if (!clearing.TryGetValue(player.LevelId, out var budget))
-            clearing[player.LevelId] = budget = new(snapshot, supply);
+        var level = player.LevelId;
+        if (!clearing.TryGetValue(level, out var budget))
+            clearing[level] = budget = new(snapshot, supply, () => retreats.Remove(level));
         return budget;
     }
 
-    internal void Restocked() => clearing.Clear();
+    internal void Restocked(int? supply = null)
+    {
+        foreach (var budget in clearing.Values) budget.Restocked(supply);
+    }
 
     internal async Task RestockAsync(uint level, Func<uint, bool, Task> travel, Func<Task> restock)
     {
