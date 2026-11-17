@@ -755,12 +755,13 @@ internal static partial class DiabloProtocolMapper
         IReadOnlyList<DiabloMonsterState> monsters)
     {
         foreach (var monster in monsters) {
+            // Raw native Thorns/Jester rolls can heal above the initial maximum.
             if (monster.HitPoints < 0
                 || monster.MaxHitPoints < 0
-                || monster.MaxHitPoints > 0 && monster.HitPoints > monster.MaxHitPoints
+                || !monster.NativeInitializationPresent && monster.MaxHitPoints > 0 && monster.HitPoints > monster.MaxHitPoints
                 || monster.HitPointsQ6 < 0
                 || monster.MaxHitPointsQ6 < 0
-                || monster.MaxHitPointsQ6 > 0
+                || !monster.NativeInitializationPresent && monster.MaxHitPointsQ6 > 0
                     && monster.HitPointsQ6 > monster.MaxHitPointsQ6
                 || monster.DialogueMessageId < 0
                 || monster.DialogueMessageId > short.MaxValue

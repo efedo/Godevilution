@@ -1066,10 +1066,10 @@ public sealed partial class AuthoritativeClientModel
         if (monster.EntityId == 0
             || monster.HitPoints < 0
             || monster.MaxHitPoints < 0
-            || monster.MaxHitPoints > 0 && monster.HitPoints > monster.MaxHitPoints
+            || !monster.NativeInitializationPresent && monster.MaxHitPoints > 0 && monster.HitPoints > monster.MaxHitPoints
             || monster.HitPointsQ6 < 0
             || monster.MaxHitPointsQ6 < 0
-            || maxHitPointsQ6 < hitPointsQ6
+            || maxHitPointsQ6 < hitPointsQ6 && (!monster.NativeInitializationPresent || maxHitPointsQ6 == 0)
             || hitPointsQ6 < 0
             || monster.Alive != (hitPointsQ6 > 0)
             || System.Text.Encoding.UTF8.GetByteCount(monster.UniqueIdentity) > MaximumIdentityBytes

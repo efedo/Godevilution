@@ -219,7 +219,7 @@ public sealed class NativeHellMonsterPublicationTests
     private static DiabloCombatCommandProcessor Combat(DiabloSimulation simulation) => (DiabloCombatCommandProcessor)CombatField.GetValue(simulation)!;
     private static MethodInfo CohortMethod(string name) => typeof(DiabloSimulation).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)!;
 
-    private static AuthoritativePlayerState RestoreIntoFreshOwner(NativeMonsterAnimationFixture fresh, DiabloCohortState decoded)
+    internal static AuthoritativePlayerState RestoreIntoFreshOwner(NativeMonsterAnimationFixture fresh, DiabloCohortState decoded)
     {
         var options = new DiabloSimulationOptions(new StoreCatalog(), DiabloModule.Instance.Rules) {
             World = fresh.Simulation.WorldState.World, Items = fresh.NativeWorld.Items, Spells = fresh.NativeWorld.Spells,

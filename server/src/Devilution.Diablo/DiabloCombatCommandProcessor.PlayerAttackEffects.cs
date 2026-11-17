@@ -873,7 +873,7 @@ public sealed partial class DiabloCombatCommandProcessor
             && HasUsableHellfireDamageArmorFlag(
                 player,
                 AuthoritativeEquipmentIncomingDamageRules.JestersFlag)) {
-            var roll = random.RandomIntBetween(0, rules.HellfireJestersRollMaximum);
+            var roll = random.GenerateRnd(checked(rules.HellfireJestersRollMaximum + 1));
             if (roll >= rules.HellfireJestersExpansionThreshold) {
                 roll = checked(
                     rules.HellfireJestersExpansionThreshold

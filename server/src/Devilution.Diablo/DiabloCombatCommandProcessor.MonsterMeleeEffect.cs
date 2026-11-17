@@ -59,7 +59,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 // Q6 damage and one charge is consumed.
                 if (victim.ReflectCharges > 0) {
                     victim.ReflectCharges--;
-                    var reflectedBaseQ6 = RollMonsterMeleeDamageQ6(target, victim, usesSpecialAttack, damageAdjustment, nativeChargeDamage);
+                    var reflectedBaseQ6 = RollMonsterMeleeDamageQ6(target, victim, usesSpecialAttack, damageAdjustment, nativeChargeDamage, blocked: true);
                     var reflectMinimum = reflectSpell?.ReflectDamagePercentMinimum > 0
                         ? reflectSpell.ReflectDamagePercentMinimum
                         : NativeReflectDamagePercentMinimum;
@@ -68,7 +68,8 @@ public sealed partial class DiabloCombatCommandProcessor
                         : NativeReflectDamagePercentMaximum;
                     var reflectedDamageQ6 = checked(
                         reflectedBaseQ6
-                        * random.RandomIntBetween(reflectMinimum, reflectMaximum)
+                        * random.RandomIntBetween(reflectMinimum, reflectMaximum,
+                            halfOpen: OwnsNativeMonsterTiming(target) && reflectMaximum > reflectMinimum)
                         / 100);
                     if (reflectedDamageQ6 > 0) {
                         var reflectedEvents = new List<DiabloGameplayEvent>();
@@ -135,7 +136,8 @@ public sealed partial class DiabloCombatCommandProcessor
                 ? reflectSpell.ReflectDamagePercentMaximum
                 : NativeReflectDamagePercentMaximum;
             reflectedDamage = checked(
-                damage * random.RandomIntBetween(reflectMinimum, reflectMaximum) / 100);
+                damage * random.RandomIntBetween(reflectMinimum, reflectMaximum,
+                    halfOpen: OwnsNativeMonsterTiming(target) && reflectMaximum > reflectMinimum) / 100);
             if (reflectedDamage > 0) {
                 var reflectedEvents = new List<DiabloGameplayEvent>();
                 ApplyResolvedDamageQ6(
@@ -183,9 +185,8 @@ public sealed partial class DiabloCombatCommandProcessor
             ApplyResolvedDamageQ6(
                 victim,
                 target,
-                DeterministicFixedPointQ6.FromWhole(random.RandomIntBetween(
-                    rules.ThornsDamageMinimum,
-                    rules.ThornsDamageMaximum)),
+                DeterministicFixedPointQ6.FromWhole(checked(rules.ThornsDamageMinimum
+                    + random.GenerateRnd(checked(rules.ThornsDamageMaximum - rules.ThornsDamageMinimum + 1)))),
                 thornsEvents);
             foreach (var thornsEvent in thornsEvents)
                 events.Add(new DiabloDirectedGameplayEvent(victim, thornsEvent));
@@ -225,9 +226,15 @@ public sealed partial class DiabloCombatCommandProcessor
     }
     /** MonsterAttackPlayer clamps a successful charge hit after _pIGetHit, even when a Snake's special damage is zero. */
     private int RollMonsterMeleeDamageQ6(AuthoritativeCombatTarget target, AuthoritativePlayerState victim,
-        bool special, int adjustment, bool nativeCharge)
+        bool special, int adjustment, bool nativeCharge, bool blocked = false)
     {
-        var damage = checked(RollEffectiveMonsterDamageQ6(target, special) + adjustment * DeterministicFixedPointQ6.Scale);
+        // MonsterAttackPlayer's blocked Reflect branch uses GenerateRnd; its
+        // ordinary hit uses RandomIntBetween, which clamps the signed remainder.
+        var range = GetEffectiveMonsterDamageRange(target, special);
+        var rolled = blocked
+            ? checked((range.Minimum << 6) + random.GenerateRnd(checked(((range.Maximum - range.Minimum) << 6) + 1)))
+            : RollEffectiveMonsterDamageQ6(target, special);
+        var damage = checked(rolled + adjustment * DeterministicFixedPointQ6.Scale);
         if (nativeCharge)
             return Math.Max(DeterministicFixedPointQ6.Scale, checked(damage
                 + AuthoritativeEquipmentIncomingDamageRules.ResolveGetHitBonus(victim.Equipment) * DeterministicFixedPointQ6.Scale));

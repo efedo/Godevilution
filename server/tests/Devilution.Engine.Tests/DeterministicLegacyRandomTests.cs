@@ -50,6 +50,18 @@ public sealed class DeterministicLegacyRandomTests
         Assert.Equal(-3, random.GenerateRnd(5)); // Keep the native signed GenerateRnd boundary itself.
     }
 
+    [Theory]
+    [InlineData(3, -2)] [InlineData(10, -8)] [InlineData(65, -8)] [InlineData(201, -5)]
+    public void RawGenerateRndRetainsTheSignedRemainderIndependentlyOfRangeClamping(int limit, int expected)
+    {
+        var random = new DeterministicLegacyRandom(1457187811);
+        Assert.Equal(expected, random.GenerateRnd(limit));
+        Assert.Equal(0x80000000U, random.State);
+        random.Restore(1457187811);
+        Assert.Equal(0, random.RandomIntLessThan(limit));
+        Assert.Equal(0x80000000U, random.State);
+    }
+
     [Fact]
     public void ExposesCompatibilityShapedRollsWithoutChangingTheLcgSequence()
     {

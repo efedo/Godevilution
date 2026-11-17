@@ -981,6 +981,12 @@ public sealed partial class AuthoritativeCombatTarget
         return appliedDamageQ6;
     }
 
+    /** Monster::applyDamage subtracts signed raw damage, including native's rare negative remainder. */
+    internal void ApplyNativeRawDamageQ6(int damageQ6)
+    {
+        hitPointsQ6 = Math.Max(0, checked(hitPointsQ6 - damageQ6));
+    }
+
     internal int ApplyHealingQ6(int healingQ6)
     {
         if (healingQ6 < 0)
@@ -1972,8 +1978,9 @@ public sealed partial class AuthoritativeCombatTarget
 
     internal void RestoreHitPointsQ6(int restoredHitPointsQ6, int restoredMaxHitPointsQ6)
     {
-        if (restoredHitPointsQ6 < 0
-            || restoredMaxHitPointsQ6 < restoredHitPointsQ6) {
+        if (restoredHitPointsQ6 < 0 || restoredMaxHitPointsQ6 < 0
+            || restoredMaxHitPointsQ6 < restoredHitPointsQ6
+                && (NativeInitialization is null || restoredMaxHitPointsQ6 == 0)) {
             throw new ArgumentOutOfRangeException(nameof(restoredHitPointsQ6));
         }
         hitPointsQ6 = restoredHitPointsQ6;

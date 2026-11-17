@@ -1283,13 +1283,13 @@ public sealed partial class DiabloCombatCommandProcessor
         var spellLevelRange = spell.ManaSpellLevelRandomRange > 0
             ? spell.ManaSpellLevelRandomRange
             : 6;
-        var manaQ6 = checked(random.RandomIntBetween(1, initialRange) * 64);
+        var manaQ6 = checked((random.GenerateRnd(initialRange) + 1) * 64);
         for (var level = 0; level < player.CharacterLevel; level++)
             manaQ6 = checked(
                 manaQ6 + random.RandomIntBetween(1, characterLevelRange) * 64);
         for (var level = 0; level < effectiveSpellLevel; level++)
             manaQ6 = checked(
-                manaQ6 + random.RandomIntBetween(1, spellLevelRange) * 64);
+                manaQ6 + (random.GenerateRnd(spellLevelRange) + 1) * 64);
 
         var playerClass = GetPlayerClass(player);
         var classPercent = playerClass?.ManaSpellPercent ?? 100;

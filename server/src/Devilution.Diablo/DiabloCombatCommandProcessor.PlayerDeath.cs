@@ -795,7 +795,14 @@ public sealed partial class DiabloCombatCommandProcessor
             if (!nativeMeleeHit)
                 DiabloPlayerProgression.GrantExperience(player, nativeExperienceReward.Value, experience);
         }
-        target.ApplyDamageQ6(damageQ6);
+        if (damageQ6 < 0) {
+            if (target.NativeInitialization is not null)
+                target.ApplyNativeRawDamageQ6(damageQ6);
+            else
+                target.ApplyHealingQ6(checked(-damageQ6)); // Authored actors retain their maximum-life invariant.
+        } else {
+            target.ApplyDamageQ6(damageQ6);
+        }
         if (nativeFatalTrap && target.HitPointsQ6 > 0)
             target.ApplyDamageQ6(target.HitPointsQ6);
         if (damageQ6 > 0) {
@@ -850,9 +857,10 @@ public sealed partial class DiabloCombatCommandProcessor
         if (nativeLoot is not null) {
             random.Restore(world.CommitCathedralDeathLoot(nativeLoot,
                 () => AllocateWorldItemEntityId(lootPlayers)));
-            // MonsterDeath randomizes its death sound after SpawnLoot, even muted.
-            if (nativeTrap && !target.IsDiablo)
-                random.AdvanceRndSeed();
+            // Native combat MonsterDeath plays Death after SpawnLoot, even muted.
+            // Legacy item-only runtimes retain their frozen pre-native combat stream.
+            if ((nativeTrap || OwnsNativeMonsterTiming(target)) && !target.IsDiablo)
+                _ = random.GenerateRnd(2);
         }
 
         target.CancelMovement();

@@ -321,4 +321,22 @@ TEST(RandomTest, NegativeReturnValues)
 		EXPECT_EQ(GenerateRnd(i), 0) << "Expect powers of 2 such as " << i << " to cleanly divide the int_min RNG value ";
 	}
 }
+
+// Native combat deliberately uses raw GenerateRnd at these sites, unlike RandomIntBetween.
+TEST(RandomTest, RawCombatRollsRetainTheNegativeRemainder)
+{
+	SetRndSeed(1457187811);
+	EXPECT_EQ((GenerateRnd(3) + 1) * 64, -64); // MonsterAttackPlayer: Thorns.
+	SetRndSeed(1457187811);
+	EXPECT_EQ(GenerateRnd(65) + 640, 632); // Blocked Reflect damage.
+	SetRndSeed(1457187811);
+	EXPECT_EQ((GenerateRnd(10) + 1) * 64, -448); // AddMana: initial gain.
+	SetRndSeed(1457187811);
+	EXPECT_EQ((GenerateRnd(6) + 1) * 64, -64); // AddMana: spell-level gain.
+	SetRndSeed(1457187811);
+	EXPECT_EQ(GenerateRnd(201), -5); // PlrHitMonst: Jester multiplier.
+	SetRndSeed(1457187811);
+	EXPECT_EQ(RandomIntBetween(640, 704), 640); // Unblocked damage clamps.
+}
+
 } // namespace devilution

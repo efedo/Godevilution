@@ -147,7 +147,11 @@ public sealed class NativePlayerMeleeHitTests
             Assert.DoesNotContain(result.Events, e => e.Kind == DiabloGameplayEventKind.Healing);
         var expected = new DeterministicLegacyRandom(seed);
         expected.Discard(4); // Hit, damage, critical, GenerateRnd(damageQ6 / 8) before startKill.
-        Assert.Equal(fatal ? preview!.Loot.FinalRandomState : expected.State, random.State);
+        if (fatal) {
+            expected.Restore(preview!.Loot.FinalRandomState);
+            _ = expected.GenerateRnd(2); // MonsterDeath -> playEffect(Death), after SpawnLoot even when muted.
+        }
+        Assert.Equal(expected.State, random.State);
         Assert.Equal(fatal, f.Target.HitPointsQ6 == 0);
         if (fatal) {
             Assert.Equal(preview!.Loot.Items, f.Simulation.WorldState.CaptureCathedralItems()!.Levels[0].Items);
