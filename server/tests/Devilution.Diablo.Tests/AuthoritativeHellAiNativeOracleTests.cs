@@ -114,6 +114,10 @@ public sealed class AuthoritativeHellAiNativeOracleTests
                 Assert.True(match >= 0, $"{lane} tick {index}: unmatched native cursor for {ManagedMissileName(p)} ({p.PositionX},{p.PositionY}) {animation}");
                 var native = remainingNative[match];
                 remainingNative.RemoveAt(match);
+                var dx = p.PositionX - p.StartX; var dy = p.PositionY - p.StartY;
+                Assert.Equal((N(native.GetProperty("spriteOffset"), "x"), N(native.GetProperty("spriteOffset"), "y")),
+                    (animation.SpriteOffsetX ?? (p.TraveledX >> 16) - (dx - dy) * 32,
+                        animation.SpriteOffsetY ?? (p.TraveledY >> 16) - (dx + dy) * 16));
                 Assert.Equal((N(native, "graphic"), N(native, "animationFrame") - 1, N(native, "frameTick")),
                     (animation.Graphic, animation.Frame, animation.FrameTick));
                 Assert.Equal(native.GetProperty("draw").GetBoolean(), p.NativeDrawFlag);

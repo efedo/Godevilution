@@ -70,8 +70,12 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
     {
         if (graphic < 0) return null;
         var offset = PublishedLightOffset(p);
+        // Older saves have no separate offset; native Charged Bolt impacts always clear it.
+        var sprite = p.NativeSpriteOffset ?? (p.Phase == AuthoritativeProjectilePhase.Impact
+            && p.NativeMonsterMissile?.Kind == AuthoritativeNativeMonsterMissileKind.ChargedBolt
+                ? new DiabloProjectileSpriteOffset(0, 0) : (DiabloProjectileSpriteOffset?)null);
         return new(graphic, direction, frame, frameTick, ticksPerFrame, frameCount, reverse, Loop: true,
-            LightRadius: lightRadius, LightOffsetX: offset.X, LightOffsetY: offset.Y);
+            LightRadius: lightRadius, LightOffsetX: offset.X, LightOffsetY: offset.Y, SpriteOffsetX: sprite?.X, SpriteOffsetY: sprite?.Y);
     }
     private void SetAnimation(int value, int group)
     {

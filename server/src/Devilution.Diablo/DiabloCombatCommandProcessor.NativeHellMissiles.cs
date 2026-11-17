@@ -105,6 +105,8 @@ public sealed partial class DiabloCombatCommandProcessor
             } else p.PathTicks--;
             var hit = MoveNativeHellProjectile(tick, p, p.Damage, p.Damage, ignoreStart: false, ref duration, players, events);
             if (hit) {
+                // Native ProcessChargedBolt clears position.offset, not position.traveled or the light offset.
+                p.NativeSpriteOffset = new(0, 0);
                 p.Phase = AuthoritativeProjectilePhase.Impact;
                 p.VelocityX = p.VelocityY = 0; duration = 8;
             }
@@ -134,11 +136,13 @@ public sealed partial class DiabloCombatCommandProcessor
                         CheckNativeMonsterMissileCollision(tick, p, x, y, range.Minimum, range.Maximum,
                             shifted: false, dontDeleteOnCollision: true, ref duration, players, events);
                 }
+                PositionNativeFireballExplosion(p, players);
                 p.Phase = AuthoritativeProjectilePhase.Impact;
                 p.VelocityX = p.VelocityY = 0; duration = 14;
             }
         }
-        if (duration == 0) world.Projectiles.Remove(p.EntityId);
+        // Native PutMissile deletes an explosion shifted beyond the dungeon edge.
+        if (duration == 0 || !world.ContainsPosition(p.LevelId, p.PositionX, p.PositionY)) world.Projectiles.Remove(p.EntityId);
         else p.RemainingTicks = (uint)duration;
     }
 

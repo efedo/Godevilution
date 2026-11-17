@@ -1403,6 +1403,9 @@ message ProjectileAnimationSnapshot {
 	// Native light position offset (Light.position.offset), independent of the sprite offset.
 	int32 light_offset_x = 10;
 	int32 light_offset_y = 11;
+	// Native sprite pixels relative to position_x/y; absent reconstructs the legacy traveled offset.
+	optional int32 sprite_offset_x = 12;
+	optional int32 sprite_offset_y = 13;
 }
 
 enum ProjectilePresentationKind {

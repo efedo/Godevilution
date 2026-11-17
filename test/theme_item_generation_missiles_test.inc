@@ -398,6 +398,8 @@ void WriteRangedMissile(std::ostream &out, const Missile &missile)
 	WriteRoomPoint(out, { missile.position.velocity.deltaX, missile.position.velocity.deltaY });
 	json.Key("traveled");
 	WriteRoomPoint(out, { missile.position.traveled.deltaX, missile.position.traveled.deltaY });
+	json.Key("spriteOffset");
+	WriteRoomPoint(out, { missile.position.offset.deltaX, missile.position.offset.deltaY });
 	json.Key("rawProjectileUnionDestination");
 	WriteRoomPoint(out, { missile.projectile.destX, missile.projectile.destY });
 	json.Key("raw");

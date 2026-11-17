@@ -13,6 +13,10 @@ public static class AuthoritativeProjectilePositionProjection
     public static ClientPresentationPosition ResolvePresentation(ProjectileSnapshot projectile, ulong snapshotTick, double presentationTick, Snapshot? scene)
     {
         ArgumentNullException.ThrowIfNull(projectile);
+        // Native can clear/correct impact position.offset independently of the retained traveled coordinates.
+        if (projectile.Phase != 0 && projectile.NativeAnimation is { HasSpriteOffsetX: true, HasSpriteOffsetY: true } a)
+            return new(projectile.PositionX + (2 * a.SpriteOffsetY + a.SpriteOffsetX) / 64d,
+                projectile.PositionY + (2 * a.SpriteOffsetY - a.SpriteOffsetX) / 64d);
         // AddMissileExplosion retains its parent's offset/traveled position; impact animation does not advance it.
         if (projectile.Phase != 0 && (projectile.TraveledX != 0 || projectile.TraveledY != 0))
             return AtProgress(projectile, 0, out _);

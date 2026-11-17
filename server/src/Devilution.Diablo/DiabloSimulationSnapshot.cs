@@ -460,6 +460,9 @@ public sealed partial record DiabloProjectileState(
 
     public int TraveledX { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DiabloProjectileSpriteOffset? NativeSpriteOffset { get; init; }
+
     public int TraveledY { get; init; }
 
     public int VelocityX { get; init; }
@@ -1030,6 +1033,7 @@ public sealed partial class DiabloSimulation
                     StartX = projectile.StartX,
                     StartY = projectile.StartY,
                     TraveledX = projectile.TraveledX,
+                    NativeSpriteOffset = projectile.NativeSpriteOffset,
                     TraveledY = projectile.TraveledY,
                     VelocityX = projectile.VelocityX,
                     VelocityY = projectile.VelocityY,

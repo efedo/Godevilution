@@ -43,7 +43,10 @@ public sealed partial record AuthoritativeNativeMonsterMissileState
             || Kind == AuthoritativeNativeMonsterMissileKind.ChargedBolt && (p.PathIndex is < 0 or > 15 || p.PathTicks is < 0 or > 16))
             throw new InvalidDataException("A native Hell monster missile changed its payload, source or native clock.");
         var tile = DiabloCombatCommandProcessor.NativeTrapArrowTile(p.StartX, p.StartY, p.TraveledX, p.TraveledY);
-        if (p.PositionX != tile.X || p.PositionY != tile.Y)
+        // ProcessFireball can draw its explosion one South cell later, without changing traveled coordinates.
+        var explosionSouth = impact && Kind == AuthoritativeNativeMonsterMissileKind.Fireball
+            && p.PositionX == tile.X + 1 && p.PositionY == tile.Y + 1;
+        if ((p.PositionX != tile.X || p.PositionY != tile.Y) && !explosionSouth)
             throw new InvalidDataException("A native Hell missile tile disagrees with its fixed-point displacement.");
         if (Kind is AuthoritativeNativeMonsterMissileKind.Firebolt or AuthoritativeNativeMonsterMissileKind.LightningControl
             || Kind == AuthoritativeNativeMonsterMissileKind.Fireball && !impact) {

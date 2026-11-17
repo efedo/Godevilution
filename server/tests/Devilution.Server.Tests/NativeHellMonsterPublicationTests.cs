@@ -145,6 +145,70 @@ public sealed class NativeHellMonsterPublicationTests
         Assert.Equal(memory, f.Target.NativeAiVars); // Native actors still require the complete, owned cohort path.
     }
 
+    [Theory] [InlineData(106, 0, 0)] [InlineData(108, -27, -61)]
+    public void ImpactSpriteOffsetsCrossPublicationAndColdResumeWithoutChangingGameplayIdentity(int type, int offsetX, int offsetY)
+    {
+        var f = new NativeMonsterAnimationFixture(nativeType: type, combatStats: true, exactNativeStats: true);
+        f.Player.PositionX = 60; f.Player.PositionY = 40;
+        var charged = type == 106;
+        var p = new AuthoritativeProjectile(1000, f.Target.EntityId, f.Player.EntityId, f.Missile!.SpellId, 5,
+            40, 40, 45, 40, charged ? 15 : 10, charged ? AuthoritativeDamageType.Lightning : AuthoritativeDamageType.Fire,
+            0, charged ? 8U : 14U) {
+            Phase = AuthoritativeProjectilePhase.Impact,
+            Behavior = charged ? AuthoritativeProjectileBehavior.MonsterChargedBolt : AuthoritativeProjectileBehavior.Fireball,
+            NativeMissileId = charged ? "ChargedBolt" : "Fireball", Speed = charged ? 8 : 16, ImpactLifetime = 0,
+            PositionX = charged ? 42 : 44, PositionY = charged ? 40 : 41,
+            TraveledX = (charged ? 60 : 101) << 16, TraveledY = (charged ? 28 : 51) << 16,
+            NativeMonsterMissile = AuthoritativeNativeMonsterMissileState.Create(charged
+                ? AuthoritativeNativeMonsterMissileKind.ChargedBolt : AuthoritativeNativeMonsterMissileKind.Fireball, f.Target),
+            NativeSpriteOffset = new(offsetX, offsetY),
+        };
+        f.Simulation.WorldState.Projectiles.Add(p.EntityId, p);
+        var snapshot = f.Capture(0);
+        var wire = DiabloProtocolMapper.ToProtocolSnapshot(snapshot);
+        AuthoritativeSnapshotValidator.Validate(wire);
+        var decodedWire = Snapshot.Parser.ParseFrom(wire.ToByteArray());
+        new AuthoritativeClientModel().Apply(new AuthoritativeClientMessage(Snapshot: decodedWire));
+        var visual = AuthoritativeProjectilePositionProjection.ResolvePresentation(decodedWire.Projectiles.Single(), 0, 1);
+        var expected = charged ? new ClientPresentationPosition(42, 40) : new ClientPresentationPosition(41.671875, 39.515625);
+        Assert.Equal(expected, visual);
+        var withoutCursor = wire.Clone(); withoutCursor.Projectiles.Single().NativeAnimation = null;
+        Assert.Equal(SnapshotStateHasher.Compute(wire), SnapshotStateHasher.Compute(withoutCursor));
+        var state = NativeShrineHostPublicationTests.Checkpoint(f.NativeWorld, f.Player, snapshot, 5) with {
+            CombatTargets = [new(f.Target.CaptureCohortState(), null, false) { NativeInitialization = f.Target.NativeInitialization }],
+            Corpses = snapshot.Corpses, RandomState = snapshot.RandomState,
+            Participants = [NativeShrineHostPublicationTests.Checkpoint(f.NativeWorld, f.Player, snapshot, 5).Participants[0]
+                with { PlayerClassBound = false, ItemCatalogBound = false }],
+        };
+        var codec = new DiabloCohortCodec(); var bytes = codec.Serialize(state); var decoded = codec.Deserialize(bytes);
+        Assert.Equal(bytes, codec.Serialize(decoded));
+        Assert.Equal(p.NativeSpriteOffset, decoded.Projectiles.Single().NativeSpriteOffset);
+        var fresh = new NativeMonsterAnimationFixture(nativeType: type, combatStats: true, exactNativeStats: true);
+        var player = RestoreIntoFreshOwner(fresh, decoded);
+        var resumed = DiabloProtocolMapper.ToProtocolSnapshot(fresh.Simulation.CapturePresentationSnapshot(player, 0));
+        AuthoritativeSnapshotValidator.Validate(resumed);
+        new AuthoritativeClientModel().Apply(new AuthoritativeClientMessage(Snapshot: Snapshot.Parser.ParseFrom(resumed.ToByteArray())));
+        Assert.Equal(expected, AuthoritativeProjectilePositionProjection.ResolvePresentation(resumed.Projectiles.Single(), 0, 1));
+        Assert.Equal((p.TraveledX, p.TraveledY), (resumed.Projectiles.Single().TraveledX, resumed.Projectiles.Single().TraveledY));
+        var oldState = state with { Projectiles = state.Projectiles.Select(value => value with { NativeSpriteOffset = null }).ToArray() };
+        var oldBytes = codec.Serialize(oldState);
+        Assert.DoesNotContain("NativeSpriteOffset", oldBytes);
+        Assert.Equal(oldBytes, codec.Serialize(codec.Deserialize(oldBytes)));
+        Assert.Equal(state.Projectiles, oldState.Projectiles); // Cosmetic offsets are outside gameplay record identity.
+        foreach (var fault in new[] { "x", "y", "partial", "phase" }) {
+            var corrupt = wire.Clone(); var projectile = corrupt.Projectiles.Single();
+            if (fault == "x") projectile.NativeAnimation.SpriteOffsetX = 128;
+            else if (fault == "y") projectile.NativeAnimation.SpriteOffsetY = -129;
+            else if (fault == "partial") projectile.NativeAnimation.ClearSpriteOffsetY();
+            else projectile.Phase = 0;
+            corrupt.StateSha256 = SnapshotStateHasher.Compute(corrupt);
+            Assert.Throws<InvalidDataException>(() => AuthoritativeSnapshotValidator.Validate(corrupt));
+            Assert.Throws<InvalidDataException>(() => new AuthoritativeClientModel().Apply(new AuthoritativeClientMessage(Snapshot: corrupt)));
+        }
+        var invalidSaved = decoded with { Projectiles = decoded.Projectiles.Select(value => value with { NativeSpriteOffset = new(128, 0) }).ToArray() };
+        Assert.Throws<InvalidDataException>(() => codec.Serialize(invalidSaved));
+    }
+
     private static readonly Func<DiabloCohortCombatTargetState, AuthoritativeCombatTarget> RestoreActor = CohortMethod("CreateCombatTarget")
         .CreateDelegate<Func<DiabloCohortCombatTargetState, AuthoritativeCombatTarget>>();
     private static readonly Func<DiabloProjectileState, AuthoritativeProjectile> RestoreMissile = CohortMethod("CreateProjectile")

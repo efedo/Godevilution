@@ -542,7 +542,8 @@ public sealed partial class DiabloCohortCodec
 
     /** Added actor mechanics retain the exact pre-Caves bytes when their state is unused. */
     private static bool IsOptionalNativeCavesField(Type type, string name)
-        => type == typeof(AuthoritativeNativeMeleeCursor) && name == nameof(AuthoritativeNativeMeleeCursor.SpecialHoldTicks)
+        => type == typeof(DiabloProjectileState) && name == nameof(DiabloProjectileState.NativeSpriteOffset)
+            || type == typeof(AuthoritativeNativeMeleeCursor) && name == nameof(AuthoritativeNativeMeleeCursor.SpecialHoldTicks)
             || type == typeof(AuthoritativeNativeAiVars) && name is nameof(AuthoritativeNativeAiVars.GoalVar3) or nameof(AuthoritativeNativeAiVars.Charging)
             || type == typeof(AuthoritativeNativeMonsterMissileState) && name == nameof(AuthoritativeNativeMonsterMissileState.SourceNativeTypeId);
 

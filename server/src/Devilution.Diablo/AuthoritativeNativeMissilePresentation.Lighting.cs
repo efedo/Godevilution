@@ -3,7 +3,7 @@ namespace Devilution.Diablo;
 internal sealed partial class AuthoritativeNativeMissilePresentation
 {
     private int lightRadius, wallLightCounter, explosionLightCounter, guardianLightCounter = 1;
-    private bool lightStarted, hasLight, processingTravel, moved, preservedLightOffset;
+    private bool lightStarted, hasLight, processingTravel, moved, preservedLightOffset, heldLightTile;
     private int lightOffsetX, lightOffsetY, lightTileX, lightTileY, processingTileX, processingTileY;
     // missiles.cpp ExpLight arrays in ProcessFireWall/FlameWave and ProcessMissileExplosion.
     private static ReadOnlySpan<int> WallLight => [2, 3, 4, 5, 5, 6, 7, 8, 9, 10, 11, 12];
@@ -17,6 +17,13 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
         var delayedInferno = p.NativeMonsterMissile?.Kind == AuthoritativeNativeMonsterMissileKind.Inferno && p.RemainingTicks > 20;
         lightTileX = delayedInferno ? p.StartX : p.PositionX; lightTileY = delayedInferno ? p.StartY : p.PositionY;
     }
+    /** ProcessFireball changes the light at the collision tile before changing the sprite's tile/offset. */
+    internal void HoldImpactLightTile(AuthoritativeProjectile p)
+    {
+        UpdateLightOffset(p);
+        lightTileX = p.PositionX; lightTileY = p.PositionY; heldLightTile = true;
+    }
+
     /** Native Add* AddLight calls. Shared graphics do not imply shared lights (Nova/LightningWall emit none). */
     private static int InitialLight(AuthoritativeProjectile p) => p.Behavior switch {
         AuthoritativeProjectileBehavior.WeaponArrow => IsElementalArrow(p) ? 5 : 0,
@@ -73,6 +80,7 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
     /** ChangeLight moves the native light independently of UpdateMissilePos / the published sprite tile. */
     private void UpdateLightTile(AuthoritativeProjectile p)
     {
+        if (heldLightTile) return;
         if (p.NativeMonsterMissile?.Kind == AuthoritativeNativeMonsterMissileKind.Inferno && p.RemainingTicks > 20) return;
         // ProcessElemental caches missilePosition before movement and passes that position to ChangeLight.
         if (p.Behavior == AuthoritativeProjectileBehavior.Elemental && processingTravel) {

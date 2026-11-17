@@ -1448,6 +1448,8 @@ public static class AuthoritativeSnapshotValidator
     {
         foreach (var projectile in snapshot.Projectiles) {
             AuthoritativeProjectileAnimationState.Validate(projectile.NativeAnimation);
+            if (!AuthoritativeProjectileAnimationState.HasValidSpriteOffset(projectile))
+                throw new InvalidDataException("Native missile sprite offset does not match its impact owner.");
             var nativeTrap = IsNativeObjectTrapProjectile(projectile, snapshot);
             if (projectile.SourceEntityId == 0
                 || projectile.SpellId == 0 && !IsWeaponProjectile(projectile.Behavior) && !nativeTrap

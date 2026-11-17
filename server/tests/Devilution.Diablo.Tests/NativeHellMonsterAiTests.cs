@@ -8,7 +8,7 @@ namespace Devilution.Diablo.Tests;
 public sealed class NativeHellMonsterAiTests
 {
     [Theory] [InlineData(13)] [InlineData(14)] [InlineData(15)] [InlineData(16)]
-    public void HellActorTimingCanBeAdmittedBeforeItsFloorPopulationIsInstalled(int depth)
+    public void HellActorTimingRemainsAdmittedAfterPopulationAndRoutingAreInstalled(int depth)
     {
         var f = Fixture(105);
         var native = f.Target.NativeInitialization! with {
@@ -16,7 +16,7 @@ public sealed class NativeHellMonsterAiTests
         };
         native.Validate();
         Assert.True(native.IsDungeonMonster);
-        Assert.False(NativeDungeonFamilies.Hell.Available);
+        Assert.True(NativeDungeonFamilies.Hell.Available);
     }
 
     [Theory]
@@ -128,6 +128,32 @@ public sealed class NativeHellMonsterAiTests
         Assert.True(f.Target.IsMoving);
         Assert.Equal((39, 41), (f.Target.FuturePositionX, f.Target.FuturePositionY));
         Assert.Equal(new AuthoritativeCathedralPoint(41, 39), f.Target.NativeAiVars!.LastSeenEnemy);
+    }
+
+    [Theory] [InlineData(105)] [InlineData(106)] [InlineData(107)] [InlineData(108)]
+    public void PetrifiedCounselorRemembersVisibleEnemyMovementBeforeAnUnseenRetreat(int type)
+    {
+        // Native ProcessMonsters updates position.last before the Petrified mode stops AI.
+        var f = Fixture(type); f.Player.PositionX = 41;
+        f.Target.IsPetrified = true; f.Target.SetSneakHidden(true); f.Target.RestoreActiveForTicks(255);
+        f.Target.RestoreNativeAiVars(new(0, 0, false, 2, 0, 0) { LastSeenEnemy = new(60, 40) });
+        var geometry = new AuthoritativeWorld(); geometry.AddLevel(new(5, 112, 112, blockedCells: [0]));
+        var world = new DiabloWorldState(geometry, combatTargets: [f.Target]);
+        var processor = new DiabloCombatCommandProcessor(world, f.NativeWorld.Spells, new(10, 1, 100),
+            new DeterministicLegacyRandom(2588), monsterMissiles: new([f.Missile!]));
+        processor.AdvanceTick(1, [f.Player]);
+        Assert.Equal(new AuthoritativeCathedralPoint(41, 40), f.Target.NativeAiVars!.LastSeenEnemy);
+        f.Player.PositionX = 40; f.Player.PositionY = 39;
+        processor.AdvanceTick(2, [f.Player]);
+        Assert.Equal(new AuthoritativeCathedralPoint(40, 39), f.Target.NativeAiVars!.LastSeenEnemy);
+        f.Player.PositionX = f.Player.PositionY = 70;
+        processor.AdvanceTick(3, [f.Player]);
+        Assert.Equal(new AuthoritativeCathedralPoint(40, 39), f.Target.NativeAiVars!.LastSeenEnemy);
+        Assert.Equal((40, 40), (f.Target.PositionX, f.Target.PositionY));
+        f.Target.IsPetrified = false;
+        processor.AdvanceTick(4, [f.Player]);
+        Assert.Equal((40, 41), (f.Target.FuturePositionX, f.Target.FuturePositionY));
+        Assert.Equal(new AuthoritativeCathedralPoint(40, 39), f.Target.NativeAiVars!.LastSeenEnemy);
     }
 
     internal static NativeMonsterAnimationFixture Fixture(int type)

@@ -43,6 +43,8 @@ public sealed partial class DiabloCombatCommandProcessor
                     world.CombatTargets,
                     world.HasAiLineOfSight);
             AdvanceNativeMonsterAiSeed(target, tick);
+            // Native ProcessMonsters samples enemy memory before frozen/emerging/death-mode dispatch.
+            UpdateNativeCounselorLastSeen(target, players);
             if (target.IsPlayerMinion) {
                 AdvancePlayerMinion(target, tick, players, events);
                 continue;
@@ -105,7 +107,6 @@ public sealed partial class DiabloCombatCommandProcessor
                 // active window before dispatching their AI.
                 target.RestoreActiveForTicks(byte.MaxValue);
             }
-            UpdateNativeCounselorLastSeen(target, players);
             if (AdvanceNativeCatacombsGargoyle(target, players))
                 continue;
             if (AdvanceNativeRangedAction(target, players))
