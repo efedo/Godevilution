@@ -76,6 +76,42 @@ public sealed class NativeHellMonsterImpactPlacementTests
         Assert.Equal(traveled, (p.TraveledX, p.TraveledY));
     }
 
+    [Theory] [InlineData(false)] [InlineData(true)]
+    public void FireballRetainsItsSoleViewersTransparencyEvenWhenTheImpactKillsThem(bool lethal)
+    {
+        // Native ProcessVisionList retains an active player's vision after death, including the impact tick.
+        var f = NativeHellMonsterAiTests.Fixture(108);
+        f.Player.PositionX = f.Player.PositionY = 50;
+        if (lethal) f.Player.Life = 64;
+        var life = f.Player.Life;
+        var walls = new[] { 49 * 112 + 50, 50 * 112 + 51 };
+        var geometry = new AuthoritativeWorld();
+        geometry.AddLevel(new(5, 112, 112, blockedCells: walls, missileBlockedCells: walls,
+            nativeTransparency: Enumerable.Repeat((ushort)1, 112 * 112).ToArray()));
+        var world = new DiabloWorldState(geometry);
+        var velocity = DeterministicGridVelocity.CalculateNative(49, 50, 50, 50, 16);
+        var p = new AuthoritativeProjectile(1000, f.Target.EntityId, f.Player.EntityId, f.Missile!.SpellId, 5,
+            49, 50, 50, 50, 10, AuthoritativeDamageType.Fire, 0, 256) {
+            Behavior = AuthoritativeProjectileBehavior.Fireball, NativeMissileId = "Fireball", Speed = 16, ImpactLifetime = 0,
+            VelocityX = velocity.X, VelocityY = velocity.Y,
+            NativeMonsterMissile = AuthoritativeNativeMonsterMissileState.Create(AuthoritativeNativeMonsterMissileKind.Fireball, f.Target)
+                with { SourceMinimumDamage = 10, SourceMaximumDamage = 10 },
+        };
+        world.Projectiles.Add(p.EntityId, p);
+        var processor = new DiabloCombatCommandProcessor(world, f.NativeWorld.Spells, new(10, 1, 100), new DeterministicLegacyRandom(1));
+        ulong tick = 0;
+        while (tick < 16 && p.Phase != AuthoritativeProjectilePhase.Impact)
+            processor.AdvanceTick(++tick, [f.Player]);
+        Assert.Equal(AuthoritativeProjectilePhase.Impact, p.Phase);
+        Assert.Equal(lethal ? 0 : life - 1280, f.Player.Life); // Native flight hit, then the explosion centre.
+        Assert.Equal(lethal, f.Player.CombatMode == DiabloPlayerCombatMode.Death);
+        Assert.Equal((50, 50), (p.PositionX, p.PositionY));
+        Assert.Equal(new DiabloProjectileSpriteOffset((p.TraveledX >> 16) - 32 - 32, (p.TraveledY >> 16) - 16 - 32),
+            p.NativeSpriteOffset);
+        processor.AdvanceTick(++tick, [f.Player]);
+        Assert.Equal((50, 50), (p.PositionX, p.PositionY));
+    }
+
     [Fact]
     public void FireballShiftPastTheDungeonEdgeIsDeletedByNativePutMissile()
     {

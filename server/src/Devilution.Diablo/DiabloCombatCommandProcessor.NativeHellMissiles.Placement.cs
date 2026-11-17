@@ -30,7 +30,8 @@ public sealed partial class DiabloCombatCommandProcessor
     private static bool[] NativeFireballVisibleRegions(AuthoritativeLevel level, IReadOnlyList<AuthoritativePlayerState> players)
     {
         var regions = new bool[256];
-        foreach (var player in players.Where(p => p.LevelId == level.LevelId && p.Life > 0
+        // ProcessVisionList keeps dead players' vision, including the viewer killed by this explosion.
+        foreach (var player in players.Where(p => p.LevelId == level.LevelId
             && p.CombatMode is not (DiabloPlayerCombatMode.NewLevel or DiabloPlayerCombatMode.Quit))) {
             AuthoritativeCathedralNativeVision.Cast(new(player.PositionX, player.PositionY), Math.Clamp(player.LightRadius, 2, 15),
                 _ => { }, point => {

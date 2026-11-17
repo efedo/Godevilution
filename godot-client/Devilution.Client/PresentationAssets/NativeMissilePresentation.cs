@@ -55,10 +55,12 @@ public static class NativeMissilePresentation
     public static ClientPresentationPosition Position(ProjectileSnapshot p, ulong snapshotTick, double tick, Snapshot? scene = null)
         => AuthoritativeProjectilePositionProjection.ResolvePresentation(p, snapshotTick, tick, scene);
 
-    /** Native screenToMissile rounds the displacement from start away from zero, not the absolute world coordinate. */
+    /** Native UpdateMissileRendererData retains the cell when stationary/disabled; otherwise screenToMissile rounds displacement. */
     public static (int X, int Y) RenderCell(ProjectileSnapshot p, ClientPresentationPosition position)
-        => (p.StartX + (int)Math.Round(position.X - p.StartX, MidpointRounding.AwayFromZero),
-            p.StartY + (int)Math.Round(position.Y - p.StartY, MidpointRounding.AwayFromZero));
+        => AuthoritativeProjectilePositionProjection.MovementDistribution(p) == NativeMissileMovement.Disabled
+            || p.VelocityX == 0 && p.VelocityY == 0 ? (p.PositionX, p.PositionY)
+            : (p.StartX + (int)Math.Round(position.X - p.StartX, MidpointRounding.AwayFromZero),
+                p.StartY + (int)Math.Round(position.Y - p.StartY, MidpointRounding.AwayFromZero));
     private static int LegacyGraphic(ProjectileSnapshot p)
     {
         var impact = p.Phase == 1;
