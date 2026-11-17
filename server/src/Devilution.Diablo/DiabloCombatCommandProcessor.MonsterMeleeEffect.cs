@@ -235,7 +235,9 @@ public sealed partial class DiabloCombatCommandProcessor
             ? checked((range.Minimum << 6) + random.GenerateRnd(checked(((range.Maximum - range.Minimum) << 6) + 1)))
             : RollEffectiveMonsterDamageQ6(target, special);
         var damage = checked(rolled + adjustment * DeterministicFixedPointQ6.Scale);
-        if (nativeCharge)
+        // Native clamps after the roll and _pIGetHit adjustment, including negative blocked rolls.
+        // ApplyGetHitQ6 intentionally rejects signed inputs for its other callers.
+        if (nativeCharge || blocked || OwnsNativeMonsterTiming(target))
             return Math.Max(DeterministicFixedPointQ6.Scale, checked(damage
                 + AuthoritativeEquipmentIncomingDamageRules.ResolveGetHitBonus(victim.Equipment) * DeterministicFixedPointQ6.Scale));
         return AuthoritativeEquipmentIncomingDamageRules.ApplyGetHitQ6(damage, DeterministicFixedPointQ6.Scale, victim.Equipment);

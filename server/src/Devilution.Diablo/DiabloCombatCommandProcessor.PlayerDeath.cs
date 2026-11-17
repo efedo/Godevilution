@@ -824,8 +824,8 @@ public sealed partial class DiabloCombatCommandProcessor
         // PlrHitMonst restores life/mana after applying HP damage but before
         // startHit/startKill, experience and the loot-seed reset. Preparing the
         // transaction above is non-mutating and keeps invalid loot atomic.
-        if (nativeMeleeHit && damageQ6 > 0)
-            ApplyEquipmentAttackEffects(player, damageQ6, events);
+        if (nativeMeleeHit)
+            ApplyNativeMeleeResourceEffects(player, damageQ6, events);
         if (wasAlive && target.HitPointsQ6 > 0)
             StartNativeMonsterHit(target, player, damageQ6, hitReaction, nativeTrap);
         if (OwnsNativeMonsterTiming(target)) {

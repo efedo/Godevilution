@@ -273,7 +273,43 @@ public sealed partial class DiabloCombatCommandProcessor
         player.PositionY = destinationY;
     }
 
-    /** Applies native usable equipment resource gains after a successful hit. */
+    /** players.cpp PlrHitMonst: signed damage feeds random life, fixed mana, then fixed life, even at zero. */
+    private void ApplyNativeMeleeResourceEffects(AuthoritativePlayerState player, int damageQ6,
+        ICollection<DiabloGameplayEvent> events)
+    {
+        var flags = GetUsableEquipmentFlags(player);
+        var beforeLife = player.Life;
+        var lifeBase = player.NativeLifeBase;
+        var manaBase = player.NativeManaBase;
+        if ((flags & AuthoritativeEquipmentAttackEffectRules.RandomStealLifeFlag) != 0) {
+            var gain = random.GenerateRnd(damageQ6 / rules.RandomStealLifeDivisor);
+            player.Life = Math.Min(player.LifeMaximum, checked(player.Life + gain));
+            if (lifeBase.HasValue) lifeBase = Math.Min(player.BaseLifeMaximum, checked(lifeBase.Value + gain));
+        }
+        var manaPercent = (flags & AuthoritativeEquipmentAttackEffectRules.StealMana5Flag) != 0 ? rules.StealMana5Percent
+            : (flags & AuthoritativeEquipmentAttackEffectRules.StealMana3Flag) != 0 ? rules.StealMana3Percent : 0;
+        if (manaPercent != 0 && (flags & AuthoritativeEquipmentAttackEffectRules.NoManaFlag) == 0) {
+            var gain = checked(manaPercent * damageQ6 / 100);
+            player.Mana = Math.Min(player.ManaMaximum, checked(player.Mana + gain));
+            if (manaBase.HasValue) manaBase = Math.Min(player.BaseManaMaximum, checked(manaBase.Value + gain));
+        }
+        var lifePercent = (flags & AuthoritativeEquipmentAttackEffectRules.StealLife5Flag) != 0 ? rules.StealLife5Percent
+            : (flags & AuthoritativeEquipmentAttackEffectRules.StealLife3Flag) != 0 ? rules.StealLife3Percent : 0;
+        if (lifePercent != 0) {
+            var gain = checked(lifePercent * damageQ6 / 100);
+            player.Life = Math.Min(player.LifeMaximum, checked(player.Life + gain));
+            if (lifeBase.HasValue) lifeBase = Math.Min(player.BaseLifeMaximum, checked(lifeBase.Value + gain));
+        }
+        // Native clips the current and base balances independently.
+        player.RestoreNativeResourceBases(lifeBase, manaBase);
+        var lifeGain = checked(player.Life - beforeLife);
+        if (lifeGain > 0) {
+            events.Add(new DiabloGameplayEvent(DiabloGameplayEventKind.Healing, player.EntityId, player.EntityId,
+                DeterministicFixedPointQ6.ToWholeTruncated(lifeGain)) { AmountQ6 = lifeGain });
+        }
+    }
+
+    /** Applies the existing authored and ranged resource policy after a successful hit. */
     private void ApplyEquipmentAttackEffects(
         AuthoritativePlayerState player,
         int damageQ6,
