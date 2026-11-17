@@ -6,6 +6,23 @@ namespace Devilution.Diablo;
 /** Player death drops, hits, blocks, resistances and damage application (native player.cpp StartPlayerKill/ApplyPlrDamage). */
 public sealed partial class DiabloCombatCommandProcessor
 {
+    /** Native ProcessPlayers checks hasNoLife before actions; syncKill(Unknown) also normalizes fractional life. */
+    private void CheckNativePlayerDeath(
+        AuthoritativePlayerState player,
+        ulong tick,
+        IReadOnlyList<AuthoritativePlayerState> players)
+    {
+        if (player.Life >= 64 || player.LevelId == 0 || !world.OwnsNativePopulationLevel(player.LevelId)
+            || player.CombatMode is DiabloPlayerCombatMode.Death or DiabloPlayerCombatMode.Quit or DiabloPlayerCombatMode.NewLevel)
+            return;
+
+        player.Life = 0;
+        if (player.NativeLifeBase.HasValue)
+            player.RestoreNativeResourceBases(player.BaseLifeMaximum - player.LifeMaximum, player.NativeManaBase);
+        // Native Unknown death keeps equipment, drops half gold / the held item, and creates no PvP ear.
+        StartPlayerDeath(player, player.EntityId, tick, players, PlayerDeathReason.Environment);
+    }
+
     private void StartPlayerDeath(
         AuthoritativePlayerState player,
         uint sourceEntityId,

@@ -11,11 +11,17 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 	ScopedMissileDataForTest missileData;
 	HeadlessMode = true;
 	gbSndInited = false;
+    // ProcessPlayers -> syncKill closes the menu and saves options even in headless mode.
+    // Keep its real death path archive-free and confine the config output to this corpus.
+    const auto previousConfigPath = paths::ConfigPath();
+    struct ConfigGuard { std::string path; ~ConfigGuard() { paths::SetConfigPath(path); } } config { previousConfigPath };
+    paths::SetConfigPath(root.string());
+    LoadOptions();
 	LoadPlayerDataFiles();
 	LoadMissileData();
 	enum Flag : unsigned { Petrified = 1, Resist = 2, Immune = 4, Zero = 8, Crown = 16,
 		Thorns = 32, Reflect = 64, Arrow = 128, Shifted = 256, Jester = 512, Sleeping = 1024, VariedDamage = 2048, GetHitBonus = 4096,
-		Life3 = 8192, Life5 = 16384, Mana3 = 32768, Mana5 = 65536, Knockback = 131072, Fire = 262144, Lightning = 524288, UnblockedReflect = 1048576, MovingArrowOwner = 2097152 };
+		Life3 = 8192, Life5 = 16384, Mana3 = 32768, Mana5 = 65536, Knockback = 131072, Fire = 262144, Lightning = 524288, UnblockedReflect = 1048576, MovingArrowOwner = 2097152, LowLife = 4194304 };
 	struct Case { const char *name; const char *source; _monster_id type; int damage; uint32_t seed; unsigned flags; };
 	const Case cases[] {
 		{ "melee-soft", "melee", MT_NZOMBIE, 1, 0, 0 },
@@ -60,6 +66,7 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 		{ "reflect-raw-negative-gethit", "monster", static_cast<_monster_id>(85), 0, 4203210069U, Reflect | VariedDamage | GetHitBonus },
 		{ "jester-life3", "melee", static_cast<_monster_id>(85), 20, 2557708932U, Jester | Life3 },
 		{ "jester-life5", "melee", static_cast<_monster_id>(85), 20, 2557708932U, Jester | Life5 },
+		{ "jester-life5-death", "melee", static_cast<_monster_id>(85), 20, 2557708932U, Jester | Life5 | LowLife },
 		{ "jester-mana3", "melee", static_cast<_monster_id>(85), 20, 2557708932U, Jester | Mana3 },
 		{ "jester-mana5", "melee", static_cast<_monster_id>(85), 20, 2557708932U, Jester | Mana5 },
 		{ "jester-both-highest", "melee", static_cast<_monster_id>(85), 20, 2557708932U, Jester | Crown | Life3 | Life5 | Mana3 | Mana5 },
@@ -108,7 +115,7 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 			actor->mode = (value.flags & Petrified) != 0 ? MonsterMode::Petrified : MonsterMode::Stand;
 			actor->flags &= ~(MFLAG_HIDDEN | MFLAG_ALLOW_SPECIAL);
 			if ((value.flags & Sleeping) != 0) { actor->mode = MonsterMode::SpecialMeleeAttack; actor->flags |= MFLAG_ALLOW_SPECIAL; }
-			MyPlayer->life.current = MyPlayer->life.base = 6000;
+			MyPlayer->life.current = MyPlayer->life.base = (value.flags & LowLife) != 0 ? 64 : 6000;
 			MyPlayer->life.maximum = MyPlayer->life.maximumBase = 6400;
             const bool manaLeech = (value.flags & (Mana3 | Mana5)) != 0;
             MyPlayer->mana.current = MyPlayer->mana.base = manaLeech ? 2000 : 0;
@@ -161,6 +168,13 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 				actor->mode = MonsterMode::MeleeAttack; actor->animInfo.currentFrame = actor->data().animFrameNum - 1;
 				(void)MonsterAttackForTesting(*actor);
 			}
+            if ((value.flags & LowLife) != 0) {
+                ASSERT_EQ(MyPlayer->life.current, 61); // PlrHitMonst leaves signed steal for the next ProcessPlayers pass.
+                ASSERT_NE(MyPlayer->_pmode, PM_DEATH);
+                ProcessPlayers();
+                ASSERT_EQ(MyPlayer->_pmode, PM_DEATH);
+                ASSERT_EQ(MyPlayer->life.current, 0);
+            }
 			if (!first) out << ','; first = false;
 			JsonObject row(out);
 			row.String("name", value.name); row.String("source", value.source); row.Number("type", value.type);

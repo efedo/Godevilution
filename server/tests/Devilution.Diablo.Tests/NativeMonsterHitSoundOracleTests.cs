@@ -8,7 +8,7 @@ namespace Devilution.Diablo.Tests;
 /** Original native hit entry points compared with real commands and missile processing on real floor owners. */
 public sealed class NativeMonsterHitSoundOracleTests
 {
-    private static readonly string[] Names = ["melee-soft", "melee-hard", "melee-zero", "melee-petrified", "melee-miss", "melee-crown", "melee-negative", "melee-wake", "blink-soft", "blink-hard", "blink-petrified", "spell-soft", "spell-resist", "spell-immune", "spell-petrified", "spell-miss", "spell-zero", "holy-soft", "holy-petrified", "bone-soft", "bone-petrified", "spell-wake", "bone-wake", "arrow-soft", "arrow-no-critical", "golem-spell", "golem-resist", "trap-soft", "trap-resist", "trap-zero", "trap-immune", "trap-petrified", "golem-trap", "golem-trap-resist", "thorns", "thorns-negative", "reflect-blocked", "unblocked-zero", "reflect-raw-negative", "reflect-raw-negative-gethit", "jester-life3", "jester-life5", "jester-mana3", "jester-mana5", "jester-both-highest", "melee-zero-leech", "blink-hard-knockback", "blink-arrow-knockback", "arrow-origin-knockback", "blink-petrified-knockback", "reflect-unblocked-fraction", "reflect-unblocked-thorns", "element-fire-after-physical-hit-misses", "element-fire-after-physical-miss-hits", "element-fire-admission-misses", "element-lightning-admission-misses", "element-both", "element-fire-resist", "element-fire-immune", "element-lightning-resist", "element-knockback"];
+    private static readonly string[] Names = ["melee-soft", "melee-hard", "melee-zero", "melee-petrified", "melee-miss", "melee-crown", "melee-negative", "melee-wake", "blink-soft", "blink-hard", "blink-petrified", "spell-soft", "spell-resist", "spell-immune", "spell-petrified", "spell-miss", "spell-zero", "holy-soft", "holy-petrified", "bone-soft", "bone-petrified", "spell-wake", "bone-wake", "arrow-soft", "arrow-no-critical", "golem-spell", "golem-resist", "trap-soft", "trap-resist", "trap-zero", "trap-immune", "trap-petrified", "golem-trap", "golem-trap-resist", "thorns", "thorns-negative", "reflect-blocked", "unblocked-zero", "reflect-raw-negative", "reflect-raw-negative-gethit", "jester-life3", "jester-life5", "jester-life5-death", "jester-mana3", "jester-mana5", "jester-both-highest", "melee-zero-leech", "blink-hard-knockback", "blink-arrow-knockback", "arrow-origin-knockback", "blink-petrified-knockback", "reflect-unblocked-fraction", "reflect-unblocked-thorns", "element-fire-after-physical-hit-misses", "element-fire-after-physical-miss-hits", "element-fire-admission-misses", "element-lightning-admission-misses", "element-both", "element-fire-resist", "element-fire-immune", "element-lightning-resist", "element-knockback"];
     public static TheoryData<string> Cases => new(Names);
     private static readonly Lazy<JsonDocument> Corpus = new(() => {
         var root = Environment.GetEnvironmentVariable("GODEVILUTION_MONSTER_HIT_SOUND_ORACLE_DIRECTORY")
@@ -84,6 +84,7 @@ public sealed class NativeMonsterHitSoundOracleTests
         { "reflect-raw-negative-gethit", "monster", 85, 0, 4203210069U, 6208, 8561967U, 6368, 6000, 40, 40, 0 },
         { "jester-life3", "melee", 85, 20, 2557708932U, 8704, 2147483649U, 6464, 5999, 40, 40, 0 },
         { "jester-life5", "melee", 85, 20, 2557708932U, 16896, 2147483649U, 6464, 5997, 40, 40, 0 },
+        { "jester-life5-death", "melee", 85, 20, 2557708932U, 4211200, 2147483649U, 6464, 0, 40, 40, 0 },
         { "jester-mana3", "melee", 85, 20, 2557708932U, 33280, 2147483649U, 6464, 6000, 40, 40, 1999 },
         { "jester-mana5", "melee", 85, 20, 2557708932U, 66048, 2147483649U, 6464, 6000, 40, 40, 1997 },
         { "jester-both-highest", "melee", 85, 20, 2557708932U, 123408, 2147483649U, 6464, 5997, 40, 40, 1997 },
@@ -161,7 +162,7 @@ public sealed class NativeMonsterHitSoundOracleTests
         var monsterClass = values[Array.IndexOf(fields, "monsterClass")];
         target.IsUndead = monsterClass == "Undead"; target.IsAnimal = monsterClass == "Animal"; target.IsDemon = monsterClass == "Demon";
         if ((flags & 1024) != 0 && source != "melee") player.PositionX = 50;
-        player.Life = 6000;
+        player.Life = (flags & 4194304) != 0 ? 64 : 6000;
         player.Attributes = new(new(30, 30), new(10, 10), new(20, 20), new(25, 25));
         player.Equipment.Add(new(4, 1, AuthoritativeItemState.Empty with {
             ItemType = (flags & 128) != 0 ? 3 : 1, ItemClass = 1,
@@ -189,7 +190,7 @@ public sealed class NativeMonsterHitSoundOracleTests
             if ((flags & 1048576) == 0) player.Equipment.Add(new(5, 3, AuthoritativeItemState.Empty with { ItemType = 5, StatFlag = true }));
             player.ReflectCharges = 1;
         }
-        player.RestoreNativeResourceBases(6000, player.Mana);
+        player.RestoreNativeResourceBases(player.Life, player.Mana);
         var random = new DeterministicLegacyRandom(seed);
         var rules = AuthoritativeCombatRules.LoadTsv("combat.tsv", CatacombsAiNativeOracle.ReadShipped("combat.tsv"), 0);
         if ((flags & 512) != 0) rules = new(10, 1, 100, gameVariant: DiabloGameVariant.Hellfire);
@@ -198,6 +199,12 @@ public sealed class NativeMonsterHitSoundOracleTests
         if (source == "melee") {
             var result = processor.Execute(player, new DiabloAttackIntent(target.EntityId), 1, [player]);
             Assert.True(result.Succeeded, result.Failure?.ToString());
+            if ((flags & 4194304) != 0) {
+                Assert.Equal(61, player.Life);
+                Assert.NotEqual(DiabloPlayerCombatMode.Death, player.CombatMode);
+                processor.AdvanceTick(2, [player]);
+                Assert.Equal(DiabloPlayerCombatMode.Death, player.CombatMode);
+            }
         } else if (source == "monster") {
             target.MinDamage = damage; target.MaxDamage = damage + ((flags & 2048) != 0 ? 1 : 0);
             target.RestoreNativeMeleeCursor(new(target.NativeInitialization!.AttackEffectFrame - 1, 0));

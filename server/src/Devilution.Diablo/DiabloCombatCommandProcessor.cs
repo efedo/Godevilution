@@ -466,6 +466,7 @@ public sealed partial class DiabloCombatCommandProcessor
         var completedPriorModes = new bool[players.Count];
         for (var index = 0; index < players.Count; index++) {
             var player = players[index];
+            CheckNativePlayerDeath(player, tick, players);
             AdvancePlayerEquipmentDamage(player, tick, players, events);
             completedPriorModes[index] = AdvancePlayerAction(player, tick, players, events);
         }
@@ -518,6 +519,7 @@ public sealed partial class DiabloCombatCommandProcessor
         deferredLevelTriggers.Clear();
         var events = new List<DiabloDirectedGameplayEvent>();
         foreach (var player in players) {
+            CheckNativePlayerDeath(player, tick, players);
             AdvancePlayerEquipmentDamage(player, tick, players, events);
             var completedAction = AdvancePlayerAction(player, tick, players, events);
             var completedPriorMode = completedAction
