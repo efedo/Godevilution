@@ -111,6 +111,12 @@ public partial class SessionAcceptance
         if (beltPotion is null && inventoryPotion.Item is null)
             return;
 
+        var selectionTick = main.ObservedSnapshot!.Tick;
+        var selectionLife = player.Life;
+        if (NativeDungeonFamilies.Caves.Contains(player.LevelId))
+            GD.Print($"Native L{player.LevelId} healing requested: tick={selectionTick}, life={selectionLife}/{player.LifeMaximum}, "
+                + $"source={(beltPotion is null ? "inventory" : "belt")}, seed={beltPotion?.ItemSeed ?? inventoryPotion.Item!.ItemSeed}, "
+                + $"stableId={beltPotion?.State.StableItemId ?? inventoryPotion.Item!.State.StableItemId}.");
         var sections = (TabContainer)main.FindChild("HudSections", true, false);
         Button useButton;
         if (beltPotion is not null) {
@@ -180,7 +186,8 @@ public partial class SessionAcceptance
             var afterPlayer = afterSnapshot?.Players.SingleOrDefault();
             var failureReceipt = main.ObservedCommandResult;
             throw new InvalidOperationException(
-                $"{exception.Message} Native healing context: before[tick={beforeTick},life={beforeLife}/{player.LifeMaximum},"
+                $"{exception.Message} Native healing context: selection[tick={selectionTick},life={selectionLife}/{player.LifeMaximum}]; "
+                + $"before[tick={beforeTick},life={beforeLife}/{player.LifeMaximum},"
                 + $"mode={beforeMode},action={beforeAction}]; after[tick={afterSnapshot?.Tick},"
                 + $"life={afterPlayer?.Life}/{afterPlayer?.LifeMaximum},mode={afterPlayer?.CombatMode},"
                 + $"action={afterPlayer?.CurrentAction?.Kind}]; queued={main.ObservedLastQueuedSequence},"
@@ -229,11 +236,7 @@ public partial class SessionAcceptance
     private static bool NativeHealingThresholdReached(Main main)
     {
         var player = main.ObservedSnapshot!.Players.Single();
-        if (player.Life <= 0 || player.LifeMaximum <= 0)
-            return false;
-        return IsNativeProgressionCombatFloor(main)
-            ? (long)player.Life * 100 <= (long)player.LifeMaximum * 90
-            : (long)player.Life * 3 <= (long)player.LifeMaximum * 2;
+        return NativeRouteHealingPolicy.ThresholdReached(player, IsNativeProgressionCombatFloor(main));
     }
 
     private static bool NativeHealingPotionAvailable(PlayerSnapshot player)
