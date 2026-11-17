@@ -1725,6 +1725,11 @@ void GetPlayerGraphicsPath(std::string_view path, std::string_view prefix, std::
 
 } // namespace
 
+bool PlayerHitMonsterForTesting(Player &player, Monster &monster)
+{
+	return PlrHitMonst(player, monster);
+}
+
 void Player::CalcScrolls()
 {
 	_pScrlSpells = 0;

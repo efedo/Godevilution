@@ -398,8 +398,6 @@ public sealed partial class DiabloCombatCommandProcessor
         if (resistance > 0)
             damage /= 4;
         ApplyResolvedDamageQ6(observer, target, damage, events, nativeTrap: true, nativeTrapResisted: resistance > 0);
-        if (target.HitPointsQ6 >= 64 && (resistance > 0 || target.NativeInitialization?.Binding.NativeTypeId != 109))
-            random.AdvanceRndSeed();
         return true;
     }
 

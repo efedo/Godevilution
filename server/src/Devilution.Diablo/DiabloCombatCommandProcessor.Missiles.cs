@@ -944,7 +944,7 @@ public sealed partial class DiabloCombatCommandProcessor
                         PlayerDeathReason.MonsterOrTrap);
                 }
             }
-            ApplyResolvedDamageQ6(owner, target, nativeDamageQ6, nativeEvents);
+            ApplyResolvedDamageQ6(owner, target, nativeDamageQ6, nativeEvents, hitReaction: NativeMonsterHitReaction.Missile);
             var elemental = AuthoritativeEquipmentElementalDamageRules.Resolve(
                 owner.Equipment,
                 random.GenerateRnd,
@@ -1005,7 +1005,7 @@ public sealed partial class DiabloCombatCommandProcessor
             owner,
             target,
             projectile.DamageQ6,
-            gameplayEvents);
+            gameplayEvents, hitReaction: projectile.AttackHit ? NativeMonsterHitReaction.Missile : NativeMonsterHitReaction.None);
         if (projectile.AttackHit && target.HitPointsQ6 > 0) {
             ApplyWeaponArrowElementalDamage(
                 owner,
@@ -1046,7 +1046,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 GetEffectiveMonsterArmorClass(target),
                 AuthoritativeDamageType.Fire,
                 target);
-            ApplyResolvedDamage(player, target, fireDamage, events);
+            ApplyResolvedDamage(player, target, fireDamage, events, MissileHitReaction(GetMonsterResistance(target, AuthoritativeDamageType.Fire)));
         }
         if (lightningChannelDamage > 0 && target.HitPointsQ6 > 0) {
             var lightningDamage = rules.ResolveDamage(
@@ -1054,7 +1054,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 GetEffectiveMonsterArmorClass(target),
                 AuthoritativeDamageType.Lightning,
                 target);
-            ApplyResolvedDamage(player, target, lightningDamage, events);
+            ApplyResolvedDamage(player, target, lightningDamage, events, MissileHitReaction(GetMonsterResistance(target, AuthoritativeDamageType.Lightning)));
         }
     }
 

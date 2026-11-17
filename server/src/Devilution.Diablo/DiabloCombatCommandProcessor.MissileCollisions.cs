@@ -941,14 +941,17 @@ public sealed partial class DiabloCombatCommandProcessor
             minimumHitChance,
             maximumHitChance);
         var hitRoll = random.RandomIntLessThan(100);
+        if (TryWakeNativeMissileGargoyle(target)) return true;
         if (!target.IsPetrified && hitRoll >= hitChance)
             return false;
 
-        var damageQ6 = DeterministicFixedPointQ6.FromWhole(projectile.Damage);
+        // Preserve authored replay streams; native MonsterMHit draws even a fixed range.
+        var damageQ6 = DeterministicFixedPointQ6.FromWhole(OwnsNativeMonsterTiming(target)
+            ? random.RandomIntBetween(projectile.Damage, projectile.Damage) : projectile.Damage);
         if (resistance > 0)
             damageQ6 /= projectile.ResistantDamageDivisor;
         var gameplayEvents = new List<DiabloGameplayEvent>();
-        ApplyResolvedDamageQ6(owner, target, damageQ6, gameplayEvents);
+        ApplyResolvedDamageQ6(owner, target, damageQ6, gameplayEvents, hitReaction: MissileHitReaction(resistance));
         foreach (var gameplayEvent in gameplayEvents)
             events.Add(new DiabloDirectedGameplayEvent(owner, gameplayEvent));
         return true;
@@ -1252,8 +1255,10 @@ public sealed partial class DiabloCombatCommandProcessor
                 - GetEffectiveMonsterLevel(target) * hitMonsterLevelScale,
             minimumHitChance,
             maximumHitChance);
-        if (!target.IsPetrified
-            && random.RandomIntLessThan(100) >= hitChance)
+        // MonsterMHit rolls before petrification forces hit=0; authored restores keep their old stream.
+        var hitRoll = OwnsNativeMonsterTiming(target) || !target.IsPetrified ? random.RandomIntLessThan(100) : 0;
+        if (TryWakeNativeMissileGargoyle(target)) return true;
+        if (!target.IsPetrified && hitRoll >= hitChance)
             return false;
 
         var damageQ6 = target.HitPointsQ6 / damageHitPointsDivisor / DeterministicFixedPointQ6.Scale
@@ -1261,7 +1266,7 @@ public sealed partial class DiabloCombatCommandProcessor
         if (resistance > 0)
             damageQ6 /= projectile.ResistantDamageDivisor;
         var gameplayEvents = new List<DiabloGameplayEvent>();
-        ApplyResolvedDamageQ6(owner, target, damageQ6, gameplayEvents);
+        ApplyResolvedDamageQ6(owner, target, damageQ6, gameplayEvents, hitReaction: MissileHitReaction(resistance));
         foreach (var gameplayEvent in gameplayEvents)
             events.Add(new DiabloDirectedGameplayEvent(owner, gameplayEvent));
         return true;
@@ -1403,7 +1408,7 @@ public sealed partial class DiabloCombatCommandProcessor
         if (resistance > 0)
             damageQ6 /= projectile.ResistantDamageDivisor;
         var gameplayEvents = new List<DiabloGameplayEvent>();
-        ApplyResolvedDamageQ6(owner, target, damageQ6, gameplayEvents);
+        ApplyResolvedDamageQ6(owner, target, damageQ6, gameplayEvents, hitReaction: MissileHitReaction(resistance));
         foreach (var gameplayEvent in gameplayEvents)
             events.Add(new DiabloDirectedGameplayEvent(owner, gameplayEvent));
         return true;
@@ -1520,6 +1525,7 @@ public sealed partial class DiabloCombatCommandProcessor
             5,
             95);
         var hitRoll = random.RandomIntLessThan(100);
+        if (TryWakeNativeMissileGargoyle(target)) return true;
         if (!target.IsPetrified && hitRoll >= hitChance)
             return false;
 
@@ -1533,7 +1539,7 @@ public sealed partial class DiabloCombatCommandProcessor
             damageQ6 /= Math.Max(projectile.ResistantDamageDivisor, 1);
 
         var gameplayEvents = new List<DiabloGameplayEvent>();
-        ApplyResolvedDamageQ6(owner, target, damageQ6, gameplayEvents);
+        ApplyResolvedDamageQ6(owner, target, damageQ6, gameplayEvents, hitReaction: MissileHitReaction(resistance));
         foreach (var gameplayEvent in gameplayEvents)
             events.Add(new DiabloDirectedGameplayEvent(owner, gameplayEvent));
         return true;
@@ -1665,6 +1671,7 @@ public sealed partial class DiabloCombatCommandProcessor
             minimumHitChance,
             maximumHitChance);
         var hitRoll = random.RandomIntLessThan(100);
+        if (TryWakeNativeMissileGargoyle(target)) return true;
         if (!target.IsPetrified && hitRoll >= hitChance)
             return false;
 
@@ -1672,7 +1679,7 @@ public sealed partial class DiabloCombatCommandProcessor
         if (resistance > 0)
             damageQ6 /= projectile.ResistantDamageDivisor;
         var gameplayEvents = new List<DiabloGameplayEvent>();
-        ApplyResolvedDamageQ6(owner, target, damageQ6, gameplayEvents);
+        ApplyResolvedDamageQ6(owner, target, damageQ6, gameplayEvents, hitReaction: MissileHitReaction(resistance));
         foreach (var gameplayEvent in gameplayEvents)
             events.Add(new DiabloDirectedGameplayEvent(owner, gameplayEvent));
         return true;

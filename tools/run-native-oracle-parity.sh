@@ -110,6 +110,10 @@ diablo_classes+=(AuthoritativeHellGenerationNativeOracleTests)
 captures+=("theme_item_generation_test|ThemeRoomGenerationTest.CaptureNativeThemeEffectsPartB|GODEVILUTION_THEME_EFFECTS_PART_B_ORACLE_DIRECTORY")
 diablo_classes+=(NativeThemeEffectsPartBNativeOracleTests)
 
+# Native M_StartHit/playEffect across original melee, spell, trap and retaliation entry points.
+captures+=("theme_item_generation_test|ThemeRoomGenerationTest.CaptureNativeMonsterHitSounds|GODEVILUTION_MONSTER_HIT_SOUND_ORACLE_DIRECTORY")
+diablo_classes+=(NativeMonsterHitSoundOracleTests)
+
 for entry in "${captures[@]}"; do
 	IFS='|' read -r executable filter variable <<<"$entry"
 	directory="$output_root/${variable#GODEVILUTION_}"

@@ -100,11 +100,6 @@ public sealed partial class DiabloCombatCommandProcessor
             damage /= 4;
         ApplyResolvedDamageQ6(breaker, target, damage, events,
             nativeTrap: true, nativeTrapResisted: resistance > 0);
-        // Native playEffect(Hit) selects a variant even with audio disabled.
-        // Resistant hits always play it; unresisted golems omit startHit.
-        if (target.HitPointsQ6 >= 64
-            && (resistance > 0 || target.NativeInitialization?.Binding.NativeTypeId != 109))
-            random.AdvanceRndSeed();
     }
 
     /** Native single-player _addExperience: level scaling, max-level refusal and cumulative cap. */

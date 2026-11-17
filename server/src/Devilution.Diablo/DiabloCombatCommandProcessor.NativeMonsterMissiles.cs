@@ -410,10 +410,6 @@ public sealed partial class DiabloCombatCommandProcessor
             damage /= 4;
         var nativeEvents = new List<DiabloGameplayEvent>();
         ApplyResolvedDamageQ6(observer, target, damage, nativeEvents, nativeTrap: true, nativeTrapResisted: resistance > 0);
-        // playEffect(Hit) for a resisted hit, startHit otherwise; golems skip startHit.
-        if (target.HitPointsQ6 >= 64
-            && (resistance > 0 || target.NativeInitialization?.Binding.NativeTypeId != 109))
-            random.AdvanceRndSeed();
         foreach (var gameplayEvent in nativeEvents) {
             var forwarded = gameplayEvent.Kind == DiabloGameplayEventKind.Damage
                 ? gameplayEvent with { SourceEntityId = projectile.SourceEntityId }

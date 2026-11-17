@@ -68,7 +68,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 GetEffectiveMonsterArmorClass(target),
                 AuthoritativeDamageType.Fire,
                 target);
-            ApplyResolvedDamage(player, target, fireDamage, events);
+            ApplyResolvedDamage(player, target, fireDamage, events, MissileHitReaction(GetMonsterResistance(target, AuthoritativeDamageType.Fire)));
         }
         if (elemental.Lightning > 0 && target.HitPointsQ6 > 0) {
             var lightningDamage = rules.ResolveDamage(
@@ -76,7 +76,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 GetEffectiveMonsterArmorClass(target),
                 AuthoritativeDamageType.Lightning,
                 target);
-            ApplyResolvedDamage(player, target, lightningDamage, events);
+            ApplyResolvedDamage(player, target, lightningDamage, events, MissileHitReaction(GetMonsterResistance(target, AuthoritativeDamageType.Lightning)));
         }
     }
 
@@ -814,7 +814,8 @@ public sealed partial class DiabloCombatCommandProcessor
             }
         }
         var criticalDamage = damage;
-        if (playerClass?.Flags.HasFlag(DiabloPlayerClassFlags.CriticalStrike) == true
+        // MonsterMHit arrows never run PlrHitMonst's Warrior critical roll.
+        if (!nativeImpactRoll && playerClass?.Flags.HasFlag(DiabloPlayerClassFlags.CriticalStrike) == true
             && random.RandomIntLessThan(100) < Math.Min(
                 100,
                 checked(

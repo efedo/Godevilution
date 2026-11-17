@@ -566,4 +566,7 @@ void ProcessPlayers();
 void CheckPlrSpell(bool isShiftHeld, SpellID spellID = MyPlayer->_pRSpell, SpellType spellType = MyPlayer->_pRSplType);
 void PlayDungMsgs();
 
+/** Archive-free comparisons exercise the same PlrHitMonst used by DoAttack. */
+DVL_API_FOR_TEST bool PlayerHitMonsterForTesting(Player &player, Monster &monster);
+
 } // namespace devilution

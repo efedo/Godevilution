@@ -680,6 +680,7 @@ public sealed partial class DiabloCombatCommandProcessor
             minimumHitChance,
             maximumHitChance);
         var hitRoll = random.RandomIntLessThan(100);
+        if (TryWakeNativeMissileGargoyle(target)) return true;
         if (!target.IsPetrified && hitRoll >= hitChance)
             return false;
 
@@ -688,7 +689,7 @@ public sealed partial class DiabloCombatCommandProcessor
         if (target.LightningResistance > 0)
             damageQ6 /= projectile.ResistantDamageDivisor;
         var gameplayEvents = new List<DiabloGameplayEvent>();
-        ApplyResolvedDamageQ6(owner, target, damageQ6, gameplayEvents);
+        ApplyResolvedDamageQ6(owner, target, damageQ6, gameplayEvents, hitReaction: MissileHitReaction(target.LightningResistance));
         foreach (var gameplayEvent in gameplayEvents)
             events.Add(new DiabloDirectedGameplayEvent(owner, gameplayEvent));
         return true;
@@ -747,20 +748,21 @@ public sealed partial class DiabloCombatCommandProcessor
             GetEffectiveMonsterArmorClass(target),
             damageType,
             target);
-        ApplyResolvedDamage(player, target, damage, events);
+        ApplyResolvedDamage(player, target, damage, events, MissileHitReaction(GetMonsterResistance(target, damageType)));
     }
 
     private void ApplyResolvedDamage(
         AuthoritativePlayerState player,
         AuthoritativeCombatTarget target,
         int damage,
-        ICollection<DiabloGameplayEvent> events)
+        ICollection<DiabloGameplayEvent> events,
+        NativeMonsterHitReaction hitReaction = NativeMonsterHitReaction.None)
     {
         ApplyResolvedDamageQ6(
             player,
             target,
             DeterministicFixedPointQ6.FromWhole(damage),
-            events);
+            events, hitReaction: hitReaction);
     }
 
     private void ApplyResolvedDamageQ6(
@@ -770,14 +772,19 @@ public sealed partial class DiabloCombatCommandProcessor
         ICollection<DiabloGameplayEvent> events,
         bool nativeTrap = false,
         bool nativeTrapResisted = false,
-        bool nativeMeleeHit = false)
+        bool nativeMeleeHit = false,
+        NativeMonsterHitReaction hitReaction = NativeMonsterHitReaction.None)
     {
         var wasAlive = target.HitPointsQ6 > 0;
+        if (nativeMeleeHit) hitReaction = NativeMonsterHitReaction.StartHit;
+        else if (nativeTrap && hitReaction == NativeMonsterHitReaction.None)
+            hitReaction = nativeTrapResisted ? NativeMonsterHitReaction.ResistedMissile : NativeMonsterHitReaction.Missile;
         // Native startHit(player, damage) tags every admitted hit, including a
         // zero-damage resisted hit. Trap hits never add the barrel breaker.
         if (wasAlive && !nativeTrap && world.OwnsNativePopulationLevel(target.LevelId))
             target.RecordNativePlayerHit();
-        var nativeFatalTrap = nativeTrap && wasAlive && target.HitPointsQ6 - damageQ6 < 64;
+        var nativeFatalTrap = (nativeTrap || OwnsNativeMonsterTiming(target) && hitReaction != NativeMonsterHitReaction.None)
+            && wasAlive && target.HitPointsQ6 - damageQ6 < 64;
         var lootPlayers = activePlayers.Count == 0 ? new[] { player } : activePlayers;
         AuthoritativeCathedralItemDeathTransaction? nativeLoot = null;
         uint? nativeExperienceReward = null;
@@ -819,6 +826,8 @@ public sealed partial class DiabloCombatCommandProcessor
         // transaction above is non-mutating and keeps invalid loot atomic.
         if (nativeMeleeHit && damageQ6 > 0)
             ApplyEquipmentAttackEffects(player, damageQ6, events);
+        if (wasAlive && target.HitPointsQ6 > 0)
+            StartNativeMonsterHit(target, player, damageQ6, hitReaction, nativeTrap);
         if (OwnsNativeMonsterTiming(target)) {
             if (target.HitPointsQ6 <= 0) {
                 world.CancelNativeRangedAction(target.EntityId);
@@ -827,9 +836,8 @@ public sealed partial class DiabloCombatCommandProcessor
                 world.InterruptNativeCatacombsGargoyle(target.EntityId);
                 world.InterruptNativeSarcophagusSpecialStand(target);
                 world.InterruptNativeBarrelSpecialStand(target);
-            } else if (!nativeTrapResisted && (damageQ6 > 0 || nativeMeleeHit) && !target.IsPetrified
-                && (DeterministicFixedPointQ6.ToWholeTruncated(damageQ6) >= GetEffectiveMonsterLevel(target) + 3
-                    || target.NativeAi is "Sneak" or "Stalker" or "Unseen" or "IllWeav")) {
+            } else if (StartsNativeHit(target, hitReaction) && !target.IsPetrified
+                && IsNativeHardHit(target, damageQ6)) {
                 target.CancelMovement();
                 BeginNativeHitRecovery(target);
                 world.CancelNativeRangedAction(target.EntityId);

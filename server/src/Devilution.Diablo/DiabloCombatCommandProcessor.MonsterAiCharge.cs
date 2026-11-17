@@ -1077,7 +1077,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 owner,
                 enemy,
                 DeterministicFixedPointQ6.FromWhole(damage),
-                minionEvents);
+                minionEvents, hitReaction: damage > 0 ? NativeMonsterHitReaction.MonsterMelee : NativeMonsterHitReaction.None);
             foreach (var minionEvent in minionEvents)
                 events.Add(new DiabloDirectedGameplayEvent(owner, minionEvent));
             return;

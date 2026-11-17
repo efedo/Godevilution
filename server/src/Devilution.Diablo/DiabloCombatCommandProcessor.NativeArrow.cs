@@ -208,20 +208,11 @@ public sealed partial class DiabloCombatCommandProcessor
         var damageRange = ResolveNativeMonsterMissileDamageRange(state, source);
         var damageQ6 = checked(random.RandomIntBetween(damageRange.Minimum, damageRange.Maximum)
             * DeterministicFixedPointQ6.Scale);
-        var hardHit = DeterministicFixedPointQ6.ToWholeTruncated(damageQ6)
-            >= GetEffectiveMonsterLevel(target) + 3;
 
         // The native monster hit path shares the trap death transaction but
         // attributes the damage event to the firing monster.
         var nativeEvents = new List<DiabloGameplayEvent>();
         ApplyResolvedDamageQ6(observer, target, damageQ6, nativeEvents, nativeTrap: true);
-        // Monster::startHit resets the native scavenger goal before checking
-        // petrification. A hard hit that survives must therefore cancel both
-        // corpse selection and the remaining eat/heal clock.
-        if (target.HitPointsQ6 > 0 && hardHit && GetScavengerTuning(target).HasValue)
-            target.ClearScavengerHealing();
-        if (target.HitPointsQ6 > 0 && target.NativeAi != "Golem")
-            random.AdvanceRndSeed();
         foreach (var gameplayEvent in nativeEvents) {
             var forwarded = gameplayEvent.Kind == DiabloGameplayEventKind.Damage
                 ? gameplayEvent with { SourceEntityId = sourceEntityId }

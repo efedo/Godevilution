@@ -48,7 +48,7 @@ public sealed class NativePlayerMeleeHitTests
         // then Warrior critical 67. Level-one class damage is zero.
         Assert.Equal(128, before - f.Target.HitPointsQ6);
         Assert.Equal(128, Assert.Single(result.Events, e => e.Kind == DiabloGameplayEventKind.Damage).AmountQ6);
-        Assert.Equal(0x80000001U, random.State);
+        Assert.Equal(2170179126U, random.State); // Then startHit chooses the Hit sound.
     }
 
     [Theory]
@@ -71,7 +71,7 @@ public sealed class NativePlayerMeleeHitTests
         Assert.True(result.Succeeded);
         Assert.Equal(before, f.Target.HitPointsQ6);
         Assert.DoesNotContain(result.Events, e => e.Kind == DiabloGameplayEventKind.Damage);
-        Assert.Equal(2156045615U, random.State); // Hit, damage and critical still consume their native draws.
+        Assert.Equal(2867233980U, random.State); // Hit, damage, critical and Hit sound, even at zero damage.
         Assert.Equal(hardHit, f.Target.NativeMeleeCursor is { HitRecovery: true });
     }
 
@@ -150,6 +150,8 @@ public sealed class NativePlayerMeleeHitTests
         if (fatal) {
             expected.Restore(preview!.Loot.FinalRandomState);
             _ = expected.GenerateRnd(2); // MonsterDeath -> playEffect(Death), after SpawnLoot even when muted.
+        } else {
+            _ = expected.GenerateRnd(2); // startHit, after random life steal.
         }
         Assert.Equal(expected.State, random.State);
         Assert.Equal(fatal, f.Target.HitPointsQ6 == 0);
@@ -217,6 +219,7 @@ public sealed class NativePlayerMeleeHitTests
             var hit = expected.GenerateRnd(100) < chance;
             var damage = hit ? expected.RandomIntBetween(6, 15) + strength * (int)level / 100 : 0;
             if (hit && expected.GenerateRnd(100) < level) damage *= 2;
+            if (hit) _ = expected.GenerateRnd(2); // Surviving native startHit, after all damage rolls.
             var processor = new DiabloCombatCommandProcessor(f.Simulation.WorldState, f.NativeWorld.Spells, rules,
                 random, playerClasses: f.NativeWorld.Classes);
             var before = target.HitPointsQ6;

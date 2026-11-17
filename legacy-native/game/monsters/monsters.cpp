@@ -3069,6 +3069,11 @@ void ActivateSpawn(Monster &monster, Point position, Direction dir)
 
 } // namespace
 
+bool MonsterAttackForTesting(Monster &monster)
+{
+	return MonsterAttack(monster);
+}
+
 #ifdef BUILD_TESTING
 // Keep the death-loot oracle on the real SpawnLoot branch without exposing
 // the internal gameplay helper to production callers.

@@ -421,4 +421,7 @@ Monster *PreSpawnSkeleton();
 void TalktoMonster(Player &player, Monster &monster);
 void SpawnGolem(const Player &player, Point position, uint8_t spellLevel);
 
+/** Original MonsterAttack, including retaliation and its trailing attack sound. */
+DVL_API_FOR_TEST bool MonsterAttackForTesting(Monster &monster);
+
 } // namespace devilution

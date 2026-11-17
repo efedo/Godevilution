@@ -77,7 +77,7 @@ public sealed partial class DiabloCombatCommandProcessor
                             victim,
                             target,
                             reflectedDamageQ6,
-                            reflectedEvents);
+                            reflectedEvents, hitReaction: NativeMonsterHitReaction.StartHit);
                         foreach (var reflectedEvent in reflectedEvents)
                             events.Add(new DiabloDirectedGameplayEvent(
                                 victim,
@@ -144,7 +144,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     victim,
                     target,
                     DeterministicFixedPointQ6.FromWhole(reflectedDamage),
-                    reflectedEvents);
+                    reflectedEvents, hitReaction: NativeMonsterHitReaction.StartHit);
                 foreach (var reflectedEvent in reflectedEvents)
                     events.Add(new DiabloDirectedGameplayEvent(victim, reflectedEvent));
             }
@@ -187,7 +187,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 target,
                 DeterministicFixedPointQ6.FromWhole(checked(rules.ThornsDamageMinimum
                     + random.GenerateRnd(checked(rules.ThornsDamageMaximum - rules.ThornsDamageMinimum + 1)))),
-                thornsEvents);
+                thornsEvents, hitReaction: NativeMonsterHitReaction.StartHit);
             foreach (var thornsEvent in thornsEvents)
                 events.Add(new DiabloDirectedGameplayEvent(victim, thornsEvent));
         }
