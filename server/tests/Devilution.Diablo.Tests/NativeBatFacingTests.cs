@@ -39,6 +39,46 @@ public sealed class NativeBatFacingTests
     }
 
     [Fact]
+    public void AuthoredPetrifiedActorsRetainTheirPreviousFrozenState()
+    {
+        var target = new AuthoritativeCombatTarget(501, 5, 5, 10, levelId: 5, nativeAi: "Bat", petrified: true, activeForTicks: 20);
+        var geometry = new AuthoritativeWorld(); geometry.AddLevel(new AuthoritativeLevel(5, 112, 112));
+        var world = new DiabloWorldState(world: geometry, combatTargets: [target]);
+        var player = DiabloPlayerTemplate.CreateDefault(0, 6400, 0, 5).CreatePlayer();
+        player.EntityId = 1; player.PositionX = 9; player.PositionY = 5;
+        var before = target.CaptureCohortState(); var random = new DeterministicLegacyRandom(2588);
+        new DiabloCombatCommandProcessor(world, new AuthoritativeSpellCatalog([new AuthoritativeSpellDefinition(1, 1, 1, 0, 0, 0)]), new(10, 1, 100), random).AdvanceTick(1, [player]);
+        Assert.Equal(before, target.CaptureCohortState()); Assert.Equal(2588U, random.State);
+    }
+
+    [Theory] [InlineData(0)] [InlineData(255)]
+    public void PetrifiedBatRemembersVisibleMovesAndKeepsTheLastTileAfterSightIsLost(int initialActivity)
+    {
+        var f = new NativeMonsterAnimationFixture(nativeType: 39, nativeVision: true);
+        f.Target.RestoreBatMovementState(1, 0); f.Target.RestoreDirection(7);
+        f.Target.RestoreNativeAiVars(new(0, 0, false, 1, 0, 0) { LastSeenEnemy = new(44, 40) });
+        f.Target.RestoreActiveForTicks(initialActivity); f.Target.IsPetrified = true;
+        var random = f.Capture(0).RandomState;
+        foreach (var (tick, y) in new[] { (1UL, 44), (2UL, 45) }) {
+            f.Player.PositionX = 40; f.Player.PositionY = y;
+            f.Simulation.AdvanceTick(tick, [f.Player]);
+            Assert.Equal(new AuthoritativeCathedralPopulationPoint(40, y), f.Target.NativeAiVars!.LastSeenEnemy);
+            Assert.Equal(255, f.Target.ActiveForTicks);
+            Assert.Equal((40, 40, 7), (f.Target.PositionX, f.Target.PositionY, f.Target.Direction));
+            Assert.False(f.Target.IsMoving); Assert.Null(f.Target.NativeMeleeCursor);
+            Assert.Equal(random, f.Capture(tick).RandomState);
+        }
+        f.Player.PositionX = 80; f.Player.PositionY = 80;
+        f.Simulation.AdvanceTick(3, [f.Player]);
+        Assert.Equal(new AuthoritativeCathedralPopulationPoint(40, 45), f.Target.NativeAiVars!.LastSeenEnemy);
+        Assert.Equal(254, f.Target.ActiveForTicks); Assert.Equal(random, f.Capture(3).RandomState);
+        f.Target.IsPetrified = false; f.Simulation.AdvanceTick(4, [f.Player]);
+        Assert.Equal(1, f.Target.Direction); // SouthWest toward (40,45), not the old (44,40) or hidden (80,80).
+        Assert.Equal(new AuthoritativeCathedralPopulationPoint(40, 45), f.Target.NativeAiVars!.LastSeenEnemy);
+        Assert.Equal(253, f.Target.ActiveForTicks); Assert.False(f.Target.IsMoving);
+    }
+
+    [Fact]
     public void BatRemembersTheMostRecentlyVisibleEnemyDuringItsWalk()
     {
         var f = new NativeMonsterAnimationFixture(nativeType: 39, nativeVision: true);

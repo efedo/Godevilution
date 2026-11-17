@@ -82,11 +82,8 @@ public sealed partial class DiabloCombatCommandProcessor
                 continue;
             }
             ApplyNativeMonsterRegeneration(target, rules.MonsterRegenerationLevelDivisor);
-            if (target.IsPetrified)
-                continue;
-            if (world.HasNativeRangedAction(target.EntityId)
-                && target.NativeMeleeCursor is { HitRecovery: true })
-                world.CancelNativeRangedAction(target.EntityId);
+            if (target.IsPetrified && !OwnsNativeMonsterTiming(target))
+                continue; // Keep the authored compatibility controller frozen.
             if (world.World is not null
                 && players.Count > 0
                 && !IsMonsterVisibleToAnyPlayer(target, players)) {
@@ -105,7 +102,13 @@ public sealed partial class DiabloCombatCommandProcessor
                 // active window before dispatching their AI.
                 target.RestoreActiveForTicks(byte.MaxValue);
             }
+            // Native ProcessMonsters updates visibility and position.last before the petrified mode exits.
             UpdateNativeBatEnemyMemory(target, players);
+            if (target.IsPetrified)
+                continue;
+            if (world.HasNativeRangedAction(target.EntityId)
+                && target.NativeMeleeCursor is { HitRecovery: true })
+                world.CancelNativeRangedAction(target.EntityId);
             if (AdvanceNativeCatacombsGargoyle(target, players))
                 continue;
             if (AdvanceNativeRangedAction(target, players))
