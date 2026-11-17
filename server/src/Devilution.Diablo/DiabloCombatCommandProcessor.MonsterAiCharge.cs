@@ -536,12 +536,9 @@ public sealed partial class DiabloCombatCommandProcessor
                         : (int)((attackSeed / 100U) % 2U));
             if (monster.AdvanceRhinoMovement(
                     distance,
-                    world.HasAiLineOfSight(
-                        monster.LevelId,
-                        monster.PositionX,
-                        monster.PositionY,
-                        player.PositionX,
-                        player.PositionY))) {
+                    IsNativeCatacombsActor(monster) ? NativeSameTransparencyRegion(monster, player)
+                        : world.HasAiLineOfSight(monster.LevelId, monster.PositionX, monster.PositionY,
+                            player.PositionX, player.PositionY))) {
                 var roundWalk = usesNativeAiStream
                     ? FindNativeStatefulRoundWalkStepFromRandom(
                         monster,

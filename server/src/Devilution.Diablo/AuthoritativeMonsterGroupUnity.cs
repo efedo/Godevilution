@@ -78,6 +78,13 @@ public static class AuthoritativeMonsterGroupUnity
         IReadOnlyDictionary<uint, AuthoritativeCombatTarget> monsters)
     {
         ArgumentNullException.ThrowIfNull(member);
+        return ApplyFollowTheLeader(member, monsters, member.NativeInitialization is { IsDungeonMonster: true });
+    }
+
+    internal static bool ApplyFollowTheLeader(AuthoritativeCombatTarget member,
+        IReadOnlyDictionary<uint, AuthoritativeCombatTarget> monsters, bool rememberEnemyPosition)
+    {
+        ArgumentNullException.ThrowIfNull(member);
         ArgumentNullException.ThrowIfNull(monsters);
         if (member.LeaderRelation != AuthoritativeMonsterLeaderRelation.Leashed
             || member.LeaderEntityId == 0
@@ -85,8 +92,10 @@ public static class AuthoritativeMonsterGroupUnity
             || !monsters.TryGetValue(member.LeaderEntityId, out var leader))
             return false;
 
-        if (leader.ActiveForTicks > member.ActiveForTicks)
+        if (leader.ActiveForTicks > member.ActiveForTicks) {
+            if (rememberEnemyPosition) RememberActivation(member, leader);
             member.RestoreActiveForTicks(leader.ActiveForTicks - 1);
+        }
         return true;
     }
 
@@ -99,6 +108,14 @@ public static class AuthoritativeMonsterGroupUnity
         AuthoritativeCombatTarget monster,
         IReadOnlyDictionary<uint, AuthoritativeCombatTarget> monsters,
         Func<uint, int, int, int, int, bool> hasLineOfSight)
+    {
+        ArgumentNullException.ThrowIfNull(monster);
+        return Apply(monster, monsters, hasLineOfSight, monster.NativeInitialization is { IsDungeonMonster: true });
+    }
+
+    internal static bool Apply(AuthoritativeCombatTarget monster,
+        IReadOnlyDictionary<uint, AuthoritativeCombatTarget> monsters,
+        Func<uint, int, int, int, int, bool> hasLineOfSight, bool rememberEnemyPosition)
     {
         ArgumentNullException.ThrowIfNull(monster);
         ArgumentNullException.ThrowIfNull(monsters);
@@ -142,9 +159,19 @@ public static class AuthoritativeMonsterGroupUnity
 
         if (monster.LeaderRelation == AuthoritativeMonsterLeaderRelation.Leashed
             && monster.ActiveForTicks > leader.ActiveForTicks) {
+            if (rememberEnemyPosition) RememberActivation(leader, monster);
             leader.RestoreActiveForTicks(monster.ActiveForTicks - 1);
         }
 
         return true;
+    }
+
+    /** FollowTheLeader/GroupUnity copy the activating actor's current tile, not its future tile. */
+    private static void RememberActivation(AuthoritativeCombatTarget recipient, AuthoritativeCombatTarget source)
+    {
+        if (recipient.NativeInitialization is null || recipient.IsPlayerMinion) return;
+        recipient.RestoreNativeAiVars((recipient.NativeAiVars ?? new(0, 0, false, 1, 0, 0)) with {
+            LastSeenEnemy = new(source.PositionX, source.PositionY),
+        });
     }
 }

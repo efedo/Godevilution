@@ -1375,11 +1375,7 @@ public sealed partial class DiabloCombatCommandProcessor
         IReadOnlyList<AuthoritativePlayerState> players,
         uint seed)
     {
-        var direction = GetDirection(
-            monster.PositionX,
-            monster.PositionY,
-            player.PositionX,
-            player.PositionY);
+        var direction = NativeMovementDirection(monster, player);
         var firstTurn = (seed / 100U) % 2U == 0 ? 1 : -1;
         var secondTurn = (seed / 200U) % 2U == 0 ? 2 : -2;
         var directions = DeterministicGridDirections.EnumerateTurnCandidates(
@@ -1410,11 +1406,7 @@ public sealed partial class DiabloCombatCommandProcessor
     {
         return FindNativeRandomWalkStepFromRandom(
             monster,
-            GetDirection(
-                monster.PositionX,
-                monster.PositionY,
-                player.PositionX,
-                player.PositionY),
+            NativeMovementDirection(monster, player),
             players);
     }
 

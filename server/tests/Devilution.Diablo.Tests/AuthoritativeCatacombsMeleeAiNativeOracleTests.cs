@@ -10,7 +10,7 @@ public sealed class AuthoritativeCatacombsMeleeAiNativeOracleTests
     private const string Policy = "prepared-original-diablo-catacombs-melee-ai-free-run";
     private static readonly string[] LaneNames =
         ["zombie", "fallen", "skeleton", "scavenger", "sneak", "goat-melee", "fat", "bat", "blink", "blink-retreat-miss", "gargoyle", "rhino",
-            "blood-claw", "blood-claw-wounded", "shared-gargoyle-hell", "shared-gargoyle-hell-wounded", "gargoyle-unseen"];
+            "blood-claw", "blood-claw-wounded", "shared-gargoyle-hell", "shared-gargoyle-hell-wounded", "gargoyle-unseen", "skeleton-unseen", "goat-melee-unseen", "rhino-unseen"];
     private static readonly Lazy<JsonDocument> Corpus = new(() => ReadCorpus("GODEVILUTION_CATACOMBS_MELEE_AI_ORACLE_DIRECTORY",
         "native-catacombs-melee-ai.json", "godevilution-catacombs-melee-ai", Policy, LaneNames));
 
@@ -21,8 +21,10 @@ public sealed class AuthoritativeCatacombsMeleeAiNativeOracleTests
     public void NativeMeleeAiMatchesEveryTick(string lane)
     {
         var row = Corpus.Value.RootElement.GetProperty("cases").EnumerateArray().Single(value => S(value, "name") == lane);
-        var run = Arena.Create(row);
-        var unseen = lane == "gargoyle-unseen";
+        var unseen = lane.EndsWith("-unseen", StringComparison.Ordinal);
+        // The empty compatibility arena is globally visible. An off-arena marker
+        // enables the real radius-based visibility path when the player leaves sight.
+        var run = Arena.Create(row, extraBlockedCells: unseen ? [0] : null);
         var ticks = row.GetProperty("ticks").EnumerateArray().ToArray();
         Assert.Equal(N(Corpus.Value.RootElement, "tickCount"), ticks.Length);
         var previousRandom = U(row, "initialRandom");
@@ -43,13 +45,16 @@ public sealed class AuthoritativeCatacombsMeleeAiNativeOracleTests
             Assert.True(expected == observed,
                 $"{lane} diverges at tick {index} (native mode {N(actor, "mode")}, "
                 + $"draws native {Draws(previousRandom, U(tick, "random"))} managed {Draws(previousRandom, run.Random.State)}): "
-                + $"native {expected}, managed {observed}");
-            if (unseen || lane is "blink" or "blink-retreat-miss")
+                + $"native {expected}, managed {observed}; {target?.NativeAiVars}; "
+                + $"future=({target?.FuturePositionX},{target?.FuturePositionY}); "
+                + $"rhino={target?.RhinoMovementTicks}/{target?.RhinoMovementTurn}, avoidance={target?.AvoidanceMovementTicks}");
+            if (lane is "gargoyle-unseen" or "blink" or "blink-retreat-miss")
                 Assert.True(N(actor, "direction") == target!.Direction,
                     $"{lane} tick {index}: native direction={N(actor, "direction")}; managed={target.Direction}; {target.NativeAiVars}");
             if (unseen) {
                 var future = actor.GetProperty("future");
-                Assert.Equal((N(future, "x"), N(future, "y")), (target!.FuturePositionX, target.FuturePositionY));
+                Assert.True((N(future, "x"), N(future, "y")) == (target!.FuturePositionX, target.FuturePositionY),
+                    $"{lane} tick {index}: native future={future}, managed=({target.FuturePositionX},{target.FuturePositionY}); {target.NativeAiVars}");
             }
             previousRandom = U(tick, "random");
         }

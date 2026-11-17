@@ -32,7 +32,8 @@ public sealed partial class DiabloCombatCommandProcessor
             world.AdvanceNativeMonsterPresentation(target, tick);
             AuthoritativeMonsterGroupUnity.ApplyFollowTheLeader(
                 target,
-                world.CombatTargets);
+                world.CombatTargets,
+                CanRememberNativeEnemyPosition(target));
             world.ApplyNativeCatacombsGargoyleFollowerWakeBeforeAi(target);
             target.ClearFallenRallyAttack();
             if (target.IsMoving && !target.IsPetrified && !OwnsNativeMonsterTiming(target))
@@ -41,7 +42,8 @@ public sealed partial class DiabloCombatCommandProcessor
                 AuthoritativeMonsterGroupUnity.Apply(
                     target,
                     world.CombatTargets,
-                    world.HasAiLineOfSight);
+                    world.HasAiLineOfSight,
+                    CanRememberNativeEnemyPosition(target));
             AdvanceNativeMonsterAiSeed(target, tick);
             // Native ProcessMonsters samples enemy memory before frozen/emerging/death-mode dispatch.
             UpdateNativeEnemyMemory(target, players);
@@ -96,6 +98,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     && !world.HasNativeRangedAction(target.EntityId)
                     && !(target.NativeInitialization is { IsDungeonMonster: true }
                         && target.NativeMeleeCursor is not null)
+                    && !(IsNativeCatacombsActor(target) && target.IsMoving)
                     // Native still runs UpdateModeStance, counting Stand and Delay, for an idle ranged actor.
                     && !IsNativeRangedFamily(target))
                     continue;
@@ -118,6 +121,10 @@ public sealed partial class DiabloCombatCommandProcessor
                 if (!AdvanceNativeWalk(target, tick))
                     continue;
                 ApplyNativeCatacombsGroupUnityAfterModeCompletion(target);
+                // Native finishes the current mode even after activity expires,
+                // but the completed Stand must not start another melee-AI step.
+                if (IsNativeCatacombsActor(target) && target.ActiveForTicks == 0 && !IsNativeRangedFamily(target))
+                    continue;
             }
             if (IsNativeRangedFamily(target)) {
                 AdvanceNativeRangedFamily(target, players, tick, events);
@@ -145,6 +152,10 @@ public sealed partial class DiabloCombatCommandProcessor
                 // Native MonsterFadeout sets MFLAG_HIDDEN as it enters Stand.
                 if (completedCursor!.Fade == AuthoritativeNativeFade.Out)
                     target.SetSneakHidden(true);
+                // startStand clears var2 after Attack/GotHit; the compatibility
+                // movement mirror uses zero for a previous non-walk mode.
+                if (IsNativeCatacombsActor(target) && target.NativeAi == "GoatMelee")
+                    target.RestoreAvoidanceMovementState(0, 0);
                 RecordNativeSneakStand(target, completedCursor switch {
                     { Fade: AuthoritativeNativeFade.In } => 8,
                     { Fade: AuthoritativeNativeFade.Out } => 9,
@@ -906,11 +917,7 @@ public sealed partial class DiabloCombatCommandProcessor
         uint seed,
         int? turnOverride = null)
     {
-        var direction = GetDirection(
-            monster.PositionX,
-            monster.PositionY,
-            player.PositionX,
-            player.PositionY);
+        var direction = NativeMovementDirection(monster, player);
         var turn = turnOverride.HasValue
             ? turnOverride.Value == 0 ? 1 : -1
             : (seed / 100U) % 2U == 0U ? 1 : -1;
@@ -946,11 +953,7 @@ public sealed partial class DiabloCombatCommandProcessor
         AuthoritativePlayerState player,
         IReadOnlyList<AuthoritativePlayerState> players)
     {
-        var direction = GetDirection(
-            monster.PositionX,
-            monster.PositionY,
-            player.PositionX,
-            player.PositionY);
+        var direction = NativeMovementDirection(monster, player);
         // Leoric initializes goalVar2 with GenerateRnd(2) when entering its
         // Move goal; the value selects the clockwise/counter-clockwise turn.
         var turn = random.RandomIntLessThan(2) == 0 ? 1 : -1;
@@ -985,11 +988,7 @@ public sealed partial class DiabloCombatCommandProcessor
         IReadOnlyList<AuthoritativePlayerState> players,
         int goalTurn)
     {
-        var direction = GetDirection(
-            monster.PositionX,
-            monster.PositionY,
-            player.PositionX,
-            player.PositionY);
+        var direction = NativeMovementDirection(monster, player);
         var turn = goalTurn == 0 ? 1 : -1;
         var primaryDirections = DeterministicGridDirections.EnumerateRoundWalkPrimary(
             direction,

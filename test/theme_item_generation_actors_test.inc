@@ -326,7 +326,7 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 	const std::filesystem::path root = std::filesystem::absolute(directory);
 	ASSERT_TRUE(std::filesystem::is_directory(root));
 	ASSERT_TRUE(std::filesystem::is_empty(root)) << "Never overwrite retained native AI evidence.";
-	const std::array<CatacombsAiLane, 17> lanes { {
+	const std::array<CatacombsAiLane, 20> lanes { {
 		{ "zombie", 5, MT_YZOMBIE },
 		{ "fallen", 5, MT_BFALLSP },
 		{ "skeleton", 5, MT_XSKELAX },
@@ -345,6 +345,9 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 		{ "shared-gargoyle-hell", 13, MT_BLOODCLW, 59 },
 		{ "shared-gargoyle-hell-wounded", 13, MT_BLOODCLW, 59 },
 		{ "gargoyle-unseen", 11, MT_BLOODCLW, 59 },
+		{ "skeleton-unseen", 5, MT_XSKELAX, 59 },
+		{ "goat-melee-unseen", 6, MT_BGOATMC, 59 },
+		{ "rhino-unseen", 7, MT_HORNED, 59 },
 	} };
 	CaptureNativeCatacombsAiLanes(
 	    [this](const CatacombsAiLane &lane) {
@@ -363,7 +366,7 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 	    root, "native-catacombs-melee-ai.json", "godevilution-catacombs-melee-ai",
 	    "prepared-original-diablo-catacombs-melee-ai-free-run", lanes, false,
 	    [](const CatacombsAiLane &lane, Monster &, int tick) {
-		    if (std::string_view { lane.name } != "gargoyle-unseen") return;
+		    if (std::string_view { lane.name }.find("-unseen") == std::string_view::npos) return;
 		    if (tick == 5 || tick == 10) {
 			    tileAt(MyPlayer->position.tile).setPlayer(0);
 			    const Point destination = tick == 5 ? Point { 60, 49 } : Point { 70, 70 };

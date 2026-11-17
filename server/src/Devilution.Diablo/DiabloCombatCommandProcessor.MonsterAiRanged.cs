@@ -89,6 +89,13 @@ public sealed partial class DiabloCombatCommandProcessor
             return false;
         }
 
+        // AiAvoidance resets Move when sight is lost; it does not roll another
+        // Move goal merely because the live enemy remains far away.
+        if (IsNativeCatacombsActor(monster)
+            && (monster.ActiveForTicks != NativeFullActiveWindow || !NativeSameTransparencyRegion(monster, player))) {
+            monster.ClearAvoidanceMovement();
+            return false;
+        }
         var hasMoveGoal = monster.AvoidanceMovementTicks >= 0;
         // Native AiAvoidance tests goal == Move before rolling FlipCoin(4);
         // L5-L8 actors keep that short circuit.
@@ -492,15 +499,13 @@ public sealed partial class DiabloCombatCommandProcessor
     private void FaceNativeBatEnemy(AuthoritativeCombatTarget monster, AuthoritativePlayerState player)
     {
         if (!OwnsNativeMonsterTiming(monster) || !UsesNativeAi(monster, "Bat")) return;
-        var last = monster.NativeAiVars?.LastSeenEnemy ?? monster.NativeInitialization?.InitialState.Last
-            ?? new AuthoritativeCathedralPopulationPoint(player.FuturePositionX, player.FuturePositionY);
-        monster.RestoreDirection(GetDirection(monster.PositionX, monster.PositionY, last.X, last.Y));
+        monster.RestoreDirection(NativeRememberedEnemyDirection(monster, player));
     }
 
     /** ProcessMonsters updates position.last for monsters targeting a visible player, including during frozen modes. */
     private void UpdateNativeEnemyMemory(AuthoritativeCombatTarget monster, IReadOnlyList<AuthoritativePlayerState> players)
     {
-        if (!OwnsNativeMonsterTiming(monster) || monster.IsPlayerMinion
+        if (!CanRememberNativeEnemyPosition(monster)
             || !IsMonsterVisibleToAnyPlayer(monster, players) || SelectNativeEnemy(monster, players) is not { } enemy) return;
         var position = new AuthoritativeCathedralPopulationPoint(enemy.FuturePositionX, enemy.FuturePositionY);
         var vars = monster.NativeAi == "Counselor" ? NativeCounselorVars(monster) : monster.NativeAiVars ?? InitialNativeAiVars;
@@ -1562,11 +1567,7 @@ public sealed partial class DiabloCombatCommandProcessor
         int turnState,
         out int nextTurnState)
     {
-        var direction = GetDirection(
-            monster.PositionX,
-            monster.PositionY,
-            player.PositionX,
-            player.PositionY);
+        var direction = NativeMovementDirection(monster, player);
         var turn = turnState == 0 ? 1 : -1;
         var primaryDirections = DeterministicGridDirections.EnumerateRoundWalkPrimary(
             direction,
@@ -1621,11 +1622,7 @@ public sealed partial class DiabloCombatCommandProcessor
         int turnState,
         out int nextTurnState)
     {
-        var direction = GetDirection(
-            monster.PositionX,
-            monster.PositionY,
-            player.PositionX,
-            player.PositionY);
+        var direction = NativeMovementDirection(monster, player);
         var turn = turnState == 0 ? 1 : -1;
         var primaryDirections = DeterministicGridDirections.EnumerateRoundWalkPrimary(
             direction,
@@ -1675,11 +1672,7 @@ public sealed partial class DiabloCombatCommandProcessor
         AuthoritativePlayerState player,
         IReadOnlyList<AuthoritativePlayerState> players)
     {
-        var direction = GetDirection(
-            monster.PositionX,
-            monster.PositionY,
-            player.PositionX,
-            player.PositionY);
+        var direction = NativeMovementDirection(monster, player);
         var displacement = DirectionDisplacements[direction];
         var candidateX = checked(monster.PositionX + displacement.X);
         var candidateY = checked(monster.PositionY + displacement.Y);
