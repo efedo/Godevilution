@@ -82,11 +82,8 @@ public sealed partial class DiabloCombatCommandProcessor
                 continue;
             }
             ApplyNativeMonsterRegeneration(target, rules.MonsterRegenerationLevelDivisor);
-            if (target.IsPetrified)
-                continue;
-            if (world.HasNativeRangedAction(target.EntityId)
-                && target.NativeMeleeCursor is { HitRecovery: true })
-                world.CancelNativeRangedAction(target.EntityId);
+            if (target.IsPetrified && !OwnsNativeMonsterTiming(target))
+                continue; // Keep the authored compatibility controller frozen.
             if (world.World is not null
                 && players.Count > 0
                 && !IsMonsterVisibleToAnyPlayer(target, players)) {
@@ -105,6 +102,13 @@ public sealed partial class DiabloCombatCommandProcessor
                 // active window before dispatching their AI.
                 target.RestoreActiveForTicks(byte.MaxValue);
             }
+            // Native ProcessMonsters updates visibility and position.last before the petrified mode exits.
+            UpdateNativeBatEnemyMemory(target, players);
+            if (target.IsPetrified)
+                continue;
+            if (world.HasNativeRangedAction(target.EntityId)
+                && target.NativeMeleeCursor is { HitRecovery: true })
+                world.CancelNativeRangedAction(target.EntityId);
             if (AdvanceNativeCatacombsGargoyle(target, players))
                 continue;
             if (AdvanceNativeRangedAction(target, players))
@@ -201,6 +205,10 @@ public sealed partial class DiabloCombatCommandProcessor
                     target.AdvanceFallenRally(forceAttack: false);
                 continue;
             }
+
+            if (NativeCavesAiPlanPath(target, victim, players))
+                continue;
+            CheckNativeCavesMeleeDoors(target, players);
 
             var victimDistance = DeterministicGridMetrics.ChebyshevDistance(
                 victim.PositionX,
@@ -379,6 +387,9 @@ public sealed partial class DiabloCombatCommandProcessor
                     var nativeSpecial = usesSpecialAttack
                         && target.NativeInitialization is { IsDungeonMonster: true };
                     BeginNativeMelee(target, nativeSpecial);
+                    // BatAi queues Retreat at StartAttack, even if the later hit misses or is blocked.
+                    if (batAttackTuning.HasValue && !IsNativeRangedFamily(target))
+                        target.StartBatRetreat(target.Direction, batAttackTuning.Value.RetreatDurationTicks);
                     var animation = AdvanceNativeMelee(target);
                     if (animation.EffectFrame && !IsPlayerProtectedByFlash(victim) && !IsPlayerEtherealized(victim))
                         ResolveMonsterMeleeEffect(target, victim, players, tick, events,
@@ -496,11 +507,18 @@ public sealed partial class DiabloCombatCommandProcessor
         if (deltaX * deltaX + deltaY * deltaY
             > (long)nativeVisionRadius * nativeVisionRadius)
             return false;
+        // Native TileAllowsLight reads BlockLight, independently of Solid (notably Caves lava/partial walls).
+        if (IsNativeCavesActor(target) && level.NativePieceLayer.Count != 0)
+            return NativeVision.IsVisible(player.PositionX, player.PositionY, target.PositionX, target.PositionY,
+                nativeVisionRadius, (x, y) => !level.NativePieceProperties
+                    .GetValueOrDefault(level.NativePieceLayer[y * level.Width + x]).HasFlag(AuthoritativeDunTileFlags.BlockLight),
+                level.ContainsPosition);
         return level.HasNativeVisionLineOfSight(
             player.PositionX,
             player.PositionY,
             target.PositionX,
-            target.PositionY);
+            target.PositionY,
+            IsNativeCavesActor(target) ? nativeVisionRadius : AuthoritativeEquipmentLightRules.NativeMaximumLightRadius);
     }
 
     /** Keeps legacy int distance consumers fail-closed for malformed coordinates. */
@@ -662,13 +680,16 @@ public sealed partial class DiabloCombatCommandProcessor
         // deterministic compatibility controller.
         var usesNativeAiStream = target.UsesNativeRandomSeeds;
         if (usesNativeAiStream) {
+            if (OwnsNativeMonsterTiming(target) && SelectNativeEnemy(target, players) is { } enemy)
+                FaceNativeBatEnemy(target, enemy);
+            var facing = OwnsNativeMonsterTiming(target) ? target.Direction : target.BatRetreatDirection;
             // Native BatAi consumes its action roll before either retreat
             // branch. RandomWalk then consumes two side-order coin draws.
             _ = random.RandomIntLessThan(100);
             var nativeDirection = target.BatRetreatTicks == batTuning.Value.RetreatDurationTicks
-                ? RotateDirection(target.BatRetreatDirection, 4)
+                ? RotateDirection(facing, 4)
                 : RotateDirection(
-                    target.BatRetreatDirection,
+                    facing,
                     random.FlipCoin(2) ? 1 : -1);
             var retreat = FindNativeRandomWalkStepFromRandom(
                 target,

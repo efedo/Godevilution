@@ -204,7 +204,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 ApplyMonsterKnockback(target, victim, players);
         }
         var batTuning = GetBatAttackTuning(target);
-        if (target.HitPointsQ6 > 0 && batTuning.HasValue && !IsNativeRangedFamily(target))
+        if (target.HitPointsQ6 > 0 && batTuning.HasValue && !IsNativeRangedFamily(target) && !OwnsNativeMonsterTiming(target))
             target.StartBatRetreat(
                 GetDirection(
                     target.PositionX,

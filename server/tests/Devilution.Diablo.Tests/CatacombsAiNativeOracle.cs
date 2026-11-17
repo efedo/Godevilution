@@ -6,7 +6,7 @@ using Xunit;
 namespace Devilution.Diablo.Tests;
 
 /** Shared arena for the free-running native L5-L8 AI corpora: one production-admitted actor against a passive Warrior. */
-internal static class CatacombsAiNativeOracle
+internal static partial class CatacombsAiNativeOracle
 {
     private const string Fingerprint = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     internal const uint EntityId = 501;
@@ -16,15 +16,18 @@ internal static class CatacombsAiNativeOracle
     internal sealed record Arena(DiabloWorldState World, DiabloCombatCommandProcessor Processor,
         DeterministicLegacyRandom Random, AuthoritativePlayerState Player)
     {
+        internal IReadOnlyList<AuthoritativePlayerState> Participants { get; init; } = [];
+
         public static Arena Create(JsonElement row)
         {
+            var hasDoors = row.TryGetProperty("initialDoors", out var initialDoors);
             var depth = N(row, "depth");
             var levelId = (uint)depth;
             var nativeType = N(row, "nativeType");
             var data = row.GetProperty("monsterData");
             var initial = row.GetProperty("initialActor");
             var state = JsonSerializer.Deserialize<AuthoritativeCathedralPopulationMonsterState>(initial.GetRawText(), StateOptions)!
-                with { Slot = 0 };
+                with { Slot = hasDoors ? 4 : 0 };
             var monsterTypes = AuthoritativeMonsterTypeCatalog.LoadTsv("monster_types.tsv", ReadShipped("monster_types.tsv"));
             var monsterMissiles = AuthoritativeMonsterMissileCatalog.LoadTsv("monster_missiles.tsv", ReadShipped("monster_missiles.tsv"));
             var rules = AuthoritativeCombatRules.LoadTsv("combat.tsv", ReadShipped("combat.tsv"), AuthoritativePortalRules.TownLevelId);
@@ -69,20 +72,62 @@ internal static class CatacombsAiNativeOracle
                     N(unique, "customArmorClass"), N(unique, "talkMessage"), false)];
                 uniqueIdentities = new() { [id] = $"native_oracle_unique_{id}" };
             }
+            var wall = row.TryGetProperty("wallX", out var wallValue) ? wallValue.GetInt32() : -1;
+            var markerCase = row.TryGetProperty("markerCase", out var marker) ? marker.GetInt32() : 0;
+            var companion = row.TryGetProperty("initialCompanion", out var extra)
+                ? JsonSerializer.Deserialize<AuthoritativeCathedralPopulationMonsterState>(extra.GetRawText(), StateOptions)! with { Slot = 5 } : null;
+            if (markerCase == 3) state = state with { Leader = 5 };
+            // Admit the prepared support through the fresh adapter, then restore its live death/petrification state below.
+            var initialCompanion = companion is null ? null : companion with {
+                Mode = 0, HitPoints = companion.MaxHitPoints, AnimCurrentFrame = 0, AnimTickCounter = 0,
+                AnimNumberOfFrames = frames[0], AnimTicksPerFrame = rates[0],
+            };
+            var pool = hasDoors ? DoorArenaState(state, initialDoors, wall, initialCompanion) : AuthoritativeCatacombsMonsterRuntimeAdapterTests.CreateState(state);
+            var bindings = hasDoors ? Enumerable.Range(0, pool.ActiveMonsterCount).Select(slot => new AuthoritativeCathedralMonsterRuntimeBinding(
+                slot, slot >= 4 ? EntityId + (uint)(slot - 4) : 600U + (uint)slot, slot >= 4 ? content.MonsterId : 9999U, levelId)).ToArray() : [new AuthoritativeCathedralMonsterRuntimeBinding(0, EntityId, content.MonsterId, levelId)];
             var phases = depth <= 8 ? AuthoritativeCatacombsMonsterRuntimeAdapter.AdaptWithBindings(depth, levelId,
-                AuthoritativeCatacombsMonsterRuntimeAdapterTests.CreateState(state), runtime, Fingerprint,
-                [new(0, EntityId, content.MonsterId, levelId)], bestiary, uniqueDefinitions: uniques, monsterTypeCatalog: monsterTypes, uniqueIdentities: uniqueIdentities) : null;
+                pool, runtime, Fingerprint,
+                bindings, bestiary, uniqueDefinitions: uniques, monsterTypeCatalog: monsterTypes, uniqueIdentities: uniqueIdentities) : null;
             var admission = phases?.SharedRuntime ?? AuthoritativeCathedralMonsterRuntimeAdapter.AdaptDungeonMonstersWithBindings(depth,
-                AuthoritativeCatacombsMonsterRuntimeAdapterTests.CreateState(state), runtime, Fingerprint,
-                [new(0, EntityId, content.MonsterId, levelId)], bestiary, uniqueDefinitions: uniques, monsterTypeCatalog: monsterTypes, uniqueIdentities: uniqueIdentities);
-            var target = Assert.IsType<AuthoritativeCombatTarget>(Assert.Single(admission.Records).Target);
+                pool, runtime, Fingerprint,
+                bindings, bestiary, uniqueDefinitions: uniques, monsterTypeCatalog: hasDoors ? null : monsterTypes, uniqueIdentities: uniqueIdentities);
+            var target = Assert.IsType<AuthoritativeCombatTarget>(Assert.Single(admission.Records, r => r.Target?.EntityId == EntityId).Target);
             // An open floor with no vision geometry: every tile is walkable and visible, as in the native arena.
             var level = new AuthoritativeWorld();
             var boundary = depth <= 8 ? Array.Empty<int>() : Enumerable.Range(0, 112 * 112)
                 .Where(cell => cell % 112 is 1 or 110 || cell / 112 is 1 or 110).ToArray();
-            level.AddLevel(new AuthoritativeLevel(levelId, 112, 112, blockedCells: boundary,
-                missileBlockedCells: boundary, nativeVisionBlockedCells: []));
-            var world = new DiabloWorldState(world: level, combatTargets: [target]);
+            var doors = hasDoors ? pool.ObjectSlots.Take(pool.ActiveObjectCount).ToArray() : [];
+            var blockedStart = row.TryGetProperty("blockedStart", out var blocked) && blocked.GetBoolean()
+                ? (from y in Enumerable.Range(-1, 3) from x in Enumerable.Range(-1, 3)
+                    where x != 0 || y != 0 select (state.Tile.Y + y) * 112 + state.Tile.X + x).ToArray() : [];
+            var closed = boundary.Concat(doors.Select(d => d.Position.Y * 112 + d.Position.X)).Concat(blockedStart)
+                .Concat(wall >= 0 ? new[] { 50 * 112 + wall } : []).ToArray();
+            level.AddLevel(new AuthoritativeLevel(levelId, 112, 112, blockedCells: closed,
+                missileBlockedCells: closed, nativeVisionBlockedCells: [],
+                nativePieceLayer: hasDoors ? pool.Pieces : null,
+                nativeSpecialLayer: hasDoors ? pool.Special.Select(v => (ushort)v).ToArray() : null,
+                nativePieceCollisionCells: hasDoors ? closed : null,
+                nativePieceMissileBlockedCells: hasDoors ? closed : null,
+                nativePieceProperties: hasDoors ? pool.PieceProperties.Select((flags, id) =>
+                    new KeyValuePair<ushort, AuthoritativeDunTileFlags>((ushort)id, (AuthoritativeDunTileFlags)flags)).ToDictionary() : null));
+            var objects = doors.Select(d => new AuthoritativeWorldObject(700U + (uint)d.Slot, 1, levelId,
+                d.Position.X, d.Position.Y, missilePassable: d.MissilePassable, nativeObjectId: (uint)d.Type,
+                hideWhenActivated: false, animationFrame: (int)d.AnimFrame)).ToArray();
+            var liveTargets = admission.Records.Where(r => r.Target is not null).Select(r => r.Target!).ToArray();
+            if (state.PathCount != 0) target.RestoreNativeAiVars(new(0, 0, false, 1, 0, 0) { PathCount = state.PathCount });
+            if (companion is not null) {
+                var support = liveTargets.Single(t => t.EntityId == EntityId + 1);
+                if (markerCase == 1) {
+                    var deathTicks = frames[4] * rates[4];
+                    var captured = new DiabloCohortCombatTargetState(support.CaptureCohortState() with {
+                        HitPoints = 0, HitPointsQ6 = 0, DeathAnimationTicks = deathTicks, DeathTicksRemaining = deathTicks,
+                    }, null, false) { NativeInitialization = support.NativeInitialization };
+                    var restore = typeof(DiabloSimulation).GetMethod("CreateCombatTarget", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+                    liveTargets[Array.IndexOf(liveTargets, support)] = (AuthoritativeCombatTarget)restore.Invoke(null, [captured])!;
+                } else support.IsPetrified = true;
+            }
+            var world = new DiabloWorldState(world: level, combatTargets: liveTargets, objects: objects);
+            if (hasDoors) BindDoorArena(world, pool, admission, objects);
             if (phases is not null) world.ConfigureNativeMonsterPhases(phases);
             if (depth > 8) {
                 Assert.True(level.IsMissileBlocked(levelId, 110, 50));
@@ -97,7 +142,13 @@ internal static class CatacombsAiNativeOracle
             var player = new AuthoritativePlayerState(0, 0, life, 0, 0, PlayerAttributesState.Zero, [],
                 Enumerable.Repeat(-1, 40).ToArray(), [], N(playerTile, "x"), N(playerTile, "y"), life, 1, levelId,
                 N(row, "playerArmor"), characterClassId: 0) { EntityId = 1 };
-            return new(world, processor, random, player);
+            IReadOnlyList<AuthoritativePlayerState> participants = [player];
+            if (markerCase == 2) {
+                var dead = DiabloPlayerTemplate.CreateDefault(0, 6400, 0, levelId).CreatePlayer();
+                dead.EntityId = 2; dead.Life = 0; dead.PositionX = 51; dead.PositionY = 50;
+                participants = [player, dead];
+            }
+            return new(world, processor, random, player) { Participants = participants };
         }
     }
 
