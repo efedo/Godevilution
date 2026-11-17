@@ -7,7 +7,7 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed partial class NativeSceneArtImporterTests
 {
     [Theory]
-    [InlineData("town")] [InlineData("cathedral")] [InlineData("catacombs")] [InlineData("caves")]
+    [InlineData("town")] [InlineData("cathedral")] [InlineData("catacombs")] [InlineData("caves")] [InlineData("hell")]
     public void ImportAppliesExactlyTheNativeLoadLevelSolCorrectionsWithoutDiscardingSourceFlags(string location)
     {
         // dungeon_common.cpp LoadLevelSOLData: Cathedral arches/pillar, no Catacombs changes, Caves stair/fences.
@@ -20,8 +20,10 @@ public sealed partial class NativeSceneArtImporterTests
             expected[27] |= 4; expected[28] |= 4; expected[403] |= 2; expected[24] |= 2;
         } else if (location == "caves") {
             expected[170] |= 4; expected[481] |= 1; expected[487] |= 1;
+        } else if (location == "hell") {
+            expected[210] = 0;
         }
-        var min = new byte[512 * (location == "town" ? 16 : 10) * sizeof(ushort)];
+        var min = new byte[512 * (location is "town" or "hell" ? 16 : 10) * sizeof(ushort)];
         var family = NativeSceneArtDecoder.DecodeFamily(location, source.Cel, min, source.Til, sol, source.Palette);
         Assert.Equal(expected, family.Pieces.Select(piece => piece.Properties));
         Assert.Equal(original, sol);

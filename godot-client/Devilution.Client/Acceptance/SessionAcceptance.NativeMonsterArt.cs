@@ -10,7 +10,7 @@ public partial class SessionAcceptance
     // Read the preceding real _Draw observations before Main prepares/clears the next frame.
     private void CaptureNativeMonsterArtDraws()
     {
-        if (timingObservedMain is { } main && (RequiresNativeMonsterArt || IsCavesArtFrame(main)))
+        if (timingObservedMain is { } main && (RequiresNativeMonsterArt || IsStrictNativeArtFrame(main)))
             main.ObserveNativeMonsterArtFrame(nativeMonsterJourneyEvidence);
     }
 
@@ -23,7 +23,7 @@ public partial class SessionAcceptance
 
     private async Task RequireNativeMonsterCorpseAfterKillAsync(Main main, uint level, uint entity)
     {
-        if (!RequiresNativeMonsterArt && !NativeCavesArtEvidence.IsCaves(level)) return;
+        if (!RequiresNativeMonsterArt && !NativeCavesArtEvidence.RequiresCompleteArt(level)) return;
         nativeMonsterJourneyEvidence.RecordKill(level, entity);
         // Do not leave via a nearby stair before the kill snapshot has had a real canvas draw.
         await Until(() => nativeMonsterJourneyEvidence.HasRequiredCorpseDraw(level, entity)
@@ -35,7 +35,7 @@ public partial class SessionAcceptance
     private async Task RequireNativeMonsterArtBeforeClickAsync(Main main, int x, int y)
     {
         if (main.ObservedSnapshot is not { } snapshot || snapshot.Players.Count == 0
-            || !RequiresNativeMonsterArt && !NativeCavesArtEvidence.IsCaves(snapshot.Players[0].LevelId)) return;
+            || !RequiresNativeMonsterArt && !NativeCavesArtEvidence.RequiresCompleteArt(snapshot.Players[0].LevelId)) return;
         var target = AuthoritativeTargetSelector.SelectCombatTarget(snapshot, snapshot.Players[0].EntityId, x, y);
         if (target is null || !snapshot.Monsters.Any(monster => monster.EntityId == target)) return;
         var level = snapshot.Players[0].LevelId;

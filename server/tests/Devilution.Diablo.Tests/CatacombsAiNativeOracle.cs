@@ -18,7 +18,7 @@ internal static partial class CatacombsAiNativeOracle
     {
         internal IReadOnlyList<AuthoritativePlayerState> Participants { get; init; } = [];
 
-        public static Arena Create(JsonElement row)
+        public static Arena Create(JsonElement row, IReadOnlyList<int>? extraBlockedCells = null, bool fullyVisible = false)
         {
             var hasDoors = row.TryGetProperty("initialDoors", out var initialDoors);
             var depth = N(row, "depth");
@@ -87,10 +87,10 @@ internal static partial class CatacombsAiNativeOracle
                 slot, slot >= 4 ? EntityId + (uint)(slot - 4) : 600U + (uint)slot, slot >= 4 ? content.MonsterId : 9999U, levelId)).ToArray() : [new AuthoritativeCathedralMonsterRuntimeBinding(0, EntityId, content.MonsterId, levelId)];
             // Caves uses this same owner in production; its Gargoyles need the
             // frozen statue cursor before their ordinary AI may run.
-            var phases = depth <= 12 ? AuthoritativeCatacombsMonsterRuntimeAdapter.AdaptWithBindings(depth, levelId,
+            var phases = AuthoritativeCatacombsMonsterRuntimeAdapter.AdaptWithBindings(depth, levelId,
                 pool, runtime, Fingerprint,
                 bindings, bestiary, uniqueDefinitions: uniques, monsterTypeCatalog: hasDoors ? null : monsterTypes, uniqueIdentities: uniqueIdentities,
-                familyContext: depth > 8 ? AuthoritativeNativeDungeonFamilyContext.Caves(depth) : null) : null;
+                familyContext: AuthoritativeNativeDungeonFamilyContext.ForLevel(levelId));
             var admission = phases?.SharedRuntime ?? AuthoritativeCathedralMonsterRuntimeAdapter.AdaptDungeonMonstersWithBindings(depth,
                 pool, runtime, Fingerprint,
                 bindings, bestiary, uniqueDefinitions: uniques, monsterTypeCatalog: hasDoors ? null : monsterTypes, uniqueIdentities: uniqueIdentities);
@@ -104,7 +104,7 @@ internal static partial class CatacombsAiNativeOracle
                 ? (from y in Enumerable.Range(-1, 3) from x in Enumerable.Range(-1, 3)
                     where x != 0 || y != 0 select (state.Tile.Y + y) * 112 + state.Tile.X + x).ToArray() : [];
             var closed = boundary.Concat(doors.Select(d => d.Position.Y * 112 + d.Position.X)).Concat(blockedStart)
-                .Concat(wall >= 0 ? new[] { 50 * 112 + wall } : []).ToArray();
+                .Concat(wall >= 0 ? new[] { 50 * 112 + wall } : []).Concat(extraBlockedCells ?? []).ToArray();
             level.AddLevel(new AuthoritativeLevel(levelId, 112, 112, blockedCells: closed,
                 missileBlockedCells: closed, nativeVisionBlockedCells: [],
                 nativePieceLayer: hasDoors ? pool.Pieces : null,
@@ -129,7 +129,11 @@ internal static partial class CatacombsAiNativeOracle
                     liveTargets[Array.IndexOf(liveTargets, support)] = (AuthoritativeCombatTarget)restore.Invoke(null, [captured])!;
                 } else support.IsPetrified = true;
             }
-            var world = new DiabloWorldState(world: level, combatTargets: liveTargets, objects: objects);
+            // Native ordinary Hell lanes explicitly mark the whole arena visible; door/blocked-start lanes use real vision.
+            var world = fullyVisible && !hasDoors && blockedStart.Length == 0
+                ? new DiabloWorldState(combatTargets: liveTargets, objects: objects, fallbackWidth: 112, fallbackHeight: 112,
+                    fallbackBlockedCells: closed, fallbackMissileBlockedCells: closed)
+                : new DiabloWorldState(world: level, combatTargets: liveTargets, objects: objects);
             if (hasDoors) BindDoorArena(world, pool, admission, objects);
             if (phases is not null) world.ConfigureNativeMonsterPhases(phases);
             if (depth > 8) {
@@ -167,13 +171,13 @@ internal static partial class CatacombsAiNativeOracle
     }
 
     /** Reads one capture by its environment directory, file, format, policy and lane order. */
-    internal static JsonDocument ReadCorpus(string environment, string file, string format, string policy, string[] lanes)
+    internal static JsonDocument ReadCorpus(string environment, string file, string format, string policy, string[] lanes, int maximumBytes = 32 * 1024 * 1024)
     {
         var directory = Environment.GetEnvironmentVariable(environment);
         if (string.IsNullOrWhiteSpace(directory))
             throw new InvalidDataException($"An explicit native Catacombs AI reference directory ({environment}) is required.");
         var info = new FileInfo(Path.Combine(directory, file));
-        if (!info.Exists || info.Length is <= 0 or > 32 * 1024 * 1024)
+        if (!info.Exists || (info.Length <= 0 || info.Length > maximumBytes))
             throw new InvalidDataException("The native Catacombs AI reference is missing or outside its size limit.");
         var document = JsonDocument.Parse(File.ReadAllBytes(info.FullName), new JsonDocumentOptions { MaxDepth = 32 });
         var root = document.RootElement;

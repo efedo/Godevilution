@@ -6,6 +6,7 @@ using Devilution.Data;
 using Devilution.Diablo;
 using Godevilution.Tools;
 using Devilution.Tools.NativePlayerArt;
+using Devilution.Tests;
 using Xunit;
 
 namespace Devilution.Diablo.Tests;
@@ -119,6 +120,21 @@ public sealed class CathedralNativeTownPlaytestCompilerTests
         Assert.Equal("town", profiles.LevelBindings.Single(binding => binding.LevelId == 0).Location);
         Assert.All(profiles.LevelBindings.Where(binding => binding.LevelId > 0),
             binding => Assert.Equal("cathedral", binding.Location));
+    }
+
+    [Fact]
+    public void ArtImportProfilesBindOptionalHellArtWithoutEnablingRouting()
+    {
+        using var fixture = new TownProfileFixture(hell: true);
+        var loaded = NativePlayerArtProfiles.LoadDirectories([fixture.Root]);
+        Assert.Equal([fixture.FinalManifestHash], loaded.ContentManifestHashes);
+        // Render Hell (2.8f) imports optional Hell art; population/routing installation remains separate.
+        Assert.Equal(new uint[] { 0, 1, 2, 3, 4, 13, 14, 15, 16 }, loaded.LevelBindings.Select(b => b.LevelId));
+        Assert.True(Devilution.Domain.NativeDungeonFamilies.Hell.Available);
+        var setPath = Path.Combine(fixture.Root, "native_hell_population", "native_hell_population",
+            AuthoritativeHellPopulationMetadata.SetPiecesTableName);
+        File.AppendAllText(setPath, "levels/l4data/diab1.dun\t999\t6\n");
+        Assert.Throws<InvalidDataException>(() => NativePlayerArtProfiles.LoadDirectories([fixture.Root]));
     }
 
     [Fact]
@@ -252,12 +268,14 @@ public sealed class CathedralNativeTownPlaytestCompilerTests
     {
         private const uint Seed = 17;
         public string Root { get; } = Path.Combine(Path.GetTempPath(), "Godevilution-TownProfile-" + Guid.NewGuid().ToString("N"));
-        public string TownProfilePath => Path.Combine(Root, "cathedral-native-town-progression-playtest.json");
+        private readonly bool allClass;
+        public string TownProfilePath => Path.Combine(Root, allClass ? NativePlayerArtProfiles.AllClassTownProfileFileName : "cathedral-native-town-progression-playtest.json");
         public string FinalManifestHash { get; }
         public string CatalogFingerprint { get; }
 
-        public TownProfileFixture()
+        public TownProfileFixture(bool hell = false)
         {
+            allClass = hell;
             Directory.CreateDirectory(Root);
             var contentRoot = Path.Combine(Root, "content");
             var populationRoot = Path.Combine(Root, "native_cathedral_population");
@@ -280,7 +298,7 @@ public sealed class CathedralNativeTownPlaytestCompilerTests
             ]);
             WritePack(runtimeRoot, "godevilution.cathedral-native-runtime", "1.0.0", [
                 ("native_cathedral_runtime/native-character-start.tsv",
-                    "class_id\tclass_symbol\thero_base_life_maximum\thero_base_mana_maximum\thero_light_radius\thero_idle_frames\n0\twarrior\t4480\t640\t10\t10\n"),
+                    "class_id\tclass_symbol\thero_base_life_maximum\thero_base_mana_maximum\thero_light_radius\thero_idle_frames\n0\twarrior\t4480\t640\t10\t10\n" + (hell ? "1\trogue\t2880\t1440\t10\t10\n2\tsorcerer\t1920\t4480\t10\t10\n" : "")),
             ]);
             using var sourceFixture = new TownSourceFixture();
             var compiledTownPack = CathedralNativeTownPlaytestCompiler.CompileTownPack(
@@ -294,7 +312,7 @@ public sealed class CathedralNativeTownPlaytestCompilerTests
             var townPack = ContentPackLoader.LoadManifestDirectory(townRoot);
             var classManifest = new ContentManifest(contentPack.Id, contentPack.Version,
                 [contentPack, populationPack, runtimePack]);
-            using var classDoc = JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(new {
+            var classNode = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.SerializeToUtf8Bytes(new {
                 formatVersion = 4,
                 adapterId = NativePlayerArtProfiles.ClassProgressionAdapterId,
                 contentDirectory = "content",
@@ -310,16 +328,22 @@ public sealed class CathedralNativeTownPlaytestCompilerTests
                 runtimePackId = runtimePack.Id,
                 runtimePackVersion = runtimePack.Version,
             }));
+            if (hell) classNode!["populationPolicy"] = NativePlayerArtProfiles.AllClassPolicy;
+            using var classDoc = JsonDocument.Parse(classNode!.ToJsonString());
             var classProfilePath = Path.Combine(Root, "cathedral-native-class-progression-playtest.json");
             File.WriteAllText(classProfilePath, JsonSerializer.Serialize(classDoc.RootElement));
 
-            var manifest = new ContentManifest(contentPack.Id, contentPack.Version,
-                [contentPack, populationPack, runtimePack, townPack]);
+            ContentPack[] packs = [contentPack, populationPack, runtimePack, townPack];
+            if (hell) {
+                HellMetadataTestFixture.WriteSidecar(Root);
+                packs = [.. packs, ContentPackLoader.LoadManifestDirectory(Path.Combine(Root, "native_hell_population"))];
+            }
+            var manifest = new ContentManifest(contentPack.Id, contentPack.Version, packs);
             FinalManifestHash = manifest.Sha256;
             CatalogFingerprint = AuthoritativeNativeTownCatalog.Load(ComposedContent.Compose(manifest)).Fingerprint;
             var outer = new {
-                formatVersion = 5,
-                adapterId = NativePlayerArtProfiles.TownProgressionAdapterId,
+                formatVersion = hell ? 6 : 5,
+                adapterId = hell ? NativePlayerArtProfiles.AllClassTownAdapterId : NativePlayerArtProfiles.TownProgressionAdapterId,
                 classProfile = classDoc.RootElement,
                 townDirectory = "native_town_geometry",
                 townPackId = townPack.Id,

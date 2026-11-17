@@ -179,7 +179,8 @@ public sealed class NativeMissileArtTests
     [InlineData(-0.25, 0.75, 10, 11)]
     public void PresentedTileRoundsNativeDisplacementRatherThanAbsoluteCoordinates(double x, double y, int cellX, int cellY)
     {
-        var p = new ProjectileSnapshot { StartX = 10, StartY = 10 };
+        var p = new ProjectileSnapshot { NativeMissileId = "Arrow", StartX = 10, StartY = 10,
+            PositionX = 10, PositionY = 10, VelocityX = 1 << 16 };
         Assert.Equal((cellX, cellY), NativeMissilePresentation.RenderCell(p, new(10 + x, 10 + y)));
     }
     [Fact]

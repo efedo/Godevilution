@@ -67,9 +67,9 @@ public static class AuthoritativeNativeThemeItemLootGenerator
     {
         var rng = new AuthoritativeLegacyRandom(value.RandomSeed);
         var uniqueRnd = rng.GenerateRnd(2) != 0;
-        return value.Policy.Depth <= 5
-            ? CreateTypeItem(value, rng.State, true, 6, 0, value.AnimationFrame + 1)
-            : CreateTypeItem(value, rng.State, uniqueRnd, 8, 0, value.AnimationFrame + 1);
+        if (value.Policy.Depth <= 5) return CreateTypeItem(value, rng.State, true, 6, 0, value.AnimationFrame + 1);
+        if (value.Policy.Depth <= 9) return CreateTypeItem(value, rng.State, uniqueRnd, 8, 0, value.AnimationFrame + 1);
+        return CreateTypeItem(value, rng.State, value.Policy.Depth >= 13, 9, 0, value.AnimationFrame + 1);
     }
 
     /** Native objects.cpp OperateWeaponRack: PickRandomlyAmong(Sword, Axe, Bow, Mace), then family quality. */
@@ -92,8 +92,7 @@ public static class AuthoritativeNativeThemeItemLootGenerator
             value.PositionX, value.PositionY, good, Player: value.Player);
 
     private static AuthoritativeNativeDungeonFamilyContext Family(int depth)
-        => depth <= 4 ? AuthoritativeNativeDungeonFamilyContext.Cathedral(depth)
-            : depth <= 8 ? AuthoritativeNativeDungeonFamilyContext.Catacombs(depth) : AuthoritativeNativeDungeonFamilyContext.Caves(depth);
+        => AuthoritativeNativeDungeonFamilyContext.ForLevel(checked((uint)depth));
 
     private static AuthoritativeNativeThemeItemLootResult Result(AuthoritativeNativeThemeItemLootRequest value,
         AuthoritativeCathedralThemeItemWorldResult generated, int frame)

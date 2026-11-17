@@ -11,7 +11,7 @@ namespace Godevilution.Tools.Setup;
  */
 public static class NativeSetupFingerprint
 {
-    public const int SchemaVersion = 10; // L9-L12 scene, object, actor, item and missile packs on top of 2.6l native object art.
+    public const int SchemaVersion = 12; // 2.8f: Hell scene, object and monster art, with native Hell light tables.
 
     /** Repository-relative inputs; directories are hashed recursively without bin/obj. */
     public static IReadOnlyList<string> InputPaths { get; } = [

@@ -311,7 +311,6 @@ public static class AuthoritativeCathedralMonsterLootGenerator
         familyContext.RequireMatch(request.Policy.Depth);
         if (!familyContext.IsExtended
             || !familyContext.Descriptor.Contains(request.Policy.Depth)
-            || (request.Policy.CurrentDungeonLevel < 0 || request.Policy.CurrentDungeonLevel > NativeDungeonFamilies.MaximumAvailableDepth)
             || request.Policy.GameMode is not (DiabloGameMode.SinglePlayer or DiabloGameMode.Multiplayer)
             || request.Policy.Difficulty != DiabloDifficulty.Normal
             || request.Policy.Hellfire || request.Policy.Spawn

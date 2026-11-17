@@ -318,6 +318,8 @@ public sealed partial record DiabloCohortState(
         ValidateNativeProgressionShape();
         ValidateNativeWalkPathShape();
         ValidateNativeQueuedRangedAttackShape();
+        foreach (var projectile in Projectiles)
+            projectile.NativeSpriteOffset?.Validate(projectile.Phase, projectile.NativeMonsterMissile);
         foreach (var projectile in Projectiles.Where(value => value.NativeMonsterMissile is not null))
             projectile.NativeMonsterMissile!.ValidateShape(projectile);
         ValidateNativeTrapShape();

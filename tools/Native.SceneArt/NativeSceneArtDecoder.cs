@@ -32,26 +32,28 @@ public static class NativeSceneArtDecoder
         ReadOnlyMemory<byte> sol,
         ReadOnlyMemory<byte> palette)
     {
-        if (location is not "town" and not "cathedral" and not "catacombs" and not "caves")
-            throw new ArgumentException("Native scene location must be 'town', 'cathedral' 'catacombs' or 'caves'.", nameof(location));
+        if (location is not "town" and not "cathedral" and not "catacombs" and not "caves" and not "hell")
+            throw new ArgumentException("Native scene location must be 'town', 'cathedral', 'catacombs', 'caves' or 'hell'.", nameof(location));
 
         ValidateInputLength(cel.Length, MaximumCelFileBytes, "Dungeon CEL");
-        var microTileLength = checked((byte)(location == "town" ? 16 : 10));
+        var microTileLength = checked((byte)(location == "town" ? 16 : location == "hell" ? 12 : 10));
+        // SetDungeonMicros reads all 16 Hell blocks (including first-use compaction), but renders only 12.
+        var storedTileLength = location == "hell" ? (byte)16 : microTileLength;
         var tileProperties = ParseTileProperties(location, sol.Span);
         var celFrames = ParseSingleCelGroup(cel.Span, "Dungeon CEL");
         if (celFrames.Count is < 1 or > MaximumCelFrames)
             throw new InvalidDataException($"Dungeon CEL frame count must be in 1..{MaximumCelFrames}.");
 
-        var pieceCount = min.Length / checked(microTileLength * 2);
+        var pieceCount = min.Length / checked(storedTileLength * 2);
         if (pieceCount is < 1 or > NativePieceCount
-            || min.Length != checked(pieceCount * microTileLength * 2))
+            || min.Length != checked(pieceCount * storedTileLength * 2))
             throw new InvalidDataException($"Native MIN data must contain one through {NativePieceCount} complete pieces.");
 
         var paletteBytes = palette.ToArray();
         if (paletteBytes.Length != PaletteByteCount)
             throw new InvalidDataException($"Native PAL data must contain exactly {PaletteByteCount} RGB bytes.");
 
-        var rawPieces = ParseMin(min.Span, microTileLength, pieceCount, celFrames.Count);
+        var rawPieces = ParseMin(min.Span, storedTileLength, pieceCount, celFrames.Count);
         var firstUses = FindFirstUses(rawPieces, tileProperties, celFrames.Count);
         var orderedFrameIds = firstUses.Keys.Order().ToArray();
         var adjustedIds = orderedFrameIds
@@ -289,6 +291,8 @@ public static class NativeSceneArtDecoder
             result[170] |= BlockMissileFlag;
             result[481] |= SolidFlag;
             result[487] |= SolidFlag;
+        } else if (location == "hell") {
+            result[210] = 0;
         }
         return result;
     }
@@ -297,7 +301,7 @@ public static class NativeSceneArtDecoder
     {
         var expectedLength = checked(pieceCount * microTileLength * 2);
         if (min.Length != expectedLength)
-            throw new InvalidDataException($"Native MIN data length {min.Length} does not match {pieceCount} pieces × {microTileLength} slots.");
+            throw new InvalidDataException($"Native MIN data length {min.Length} does not match {pieceCount} pieces Ãƒâ€” {microTileLength} slots.");
         var pieces = new ushort[pieceCount][];
         for (var piece = 0; piece < pieceCount; piece++) {
             var slots = new ushort[microTileLength];

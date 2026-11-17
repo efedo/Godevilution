@@ -113,7 +113,7 @@ public partial class SessionAcceptance
 
         var selectionTick = main.ObservedSnapshot!.Tick;
         var selectionLife = player.Life;
-        if (NativeDungeonFamilies.Caves.Contains(player.LevelId))
+        if (NativeCavesCombatRecovery.SupportsLevel(player.LevelId))
             GD.Print($"Native L{player.LevelId} healing requested: tick={selectionTick}, life={selectionLife}/{player.LifeMaximum}, "
                 + $"source={(beltPotion is null ? "inventory" : "belt")}, seed={beltPotion?.ItemSeed ?? inventoryPotion.Item!.ItemSeed}, "
                 + $"stableId={beltPotion?.State.StableItemId ?? inventoryPotion.Item!.State.StableItemId}.");
@@ -176,6 +176,10 @@ public partial class SessionAcceptance
             $"The ordinary consumable control did not queue the exact healing item; expected sequence={expectedSequence}, "
             + $"queued={main.ObservedLastQueuedSequence}, pending={main.ObservedPendingCommandCount}, "
             + $"result={main.ObservedCommandResult?.ClientSequence}.");
+        if (NativeCavesCombatRecovery.SupportsLevel(player.LevelId))
+            GD.Print($"Native L{player.LevelId} healing queued: sequence={expectedSequence}, selectionTick={selectionTick}, "
+                + $"preparedTick={beforeTick}, queuedSnapshotTick={main.ObservedSnapshot!.Tick}, "
+                + $"suggestedTick={main.ObservedSuggestedCommandTick}, roundTripMs={main.ObservedRoundTripMilliseconds:0}.");
         try {
             if (preserveActiveNativeWalk)
                 await WaitForNativeCommandAppliedAsync(main, sequence, "Use native-route healing consumable");

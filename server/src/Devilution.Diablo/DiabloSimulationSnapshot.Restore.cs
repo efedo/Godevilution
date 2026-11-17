@@ -406,6 +406,7 @@ public sealed partial class DiabloSimulation
             return @object;
         }).ToArray();
         var restoredProjectiles = snapshot.Projectiles.Select(projectile => {
+            projectile.NativeSpriteOffset?.Validate(projectile.Phase, projectile.NativeMonsterMissile);
             projectile.NativeTrapArrow?.ValidateShape(projectile);
             var familiarLightning = projectile.NativeMonsterMissile?.Kind == AuthoritativeNativeMonsterMissileKind.Lightning;
             projectile.NativeMonsterMissile?.ValidateShape(projectile);
@@ -928,6 +929,7 @@ public sealed partial class DiabloSimulation
                     ? projectile.PositionY
                     : projectile.StartY,
                 TraveledX = projectile.TraveledX,
+                NativeSpriteOffset = projectile.NativeSpriteOffset,
                 TraveledY = projectile.TraveledY,
                 VelocityX = projectile.VelocityX,
                 VelocityY = projectile.VelocityY,

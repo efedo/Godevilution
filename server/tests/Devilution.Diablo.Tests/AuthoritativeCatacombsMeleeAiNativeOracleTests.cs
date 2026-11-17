@@ -10,7 +10,7 @@ public sealed class AuthoritativeCatacombsMeleeAiNativeOracleTests
     private const string Policy = "prepared-original-diablo-catacombs-melee-ai-free-run";
     private static readonly string[] LaneNames =
         ["zombie", "fallen", "skeleton", "scavenger", "sneak", "goat-melee", "fat", "bat", "blink", "blink-retreat-miss", "gargoyle", "rhino",
-            "blood-claw", "blood-claw-wounded"];
+            "blood-claw", "blood-claw-wounded", "shared-gargoyle-hell", "shared-gargoyle-hell-wounded"];
     private static readonly Lazy<JsonDocument> Corpus = new(() => ReadCorpus("GODEVILUTION_CATACOMBS_MELEE_AI_ORACLE_DIRECTORY",
         "native-catacombs-melee-ai.json", "godevilution-catacombs-melee-ai", Policy, LaneNames));
 

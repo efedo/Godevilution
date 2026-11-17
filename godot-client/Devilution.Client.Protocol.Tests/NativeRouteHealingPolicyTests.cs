@@ -11,7 +11,8 @@ public sealed class NativeRouteHealingPolicyTests
     [InlineData(10)]
     [InlineData(11)]
     [InlineData(12)]
-    public void CavesHealingStartsBeforeTheRecordedSecondAttack(uint level)
+    [InlineData(13)] [InlineData(14)] [InlineData(15)] [InlineData(16)]
+    public void DeepDungeonHealingStartsBeforeTheRecordedSecondAttack(uint level)
     {
         // Recorded L10 return: the last belt heal was accepted at 19954, then the
         // next swing at 20061 delayed inventory healing until 20111 (25% life).
@@ -50,7 +51,6 @@ public sealed class NativeRouteHealingPolicyTests
     [InlineData(4)]
     [InlineData(5)]
     [InlineData(8)]
-    [InlineData(13)]
     public void OtherFloorsKeepTheirExistingTwoThirdsThreshold(uint level)
     {
         Assert.False(NativeRouteHealingPolicy.ThresholdReached(Player(level, 10688), false));

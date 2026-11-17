@@ -276,7 +276,8 @@ internal static partial class DiabloProtocolMapper
                 => NativeProjectileVisual.ChargedBolt,
             AuthoritativeProjectileBehavior.Firebolt => NativeProjectileVisual.Firebolt,
             AuthoritativeProjectileBehavior.Lightning => NativeProjectileVisual.Lightning,
-            AuthoritativeProjectileBehavior.LightningSegment => NativeProjectileVisual.ThinLightning,
+            AuthoritativeProjectileBehavior.LightningSegment => nativeMissileId == "Lightning"
+                ? NativeProjectileVisual.Lightning : NativeProjectileVisual.ThinLightning,
             AuthoritativeProjectileBehavior.FlashBottom => NativeProjectileVisual.FlashBottom,
             AuthoritativeProjectileBehavior.FlashTop => NativeProjectileVisual.FlashTop,
             AuthoritativeProjectileBehavior.ResurrectionBeam => NativeProjectileVisual.ResurrectBeam,

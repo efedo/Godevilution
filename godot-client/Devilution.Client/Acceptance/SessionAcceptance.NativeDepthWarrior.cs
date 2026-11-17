@@ -383,7 +383,7 @@ public partial class SessionAcceptance
     {
         var origin = main.ObservedSnapshot!.Players.Single().LevelId;
         using var timed = NativeWarriorStep("travel", $"L{origin}->L{destination}");
-        var fleeBudget = flee && NativeDungeonFamilies.Caves.Contains(origin)
+        var fleeBudget = flee && NativeCavesCombatRecovery.SupportsLevel(origin)
             ? new NativeCavesCombatBudget(main.ObservedSnapshot,
                 NativeHealingSupply(main.ObservedSnapshot.Players.Single())) : null;
         uint? cavesEncounter = null;
@@ -406,14 +406,14 @@ public partial class SessionAcceptance
                 continue;
             }
             if (fleeBudget?.Exhausted(main.ObservedSnapshot!, NativeHealingSupply(player)) == true)
-                throw new InvalidOperationException($"Caves L{origin}: cannot disengage; "
+                throw new InvalidOperationException($"Native L{origin}: cannot disengage; "
                     + $"{fleeBudget.Spent} potions spent without a kill while retreating; {DescribeNativeWarriorSurroundings(main)}.");
             if (player.LevelId != 0 && !flee) {
                 try {
                     await ClearNativeWarriorThreatsAsync(main, player.LevelId, cavesEncounter);
                     cavesEncounter = null;
-                } catch (NativeWarriorRetreatException retreat) when (NativeDungeonFamilies.Caves.Contains(player.LevelId)) {
-                    GD.Print($"Native Caves clearing L{player.LevelId}: {retreat.Message}; retreating to Town to restock.");
+                } catch (NativeWarriorRetreatException retreat) when (NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) {
+                    GD.Print($"Native deep-floor clearing L{player.LevelId}: {retreat.Message}; retreating to Town to restock.");
                     await nativeCavesCombatRecovery.RestockAsync(player.LevelId,
                         (level, escaping) => TravelNativeWarriorAsync(main, directory, level, escaping),
                         () => VisitNativeWarriorTownAsync(main));
@@ -435,7 +435,7 @@ public partial class SessionAcceptance
             var position = main.ObservedSnapshot!.Players.Single();
             GD.Print($"Native Warrior route L{player.LevelId}->L{destination} attempt {attempt + 1} from ({position.PositionX},{position.PositionY}) "
                 + $"to ({route.TriggerX},{route.TriggerY})");
-            var cavesGuard = !flee && NativeDungeonFamilies.Caves.Contains(player.LevelId) ? new NativeCavesTravelGuard() : null;
+            var cavesGuard = !flee && NativeCavesCombatRecovery.SupportsLevel(player.LevelId) ? new NativeCavesTravelGuard() : null;
             cavesGuard?.Observe(main.ObservedSnapshot!, position);
             if (await AcceptanceRouteRecovery.TryAsync(async () => {
                 // Walking continuity is the route tests' concern; the journey needs only the transition.
@@ -731,7 +731,7 @@ public partial class SessionAcceptance
     {
         var skipped = new HashSet<uint>();
         var initial = main.ObservedSnapshot!.Players.Single();
-        var cavesBudget = NativeDungeonFamilies.Caves.Contains(levelId)
+        var cavesBudget = NativeCavesCombatRecovery.SupportsLevel(levelId)
             ? nativeCavesCombatRecovery.ClearingBudget(main.ObservedSnapshot!, initial, NativeHealingSupply(initial)) : null;
         for (var kills = 0; kills < 12; kills++) {
             var snapshot = main.ObservedSnapshot!;
@@ -866,7 +866,7 @@ public partial class SessionAcceptance
                     .Select(monster => $"{monster.EntityId}:type{monster.MonsterId}:lvl{monster.MonsterLevel}:hp{monster.HitPoints}/{monster.MaxHitPoints}:ac{monster.ArmorClass}:dmg{monster.AttackDamage}"))}].");
             Require(player.LevelId == levelId, $"The Warrior left L{levelId} during combat.");
             if (cavesBudget?.Exhausted(snapshot, NativeHealingSupply(player)) == true)
-                throw new NativeWarriorRetreatException($"no Caves kill after spending {cavesBudget.Spent} potions; "
+                throw new NativeWarriorRetreatException($"no deep-floor kill after spending {cavesBudget.Spent} potions; "
                     + DescribeNativeWarriorSurroundings(main));
             if (snapshot.Corpses.FirstOrDefault(corpse => attacked.Contains(corpse.EntityId)) is { } corpse)
                 return (corpse.EntityId, attacks);
@@ -874,7 +874,7 @@ public partial class SessionAcceptance
                     && NativeDistance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY) <= 1).ToArray();
             // Focus the weakest attacker so a pack loses members before its regeneration catches up.
             MonsterSnapshot? adjacent;
-            if (NativeDungeonFamilies.Caves.Contains(levelId)) {
+            if (NativeCavesCombatRecovery.SupportsLevel(levelId)) {
                 // A transient out-of-range refusal must not blacklist a wounded Gargoyle.
                 var planned = PlanNativeMeleePursuit(main, snapshot, player, pursuit);
                 adjacent = planned is { Attack: true } ? planned.Target : null;
@@ -886,7 +886,7 @@ public partial class SessionAcceptance
             if (adjacentMonsters.Length >= 1 && (long)player.Life * 5 < (long)player.LifeMaximum * 3
                     && NativeHealingSupply(player) <= reserve
                 || adjacentMonsters.Length >= 3 && (long)player.Life * 10 < (long)player.LifeMaximum * 7
-                    && (!NativeDungeonFamilies.Caves.Contains(levelId) || NativeHealingSupply(player) <= reserve))
+                    && (!NativeCavesCombatRecovery.SupportsLevel(levelId) || NativeHealingSupply(player) <= reserve))
                 throw new NativeWarriorRetreatException(
                     $"{adjacentMonsters.Length} attackers, life {player.Life}/{player.LifeMaximum}, potions {NativeHealingSupply(player)}");
             // Every pass drinks, including those that only approach or skip a monster that cannot be struck;
@@ -894,7 +894,7 @@ public partial class SessionAcceptance
             var beforeHealing = main.ObservedLastQueuedSequence;
             if (NativeHealingSupply(player) > reserve)
                 await UseNativeHealingPotionIfNeeded(main);
-            if (NativeDungeonFamilies.Caves.Contains(levelId) && main.ObservedLastQueuedSequence != beforeHealing)
+            if (NativeCavesCombatRecovery.SupportsLevel(levelId) && main.ObservedLastQueuedSequence != beforeHealing)
                 continue; // Inventory selection/drinking admitted newer positions and target states.
             if (adjacent is null) {
                 var target = snapshot.Monsters.SingleOrDefault(monster => monster.EntityId == targetId && monster.Alive);
@@ -918,7 +918,7 @@ public partial class SessionAcceptance
             for (var frame = 0; frame < 3 && main.ObservedLastQueuedSequence == sequence; frame++)
                 await Frame();
             if (main.ObservedLastQueuedSequence == sequence) {
-                if (!NativeDungeonFamilies.Caves.Contains(levelId)) unattackable.Add(adjacent.EntityId);
+                if (!NativeCavesCombatRecovery.SupportsLevel(levelId)) unattackable.Add(adjacent.EntityId);
                 continue;
             }
             const string receiptFailure = "Native Warrior melee did not reach its authoritative receipt.";
@@ -952,7 +952,7 @@ public partial class SessionAcceptance
                 Require(receipt.Status == CommandStatus.Rejected
                     && receipt.RejectReason is CommandRejectReason.NotAllowed or CommandRejectReason.InvalidTarget,
                     $"Unexpected native Warrior attack refusal: {receipt.Status}/{receipt.RejectReason}.");
-                if (!NativeDungeonFamilies.Caves.Contains(levelId)) unattackable.Add(adjacent.EntityId);
+                if (!NativeCavesCombatRecovery.SupportsLevel(levelId)) unattackable.Add(adjacent.EntityId);
             }
         }
         return (null, attacks);

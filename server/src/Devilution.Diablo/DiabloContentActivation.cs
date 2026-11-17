@@ -115,6 +115,7 @@ public sealed record DiabloContentActivation
 
     /** Optional L9-L12 inputs; older profiles without this sidecar retain their original route. */
     public AuthoritativeCavesPopulationMetadata? NativeCavesMetadata { get; init; }
+    public AuthoritativeHellPopulationMetadata? NativeHellMetadata { get; init; }
 
     internal DiabloSimulationOptions? TrustedOptions { get; init; }
 

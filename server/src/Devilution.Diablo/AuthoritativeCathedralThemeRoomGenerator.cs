@@ -627,6 +627,9 @@ public static class AuthoritativeCathedralThemeRoomGenerator
                 vars.Add(themeVar1);
                 noFlippy.Add(itemNoFlippySlot);
             }
+            // themes.cpp UpdateL4Trans runs only after a nonempty Hell theme pass.
+            if (familyContext.IsHell && input.Themes.Count > 0)
+                for (var i = 0; i < transparency.Length; i++) if (transparency[i] != 0) transparency[i] = 1;
             var state = new AuthoritativeCathedralThemeRoomState(
                 objects, activeObjects, availableObjects, activeObjectCount,
                 monsters, activeMonsters, activeMonsterCount, monsterTargetCount, monsterRefs, playerRefs,
@@ -652,6 +655,7 @@ public static class AuthoritativeCathedralThemeRoomGenerator
             case Decapitated: ThemeDecapitated((sbyte)entry.RegionId); break;
             case PurifyingFountain: ThemePurifyingFountain((sbyte)entry.RegionId); break;
             case GoatShrine: ThemeGoatShrine((sbyte)entry.RegionId); break;
+            case 12: ThemeCauldron((sbyte)entry.RegionId); break;
             case MurkyFountain: ThemeMurkyFountain((sbyte)entry.RegionId); break;
             case TearFountain: ThemeTearFountain((sbyte)entry.RegionId); break;
             case BurningCross: ThemeBurningCross((sbyte)entry.RegionId); break;
@@ -796,6 +800,14 @@ public static class AuthoritativeCathedralThemeRoomGenerator
             PlaceThemeMonsters(region, MonsterFrequency(8));
         }
 
+        /** themes.cpp Theme_Cauldron. */
+        private void ThemeCauldron(sbyte region)
+        {
+            FitObj5(region);
+            AddObject(80, new(themex, themey));
+            PlaceThemeMonsters(region, MonsterFrequency(12));
+        }
+
         private void ThemeGoatShrine(sbyte region)
         {
             if (TryFindGoat(out var goatType)) {
@@ -855,7 +867,7 @@ public static class AuthoritativeCathedralThemeRoomGenerator
         private bool FitObj3(sbyte region)
         {
             for (var y = 1; y < Width - 1; y++) for (var x = 1; x < Width - 1; x++)
-                if (CheckObj3(new(x, y), region, familyContext.IsCaves ? 3 : 4)) {
+                if (CheckObj3(new(x, y), region, familyContext.IsHell ? 5 : familyContext.IsCaves ? 3 : 4)) {
                     themex = x;
                     themey = y;
                     return true;
@@ -1114,6 +1126,7 @@ public static class AuthoritativeCathedralThemeRoomGenerator
             case ObjSkeletonBook:
             case ObjBloodFountain:
             case ObjGoatShrine:
+            case 80:
             case ObjTearFountain:
                 obj = obj with { RndSeed = random.AdvanceSeed() };
                 break;
@@ -1267,12 +1280,12 @@ public static class AuthoritativeCathedralThemeRoomGenerator
 
         // Native themes.cpp indexes these tables from the selected dungeon
         // family: the first entry remains Cathedral and Catacombs uses index 1.
-        private int BarrelFrequency() => familyContext.IsCaves ? 4 : familyContext.IsExtended ? 6 : 2;
-        private int TreasureFrequency() => familyContext.IsCaves ? 7 : familyContext.IsExtended ? 9 : 4;
-        private int LibraryFrequency() => familyContext.IsExtended ? 2 : 1;
+        private int BarrelFrequency() => familyContext.IsHell ? 8 : familyContext.IsCaves ? 4 : familyContext.IsExtended ? 6 : 2;
+        private int TreasureFrequency() => familyContext.IsHell ? 10 : familyContext.IsCaves ? 7 : familyContext.IsExtended ? 9 : 4;
+        private int LibraryFrequency() => familyContext.IsHell ? 5 : familyContext.IsExtended ? 2 : 1;
         private int TortureFrequency() => familyContext.IsCaves ? 3 : familyContext.IsExtended ? 8 : 6;
-        private int BurningCrossFrequency() => familyContext.IsCaves ? 3 : familyContext.IsExtended ? 7 : 5;
-        private int MonsterFrequency(int theme) => familyContext.IsCaves ? 3 : (theme, familyContext.IsExtended) switch {
+        private int BurningCrossFrequency() => familyContext.IsHell ? 8 : familyContext.IsCaves ? 3 : familyContext.IsExtended ? 7 : 5;
+        private int MonsterFrequency(int theme) => familyContext.IsHell ? theme == 4 ? 7 : 9 : familyContext.IsCaves ? 3 : (theme, familyContext.IsExtended) switch {
             (0, false) => 5, (0, true) => 7,
             (1, false) => 6, (1, true) => 6,
             (2, false) => 6, (2, true) => 7,
@@ -1359,8 +1372,8 @@ public static class AuthoritativeCathedralThemeRoomGenerator
                     throw new InvalidDataException("Player contexts must contain at most four distinct in-range players.");
             }
             if (value.Themes.Count > MaxThemes
-                || value.Themes.Any(theme => theme is null || theme.ThemeType == 12
-                    || (familyContext.IsCaves && theme.ThemeType is 1 or 3 or 5)
+                || value.Themes.Any(theme => theme is null || theme.ThemeType == 12 && !familyContext.IsHell
+                    || ((familyContext.IsCaves || familyContext.IsHell) && theme.ThemeType is 1 or 3 or 5)
                     || (!familyContext.IsExtended && (theme.ThemeType is 10 or 16))
                     || theme.ThemeType is < 0 or > 16 || theme.RegionId is < sbyte.MinValue or > sbyte.MaxValue))
                 throw new InvalidDataException(familyContext.IsExtended

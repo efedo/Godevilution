@@ -36,7 +36,7 @@ public static partial class NativeMonsterArtCompiler
             throw new InvalidDataException("Monster metadata/profile selection exceeds its bounds.");
         foreach (var type in selection.Types)
             if ((uint)type.Type >= monsters.Length || monsters[type.Type].Width is < 1 or > 512
-                || type.Location is not ("town" or "cathedral" or "catacombs" or "caves")) throw new InvalidDataException("Invalid selected native monster type.");
+                || type.Location is not ("town" or "cathedral" or "catacombs" or "caves" or "hell")) throw new InvalidDataException("Invalid selected native monster type.");
         foreach (var unique in selection.UniqueTypes)
             if ((uint)unique.UniqueType >= uniques.Length || (uint)unique.Type >= monsters.Length
                 || uniques[unique.UniqueType].Required("type") != monsters[unique.Type].Symbol
@@ -95,7 +95,7 @@ public static partial class NativeMonsterArtCompiler
                     void WriteVariant(int? unique, byte[]? uniqueTrn, string location, bool petrified = false)
                     {
                         if (!palettes.TryGetValue(location, out var palette)) {
-                            var path = location switch { "town" => "levels/towndata/town.pal", "cathedral" => "levels/l1data/l1_1.pal", "caves" => "levels/l3data/l3_1.pal", _ => "levels/l2data/l2_1.pal" };
+                            var path = location switch { "town" => "levels/towndata/town.pal", "cathedral" => "levels/l1data/l1_1.pal", "caves" => "levels/l3data/l3_1.pal", "hell" => "levels/l4data/l4_1.pal", _ => "levels/l2data/l2_1.pal" };
                             palettes.Add(location, palette = NativePlayerPalette.Parse(Read(path, optional: false)!, path));
                         }
                         PackedVariant packed;

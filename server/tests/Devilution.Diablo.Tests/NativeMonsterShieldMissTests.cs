@@ -16,13 +16,27 @@ public sealed class NativeMonsterShieldMissTests
     [InlineData(true, true, DiabloPlayerCombatMode.Stand, DiabloGameMode.Multiplayer, 2)]
     [InlineData(true, true, DiabloPlayerCombatMode.Attack, DiabloGameMode.Multiplayer, 2)]
     [InlineData(true, true, DiabloPlayerCombatMode.GotHit, DiabloGameMode.Multiplayer, 1)]
+    [InlineData(true, true, DiabloPlayerCombatMode.Stand, DiabloGameMode.SinglePlayer, 2, 13U)]
+    [InlineData(true, true, DiabloPlayerCombatMode.Stand, DiabloGameMode.SinglePlayer, 2, 14U)]
+    [InlineData(true, true, DiabloPlayerCombatMode.Attack, DiabloGameMode.SinglePlayer, 2, 15U)]
+    [InlineData(true, true, DiabloPlayerCombatMode.Attack, DiabloGameMode.SinglePlayer, 2, 16U)]
+    [InlineData(true, true, DiabloPlayerCombatMode.Stand, DiabloGameMode.Multiplayer, 2, 16U)]
     public void MissConsumesTheNativeBlockRollOnlyWhenEligible(
-        bool native, bool shield, DiabloPlayerCombatMode mode, DiabloGameMode gameMode, int expectedDraws)
+        bool native, bool shield, DiabloPlayerCombatMode mode, DiabloGameMode gameMode, int expectedDraws, uint level = 5)
     {
         var fixture = new NativeMonsterAnimationFixture(5, nativeType: 83, combatStats: true);
         var target = native ? fixture.Target : new AuthoritativeCombatTarget(
             100, 40, 40, 100, levelId: 5, toHit: 80, minDamage: 14, maxDamage: 22);
         var player = fixture.Player;
+        if (level != 5) {
+            var initialization = fixture.Target.NativeInitialization!;
+            target = new AuthoritativeCombatTarget(initialization.Binding.EntityId, 40, 40, 100,
+                levelId: level, monsterId: initialization.Binding.ContentMonsterId, nativeAi: "Gargoyle", toHit: 80);
+            target.RestoreNativeInitialization(initialization with {
+                CatacombsDepth = (int)level, Binding = initialization.Binding with { LevelId = level },
+            }, 17, 29);
+            player.LevelId = level;
+        }
         player.CombatMode = mode;
         if (shield) player.Equipment.Add(new(4, 42, AuthoritativeItemState.Empty with {
             StatFlag = true, ItemType = 5,

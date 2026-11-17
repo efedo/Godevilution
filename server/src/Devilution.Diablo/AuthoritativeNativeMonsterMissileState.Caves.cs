@@ -2,7 +2,7 @@ namespace Devilution.Diablo;
 
 public sealed partial record AuthoritativeNativeMonsterMissileState
 {
-    internal bool IsCavesMissile => Kind >= AuthoritativeNativeMonsterMissileKind.ThinLightningControl;
+    internal bool IsCavesMissile => Kind is >= AuthoritativeNativeMonsterMissileKind.ThinLightningControl and <= AuthoritativeNativeMonsterMissileKind.Rhino;
 
     /** A native monster controller/segment has a closed payload; player spell state cannot be attached to it. */
     private void ValidateCavesPayload(DiabloProjectileState p)

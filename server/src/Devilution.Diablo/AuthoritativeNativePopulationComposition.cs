@@ -54,6 +54,7 @@ internal sealed class AuthoritativeNativeInitialPopulationView
 	public AuthoritativeCathedralBestiaryResult Bestiary { get; }
 	public AuthoritativeCathedralThemeResult Themes { get; }
 	public AuthoritativeCathedralPopulationResult Population { get; }
+	internal AuthoritativeHellPopulationLayout? HellLayout { get; init; }
 
 	public static AuthoritativeNativeInitialPopulationView FromCathedral(
 		AuthoritativeCathedralInitialPopulationParameters parameters,

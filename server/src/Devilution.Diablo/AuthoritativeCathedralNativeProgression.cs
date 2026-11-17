@@ -46,7 +46,7 @@ internal sealed class AuthoritativeCathedralNativeProgression
         var previous = NativeDungeonFamilies.Cathedral;
         foreach (var pipeline in installed) {
             var descriptor = pipeline.Descriptor;
-            if (!descriptor.Available || descriptor.PreviousFamily != previous.Family || descriptor.FirstDepth != previous.LastDepth + 1)
+            if (!AuthoritativeNativeDungeonFamilyContext.HasPopulation(descriptor) || descriptor.PreviousFamily != previous.Family || descriptor.FirstDepth != previous.LastDepth + 1)
                 throw new InvalidDataException("Native family pipelines must form an available, ordered, contiguous dungeon chain.");
             previous = descriptor;
         }

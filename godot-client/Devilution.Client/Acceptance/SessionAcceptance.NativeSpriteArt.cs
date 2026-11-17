@@ -8,20 +8,21 @@ public partial class SessionAcceptance
     private static bool RequiresNativeMissileArt => System.Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_DEPTH_REQUIRE_MISSILE_ART") == "1";
     private readonly NativeSpriteJourneyEvidence nativeItemJourneyEvidence = new("item");
     private static bool RequiresNativeItemArt => System.Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_DEPTH_REQUIRE_ITEM_ART") == "1";
+    // Kept for the existing acceptance result writer; now includes strict Hell frames, too.
     private bool cavesArtObserved;
-    private InvalidOperationException? cavesArtFailure;
-    private static bool IsCavesArtFrame(Main main) => main.ObservedSnapshot?.Players.FirstOrDefault() is { } player
-        && NativeCavesArtEvidence.IsCaves(player.LevelId);
+    private InvalidOperationException? strictNativeArtFailure;
+    private static bool IsStrictNativeArtFrame(Main main) => main.ObservedSnapshot?.Players.FirstOrDefault() is { } player
+        && NativeCavesArtEvidence.RequiresCompleteArt(player.LevelId);
     private void CaptureNativeSpriteArtDraws()
     {
-        if (timingObservedMain is { } cavesMain && IsCavesArtFrame(cavesMain)) {
+        if (timingObservedMain is { } strictArtMain && IsStrictNativeArtFrame(strictArtMain)) {
             cavesArtObserved = true;
-            if (cavesMain.ObservedNativeSceneDrawing is { NativeSceneActive: true, LevelId: { } level }) {
+            if (strictArtMain.ObservedNativeSceneDrawing is { NativeSceneActive: true, LevelId: { } level }) {
                 try {
-                    foreach (var draw in cavesMain.ObservedNativeObjectDrawing)
+                    foreach (var draw in strictArtMain.ObservedNativeObjectDrawing)
                         if (draw.LevelId == level) NativeCavesArtEvidence.RequireObject(level, draw.EntityId, draw.NativeObjectId,
                             draw.NativeArt, draw.GenericFallback, draw.AnchorInsideViewport);
-                } catch (InvalidOperationException failure) { cavesArtFailure ??= failure; }
+                } catch (InvalidOperationException failure) { strictNativeArtFailure ??= failure; }
             }
         }
         if (RequiresNativeObjectArt && timingObservedMain is { } objectMain) objectMain.ObserveNativeObjectArtFrame(nativeObjectJourneyEvidence);
@@ -29,7 +30,7 @@ public partial class SessionAcceptance
         if ((RequiresNativeMissileArt || cavesArtObserved) && timingObservedMain is { } missileMain) missileMain.ObserveNativeMissileArtFrame(nativeMissileJourneyEvidence);
     }
     private void CheckNativeSpriteArtDraws() {
-        if (cavesArtFailure is not null) throw new InvalidOperationException(cavesArtFailure.Message, cavesArtFailure);
+        if (strictNativeArtFailure is not null) throw new InvalidOperationException(strictNativeArtFailure.Message, strictNativeArtFailure);
         timingObservedMain?.VerifyNativeWorldDraws();
         if (RequiresNativeObjectArt) nativeObjectJourneyEvidence.ThrowIfFailed();
         if (RequiresNativeItemArt || cavesArtObserved) nativeItemJourneyEvidence.ThrowIfFailed();

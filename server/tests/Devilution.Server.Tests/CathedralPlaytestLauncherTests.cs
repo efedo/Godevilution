@@ -18,7 +18,8 @@ public sealed class CathedralPlaytestLauncherTests
             $ErrorActionPreference = 'Stop'
             $tokens = $null
             $errors = $null
-            $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repository 'godot-client/run-local-client.ps1'), [ref]$tokens, [ref]$errors)
+            $launcherText = [IO.File]::ReadAllText((Join-Path $repository 'godot-client/run-local-client.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $repository 'godot-client/LocalClient.ProfileHelpers.ps1'))
+            $ast = [Management.Automation.Language.Parser]::ParseInput($launcherText, [ref]$tokens, [ref]$errors)
             if ($errors) { throw 'The launcher must parse.' }
             $parameterNames = @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
             foreach ($name in @('CathedralDoorProfileDirectory', 'AcceptancePhase')) {

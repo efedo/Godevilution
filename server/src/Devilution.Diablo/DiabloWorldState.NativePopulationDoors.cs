@@ -58,7 +58,7 @@ public sealed partial class DiabloWorldState
             owner.ValidateBackingLevel(nativeBacking, allowOmittedSpecial: options.DeferCohortInitialization);
             if (options.DeferCohortInitialization)
                 World.ReplaceLevel(AuthoritativeCathedralDoors.CopyLevel(nativeBacking,
-                    special: owner.InitialState.Special.Select(number => (ushort)number)));
+                    special: owner.ImmutableBackingLevel.NativeSpecialLayer));
         }
         if (!options.DeferCohortInitialization) {
             deferCohortInitialization = false;
@@ -159,7 +159,7 @@ public sealed partial class DiabloWorldState
         foreach (var owner in NativePopulationOwners)
             World.ReplaceLevel(AuthoritativeCathedralDoors.CopyLevel(
                 World.Levels.Single(level => level.LevelId == owner.LevelId),
-                special: owner.InitialState.Special.Select(number => (ushort)number)));
+                special: owner.ImmutableBackingLevel.NativeSpecialLayer));
         projectedLevels.Clear();
         foreach (var entry in effective) projectedLevels.Add(entry.Key, entry.Value);
         ReplaceCathedralDoorLevels(doorLevels);

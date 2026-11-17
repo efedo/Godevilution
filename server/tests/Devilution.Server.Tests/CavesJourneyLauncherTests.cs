@@ -8,7 +8,7 @@ namespace Devilution.Server.Tests;
 public sealed class CavesJourneyLauncherTests
 {
     [Fact]
-    public async Task CavesJourneyRequiresAnExplicitOptionWithoutLaunchingGodot()
+    public async Task DeepJourneyRequiresAnExplicitOptionAndEnforcesHellArtWithoutLaunchingGodot()
     {
         if (!OperatingSystem.IsWindows()) return;
         var root = Directory.CreateTempSubdirectory("caves-journey-launcher-").FullName;
@@ -23,12 +23,25 @@ public sealed class CavesJourneyLauncherTests
                 Invoke-Expression $function[0].Extent.Text
                 Assert-NativeDepthJourneyDestination $true $false 8 1
                 Assert-NativeDepthJourneyDestination $true $true 12 1
-                foreach ($case in @(@($true,$false,12,1), @($false,$true,12,1), @($true,$true,13,1), @($true,$true,12,13))) {
+                Assert-NativeDepthJourneyDestination $true $true 16 1
+                foreach ($case in @(@($true,$false,12,1), @($false,$true,12,1), @($true,$true,17,1), @($true,$true,12,13))) {
                     $refused=$false
                     try { Assert-NativeDepthJourneyDestination $case[0] $case[1] $case[2] $case[3] } catch { $refused=$true }
                     if (-not $refused) { throw 'An invalid Caves journey was admitted.' }
                 }
-                "Caves destination guard passed."
+                $target=@($ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'TargetDepth' })[0]
+                $range=@($target.Attributes | Where-Object { $_.TypeName.Name -eq 'ValidateRange' })[0]
+                if ($range.PositionalArguments[1].Value -ne 16) { throw 'TargetDepth binding must permit L16.' }
+                . (Join-Path $repositoryRoot 'tools/NativeMonsterPack.ps1')
+                $journey=[pscustomobject]@{ NativeMonsterArt=@(13..16 | ForEach-Object {
+                    [pscustomobject]@{ LevelId=$_; Entities=1; Fallbacks=0; NativeDraws=1; NativeTypes=@(105); ExemptedTypes=@(); Kills=1; NativeCorpseDraws=1 }
+                }) }
+                Assert-NativeDepthMonsterEvidence $journey 13 16
+                $journey.NativeMonsterArt[3].Fallbacks=1
+                $refused=$false
+                try { Assert-NativeDepthMonsterEvidence $journey 13 16 } catch { $refused=$true }
+                if (-not $refused) { throw 'Hell placeholder evidence must be refused.' }
+                "Deep destination and art guards passed."
                 """;
             var path = Path.Combine(root, "guard.ps1");
             File.WriteAllText(path, script, new UTF8Encoding(false));

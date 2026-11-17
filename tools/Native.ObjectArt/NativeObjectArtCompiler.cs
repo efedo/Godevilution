@@ -177,6 +177,9 @@ public static partial class NativeObjectArtCompiler
             var cavesBindings = SelectBindings(profileSet, CavesFamily);
             if (cavesBindings.Length != 0)
                 WriteFamilyCatalog(CavesFamily, cavesBindings, metadataBytes, options.Archive, sourceRoot, staging);
+            var hellBindings = SelectBindings(profileSet, HellFamily);
+            if (hellBindings.Length != 0)
+                WriteFamilyCatalog(HellFamily, hellBindings, metadataBytes, options.Archive, sourceRoot, staging);
             Directory.Move(staging, outputRoot);
             return new NativeObjectImportResult(outputRoot, catalog.PackId, catalog.Sprites.Count, catalog.Objects.Count);
         } catch {

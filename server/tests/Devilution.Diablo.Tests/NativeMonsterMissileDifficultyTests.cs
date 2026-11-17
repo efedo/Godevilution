@@ -19,6 +19,7 @@ public sealed class NativeMonsterMissileDifficultyTests
                 (78, [24, 56, 108], [48, 104, 204]), (79, [24, 56, 108], [56, 120, 236]),
                 (85, [12, 28, 54], [20, 44, 86]), (86, [14, 32, 62], [22, 48, 94]),
                 (87, [18, 40, 78], [24, 52, 102]), (88, [22, 48, 94], [30, 64, 126]),
+                (107, [28, 64, 124], [60, 128, 252]), // Cabalist uses the same controller with its native damage scaling.
             ];
             foreach (var row in ranges)
                 for (var difficulty = 0; difficulty < 3; difficulty++)
@@ -33,12 +34,12 @@ public sealed class NativeMonsterMissileDifficultyTests
         int minimum, int maximum, bool removed)
     {
         foreach (var seed in new uint[] { 0, 1, 2588, 786 }) {
-            var f = new NativeMonsterAnimationFixture(nativeType: type, combatStats: true);
+            var f = new NativeMonsterAnimationFixture(nativeType: type, combatStats: true, exactNativeStats: type == 107);
             f.Target.IsPetrified = true; f.Player.PositionX = 60; f.Player.PositionY = 40;
             var random = new DeterministicLegacyRandom(seed); var expected = new DeterministicLegacyRandom(seed);
             var processor = Processor(f, random, difficulty);
-            var lightning = type is >= 76 and <= 79;
-            var missile = lightning ? "ThinLightningControl" : "InfernoControl";
+            var lightning = type is >= 76 and <= 79 or 107;
+            var missile = type == 107 ? "LightningControl" : lightning ? "ThinLightningControl" : "InfernoControl";
             Assert.Equal(true, Invoke(processor, "AddNativeMonsterMissile", f.Target, f.Player, missile, 0));
             if (lightning) expected.RandomIntBetween(1, 8); // AddLightningControl's initial animation frame.
             if (removed) f.Simulation.WorldState.CombatTargets.Clear();
@@ -47,8 +48,8 @@ public sealed class NativeMonsterMissileDifficultyTests
                 var damage = lightning ? 2 * expected.RandomIntBetween(minimum / 2, maximum / 2) : 0;
                 processor.AdvanceTick(tick, [f.Player]);
                 child = f.Simulation.WorldState.Projectiles.Values.SingleOrDefault(p =>
-                    p.NativeMonsterMissile?.Kind == (lightning ? AuthoritativeNativeMonsterMissileKind.ThinLightning
-                        : AuthoritativeNativeMonsterMissileKind.Inferno));
+                    p.NativeMonsterMissile?.Kind == (type == 107 ? AuthoritativeNativeMonsterMissileKind.CounselorLightning
+                        : lightning ? AuthoritativeNativeMonsterMissileKind.ThinLightning : AuthoritativeNativeMonsterMissileKind.Inferno));
                 if (child is null) { Assert.Equal(expected.State, random.State); continue; }
                 if (lightning) expected.RandomIntBetween(1, 8); // AddLightning child frame, after its damage roll.
                 else damage = expected.RandomIntBetween(minimum, maximum);

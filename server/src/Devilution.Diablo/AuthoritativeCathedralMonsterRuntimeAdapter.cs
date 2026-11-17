@@ -617,7 +617,7 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 		var supportedCatacombsGargoyle = admissionPolicy == AdmissionPolicy.Dungeon
 			&& state.Mode == 7 && state.Ai == 12
             && (state.UniqueType == byte.MaxValue || unique is not null
-                && NativeDungeonFamilies.Caves.Contains(dungeonDepth) && unique.DungeonLevel == dungeonDepth && unique.Ai == 12
+                && (NativeDungeonFamilies.Caves.Contains(dungeonDepth) || NativeDungeonFamilies.Hell.Contains(dungeonDepth)) && unique.DungeonLevel == dungeonDepth && unique.Ai == 12
                 && unique.MonsterType == state.Type && unique.NativeUniqueId == state.UniqueType
                 && !string.IsNullOrWhiteSpace(uniqueIdentity))
 			&& (state.Flags & (1U << 2)) != 0

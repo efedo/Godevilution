@@ -7,13 +7,13 @@ param(
     [switch]$CommandTimingTrace,
     # All-class profile only: the deepest floor this test reaches, and the played-character
     # definition that starts it (tools/native-test-heroes); a fresh Warrior when omitted.
-    [ValidateRange(1, 12)] [int]$TargetDepth = 4,
+    [ValidateRange(1, 16)] [int]$TargetDepth = 4,
     # All-class profile only, for development runs: floors above this one are traversed without a
     # kill. Acceptance evidence uses the default of 1 (a kill on every floor).
-    [ValidateRange(1, 12)] [int]$FirstFightDepth = 1,
+    [ValidateRange(1, 16)] [int]$FirstFightDepth = 1,
     [string]$TestParticipant,
-    # Opt in to the Caves route; the ordinary journey remains limited to L8.
-    [switch]$IncludeCaves,
+    # Opt in to the Caves/Hell chain; the ordinary journey remains limited to L8.
+    [Alias('IncludeHell')] [switch]$IncludeCaves,
     # Optional C2 dungeon seed; omitted preserves the existing fixed seed 2588.
     [Nullable[System.UInt32]]$CatacombsSeed,
     [switch]$RequireTrappedDoor,
@@ -59,6 +59,9 @@ function Assert-NativeDepthJourneyDestination([bool]$AllClass, [bool]$IncludeCav
 Assert-NativeDepthJourneyDestination $allClass $IncludeCaves $TargetDepth $FirstFightDepth
 if ($IncludeCaves -and -not (Test-Path -LiteralPath (Join-Path $profileRoot 'native_caves_population') -PathType Container)) {
     throw '-IncludeCaves requires the setup-built Caves metadata sidecar in this profile.'
+}
+if ($TargetDepth -ge 13 -and -not (Test-Path -LiteralPath (Join-Path $profileRoot 'native_hell_population') -PathType Container)) {
+    throw 'L13-L16 requires the setup-built Hell metadata sidecar in this profile.'
 }
 $sessionDirectory = Join-Path $profileRoot ('sessions/depth-progression-' + [guid]::NewGuid().ToString('N'))
 $launcher = Join-Path $repositoryRoot 'godot-client/run-local-client.ps1'
@@ -239,7 +242,7 @@ if ($allClass) {
     Assert-NativeSpriteEvidence $journey.NativeMissileArt 'missile' $journey.NativeMissileArtExpectedLevels
     if ($Visible) { Assert-NativeDepthFightCaptures $journey $FirstFightDepth $TargetDepth $sessionDirectory }
     Assert-NativeDepthObjectEvidence $journey $TargetDepth ($null -ne $env:GODEVILUTION_NATIVE_CATACOMBS_SEED) ([bool]$RequireTrappedDoor) ([bool]$RequireShrine) ([bool]$RequireThemeObject) ([bool]$RequireTrappedSarcophagus)
-    # Caves runs return through L9, ordinary runs through L5; both unlock the native Town shortcut.
+    # Deep runs return through L13 (Hell), L9 (Caves) or L5 (Catacombs) and unlock that Town shortcut.
     [Devilution.Client.Acceptance.NativeDepthResumeEvidence]::VerifyReturnWarp([uint32]$TargetDepth,
         ($journey.TownWarp.Opened -eq $true), [int]$journey.TownWarp.ArrivalX, [int]$journey.TownWarp.ArrivalY)
     # Town, each floor on first entry, and Town again, each drawn with native scene layers;

@@ -59,7 +59,8 @@ public static class AuthoritativeCathedralInitialItemGenerator
         // no set levels or quests, single-player Normal, and legacy item
         // generation enabled. InitItems consumes this discard before drops.
         random.Discard(1);
-        var itemCount = GenerateRnd(random, 3, "AddInitItems count") + 3;
+        // items.cpp InitItems: L16 still consumes the discard but never calls AddInitItems.
+        var itemCount = parameters.Depth < 16 ? GenerateRnd(random, 3, "AddInitItems count") + 3 : 0;
         for (var index = 0; index < itemCount; index++) {
             if (activeItemCount >= ActiveCapacity)
                 throw new InvalidDataException("The native item pool is full.");

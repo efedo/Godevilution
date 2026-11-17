@@ -54,7 +54,7 @@ public partial class WorldPresentation
     private uint? dungeonLightLevel;
     private ShaderMaterial? dungeonLightMaterial;
     private Image? dungeonLightImage;
-    private ImageTexture? dungeonLightTexture, dungeonLightLuminance;
+    private ImageTexture? dungeonLightTexture, dungeonLightLuminance, ordinaryLightLuminance, hellLightLuminance;
     private byte[] dungeonLightPixels = [];
     private Vector2? lastLightOrigin;
     private bool? lastLightIsometric;
@@ -75,13 +75,16 @@ public partial class WorldPresentation
             dungeonLightImage = Image.CreateFromData(currentLevel.Width, currentLevel.Height, false, Image.Format.R8, dungeonLightPixels);
             dungeonLightTexture = ImageTexture.CreateFromImage(dungeonLightImage);
             dungeonLightMaterial ??= new ShaderMaterial { Shader = new Shader { Code = DungeonLightingShader } };
+            var hell = NativeDungeonFamilies.Hell.Contains(player.LevelId);
+            dungeonLightLuminance = hell ? hellLightLuminance : ordinaryLightLuminance;
             if (dungeonLightLuminance is null) {
                 var luminance = new byte[16];
-                for (byte level = 0; level < 16; level++) luminance[level] = NativeDungeonLighting.ShadeChannel(level, 255);
+                for (byte level = 0; level < 16; level++) luminance[level] = NativeDungeonLighting.ShadeChannel(level, 255, hell);
                 using var image = Image.CreateFromData(16, 1, false, Image.Format.R8, luminance);
                 dungeonLightLuminance = ImageTexture.CreateFromImage(image);
-                dungeonLightMaterial.SetShaderParameter(LightLuminanceParameter, dungeonLightLuminance);
+                if (hell) hellLightLuminance = dungeonLightLuminance; else ordinaryLightLuminance = dungeonLightLuminance;
             }
+            dungeonLightMaterial.SetShaderParameter(LightLuminanceParameter, dungeonLightLuminance);
             dungeonLightMaterial.SetShaderParameter(LightmapParameter, dungeonLightTexture);
             dungeonLightMaterial.SetShaderParameter(LightSizeParameter, new Vector2(currentLevel.Width, currentLevel.Height));
             dungeonLightMaterial.SetShaderParameter(TileSizeParameter, TileSize);

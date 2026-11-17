@@ -8,21 +8,22 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed class NativeCavesJourneyPolicyTests
 {
     [Theory] [InlineData(8U, 49, 22, true)] [InlineData(12U, 18, 69, true)]
+    [InlineData(16U, 41, 81, true)] [InlineData(16U, 18, 69, false)]
     [InlineData(12U, 49, 22, false)] [InlineData(8U, 18, 69, false)]
     public void TownWarpEvidenceUsesTheNativeArrivalForTheTargetFamily(uint target, int x, int y, bool valid)
         => Assert.Equal(valid, Record.Exception(() => NativeDepthResumeEvidence.VerifyReturnWarp(target, true, x, y)) is null);
-    [Theory] [InlineData(8U, "catacombs")] [InlineData(9U, "caves")] [InlineData(12U, "caves")]
+    [Theory] [InlineData(8U, "catacombs")] [InlineData(9U, "caves")] [InlineData(12U, "caves")] [InlineData(13U, "hell")] [InlineData(16U, "hell")]
     public void DrawEvidenceExpectsTheReceivingFloorsNativeFamily(uint level, string location)
         => Assert.Equal(location, NativeDepthResumeEvidence.ExpectedSceneLocation(level));
-    [Theory] [InlineData(false, 8U)] [InlineData(true, 12U)]
+    [Theory] [InlineData(false, 8U)] [InlineData(true, 16U)]
     public void CavesIsAnExplicitJourneyOption(bool caves, uint maximum)
         => Assert.Equal(maximum, NativeDepthResumeEvidence.MaximumJourneyDepth(caves));
-    [Theory] [InlineData(8U, 5U)] [InlineData(9U, 9U)] [InlineData(12U, 9U)]
+    [Theory] [InlineData(8U, 5U)] [InlineData(9U, 9U)] [InlineData(12U, 9U)] [InlineData(13U, 13U)] [InlineData(16U, 13U)]
     public void JourneyAndResumeChooseTheSameReturnWarp(uint target, uint warp)
         => Assert.Equal(warp, NativeDepthResumeEvidence.ReturnWarpDepth(target));
     [Theory] [InlineData(false, true, 8U, 1U, true)] [InlineData(false, true, 9U, 1U, false)]
     [InlineData(true, false, 12U, 1U, false)] [InlineData(true, true, 12U, 13U, false)]
-    [InlineData(true, true, 12U, 1U, true)] [InlineData(true, true, 13U, 1U, false)]
+    [InlineData(true, true, 12U, 1U, true)] [InlineData(true, true, 13U, 1U, true)] [InlineData(true, true, 16U, 1U, true)] [InlineData(true, true, 17U, 1U, false)]
     public void InvalidOrImplicitCavesTargetsAreRefused(bool caves, bool allClass, uint target, uint first, bool valid)
     {
         var failure = Record.Exception(() => NativeDepthResumeEvidence.VerifyCavesOption(caves, allClass, target, first));

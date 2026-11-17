@@ -41,10 +41,13 @@ public static class NativeDungeonFamilies
         170, 167, 548, 1001, 1099, 1203, 1204, true);
     public static readonly NativeDungeonFamilyDescriptor Hell = new(NativeDungeonFamily.Hell,
         HellFirstDepth, HellLastDepth, 4, NativeDungeonFamily.Caves, "hell", "native_hell_population/",
-        82, 119, 421, 1001, 1099, 1205, 1206, false);
+        82, 119, 421, 1001, 1099, 1205, 1206, true);
     public static IReadOnlyList<NativeDungeonFamilyDescriptor> All { get; } = Array.AsReadOnly(new[] { Cathedral, Catacombs, Caves, Hell });
     public static int MaximumAvailableDepth {
         get { for (var i = All.Count - 1; i >= 0; i--) if (All[i].Available) return All[i].LastDepth; return 0; }
+    }
+    public static int MaximumPopulationDepth {
+        get { for (var i = All.Count - 1; i >= 0; i--) if (SupportsPopulation(All[i].FirstDepth)) return All[i].LastDepth; return 0; }
     }
     public static NativeDungeonFamilyDescriptor For(NativeDungeonFamily family)
     {
@@ -57,6 +60,12 @@ public static class NativeDungeonFamilies
         return null;
     }
     public static NativeDungeonFamilyDescriptor? At(uint depth) => depth <= int.MaxValue ? At((int)depth) : null;
+    /** Population/restore may be installed before a family becomes routable. */
+    public static bool SupportsPopulation(int depth) => At(depth) is { } family
+        && (family.Available || family.Family == NativeDungeonFamily.Hell);
+    public static bool SupportsPopulation(uint depth) => depth <= int.MaxValue && SupportsPopulation((int)depth);
+    public static bool SupportsNovaChestTraps(int depth) => Caves.Contains(depth) || Hell.Contains(depth);
+    public static bool SupportsNovaChestTraps(uint depth) => depth <= int.MaxValue && SupportsNovaChestTraps((int)depth);
     public static bool IsAvailable(int depth) => At(depth)?.Available == true;
     public static bool IsAvailable(uint depth) => At(depth)?.Available == true;
     public static bool IsAvailableLocation(string? location)

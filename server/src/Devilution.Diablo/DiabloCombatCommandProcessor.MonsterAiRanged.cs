@@ -498,12 +498,12 @@ public sealed partial class DiabloCombatCommandProcessor
     }
 
     /** ProcessMonsters refreshes position.last while visible, including while walking or attacking. */
-    private void UpdateNativeBatEnemyMemory(AuthoritativeCombatTarget monster, IReadOnlyList<AuthoritativePlayerState> players)
+    private void UpdateNativeEnemyMemory(AuthoritativeCombatTarget monster, IReadOnlyList<AuthoritativePlayerState> players)
     {
-        if (!OwnsNativeMonsterTiming(monster) || !UsesNativeAi(monster, "Bat")
-            || monster.ActiveForTicks != NativeFullActiveWindow || SelectNativeEnemy(monster, players) is not { } enemy) return;
+        if (!OwnsNativeMonsterTiming(monster) || monster.NativeAi is not ("Bat" or "Counselor")
+            || !IsMonsterVisibleToAnyPlayer(monster, players) || SelectNativeEnemy(monster, players) is not { } enemy) return;
         var position = new AuthoritativeCathedralPopulationPoint(enemy.FuturePositionX, enemy.FuturePositionY);
-        var vars = monster.NativeAiVars ?? InitialNativeAiVars;
+        var vars = monster.NativeAi == "Counselor" ? NativeCounselorVars(monster) : monster.NativeAiVars ?? InitialNativeAiVars;
         if (vars.LastSeenEnemy != position) monster.RestoreNativeAiVars(vars with { LastSeenEnemy = position });
     }
 

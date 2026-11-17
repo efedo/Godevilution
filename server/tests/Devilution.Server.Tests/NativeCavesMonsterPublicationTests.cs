@@ -188,7 +188,7 @@ public sealed class NativeCavesMonsterPublicationTests
             }],
         };
         var codec = new DiabloCohortCodec(); var bytes = codec.Serialize(state);
-        foreach (var field in new[] { "SpecialHoldTicks", "Charging", "SourceNativeTypeId" }) Assert.DoesNotContain(field, bytes);
+        foreach (var field in new[] { "SpecialHoldTicks", "Charging", "SourceNativeTypeId", "NativeSpriteOffset" }) Assert.DoesNotContain(field, bytes);
         Assert.Null(JsonNode.Parse(bytes)!["CombatTargets"]![0]!["Monster"]!["NativeMeleeCursor"]!["Healing"]);
         Assert.Null(JsonNode.Parse(bytes)!["CombatTargets"]![0]!["Monster"]!["NativeAiVars"]!["GoalVar3"]);
         Assert.Equal(bytes, codec.Serialize(codec.Deserialize(bytes)));
@@ -197,6 +197,7 @@ public sealed class NativeCavesMonsterPublicationTests
         Assert.Equal(0, decoded.CombatTargets.Single().Monster.NativeMeleeCursor!.SpecialHoldTicks);
         Assert.False(decoded.CombatTargets.Single().Monster.NativeMeleeCursor!.Healing);
         Assert.False(decoded.CombatTargets.Single().Monster.NativeAiVars!.Charging);
+        Assert.Null(decoded.Projectiles.Single().NativeSpriteOffset);
     }
 
     [Theory]

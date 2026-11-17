@@ -56,7 +56,9 @@ public sealed class HudNativeItemTests : IDisposable
     [Theory]
     [InlineData(9U, false)] [InlineData(9U, true)] [InlineData(10U, false)] [InlineData(10U, true)]
     [InlineData(11U, false)] [InlineData(11U, true)] [InlineData(12U, false)] [InlineData(12U, true)]
-    public void AutomaticCavesItemEvidenceIncludesInventoryBeltAndHeldIconFailures(uint level, bool held)
+    [InlineData(13U, false)] [InlineData(13U, true)] [InlineData(14U, false)] [InlineData(14U, true)]
+    [InlineData(15U, false)] [InlineData(15U, true)] [InlineData(16U, false)] [InlineData(16U, true)]
+    public void AutomaticCavesAndHellItemEvidenceIncludesInventoryBeltAndHeldIconFailures(uint level, bool held)
     {
         var hud = MissingIcon(level, held);
         var evidence = new NativeSpriteJourneyEvidence("item");

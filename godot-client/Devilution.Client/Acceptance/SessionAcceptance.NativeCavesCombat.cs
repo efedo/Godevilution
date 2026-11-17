@@ -13,7 +13,7 @@ public partial class SessionAcceptance
             return;
         }
         var player = main.ObservedSnapshot!.Players.Single();
-        GD.Print($"Native Caves pack ahead on L{player.LevelId}: pulling back from "
+        GD.Print($"Native pack ahead on L{player.LevelId}: pulling back from "
             + $"({player.PositionX},{player.PositionY}) to cleared ({point.X},{point.Y}) before fighting.");
         var position = main.ObservedTileScreenPosition(point.X, point.Y);
         Input.ParseInputEvent(new InputEventMouseMotion { Position = position, GlobalPosition = position });
@@ -21,7 +21,7 @@ public partial class SessionAcceptance
         // Hover can dispatch the route's next move. Capture the cursor immediately before
         // the manual press cancels travel, and reproject after its moving camera frame.
         position = main.ObservedTileScreenPosition(point.X, point.Y);
-        Require(GetViewport().GetVisibleRect().HasPoint(position), "The cleared Caves retreat cell left the viewport.");
+        Require(GetViewport().GetVisibleRect().HasPoint(position), "The cleared retreat cell left the viewport.");
         Input.ParseInputEvent(new InputEventMouseMotion { Position = position, GlobalPosition = position });
         var sequence = main.ObservedLastQueuedSequence;
         Input.ParseInputEvent(new InputEventMouseButton {
@@ -36,7 +36,7 @@ public partial class SessionAcceptance
         await Frame();
         Require(main.ObservedQueuedCommandMatchesIntent(sequence + 1)
                 && main.ObservedLastQueuedIntent == Command.IntentOneofCase.MoveRequested,
-            "Caves pack withdrawal did not queue ordinary movement.");
-        await AcceptedAndSettled(main, sequence, "Withdraw from the Caves pack toward cleared ground");
+            "Pack withdrawal did not queue ordinary movement.");
+        await AcceptedAndSettled(main, sequence, "Withdraw from the native pack toward cleared ground");
     }
 }

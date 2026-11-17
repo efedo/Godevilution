@@ -6,7 +6,7 @@ using MonsterState = Devilution.Diablo.AuthoritativeCathedralPopulationMonsterSt
 namespace Devilution.Diablo;
 
 /** Native InitGolems + ordinary Cathedral InitObjects from pre-phase data, never expected-state replay or archives. */
-public static class AuthoritativeCathedralPopulationGenerator
+public static partial class AuthoritativeCathedralPopulationGenerator
 {
     public static AuthoritativeCathedralPopulationResult Generate(AuthoritativeCathedralPopulationParameters parameters)
     {
@@ -25,7 +25,7 @@ public static class AuthoritativeCathedralPopulationGenerator
         return new Population(parameters, familyContext).Generate();
     }
 
-    private sealed class Population
+    private sealed partial class Population
     {
         private const int Width = 112, Capacity = 127;
         private const int Light = 0, LeftDoor = 1, RightDoor = 2, Chest1 = 5, Chest2 = 6, Chest3 = 7;
@@ -68,27 +68,33 @@ public static class AuthoritativeCathedralPopulationGenerator
         {
             for (var index = 0; index < 4; index++) AddMonster(0, new(1, 0));
             var afterGolems = random.State;
-            random.Discard(1);
-            if (familyContext.IsExtended) {
-                if (input.Depth == 9) AddSlainHero();
-                if (input.Depth is 8 or 12) AddStoryBooks();
-                if (familyContext.IsCaves) AddCavesDoors();
-                else { AddCatacombsDoors(); AddCatacombsTorches(); }
-                AddBarrelGroups();
-                AddRandomObjects(5, 10, Chest1, -1, 1, -1, 1);
-                AddRandomObjects(3, 6, Chest2, -1, 1, -1, 1);
-                AddRandomObjects(1, 5, Chest3, -1, 1, -1, 1);
-                AddObjectTraps();
-                AddCatacombsChestTraps();
-            } else {
-                if (input.Depth == 4) AddStoryBooks();
-                AddRandomObjects(10, 15, Sarcophagus, -1, 1, -2, 1);
-                AddCathedralObjects();
-                AddBarrelGroups();
-                AddRandomObjects(5, 10, Chest1, -1, 1, -1, 1);
-                AddRandomObjects(3, 6, Chest2, -1, 1, -1, 1);
-                AddRandomObjects(1, 5, Chest3, -1, 1, -1, 1);
-                AddObjectTraps();
+            if (familyContext.IsHell && input.Depth == 16) AddDiabObjs();
+            else {
+                random.Discard(1);
+                if (familyContext.IsExtended) {
+                    if (input.Depth == 9) AddSlainHero();
+                    if (input.Depth is 8 or 12) AddStoryBooks();
+                    if (familyContext.IsHell) { AddBarrelGroups(); AddL4Goodies(); }
+                    else {
+                        if (familyContext.IsCaves) AddCavesDoors();
+                        else { AddCatacombsDoors(); AddCatacombsTorches(); }
+                        AddBarrelGroups();
+                    }
+                    AddRandomObjects(5, 10, Chest1, -1, 1, -1, 1);
+                    AddRandomObjects(3, 6, Chest2, -1, 1, -1, 1);
+                    AddRandomObjects(1, 5, Chest3, -1, 1, -1, 1);
+                    if (!familyContext.IsHell) AddObjectTraps();
+                    AddCatacombsChestTraps();
+                } else {
+                    if (input.Depth == 4) AddStoryBooks();
+                    AddRandomObjects(10, 15, Sarcophagus, -1, 1, -2, 1);
+                    AddCathedralObjects();
+                    AddBarrelGroups();
+                    AddRandomObjects(5, 10, Chest1, -1, 1, -1, 1);
+                    AddRandomObjects(3, 6, Chest2, -1, 1, -1, 1);
+                    AddRandomObjects(1, 5, Chest3, -1, 1, -1, 1);
+                    AddObjectTraps();
+                }
             }
             return new(objects, objectCount, active, available, objectRefs, monsters.ToArray(),
                 pieces, special, transparency, afterGolems, random.State);
@@ -237,7 +243,7 @@ public static class AuthoritativeCathedralPopulationGenerator
                     objects[slot] = chest with {
                         Type = trappedType,
                         TrapFlag = true,
-                        Var4 = random.GenerateRnd(familyContext.IsCaves ? 3 : 2),
+                        Var4 = random.GenerateRnd(familyContext.IsCatacombs ? 2 : 3),
                     };
                 }
             }
@@ -337,8 +343,15 @@ public static class AuthoritativeCathedralPopulationGenerator
                 item = item with { Var1 = row, Var2 = input.StoryMessages[row], Var3 = input.Depth / 4 + 3 * row - 1,
                     AnimFrame = (uint)(5 - 2 * row), Var4 = 6 - 2 * row };
                 break;
+            case 80:
             case 96:
                 item = item with { RndSeed = random.AdvanceSeed() };
+                break;
+            case 67:
+                item = item with { RndSeed = random.AdvanceSeed(), AnimFrame = (uint)(random.GenerateRnd(8) + 1), PreFlag = true };
+                break;
+            case 30:
+                item = item with { RndSeed = random.AdvanceSeed(), AnimFrame = (uint)(random.GenerateRnd(4) + 1), PreFlag = true };
                 break;
             case LeftTrap:
             case RightTrap:

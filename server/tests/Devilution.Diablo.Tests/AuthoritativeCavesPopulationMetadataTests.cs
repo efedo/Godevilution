@@ -30,7 +30,7 @@ public sealed class AuthoritativeCavesPopulationMetadataTests
         Assert.Equal(new[] { 1248, 560, 312, 768, 768, 768, 768 }, metadata.SourceAssets.Take(7).Select(r => r.SourceByteCount));
         Assert.Equal(NativeDungeonFamilies.Caves.MetadataSource, AuthoritativeCavesPopulationMetadata.ProfileSidecarPrefix);
         Assert.True(metadata.Descriptor.Available);
-        Assert.Equal(12, NativeDungeonFamilies.MaximumAvailableDepth);
+        Assert.Equal(16, NativeDungeonFamilies.MaximumAvailableDepth);
         Assert.Throws<InvalidDataException>(() => metadata.RuleForDepth(8));
     }
 

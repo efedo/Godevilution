@@ -14,8 +14,10 @@ namespace Devilution.Client.Protocol.Tests;
 /** Complete public metadata with synthetic one-row CL2/TRN inputs; no archive or captured pixels. */
 public sealed class NativeCavesMonsterArtCoverageTests(ITestOutputHelper output)
 {
-    [Fact]
-    public void EveryCavesPoolTypeAndUniqueHasEveryNativeGraphicDirectionFrameAndCorpse()
+    [Theory]
+    [InlineData(9, "caves", "levels/l3data/l3_1.pal")]
+    [InlineData(13, "hell", "levels/l4data/l4_1.pal")]
+    public void EveryCavesAndHellPoolTypeAndUniqueHasEveryNativeGraphicDirectionFrameAndCorpse(int firstDepth, string location, string palettePath)
     {
         using var f = new NativeMonsterArtFixture();
         var root = RepositoryRoot();
@@ -25,7 +27,7 @@ public sealed class NativeCavesMonsterArtCoverageTests(ITestOutputHelper output)
         var pool = AuthoritativeCathedralPopulationCatalog.LoadTsv(Table(AuthoritativeCathedralPopulationCatalog.MonsterTableName),
             Table(AuthoritativeCathedralPopulationCatalog.ObjectTableName));
         var uniques = AuthoritativeCathedralUniqueMonsterCatalog.Load(Table(AuthoritativeCathedralUniqueMonsterCatalog.TableName));
-        var bindings = Enumerable.Range(9, 4).Select(level => new NativeMonsterProfileBinding(NativeMonsterArtFixture.Hash, (uint)level, "caves")).ToArray();
+        var bindings = Enumerable.Range(firstDepth, 4).Select(level => new NativeMonsterProfileBinding(NativeMonsterArtFixture.Hash, (uint)level, location)).ToArray();
         var selection = NativeMonsterArtProfiles.SelectPopulation(pool, uniques, bindings);
         var monsters = TsvTable.Parse("monstdat.tsv", File.ReadAllText(Path.Combine(publicMetadata, "monsters/monstdat.tsv"))).Rows;
         var uniqueRows = TsvTable.Parse("unique_monstdat.tsv", File.ReadAllText(Path.Combine(publicMetadata, "monsters/unique_monstdat.tsv"))).Rows;
@@ -50,32 +52,47 @@ public sealed class NativeCavesMonsterArtCoverageTests(ITestOutputHelper output)
             f.Write($"monsters/monsters/{uniqueRows[unique.UniqueType].Required("trn")}.trn", trn);
         }
         var palette = new byte[768]; for (var i = 0; i < 256; i++) { palette[i * 3] = (byte)i; palette[i * 3 + 2] = (byte)i; }
-        f.Write("levels/l3data/l3_1.pal", palette);
+        f.Write(palettePath, palette);
         var options = f.Options(); NativeMonsterArtCompiler.Import(options, selection);
         var json = File.ReadAllText(Path.Combine(options.OutputRoot, NativeMonsterArtCompiler.CatalogFileName));
         Assert.True(NativeMonsterCatalog.TryParse(json, out var catalog, out var errors), string.Join(" ", errors));
-        Assert.Contains(selection.Types, value => value.Type == 76); Assert.Contains(selection.Types, value => value.Type == 85);
-        Assert.Contains(selection.Types, value => value.Type == 89); Assert.Contains(selection.Types, value => value.Type == 93);
-        Assert.Contains(selection.Types, value => value.Type == 101); Assert.NotEmpty(selection.UniqueTypes);
+        if (firstDepth == 9) {
+            Assert.Contains(selection.Types, value => value.Type == 76); Assert.Contains(selection.Types, value => value.Type == 85);
+            Assert.Contains(selection.Types, value => value.Type == 89); Assert.Contains(selection.Types, value => value.Type == 93);
+            Assert.Contains(selection.Types, value => value.Type == 101);
+        } else {
+            Assert.Contains(selection.Types, value => value.Type == 96); Assert.Contains(selection.Types, value => value.Type == 108);
+            Assert.Contains(selection.Types, value => value.Type == 110); // GetLevelMTypes explicitly loads Diablo on L16.
+        }
+        Assert.NotEmpty(selection.UniqueTypes);
         Assert.DoesNotContain(selection.Types, value => value.Type == 97); // unused MT_UNRAV
         Assert.DoesNotContain(selection.UniqueTypes, value => value.UniqueType == 79); // Soulslash has no eligible base type
         foreach (var unique in selection.UniqueTypes) {
             var definition = pool.Monsters.Single(row => row.NativeMonsterId == unique.Type);
             var level = uniques.Definitions.Single(row => row.NativeUniqueId == unique.UniqueType).DungeonLevel;
             Assert.NotEqual(AuthoritativeCathedralMonsterAvailability.Never, definition.Availability);
-            Assert.InRange(level, definition.MinDungeonLevel, definition.MaxDungeonLevel);
+            if (level == 16) { Assert.Equal(96, unique.Type); Assert.Equal(92, unique.UniqueType); } // Sir Gorash
+            else Assert.InRange(level, definition.MinDungeonLevel, definition.MaxDungeonLevel);
         }
         foreach (var variant in selection.Types.Select(t => (t.Type, Unique: (int?)null))
                      .Concat(selection.UniqueTypes.Select(t => (t.Type, Unique: (int?)t.UniqueType)))) {
             var row = monsters[variant.Type]; var frames = row.Required("frames[6]").Split(',').Select(int.Parse).ToArray();
             for (var graphic = 1; graphic <= (row.RequiredBoolean("hasSpecial") ? 6 : 5); graphic++) {
                 if (frames[graphic - 1] == 0) continue;
-                Assert.True(catalog!.TryGetClip((uint)variant.Type, variant.Unique, "caves", graphic, out var clip));
+                Assert.True(catalog!.TryGetClip((uint)variant.Type, variant.Unique, location, graphic, out var clip));
+                for (uint level = (uint)firstDepth; level < firstDepth + 4; level++) {
+                    var state = new MonsterSnapshot { EntityId = 1, LevelId = level, NativeMonsterType = (uint)variant.Type, Direction = 7, Alive = true };
+                    if (variant.Unique is { } unique) state.NativeUniqueType = (uint)unique;
+                    if (graphic == 2) { state.Moving = true; state.MovementStartedTick = 100; state.MovementEffectTick = 120; }
+                    else if (graphic > 2) state.Animation = new() { Graphic = (MonsterGraphic)graphic, FrameCount = (uint)clip.FrameCount, TicksPerFrame = (uint)clip.TicksPerFrame };
+                    Assert.True(new NativeMonsterPresentation().TryResolve(catalog, state, NativeMonsterArtFixture.Hash, level, 100, 100, out var selected, out var error), error);
+                    Assert.Equal((MonsterGraphic)graphic, selected.Graphic);
+                }
                 for (var direction = 0; direction < 8; direction++) for (var frame = 0; frame < frames[graphic - 1]; frame++) {
                     var region = clip.Frame(direction, frame); Assert.Equal(direction, region.Direction); Assert.Equal(frame, region.Frame);
                 }
             }
-            for (uint level = 9; level <= 12; level++) {
+            for (uint level = (uint)firstDepth; level < firstDepth + 4; level++) {
                 var corpse = new CorpseSnapshot { EntityId = 1, LevelId = level, NativeMonsterType = (uint)variant.Type, Direction = 7 };
                 if (variant.Unique is { } unique) corpse.NativeUniqueType = (uint)unique;
                 Assert.True(NativeMonsterPresentation.TryResolveCorpse(catalog, corpse, NativeMonsterArtFixture.Hash, level, out var draw, out var diagnostic), diagnostic);
@@ -83,6 +100,20 @@ public sealed class NativeCavesMonsterArtCoverageTests(ITestOutputHelper output)
                 Assert.Equal(frames[4] - 1, draw.Frame);
             }
         }
+    }
+
+    [Fact]
+    public void DiabloFloorUsesTheNativeFixedPoolInsteadOfOrdinaryAvailabilityOrDepthRanges()
+    {
+        var metadata = Path.Combine(RepositoryRoot(), "test/fixtures/native-open-metadata");
+        string Table(string name) => File.ReadAllText(Path.Combine(metadata, name));
+        var pool = AuthoritativeCathedralPopulationCatalog.LoadTsv(Table(AuthoritativeCathedralPopulationCatalog.MonsterTableName),
+            Table(AuthoritativeCathedralPopulationCatalog.ObjectTableName));
+        var uniques = AuthoritativeCathedralUniqueMonsterCatalog.Load(Table(AuthoritativeCathedralUniqueMonsterCatalog.TableName));
+        var selected = NativeMonsterArtProfiles.SelectPopulation(pool, uniques, [new(NativeMonsterArtFixture.Hash, 16, "hell")]);
+        // GetLevelMTypes returns immediately after Advocate, Blood Knight, Diablo and the reserved Golem.
+        Assert.Equal(new[] { 96, 108, 109, 110 }, selected.Types.Select(value => value.Type));
+        Assert.Equal(new NativeMonsterUniqueBinding(92, 96, "hell"), Assert.Single(selected.UniqueTypes));
     }
 
     [Fact(Explicit = true)]

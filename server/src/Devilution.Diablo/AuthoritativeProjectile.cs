@@ -128,6 +128,9 @@ public sealed class AuthoritativeProjectile
     /** Isometric screen-space displacement in native 16.16 fixed point. */
     public int TraveledX { get; set; }
 
+    /** Native impact sprite offset; retained for cold resume, excluded from gameplay identity. */
+    public DiabloProjectileSpriteOffset? NativeSpriteOffset { get; set; }
+
     public int TraveledY { get; set; }
 
     public int VelocityX { get; set; }

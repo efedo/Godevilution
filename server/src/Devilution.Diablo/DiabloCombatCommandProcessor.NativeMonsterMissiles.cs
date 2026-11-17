@@ -34,6 +34,7 @@ public sealed partial class DiabloCombatCommandProcessor
         state.ValidateShape(projectile);
         projectile.NativeMonsterMissile = state;
         switch (state.Kind) {
+        case AuthoritativeNativeMonsterMissileKind.Firebolt:
         case AuthoritativeNativeMonsterMissileKind.Acid:
         case AuthoritativeNativeMonsterMissileKind.MagmaBall:
         case AuthoritativeNativeMonsterMissileKind.BloodStar:
@@ -45,15 +46,18 @@ public sealed partial class DiabloCombatCommandProcessor
         case AuthoritativeNativeMonsterMissileKind.AcidPuddle:
             AdvanceNativeAcidPuddle(tick, projectile, players, events);
             break;
+        case AuthoritativeNativeMonsterMissileKind.FireboltExplosion:
         case AuthoritativeNativeMonsterMissileKind.MagmaBallExplosion:
         case AuthoritativeNativeMonsterMissileKind.BloodStarExplosion:
             if (--projectile.RemainingTicks == 0)
                 world.Projectiles.Remove(projectile.EntityId);
             break;
+        case AuthoritativeNativeMonsterMissileKind.CounselorLightning:
         case AuthoritativeNativeMonsterMissileKind.ThinLightning:
         case AuthoritativeNativeMonsterMissileKind.Lightning:
             AdvanceNativeMonsterLightning(tick, projectile, players, events);
             break;
+        case AuthoritativeNativeMonsterMissileKind.LightningControl:
         case AuthoritativeNativeMonsterMissileKind.ThinLightningControl:
         case AuthoritativeNativeMonsterMissileKind.InfernoControl:
             AdvanceNativeCavesMissileController(projectile);
@@ -63,6 +67,16 @@ public sealed partial class DiabloCombatCommandProcessor
             break;
         case AuthoritativeNativeMonsterMissileKind.Rhino:
             AdvanceNativeSnakeCharge(tick, projectile, players, events);
+            break;
+        case AuthoritativeNativeMonsterMissileKind.ChargedBolt:
+            AdvanceNativeCounselorChargedBolt(tick, projectile, players, events);
+            break;
+        case AuthoritativeNativeMonsterMissileKind.Fireball:
+            AdvanceNativeCounselorFireball(tick, projectile, players, events);
+            break;
+        case AuthoritativeNativeMonsterMissileKind.FlashBottom:
+        case AuthoritativeNativeMonsterMissileKind.FlashTop:
+            AdvanceNativeCounselorFlash(tick, projectile, players, events);
             break;
         default:
             throw new InvalidDataException("A native monster missile has no process function.");
@@ -202,7 +216,8 @@ public sealed partial class DiabloCombatCommandProcessor
         world.Projectiles.Remove(projectile.EntityId);
         var acid = state.Kind == AuthoritativeNativeMonsterMissileKind.Acid;
         var bloodStar = state.Kind == AuthoritativeNativeMonsterMissileKind.BloodStar;
-        var expiryKind = acid ? AuthoritativeNativeMonsterMissileKind.AcidSplat
+        var firebolt = state.Kind == AuthoritativeNativeMonsterMissileKind.Firebolt;
+        var expiryKind = firebolt ? AuthoritativeNativeMonsterMissileKind.FireboltExplosion : acid ? AuthoritativeNativeMonsterMissileKind.AcidSplat
             : bloodStar ? AuthoritativeNativeMonsterMissileKind.BloodStarExplosion : AuthoritativeNativeMonsterMissileKind.MagmaBallExplosion;
         var expiryState = state with { Kind = expiryKind, LastCollisionTargetHash = 0 };
         var expiryFrames = bloodStar ? (state.BloodStarGraphic == "BloodStar" ? 7 : 6) : NativeMagmaBallExplosionAnimationLength;
@@ -212,7 +227,7 @@ public sealed partial class DiabloCombatCommandProcessor
             projectile.StartX, projectile.StartY, projectile.PositionX, projectile.PositionY,
             0, projectile.DamageType, 0,
             (uint)(acid ? NativeAcidSplatAnimationLength : expiryFrames), allowZeroSpellId: true) {
-            Behavior = acid ? AuthoritativeProjectileBehavior.AcidSplat : bloodStar ? AuthoritativeProjectileBehavior.BloodStar : AuthoritativeProjectileBehavior.MonsterMagic,
+            Behavior = firebolt ? AuthoritativeProjectileBehavior.Firebolt : acid ? AuthoritativeProjectileBehavior.AcidSplat : bloodStar ? AuthoritativeProjectileBehavior.BloodStar : AuthoritativeProjectileBehavior.MonsterMagic,
             Phase = acid ? AuthoritativeProjectilePhase.Travel : AuthoritativeProjectilePhase.Impact,
             NativeMissileId = expiryState.MissileId,
             ImpactLifetime = 0,

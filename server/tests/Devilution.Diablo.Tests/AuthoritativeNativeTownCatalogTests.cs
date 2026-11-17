@@ -134,7 +134,15 @@ public sealed class AuthoritativeNativeTownCatalogTests
         Assert.True(both.IsTownWarpOpen(AuthoritativeTownWarpUnlocks.Caves));
         Assert.Equal(catalog.Fingerprint, both.Fingerprint);
         Assert.Equal(catalog.CreateInitialGeometry().FinalRandomState, both.CreateInitialGeometry().FinalRandomState);
-        Assert.Throws<InvalidDataException>(() => catalog.WithWarpUnlocks(AuthoritativeTownWarpUnlocks.Hell));
+        var hell = both.WithWarpUnlocks(AuthoritativeTownWarpUnlocks.Catacombs | AuthoritativeTownWarpUnlocks.Caves | AuthoritativeTownWarpUnlocks.Hell);
+        Assert.True(hell.IsTownWarpOpen(AuthoritativeTownWarpUnlocks.Hell));
+        Assert.Equal(catalog.Fingerprint, hell.Fingerprint);
+        var hellGeometry = hell.CreateInitialGeometry();
+        var hellCheckpoint = hell.Capture(hellGeometry, []);
+        Assert.Empty(hellCheckpoint.ClosedHellTileChoices);
+        hellCheckpoint.ValidateShape();
+        Assert.Equal(hellGeometry.NativePieceLayer, catalog.ForCheckpoint(hellCheckpoint).Restore(hellCheckpoint).NativePieceLayer);
+        Assert.Throws<InvalidDataException>(() => catalog.WithWarpUnlocks((AuthoritativeTownWarpUnlocks)128));
         Assert.Throws<InvalidDataException>(() => catalog.ForMultiplayer().WithWarpUnlocks(AuthoritativeTownWarpUnlocks.Catacombs));
     }
 

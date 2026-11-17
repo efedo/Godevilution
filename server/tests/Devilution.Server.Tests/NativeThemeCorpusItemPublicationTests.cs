@@ -44,7 +44,7 @@ public sealed class NativeThemeCorpusItemPublicationTests(ITestOutputHelper outp
         Assert.Equal(root.GetProperty("caseCount").GetInt32(), rows.Length);
         var contexts = rows.Select(row => Scope(row, part)).ToHashSet();
         foreach (var type in contexts.Select(value => value.Object).Distinct())
-            foreach (var depth in Enumerable.Range(1, 8))
+            foreach (var depth in Enumerable.Range(1, part == "A" ? 16 : 8))
                 foreach (var multiplayer in new[] {false, true})
                     Assert.Contains(new Context(type, depth, multiplayer), contexts);
         var samples = new List<Sample>();
@@ -76,6 +76,25 @@ public sealed class NativeThemeCorpusItemPublicationTests(ITestOutputHelper outp
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
+    [Theory]
+    [InlineData(1, 0)] [InlineData(4, 0)]
+    [InlineData(5, 1)] [InlineData(8, 1)]
+    [InlineData(9, 2)] [InlineData(12, 2)]
+    [InlineData(13, 3)] [InlineData(16, 3)]
+    public void ProductionItemFixtureUsesTheFloorsNativeFamily(int depth, int expected)
+    {
+        var fixture = new NativeShrineTestFixture(depth, 0, productionItemBindings: true);
+        var owner = fixture.World.NativePopulationForLevel((uint)depth)!;
+        Assert.Equal((AuthoritativeNativePopulationFamily)expected, owner.Family);
+        Assert.Equal((AuthoritativeNativeDungeonFamily)expected, fixture.FamilyContext.Family);
+        Assert.Equal(depth, fixture.FamilyContext.Depth);
+        Assert.Equal(fixture.FamilyContext, owner.ItemFamilyContext);
+        _ = fixture.Simulation.CaptureSnapshot(Player(fixture, depth), 0);
+        var profile = fixture.ItemProfile;
+        _ = new AuthoritativeCathedralItemRuntime(profile, profile.InitialCheckpoint, null,
+            new Dictionary<uint, AuthoritativeNativeDungeonFamilyContext> { [(uint)depth] = fixture.FamilyContext });
+    }
+
     private static Context Scope(JsonElement row, string part)
         => new(row.GetProperty(part == "A" ? "type" : "object").GetInt32(), row.GetProperty("depth").GetInt32(), row.GetProperty("multiplayer").GetBoolean());
 
@@ -89,8 +108,7 @@ public sealed class NativeThemeCorpusItemPublicationTests(ITestOutputHelper outp
         var profile = fixture.ItemProfile;
         var rawRuntime = new AuthoritativeCathedralItemRuntime(profile, profile.InitialCheckpoint, null,
             new Dictionary<uint, AuthoritativeNativeDungeonFamilyContext> {
-                [(uint)context.Depth] = context.Depth <= 4 ? AuthoritativeNativeDungeonFamilyContext.Cathedral(context.Depth)
-                    : AuthoritativeNativeDungeonFamilyContext.Catacombs(context.Depth),
+                [(uint)context.Depth] = fixture.FamilyContext,
             });
         ulong tick = 0;
         foreach (var (sample, index) in samples.Select((value, index) => (value, index))) {

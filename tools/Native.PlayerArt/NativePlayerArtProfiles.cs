@@ -101,6 +101,10 @@ public static class NativePlayerArtProfiles
                     townBindings = [.. townBindings, .. Enumerable.Range(Devilution.Domain.NativeDungeonFamilies.Caves.FirstDepth,
                         Devilution.Domain.NativeDungeonFamilies.Caves.DepthCount)
                         .Select(level => new NativePlayerArtLevelBinding(townProfile.ContentManifestHash, (uint)level, NativePlayerArtNames.CavesLocation))];
+                if (townProfile.Hell)
+                    townBindings = [.. townBindings, .. Enumerable.Range(Devilution.Domain.NativeDungeonFamilies.Hell.FirstDepth,
+                        Devilution.Domain.NativeDungeonFamilies.Hell.DepthCount)
+                        .Select(level => new NativePlayerArtLevelBinding(townProfile.ContentManifestHash, (uint)level, NativePlayerArtNames.HellLocation))];
                 foreach (var binding in townBindings) {
                     var key = (binding.ContentManifestHash, binding.LevelId);
                     if (bindings.TryGetValue(key, out var existingLocation) && existingLocation != binding.Location)
@@ -141,7 +145,7 @@ public static class NativePlayerArtProfiles
         ContentPack RuntimePack);
 
     /** Catacombs: the profile carries the L5-L8 pack (batch 2.1), so levels 5-8 bind to the Catacombs art. */
-    private sealed record VerifiedTownProfile(string ContentManifestHash, string CatalogFingerprint, bool Catacombs, bool Caves);
+    private sealed record VerifiedTownProfile(string ContentManifestHash, string CatalogFingerprint, bool Catacombs, bool Caves, bool Hell);
 
     private static VerifiedBaseProfile ValidateBaseProfile(
         string root,
@@ -247,6 +251,10 @@ public static class NativePlayerArtProfiles
         if (caves)
             packs = [.. packs, ContentPackLoader.LoadManifestDirectory(ResolveProfileDirectory(root,
                 AuthoritativeCavesPopulationMetadata.ProfileSidecarDirectory, profilePath))];
+        var hell = allClass && Directory.Exists(Path.Combine(root, AuthoritativeHellPopulationMetadata.ProfileSidecarDirectory));
+        if (hell)
+            packs = [.. packs, ContentPackLoader.LoadManifestDirectory(ResolveProfileDirectory(root,
+                AuthoritativeHellPopulationMetadata.ProfileSidecarDirectory, profilePath))];
         var manifest = new ContentManifest(baseProfile.ContentPack.Id, baseProfile.ContentPack.Version, packs);
         var declaredHash = RequiredString(townDocument, "contentManifestHash");
         if (!Sha256Pattern.IsMatch(declaredHash)
@@ -255,7 +263,7 @@ public static class NativePlayerArtProfiles
         var catalog = AuthoritativeNativeTownCatalog.Load(ComposedContent.Compose(manifest));
         if (!string.Equals(catalog.Fingerprint, catalogFingerprint, StringComparison.Ordinal))
             throw new InvalidDataException($"Town profile '{profilePath}' catalog fingerprint does not match its compiled Town semantics.");
-        return new VerifiedTownProfile(declaredHash, catalogFingerprint, catacombs, caves);
+        return new VerifiedTownProfile(declaredHash, catalogFingerprint, catacombs, caves, hell);
     }
 
     private static JsonDocument ReadProfile(string path)

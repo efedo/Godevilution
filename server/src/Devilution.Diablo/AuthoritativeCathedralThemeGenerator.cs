@@ -292,7 +292,8 @@ public static class AuthoritativeCathedralThemeGenerator
                 throw new InvalidOperationException("Catacombs theme selection requires the explicit generated-room list.");
             if (generatedRooms.Count > AuthoritativeCathedralThemeParameters.MaxThemes)
                 throw new InvalidDataException("Catacombs generated theme rooms exceed the native theme limit.");
-            foreach (var room in generatedRooms) {
+            // InitThemes/HoldThemeRooms return immediately on the Diablo floor.
+            foreach (var room in input.Depth == 16 ? [] : generatedRooms) {
                 if (room is null || room.Transparency is < sbyte.MinValue or > sbyte.MaxValue)
 					throw new InvalidDataException("Catacombs theme rooms require signed native transparency IDs.");
                 var themeType = SelectThemeType(themes.Count, room.Transparency);
@@ -404,7 +405,7 @@ public static class AuthoritativeCathedralThemeGenerator
             case ThemeArmorStand:
             case ThemeBurningCross:
             case ThemeWeaponRack:
-                return FitObj3(region, familyContext.IsCaves ? 3U : 4U);
+                return FitObj3(region, familyContext.IsHell ? 5U : familyContext.IsCaves ? 3U : 4U);
             case ThemeTreasure:
                 flags.TreasureAvailable = false;
                 return true;
@@ -419,12 +420,12 @@ public static class AuthoritativeCathedralThemeGenerator
             case ThemeShrine:
             case ThemeSkeletonRoom:
             case ThemeLibrary:
-                return !familyContext.IsCaves;
+                return !familyContext.IsCaves && !familyContext.IsHell;
             case ThemeArmorStand:
             case ThemeWeaponRack:
                 return familyContext.IsExtended;
             case ThemeCauldron:
-                return false;
+                return familyContext.IsHell && flags.CauldronAvailable;
             case ThemeBloodFountain:
                 return flags.BloodFountainAvailable;
             case ThemePurifyingFountain:

@@ -700,6 +700,7 @@ public sealed partial class DiabloSimulation
         DiabloProjectileState state)
     {
         ArgumentNullException.ThrowIfNull(state);
+        state.NativeSpriteOffset?.Validate(state.Phase, state.NativeMonsterMissile);
         var result = new AuthoritativeProjectile(
             state.EntityId,
             state.SourceEntityId,
@@ -721,6 +722,7 @@ public sealed partial class DiabloSimulation
             StartX = state.StartX,
             StartY = state.StartY,
             TraveledX = state.TraveledX,
+            NativeSpriteOffset = state.NativeSpriteOffset,
             TraveledY = state.TraveledY,
             VelocityX = state.VelocityX,
             VelocityY = state.VelocityY,
@@ -1741,6 +1743,7 @@ public sealed partial class DiabloSimulation
             StartX = projectile.StartX,
             StartY = projectile.StartY,
             TraveledX = projectile.TraveledX,
+            NativeSpriteOffset = projectile.NativeSpriteOffset,
             TraveledY = projectile.TraveledY,
             VelocityX = projectile.VelocityX,
             VelocityY = projectile.VelocityY,

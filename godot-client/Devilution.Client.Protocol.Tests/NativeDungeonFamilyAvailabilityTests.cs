@@ -10,7 +10,7 @@ public sealed class NativeDungeonFamilyAvailabilityTests
     [InlineData(1U, "cathedral", true)] [InlineData(4U, "cathedral", true)]
     [InlineData(5U, "catacombs", true)] [InlineData(8U, "catacombs", true)]
     [InlineData(9U, "caves", true)] [InlineData(12U, "caves", true)]
-    [InlineData(13U, "hell", false)] [InlineData(16U, "hell", false)]
+    [InlineData(13U, "hell", true)] [InlineData(16U, "hell", true)]
     public void ClientArtCanBeStagedBeforeItsProgressionFamilyBecomesAvailable(uint depth, string location, bool available)
     {
         Assert.Equal(location, NativeSpriteCatalog.Location(depth));
@@ -18,9 +18,9 @@ public sealed class NativeDungeonFamilyAvailabilityTests
         Assert.Equal(available, NativeDungeonFamilies.IsAvailableLocation(location));
         var sources = new List<NativeLightSource>();
         NativeDungeonLightSources.CollectKnown(new() { Players = { new Devilution.Protocol.V1.PlayerSnapshot { EntityId = 1, LevelId = depth, LightRadius = 10 } } }, depth, 0, sources);
-        var artAvailable = available || NativeDungeonFamilies.Caves.Contains(depth);
-        Assert.Equal(artAvailable, NativeDungeonArtScope.Contains(depth));
-        Assert.Equal(artAvailable ? 1 : 0, sources.Count);
-        Assert.Equal(12, NativeDungeonFamilies.MaximumAvailableDepth);
+        // Every installed vanilla family has art and lighting available when its route opens.
+        Assert.True(NativeDungeonArtScope.Contains(depth));
+        Assert.Single(sources);
+        Assert.Equal(16, NativeDungeonFamilies.MaximumAvailableDepth);
     }
 }

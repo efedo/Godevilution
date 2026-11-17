@@ -31,7 +31,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         // Native GargoyleAi retreats below half life and heals out of range. Finish a
         // wounded Caves Gargoyle instead of spreading damage over its healthy pack.
         var focus = monsters.FirstOrDefault(monster => monster.EntityId == woundedGargoyle);
-        if (focus is null && NativeDungeonFamilies.Caves.Contains(player.LevelId)) {
+        if (focus is null && NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) {
             focus = monsters.Where(monster => monster.NativeAi == "Gargoyle" && monster.HitPointsQ6 > 0
                     && (long)monster.HitPointsQ6 * 2 < monster.MaxHitPointsQ6
                     && Distance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY) <= 4)

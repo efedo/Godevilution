@@ -4,7 +4,7 @@ using Devilution.Client.Protocol;
 
 namespace Devilution.Client.Acceptance;
 
-/** Caves trips can afford full heals; shallow journeys retain the ordinary Pepin purchase. */
+/** Caves and Hell trips use full heals; shallow journeys retain the ordinary Pepin purchase. */
 internal static class NativeCavesHealingStock
 {
     internal static int Select(IReadOnlyList<StoreItemSnapshot> rows, uint gold, bool caves)
@@ -61,7 +61,7 @@ internal sealed class NativeCavesTravelGuard
 
     internal bool Observe(Snapshot snapshot, PlayerSnapshot player)
     {
-        if (!NativeDungeonFamilies.Caves.Contains(player.LevelId)) return false;
+        if (!NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) return false;
         if (level != player.LevelId) { cleared.Clear(); level = player.LevelId; }
         Retreat = null;
         ThreatEntityId = null;
@@ -99,6 +99,9 @@ internal sealed class NativeCavesCombatRecovery
     private readonly Dictionary<uint, int> retreats = [];
     private readonly Dictionary<uint, NativeCavesCombatBudget> clearing = [];
 
+    internal static bool SupportsLevel(uint level)
+        => NativeDungeonFamilies.At(level) is { Available: true, FirstDepth: >= NativeDungeonFamilies.CavesFirstDepth };
+
     internal NativeCavesCombatBudget ClearingBudget(Snapshot snapshot, PlayerSnapshot player, int supply)
     {
         if (!clearing.TryGetValue(player.LevelId, out var budget))
@@ -110,17 +113,19 @@ internal sealed class NativeCavesCombatRecovery
 
     internal async Task RestockAsync(uint level, Func<uint, bool, Task> travel, Func<Task> restock)
     {
+        if (!SupportsLevel(level)) throw new ArgumentOutOfRangeException(nameof(level));
+        var warpDepth = NativeDungeonFamilies.At(level)!.FirstDepth;
         var count = retreats.GetValueOrDefault(level);
         if (count >= 2)
-            throw new InvalidOperationException($"Caves L{level} clearing made no progress after two retreat/restock trips.");
+            throw new InvalidOperationException($"Native L{level} clearing made no progress after two retreat/restock trips.");
         retreats[level] = count + 1;
-        for (var up = (int)level - 1; up >= NativeDungeonFamilies.CavesFirstDepth; up--)
+        for (var up = (int)level - 1; up >= warpDepth; up--)
             await travel((uint)up, true);
-        await travel(0, true); // The visited L9 Town warp.
+        await travel(0, true); // The visited family Town warp: L9 or L13.
         await restock();
         Restocked();
-        await travel((uint)NativeDungeonFamilies.CavesFirstDepth, false);
-        for (uint down = (uint)NativeDungeonFamilies.CavesFirstDepth + 1; down <= level; down++)
+        await travel((uint)warpDepth, false);
+        for (uint down = (uint)warpDepth + 1; down <= level; down++)
             await travel(down, false);
     }
 }

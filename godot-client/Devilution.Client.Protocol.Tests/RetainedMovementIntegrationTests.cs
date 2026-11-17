@@ -31,6 +31,24 @@ public sealed class RetainedMovementIntegrationTests
     }
 
     [Fact]
+    public void StationaryFireballKeepsItsNativeOcclusionCellAndCorrectedPixelAnchor()
+    {
+        var player = Player(40, 40); var view = NativeSceneViewport.Create(808, 520, 112, 112, 40, 40);
+        var world = new WorldPresentation(); world.BeginRetainedPlayerTest(player, new(40, 40), view);
+        var p = new ProjectileSnapshot { EntityId = 100, NativeMissileId = "Fireball", LevelId = 1, Phase = 1,
+            PositionX = 44, PositionY = 41, StartX = 40, StartY = 40, TraveledX = 101 << 16, TraveledY = 51 << 16,
+            RemainingTicks = 14, NativeAnimation = new() { SpriteOffsetX = -27, SpriteOffsetY = -61 } };
+        var scene = new Snapshot { Tick = 100, Players = { player },
+            LevelGeometry = { new LevelGeometrySnapshot { LevelId = 1, Width = 112, Height = 112 } } };
+        world.AddRetainedProjectileTestActor(p, scene);
+        for (var tick = 100; tick < 114; tick++) {
+            world.AdvanceRetainedProjectileTest(tick);
+            Assert.Equal((44, 41), world.RetainedTestCell(p.EntityId));
+            Assert.Equal(view.CellBottomAnchor(41.671875, 39.515625), world.RetainedTestAnchor(p.EntityId));
+        }
+    }
+
+    [Fact]
     public void SpriteObservationCameraAndRetainedItemsShareEveryFractionalFrame()
     {
         var player = Player(50, 50);

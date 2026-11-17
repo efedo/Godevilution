@@ -43,6 +43,8 @@ public sealed partial class DiabloCombatCommandProcessor
                     world.CombatTargets,
                     world.HasAiLineOfSight);
             AdvanceNativeMonsterAiSeed(target, tick);
+            // Native ProcessMonsters samples enemy memory before frozen/emerging/death-mode dispatch.
+            UpdateNativeEnemyMemory(target, players);
             if (target.IsPlayerMinion) {
                 AdvancePlayerMinion(target, tick, players, events);
                 continue;
@@ -103,7 +105,6 @@ public sealed partial class DiabloCombatCommandProcessor
                 target.RestoreActiveForTicks(byte.MaxValue);
             }
             // Native ProcessMonsters updates visibility and position.last before the petrified mode exits.
-            UpdateNativeBatEnemyMemory(target, players);
             if (target.IsPetrified)
                 continue;
             if (world.HasNativeRangedAction(target.EntityId)

@@ -119,7 +119,8 @@ struct CatacombsAiLane {
  */
 template <size_t LaneCount, typename PrepareActor>
 void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesystem::path &root, const char *fileName,
-	const char *format, const char *policy, const std::array<CatacombsAiLane, LaneCount> &lanes, bool recordMissiles)
+    const char *format, const char *policy, const std::array<CatacombsAiLane, LaneCount> &lanes, bool recordMissiles,
+    const std::function<void(const CatacombsAiLane &, Monster &, int)> &beforeTick = {})
 {
 	struct ExecutionGuard {
 		bool sound = gbSndInited, headless = HeadlessMode, missilePreFlag = MissilePreFlag;
@@ -263,6 +264,7 @@ void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesys
 			row.Key("ticks");
 			stream << '[';
 			for (int tick = 0; tick < TickCount; ++tick) {
+				if (beforeTick) beforeTick(lane, *actor, tick);
 				if (lane.doorType >= 0 || lane.blockedStart) {
 					for (Tile &tile : tiles()) tile.removeFlags(DungeonFlag::Visible);
 					CurrentLightManager.DoVision(MyPlayer->position.tile, 10, MAP_EXP_NONE, true);
@@ -324,7 +326,7 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 	const std::filesystem::path root = std::filesystem::absolute(directory);
 	ASSERT_TRUE(std::filesystem::is_directory(root));
 	ASSERT_TRUE(std::filesystem::is_empty(root)) << "Never overwrite retained native AI evidence.";
-	const std::array<CatacombsAiLane, 14> lanes { {
+	const std::array<CatacombsAiLane, 16> lanes { {
 		{ "zombie", 5, MT_YZOMBIE },
 		{ "fallen", 5, MT_BFALLSP },
 		{ "skeleton", 5, MT_XSKELAX },
@@ -339,12 +341,15 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 		{ "rhino", 7, MT_HORNED },
 		{ "blood-claw", 11, MT_BLOODCLW, 59 },
 		{ "blood-claw-wounded", 11, MT_BLOODCLW, 59 },
+		// Explicit cross-family fixtures: the shared Gargoyle owner must not stop at L12.
+		{ "shared-gargoyle-hell", 13, MT_BLOODCLW, 59 },
+		{ "shared-gargoyle-hell-wounded", 13, MT_BLOODCLW, 59 },
 	} };
 	CaptureNativeCatacombsAiLanes(
 	    [this](const CatacombsAiLane &lane) {
 		    Monster *actor = PrepareCatacombsActor(lane.depth, lane.type, nullptr, lane.x);
-		    if (lane.depth >= 9) currentLevel().setId(LevelId { .levelNum = static_cast<uint8_t>(lane.depth), .type = DTYPE_CAVES });
-		    if (actor != nullptr && std::string_view(lane.name) == "blood-claw-wounded") actor->hitPoints = actor->maxHitPoints / 3;
+		    if (lane.depth >= 9) currentLevel().setId(LevelId { .levelNum = static_cast<uint8_t>(lane.depth), .type = lane.depth >= 13 ? DTYPE_HELL : DTYPE_CAVES });
+		    if (actor != nullptr && std::string_view(lane.name).find("wounded") != std::string_view::npos) actor->hitPoints = actor->maxHitPoints / 3;
 		    if (lane.blockedStart) {
 			    // Isolate BatAi's idle/blocked-walk facing from the unrelated melee/retreat controller.
 			    tileProperties()[1] = TileProperties::Solid | TileProperties::BlockLight | TileProperties::BlockMissile;
@@ -490,4 +495,105 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCavesAi)
 		    return actor;
 	    }, root, "native-caves-ai.json", "godevilution-caves-ai",
 	    "prepared-original-diablo-caves-ai-free-run", lanes, true);
+}
+
+/** 2.8e: Hell actors, real native uniques and Counselor goal/missile lanes, without loading an archive. */
+TEST_F(ThemeRoomGenerationTest, CaptureNativeHellAi)
+{
+    const char *directory = std::getenv("GODEVILUTION_HELL_AI_ORACLE_DIRECTORY");
+    if (directory == nullptr || *directory == '\0') GTEST_SKIP() << "Set the Hell AI oracle directory.";
+    const std::filesystem::path root = std::filesystem::absolute(directory);
+    ASSERT_TRUE(std::filesystem::is_directory(root));
+    ASSERT_TRUE(std::filesystem::is_empty(root));
+    const auto savedTransparency = visibleTransparencyRegions();
+    const std::array<CatacombsAiLane, 57> lanes { {
+		{ "xacid", 13, MT_XACID, 50, -1 },
+		{ "storml", 13, MT_STORML, 50, -1 },
+		{ "mael", 13, MT_MAEL, 50, -1 },
+		{ "guard", 13, MT_GUARD, 50, -1 },
+		{ "vtexlrd", 13, MT_VTEXLRD, 50, -1 },
+		{ "balrog", 13, MT_BALROG, 50, -1 },
+		{ "nsnake", 13, MT_NSNAKE, 50, -1 },
+		{ "rsnake", 13, MT_RSNAKE, 50, -1 },
+		{ "bsnake", 13, MT_BSNAKE, 50, -1 },
+		{ "gsnake", 15, MT_GSNAKE, 50, -1 },
+		{ "nblack", 13, MT_NBLACK, 50, -1 },
+		{ "rtblack", 13, MT_RTBLACK, 50, -1 },
+		{ "btblack", 14, MT_BTBLACK, 50, -1 },
+		{ "rblack", 13, MT_RBLACK, 50, -1 },
+		{ "succubus", 13, MT_SUCCUBUS, 50, -1 },
+		{ "snowwich", 13, MT_SNOWWICH, 50, -1 },
+		{ "hlspwn", 14, MT_HLSPWN, 50, -1 },
+		{ "solbrnr", 15, MT_SOLBRNR, 50, -1 },
+		{ "counslr", 13, MT_COUNSLR, 50, -1 },
+		{ "magistr", 14, MT_MAGISTR, 50, -1 },
+		{ "cabalist", 15, MT_CABALIST, 50, -1 },
+		{ "advocate", 16, MT_ADVOCATE, 50, -1 },
+		{ "unique-76", 14, MT_BSNAKE, 50, 76 },
+		{ "unique-78", 13, MT_BALROG, 50, 78 },
+		{ "unique-81", 13, MT_GSNAKE, 50, 81 },
+		{ "unique-82", 13, MT_RTBLACK, 50, 82 },
+		{ "unique-83", 13, MT_HOLOWONE, 50, 83 },
+		{ "unique-84", 13, MT_MAEL, 50, 84 },
+		{ "unique-85", 13, MT_PAINMSTR, 50, 85 },
+		{ "unique-86", 13, MT_SNOWWICH, 50, 86 },
+		{ "unique-87", 13, MT_VTEXLRD, 50, 87 },
+		{ "unique-88", 14, MT_RTBLACK, 50, 88 },
+		{ "unique-89", 14, MT_MAGISTR, 50, 89 },
+		{ "unique-90", 14, MT_HLSPWN, 50, 90 },
+		{ "unique-91", 14, MT_BTBLACK, 50, 91 },
+		{ "unique-92", 16, MT_RBLACK, 50, 92 },
+		{ "unique-93", 15, MT_CABALIST, 50, 93 },
+		{ "unique-94", 15, MT_REALWEAV, 50, 94 },
+		{ "unique-95", 15, MT_HLSPWN, 50, 95 },
+		{ "unique-96", 16, MT_HLSPWN, 50, 96 },
+		{ "unique-97", 16, MT_SOLBRNR, 50, 97 },
+		{ "counselor-adjacent", 16, MT_COUNSLR, 59, -1 },
+		{ "counselor-wounded", 16, MT_COUNSLR, 59, -1 },
+		{ "counselor-blocked", 16, MT_COUNSLR, 50, -1 },
+		{ "magistrate-adjacent", 16, MT_MAGISTR, 59, -1 },
+		{ "magistrate-wounded", 16, MT_MAGISTR, 59, -1 },
+		{ "magistrate-blocked", 16, MT_MAGISTR, 50, -1 },
+		{ "cabalist-adjacent", 16, MT_CABALIST, 59, -1 },
+		{ "cabalist-wounded", 16, MT_CABALIST, 59, -1 },
+		{ "cabalist-blocked", 16, MT_CABALIST, 50, -1 },
+		{ "advocate-adjacent", 16, MT_ADVOCATE, 59, -1 },
+		{ "advocate-wounded", 16, MT_ADVOCATE, 59, -1 },
+		{ "advocate-blocked", 16, MT_ADVOCATE, 50, -1 },
+        { "counselor-unseen", 13, MT_COUNSLR, 59 },
+        { "magistrate-unseen", 14, MT_MAGISTR, 59 },
+        { "cabalist-unseen", 15, MT_CABALIST, 59 },
+        { "advocate-unseen", 16, MT_ADVOCATE, 59 },
+    } };
+    CaptureNativeCatacombsAiLanes(
+        [this](const CatacombsAiLane &lane) {
+            Monster *actor = PrepareCatacombsActor(lane.depth, lane.type,
+                lane.uniqueId < 0 ? nullptr : &UniqueMonstersData[lane.uniqueId], lane.x);
+            currentLevel().setId(LevelId { .levelNum = static_cast<uint8_t>(lane.depth), .type = DTYPE_HELL });
+            visibleTransparencyRegions()[0] = true; // The open arena is fully visible, including Fireball's render correction.
+            tileProperties()[1] = TileProperties::Solid | TileProperties::BlockMissile;
+            for (int i = 0; i < 112; ++i) {
+                tileAt(1, i).setPiece(1); tileAt(110, i).setPiece(1);
+                tileAt(i, 1).setPiece(1); tileAt(i, 110).setPiece(1);
+            }
+            const std::string_view name { lane.name };
+            if (name.find("unseen") != std::string_view::npos) actor->hitPoints = actor->maxHitPoints / 4;
+            if (name.find("wounded") != std::string_view::npos) actor->hitPoints = actor->maxHitPoints / 4;
+            if (name.find("blocked") != std::string_view::npos) tileAt(55, 50).setPiece(1);
+            return actor;
+        }, root, "native-hell-ai.json", "godevilution-hell-ai",
+        "prepared-original-diablo-hell-ai-free-run", lanes, true,
+        [](const CatacombsAiLane &lane, Monster &, int tick) {
+            if (std::string_view { lane.name }.find("unseen") == std::string_view::npos) return;
+            if (tick == 5 || tick == 10) {
+                tileAt(MyPlayer->position.tile).setPlayer(0);
+                const Point destination = tick == 5 ? Point { 60, 49 } : Point { 70, 70 };
+                MyPlayer->position.tile = MyPlayer->position.future = MyPlayer->position.old = destination;
+                tileAt(destination).setPlayer(1);
+            }
+            if (tick == 10) {
+                for (Tile &tile : tiles()) tile.removeFlags(DungeonFlag::Visible);
+            }
+        });
+    visibleTransparencyRegions() = savedTransparency;
 }

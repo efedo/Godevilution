@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Devilution.Tests;
 
-/** Public-table-only, genuinely bound Cathedral/Catacombs owners; no retail geometry or detached owner substitutes. */
+/** Public-table-only, family-correct native owners; no retail geometry or detached owner substitutes. */
 internal sealed class NativeShrineTestFixture
 {
     private const int Cells = 112 * 112;
@@ -18,6 +18,9 @@ internal sealed class NativeShrineTestFixture
         .GetField("nativePopulationPolicy", BindingFlags.NonPublic | BindingFlags.Instance)!;
     private static readonly Lazy<AuthoritativeCathedralPopulationMetadata> Cathedral = new(CreateCathedralMetadata);
     private static readonly Lazy<AuthoritativeCatacombsPopulationMetadata> Catacombs = new(CreateCatacombsMetadata);
+    private static readonly Lazy<AuthoritativeCatacombsDoorCatalog> CatacombsDoors = new(() => AuthoritativeCatacombsDoorCatalog.Load(Catacombs.Value));
+    private static readonly Lazy<AuthoritativeCatacombsDoorCatalog> CavesDoors = new(() => AuthoritativeCatacombsDoorCatalog.LoadCaves(
+        CavesMetadataTestFixture.Load(CavesMetadataTestFixture.CreateTables(population: true))));
     private static readonly Lazy<AuthoritativeCathedralMonsterRuntimeCatalog> MonsterCatalog = new(() =>
         AuthoritativeCathedralMonsterRuntimeCatalog.LoadTable(OpenTables().Single(value =>
             value.SourcePath == AuthoritativeCathedralMonsterRuntimeCatalog.TableName)));
@@ -36,6 +39,7 @@ internal sealed class NativeShrineTestFixture
     internal AuthoritativePlayerClassCatalog Classes { get; }
     internal AuthoritativeSpellBookCatalog SpellBooks { get; }
     internal AuthoritativeCathedralItemRuntimeProfile ItemProfile => items;
+    internal AuthoritativeNativeDungeonFamilyContext FamilyContext { get; }
     internal AuthoritativeWorldObject Shrine => World.Objects[ShrineEntityId];
 
     internal NativeShrineTestFixture(int depth, int shrineType, uint seed = 2588, DiabloGameMode mode = DiabloGameMode.SinglePlayer, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null, int? nativeCandleAnimationCount = null, bool nativeMovement = false, bool nativeVision = false, IReadOnlyList<AuthoritativeNativeMonsterPhase>? restoredMonsterPhases = null)
@@ -46,6 +50,7 @@ internal sealed class NativeShrineTestFixture
     {
         if (sarcophagusTrapMissile is not null) { nativeObjectType = 48; additionalNativeObjectType = 53; }
         level = (uint)depth;
+        FamilyContext = AuthoritativeNativeDungeonFamilyContext.ForLevel(level);
         Spells = AuthoritativeSpellCatalog.LoadTsv("spells.tsv", File.ReadAllText(Path.Combine(RepositoryRoot(), "server/content/base/spells.tsv")));
         SpellBooks = AuthoritativeSpellBookCatalog.LoadTsv("spell_books.tsv", File.ReadAllText(Path.Combine(RepositoryRoot(), "server/content/base/spell_books.tsv")));
         Classes = AuthoritativePlayerClassCatalog.LoadTsv("classes.tsv", File.ReadAllText(Path.Combine(RepositoryRoot(), "server/content/base/classes.tsv")));
@@ -178,8 +183,7 @@ internal sealed class NativeShrineTestFixture
         if (production is not null)
             itemBindings = AuthoritativeCathedralNativePopulationBuilder.BuildItemBindings(nativeItems, Items, Spells,
                 state, [(sbyte)(2 * depth)], [], [], production.Sidecars, includeUniqueLoot: true,
-                includeCompleteAllowlist: true, depth <= 4 ? AuthoritativeNativeDungeonFamilyContext.Cathedral(depth)
-                    : AuthoritativeNativeDungeonFamilyContext.Catacombs(depth));
+                includeCompleteAllowlist: true, FamilyContext);
         actors = new(Fingerprint, state.MonsterSlots, state.ActiveMonsterIds, 5, state.MonsterPetrified,
             records, (_, _, _, _) => throw new InvalidOperationException("No skeleton reservations in this fixture."),
             nativeActor?.NativeInitialization is { InitialState.Mode: 11 } emerging ? [new(4, nativeActor.EntityId, level,
@@ -202,8 +206,7 @@ internal sealed class NativeShrineTestFixture
             Enumerable.Range(0, 128).Select(slot => new DiabloCathedralItemSlotEntityBinding(slot, 0)).ToArray())]);
         AuthoritativeCathedralItemRuntime.ValidateCheckpointShape(checkpoint,
             new Dictionary<uint, AuthoritativeNativeDungeonFamilyContext> {
-                [level] = depth <= 4 ? AuthoritativeNativeDungeonFamilyContext.Cathedral(depth)
-                    : AuthoritativeNativeDungeonFamilyContext.Catacombs(depth),
+                [level] = FamilyContext,
             });
         items = new(Fingerprint, Fingerprint, checkpoint, nativeItems, new(depth, GameMode: mode),
             MonsterCatalog.Value,
@@ -212,17 +215,19 @@ internal sealed class NativeShrineTestFixture
             NativeSpellBindings: Spells.Definitions.Where(spell => spell.NativeSpellId != 0)
                 .ToDictionary(spell => (int)spell.NativeSpellId, spell => (int)spell.SpellId)
                 .Append(new KeyValuePair<int, int>(0, 0)).ToDictionary(pair => pair.Key, pair => pair.Value));
+        var doorCatalog = FamilyContext.IsCatacombs ? CatacombsDoors.Value : FamilyContext.IsCaves ? CavesDoors.Value : null;
         if (depth <= 4) {
             var request = AuthoritativeCathedralFreshLevelGenerator.CreateRequest(metadata, depth, 2588, 0,
                 AuthoritativeCathedralEntry.Main, new(6400, 0, 5, 8, new(56, 56), true), "restore-fixture");
             owner = AuthoritativeCathedralNativePopulationPolicy.CreateLevelEntry(request, state, actors, initial, items).Bindings;
         } else {
+            // Hell has no mutable special/door overlay; match the production Hell backing.
             var backing = new AuthoritativeLevel(level, 112, 112, nativePieceLayer: state.Pieces,
                 nativeTransparency: nativeVision ? new ushort[Cells] : null,
-                nativeSpecialLayer: new ushort[Cells], nativePieceProperties: Enumerable.Range(0, 1379).ToDictionary(value => (ushort)value, _ => AuthoritativeDunTileFlags.None));
-            owner = new(AuthoritativeNativePopulationFamily.Catacombs, depth, state, actors, initial, backing,
+                nativeSpecialLayer: FamilyContext.IsHell ? [] : new ushort[Cells], nativePieceProperties: Enumerable.Range(0, 1379).ToDictionary(value => (ushort)value, _ => AuthoritativeDunTileFlags.None));
+            owner = new((AuthoritativeNativePopulationFamily)FamilyContext.Family, depth, state, actors, initial, backing,
                 Catacombs.Value.Population.Monsters.Select(value => value.PopulationDefinition).ToArray(), items,
-                catacombsDoorCatalogFingerprint: AuthoritativeCatacombsDoorCatalog.Load(Catacombs.Value).Fingerprint);
+                catacombsDoorCatalogFingerprint: doorCatalog?.Fingerprint);
             owner.BindGenerationFingerprint(Fingerprint);
         }
         items = items with { GenerationFingerprint = owner.Fingerprint,
@@ -245,7 +250,7 @@ internal sealed class NativeShrineTestFixture
         typeof(DiabloWorldState).GetField("nativePopulationMultiplayer", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(World, mode == DiabloGameMode.Multiplayer);
         if (depth >= 5) {
             PopulationField.SetValue(World, owner);
-            World.ConfigureNativeCatacombsDoors(owner, AuthoritativeCatacombsDoorCatalog.Load(Catacombs.Value), []);
+            if (doorCatalog is not null) World.ConfigureNativeCatacombsDoors(owner, doorCatalog, []);
             IReadOnlyList<AuthoritativeNativeMonsterPhase> phases = nativeActor?.NativeInitialization
                 is { InitialState.Mode: 7, InitialState.Ai: 12 } gargoyle ? [new(4, nativeActor.EntityId, level,
                     gargoyle.Binding.NativeTypeId, Fingerprint, gargoyle.NativeSpecialAttackFrameCount,

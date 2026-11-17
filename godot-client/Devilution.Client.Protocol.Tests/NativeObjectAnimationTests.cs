@@ -49,7 +49,7 @@ public sealed class NativeObjectAnimationTests
         evidence.ObserveObjectDraw(2, 9, type, level, false, true, "missing native object sheet");
         Assert.Contains($"L{level}", Assert.Throws<InvalidOperationException>(() => evidence.Capture()).Message);
         var legacy = new NativeSpriteJourneyEvidence("object");
-        legacy.ObserveObjectDraw(1, 9, type, 9, false, true, "Later floor");
+        legacy.ObserveObjectDraw(1, 9, type, 17, false, true, "Later floor");
         Assert.Empty(legacy.Capture());
     }
 

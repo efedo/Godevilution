@@ -38,7 +38,7 @@ public sealed class AuthoritativeCavesTrapNovaTests
         Assert.Throws<InvalidDataException>(() => balls[0].NativeTrapArrow!.ValidateShape(Capture(balls[0]) with { TraveledX = 1 }));
     }
 
-    [Theory] [InlineData(8, true)] [InlineData(13, true)] [InlineData(9, false)]
+    [Theory] [InlineData(8, true)] [InlineData(17, true)] [InlineData(9, false)]
     public void NovaCannotBeForgedAsAnotherTrapFamily(int depth, bool intrinsic)
     {
         var random = new DeterministicLegacyRandom(2588);

@@ -56,8 +56,8 @@ public sealed partial record DiabloCohortState
         foreach (var projectile in arrows) {
             var arrow = projectile.NativeTrapArrow!;
             arrow.ValidateShape(projectile);
-            if (arrow.MissileTypeId is 4 or 42 && !NativeDungeonFamilies.Caves.Contains(projectile.LevelId))
-                throw new InvalidDataException("An intrinsic Nova belongs only to a Caves chest.");
+            if (arrow.MissileTypeId is 4 or 42 && !NativeDungeonFamilies.SupportsNovaChestTraps(projectile.LevelId))
+                throw new InvalidDataException("An intrinsic Nova belongs only to a Caves or Hell chest.");
             if (arrow.IntrinsicChest) {
                 if (!objects.TryGetValue(projectile.SourceEntityId, out var chest)
                     || chest.NativeObjectId is < 68 or > 70 || !chest.Activated || chest.TrapArmed

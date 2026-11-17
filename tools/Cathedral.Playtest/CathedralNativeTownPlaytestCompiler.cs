@@ -25,6 +25,7 @@ public sealed record CathedralNativeTownPlaytestCompilerOptions(
 
     /** Optional compiled L9-L12 inputs; carrying them never enables Caves descent. */
     public string? CavesMetadataDirectory { get; init; }
+    public string? HellMetadataDirectory { get; init; }
 }
 
 /** Closed outer profile. The nested format-4 class profile remains the original identity and is copied unchanged. */
@@ -168,6 +169,9 @@ public static class CathedralNativeTownPlaytestCompiler
 
         if (options.CavesMetadataDirectory is not null && !options.AllClasses)
             throw new ArgumentException("Only the all-class Town profile carries Caves metadata.", nameof(options));
+        if (options.HellMetadataDirectory is not null && !options.AllClasses)
+            throw new InvalidDataException("Hell inputs require an all-class profile.");
+        var hell = options.HellMetadataDirectory is { } hellDirectory ? HellPopulationMetadataCompiler.LoadDirectory(hellDirectory) : null;
         var caves = options.CavesMetadataDirectory is { } cavesDirectory ? CavesPopulationMetadataCompiler.LoadDirectory(cavesDirectory) : null;
 
         var classProfilePath = Path.Combine(classRoot, ClassProfileFileName);
@@ -199,6 +203,9 @@ public static class CathedralNativeTownPlaytestCompiler
             if (caves is not null)
                 WritePack(Path.Combine(stagingRoot, AuthoritativeCavesPopulationMetadata.ProfileSidecarDirectory), caves.ToProfileSidecar());
 
+            if (hell is not null)
+                WritePack(Path.Combine(stagingRoot, AuthoritativeHellPopulationMetadata.ProfileSidecarDirectory), hell.ToProfileSidecar());
+
             var innerProfile = JsonDocument.Parse(classProfile.GetRawText());
             using (innerProfile) {
                 var contentPack = LoadProfilePack(stagingRoot, innerProfile.RootElement, "contentDirectory");
@@ -215,6 +222,8 @@ public static class CathedralNativeTownPlaytestCompiler
                         Path.Combine(stagingRoot, AuthoritativeCatacombsPopulationMetadata.ProfileSidecarDirectory))];
                 if (caves is not null)
                     packs = [.. packs, ContentPackLoader.LoadManifestDirectory(Path.Combine(stagingRoot, AuthoritativeCavesPopulationMetadata.ProfileSidecarDirectory))];
+                if (hell is not null)
+                    packs = [.. packs, ContentPackLoader.LoadManifestDirectory(Path.Combine(stagingRoot, AuthoritativeHellPopulationMetadata.ProfileSidecarDirectory))];
                 var manifest = new ContentManifest(contentPack.Id, contentPack.Version, packs);
                 var composed = ComposedContent.Compose(manifest);
                 var townCatalog = AuthoritativeNativeTownCatalog.Load(composed);
@@ -223,6 +232,8 @@ public static class CathedralNativeTownPlaytestCompiler
                     var classes = AllClassStarts(runtimePack);
                     foreach (var start in classes) {
                         var activation = town.ActivateNativeTownClass(composed, start.ClassId, options.TownSeed);
+                        if (activation.NativeHellMetadata?.Fingerprint != hell?.Fingerprint)
+                            throw new InvalidDataException("The server did not load the profile's Hell inputs unchanged.");
                         if (activation.NativeCavesMetadata?.Fingerprint != caves?.Fingerprint)
                             throw new InvalidDataException("The server did not load the profile's Caves inputs unchanged.");
                         if (activation.NativeCatacombsMetadata?.Fingerprint != catacombs?.Fingerprint)

@@ -90,9 +90,21 @@ diablo_classes=(
 )
 client_classes=(NativeArchiveOracleTests)
 
+# 2.8e: archive-free Hell AI and monster missiles, including native unique overrides.
+captures+=("theme_item_generation_test|ThemeRoomGenerationTest.CaptureNativeHellAi|GODEVILUTION_HELL_AI_ORACLE_DIRECTORY")
+diablo_classes+=(AuthoritativeHellAiNativeOracleTests)
+
 # 2.7d: archive-free Caves geometry/population, including multiplayer and all L9-L12 depths.
 captures+=("theme_item_generation_test|ThemeRoomGenerationTest.CaptureCavesPopulation|GODEVILUTION_CAVES_POPULATION_ORACLE_DIRECTORY")
 diablo_classes+=(AuthoritativeCavesPopulationNativeOracleTests)
+# 2.8c: archive-free Hell population, including the Diablo quads and multiplayer.
+captures+=("theme_item_generation_test|ThemeRoomGenerationTest.CaptureHellPopulation|GODEVILUTION_HELL_POPULATION_ORACLE_DIRECTORY")
+diablo_classes+=(AuthoritativeHellPopulationNativeOracleTests)
+
+
+# 2.8b: archive-free Hell generation, bundled Diablo quads and seeded RNG boundaries.
+captures+=("theme_item_generation_test|ThemeRoomGenerationTest.CaptureHellGeneration|GODEVILUTION_HELL_GENERATION_ORACLE_DIRECTORY")
+diablo_classes+=(AuthoritativeHellGenerationNativeOracleTests)
 
 # 2.5c part B: archive-free fountains, random shrines and burning crosses.
 captures+=("theme_item_generation_test|ThemeRoomGenerationTest.CaptureNativeThemeEffectsPartB|GODEVILUTION_THEME_EFFECTS_PART_B_ORACLE_DIRECTORY")

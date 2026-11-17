@@ -181,11 +181,52 @@ public sealed class NativeCavesCombatTacticsTests
         Assert.False(restocked);
     }
 
-    private static Snapshot Scene()
+    [Theory]
+    [InlineData(13U)] [InlineData(14U)] [InlineData(15U)] [InlineData(16U)]
+    public void HellPackGuardAndPotionBudgetUseTheSameBounds(uint level)
+    {
+        var scene = Scene(level); var player = scene.Players[0];
+        var guard = new NativeCavesTravelGuard();
+        player.PositionX = 10; player.PositionY = 5;
+        Assert.False(guard.Observe(scene, player));
+        player.PositionY = 9;
+        scene.Monsters.Add(Enumerable.Range(0, 3).Select(index => new MonsterSnapshot {
+            EntityId = (uint)index + 10, LevelId = level, Alive = true,
+            NativeAi = "Counselor", PositionX = 9 + index, PositionY = 12,
+        }));
+        Assert.True(guard.Observe(scene, player));
+        Assert.Equal((10, 5), guard.Retreat);
+        var recovery = new NativeCavesCombatRecovery();
+        var budget = recovery.ClearingBudget(scene, player, 16);
+        Assert.False(budget.Exhausted(scene, 15));
+        Assert.False(budget.Exhausted(scene, 14));
+        Assert.True(recovery.ClearingBudget(scene, player, 14).Exhausted(scene, 13));
+    }
+
+    [Theory]
+    [InlineData(13U)] [InlineData(14U)] [InlineData(15U)] [InlineData(16U)]
+    public async Task HellResupplyUsesTheVisitedL13WarpAndReturnsToTheSameFloor(uint level)
+    {
+        var recovery = new NativeCavesCombatRecovery(); var actions = new List<string>();
+        await recovery.RestockAsync(level,
+            (destination, flee) => { actions.Add($"{destination}/{flee}"); return Task.CompletedTask; },
+            () => { actions.Add("restock"); return Task.CompletedTask; });
+        var expected = Enumerable.Range(13, (int)level - 13).Reverse().Select(up => $"{up}/True")
+            .Concat(new[] { "0/True", "restock", "13/False" })
+            .Concat(Enumerable.Range(14, Math.Max(0, (int)level - 13)).Select(down => $"{down}/False"));
+        Assert.Equal(expected, actions);
+    }
+
+    [Theory]
+    [InlineData(0U)] [InlineData(4U)] [InlineData(5U)] [InlineData(8U)] [InlineData(17U)]
+    public void DeepTacticsDoNotChangeTownEarlierFloorsOrHellfire(uint level)
+        => Assert.False(NativeCavesCombatRecovery.SupportsLevel(level));
+
+    private static Snapshot Scene(uint level = 11)
     {
         var scene = new Snapshot { Tick = 1 };
-        scene.Players.Add(new PlayerSnapshot { EntityId = 1, LevelId = 11, Life = 14464 });
-        scene.LevelGeometry.Add(new LevelGeometrySnapshot { LevelId = 11, Width = 30, Height = 30 });
+        scene.Players.Add(new PlayerSnapshot { EntityId = 1, LevelId = level, Life = 14464 });
+        scene.LevelGeometry.Add(new LevelGeometrySnapshot { LevelId = level, Width = 30, Height = 30 });
         return scene;
     }
 }
