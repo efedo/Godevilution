@@ -97,14 +97,28 @@ public sealed class NativePlayerMeleeHitTests
     }
 
     [Theory]
-    [InlineData(false, 0U, 25)] [InlineData(true, 0U, 25)]
-    [InlineData(false, 988045466U, 21)] [InlineData(true, 988045466U, 21)]
-    public void NativeUndeadCrownUsesTheAttackStreamBeforeDeathLoot(bool fatal, uint seed, int lifeStealQ6)
+    [InlineData(false, 0U, 25, 0U, 6000)] [InlineData(true, 0U, 25, 0U, 6000)]
+    [InlineData(false, 988045466U, 21, 0U, 6000)] [InlineData(true, 988045466U, 21, 0U, 6000)]
+    [InlineData(false, 0U, 44, AuthoritativeEquipmentAttackEffectRules.StealLife3Flag, 6000)]
+    [InlineData(true, 0U, 44, AuthoritativeEquipmentAttackEffectRules.StealLife3Flag, 6000)]
+    [InlineData(false, 988045466U, 40, AuthoritativeEquipmentAttackEffectRules.StealLife3Flag, 6000)]
+    [InlineData(true, 988045466U, 40, AuthoritativeEquipmentAttackEffectRules.StealLife3Flag, 6000)]
+    [InlineData(false, 0U, 57, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6000)]
+    [InlineData(true, 0U, 57, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6000)]
+    [InlineData(false, 988045466U, 53, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6000)]
+    [InlineData(true, 988045466U, 53, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6000)]
+    [InlineData(false, 0U, 57, AuthoritativeEquipmentAttackEffectRules.StealLife3Flag | AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6000)]
+    [InlineData(true, 0U, 57, AuthoritativeEquipmentAttackEffectRules.StealLife3Flag | AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6000)]
+    [InlineData(false, 0U, 20, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6380)]
+    [InlineData(true, 0U, 20, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6380)]
+    [InlineData(false, 0U, 0, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6400)]
+    [InlineData(true, 0U, 0, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6400)]
+    public void NativeUndeadCrownUsesTheAttackStreamBeforeDeathLoot(bool fatal, uint seed, int lifeStealQ6, uint fixedLifeFlags, int lifeBefore)
     {
         var f = new NativeMonsterAnimationFixture(11, nativeType: 85);
         f.Target.ArmorClass = 0;
         var player = f.Player;
-        player.Life = 6000;
+        player.Life = lifeBefore;
         player.Attributes = new(new(30, 30), new(10, 10), new(20, 20), new(25, 25));
         player.Equipment.Add(new(4, 1, AuthoritativeItemState.Empty with {
             ItemType = 1, ItemClass = 1, MinDamage = 10, MaxDamage = 10, StatFlag = true,
@@ -113,6 +127,10 @@ public sealed class NativePlayerMeleeHitTests
             ItemType = 7, ItemClass = 2, Magical = 2, Identified = true, StatFlag = true,
             Flags = AuthoritativeEquipmentAttackEffectRules.RandomStealLifeFlag,
         }));
+        if (fixedLifeFlags != 0)
+            player.Equipment.Add(new(1, 3, AuthoritativeItemState.Empty with {
+                ItemType = 12, Magical = 1, Identified = true, StatFlag = true, Flags = fixedLifeFlags,
+            }));
         if (fatal) f.Target.ApplyDamageQ6(f.Target.HitPointsQ6 - 64);
         var preview = fatal ? f.Simulation.WorldState.PrepareCathedralDeathLoot(f.Target, player, [player]) : null;
         if (fatal) Assert.NotNull(preview);
@@ -122,8 +140,11 @@ public sealed class NativePlayerMeleeHitTests
             random, playerClasses: f.NativeWorld.Classes);
         var result = processor.Execute(player, new DiabloAttackIntent(f.Target.EntityId), 2, [player]);
         Assert.True(result.Succeeded);
-        Assert.Equal(6000 + lifeStealQ6, player.Life);
-        Assert.Equal(lifeStealQ6, Assert.Single(result.Events, e => e.Kind == DiabloGameplayEventKind.Healing).AmountQ6);
+        Assert.Equal(lifeBefore + lifeStealQ6, player.Life);
+        if (lifeStealQ6 > 0)
+            Assert.Equal(lifeStealQ6, Assert.Single(result.Events, e => e.Kind == DiabloGameplayEventKind.Healing).AmountQ6);
+        else
+            Assert.DoesNotContain(result.Events, e => e.Kind == DiabloGameplayEventKind.Healing);
         var expected = new DeterministicLegacyRandom(seed);
         expected.Discard(4); // Hit, damage, critical, GenerateRnd(damageQ6 / 8) before startKill.
         Assert.Equal(fatal ? preview!.Loot.FinalRandomState : expected.State, random.State);
@@ -131,8 +152,10 @@ public sealed class NativePlayerMeleeHitTests
         if (fatal) {
             Assert.Equal(preview!.Loot.Items, f.Simulation.WorldState.CaptureCathedralItems()!.Levels[0].Items);
             var order = result.Events.Select(e => e.Kind).ToList();
-            Assert.True(order.IndexOf(DiabloGameplayEventKind.Damage) < order.IndexOf(DiabloGameplayEventKind.Healing));
-            Assert.True(order.IndexOf(DiabloGameplayEventKind.Healing) < order.IndexOf(DiabloGameplayEventKind.Experience));
+            if (lifeStealQ6 > 0) {
+                Assert.True(order.IndexOf(DiabloGameplayEventKind.Damage) < order.IndexOf(DiabloGameplayEventKind.Healing));
+                Assert.True(order.IndexOf(DiabloGameplayEventKind.Healing) < order.IndexOf(DiabloGameplayEventKind.Experience));
+            }
         }
     }
 

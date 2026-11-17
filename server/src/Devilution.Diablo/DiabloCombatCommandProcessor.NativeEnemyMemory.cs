@@ -23,12 +23,15 @@ public sealed partial class DiabloCombatCommandProcessor
         => world.FindLevelGeometry(monster.LevelId)?.IsSameTransparencyRegion(monster.PositionX,
             monster.PositionY, player.FuturePositionX, player.FuturePositionY) ?? true;
 
-    /** monsters.cpp: these AIs pass position.last to RandomWalk/RoundWalk; Zombie/Fallen/Fat/Sneak use live targets. */
+    /** monsters.cpp: these AIs pass position.last to RandomWalk/RoundWalk; Zombie/Fat/Sneak use live targets. */
     private int NativeMovementDirection(AuthoritativeCombatTarget monster, AuthoritativePlayerState player)
-        => monster.NativeAi is "SkeletonMelee" or "Scavenger" or "GoatMelee" or "Gharbad" or "Gargoyle"
+        // Fallen's Normal goal delegates to SkeletonAi; its rally Attack goal
+        // pursues the live enemy. Fear already supplies an explicit retreat direction.
+        => (monster.NativeAi == "Fallen" && monster.FallenRallyTicks == 0 && !monster.FallenRallyAttackPending
+            || monster.NativeAi is "SkeletonMelee" or "Scavenger" or "GoatMelee" or "Gharbad" or "Gargoyle"
             or "Rhino" or "SkeletonKing" or "Butcher" or "HorkDemon" or "Bat" or "Counselor"
             or "GoatRanged" or "Acid" or "AcidUnique" or "Magma" or "Storm" or "Mega"
-            or "Snake" or "Succubus" or "LazarusSuccubus" or "Diablo"
+            or "Snake" or "Succubus" or "LazarusSuccubus" or "Diablo")
                 ? NativeRememberedEnemyDirection(monster, player)
                 : GetDirection(monster.PositionX, monster.PositionY, player.PositionX, player.PositionY);
 }

@@ -277,11 +277,21 @@ public sealed partial class DiabloCombatCommandProcessor
     private void ApplyEquipmentAttackEffects(
         AuthoritativePlayerState player,
         int damageQ6,
-        ICollection<DiabloGameplayEvent> events)
+        ICollection<DiabloGameplayEvent> events,
+        bool ranged = false)
     {
+        var flags = GetUsableEquipmentFlags(player);
+        // Preserve the separate legacy missile replay policy: consume the random
+        // roll, then use the fixed rate. PlrHitMonst's sum applies to melee;
+        // native MonsterMHit does not run that melee resource block.
+        if (ranged && (flags & AuthoritativeEquipmentAttackEffectRules.RandomStealLifeFlag) != 0
+            && (flags & (AuthoritativeEquipmentAttackEffectRules.StealLife3Flag | AuthoritativeEquipmentAttackEffectRules.StealLife5Flag)) != 0) {
+            _ = random.GenerateRnd(damageQ6 / rules.RandomStealLifeDivisor);
+            flags &= ~AuthoritativeEquipmentAttackEffectRules.RandomStealLifeFlag;
+        }
         var gain = AuthoritativeEquipmentAttackEffectRules.Resolve(
             damageQ6,
-            GetUsableEquipmentFlags(player),
+            flags,
             random.GenerateRnd,
             rules.RandomStealLifeDivisor,
             rules.StealLife3Percent,

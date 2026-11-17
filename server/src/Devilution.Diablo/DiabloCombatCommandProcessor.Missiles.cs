@@ -959,7 +959,7 @@ public sealed partial class DiabloCombatCommandProcessor
             }
             ApplyEquipmentKnockback(owner, target, nativeDamageQ6, players);
             if (nativeDamageQ6 > 0)
-                ApplyEquipmentAttackEffects(owner, nativeDamageQ6, nativeEvents);
+                ApplyEquipmentAttackEffects(owner, nativeDamageQ6, nativeEvents, ranged: true);
             foreach (var gameplayEvent in nativeEvents)
                 events.Add(new DiabloDirectedGameplayEvent(owner, gameplayEvent));
             return true;
@@ -1015,7 +1015,7 @@ public sealed partial class DiabloCombatCommandProcessor
         }
         ApplyEquipmentKnockback(owner, target, projectile.DamageQ6, players);
         if (projectile.DamageQ6 > 0)
-            ApplyEquipmentAttackEffects(owner, projectile.DamageQ6, gameplayEvents);
+            ApplyEquipmentAttackEffects(owner, projectile.DamageQ6, gameplayEvents, ranged: true);
         foreach (var gameplayEvent in gameplayEvents)
             events.Add(new DiabloDirectedGameplayEvent(owner, gameplayEvent));
         return true;

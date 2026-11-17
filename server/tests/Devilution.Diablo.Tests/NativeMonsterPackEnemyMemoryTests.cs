@@ -1,3 +1,4 @@
+using Devilution.Engine;
 using Devilution.Tests;
 using Xunit;
 
@@ -5,6 +6,26 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class NativeMonsterPackEnemyMemoryTests
 {
+    [Theory]
+    [InlineData(false, 40)] [InlineData(true, 41)]
+    public void UnseenFallenUsesMemoryNormallyAndTheLiveEnemyOnlyWhileRallied(bool rallied, int expectedY)
+    {
+        var f = new NativeMonsterAnimationFixture(5, nativeType: 7, nativeVision: true);
+        f.Player.PositionX = 60; f.Player.PositionY = 60;
+        f.Target.RestoreActiveForTicks(255);
+        var remembered = new AuthoritativeCathedralPopulationPoint(41, 40);
+        f.Target.RestoreNativeAiVars(new(0, 0, false, 1, 0, 0) { LastSeenEnemy = remembered });
+        if (rallied) f.Target.StartFallenRally(105);
+        var rules = AuthoritativeCombatRules.LoadTsv("combat.tsv", CatacombsAiNativeOracle.ReadShipped("combat.tsv"), 0);
+        var processor = new DiabloCombatCommandProcessor(f.Simulation.WorldState, f.NativeWorld.Spells, rules,
+            new DeterministicLegacyRandom(2588));
+        processor.AdvanceTick(1, [f.Player]);
+        Assert.True(f.Target.IsMoving);
+        Assert.Equal((41, expectedY), (f.Target.FuturePositionX, f.Target.FuturePositionY));
+        Assert.Equal(remembered, f.Target.NativeAiVars!.LastSeenEnemy);
+        Assert.Equal(254, f.Target.ActiveForTicks);
+    }
+
     [Theory] [InlineData(true)] [InlineData(false)]
     public void PackActivationCopiesTheActivatingCurrentTileOnlyWhenActivityIsTransferred(bool follower)
     {

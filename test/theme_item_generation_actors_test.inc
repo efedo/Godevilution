@@ -326,7 +326,7 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 	const std::filesystem::path root = std::filesystem::absolute(directory);
 	ASSERT_TRUE(std::filesystem::is_directory(root));
 	ASSERT_TRUE(std::filesystem::is_empty(root)) << "Never overwrite retained native AI evidence.";
-	const std::array<CatacombsAiLane, 20> lanes { {
+	const std::array<CatacombsAiLane, 21> lanes { {
 		{ "zombie", 5, MT_YZOMBIE },
 		{ "fallen", 5, MT_BFALLSP },
 		{ "skeleton", 5, MT_XSKELAX },
@@ -348,6 +348,7 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 		{ "skeleton-unseen", 5, MT_XSKELAX, 59 },
 		{ "goat-melee-unseen", 6, MT_BGOATMC, 59 },
 		{ "rhino-unseen", 7, MT_HORNED, 59 },
+		{ "fallen-unseen", 5, MT_BFALLSP, 59 },
 	} };
 	CaptureNativeCatacombsAiLanes(
 	    [this](const CatacombsAiLane &lane) {
