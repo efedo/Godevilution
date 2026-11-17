@@ -944,7 +944,7 @@ public sealed partial class DiabloCombatCommandProcessor
                         PlayerDeathReason.MonsterOrTrap);
                 }
             }
-            ApplyResolvedDamageQ6(owner, target, nativeDamageQ6, nativeEvents, hitReaction: NativeMonsterHitReaction.Missile);
+            ApplyResolvedDamageQ6(owner, target, nativeDamageQ6, nativeEvents, hitReaction: NativeMonsterHitReaction.Missile, nativeArrowHit: true, arrowOriginX: projectile.StartX, arrowOriginY: projectile.StartY);
             var elemental = AuthoritativeEquipmentElementalDamageRules.Resolve(
                 owner.Equipment,
                 random.GenerateRnd,
@@ -957,7 +957,6 @@ public sealed partial class DiabloCombatCommandProcessor
                     elemental.Lightning,
                     nativeEvents);
             }
-            ApplyEquipmentKnockback(owner, target, nativeDamageQ6, players);
             if (nativeDamageQ6 > 0)
                 ApplyEquipmentAttackEffects(owner, nativeDamageQ6, nativeEvents, ranged: true);
             foreach (var gameplayEvent in nativeEvents)
@@ -1005,7 +1004,9 @@ public sealed partial class DiabloCombatCommandProcessor
             owner,
             target,
             projectile.DamageQ6,
-            gameplayEvents, hitReaction: projectile.AttackHit ? NativeMonsterHitReaction.Missile : NativeMonsterHitReaction.None);
+            gameplayEvents, hitReaction: projectile.AttackHit ? NativeMonsterHitReaction.Missile : NativeMonsterHitReaction.None,
+            nativeArrowHit: projectile.AttackHit && OwnsNativeMonsterTiming(target),
+            arrowOriginX: projectile.StartX, arrowOriginY: projectile.StartY);
         if (projectile.AttackHit && target.HitPointsQ6 > 0) {
             ApplyWeaponArrowElementalDamage(
                 owner,
@@ -1013,7 +1014,8 @@ public sealed partial class DiabloCombatCommandProcessor
                 projectile,
                 gameplayEvents);
         }
-        ApplyEquipmentKnockback(owner, target, projectile.DamageQ6, players);
+        if (!OwnsNativeMonsterTiming(target))
+            ApplyEquipmentKnockback(owner, target, projectile.DamageQ6, players);
         if (projectile.DamageQ6 > 0)
             ApplyEquipmentAttackEffects(owner, projectile.DamageQ6, gameplayEvents, ranged: true);
         foreach (var gameplayEvent in gameplayEvents)

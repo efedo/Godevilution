@@ -352,6 +352,8 @@ public sealed partial class DiabloCombatCommandProcessor
         bool applyElemental,
         ICollection<DiabloGameplayEvent> events)
     {
+        var impactX = target.PositionX;
+        var impactY = target.PositionY;
         var targetDistance = checked((int)DeterministicGridMetrics.ChebyshevDistance(
             target.PositionX,
             target.PositionY,
@@ -403,16 +405,16 @@ public sealed partial class DiabloCombatCommandProcessor
         // tryLiftGargoyle returns before native damage, leech and knockback.
         var nativeMeleeHit = OwnsNativeMonsterTiming(target) && attackHit && !gargoyleWake;
         ApplyResolvedDamageQ6(player, target, damageQ6, events, nativeMeleeHit: nativeMeleeHit);
-        // Native DoAttack emits melee WeaponExplosion missiles before
-        // PlrHitMonst resolves physical admission. FireDamage and
-        // LightningDamage therefore still reach a live monster when the
-        // physical roll misses; ranged arrow channels remain captured only
-        // for admitted arrows at launch.
-        if (applyElemental
-            && !gargoyleWake
-            && target.HitPointsQ6 > 0)
-            ApplyEquipmentElementalDamage(player, target, events, ranged: false);
-        ApplyEquipmentKnockback(player, target, damageQ6, players, nativeMeleeHit);
+        // Native explosions test the original swing cell after physical knockback/startHit;
+        // a physical miss still leaves the elemental channel eligible for its own hit roll.
+        if (applyElemental) {
+            if (OwnsNativeMonsterTiming(target))
+                ApplyNativeEquipmentElementalDamage(player, impactX, impactY, events);
+            else if (!gargoyleWake && target.HitPointsQ6 > 0)
+                ApplyEquipmentElementalDamage(player, target, events, ranged: false);
+        }
+        if (!nativeMeleeHit)
+            ApplyEquipmentKnockback(player, target, damageQ6, players);
         if (damageQ6 > 0 && !nativeMeleeHit)
             ApplyEquipmentAttackEffects(player, damageQ6, events);
         return attackHit;

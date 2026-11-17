@@ -178,7 +178,7 @@ public sealed partial class DiabloCombatCommandProcessor
         AuthoritativeCombatTarget target,
         int damageQ6,
         IReadOnlyList<AuthoritativePlayerState> players,
-        bool nativeMeleeHit = false)
+        bool nativeMeleeHit = false, int? originX = null, int? originY = null)
     {
         if (damageQ6 <= 0 && !nativeMeleeHit
             || target.HitPoints <= 0
@@ -188,10 +188,16 @@ public sealed partial class DiabloCombatCommandProcessor
             return;
         }
 
-        var directionX = Math.Sign((long)target.PositionX - player.PositionX);
-        var directionY = Math.Sign((long)target.PositionY - player.PositionY);
+        var directionX = Math.Sign((long)target.PositionX - (originX ?? player.PositionX));
+        var directionY = Math.Sign((long)target.PositionY - (originY ?? player.PositionY));
         if (directionX == 0 && directionY == 0)
             return;
+        if (nativeMeleeHit) {
+            var displacement = DirectionDisplacements[GetDirection(originX ?? player.PositionX, originY ?? player.PositionY,
+                target.PositionX, target.PositionY)];
+            directionX = displacement.X;
+            directionY = displacement.Y;
+        }
         var destinationX = target.PositionX + directionX;
         var destinationY = target.PositionY + directionY;
         if (world.IsWalkable(target.LevelId, destinationX, destinationY)

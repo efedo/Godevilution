@@ -126,8 +126,9 @@ public sealed partial class DiabloCombatCommandProcessor
                     victim.Equipment));
         }
         var damage = DeterministicFixedPointQ6.ToWholeTruncated(damageQ6);
-        var reflectedDamage = 0;
-        if (damage > 0 && victim.ReflectCharges > 0) {
+        var nativeReflect = OwnsNativeMonsterTiming(target);
+        var unblockedReflectedQ6 = 0;
+        if ((nativeReflect ? damageQ6 > 0 : damage > 0) && victim.ReflectCharges > 0) {
             victim.ReflectCharges--;
             var reflectMinimum = reflectSpell?.ReflectDamagePercentMinimum > 0
                 ? reflectSpell.ReflectDamagePercentMinimum
@@ -135,23 +136,20 @@ public sealed partial class DiabloCombatCommandProcessor
             var reflectMaximum = reflectSpell?.ReflectDamagePercentMaximum > 0
                 ? reflectSpell.ReflectDamagePercentMaximum
                 : NativeReflectDamagePercentMaximum;
-            reflectedDamage = checked(
-                damage * random.RandomIntBetween(reflectMinimum, reflectMaximum,
-                    halfOpen: OwnsNativeMonsterTiming(target) && reflectMaximum > reflectMinimum) / 100);
-            if (reflectedDamage > 0) {
+            var percent = random.RandomIntBetween(reflectMinimum, reflectMaximum,
+                halfOpen: nativeReflect && reflectMaximum > reflectMinimum);
+            // monsters.cpp CheckReflect multiplies Q6 damage before dividing by 100.
+            unblockedReflectedQ6 = nativeReflect ? checked(damageQ6 * percent / 100)
+                : DeterministicFixedPointQ6.FromWhole(checked(damage * percent / 100));
+            if (nativeReflect || unblockedReflectedQ6 > 0) {
                 var reflectedEvents = new List<DiabloGameplayEvent>();
-                ApplyResolvedDamageQ6(
-                    victim,
-                    target,
-                    DeterministicFixedPointQ6.FromWhole(reflectedDamage),
-                    reflectedEvents, hitReaction: NativeMonsterHitReaction.StartHit);
+                ApplyResolvedDamageQ6(victim, target, unblockedReflectedQ6, reflectedEvents,
+                    hitReaction: NativeMonsterHitReaction.StartHit);
                 foreach (var reflectedEvent in reflectedEvents)
                     events.Add(new DiabloDirectedGameplayEvent(victim, reflectedEvent));
             }
         }
-        var incomingDamageQ6 = Math.Max(
-            0,
-            damageQ6 - DeterministicFixedPointQ6.FromWhole(reflectedDamage));
+        var incomingDamageQ6 = Math.Max(0, damageQ6 - unblockedReflectedQ6);
         // Direct compatibility fixtures historically store whole life
         // points, while authoritative class-backed players store Q6.
         var usesLegacyWholeLife = victim.LifeMaximum % DeterministicFixedPointQ6.Scale != 0;

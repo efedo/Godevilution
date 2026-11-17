@@ -773,7 +773,8 @@ public sealed partial class DiabloCombatCommandProcessor
         bool nativeTrap = false,
         bool nativeTrapResisted = false,
         bool nativeMeleeHit = false,
-        NativeMonsterHitReaction hitReaction = NativeMonsterHitReaction.None)
+        NativeMonsterHitReaction hitReaction = NativeMonsterHitReaction.None,
+        bool nativeArrowHit = false, int? arrowOriginX = null, int? arrowOriginY = null)
     {
         var wasAlive = target.HitPointsQ6 > 0;
         if (nativeMeleeHit) hitReaction = NativeMonsterHitReaction.StartHit;
@@ -826,8 +827,12 @@ public sealed partial class DiabloCombatCommandProcessor
         // transaction above is non-mutating and keeps invalid loot atomic.
         if (nativeMeleeHit)
             ApplyNativeMeleeResourceEffects(player, damageQ6, events);
-        if (wasAlive && target.HitPointsQ6 > 0)
+        if (wasAlive && target.HitPointsQ6 > 0) {
+            // PlrHitMonst/MonsterMHit knock back before startHit can teleport Blink.
+            if (nativeMeleeHit || nativeArrowHit)
+                ApplyEquipmentKnockback(player, target, damageQ6, lootPlayers, nativeMeleeHit: true, originX: arrowOriginX, originY: arrowOriginY);
             StartNativeMonsterHit(target, player, damageQ6, hitReaction, nativeTrap);
+        }
         if (OwnsNativeMonsterTiming(target)) {
             if (target.HitPointsQ6 <= 0) {
                 world.CancelNativeRangedAction(target.EntityId);

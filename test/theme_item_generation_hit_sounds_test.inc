@@ -15,7 +15,7 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 	LoadMissileData();
 	enum Flag : unsigned { Petrified = 1, Resist = 2, Immune = 4, Zero = 8, Crown = 16,
 		Thorns = 32, Reflect = 64, Arrow = 128, Shifted = 256, Jester = 512, Sleeping = 1024, VariedDamage = 2048, GetHitBonus = 4096,
-		Life3 = 8192, Life5 = 16384, Mana3 = 32768, Mana5 = 65536 };
+		Life3 = 8192, Life5 = 16384, Mana3 = 32768, Mana5 = 65536, Knockback = 131072, Fire = 262144, Lightning = 524288, UnblockedReflect = 1048576, MovingArrowOwner = 2097152 };
 	struct Case { const char *name; const char *source; _monster_id type; int damage; uint32_t seed; unsigned flags; };
 	const Case cases[] {
 		{ "melee-soft", "melee", MT_NZOMBIE, 1, 0, 0 },
@@ -64,6 +64,21 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 		{ "jester-mana5", "melee", static_cast<_monster_id>(85), 20, 2557708932U, Jester | Mana5 },
 		{ "jester-both-highest", "melee", static_cast<_monster_id>(85), 20, 2557708932U, Jester | Crown | Life3 | Life5 | Mana3 | Mana5 },
 		{ "melee-zero-leech", "melee", static_cast<_monster_id>(85), 20, 0, Zero | Crown | Life3 | Life5 | Mana3 | Mana5 },
+		{ "blink-hard-knockback", "melee", MT_BLINK, 20, 0, Knockback },
+		{ "blink-arrow-knockback", "spell", MT_BLINK, 20, 0, Arrow | Knockback },
+		{ "arrow-origin-knockback", "spell", MT_NZOMBIE, 1, 0, Arrow | Knockback | MovingArrowOwner },
+		{ "blink-petrified-knockback", "melee", MT_BLINK, 20, 0, Petrified | Knockback },
+		{ "reflect-unblocked-fraction", "monster", static_cast<_monster_id>(85), 1, 0, Reflect | UnblockedReflect },
+		{ "reflect-unblocked-thorns", "monster", static_cast<_monster_id>(85), 1, 0, Reflect | UnblockedReflect | Thorns },
+		{ "element-fire-after-physical-hit-misses", "melee", MT_NZOMBIE, 1, 0, Fire },
+		{ "element-fire-after-physical-miss-hits", "melee", MT_NZOMBIE, 1, 17, Fire },
+		{ "element-fire-admission-misses", "melee", MT_NZOMBIE, 1, 2588, Fire },
+		{ "element-lightning-admission-misses", "melee", MT_NZOMBIE, 1, 0, Lightning },
+		{ "element-both", "melee", MT_NZOMBIE, 1, 0, Fire | Lightning },
+		{ "element-fire-resist", "melee", MT_NZOMBIE, 1, 17, Fire | Resist },
+		{ "element-fire-immune", "melee", MT_NZOMBIE, 1, 0, Fire | Immune },
+		{ "element-lightning-resist", "melee", MT_NZOMBIE, 1, 17, Lightning | Resist },
+		{ "element-knockback", "melee", MT_BLINK, 20, 0, Fire | Knockback },
 	};
 	const auto placeholderSprites = MakePlaceholderClxList(32);
 	std::ofstream out(root / "native-monster-hit-sounds.json", std::ios::binary);
@@ -88,8 +103,8 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 			tileAt(actor->position.tile).setMonster(static_cast<int16_t>(actor->getId() + 1));
 			actor->enemyPosition = actor->position.last = MyPlayer->position.future;
 			actor->hitPoints = actor->maxHitPoints = 6400;
-			actor->armorClass = std::string_view(value.name).find("miss") != std::string_view::npos ? 100 : 0;
-			actor->resistance = (value.flags & Immune) != 0 ? IMMUNE_FIRE : (value.flags & Resist) != 0 ? RESIST_FIRE : 0;
+			actor->armorClass = std::string_view(value.name) == "melee-miss" ? 100 : 0;
+			actor->resistance = (value.flags & Immune) != 0 ? IMMUNE_FIRE | IMMUNE_LIGHTNING : (value.flags & Resist) != 0 ? RESIST_FIRE | RESIST_LIGHTNING : 0;
 			actor->mode = (value.flags & Petrified) != 0 ? MonsterMode::Petrified : MonsterMode::Stand;
 			actor->flags &= ~(MFLAG_HIDDEN | MFLAG_ALLOW_SPECIAL);
 			if ((value.flags & Sleeping) != 0) { actor->mode = MonsterMode::SpecialMeleeAttack; actor->flags |= MFLAG_ALLOW_SPECIAL; }
@@ -109,8 +124,13 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
             if ((value.flags & Life5) != 0) MyPlayer->_pIFlags |= ItemSpecialEffect::StealLife5;
             if ((value.flags & Mana3) != 0) MyPlayer->_pIFlags |= ItemSpecialEffect::StealMana3;
             if ((value.flags & Mana5) != 0) MyPlayer->_pIFlags |= ItemSpecialEffect::StealMana5;
+            if ((value.flags & Knockback) != 0) MyPlayer->_pIFlags |= ItemSpecialEffect::Knockback;
+            if ((value.flags & Fire) != 0) MyPlayer->_pIFlags |= ItemSpecialEffect::FireDamage;
+            if ((value.flags & Lightning) != 0) MyPlayer->_pIFlags |= ItemSpecialEffect::LightningDamage;
+            MyPlayer->damageBonuses.fire.minimum = 2; MyPlayer->damageBonuses.fire.maximum = 4;
+            MyPlayer->damageBonuses.lightning.minimum = 3; MyPlayer->damageBonuses.lightning.maximum = 5;
 			if ((value.flags & Jester) != 0) MyPlayer->pDamAcFlags |= ItemSpecialEffectHf::Jesters;
-			MyPlayer->_pBlockFlag = (value.flags & Reflect) != 0;
+			MyPlayer->_pBlockFlag = (value.flags & Reflect) != 0 && (value.flags & UnblockedReflect) == 0;
 			MyPlayer->wReflections = (value.flags & Reflect) != 0 ? 1 : 0;
 			if ((value.flags & Reflect) != 0) MyPlayer->attributes.dexterity.current = 250;
 			actor->minDamage = value.damage;
@@ -121,9 +141,21 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
                 : source == "holy" ? MissileID::HolyBolt : source == "bone" ? MissileID::BoneSpirit : MissileID::Firebolt;
             const auto damageType = source == "holy" || source == "bone" ? DamageType::Magic
                 : (value.flags & Arrow) != 0 ? DamageType::Physical : DamageType::Fire;
+            const Point arrowOrigin = MyPlayer->position.tile;
+            if ((value.flags & MovingArrowOwner) != 0) {
+                tileAt(MyPlayer->position.tile).setPlayer(0);
+                MyPlayer->position.tile = MyPlayer->position.future = MyPlayer->position.old = Point { 43, 41 };
+                tileAt(MyPlayer->position.tile).setPlayer(1);
+            }
 			bool admitted = true;
-			if (std::string_view(value.source) == "melee") admitted = PlayerHitMonsterForTesting(*MyPlayer, *actor);
-			else if (source == "spell" || source == "holy" || source == "bone") admitted = PlayerMissileHitMonsterForTesting(*MyPlayer, *actor, value.damage, value.damage, missile, damageType, (value.flags & Shifted) != 0);
+			if (std::string_view(value.source) == "melee") {
+                Missiles.clear();
+                if ((value.flags & Fire) != 0) AddMissile(actor->position.tile, { 1, 0 }, Direction::South, MissileID::WeaponExplosion, TARGET_MONSTERS, *MyPlayer, 0, 0);
+                if ((value.flags & Lightning) != 0) AddMissile(actor->position.tile, { 2, 0 }, Direction::South, MissileID::WeaponExplosion, TARGET_MONSTERS, *MyPlayer, 0, 0);
+                admitted = PlayerHitMonsterForTesting(*MyPlayer, *actor);
+                for (Missile &missile : Missiles) ProcessWeaponExplosion(missile);
+            }
+			else if (source == "spell" || source == "holy" || source == "bone") admitted = PlayerMissileHitMonsterForTesting(*MyPlayer, *actor, value.damage, value.damage, missile, damageType, (value.flags & Shifted) != 0, arrowOrigin);
 			else if (std::string_view(value.source) == "trap") admitted = MonsterTrapHit(*actor, value.damage, value.damage, 0, missile, damageType, (value.flags & Shifted) != 0);
 			else {
 				actor->mode = MonsterMode::MeleeAttack; actor->animInfo.currentFrame = actor->data().animFrameNum - 1;

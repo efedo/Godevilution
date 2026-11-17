@@ -31,6 +31,18 @@ public static class AuthoritativeEquipmentElementalDamageRules
         ArgumentNullException.ThrowIfNull(equipment);
         ArgumentNullException.ThrowIfNull(generateRnd);
 
+        var range = ResolveRanges(equipment, ranged);
+        return new ElementalDamage(
+            Roll(range.FireMinimum, range.FireMaximum, generateRnd),
+            Roll(range.LightningMinimum, range.LightningMaximum, generateRnd));
+    }
+
+    internal readonly record struct ElementalRanges(int FireMinimum, int FireMaximum, int LightningMinimum, int LightningMaximum);
+
+    /** Native CalcPlrItemVals ranges, before a missile's MonsterMHit admission consumes any damage roll. */
+    internal static ElementalRanges ResolveRanges(IEnumerable<EquippedStoreItem> equipment, bool ranged = false)
+    {
+        ArgumentNullException.ThrowIfNull(equipment);
         var fireMinimum = 0;
         var fireMaximum = 0;
         var lightningMinimum = 0;
@@ -55,9 +67,7 @@ public static class AuthoritativeEquipmentElementalDamageRules
             }
         }
 
-        return new ElementalDamage(
-            Roll(fireMinimum, fireMaximum, generateRnd),
-            Roll(lightningMinimum, lightningMaximum, generateRnd));
+        return new(fireMinimum, fireMaximum, lightningMinimum, lightningMaximum);
     }
 
     private static int Roll(int minimum, int maximum, Func<int, int> generateRnd)

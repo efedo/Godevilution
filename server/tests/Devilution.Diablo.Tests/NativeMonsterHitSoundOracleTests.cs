@@ -8,7 +8,7 @@ namespace Devilution.Diablo.Tests;
 /** Original native hit entry points compared with real commands and missile processing on real floor owners. */
 public sealed class NativeMonsterHitSoundOracleTests
 {
-    private static readonly string[] Names = ["melee-soft", "melee-hard", "melee-zero", "melee-petrified", "melee-miss", "melee-crown", "melee-negative", "melee-wake", "blink-soft", "blink-hard", "blink-petrified", "spell-soft", "spell-resist", "spell-immune", "spell-petrified", "spell-miss", "spell-zero", "holy-soft", "holy-petrified", "bone-soft", "bone-petrified", "spell-wake", "bone-wake", "arrow-soft", "arrow-no-critical", "golem-spell", "golem-resist", "trap-soft", "trap-resist", "trap-zero", "trap-immune", "trap-petrified", "golem-trap", "golem-trap-resist", "thorns", "thorns-negative", "reflect-blocked", "unblocked-zero", "reflect-raw-negative", "reflect-raw-negative-gethit", "jester-life3", "jester-life5", "jester-mana3", "jester-mana5", "jester-both-highest", "melee-zero-leech"];
+    private static readonly string[] Names = ["melee-soft", "melee-hard", "melee-zero", "melee-petrified", "melee-miss", "melee-crown", "melee-negative", "melee-wake", "blink-soft", "blink-hard", "blink-petrified", "spell-soft", "spell-resist", "spell-immune", "spell-petrified", "spell-miss", "spell-zero", "holy-soft", "holy-petrified", "bone-soft", "bone-petrified", "spell-wake", "bone-wake", "arrow-soft", "arrow-no-critical", "golem-spell", "golem-resist", "trap-soft", "trap-resist", "trap-zero", "trap-immune", "trap-petrified", "golem-trap", "golem-trap-resist", "thorns", "thorns-negative", "reflect-blocked", "unblocked-zero", "reflect-raw-negative", "reflect-raw-negative-gethit", "jester-life3", "jester-life5", "jester-mana3", "jester-mana5", "jester-both-highest", "melee-zero-leech", "blink-hard-knockback", "blink-arrow-knockback", "arrow-origin-knockback", "blink-petrified-knockback", "reflect-unblocked-fraction", "reflect-unblocked-thorns", "element-fire-after-physical-hit-misses", "element-fire-after-physical-miss-hits", "element-fire-admission-misses", "element-lightning-admission-misses", "element-both", "element-fire-resist", "element-fire-immune", "element-lightning-resist", "element-knockback"];
     public static TheoryData<string> Cases => new(Names);
     private static readonly Lazy<JsonDocument> Corpus = new(() => {
         var root = Environment.GetEnvironmentVariable("GODEVILUTION_MONSTER_HIT_SOUND_ORACLE_DIRECTORY")
@@ -88,6 +88,21 @@ public sealed class NativeMonsterHitSoundOracleTests
         { "jester-mana5", "melee", 85, 20, 2557708932U, 66048, 2147483649U, 6464, 6000, 40, 40, 1997 },
         { "jester-both-highest", "melee", 85, 20, 2557708932U, 123408, 2147483649U, 6464, 5997, 40, 40, 1997 },
         { "melee-zero-leech", "melee", 85, 20, 0U, 122904, 2867233980U, 6400, 6000, 40, 40, 2000 },
+        { "blink-hard-knockback", "melee", 39, 20, 0U, 131072, 2911408402U, 4480, 6000, 41, 40, 0 },
+        { "blink-arrow-knockback", "spell", 39, 20, 0U, 131200, 71484141U, 5120, 6000, 39, 42, 0 },
+        { "arrow-origin-knockback", "spell", 0, 1, 0U, 2228352, 2156045615U, 6336, 6000, 40, 39, 0 },
+        { "blink-petrified-knockback", "melee", 39, 20, 0U, 131073, 2867233980U, 4480, 6000, 40, 40, 0 },
+        { "reflect-unblocked-fraction", "monster", 85, 1, 0U, 1048640, 2911408402U, 6383, 5953, 40, 40, 0 },
+        { "reflect-unblocked-thorns", "monster", 85, 1, 0U, 1048672, 1153135800U, 6255, 5953, 40, 40, 0 },
+        { "element-fire-after-physical-hit-misses", "melee", 0, 1, 0U, 262144, 71484141U, 6336, 6000, 40, 40, 0 },
+        { "element-fire-after-physical-miss-hits", "melee", 0, 1, 17U, 262144, 2584126973U, 6272, 6000, 40, 40, 0 },
+        { "element-fire-admission-misses", "melee", 0, 1, 2588U, 262144, 1106428153U, 6336, 6000, 40, 40, 0 },
+        { "element-lightning-admission-misses", "melee", 0, 1, 0U, 524288, 71484141U, 6336, 6000, 40, 40, 0 },
+        { "element-both", "melee", 0, 1, 0U, 786432, 1153135800U, 6144, 6000, 40, 40, 0 },
+        { "element-fire-resist", "melee", 0, 1, 17U, 262146, 2584126973U, 6368, 6000, 40, 40, 0 },
+        { "element-fire-immune", "melee", 0, 1, 0U, 262148, 2867233980U, 6336, 6000, 40, 40, 0 },
+        { "element-lightning-resist", "melee", 0, 1, 17U, 524290, 2584126973U, 6352, 6000, 40, 40, 0 },
+        { "element-knockback", "melee", 39, 20, 0U, 393216, 2911408402U, 4480, 6000, 41, 40, 0 },
     };
 
     [Theory]
@@ -137,7 +152,7 @@ public sealed class NativeMonsterHitSoundOracleTests
         }
         target.ArmorClass = name == "melee-miss" ? 100 : 0;
         target.IsPetrified = (flags & 1) != 0;
-        target.FireResistance = (flags & 4) != 0 ? 100 : (flags & 2) != 0 ? 75 : 0;
+        target.FireResistance = target.LightningResistance = (flags & 4) != 0 ? 100 : (flags & 2) != 0 ? 75 : 0;
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "assets/txtdata/monsters/monstdat.tsv"))) directory = directory.Parent;
         var root = directory?.FullName ?? throw new InvalidDataException("Native public tables were not found.");
@@ -152,6 +167,10 @@ public sealed class NativeMonsterHitSoundOracleTests
             ItemType = (flags & 128) != 0 ? 3 : 1, ItemClass = 1,
             MinDamage = Math.Max(damage, 1), MaxDamage = Math.Max(damage, 1), StatFlag = true,
             PlusDamage = (flags & 8) != 0 ? -100 : 0, Magical = 1, Identified = true,
+            Flags = ((flags & 131072) != 0 ? AuthoritativeEquipmentAttackEffectRules.KnockbackFlag : 0)
+                | ((flags & 262144) != 0 ? AuthoritativeEquipmentElementalDamageRules.FireDamageFlag : 0)
+                | ((flags & 524288) != 0 ? AuthoritativeEquipmentElementalDamageRules.LightningDamageFlag : 0),
+            FireMinDamage = 2, FireMaxDamage = 4, LightningMinDamage = 3, LightningMaxDamage = 5,
             HellfireDamageArmorFlags = (flags & 512) != 0 ? AuthoritativeEquipmentIncomingDamageRules.JestersFlag : 0,
         }));
         var leechFlags = ((flags & 16) != 0 ? AuthoritativeEquipmentAttackEffectRules.RandomStealLifeFlag : 0)
@@ -167,7 +186,7 @@ public sealed class NativeMonsterHitSoundOracleTests
             }));
         if ((flags & 64) != 0) {
             player.Attributes = player.Attributes with { Dexterity = new(250, 250) };
-            player.Equipment.Add(new(5, 3, AuthoritativeItemState.Empty with { ItemType = 5, StatFlag = true }));
+            if ((flags & 1048576) == 0) player.Equipment.Add(new(5, 3, AuthoritativeItemState.Empty with { ItemType = 5, StatFlag = true }));
             player.ReflectCharges = 1;
         }
         player.RestoreNativeResourceBases(6000, player.Mana);
@@ -199,6 +218,7 @@ public sealed class NativeMonsterHitSoundOracleTests
             if ((flags & 1024) != 0) player.PositionX = 50;
             if ((flags & 128) != 0) {
                 Assert.True(processor.Execute(player, new DiabloAttackIntent(target.EntityId), 1, [player]).Succeeded);
+                if ((flags & 2097152) != 0) player.PositionX = 43;
             } else {
                 var projectile = new AuthoritativeProjectile(1234, player.EntityId, target.EntityId, 1, 5,
                     40, 40, 40, 40, damage, source is "holy" or "bone" ? AuthoritativeDamageType.Magic : AuthoritativeDamageType.Fire, 0, 5) {

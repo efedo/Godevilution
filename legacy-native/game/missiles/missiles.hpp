@@ -460,6 +460,6 @@ void TestRotateBlockedMissile(Missile &missile);
 
 /** Original MonsterMHit, with a controlled damage range and collision distance. */
 DVL_API_FOR_TEST bool PlayerMissileHitMonsterForTesting(const Player &player, Monster &monster, int minimum, int maximum,
-	MissileID missile, DamageType damageType, bool shifted);
+	MissileID missile, DamageType damageType, bool shifted, Point start);
 
 } // namespace devilution
