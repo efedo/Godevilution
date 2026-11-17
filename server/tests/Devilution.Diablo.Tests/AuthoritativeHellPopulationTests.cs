@@ -25,8 +25,8 @@ public sealed class AuthoritativeHellPopulationTests
         var result = AuthoritativeHellPopulationGenerator.Generate(HellMetadataTestFixture.PopulationMetadata,
             depth, 2588, 0x13579BDF, new(11776, 1664, 10, 10, new(30, 31), true),
             gameMode: multiplayer ? DiabloGameMode.Multiplayer : DiabloGameMode.SinglePlayer);
-        Assert.False(NativeDungeonFamilies.Hell.Available);
-        Assert.Equal(12, NativeDungeonFamilies.MaximumAvailableDepth);
+        Assert.True(NativeDungeonFamilies.Hell.Available);
+        Assert.Equal(16, NativeDungeonFamilies.MaximumAvailableDepth);
         Assert.NotEmpty(result.State.ActiveMonsterIds.Take(result.State.ActiveMonsterCount));
         Assert.DoesNotContain(result.State.ObjectSlots, o => o.Type is 1 or 2 or 42 or 43 or 53 or 54 or 74 or 75);
         Assert.DoesNotContain(result.Themes.Themes, t => t.ThemeType is 1 or 3 or 5);

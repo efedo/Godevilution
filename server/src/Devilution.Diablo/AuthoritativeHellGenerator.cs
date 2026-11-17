@@ -19,7 +19,10 @@ public static partial class AuthoritativeHellGenerator
     {
         ValidateInputs(depth, entry, policy);
         if (depth == 16 && setPieces is null) throw new InvalidDataException("L16 requires setup-owned Diablo quad inputs.");
-        return new GenerationState(depth, dungeonSeed, entry, setPieces, retainedLevelSeed, false, false, false).Run();
+        // Playable quest-disabled runs open the L15 pentagram without completing Betrayer.
+        // Literal native comparisons retain the original quest-gated default policy.
+        return new GenerationState(depth, dungeonSeed, entry, setPieces, retainedLevelSeed, false, false,
+            policy == AuthoritativeHellGenerationPolicy.QuestDisabledOpenHellStairs).Run();
     }
 
     // Bundled level_l4_test.cpp includes Warlord, original multiplayer Lazarus and open-gate fixtures.
@@ -35,7 +38,7 @@ public static partial class AuthoritativeHellGenerator
         if (!NativeDungeonFamilies.Hell.Contains(depth)) throw new ArgumentOutOfRangeException(nameof(depth));
         if (!Enum.IsDefined(entry) || entry == AuthoritativeHellEntry.TownWarpDown && depth != 13
             || entry == AuthoritativeHellEntry.Previous && depth == 16) throw new ArgumentOutOfRangeException(nameof(entry));
-        if (policy != AuthoritativeHellGenerationPolicy.QuestDisabledOriginalDiabloStairs) throw new ArgumentOutOfRangeException(nameof(policy));
+        if (!Enum.IsDefined(policy)) throw new ArgumentOutOfRangeException(nameof(policy));
     }
     private sealed class GenerationRandom(uint seed)
     {

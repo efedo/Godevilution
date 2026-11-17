@@ -432,6 +432,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/CavesRunTestFixture.cs" Link="CavesRunTestFixture.cs" />
+    <Compile Include="../Shared/HellRoutingTestFixture.cs" Link="HellRoutingTestFixture.cs" />
     <Compile Include="../Shared/HellRunTestFixture.cs" Link="HellRunTestFixture.cs" />
     <Compile Include="../Shared/CavesMetadataTestFixture.cs" Link="CavesMetadataTestFixture.cs" />
     <Compile Include="../Shared/HellMetadataTestFixture.cs" Link="HellMetadataTestFixture.cs" />

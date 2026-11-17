@@ -9,9 +9,9 @@ public sealed class NativeHellArtEvidenceTests
 {
     [Theory]
     [InlineData(13U)] [InlineData(14U)] [InlineData(15U)] [InlineData(16U)]
-    public void HellArtIsStagedButNotRoutableAndHasNoObjectOrHudFallbackExemption(uint level)
+    public void RoutableHellHasNoObjectOrHudFallbackExemption(uint level)
     {
-        Assert.False(Devilution.Protocol.NativeDungeonFamilies.IsAvailable(level));
+        Assert.True(Devilution.Protocol.NativeDungeonFamilies.IsAvailable(level));
         Assert.True(NativeDungeonArtScope.Contains(level));
         Assert.True(NativeDungeonArtScope.RequiresCompleteEvidence(level));
         Assert.True(NativeCavesArtEvidence.RequiresCompleteArt(level));

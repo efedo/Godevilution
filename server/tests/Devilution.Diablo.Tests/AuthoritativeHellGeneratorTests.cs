@@ -78,9 +78,9 @@ public sealed class AuthoritativeHellGeneratorTests
     }
 
     [Fact]
-    public void InvalidInputsFailBeforeGenerationAndHellRoutingStaysUnavailable()
+    public void InvalidInputsFailBeforeGenerationForTheInstalledHellFamily()
     {
-        Assert.False(AuthoritativeHellGenerator.Descriptor.Available);
+        Assert.True(AuthoritativeHellGenerator.Descriptor.Available);
         Assert.Throws<ArgumentOutOfRangeException>(() => AuthoritativeHellGenerator.Generate(12, 0, AuthoritativeHellEntry.Main));
         Assert.Throws<ArgumentOutOfRangeException>(() => AuthoritativeHellGenerator.Generate(14, 0, AuthoritativeHellEntry.TownWarpDown));
         Assert.Throws<ArgumentOutOfRangeException>(() => AuthoritativeHellGenerator.Generate(13, 0, (AuthoritativeHellEntry)99));

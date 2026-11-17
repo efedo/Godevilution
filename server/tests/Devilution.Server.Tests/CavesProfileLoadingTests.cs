@@ -29,7 +29,7 @@ public sealed class CavesProfileLoadingTests : IDisposable
             pack.Tables.Single(t => t.SourcePath.EndsWith(AuthoritativeCavesPopulationMetadata.AutomapTableName, StringComparison.Ordinal)).SourcePath);
         Assert.True(NativeDungeonFamilies.Caves.Available);
         Assert.True(NativeDungeonFamilies.IsAvailable(9));
-        Assert.Equal(12, NativeDungeonFamilies.MaximumAvailableDepth);
+        Assert.Equal(16, NativeDungeonFamilies.MaximumAvailableDepth);
         Assert.Equal(NativeDungeonFamilies.Caves, AuthoritativeNativeDungeonFamilyContext.For(AuthoritativeNativeDungeonFamily.Caves, 9).Descriptor);
     }
 

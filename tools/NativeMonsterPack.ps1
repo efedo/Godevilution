@@ -21,7 +21,7 @@ function Resolve-NativeMonsterPack([string]$RepositoryRoot, [string]$ContentHash
 }
 
 function Assert-NativeDepthMonsterEvidence($Journey, [int]$FirstFight, [int]$TargetDepth) {
-    if ($FirstFight -lt 1 -or $TargetDepth -gt 8 -or $FirstFight -gt $TargetDepth) { throw 'Native monster evidence has an invalid floor range.' }
+    if ($FirstFight -lt 1 -or $TargetDepth -gt 16 -or $FirstFight -gt $TargetDepth) { throw 'Native monster evidence has an invalid floor range.' }
     foreach ($level in $FirstFight..$TargetDepth) {
         $evidence = @($Journey.NativeMonsterArt | Where-Object { $_.LevelId -eq $level })
         if ($evidence.Count -ne 1 -or $evidence[0].Entities -lt 1 -or $evidence[0].Fallbacks -ne 0) {
@@ -44,7 +44,7 @@ function Assert-NativeDepthMonsterEvidence($Journey, [int]$FirstFight, [int]$Tar
 
 # Visible runs alone require a real PNG pair for every fought floor. Filenames are confined to the session directory.
 function Assert-NativeDepthFightCaptures($Journey, [int]$FirstFight, [int]$TargetDepth, [string]$SessionDirectory) {
-    if ($FirstFight -lt 1 -or $TargetDepth -gt 8 -or $FirstFight -gt $TargetDepth) { throw 'Native fight captures have an invalid floor range.' }
+    if ($FirstFight -lt 1 -or $TargetDepth -gt 16 -or $FirstFight -gt $TargetDepth) { throw 'Native fight captures have an invalid floor range.' }
     $rows = @($Journey.NativeFightCaptures)
     if ($rows.Count -ne ($TargetDepth - $FirstFight + 1)) { throw 'The visible journey lacks a native fight/corpse capture pair on every fought floor.' }
     foreach ($level in $FirstFight..$TargetDepth) {

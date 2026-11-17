@@ -37,7 +37,8 @@ public static class AuthoritativeHellPopulationGenerator
         int depth, uint dungeonSeed, uint storySeed, AuthoritativeCatacombsFreshLevelHeroContext hero,
         AuthoritativeHellEntry entry = AuthoritativeHellEntry.Main, uint? retainedLevelSeed = null,
         IReadOnlySet<int>? initialUniqueItemFlags = null, DiabloGameMode gameMode = DiabloGameMode.SinglePlayer,
-        int maximumPlacementAttempts = 1_000_000)
+        int maximumPlacementAttempts = 1_000_000,
+        AuthoritativeHellGenerationPolicy generationPolicy = AuthoritativeHellGenerationPolicy.QuestDisabledOriginalDiabloStairs)
     {
         ArgumentNullException.ThrowIfNull(metadata); ArgumentNullException.ThrowIfNull(hero);
         var context = AuthoritativeNativeDungeonFamilyContext.Hell(depth);
@@ -48,12 +49,13 @@ public static class AuthoritativeHellPopulationGenerator
             throw new InvalidDataException("Fresh Hell requires a valid native class/entry context.");
         var history = initialUniqueItemFlags?.ToHashSet() ?? [];
         if (history.Any(v => v is < 0 or >= AuthoritativeCathedralInitialItemGenerator.PoolCapacity)) throw new InvalidDataException("Invalid unique-item history.");
-        var generation = AuthoritativeHellGenerator.Generate(depth, dungeonSeed, entry, metadata.SetPieces, retainedLevelSeed);
-        var geometry = AuthoritativeHellGeometryMaterializer.Materialize((uint)depth, generation, metadata, $"hell{depth}");
+        var generation = AuthoritativeHellGenerator.Generate(depth, dungeonSeed, entry, metadata.SetPieces, retainedLevelSeed, generationPolicy);
+        var geometry = AuthoritativeHellGeometryMaterializer.Materialize((uint)depth, generation, metadata, $"hell{depth}", generationPolicy);
         var level = geometry.Level;
         var layout = new AuthoritativeHellPopulationLayout(generation, metadata.SetPieces);
         var triggers = geometry.Triggers.Select(t => new AuthoritativeCathedralPopulationPoint(t.X, t.Y)).ToArray();
-        if (triggers.Length != (depth == 13 ? 3 : depth >= 15 ? 1 : 2) || triggers.Distinct().Count() != triggers.Length)
+        var triggerCount = depth == 13 ? 3 : depth == 16 || depth == 15 && generationPolicy == AuthoritativeHellGenerationPolicy.QuestDisabledOriginalDiabloStairs ? 1 : 2;
+        if (triggers.Length != triggerCount || triggers.Distinct().Count() != triggers.Length)
             throw new InvalidDataException("Hell requires its exact native stair/warp triggers.");
         // Native CreateLevel Freeupstairs reserves each trigger's 5x5 before theme selection/objects.
         var populated = generation.NativeTileFlags.Select(v => (v & 8) != 0).ToArray();

@@ -15,7 +15,7 @@ public sealed class HellProfileLoadingTests : IDisposable
     public void Dispose() => Directory.Delete(root, true);
 
     [Fact]
-    public void ProfileSidecarLoadsThroughTheProductionPackLoaderWithoutEnablingHellRouting()
+    public void ProfileSidecarLoadsThroughTheProductionPackLoaderForTheInstalledHellFamily()
     {
         HellMetadataTestFixture.WriteSidecar(root);
         var expected = HellMetadataTestFixture.Metadata;
@@ -27,9 +27,9 @@ public sealed class HellProfileLoadingTests : IDisposable
         Assert.Equal(expected.ManifestHash, loaded.ManifestHash);
         Assert.Equal(NativeDungeonFamilies.Hell.MetadataSource + AuthoritativeHellPopulationMetadata.AutomapTableName,
             pack.Tables.Single(t => t.SourcePath.EndsWith(AuthoritativeHellPopulationMetadata.AutomapTableName, StringComparison.Ordinal)).SourcePath);
-        Assert.False(NativeDungeonFamilies.Hell.Available);
-        Assert.False(NativeDungeonFamilies.IsAvailable(13));
-        Assert.True(NativeDungeonFamilies.MaximumAvailableDepth < 13);
+        Assert.True(NativeDungeonFamilies.Hell.Available);
+        Assert.True(NativeDungeonFamilies.IsAvailable(13));
+        Assert.Equal(16, NativeDungeonFamilies.MaximumAvailableDepth);
         Assert.Equal(NativeDungeonFamilies.Hell, AuthoritativeHellGenerator.Descriptor);
     }
 

@@ -37,15 +37,18 @@ internal static class HellMetadataTestFixture
         return AuthoritativeHellPopulationMetadata.CreateTables(til, sol, amp, palettes, tables,
             NativeSourceRuleExport.HellDepthRules(text), dungeons);
     }
-    private static readonly Lazy<AuthoritativeHellPopulationMetadata> Population = new(CreatePopulationMetadata);
+    private static readonly Lazy<AuthoritativeHellPopulationMetadata> Population = new(() => CreatePopulationMetadata(false));
     internal static AuthoritativeHellPopulationMetadata PopulationMetadata => Population.Value;
-    private static AuthoritativeHellPopulationMetadata CreatePopulationMetadata()
+    private static readonly Lazy<AuthoritativeHellPopulationMetadata> Routing = new(() => CreatePopulationMetadata(true));
+    internal static AuthoritativeHellPopulationMetadata RoutingMetadata => Routing.Value;
+    private static AuthoritativeHellPopulationMetadata CreatePopulationMetadata(bool routing)
     {
         var til = new byte[137 * 8];
         for (var id = 1; id <= 137; id++) for (var q = 0; q < 4; q++) {
             var piece = id == 30 ? 9 : 10;
             if (id == 34 && q == 0) piece = 82;
             if (id == 43 && q == 0) piece = 119;
+            if (routing && id == 111 && q == 0) piece = 369;
             if (id == 132 && q == 0) piece = 421;
             BinaryPrimitives.WriteUInt16LittleEndian(til.AsSpan((id - 1) * 8 + q * 2), (ushort)piece);
         }

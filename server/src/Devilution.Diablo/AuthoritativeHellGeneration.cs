@@ -1,7 +1,7 @@
 namespace Devilution.Diablo;
 
 public enum AuthoritativeHellEntry { Main, Previous, TownWarpDown }
-public enum AuthoritativeHellGenerationPolicy { QuestDisabledOriginalDiabloStairs }
+public enum AuthoritativeHellGenerationPolicy { QuestDisabledOriginalDiabloStairs, QuestDisabledOpenHellStairs }
 public readonly record struct AuthoritativeHellRectangle(int X, int Y, int Width, int Height);
 public sealed record AuthoritativeHellThemeRoom(int X, int Y, int Width, int Height, int Transparency);
 

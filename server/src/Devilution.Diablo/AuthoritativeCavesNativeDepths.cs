@@ -11,6 +11,7 @@ internal sealed class AuthoritativeCavesNativeDepths
     internal IReadOnlyList<AuthoritativeLevel> Levels { get; }
     internal string Fingerprint { get; }
     internal uint Seed { get; }
+    internal AuthoritativeCathedralLevel1RoutePoints LastRoutes => routes[(uint)NativeDungeonFamilies.Caves.LastDepth];
 
     internal AuthoritativeCavesNativeDepths(AuthoritativeCavesPopulationMetadata metadata, uint seed = DungeonSeed)
     {

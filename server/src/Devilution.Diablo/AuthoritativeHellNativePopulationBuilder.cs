@@ -4,7 +4,7 @@ using Devilution.Domain;
 
 namespace Devilution.Diablo;
 
-/** Hell supplies a generator/descriptor, the shared chain owns pools, doors, items and restore. Routing stays disabled. */
+/** Hell supplies a generator/descriptor, the shared chain owns pools, doors, items and restore. Routing selects the explicit quest-disabled open-stair policy. */
 internal static class AuthoritativeHellNativePopulationBuilder
 {
     internal static AuthoritativeNativeDungeonFamilyPipeline CreatePipeline(AuthoritativeHellPopulationMetadata metadata,
@@ -12,13 +12,14 @@ internal static class AuthoritativeHellNativePopulationBuilder
         AuthoritativeCathedralMonsterRuntimeCatalog runtime, AuthoritativePlayerClassCatalog classes,
         AuthoritativeMonsterTypeCatalog monsters, AuthoritativeItemCatalog items, AuthoritativeSpellCatalog spells,
         IReadOnlyCollection<AuthoritativeItemState> storeItems, AuthoritativeCathedralNativeItemSidecars sidecars,
-        DiabloGameMode mode = DiabloGameMode.SinglePlayer)
+        DiabloGameMode mode = DiabloGameMode.SinglePlayer,
+        AuthoritativeHellGenerationPolicy generationPolicy = AuthoritativeHellGenerationPolicy.QuestDisabledOriginalDiabloStairs)
         => new(NativeDungeonFamilies.Hell, entry => {
             if (entry.CurrentLifeQ6 is not { } life) throw new InvalidDataException("Hell entry needs sampled player life.");
             var hero = entry.Hero;
             var fresh = AuthoritativeHellPopulationGenerator.Generate(metadata, (int)entry.LevelId, seed, storySeed,
                 new(hero.MaximumLifeBase, hero.MaximumManaBase, hero.LightRadius, hero.IdleFrames, hero.PreEntryFuture,
-                    hero.LevelChanging, hero.LevelLoading), entry: (AuthoritativeHellEntry)(entry.DungeonEntry ?? AuthoritativeCatacombsEntry.Main), initialUniqueItemFlags: entry.InitialUniqueItemFlags.ToHashSet(), gameMode: mode);
+                    hero.LevelChanging, hero.LevelLoading), entry: (AuthoritativeHellEntry)(entry.DungeonEntry ?? AuthoritativeCatacombsEntry.Main), initialUniqueItemFlags: entry.InitialUniqueItemFlags.ToHashSet(), gameMode: mode, generationPolicy: generationPolicy);
             return Build(fresh, life, character, runtime, classes, monsters, items, spells, [], storeItems, sidecars);
         });
 

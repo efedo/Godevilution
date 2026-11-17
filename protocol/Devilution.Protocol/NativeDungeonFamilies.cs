@@ -41,7 +41,7 @@ public static class NativeDungeonFamilies
         170, 167, 548, 1001, 1099, 1203, 1204, true);
     public static readonly NativeDungeonFamilyDescriptor Hell = new(NativeDungeonFamily.Hell,
         HellFirstDepth, HellLastDepth, 4, NativeDungeonFamily.Caves, "hell", "native_hell_population/",
-        82, 119, 421, 1001, 1099, 1205, 1206, false);
+        82, 119, 421, 1001, 1099, 1205, 1206, true);
     public static IReadOnlyList<NativeDungeonFamilyDescriptor> All { get; } = Array.AsReadOnly(new[] { Cathedral, Catacombs, Caves, Hell });
     public static int MaximumAvailableDepth {
         get { for (var i = All.Count - 1; i >= 0; i--) if (All[i].Available) return All[i].LastDepth; return 0; }

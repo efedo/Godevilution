@@ -174,10 +174,11 @@ public sealed record DiabloNativeTownCheckpoint
         var multiplayer = Settings.IsMultiplayer;
         var catacombs = multiplayer || (Settings.WarpUnlocks & AuthoritativeTownWarpUnlocks.Catacombs) != 0;
         var caves = multiplayer || (Settings.WarpUnlocks & AuthoritativeTownWarpUnlocks.Caves) != 0;
+        var hell = multiplayer || (Settings.WarpUnlocks & AuthoritativeTownWarpUnlocks.Hell) != 0;
         if (Settings.IsSpawn
             || Settings.IsHellfire
             || Settings.CharacterLevel != 1
-            || (Settings.WarpUnlocks & ~(AuthoritativeTownWarpUnlocks.Catacombs | AuthoritativeTownWarpUnlocks.Caves)) != 0
+            || (Settings.WarpUnlocks & ~(AuthoritativeTownWarpUnlocks.Catacombs | AuthoritativeTownWarpUnlocks.Caves | AuthoritativeTownWarpUnlocks.Hell)) != 0
             || multiplayer && Settings.WarpUnlocks != AuthoritativeTownWarpUnlocks.None
             || Settings.FarmerQuestState != AuthoritativeTownFarmerQuestState.Other
             || Settings.GraveQuestState != AuthoritativeTownGraveQuestState.Other
@@ -185,11 +186,11 @@ public sealed record DiabloNativeTownCheckpoint
             || Settings.TownWarpFrom != 0
             || Settings.WaterQuestState != AuthoritativeTownWaterQuestState.NotAvailable
             || InitialRandomState != Settings.InitialRandomState
-            || WarpOpenings != new AuthoritativeTownWarpOpenings(catacombs, caves, multiplayer, false, multiplayer)
+            || WarpOpenings != new AuthoritativeTownWarpOpenings(catacombs, caves, hell, false, multiplayer)
             || (ViewPositionX, ViewPositionY) != (75, 68)
             || (MinimumDungeonPositionX, MinimumDungeonPositionY,
                 MaximumDungeonPositionX, MaximumDungeonPositionY) != (10, 10, 84, 84)
-            || ClosedHellTileChoices.Count != (multiplayer ? 0 : 10)
+            || ClosedHellTileChoices.Count != (hell ? 0 : 10)
             || ClosedHellTileChoices.Any(choice => choice is < 1 or > 4)
             || Mutations.Count > AuthoritativeNativeTownCatalog.MaximumMutationCount
             || Mutations.Any(mutation => !Enum.IsDefined(mutation))) {

@@ -12,10 +12,16 @@ public sealed partial class DiabloSimulation
                 throw new InvalidDataException("The native progression profile requires its separate cohort schema.");
             return options;
         }
-        if (state.NativeProgression is { } saved && options.NativeProgression is { LegacyActivation: { } legacy } run
-            && saved.RunFingerprint != run.Fingerprint) {
-            var previous = legacy().TrustedOptions!;
-            if (previous.NativeProgression?.Fingerprint == saved.RunFingerprint) options = previous;
+        // A newly installed family may follow several older run definitions (L16 -> L12 -> L8).
+        // Bound the compatibility search by the declared family count; never relax a fingerprint fence.
+        if (state.NativeProgression is { } saved) {
+            var previous = options;
+            for (var i = 0; i < Devilution.Domain.NativeDungeonFamilies.All.Count
+                && previous.NativeProgression is { LegacyActivation: { } legacy } run
+                && saved.RunFingerprint != run.Fingerprint; i++) {
+                previous = legacy().TrustedOptions!;
+                if (previous.NativeProgression?.Fingerprint == saved.RunFingerprint) { options = previous; break; }
+            }
         }
         if (options.NativeProgression?.FreshActivation is not { } activate
             || options.NativeProgression.CohortFormatVersion != state.FormatVersion

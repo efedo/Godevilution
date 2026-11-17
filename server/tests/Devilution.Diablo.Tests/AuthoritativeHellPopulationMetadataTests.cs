@@ -25,7 +25,7 @@ public sealed class AuthoritativeHellPopulationMetadataTests
         Assert.Equal(new ushort[] { 2, 2, 6, 0, 6, 6 }, metadata.SetPieces.Get("diab1"));
         Assert.Equal(metadata.Fingerprint, AuthoritativeHellPopulationMetadata.FromProfileSidecar(metadata.ToProfileSidecar()).Fingerprint);
         Assert.Throws<InvalidDataException>(() => metadata.RuleForDepth(12));
-        Assert.False(NativeDungeonFamilies.IsAvailable(13));
+        Assert.True(NativeDungeonFamilies.IsAvailable(13));
     }
     [Fact]
     public void AnyChangedPaletteOrSetDungeonChangesTheDetachedIdentity()

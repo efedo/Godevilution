@@ -1,0 +1,27 @@
+{
+  "basis": "Native clvl 30 Warrior at experience.tsv level-29 threshold 15571031: 145 earned stat points (80 Strength, 20 Dexterity, 45 Vitality), ordinary heavy armor and a full belt of full healing potions for the Hell depth journey.",
+  "classSymbol": "warrior",
+  "characterLevel": 30,
+  "experience": 15571031,
+  "strength": 110,
+  "magic": 10,
+  "dexterity": 40,
+  "vitality": 70,
+  "equipment": {
+    "0": "great_helm",
+    "4": "bastard_sword",
+    "5": "tower_shield",
+    "6": "full_plate_mail"
+  },
+  "belt": {
+    "0": "potion_full_healing",
+    "1": "potion_full_healing",
+    "2": "potion_full_healing",
+    "3": "potion_full_healing",
+    "4": "potion_full_healing",
+    "5": "potion_full_healing",
+    "6": "potion_full_healing",
+    "7": "potion_full_healing"
+  },
+  "gold": 5000
+}

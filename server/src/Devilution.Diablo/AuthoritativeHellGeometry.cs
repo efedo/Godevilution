@@ -9,12 +9,14 @@ public sealed record AuthoritativeHellGeometry(
 public static class AuthoritativeHellGeometryMaterializer
 {
     public static AuthoritativeHellGeometry Materialize(uint levelId, AuthoritativeHellGenerationResult generation,
-        AuthoritativeHellPopulationMetadata metadata, string stableSymbol)
+        AuthoritativeHellPopulationMetadata metadata, string stableSymbol,
+        AuthoritativeHellGenerationPolicy policy = AuthoritativeHellGenerationPolicy.QuestDisabledOriginalDiabloStairs)
     {
         ArgumentNullException.ThrowIfNull(generation);
         ArgumentNullException.ThrowIfNull(metadata);
         ArgumentException.ThrowIfNullOrWhiteSpace(stableSymbol);
         if (levelId == 0) throw new ArgumentOutOfRangeException(nameof(levelId));
+        if (!Enum.IsDefined(policy)) throw new ArgumentOutOfRangeException(nameof(policy));
         var pieces = AuthoritativeHellPieceMaterializer.Materialize(generation, metadata.Geometry.Pieces);
         var sol = metadata.EffectivePieceProperties;
         var blocked = new List<int>(); var missile = new List<int>(); var vision = new List<int>();
@@ -27,6 +29,8 @@ public static class AuthoritativeHellGeometryMaterializer
             var kind = pieces[cell] switch {
                 82 => AuthoritativeCatacombsTriggerKind.PreviousLevel,
                 119 => AuthoritativeCatacombsTriggerKind.NextLevel,
+                369 when generation.Depth == 15 && policy == AuthoritativeHellGenerationPolicy.QuestDisabledOpenHellStairs
+                    => AuthoritativeCatacombsTriggerKind.NextLevel,
                 421 when generation.Depth == 13 => AuthoritativeCatacombsTriggerKind.TownWarpUp,
                 _ => (AuthoritativeCatacombsTriggerKind?)null,
             };

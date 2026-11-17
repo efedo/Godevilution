@@ -22,7 +22,7 @@ public sealed class AuthoritativeCavesPopulationTests
         var result = AuthoritativeCavesPopulationGenerator.Generate(Metadata, depth, seed, 0x13579BDF,
             new(11776, 1664, 10, 10, new(30, 31), true));
         Assert.True(NativeDungeonFamilies.Caves.Available);
-        Assert.Equal(12, NativeDungeonFamilies.MaximumAvailableDepth);
+        Assert.Equal(16, NativeDungeonFamilies.MaximumAvailableDepth);
         Assert.InRange(result.Bestiary.Entries.Count, 2, 24);
         Assert.InRange(result.State.ActiveMonsterCount, 5, 200);
         Assert.InRange(result.State.ActiveObjectCount, 1, 127);

@@ -19,6 +19,7 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
         TsvTable FootprintTable,
         TsvTable SemanticsTable);
     private readonly bool enableCaves;
+    private readonly bool enableHell;
     private readonly uint cavesSeed;
     private readonly IDiabloSimulationFactory simulationFactory;
     private readonly AuthoritativeQuestPoolSelectionOrder questPoolSelectionOrder;
@@ -32,9 +33,10 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
     public DiabloContentBootstrap(
         IDiabloSimulationFactory simulationFactory,
         AuthoritativeQuestPoolSelectionOrder questPoolSelectionOrder, bool enableCaves = true,
-        uint cavesSeed = AuthoritativeCavesNativeDepths.DungeonSeed)
+        uint cavesSeed = AuthoritativeCavesNativeDepths.DungeonSeed, bool enableHell = true)
     {
         this.enableCaves = enableCaves;
+        this.enableHell = enableHell;
         this.cavesSeed = cavesSeed;
         if (!Enum.IsDefined(typeof(AuthoritativeQuestPoolSelectionOrder), questPoolSelectionOrder))
             throw new ArgumentOutOfRangeException(nameof(questPoolSelectionOrder));
@@ -270,6 +272,9 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
         var cavesMetadata = enableCaves && catacombsDepths is not null
             ? AuthoritativeCavesPopulationMetadata.LoadProfileSidecar(content.Manifest) : null;
         var cavesDepths = cavesMetadata is null ? null : new AuthoritativeCavesNativeDepths(cavesMetadata, cavesSeed);
+        var hellMetadata = enableHell && cavesDepths is not null
+            ? AuthoritativeHellPopulationMetadata.LoadProfileSidecar(content.Manifest) : null;
+        var hellDepths = hellMetadata is null ? null : new AuthoritativeHellNativeDepths(hellMetadata);
         // Batch 2.2b: the multiplayer L1-L8 run draws its Town with the open native warps.
         if (catacombsDepths is not null && gameMode == DiabloGameMode.Multiplayer) {
             nativeTownCatalog = nativeTownCatalog!.ForMultiplayer();
@@ -957,6 +962,13 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
                     if (cavesWarps.Any(stair => warps.Any(warp => warp.WarpId == stair.WarpId)))
                         throw new InvalidDataException("Caves stair warps collide with content-owned warp identities.");
                     warps = [.. warps, .. cavesWarps];
+                    if (hellDepths is not null) {
+                        foreach (var level in hellDepths.Levels) world.AddLevel(level);
+                        var hellWarps = hellDepths.CreateWarps(cavesDepths.LastRoutes, gameMode == DiabloGameMode.Multiplayer);
+                        if (hellWarps.Any(stair => warps.Any(warp => warp.WarpId == stair.WarpId)))
+                            throw new InvalidDataException("Hell stair warps collide with content-owned warp identities.");
+                        warps = [.. warps, .. hellWarps];
+                    }
                 }
             }
             cathedralDepthIdentity = new DiabloCathedralDepthWorldIdentity(
@@ -1504,6 +1516,18 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
                             AuthoritativeCatacombsNativeItemBindings.AppendElixirSemantics(sidecars.SemanticsTable, sidecars.Population.Items.Catalog,
                                 itemCatalog, AuthoritativeCathedralNativeItemSidecars.LoadFootprints(sidecars.FootprintTable))), gameMode)];
                 }
+                if (hellDepths is not null) {
+                    depthRunFingerprint = AuthoritativeCathedralNativeProgression.ComputeFingerprint(new {
+                        RunId = "native-town-l1-l16-v1", LegacyRun = depthRunFingerprint, Hell = hellDepths.Fingerprint,
+                    });
+                    dungeonFamilies = [.. dungeonFamilies, AuthoritativeHellNativePopulationBuilder.CreatePipeline(
+                        hellMetadata!, hellDepths.Seed, 0x13579BDF, nativeCharacterStart!, sidecars.Runtime,
+                        playerClasses, monsterTypes, itemCatalog, spells, stock,
+                        AuthoritativeCathedralNativeItemSidecars.Load(sidecars.FootprintTable,
+                            AuthoritativeCatacombsNativeItemBindings.AppendElixirSemantics(sidecars.SemanticsTable, sidecars.Population.Items.Catalog,
+                                itemCatalog, AuthoritativeCathedralNativeItemSidecars.LoadFootprints(sidecars.FootprintTable))), gameMode,
+                        AuthoritativeHellNativeDepths.RoutingPolicy)];
+                }
                 nativeProgressionDefinition = new AuthoritativeCathedralNativeProgression(
                     depthRunFingerprint, playerAnimations, entry => {
                         if (!candidatesByLevel.TryGetValue(entry.LevelId, out var candidate))
@@ -1521,13 +1545,16 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
                     buildCatacombs is not null ? DiabloCohortState.NativeCatacombsProgressionFormatVersion
                         : nativeTown ? DiabloCohortState.NativeTownProgressionFormatVersion
                         : DiabloCohortState.NativeDepthProgressionFormatVersion, depthDoors, dungeonFamilies: dungeonFamilies) {
-                        LegacyActivation = cavesDepths is null ? null : () => new DiabloContentBootstrap(
-                            DiabloSimulationFactory.Instance, questPoolSelectionOrder, enableCaves: false)
-                            .ActivateNativeTownClass(content, nativeClassId!.Value, randomSeed, gameMode),
+                        LegacyActivation = hellDepths is not null
+                            ? () => new DiabloContentBootstrap(DiabloSimulationFactory.Instance, questPoolSelectionOrder,
+                                enableCaves, cavesSeed, enableHell: false).ActivateNativeTownClass(content, nativeClassId!.Value, randomSeed, gameMode)
+                            : cavesDepths is null ? null : () => new DiabloContentBootstrap(
+                                DiabloSimulationFactory.Instance, questPoolSelectionOrder, enableCaves: false)
+                                .ActivateNativeTownClass(content, nativeClassId!.Value, randomSeed, gameMode),
                         DungeonMissiles = buildCatacombs is null ? null : monsterMissiles,
                         FreshActivation = () => nativeTown
                             ? nativeClassId is { } freshClassId
-                                ? new DiabloContentBootstrap(DiabloSimulationFactory.Instance, questPoolSelectionOrder, enableCaves, cavesSeed).ActivateNativeTownClass(content, freshClassId, randomSeed, gameMode)
+                                ? new DiabloContentBootstrap(DiabloSimulationFactory.Instance, questPoolSelectionOrder, enableCaves, cavesSeed, enableHell).ActivateNativeTownClass(content, freshClassId, randomSeed, gameMode)
                                 : new DiabloContentBootstrap(DiabloSimulationFactory.Instance).ActivateNativeTownProgression(content, randomSeed)
                             : nativeClassId is { } depthClassId
                                 ? new DiabloContentBootstrap(DiabloSimulationFactory.Instance).ActivateNativeDepthProgressionClass(content, depthClassId, randomSeed)

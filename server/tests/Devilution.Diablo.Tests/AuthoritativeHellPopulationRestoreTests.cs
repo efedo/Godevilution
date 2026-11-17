@@ -50,8 +50,8 @@ public sealed class AuthoritativeHellPopulationRestoreTests
         Assert.Equal(AuthoritativeNativePopulationFamily.Hell, source.Build.Owner.Family);
         Assert.Equal(source.Build.Owner.InitialState.Transparency.Select(v => (ushort)unchecked((byte)v)),
             source.Build.Owner.CreateBackingLevel().NativeTransparency);
-        Assert.False(NativeDungeonFamilies.Hell.Available);
-        Assert.Equal(12, NativeDungeonFamilies.MaximumAvailableDepth);
+        Assert.True(NativeDungeonFamilies.Hell.Available);
+        Assert.Equal(16, NativeDungeonFamilies.MaximumAvailableDepth);
         Assert.NotEmpty(source.World.CombatTargets);
         Assert.DoesNotContain(source.World.Objects.Values, o => o.NativeObjectId is 53 or 54 or 74 or 75);
         var capturedObjects = source.World.Objects.Values.Select(DiabloSimulation.CaptureObject).ToArray();
