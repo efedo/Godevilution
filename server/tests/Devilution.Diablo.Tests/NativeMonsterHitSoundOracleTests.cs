@@ -8,7 +8,7 @@ namespace Devilution.Diablo.Tests;
 /** Original native hit entry points compared with real commands and missile processing on real floor owners. */
 public sealed class NativeMonsterHitSoundOracleTests
 {
-    private static readonly string[] Names = ["melee-soft", "melee-hard", "melee-zero", "melee-petrified", "melee-miss", "melee-crown", "melee-negative", "melee-wake", "blink-soft", "blink-hard", "blink-petrified", "spell-soft", "spell-resist", "spell-immune", "spell-petrified", "spell-miss", "spell-zero", "holy-soft", "holy-petrified", "bone-soft", "bone-petrified", "spell-wake", "bone-wake", "arrow-soft", "arrow-no-critical", "golem-spell", "golem-resist", "trap-soft", "trap-resist", "trap-zero", "trap-immune", "trap-petrified", "golem-trap", "golem-trap-resist", "thorns", "thorns-negative", "reflect-blocked", "unblocked-zero", "reflect-raw-negative", "reflect-raw-negative-gethit", "jester-life3", "jester-life5", "jester-life5-death", "jester-mana3", "jester-mana5", "jester-both-highest", "melee-zero-leech", "blink-hard-knockback", "blink-arrow-knockback", "arrow-origin-knockback", "blink-petrified-knockback", "reflect-unblocked-fraction", "reflect-unblocked-thorns", "element-fire-after-physical-hit-misses", "element-fire-after-physical-miss-hits", "element-fire-admission-misses", "element-lightning-admission-misses", "element-both", "element-fire-resist", "element-fire-immune", "element-lightning-resist", "element-knockback"];
+    private static readonly string[] Names = ["melee-soft", "melee-hard", "melee-zero", "melee-petrified", "melee-miss", "melee-crown", "melee-negative", "melee-wake", "blink-soft", "blink-hard", "blink-petrified", "spell-soft", "spell-resist", "spell-immune", "spell-petrified", "spell-miss", "spell-zero", "holy-soft", "holy-petrified", "bone-soft", "bone-petrified", "spell-wake", "bone-wake", "arrow-soft", "arrow-no-critical", "golem-spell", "golem-resist", "trap-soft", "trap-resist", "trap-zero", "trap-immune", "trap-petrified", "golem-trap", "golem-trap-resist", "thorns", "thorns-negative", "reflect-blocked", "unblocked-zero", "reflect-raw-negative", "reflect-raw-negative-gethit", "jester-life3", "jester-life5", "jester-life5-death", "jester-mana3", "jester-mana5", "jester-both-highest", "melee-zero-leech", "blink-hard-knockback", "blink-arrow-knockback", "arrow-origin-knockback", "blink-petrified-knockback", "reflect-unblocked-fraction", "reflect-unblocked-thorns", "element-fire-after-physical-hit-misses", "element-fire-after-physical-miss-hits", "element-fire-admission-misses", "element-lightning-admission-misses", "element-both", "element-fire-resist", "element-fire-immune", "element-lightning-resist", "element-knockback", "melee-diagonal-clear", "melee-diagonal-blocked", "arrow-diagonal-clear", "arrow-diagonal-blocked", "skeleton-fractional-death"];
     public static TheoryData<string> Cases => new(Names);
     private static readonly Lazy<JsonDocument> Corpus = new(() => {
         var root = Environment.GetEnvironmentVariable("GODEVILUTION_MONSTER_HIT_SOUND_ORACLE_DIRECTORY")
@@ -104,6 +104,11 @@ public sealed class NativeMonsterHitSoundOracleTests
         { "element-fire-immune", "melee", 0, 1, 0U, 262148, 2867233980U, 6336, 6000, 40, 40, 0 },
         { "element-lightning-resist", "melee", 0, 1, 17U, 524290, 2584126973U, 6352, 6000, 40, 40, 0 },
         { "element-knockback", "melee", 39, 20, 0U, 393216, 2911408402U, 4480, 6000, 41, 40, 0 },
+        { "melee-diagonal-clear", "melee", 0, 1, 0U, 8519680, 2867233980U, 6336, 6000, 41, 41, 0 },
+        { "melee-diagonal-blocked", "melee", 0, 1, 0U, 25296896, 2867233980U, 6336, 6000, 40, 40, 0 },
+        { "arrow-diagonal-clear", "spell", 0, 1, 0U, 8519808, 2156045615U, 6336, 6000, 41, 41, 0 },
+        { "arrow-diagonal-blocked", "spell", 0, 1, 0U, 25297024, 2156045615U, 6336, 6000, 40, 40, 0 },
+        { "skeleton-fractional-death", "monster", 8, 1, 0U, 33554432, 2156045615U, 6400, 0, 40, 40, 0 },
     };
 
     [Theory]
@@ -138,12 +143,14 @@ public sealed class NativeMonsterHitSoundOracleTests
 
     internal static Observation Run(string name, string source, int type, int damage, uint seed, int flags)
     {
-        var f = new NativeMonsterAnimationFixture(5, nativeType: type == 109 ? 0 : type, combatStats: true, exactNativeStats: true);
+        var f = new NativeMonsterAnimationFixture(5, nativeType: type == 109 ? 0 : type, combatStats: true, exactNativeStats: true,
+            nativeSolidCells: (flags & 16777216) != 0 ? [40 * 112 + 41] : null);
         var target = f.Target;
         var manaLeech = (flags & (32768 | 65536)) != 0;
         var player = manaLeech ? DiabloPlayerTemplate.CreateDefault(0, 6400, 3200, 5).CreatePlayer() : f.Player;
         player.EntityId = 7; player.PositionX = 40; player.PositionY = 41;
         if (manaLeech) player.Mana = 2000;
+        if ((flags & 8388608) != 0) player.PositionX = player.PositionY = 39;
         if (type == 109) {
             var native = target.NativeInitialization!;
             target.RestoreNativeInitialization(native with {
@@ -162,7 +169,7 @@ public sealed class NativeMonsterHitSoundOracleTests
         var monsterClass = values[Array.IndexOf(fields, "monsterClass")];
         target.IsUndead = monsterClass == "Undead"; target.IsAnimal = monsterClass == "Animal"; target.IsDemon = monsterClass == "Demon";
         if ((flags & 1024) != 0 && source != "melee") player.PositionX = 50;
-        player.Life = (flags & 4194304) != 0 ? 64 : 6000;
+        player.Life = (flags & 4194304) != 0 ? 64 : (flags & 33554432) != 0 ? 256 : 6000;
         player.Attributes = new(new(30, 30), new(10, 10), new(20, 20), new(25, 25));
         player.Equipment.Add(new(4, 1, AuthoritativeItemState.Empty with {
             ItemType = (flags & 128) != 0 ? 3 : 1, ItemClass = 1,
@@ -207,6 +214,7 @@ public sealed class NativeMonsterHitSoundOracleTests
             }
         } else if (source == "monster") {
             target.MinDamage = damage; target.MaxDamage = damage + ((flags & 2048) != 0 ? 1 : 0);
+            if ((flags & 33554432) != 0) { target.MaxDamage = 4; player.Equipment.Clear(); }
             target.RestoreNativeMeleeCursor(new(target.NativeInitialization!.AttackEffectFrame - 1, 0));
             processor.AdvanceTick(1, [player]);
         } else if (source == "trap") {

@@ -21,7 +21,7 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 	LoadMissileData();
 	enum Flag : unsigned { Petrified = 1, Resist = 2, Immune = 4, Zero = 8, Crown = 16,
 		Thorns = 32, Reflect = 64, Arrow = 128, Shifted = 256, Jester = 512, Sleeping = 1024, VariedDamage = 2048, GetHitBonus = 4096,
-		Life3 = 8192, Life5 = 16384, Mana3 = 32768, Mana5 = 65536, Knockback = 131072, Fire = 262144, Lightning = 524288, UnblockedReflect = 1048576, MovingArrowOwner = 2097152, LowLife = 4194304 };
+		Life3 = 8192, Life5 = 16384, Mana3 = 32768, Mana5 = 65536, Knockback = 131072, Fire = 262144, Lightning = 524288, UnblockedReflect = 1048576, MovingArrowOwner = 2097152, LowLife = 4194304, DiagonalKnockback = 8388608, SolidCorner = 16777216, SkeletonDeath = 33554432 };
 	struct Case { const char *name; const char *source; _monster_id type; int damage; uint32_t seed; unsigned flags; };
 	const Case cases[] {
 		{ "melee-soft", "melee", MT_NZOMBIE, 1, 0, 0 },
@@ -75,6 +75,11 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 		{ "blink-arrow-knockback", "spell", MT_BLINK, 20, 0, Arrow | Knockback },
 		{ "arrow-origin-knockback", "spell", MT_NZOMBIE, 1, 0, Arrow | Knockback | MovingArrowOwner },
 		{ "blink-petrified-knockback", "melee", MT_BLINK, 20, 0, Petrified | Knockback },
+        { "melee-diagonal-clear", "melee", MT_NZOMBIE, 1, 0, Knockback | DiagonalKnockback },
+        { "melee-diagonal-blocked", "melee", MT_NZOMBIE, 1, 0, Knockback | DiagonalKnockback | SolidCorner },
+        { "arrow-diagonal-clear", "spell", MT_NZOMBIE, 1, 0, Arrow | Knockback | DiagonalKnockback },
+        { "arrow-diagonal-blocked", "spell", MT_NZOMBIE, 1, 0, Arrow | Knockback | DiagonalKnockback | SolidCorner },
+        { "skeleton-fractional-death", "monster", MT_WSKELAX, 1, 0, SkeletonDeath },
 		{ "reflect-unblocked-fraction", "monster", static_cast<_monster_id>(85), 1, 0, Reflect | UnblockedReflect },
 		{ "reflect-unblocked-thorns", "monster", static_cast<_monster_id>(85), 1, 0, Reflect | UnblockedReflect | Thorns },
 		{ "element-fire-after-physical-hit-misses", "melee", MT_NZOMBIE, 1, 0, Fire },
@@ -105,6 +110,15 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 			tileAt(MyPlayer->position.tile).setPlayer(0);
 			MyPlayer->position.tile = MyPlayer->position.future = MyPlayer->position.old = ((value.flags & Sleeping) != 0 && std::string_view(value.source) != "melee" ? Point { 50, 41 } : Point { 40, 41 });
 			tileAt(MyPlayer->position.tile).setPlayer(1);
+            if ((value.flags & DiagonalKnockback) != 0) {
+                tileAt(MyPlayer->position.tile).setPlayer(0);
+                MyPlayer->position.tile = MyPlayer->position.future = MyPlayer->position.old = Point { 39, 39 };
+                tileAt(MyPlayer->position.tile).setPlayer(1);
+            }
+            if ((value.flags & SolidCorner) != 0) {
+                tileAt(41, 40).setPiece(1);
+                tileProperties()[1] = TileProperties::Solid;
+            }
 			actor->clearSquares();
 			actor->position.tile = actor->position.future = actor->position.old = Point { 40, 40 };
 			tileAt(actor->position.tile).setMonster(static_cast<int16_t>(actor->getId() + 1));
@@ -115,7 +129,7 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 			actor->mode = (value.flags & Petrified) != 0 ? MonsterMode::Petrified : MonsterMode::Stand;
 			actor->flags &= ~(MFLAG_HIDDEN | MFLAG_ALLOW_SPECIAL);
 			if ((value.flags & Sleeping) != 0) { actor->mode = MonsterMode::SpecialMeleeAttack; actor->flags |= MFLAG_ALLOW_SPECIAL; }
-			MyPlayer->life.current = MyPlayer->life.base = (value.flags & LowLife) != 0 ? 64 : 6000;
+			MyPlayer->life.current = MyPlayer->life.base = (value.flags & LowLife) != 0 ? 64 : (value.flags & SkeletonDeath) != 0 ? 256 : 6000;
 			MyPlayer->life.maximum = MyPlayer->life.maximumBase = 6400;
             const bool manaLeech = (value.flags & (Mana3 | Mana5)) != 0;
             MyPlayer->mana.current = MyPlayer->mana.base = manaLeech ? 2000 : 0;
@@ -142,6 +156,12 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 			if ((value.flags & Reflect) != 0) MyPlayer->attributes.dexterity.current = 250;
 			actor->minDamage = value.damage;
 			actor->maxDamage = value.damage + ((value.flags & VariedDamage) != 0 ? 1 : 0);
+            if ((value.flags & SkeletonDeath) != 0) {
+                actor->maxDamage = 4;
+                MyPlayer->InvBody[INVLOC_HAND_LEFT].clear(); // No synthetic equipment in the real death/drop path.
+                // No synthetic gear: still run the real MonsterOrTrap death path and CalcPlrInv.
+                MyPlayer->InvBody[INVLOC_HAND_LEFT].clear();
+            }
 			SetRndSeed(value.seed);
 			const std::string_view source(value.source);
             const auto missile = (value.flags & Arrow) != 0 ? MissileID::Arrow
@@ -168,6 +188,10 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 				actor->mode = MonsterMode::MeleeAttack; actor->animInfo.currentFrame = actor->data().animFrameNum - 1;
 				(void)MonsterAttackForTesting(*actor);
 			}
+            if ((value.flags & SkeletonDeath) !=  0) {
+                ASSERT_EQ(MyPlayer->life.current, 0);
+                ASSERT_EQ(MyPlayer->_pmode, PM_DEATH);
+            }
             if ((value.flags & LowLife) != 0) {
                 ASSERT_EQ(MyPlayer->life.current, 61); // PlrHitMonst leaves signed steal for the next ProcessPlayers pass.
                 ASSERT_NE(MyPlayer->_pmode, PM_DEATH);

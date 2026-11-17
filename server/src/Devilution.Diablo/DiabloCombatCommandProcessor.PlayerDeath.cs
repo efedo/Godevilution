@@ -16,9 +16,6 @@ public sealed partial class DiabloCombatCommandProcessor
             || player.CombatMode is DiabloPlayerCombatMode.Death or DiabloPlayerCombatMode.Quit or DiabloPlayerCombatMode.NewLevel)
             return;
 
-        player.Life = 0;
-        if (player.NativeLifeBase.HasValue)
-            player.RestoreNativeResourceBases(player.BaseLifeMaximum - player.LifeMaximum, player.NativeManaBase);
         // Native Unknown death keeps equipment, drops half gold / the held item, and creates no PvP ear.
         StartPlayerDeath(player, player.EntityId, tick, players, PlayerDeathReason.Environment);
     }
@@ -30,6 +27,10 @@ public sealed partial class DiabloCombatCommandProcessor
         IReadOnlyList<AuthoritativePlayerState> players,
         PlayerDeathReason deathReason)
     {
+        // Native syncKill/startKill setHitPoints(0), including the remaining fractional HP and current base.
+        player.Life = 0;
+        if (player.NativeLifeBase.HasValue)
+            player.RestoreNativeResourceBases(player.BaseLifeMaximum - player.LifeMaximum, player.NativeManaBase);
         player.NativeWalkPath = null;
         player.NativeQueuedRangedAttack = null;
         DiabloPlayerActionLifecycle.Cancel(player);

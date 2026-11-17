@@ -192,23 +192,23 @@ public sealed partial class DiabloCombatCommandProcessor
         var directionY = Math.Sign((long)target.PositionY - (originY ?? player.PositionY));
         if (directionX == 0 && directionY == 0)
             return;
-        if (nativeMeleeHit) {
-            var displacement = DirectionDisplacements[GetDirection(originX ?? player.PositionX, originY ?? player.PositionY,
-                target.PositionX, target.PositionY)];
+        var nativeKnockback = OwnsNativeMonsterTiming(target);
+        var direction = GetDirection(originX ?? player.PositionX, originY ?? player.PositionY, target.PositionX, target.PositionY);
+        if (nativeMeleeHit || nativeKnockback) {
+            var displacement = DirectionDisplacements[direction];
             directionX = displacement.X;
             directionY = displacement.Y;
         }
         var destinationX = target.PositionX + directionX;
         var destinationY = target.PositionY + directionY;
-        if (world.IsWalkable(target.LevelId, destinationX, destinationY)
-            && !world.IsOccupied(
-                target.LevelId,
-                destinationX,
-                destinationY,
-                players,
-                target.EntityId)) {
-            target.ApplyKnockback(destinationX, destinationY);
+        if (nativeKnockback) {
+            // Native getKnockback calls IsRelativeMoveOK, including asymmetric SOL corners and tile markers.
+            if (!NativeCavesRelativeMoveOk(target, direction, players)) return;
+        } else if (!world.IsWalkable(target.LevelId, destinationX, destinationY)
+            || world.IsOccupied(target.LevelId, destinationX, destinationY, players, target.EntityId)) {
+            return;
         }
+        target.ApplyKnockback(destinationX, destinationY);
     }
 
     /** Applies native knockback equipment to a live adjacent player target. */

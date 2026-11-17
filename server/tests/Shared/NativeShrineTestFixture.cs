@@ -42,11 +42,11 @@ internal sealed class NativeShrineTestFixture
     internal AuthoritativeNativeDungeonFamilyContext FamilyContext { get; }
     internal AuthoritativeWorldObject Shrine => World.Objects[ShrineEntityId];
 
-    internal NativeShrineTestFixture(int depth, int shrineType, uint seed = 2588, DiabloGameMode mode = DiabloGameMode.SinglePlayer, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null, int? nativeCandleAnimationCount = null, bool nativeMovement = false, bool nativeVision = false, IReadOnlyList<AuthoritativeNativeMonsterPhase>? restoredMonsterPhases = null)
-        : this(depth, shrineType, seed, Cathedral.Value.Items.Catalog, mode, restoredItems, chestItemCount, nativeObjectType, nativeObjectSelectable, additionalNativeObjectType, productionItemBindings, sarcophagusTrapMissile, restoredSarcophagi, restoredTraps, nativeActor, nativeMissile, nativeCandleAnimationCount, nativeMovement, nativeVision, restoredMonsterPhases) { }
+    internal NativeShrineTestFixture(int depth, int shrineType, uint seed = 2588, DiabloGameMode mode = DiabloGameMode.SinglePlayer, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null, int? nativeCandleAnimationCount = null, bool nativeMovement = false, bool nativeVision = false, IReadOnlyList<AuthoritativeNativeMonsterPhase>? restoredMonsterPhases = null, IReadOnlyList<int>? nativeSolidCells = null)
+        : this(depth, shrineType, seed, Cathedral.Value.Items.Catalog, mode, restoredItems, chestItemCount, nativeObjectType, nativeObjectSelectable, additionalNativeObjectType, productionItemBindings, sarcophagusTrapMissile, restoredSarcophagi, restoredTraps, nativeActor, nativeMissile, nativeCandleAnimationCount, nativeMovement, nativeVision, restoredMonsterPhases, nativeSolidCells) { }
 
     internal NativeShrineTestFixture(int depth, int shrineType, uint seed,
-        AuthoritativeCathedralThemeItemCatalog nativeItems, DiabloGameMode mode, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null, int? nativeCandleAnimationCount = null, bool nativeMovement = false, bool nativeVision = false, IReadOnlyList<AuthoritativeNativeMonsterPhase>? restoredMonsterPhases = null)
+        AuthoritativeCathedralThemeItemCatalog nativeItems, DiabloGameMode mode, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null, int? nativeCandleAnimationCount = null, bool nativeMovement = false, bool nativeVision = false, IReadOnlyList<AuthoritativeNativeMonsterPhase>? restoredMonsterPhases = null, IReadOnlyList<int>? nativeSolidCells = null)
     {
         if (sarcophagusTrapMissile is not null) { nativeObjectType = 48; additionalNativeObjectType = 53; }
         level = (uint)depth;
@@ -97,6 +97,8 @@ internal sealed class NativeShrineTestFixture
         }).ToArray();
         var refs = new int[Cells];
         var pieces = new ushort[Cells];
+        if (nativeSolidCells is not null)
+            foreach (var cell in nativeSolidCells) pieces[cell] = 1378;
         var active = new List<int> { 2, 0, 1 };
         if (additionalNativeObjectType != 0) active.Add(3);
         foreach (var value in initial) {
@@ -224,7 +226,8 @@ internal sealed class NativeShrineTestFixture
             // Hell has no mutable special/door overlay; match the production Hell backing.
             var backing = new AuthoritativeLevel(level, 112, 112, nativePieceLayer: state.Pieces,
                 nativeTransparency: nativeVision ? new ushort[Cells] : null,
-                nativeSpecialLayer: FamilyContext.IsHell ? [] : new ushort[Cells], nativePieceProperties: Enumerable.Range(0, 1379).ToDictionary(value => (ushort)value, _ => AuthoritativeDunTileFlags.None));
+                nativeSpecialLayer: FamilyContext.IsHell ? [] : new ushort[Cells], nativePieceProperties: Enumerable.Range(0, 1379).ToDictionary(value => (ushort)value,
+                    value => value == 1378 && nativeSolidCells is { Count: > 0 } ? AuthoritativeDunTileFlags.Solid : AuthoritativeDunTileFlags.None));
             owner = new((AuthoritativeNativePopulationFamily)FamilyContext.Family, depth, state, actors, initial, backing,
                 Catacombs.Value.Population.Monsters.Select(value => value.PopulationDefinition).ToArray(), items,
                 catacombsDoorCatalogFingerprint: doorCatalog?.Fingerprint);

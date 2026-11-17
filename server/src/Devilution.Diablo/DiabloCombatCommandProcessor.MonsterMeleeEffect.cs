@@ -16,6 +16,12 @@ public sealed partial class DiabloCombatCommandProcessor
         uint attackSeed,
         bool usesSpecialAttack, int? attackToHitOverride = null, int damageAdjustment = 0, bool nativeChargeDamage = false)
     {
+        // Native MonsterAttackPlayer's hasNoLife gate also leaves signed-steal deaths to ProcessPlayers.
+        var usesLegacyWholeLife = victim.LifeMaximum % DeterministicFixedPointQ6.Scale != 0;
+        var nativeMonster = OwnsNativeMonsterTiming(target);
+        if (nativeMonster && !usesLegacyWholeLife && victim.LevelId != 0 && victim.Life < 64)
+            return;
+
         var usesNativeCombatStream = gameMode == DiabloGameMode.SinglePlayer
             || gameMode == DiabloGameMode.Multiplayer
                 && target.UsesNativeRandomSeeds;
@@ -152,7 +158,6 @@ public sealed partial class DiabloCombatCommandProcessor
         var incomingDamageQ6 = Math.Max(0, damageQ6 - unblockedReflectedQ6);
         // Direct compatibility fixtures historically store whole life
         // points, while authoritative class-backed players store Q6.
-        var usesLegacyWholeLife = victim.LifeMaximum % DeterministicFixedPointQ6.Scale != 0;
         var appliedDamageQ6 = usesLegacyWholeLife
             ? DeterministicFixedPointQ6.ToWholeTruncated(incomingDamageQ6)
             : incomingDamageQ6;
@@ -172,8 +177,12 @@ public sealed partial class DiabloCombatCommandProcessor
                     AmountQ6 = eventDamageQ6,
                 }));
         }
-        // Native thorns retaliates after a successful monster hit,
-        // before the player death check, using one content-owned Q6 roll.
+        // Native applyDamage calls syncKill(MonsterOrTrap) immediately below one HP, before Thorns / startHit.
+        var nativePlayerDied = nativeMonster && !usesLegacyWholeLife && victim.LevelId != 0 && victim.Life < 64;
+        if (nativePlayerDied)
+            StartPlayerDeath(victim, target.EntityId, tick, players, PlayerDeathReason.MonsterOrTrap);
+
+        // Native thorns checks the surviving equipment flags after applyDamage's death/drop handling.
         if (damage > 0
             && target.HitPointsQ6 > 0
             && HasUsableEquipmentFlag(
@@ -189,14 +198,10 @@ public sealed partial class DiabloCombatCommandProcessor
             foreach (var thornsEvent in thornsEvents)
                 events.Add(new DiabloDirectedGameplayEvent(victim, thornsEvent));
         }
-        if (victim.Life == 0)
-            StartPlayerDeath(
-                victim,
-                target.EntityId,
-                tick,
-                players,
-                PlayerDeathReason.MonsterOrTrap);
-        else {
+        if (victim.Life == 0) {
+            if (!nativePlayerDied)
+                StartPlayerDeath(victim, target.EntityId, tick, players, PlayerDeathReason.MonsterOrTrap);
+        } else {
             if (IsNativeCatacombsActor(target)) {
                 // Native startHit: Say(ArghClang) picks a voice variant, then hit recovery.
                 random.AdvanceRndSeed();
