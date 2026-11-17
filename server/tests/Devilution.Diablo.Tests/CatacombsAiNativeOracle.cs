@@ -86,7 +86,10 @@ internal static partial class CatacombsAiNativeOracle
             var boundary = depth <= 8 ? Array.Empty<int>() : Enumerable.Range(0, 112 * 112)
                 .Where(cell => cell % 112 is 1 or 110 || cell / 112 is 1 or 110).ToArray();
             var doors = hasDoors ? pool.ObjectSlots.Take(pool.ActiveObjectCount).ToArray() : [];
-            var closed = boundary.Concat(doors.Select(d => d.Position.Y * 112 + d.Position.X))
+            var blockedStart = row.TryGetProperty("blockedStart", out var blocked) && blocked.GetBoolean()
+                ? (from y in Enumerable.Range(-1, 3) from x in Enumerable.Range(-1, 3)
+                    where x != 0 || y != 0 select (state.Tile.Y + y) * 112 + state.Tile.X + x).ToArray() : [];
+            var closed = boundary.Concat(doors.Select(d => d.Position.Y * 112 + d.Position.X)).Concat(blockedStart)
                 .Concat(wall >= 0 ? new[] { 50 * 112 + wall } : []).ToArray();
             level.AddLevel(new AuthoritativeLevel(levelId, 112, 112, blockedCells: closed,
                 missileBlockedCells: closed, nativeVisionBlockedCells: [],

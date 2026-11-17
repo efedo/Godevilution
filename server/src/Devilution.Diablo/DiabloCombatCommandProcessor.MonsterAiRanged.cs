@@ -377,6 +377,7 @@ public sealed partial class DiabloCombatCommandProcessor
         int distance)
     {
         if (!TryGetMonsterMissile(monster, out var missile)) {
+            FaceNativeBatEnemy(monster, player);
             if (distance < 2 || !UsesNativeAi(monster, "Bat"))
                 return false;
             return TryAdvanceBatMovementFallback(
@@ -393,6 +394,8 @@ public sealed partial class DiabloCombatCommandProcessor
                 projectile.SourceEntityId == monster.EntityId
                 && projectile.Behavior == AuthoritativeProjectileBehavior.BatCharge))
             return true;
+
+        FaceNativeBatEnemy(monster, player);
 
         // Adjacent Bat attacks use the shared melee admission path below; the
         // mapped charge controller owns only ranged ticks.
@@ -483,6 +486,25 @@ public sealed partial class DiabloCombatCommandProcessor
         };
         world.Projectiles.Add(projectile.EntityId, projectile);
         return true;
+    }
+
+    /** monsters.cpp BatAi faces the enemy before any action roll; an ongoing Charge does not run BatAi. */
+    private void FaceNativeBatEnemy(AuthoritativeCombatTarget monster, AuthoritativePlayerState player)
+    {
+        if (!OwnsNativeMonsterTiming(monster) || !UsesNativeAi(monster, "Bat")) return;
+        var last = monster.NativeAiVars?.LastSeenEnemy ?? monster.NativeInitialization?.InitialState.Last
+            ?? new AuthoritativeCathedralPopulationPoint(player.FuturePositionX, player.FuturePositionY);
+        monster.RestoreDirection(GetDirection(monster.PositionX, monster.PositionY, last.X, last.Y));
+    }
+
+    /** ProcessMonsters refreshes position.last while visible, including while walking or attacking. */
+    private void UpdateNativeBatEnemyMemory(AuthoritativeCombatTarget monster, IReadOnlyList<AuthoritativePlayerState> players)
+    {
+        if (!OwnsNativeMonsterTiming(monster) || !UsesNativeAi(monster, "Bat")
+            || monster.ActiveForTicks != NativeFullActiveWindow || SelectNativeEnemy(monster, players) is not { } enemy) return;
+        var position = new AuthoritativeCathedralPopulationPoint(enemy.FuturePositionX, enemy.FuturePositionY);
+        var vars = monster.NativeAiVars ?? InitialNativeAiVars;
+        if (vars.LastSeenEnemy != position) monster.RestoreNativeAiVars(vars with { LastSeenEnemy = position });
     }
 
     /** Native BatAi movement after its Gloom charge branch does not fire. */

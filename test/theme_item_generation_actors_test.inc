@@ -106,13 +106,14 @@ struct CatacombsAiLane {
 	int doorType = -1;
 	bool unseen = false;
 	int wallX = -1;
+	bool blockedStart = false;
 };
 
 /**
  * Free-running native AI for prepared L5-L8 actors. One actor per lane approaches a
  * stationary, durable level-1 Warrior; every tick records the actor, the Warrior's life
  * and the shared RNG after ProcessMonsters and ProcessMissiles, and with recordMissiles
- * every live missile. Every tile is visible, so the active window never lapses.
+ * every live missile. Ordinary lanes keep every tile visible; door and blocked-start lanes run native vision.
  */
 template <size_t LaneCount, typename PrepareActor>
 void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesystem::path &root, const char *fileName,
@@ -174,6 +175,7 @@ void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesys
 			row.String("name", lane.name);
 			row.Number("depth", lane.depth);
 			if (lane.wallX >= 0) row.Number("wallX", lane.wallX);
+			if (lane.blockedStart) row.Boolean("blockedStart", true);
 			row.Number("nativeType", lane.type);
 			const MonsterData &data = actor->data();
 			row.Key("monsterData");
@@ -251,7 +253,7 @@ void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesys
 			row.Key("ticks");
 			stream << '[';
 			for (int tick = 0; tick < TickCount; ++tick) {
-				if (lane.doorType >= 0) {
+				if (lane.doorType >= 0 || lane.blockedStart) {
 					for (Tile &tile : tiles()) tile.removeFlags(DungeonFlag::Visible);
 					CurrentLightManager.DoVision(MyPlayer->position.tile, 10, MAP_EXP_NONE, true);
 				}
@@ -306,7 +308,7 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 	const std::filesystem::path root = std::filesystem::absolute(directory);
 	ASSERT_TRUE(std::filesystem::is_directory(root));
 	ASSERT_TRUE(std::filesystem::is_empty(root)) << "Never overwrite retained native AI evidence.";
-	const std::array<CatacombsAiLane, 10> lanes { {
+	const std::array<CatacombsAiLane, 11> lanes { {
 		{ "zombie", 5, MT_YZOMBIE },
 		{ "fallen", 5, MT_BFALLSP },
 		{ "skeleton", 5, MT_XSKELAX },
@@ -315,11 +317,22 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 		{ "goat-melee", 6, MT_BGOATMC },
 		{ "fat", 6, MT_FAT },
 		{ "bat", 5, MT_GLOOM },
+		{ "blink", 5, MT_BLINK, 50, -1, -1, false, -1, true },
 		{ "gargoyle", 6, MT_WINGED, 59 },
 		{ "rhino", 7, MT_HORNED },
 	} };
 	CaptureNativeCatacombsAiLanes(
-	    [this](const CatacombsAiLane &lane) { return PrepareCatacombsActor(lane.depth, lane.type, nullptr, lane.x); },
+	    [this](const CatacombsAiLane &lane) {
+		    Monster *actor = PrepareCatacombsActor(lane.depth, lane.type, nullptr, lane.x);
+		    if (lane.blockedStart) {
+			    // Isolate BatAi's idle/blocked-walk facing from the unrelated melee/retreat controller.
+			    tileProperties()[1] = TileProperties::Solid | TileProperties::BlockLight | TileProperties::BlockMissile;
+			    for (int y = -1; y <= 1; ++y)
+				    for (int x = -1; x <= 1; ++x)
+					    if (x != 0 || y != 0) tileAt(actor->position.tile + Displacement { x, y }).setPiece(1);
+		    }
+		    return actor;
+	    },
 	    root, "native-catacombs-melee-ai.json", "godevilution-catacombs-melee-ai",
 	    "prepared-original-diablo-catacombs-melee-ai-free-run", lanes, false);
 }

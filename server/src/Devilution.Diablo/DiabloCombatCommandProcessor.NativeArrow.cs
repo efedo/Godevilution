@@ -205,7 +205,7 @@ public sealed partial class DiabloCombatCommandProcessor
         if (hit >= hitChance && !target.IsPetrified)
             return false;
 
-        var damageRange = ResolveNativeArrowDamageRange(state, source);
+        var damageRange = ResolveNativeMonsterMissileDamageRange(state, source);
         var damageQ6 = checked(random.RandomIntBetween(damageRange.Minimum, damageRange.Maximum)
             * DeterministicFixedPointQ6.Scale);
         var hardHit = DeterministicFixedPointQ6.ToWholeTruncated(damageQ6)
@@ -231,7 +231,8 @@ public sealed partial class DiabloCombatCommandProcessor
         return true;
     }
 
-    private (int Minimum, int Maximum) ResolveNativeArrowDamageRange(
+    /** InitMonster scales min/max before missile owners roll; frozen save facts stay unscaled, like live base content. */
+    private (int Minimum, int Maximum) ResolveNativeMonsterMissileDamageRange(
         AuthoritativeNativeMonsterMissileState state,
         AuthoritativeCombatTarget? source)
     {
@@ -282,7 +283,7 @@ public sealed partial class DiabloCombatCommandProcessor
         if (hitRoll >= hitChance)
             return false;
 
-        var range = ResolveNativeArrowDamageRange(state, source);
+        var range = ResolveNativeMonsterMissileDamageRange(state, source);
         var damageQ6 = checked(random.RandomIntBetween(
             checked(range.Minimum * DeterministicFixedPointQ6.Scale),
             checked(range.Maximum * DeterministicFixedPointQ6.Scale))

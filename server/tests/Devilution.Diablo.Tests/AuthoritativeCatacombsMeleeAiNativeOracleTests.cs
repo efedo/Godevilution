@@ -9,7 +9,7 @@ public sealed class AuthoritativeCatacombsMeleeAiNativeOracleTests
 {
     private const string Policy = "prepared-original-diablo-catacombs-melee-ai-free-run";
     private static readonly string[] LaneNames =
-        ["zombie", "fallen", "skeleton", "scavenger", "sneak", "goat-melee", "fat", "bat", "gargoyle", "rhino"];
+        ["zombie", "fallen", "skeleton", "scavenger", "sneak", "goat-melee", "fat", "bat", "blink", "gargoyle", "rhino"];
     private static readonly Lazy<JsonDocument> Corpus = new(() => ReadCorpus("GODEVILUTION_CATACOMBS_MELEE_AI_ORACLE_DIRECTORY",
         "native-catacombs-melee-ai.json", "godevilution-catacombs-melee-ai", Policy, LaneNames));
 
@@ -38,6 +38,7 @@ public sealed class AuthoritativeCatacombsMeleeAiNativeOracleTests
                 $"{lane} diverges at tick {index} (native mode {N(actor, "mode")}, "
                 + $"draws native {Draws(previousRandom, U(tick, "random"))} managed {Draws(previousRandom, run.Random.State)}): "
                 + $"native {expected}, managed {observed}");
+            if (lane == "blink") Assert.Equal(N(actor, "direction"), target!.Direction);
             previousRandom = U(tick, "random");
         }
     }

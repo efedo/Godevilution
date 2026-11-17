@@ -105,6 +105,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 // active window before dispatching their AI.
                 target.RestoreActiveForTicks(byte.MaxValue);
             }
+            UpdateNativeBatEnemyMemory(target, players);
             if (AdvanceNativeCatacombsGargoyle(target, players))
                 continue;
             if (AdvanceNativeRangedAction(target, players))
@@ -673,13 +674,16 @@ public sealed partial class DiabloCombatCommandProcessor
         // deterministic compatibility controller.
         var usesNativeAiStream = target.UsesNativeRandomSeeds;
         if (usesNativeAiStream) {
+            if (OwnsNativeMonsterTiming(target) && SelectNativeEnemy(target, players) is { } enemy)
+                FaceNativeBatEnemy(target, enemy);
+            var facing = OwnsNativeMonsterTiming(target) ? target.Direction : target.BatRetreatDirection;
             // Native BatAi consumes its action roll before either retreat
             // branch. RandomWalk then consumes two side-order coin draws.
             _ = random.RandomIntLessThan(100);
             var nativeDirection = target.BatRetreatTicks == batTuning.Value.RetreatDurationTicks
-                ? RotateDirection(target.BatRetreatDirection, 4)
+                ? RotateDirection(facing, 4)
                 : RotateDirection(
-                    target.BatRetreatDirection,
+                    facing,
                     random.FlipCoin(2) ? 1 : -1);
             var retreat = FindNativeRandomWalkStepFromRandom(
                 target,

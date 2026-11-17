@@ -62,6 +62,10 @@ public sealed record AuthoritativeNativeAiVars(int Var1, int Var2, bool Delaying
     /** AiPlanPath's native eight-bit blocked/search counter; omitted from pre-door saves. */
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int PathCount { get; init; }
+
+    /** BatAi position.last: updated while visible and retained through unseen movement and saves. */
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public AuthoritativeCathedralPopulationPoint? LastSeenEnemy { get; init; }
 }
 
 /** Minimal server-owned combat target used by the initial combat boundary. */
@@ -507,7 +511,8 @@ public sealed partial class AuthoritativeCombatTarget
                 || state.GoalVar3 is not (0 or 1 or 4)
                 || state.GoalVar3 != 0 && NativeAi != "Mega"
                 || state.Charging && NativeAi != "Snake"
-                || state.PathCount is < 0 or > byte.MaxValue))
+                || state.PathCount is < 0 or > byte.MaxValue
+                || state.LastSeenEnemy is { } last && (NativeAi != "Bat" || (uint)last.X >= 112 || (uint)last.Y >= 112)))
             throw new InvalidDataException("Native ranged AI state is outside the source AI's ranges.");
         NativeAiVars = state;
     }
