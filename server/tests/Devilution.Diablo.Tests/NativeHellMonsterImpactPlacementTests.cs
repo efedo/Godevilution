@@ -112,6 +112,78 @@ public sealed class NativeHellMonsterImpactPlacementTests
         Assert.Equal((50, 50), (p.PositionX, p.PositionY));
     }
 
+    [Theory]
+    [InlineData(false, false)] [InlineData(false, true)]
+    [InlineData(true, false)] [InlineData(true, true)]
+    public void FireballUsesTheLastVisionPassWhenAWalkRevealsOrHidesItsRegion(bool initiallyVisible, bool orderedCommands)
+    {
+        // Native GameLogic: DoWalk queues ChangeVisionXY; missiles run before ProcessVisionList commits it.
+        var f = NativeHellMonsterAiTests.Fixture(108);
+        var visibleX = 50 + f.Player.LightRadius;
+        f.Player.PositionX = initiallyVisible ? visibleX : visibleX + 1; f.Player.PositionY = 51;
+        var direction = initiallyVisible ? 1 : -1;
+        f.Player.CurrentAction = new(DiabloPlayerActionKind.Move, 0, 8, 8, 8) { DirectionX = direction };
+        f.Player.CombatMode = DiabloPlayerCombatMode.WalkSideways; f.Player.CombatModeEndTick = 8;
+        var transparency = Enumerable.Repeat((ushort)2, 112 * 112).ToArray();
+        transparency[50 * 112 + 50] = transparency[51 * 112 + 50] = 1;
+        var walls = new[] { 50 * 112 + 50, 49 * 112 + 50, 50 * 112 + 51 };
+        var geometry = new AuthoritativeWorld();
+        geometry.AddLevel(new(5, 112, 112, blockedCells: walls, missileBlockedCells: walls, nativeTransparency: transparency));
+        var world = new DiabloWorldState(geometry);
+        var processor = new DiabloCombatCommandProcessor(world, f.NativeWorld.Spells, new(10, 1, 100), new DeterministicLegacyRandom(1));
+        void Advance(ulong tick) {
+            if (orderedCommands) processor.AdvanceTickWithCommands(tick, [f.Player], _ => []);
+            else processor.AdvanceTick(tick, [f.Player]);
+        }
+        Advance(7); // Last pass sees region 1 at the vision radius or one tile beyond it.
+        var velocity = DeterministicGridVelocity.CalculateNative(49, 50, 50, 50, 16);
+        AuthoritativeProjectile Spawn(uint id) {
+            var p = new AuthoritativeProjectile(id, f.Target.EntityId, f.Player.EntityId, f.Missile!.SpellId, 5,
+                49, 50, 50, 50, 10, AuthoritativeDamageType.Fire, 0, 255) {
+                Behavior = AuthoritativeProjectileBehavior.Fireball, NativeMissileId = "Fireball", Speed = 16, ImpactLifetime = 0,
+                VelocityX = velocity.X, VelocityY = velocity.Y, TraveledX = velocity.X, TraveledY = velocity.Y,
+                NativeMonsterMissile = AuthoritativeNativeMonsterMissileState.Create(AuthoritativeNativeMonsterMissileKind.Fireball, f.Target)
+                    with { SourceMinimumDamage = 10, SourceMaximumDamage = 10 },
+            };
+            world.Projectiles.Add(id, p); return p;
+        }
+        void AssertPlacement(AuthoritativeProjectile p, bool visible) {
+            Assert.Equal(AuthoritativeProjectilePhase.Impact, p.Phase);
+            Assert.Equal(visible ? (50, 50) : (51, 51), (p.PositionX, p.PositionY));
+            Assert.Equal(new DiabloProjectileSpriteOffset((p.TraveledX >> 16) - 32 - 32,
+                (p.TraveledY >> 16) - 16 - 32 - (visible ? 0 : 32)), p.NativeSpriteOffset);
+        }
+        var duringMove = Spawn(1000);
+        Advance(8);
+        Assert.Equal(initiallyVisible ? (visibleX + 1, 51) : (visibleX, 51), (f.Player.PositionX, f.Player.PositionY));
+        AssertPlacement(duringMove, initiallyVisible);
+        var afterVisionPass = Spawn(1001);
+        Advance(9);
+        AssertPlacement(afterVisionPass, !initiallyVisible); // The next missile must see the newly committed vision.
+    }
+
+    [Theory] [InlineData(false)] [InlineData(true)]
+    public void VisionRemainsDerivedFromTheLastPassAndRestoresWithoutNewSaveFields(bool cohort)
+    {
+        var f = NativeHellMonsterAiTests.Fixture(108); f.Player.PositionX = f.Player.PositionY = 51;
+        var transparency = Enumerable.Repeat((ushort)2, 112 * 112).ToArray(); transparency[51 * 112 + 50] = 1;
+        var geometry = new AuthoritativeWorld(); geometry.AddLevel(new(5, 112, 112, nativeTransparency: transparency));
+        var world = new DiabloWorldState(geometry);
+        var saved = world.CaptureCohortInfrastructure();
+        var bytes = System.Text.Json.JsonSerializer.Serialize(saved);
+        world.ProcessNativeVision([f.Player]);
+        Assert.True(world.IsNativeTransparencyVisible(world.FindLevelGeometry(5)!, 50, 51));
+        Assert.Equal(bytes, System.Text.Json.JsonSerializer.Serialize(world.CaptureCohortInfrastructure()));
+        f.Player.PositionX = f.Player.PositionY = 90;
+        world.ProcessNativeVision([f.Player], initializeOnly: true);
+        Assert.True(world.IsNativeTransparencyVisible(world.FindLevelGeometry(5)!, 50, 51));
+        if (cohort) world.RestoreCohortInfrastructure(saved);
+        else world.RestoreWorldMutations([]);
+        world.ProcessNativeVision([f.Player], initializeOnly: true);
+        Assert.False(world.IsNativeTransparencyVisible(world.FindLevelGeometry(5)!, 50, 51));
+        Assert.Equal(bytes, System.Text.Json.JsonSerializer.Serialize(world.CaptureCohortInfrastructure()));
+    }
+
     [Fact]
     public void FireballShiftPastTheDungeonEdgeIsDeletedByNativePutMissile()
     {

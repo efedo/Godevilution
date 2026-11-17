@@ -455,6 +455,7 @@ public sealed partial class DiabloCombatCommandProcessor
         if (players.Any(player => player is null))
             throw new ArgumentException("Combat tick players cannot contain null state.", nameof(players));
 
+        world.ProcessNativeVision(players, initializeOnly: true);
         activePlayers = players;
         presentationTick = tick;
         presentationMonsterStepPending = true;
@@ -489,6 +490,7 @@ public sealed partial class DiabloCombatCommandProcessor
         AdvanceNativeBurningCrosses(tick, players, events);
         AdvanceProjectiles(tick, players, events);
         ProcessManaShield(players);
+        world.ProcessNativeVision(players);
         return events;
     }
 
@@ -507,6 +509,7 @@ public sealed partial class DiabloCombatCommandProcessor
         if (players.Any(player => player is null))
             throw new ArgumentException("Combat tick players cannot contain null state.", nameof(players));
 
+        world.ProcessNativeVision(players, initializeOnly: true);
         activePlayers = players;
         presentationTick = tick;
         presentationMonsterStepPending = true;
@@ -555,6 +558,7 @@ public sealed partial class DiabloCombatCommandProcessor
         AdvanceNativeBurningCrosses(tick, players, events);
         AdvanceProjectiles(tick, players, events);
         ProcessManaShield(players);
+        world.ProcessNativeVision(players);
         return events;
     }
 

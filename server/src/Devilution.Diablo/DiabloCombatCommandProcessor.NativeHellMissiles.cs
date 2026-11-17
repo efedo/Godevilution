@@ -136,7 +136,7 @@ public sealed partial class DiabloCombatCommandProcessor
                         CheckNativeMonsterMissileCollision(tick, p, x, y, range.Minimum, range.Maximum,
                             shifted: false, dontDeleteOnCollision: true, ref duration, players, events);
                 }
-                PositionNativeFireballExplosion(p, players);
+                PositionNativeFireballExplosion(p);
                 p.Phase = AuthoritativeProjectilePhase.Impact;
                 p.VelocityX = p.VelocityY = 0; duration = 14;
             }

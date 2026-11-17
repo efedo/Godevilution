@@ -295,6 +295,7 @@ public sealed partial class DiabloWorldState
         projectedLevels.Clear();
         foreach (var (levelId, level) in effectiveLevels)
             projectedLevels.Add(levelId, level);
+        ResetNativeVision();
     }
 
     /** Effective level geometry after all active content mutations. */
@@ -342,6 +343,7 @@ public sealed partial class DiabloWorldState
         activeWorldMutationIds.Clear();
         activeWorldMutationIds.UnionWith(restoredMutationIds);
         RebuildProjectedGeometry(materializeNativeDunObjects: !deferCohortInitialization);
+        ResetNativeVision();
     }
 
     internal void SetSetLevelOriginResolver(

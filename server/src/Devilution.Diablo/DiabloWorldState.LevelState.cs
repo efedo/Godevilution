@@ -15,6 +15,7 @@ public sealed partial class DiabloWorldState
         public IReadOnlyList<AuthoritativeNativeMonsterPhase>? MonsterPhaseBindings;
         public AuthoritativeMonsterMissileCatalog? RangedMissiles;
         public DiabloNativeFloorEntry? FloorEntry;
+        public NativeTransparencyVision? NativeVision;
     }
 
     // Insertion-ordered, as each former per-feature dictionary was.
