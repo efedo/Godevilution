@@ -177,9 +177,10 @@ public sealed partial class DiabloCombatCommandProcessor
         AuthoritativePlayerState player,
         AuthoritativeCombatTarget target,
         int damageQ6,
-        IReadOnlyList<AuthoritativePlayerState> players)
+        IReadOnlyList<AuthoritativePlayerState> players,
+        bool nativeMeleeHit = false)
     {
-        if (damageQ6 <= 0
+        if (damageQ6 <= 0 && !nativeMeleeHit
             || target.HitPoints <= 0
             || target.IsPetrified
             || (GetUsableEquipmentFlags(player)
@@ -818,8 +819,10 @@ public sealed partial class DiabloCombatCommandProcessor
             player.Equipment,
             target.IsAnimal,
             items);
-        var resolvedDamage = nativeRoll
-            ? criticalDamage <= 0 && !nativeMeleeRoll
+        // PlrHitMonst applies its computed melee damage, including zero;
+        // the projectile and authored compatibility minima are separate.
+        var resolvedDamage = nativeMeleeRoll ? criticalDamage : nativeRoll
+            ? criticalDamage <= 0
                 ? 0
                 : Math.Max(rules.MinimumDamage, criticalDamage)
             : rules.ResolveAttackDamage(

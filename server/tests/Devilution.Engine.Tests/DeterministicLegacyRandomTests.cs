@@ -39,6 +39,17 @@ public sealed class DeterministicLegacyRandomTests
         Assert.Throws<ArgumentOutOfRangeException>(() => random.RandomIntBetween(2, 2, halfOpen: true));
     }
 
+    [Theory]
+    [InlineData(false, 6)] [InlineData(true, 7)]
+    public void InclusiveAndHalfOpenRangesClampTheNativeNegativeRemainder(bool halfOpen, int maximum)
+    {
+        var random = new DeterministicLegacyRandom(1457187811);
+        Assert.Equal(2, random.RandomIntBetween(2, maximum, halfOpen));
+        Assert.Equal(0x80000000U, random.State);
+        random.Restore(1457187811);
+        Assert.Equal(-3, random.GenerateRnd(5)); // Keep the native signed GenerateRnd boundary itself.
+    }
+
     [Fact]
     public void ExposesCompatibilityShapedRollsWithoutChangingTheLcgSequence()
     {

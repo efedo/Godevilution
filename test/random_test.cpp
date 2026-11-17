@@ -234,6 +234,18 @@ TEST(RandomTest, ModDistributionSignPreserving)
 	    << "Distribution must map negative numbers using sign preserving modulo";
 }
 
+TEST(RandomTest, RandomIntBetweenClampsNegativeDamageRemainders)
+{
+	SetRndSeed(988045466);
+	ASSERT_EQ(GenerateRnd(100), 34);
+	ASSERT_EQ(RandomIntBetween(2, 6), 2);
+	ASSERT_EQ(GetLCGEngineState(), 0x80000000U);
+	ASSERT_EQ(GenerateRnd(100), 67);
+	SetRndSeed(1457187811);
+	EXPECT_EQ(RandomIntBetween(2, 7, true), 2);
+	EXPECT_EQ(GetLCGEngineState(), 0x80000000U);
+}
+
 TEST(RandomTest, NegativeReturnValues)
 {
 	// The bug in vanilla RNG stemming from mod instead of bitmasking means that negative values are possible for

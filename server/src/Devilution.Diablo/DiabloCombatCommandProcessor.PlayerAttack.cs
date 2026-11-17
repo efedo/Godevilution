@@ -400,7 +400,9 @@ public sealed partial class DiabloCombatCommandProcessor
                     PlayerDeathReason.MonsterOrTrap);
             }
         }
-        ApplyResolvedDamageQ6(player, target, damageQ6, events);
+        // tryLiftGargoyle returns before native damage, leech and knockback.
+        var nativeMeleeHit = OwnsNativeMonsterTiming(target) && attackHit && !gargoyleWake;
+        ApplyResolvedDamageQ6(player, target, damageQ6, events, nativeMeleeHit: nativeMeleeHit);
         // Native DoAttack emits melee WeaponExplosion missiles before
         // PlrHitMonst resolves physical admission. FireDamage and
         // LightningDamage therefore still reach a live monster when the
@@ -410,8 +412,8 @@ public sealed partial class DiabloCombatCommandProcessor
             && !gargoyleWake
             && target.HitPointsQ6 > 0)
             ApplyEquipmentElementalDamage(player, target, events, ranged: false);
-        ApplyEquipmentKnockback(player, target, damageQ6, players);
-        if (damageQ6 > 0)
+        ApplyEquipmentKnockback(player, target, damageQ6, players, nativeMeleeHit);
+        if (damageQ6 > 0 && !nativeMeleeHit)
             ApplyEquipmentAttackEffects(player, damageQ6, events);
         return attackHit;
     }

@@ -17,7 +17,7 @@ public sealed class AuthoritativeNativeCatacombsArrowTests
     private static readonly MethodInfo ApplyResolvedDamageMethod = typeof(DiabloCombatCommandProcessor)
         .GetMethods(BindingFlags.Instance | BindingFlags.NonPublic)
         .Single(method => method.Name == "ApplyResolvedDamageQ6"
-            && method.GetParameters().Length == 6);
+            && method.GetParameters().Length == 7);
 
     [Fact(Explicit = true)]
     public void CatacombsArrowPausesOffFloorAndAdvancesOnItsOwnedFloor()
@@ -95,7 +95,7 @@ public sealed class AuthoritativeNativeCatacombsArrowTests
             actor.IsPetrified = true;
         scenario.PlacePlayerAtClearCell(projectile);
         ApplyResolvedDamageMethod.Invoke(scenario.Processor, [scenario.Player, scenario.Source,
-            scenario.Source.HitPointsQ6, new List<DiabloGameplayEvent>(), false, false]);
+            scenario.Source.HitPointsQ6, new List<DiabloGameplayEvent>(), false, false, false]);
         if (scenario.Source.HitPointsQ6 != 0)
             throw new InvalidOperationException("The shared combat damage path did not defeat the Arrow source.");
         if (scenario.Source.DeathAnimationTicks > 0)

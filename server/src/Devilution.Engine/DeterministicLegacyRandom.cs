@@ -51,7 +51,9 @@ public class DeterministicLegacyRandom
         if (maximum < minimum || (halfOpen && maximum == minimum))
             throw new ArgumentOutOfRangeException(nameof(maximum));
         var width = checked(maximum - minimum + (halfOpen ? 0 : 1));
-        return checked(minimum + GenerateRnd(width));
+        // random.hpp RandomIntBetween uses RandomIntLessThan, preserving
+        // the native LCG draw but clamping its rare INT_MIN remainder.
+        return checked(minimum + RandomIntLessThan(width));
     }
 
     public bool FlipCoin(uint frequency) => GenerateRnd(unchecked((int)frequency)) == 0;

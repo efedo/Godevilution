@@ -1,4 +1,3 @@
-using System.Reflection;
 using Devilution.Engine;
 using Devilution.Tests;
 using Xunit;
@@ -30,22 +29,111 @@ public sealed class NativePlayerMeleeHitTests
     }
 
     [Fact]
-    public void NativeMeleeKeepsTheOnePointMinimumAfterANegativeWeaponBonus()
+    public void NativeShortSwordAttackClampsTheIntMinDamageRollWithoutChangingItsStream()
     {
         var f = new NativeMonsterAnimationFixture(11, nativeType: 85);
         f.Target.ArmorClass = 0;
         f.Player.Attributes = new(new(30, 30), new(10, 10), new(20, 20), new(25, 25));
         f.Player.Equipment.Add(new(4, 1, AuthoritativeItemState.Empty with {
-            ItemType = 1, ItemClass = 1, MinDamage = 1, MaxDamage = 1, PlusDamageModifier = -1, StatFlag = true,
+            ItemType = 1, ItemClass = 1, MinDamage = 2, MaxDamage = 6, StatFlag = true,
+        }));
+        var rules = AuthoritativeCombatRules.LoadTsv("combat.tsv", CatacombsAiNativeOracle.ReadShipped("combat.tsv"), 0);
+        var random = new DeterministicLegacyRandom(988045466);
+        var processor = new DiabloCombatCommandProcessor(f.Simulation.WorldState, f.NativeWorld.Spells, rules,
+            random, playerClasses: f.NativeWorld.Classes);
+        var before = f.Target.HitPointsQ6;
+        var result = processor.Execute(f.Player, new DiabloAttackIntent(f.Target.EntityId), 2, [f.Player]);
+        Assert.True(result.Succeeded);
+        // Native: hit 34, RandomIntBetween(2, 6) clamps GenerateRnd(5) == -3,
+        // then Warrior critical 67. Level-one class damage is zero.
+        Assert.Equal(128, before - f.Target.HitPointsQ6);
+        Assert.Equal(128, Assert.Single(result.Events, e => e.Kind == DiabloGameplayEventKind.Damage).AmountQ6);
+        Assert.Equal(0x80000001U, random.State);
+    }
+
+    [Theory]
+    [InlineData(85, false)] [InlineData(29, true)]
+    public void IdentifiedUselessWeaponWithZeroClassDamageHitsWithoutRemovingLife(int nativeType, bool hardHit)
+    {
+        var f = new NativeMonsterAnimationFixture(11, nativeType: nativeType);
+        f.Target.ArmorClass = 0;
+        f.Player.Attributes = new(new(30, 30), new(10, 10), new(20, 20), new(25, 25));
+        f.Player.Equipment.Add(new(4, 1, AuthoritativeItemState.Empty with {
+            ItemType = 1, ItemClass = 1, MinDamage = 2, MaxDamage = 6, PlusDamage = -100,
+            Magical = 1, Identified = true, StatFlag = true,
+        }));
+        var rules = AuthoritativeCombatRules.LoadTsv("combat.tsv", CatacombsAiNativeOracle.ReadShipped("combat.tsv"), 0);
+        var random = new DeterministicLegacyRandom(0);
+        var processor = new DiabloCombatCommandProcessor(f.Simulation.WorldState, f.NativeWorld.Spells, rules,
+            random, playerClasses: f.NativeWorld.Classes);
+        var before = f.Target.HitPointsQ6;
+        var result = processor.Execute(f.Player, new DiabloAttackIntent(f.Target.EntityId), 2, [f.Player]);
+        Assert.True(result.Succeeded);
+        Assert.Equal(before, f.Target.HitPointsQ6);
+        Assert.DoesNotContain(result.Events, e => e.Kind == DiabloGameplayEventKind.Damage);
+        Assert.Equal(2156045615U, random.State); // Hit, damage and critical still consume their native draws.
+        Assert.Equal(hardHit, f.Target.NativeMeleeCursor is { HitRecovery: true });
+    }
+
+    [Theory]
+    [InlineData(0U, true)] [InlineData(17U, false)]
+    public void ZeroDamageNativeMeleeStillKnocksBackOnlyOnAHit(uint seed, bool hit)
+    {
+        var f = new NativeMonsterAnimationFixture(11, nativeType: 85);
+        f.Target.ArmorClass = 0;
+        f.Player.Attributes = new(new(30, 30), new(10, 10), new(20, 20), new(25, 25));
+        f.Player.Equipment.Add(new(4, 1, AuthoritativeItemState.Empty with {
+            ItemType = 1, ItemClass = 1, MinDamage = 2, MaxDamage = 6, PlusDamage = -100,
+            Magical = 1, Identified = true, StatFlag = true,
+            Flags = AuthoritativeEquipmentAttackEffectRules.KnockbackFlag,
         }));
         var rules = AuthoritativeCombatRules.LoadTsv("combat.tsv", CatacombsAiNativeOracle.ReadShipped("combat.tsv"), 0);
         var processor = new DiabloCombatCommandProcessor(f.Simulation.WorldState, f.NativeWorld.Spells, rules,
-            new DeterministicLegacyRandom(0), playerClasses: f.NativeWorld.Classes);
-        object[] args = [f.Player, f.Target, true, false, false, 1, false, 0U, 0, false, false, false, false];
-        var damage = typeof(DiabloCombatCommandProcessor).GetMethod("ResolvePlayerAttackDamageQ6",
-            BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(processor, args);
-        Assert.Equal(64, damage);
-        Assert.Equal(true, args[11]);
+            new DeterministicLegacyRandom(seed), playerClasses: f.NativeWorld.Classes);
+        var before = f.Target.HitPointsQ6;
+        Assert.True(processor.Execute(f.Player, new DiabloAttackIntent(f.Target.EntityId), 2, [f.Player]).Succeeded);
+        Assert.Equal(before, f.Target.HitPointsQ6);
+        Assert.Equal((40, hit ? 39 : 40), (f.Target.PositionX, f.Target.PositionY));
+    }
+
+    [Theory]
+    [InlineData(false, 0U, 25)] [InlineData(true, 0U, 25)]
+    [InlineData(false, 988045466U, 21)] [InlineData(true, 988045466U, 21)]
+    public void NativeUndeadCrownUsesTheAttackStreamBeforeDeathLoot(bool fatal, uint seed, int lifeStealQ6)
+    {
+        var f = new NativeMonsterAnimationFixture(11, nativeType: 85);
+        f.Target.ArmorClass = 0;
+        var player = f.Player;
+        player.Life = 6000;
+        player.Attributes = new(new(30, 30), new(10, 10), new(20, 20), new(25, 25));
+        player.Equipment.Add(new(4, 1, AuthoritativeItemState.Empty with {
+            ItemType = 1, ItemClass = 1, MinDamage = 10, MaxDamage = 10, StatFlag = true,
+        }));
+        player.Equipment.Add(new(0, 2, AuthoritativeItemState.Empty with {
+            ItemType = 7, ItemClass = 2, Magical = 2, Identified = true, StatFlag = true,
+            Flags = AuthoritativeEquipmentAttackEffectRules.RandomStealLifeFlag,
+        }));
+        if (fatal) f.Target.ApplyDamageQ6(f.Target.HitPointsQ6 - 64);
+        var preview = fatal ? f.Simulation.WorldState.PrepareCathedralDeathLoot(f.Target, player, [player]) : null;
+        if (fatal) Assert.NotNull(preview);
+        var rules = AuthoritativeCombatRules.LoadTsv("combat.tsv", CatacombsAiNativeOracle.ReadShipped("combat.tsv"), 0);
+        var random = new DeterministicLegacyRandom(seed);
+        var processor = new DiabloCombatCommandProcessor(f.Simulation.WorldState, f.NativeWorld.Spells, rules,
+            random, playerClasses: f.NativeWorld.Classes);
+        var result = processor.Execute(player, new DiabloAttackIntent(f.Target.EntityId), 2, [player]);
+        Assert.True(result.Succeeded);
+        Assert.Equal(6000 + lifeStealQ6, player.Life);
+        Assert.Equal(lifeStealQ6, Assert.Single(result.Events, e => e.Kind == DiabloGameplayEventKind.Healing).AmountQ6);
+        var expected = new DeterministicLegacyRandom(seed);
+        expected.Discard(4); // Hit, damage, critical, GenerateRnd(damageQ6 / 8) before startKill.
+        Assert.Equal(fatal ? preview!.Loot.FinalRandomState : expected.State, random.State);
+        Assert.Equal(fatal, f.Target.HitPointsQ6 == 0);
+        if (fatal) {
+            Assert.Equal(preview!.Loot.Items, f.Simulation.WorldState.CaptureCathedralItems()!.Levels[0].Items);
+            var order = result.Events.Select(e => e.Kind).ToList();
+            Assert.True(order.IndexOf(DiabloGameplayEventKind.Damage) < order.IndexOf(DiabloGameplayEventKind.Healing));
+            Assert.True(order.IndexOf(DiabloGameplayEventKind.Healing) < order.IndexOf(DiabloGameplayEventKind.Experience));
+        }
     }
 
     [Theory] [InlineData(false)] [InlineData(true)]
@@ -57,6 +145,7 @@ public sealed class NativePlayerMeleeHitTests
         f.Player.Attributes = new(new(95, 95), new(10, 10), new(30, 30), new(80, 80));
         f.Player.Equipment.Add(new(4, 1, AuthoritativeItemState.Empty with {
             ItemType = 1, ItemClass = 1, MinDamage = 6, MaxDamage = 15, StatFlag = true,
+            Flags = AuthoritativeEquipmentAttackEffectRules.KnockbackFlag,
         }));
         var rules = AuthoritativeCombatRules.LoadTsv("combat.tsv", CatacombsAiNativeOracle.ReadShipped("combat.tsv"), 0);
         var random = new DeterministicLegacyRandom(2588); var expected = new DeterministicLegacyRandom(2588);
@@ -66,6 +155,7 @@ public sealed class NativePlayerMeleeHitTests
         var hp = f.Target.HitPointsQ6;
         Assert.True(processor.Execute(f.Player, new DiabloAttackIntent(f.Target.EntityId), 2).Succeeded);
         Assert.Equal(hp, f.Target.HitPointsQ6);
+        Assert.Equal((40, 40), (f.Target.PositionX, f.Target.PositionY));
         Assert.Equal(expected.State, random.State);
     }
 
@@ -81,32 +171,32 @@ public sealed class NativePlayerMeleeHitTests
     public void NativeHeroMeleeUsesTheNativeHitThenDamageAndCriticalStream(
         uint level, int strength, int dexterity, int type, int armor, int chance)
     {
-        var f = new NativeMonsterAnimationFixture(11, nativeType: type);
-        if (type == 83) {
-            Assert.True(f.Simulation.WorldState.TryWakeNativeCatacombsGargoyle(f.Target));
-            for (var step = 0; step < 128 && f.Simulation.WorldState.AdvanceNativeCatacombsGargoyle(f.Target); step++) { }
-        }
-        var target = f.Target; target.ArmorClass = armor;
-        var player = f.Player; player.CharacterLevel = level;
-        player.Attributes = new(new(strength, strength), new(10, 10), new(dexterity, dexterity), new(40, 40));
-        player.Equipment.Add(new(4, 1, AuthoritativeItemState.Empty with {
-            ItemType = 1, ItemClass = 1, MinDamage = 6, MaxDamage = 15, StatFlag = true,
-        }));
-        var rules = AuthoritativeCombatRules.LoadTsv("combat.tsv", CatacombsAiNativeOracle.ReadShipped("combat.tsv"), 0);
-        Assert.Equal(chance, rules.ResolvePhysicalHitChance(f.NativeWorld.Classes.GetRequired(0).CalculatePhysicalToHit(level, dexterity, false), armor));
         // players.cpp PlrHitMonst: GenerateRnd(100), damage on a hit, then Warrior critical.
         foreach (var seed in new uint[] { 0, 1, 17, 2588, 10000 }) {
+            var f = new NativeMonsterAnimationFixture(11, nativeType: type);
+            if (type == 83) {
+                Assert.True(f.Simulation.WorldState.TryWakeNativeCatacombsGargoyle(f.Target));
+                for (var step = 0; step < 128 && f.Simulation.WorldState.AdvanceNativeCatacombsGargoyle(f.Target); step++) { }
+            }
+            var target = f.Target; target.ArmorClass = armor;
+            var player = f.Player; player.CharacterLevel = level;
+            player.Attributes = new(new(strength, strength), new(10, 10), new(dexterity, dexterity), new(40, 40));
+            player.Equipment.Add(new(4, 1, AuthoritativeItemState.Empty with {
+                ItemType = 1, ItemClass = 1, MinDamage = 6, MaxDamage = 15, StatFlag = true,
+            }));
+            var rules = AuthoritativeCombatRules.LoadTsv("combat.tsv", CatacombsAiNativeOracle.ReadShipped("combat.tsv"), 0);
+            Assert.Equal(chance, rules.ResolvePhysicalHitChance(f.NativeWorld.Classes.GetRequired(0).CalculatePhysicalToHit(level, dexterity, false), armor));
             var random = new DeterministicLegacyRandom(seed); var expected = new DeterministicLegacyRandom(seed);
             var hit = expected.GenerateRnd(100) < chance;
             var damage = hit ? expected.RandomIntBetween(6, 15) + strength * (int)level / 100 : 0;
             if (hit && expected.GenerateRnd(100) < level) damage *= 2;
             var processor = new DiabloCombatCommandProcessor(f.Simulation.WorldState, f.NativeWorld.Spells, rules,
                 random, playerClasses: f.NativeWorld.Classes);
-            object[] args = [player, target, true, false, false, 1, false, 0U, 0, false, false, false, false];
-            var observed = (int)typeof(DiabloCombatCommandProcessor).GetMethod("ResolvePlayerAttackDamageQ6",
-                BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(processor, args)!;
-            Assert.Equal(hit, args[11]);
-            Assert.Equal(damage * 64, observed);
+            var before = target.HitPointsQ6;
+            var result = processor.Execute(player, new DiabloAttackIntent(target.EntityId), 2, [player]);
+            Assert.True(result.Succeeded);
+            Assert.Equal(damage * 64, before - target.HitPointsQ6);
+            Assert.Equal(hit && damage > 0, result.Events.Any(e => e.Kind == DiabloGameplayEventKind.Damage));
             Assert.Equal(expected.State, random.State);
         }
     }

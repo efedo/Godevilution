@@ -769,7 +769,8 @@ public sealed partial class DiabloCombatCommandProcessor
         int damageQ6,
         ICollection<DiabloGameplayEvent> events,
         bool nativeTrap = false,
-        bool nativeTrapResisted = false)
+        bool nativeTrapResisted = false,
+        bool nativeMeleeHit = false)
     {
         var wasAlive = target.HitPointsQ6 > 0;
         // Native startHit(player, damage) tags every admitted hit, including a
@@ -791,11 +792,26 @@ public sealed partial class DiabloCombatCommandProcessor
                 new(true, false, resources.Mana, resources.Life));
             // Native MonsterDeath grants experience before HP0, reseed and SpawnLoot.
             // The prepared context previews level-up resources while validation remains non-mutating.
-            DiabloPlayerProgression.GrantExperience(player, nativeExperienceReward.Value, experience);
+            if (!nativeMeleeHit)
+                DiabloPlayerProgression.GrantExperience(player, nativeExperienceReward.Value, experience);
         }
         target.ApplyDamageQ6(damageQ6);
         if (nativeFatalTrap && target.HitPointsQ6 > 0)
             target.ApplyDamageQ6(target.HitPointsQ6);
+        if (damageQ6 > 0) {
+            events.Add(new DiabloGameplayEvent(
+                DiabloGameplayEventKind.Damage,
+                player.EntityId,
+                target.EntityId,
+                DeterministicFixedPointQ6.ToWholeTruncated(damageQ6)) {
+                AmountQ6 = damageQ6,
+            });
+        }
+        // PlrHitMonst restores life/mana after applying HP damage but before
+        // startHit/startKill, experience and the loot-seed reset. Preparing the
+        // transaction above is non-mutating and keeps invalid loot atomic.
+        if (nativeMeleeHit && damageQ6 > 0)
+            ApplyEquipmentAttackEffects(player, damageQ6, events);
         if (OwnsNativeMonsterTiming(target)) {
             if (target.HitPointsQ6 <= 0) {
                 world.CancelNativeRangedAction(target.EntityId);
@@ -804,7 +820,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 world.InterruptNativeCatacombsGargoyle(target.EntityId);
                 world.InterruptNativeSarcophagusSpecialStand(target);
                 world.InterruptNativeBarrelSpecialStand(target);
-            } else if (!nativeTrapResisted && damageQ6 > 0 && !target.IsPetrified
+            } else if (!nativeTrapResisted && (damageQ6 > 0 || nativeMeleeHit) && !target.IsPetrified
                 && (DeterministicFixedPointQ6.ToWholeTruncated(damageQ6) >= GetEffectiveMonsterLevel(target) + 3
                     || target.NativeAi is "Sneak" or "Stalker" or "Unseen" or "IllWeav")) {
                 target.CancelMovement();
@@ -816,15 +832,6 @@ public sealed partial class DiabloCombatCommandProcessor
                 world.InterruptNativeBarrelSpecialStand(target);
             }
         }
-        if (damageQ6 > 0) {
-            events.Add(new DiabloGameplayEvent(
-                DiabloGameplayEventKind.Damage,
-                player.EntityId,
-                target.EntityId,
-                DeterministicFixedPointQ6.ToWholeTruncated(damageQ6)) {
-                AmountQ6 = damageQ6,
-            });
-        }
         if (wasAlive
             && target.HitPointsQ6 > 0
             && damageQ6 > 0 && !nativeTrapResisted
@@ -834,6 +841,9 @@ public sealed partial class DiabloCombatCommandProcessor
         }
         if (!wasAlive || target.HitPointsQ6 != 0)
             return;
+
+        if (nativeMeleeHit && nativeExperienceReward is { } nativeMeleeExperience)
+            DiabloPlayerProgression.GrantExperience(player, nativeMeleeExperience, experience);
 
         // Native MonsterDeath restores rndItemSeed and spawns loot before
         // clearing moving reservations or changing the monster's tile.
