@@ -1356,7 +1356,7 @@ public sealed partial class DiabloCombatCommandProcessor
         var candidateX = checked(monster.PositionX + displacement.X);
         var candidateY = checked(monster.PositionY + displacement.Y);
         if (IsNativeCavesActor(monster))
-            return NativeCavesRelativeMoveOk(monster, direction, players) ? (candidateX, candidateY) : null;
+            return NativeCavesIsDirOk(monster, direction, players) ? (candidateX, candidateY) : null;
         return world.IsWalkable(monster.LevelId, candidateX, candidateY)
             && !world.IsOccupied(
                 monster.LevelId,

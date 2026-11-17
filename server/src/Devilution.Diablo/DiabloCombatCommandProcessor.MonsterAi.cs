@@ -384,6 +384,9 @@ public sealed partial class DiabloCombatCommandProcessor
                     var nativeSpecial = usesSpecialAttack
                         && target.NativeInitialization is { IsDungeonMonster: true };
                     BeginNativeMelee(target, nativeSpecial);
+                    // BatAi queues Retreat at StartAttack, even if the later hit misses or is blocked.
+                    if (batAttackTuning.HasValue && !IsNativeRangedFamily(target))
+                        target.StartBatRetreat(target.Direction, batAttackTuning.Value.RetreatDurationTicks);
                     var animation = AdvanceNativeMelee(target);
                     if (animation.EffectFrame && !IsPlayerProtectedByFlash(victim) && !IsPlayerEtherealized(victim))
                         ResolveMonsterMeleeEffect(target, victim, players, tick, events,

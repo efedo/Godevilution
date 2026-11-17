@@ -12,7 +12,7 @@ public sealed class AuthoritativeCavesAiNativeOracleTests
     private static readonly string[] LaneNames =
         ["storm", "red-storm", "storm-lord", "maelstrom", "mega", "guardian", "vortex-lord", "balrog",
             "snake", "red-snake", "black-snake", "gold-snake", "succubus", "snow-witch", "hell-spawn", "soul-burner",
-            "black-knight", "mega-adjacent", "snake-adjacent", "blightfire", "doomgrin", "madburner", "bonesaw", "festerskull", "storm-door-left", "mega-door-right", "storm-door-unseen", "magma-door-unseen", "storm-door-detour"];
+            "black-knight", "mega-adjacent", "snake-adjacent", "blightfire", "doomgrin", "madburner", "bonesaw", "festerskull", "storm-door-left", "mega-door-right", "storm-door-unseen", "magma-door-unseen", "storm-door-detour", "storm-door-dying", "storm-door-dead-player", "storm-door-leashed"];
     private static readonly Lazy<JsonDocument> Corpus = new(() => ReadCorpus("GODEVILUTION_CAVES_AI_ORACLE_DIRECTORY",
         "native-caves-ai.json", "godevilution-caves-ai", Policy, LaneNames));
     // Native MissileID values of the missiles these families create.
@@ -33,8 +33,8 @@ public sealed class AuthoritativeCavesAiNativeOracleTests
         Assert.Equal(N(Corpus.Value.RootElement, "tickCount"), ticks.Length);
         var previousRandom = U(row, "initialRandom");
         for (var index = 0; index < ticks.Length; index++) {
-            run.Processor.AdvanceTick((ulong)index + 1, [run.Player]);
-            if (run.World.Objects.Count != 0) run.World.UpdateNativeCatacombsDoorOccupancy([run.Player]);
+            run.Processor.AdvanceTick((ulong)index + 1, run.Participants);
+            if (run.World.Objects.Count != 0) run.World.UpdateNativeCatacombsDoorOccupancy(run.Participants);
             var tick = ticks[index];
             if (tick.TryGetProperty("doors", out var expectedDoors)) {
                 var floor = Assert.Single(run.World.CaptureNativeCatacombsDoorStates());
@@ -48,6 +48,13 @@ public sealed class AuthoritativeCavesAiNativeOracleTests
                         $"{lane} tick {index}: native door {states[i]}, managed [{string.Join(',', actualDoor)}]; "
                         + $"managed tile={monster.PositionX},{monster.PositionY} future={monster.FuturePositionX},{monster.FuturePositionY} moving={monster.IsMoving} active={monster.ActiveForTicks} {monster.NativeAiVars}");
                 }
+            }
+            if (tick.TryGetProperty("probeMarker", out var probe)) {
+                Assert.Equal(probe[2].GetInt32() != 0 || probe[3].GetInt32() != 0,
+                    run.World.HasNativeActorMarker((uint)N(row, "depth"), probe[0].GetInt32(), probe[1].GetInt32(), run.Participants));
+                var moving = run.World.CombatTargets[EntityId]; var future = tick.GetProperty("actor").GetProperty("future");
+                Assert.True((N(future, "x"), N(future, "y")) == (moving.FuturePositionX, moving.FuturePositionY),
+                    $"{lane} tick {index}: native future {future}; managed ({moving.FuturePositionX},{moving.FuturePositionY})");
             }
             var actor = tick.GetProperty("actor");
             var nativeMissiles = tick.GetProperty("missiles").EnumerateArray()

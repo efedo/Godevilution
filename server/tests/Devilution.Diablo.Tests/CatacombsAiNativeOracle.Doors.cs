@@ -6,13 +6,13 @@ namespace Devilution.Diablo.Tests;
 internal static partial class CatacombsAiNativeOracle
 {
     /** Controlled native pools use the real population/door owners, including the four required dormant Golem slots. */
-    private static AuthoritativeCathedralThemeRoomState DoorArenaState(AuthoritativeCathedralPopulationMonsterState actor, JsonElement doors, int wallX)
+    private static AuthoritativeCathedralThemeRoomState DoorArenaState(AuthoritativeCathedralPopulationMonsterState actor, JsonElement doors, int wallX, AuthoritativeCathedralPopulationMonsterState? companion = null)
     {
         var monsters = Enumerable.Range(0, 4).Select(slot => new AuthoritativeCathedralPopulationMonsterState {
             Slot = slot, Type = 109, Ai = 21, Goal = 1, UniqueType = 255, Leader = 255,
             Tile = new(1, 0), Future = new(1, 0), Old = new(1, 0), HitPoints = 64, MaxHitPoints = 64,
             AnimNumberOfFrames = 1, AnimTicksPerFrame = 1,
-        }).Append(actor).ToArray();
+        }).Append(actor).Concat(companion is null ? [] : new[] { companion }).ToArray();
         var state = AuthoritativeCatacombsMonsterRuntimeAdapterTests.CreateState(monsters);
         var objects = state.ObjectSlots.ToArray();
         var pieces = state.Pieces.ToArray(); var properties = state.PieceProperties.ToArray();

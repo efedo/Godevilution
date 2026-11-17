@@ -25,7 +25,7 @@ public sealed partial class DiabloCombatCommandProcessor
         var vars = monster.NativeAiVars ?? InitialNativeAiVars;
         var clear = DeterministicGridLineTraversal.HasNativeLineClear(monster.PositionX, monster.PositionY,
             enemy.FuturePositionX, enemy.FuturePositionY,
-            (x, y) => world.IsWalkable(monster.LevelId, x, y) && NativeChargeTileSafe(monster, x, y));
+            (x, y) => world.IsNativeMonsterTileWalkable(monster.LevelId, x, y) && NativeChargeTileSafe(monster, x, y));
         if (!clear || vars.PathCount is >= 5 and < 8) {
             if ((monster.NativeInitialization.InitialState.Flags & NativeCanOpenDoorFlag) != 0)
                 NativeMonstCheckDoors(monster, players);
@@ -44,11 +44,8 @@ public sealed partial class DiabloCombatCommandProcessor
     {
         var canOpen = (monster.NativeInitialization!.InitialState.Flags & NativeCanOpenDoorFlag) != 0;
         bool Available(int x, int y)
-            => world.ContainsPosition(monster.LevelId, x, y)
-                && !world.IsOccupied(monster.LevelId, x, y, players, monster.EntityId)
-                && (world.IsWalkable(monster.LevelId, x, y)
-                    || canOpen && world.Objects.Values.Any(o => o.LevelId == monster.LevelId
-                        && o.PositionX == x && o.PositionY == y && o.NativeObjectId is 74 or 75))
+            => !world.HasNativeActorMarker(monster.LevelId, x, y, players)
+                && world.IsNativeMonsterTileWalkable(monster.LevelId, x, y, canOpen)
                 && NativeChargeTileSafe(monster, x, y);
         bool CanStep(int sx, int sy, int x, int y)
             => sx == x || sy == y || NativeCavesNotSolid(monster.LevelId, sx, y) && NativeCavesNotSolid(monster.LevelId, x, sy);
@@ -66,7 +63,9 @@ public sealed partial class DiabloCombatCommandProcessor
     {
         var x = monster.PositionX; var y = monster.PositionY;
         var delta = DirectionDisplacements[direction];
-        if (!NativeChargeTileAvailable(monster, x + delta.X, y + delta.Y, players)) return false;
+        if (!world.IsNativeMonsterTileWalkable(monster.LevelId, x + delta.X, y + delta.Y)
+            || world.HasNativeActorMarker(monster.LevelId, x + delta.X, y + delta.Y, players)
+            || !NativeChargeTileSafe(monster, x + delta.X, y + delta.Y)) return false;
         return direction switch {
             6 => NativeCavesNotSolid(monster.LevelId, x + 1, y),
             2 => NativeCavesNotSolid(monster.LevelId, x, y + 1),
@@ -74,6 +73,28 @@ public sealed partial class DiabloCombatCommandProcessor
             0 => NativeCavesNotSolid(monster.LevelId, x, y + 1) && NativeCavesNotSolid(monster.LevelId, x + 1, y),
             _ => true,
         };
+    }
+
+    /** monsters.cpp Monster::isDirOK checks the candidate before RandomWalk tries the next direction. */
+    private bool NativeCavesIsDirOk(AuthoritativeCombatTarget monster, int direction, IReadOnlyList<AuthoritativePlayerState> players)
+    {
+        if (!NativeCavesRelativeMoveOk(monster, direction, players)) return false;
+        var offset = DirectionDisplacements[direction];
+        var x = monster.PositionX + offset.X; var y = monster.PositionY + offset.Y;
+        if (monster.LeaderRelation == AuthoritativeMonsterLeaderRelation.Leashed) {
+            return world.CombatTargets.TryGetValue(monster.LeaderEntityId, out var leader)
+                && leader.LevelId == monster.LevelId
+                && DeterministicGridMetrics.ChebyshevDistance(x, y, leader.FuturePositionX, leader.FuturePositionY) < 4;
+        }
+        if (monster.PackSize == 0) return true;
+        var count = 0;
+        foreach (var member in world.CombatTargets.Values)
+            if (member.LevelId == monster.LevelId && member.LeaderEntityId == monster.EntityId
+                && member.LeaderRelation == AuthoritativeMonsterLeaderRelation.Leashed
+                && (member.HitPointsQ6 > 0 || member.DeathTicksRemaining > 0 || member.IsPetrified)
+                && member.NativeAiVars is not { Charging: true }
+                && DeterministicGridMetrics.ChebyshevDistance(x, y, member.PositionX, member.PositionY) < 4) count++;
+        return count == monster.PackSize;
     }
 
     private bool NativeCavesNotSolid(uint levelId, int x, int y)
