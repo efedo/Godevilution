@@ -2,16 +2,6 @@ namespace Devilution.Diablo;
 
 public sealed partial class DiabloCombatCommandProcessor
 {
-    /** ProcessMonsters updates position.last before mode dispatch, including attacks, fades and walks. */
-    private void UpdateNativeCounselorLastSeen(AuthoritativeCombatTarget target, IReadOnlyList<AuthoritativePlayerState> players)
-    {
-        if (target.NativeAi != "Counselor" || !IsNativeCatacombsActor(target)
-            || !IsMonsterVisibleToAnyPlayer(target, players) || SelectNativeEnemy(target, players) is not { } enemy) return;
-        target.RestoreNativeAiVars(NativeCounselorVars(target) with {
-            LastSeenEnemy = new(enemy.FuturePositionX, enemy.FuturePositionY),
-        });
-    }
-
     private static AuthoritativeNativeAiVars NativeCounselorVars(AuthoritativeCombatTarget target)
     {
         var initial = target.NativeInitialization!.InitialState;

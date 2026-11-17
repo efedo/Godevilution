@@ -9,6 +9,17 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-11-16 — The Caves (2.7a–2.7g)
+
+On `3b2b24792` (master with the Caves line merged): server 2576, Diablo 4419 and client 2698
+passed; native comparisons 5 Domain and 317 Diablo cases, including 41 per-tick Caves AI lanes,
+32 L9–L12 population and 32 Nova trap captures. A fresh setup (schema 10) imports L9–L12 art.
+All seven standard headless journeys passed first time, and the new Town→L12→Town journey (a
+clvl 24 Warrior, `warrior-l12.json`) killed on each of L9–L12, drew native Caves art and resumed
+on a fresh host, once the PowerShell evidence checks accepted floors past L8 (`ba6e5195c`).
+Two visible L12 runs captured native Caves terrain, objects and fights on every floor, then the
+bot died retreating after emptying its belt (it carries no inventory potions); the fight capture
+range and an inventory-potion race were fixed on the way.
 ### 2026-11-16 — Solid objects, object art, portals, smooth lighting (2.6j–2.6m)
 
 On `b0a5dbf64`: server 2538, Diablo 4194 and client 2594 passed; native comparisons 5 Domain

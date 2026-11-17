@@ -1,0 +1,74 @@
+using Devilution.Client.Acceptance;
+using Devilution.Protocol.V1;
+using Xunit;
+
+namespace Devilution.Client.Protocol.Tests;
+
+public sealed class NativeRouteHealingPolicyTests
+{
+    [Theory]
+    [InlineData(9)]
+    [InlineData(10)]
+    [InlineData(11)]
+    [InlineData(12)]
+    public void CavesHealingStartsBeforeTheRecordedSecondAttack(uint level)
+    {
+        // Recorded L10 return: the last belt heal was accepted at 19954, then the
+        // next swing at 20061 delayed inventory healing until 20111 (25% life).
+        var afterFirstSwing = Player(level, 10688);
+        Assert.True(NativeRouteHealingPolicy.ThresholdReached(afterFirstSwing, false));
+        Assert.True(NativeRouteHealingPolicy.ThresholdReached(Player(level, 10304), false));
+    }
+
+    [Theory]
+    [InlineData(9)]
+    [InlineData(10)]
+    [InlineData(11)]
+    [InlineData(12)]
+    public void CavesThresholdIsThreeQuartersWithoutDrinkingAboveIt(uint level)
+    {
+        Assert.True(NativeRouteHealingPolicy.ThresholdReached(Player(level, 10848), false));
+        Assert.False(NativeRouteHealingPolicy.ThresholdReached(Player(level, 10849), false));
+        Assert.False(NativeRouteHealingPolicy.ThresholdReached(Player(level, 14464), false));
+    }
+
+    [Fact]
+    public void RecordedCommandLeadHasRoomBeforeDeathOnlyWhenHealingStartsEarlier()
+    {
+        const ulong deathTick = 20175;
+        const ulong inventoryInputAndCommandTicks = 65;
+        var observations = new[] { (Tick: 19998UL, Life: 10688), (Tick: 20020UL, Life: 10304),
+            (Tick: 20111UL, Life: 3648) };
+        var first = observations.First(row => NativeRouteHealingPolicy.ThresholdReached(Player(10, row.Life), false));
+        Assert.Equal(19998UL, first.Tick);
+        Assert.True(first.Tick + inventoryInputAndCommandTicks < deathTick);
+        Assert.True(20111UL + inventoryInputAndCommandTicks > deathTick);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(8)]
+    [InlineData(13)]
+    public void OtherFloorsKeepTheirExistingTwoThirdsThreshold(uint level)
+    {
+        Assert.False(NativeRouteHealingPolicy.ThresholdReached(Player(level, 10688), false));
+        Assert.True(NativeRouteHealingPolicy.ThresholdReached(Player(level, 9642), false));
+        Assert.False(NativeRouteHealingPolicy.ThresholdReached(Player(level, 9643), false));
+    }
+
+    [Fact]
+    public void ExistingProgressionCombatThresholdAndInvalidResourcesArePreserved()
+    {
+        Assert.True(NativeRouteHealingPolicy.ThresholdReached(Player(4, 13017), true));
+        Assert.False(NativeRouteHealingPolicy.ThresholdReached(Player(4, 13018), true));
+        Assert.False(NativeRouteHealingPolicy.ThresholdReached(Player(10, 0), false));
+        Assert.False(NativeRouteHealingPolicy.ThresholdReached(Player(10, -1), false));
+        Assert.False(NativeRouteHealingPolicy.ThresholdReached(new() { Life = 1 }, false));
+        Assert.False(NativeRouteHealingPolicy.ThresholdReached(Player(10, int.MaxValue), false));
+    }
+
+    private static PlayerSnapshot Player(uint level, int life)
+        => new() { LevelId = level, Life = life, LifeMaximum = 14464 };
+}

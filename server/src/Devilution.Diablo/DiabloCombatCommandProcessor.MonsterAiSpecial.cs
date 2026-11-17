@@ -1355,6 +1355,8 @@ public sealed partial class DiabloCombatCommandProcessor
         var displacement = DirectionDisplacements[direction];
         var candidateX = checked(monster.PositionX + displacement.X);
         var candidateY = checked(monster.PositionY + displacement.Y);
+        if (IsNativeCavesActor(monster))
+            return NativeCavesIsDirOk(monster, direction, players) ? (candidateX, candidateY) : null;
         return world.IsWalkable(monster.LevelId, candidateX, candidateY)
             && !world.IsOccupied(
                 monster.LevelId,
@@ -1424,6 +1426,8 @@ public sealed partial class DiabloCombatCommandProcessor
     {
         var firstTurn = random.FlipCoin(2) ? 1 : -1;
         var secondTurn = random.FlipCoin(2) ? 2 : -2;
+        // Native RandomWalk's second coin tries Left(Left(md)) first when true.
+        if (IsNativeCavesActor(monster)) secondTurn = -secondTurn;
         var directions = DeterministicGridDirections.EnumerateTurnCandidates(
             direction,
             firstTurn,
@@ -1622,6 +1626,9 @@ public sealed partial class DiabloCombatCommandProcessor
         ulong tick,
         int distance)
     {
+        if (HasGargoyleAi(monster) && IsNativeCavesActor(monster) && NativeCavesStanding(monster)
+            && monster.ActiveForTicks is > 0 and < NativeFullActiveWindow)
+            NativeMonstCheckDoors(monster, players);
         if (!HasGargoyleAi(monster) || distance <= 1)
             return false;
 

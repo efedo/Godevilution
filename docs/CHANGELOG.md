@@ -7,6 +7,13 @@ contracts stay in their existing guides.
 
 ## 2026-11-16
 
+- The Caves (2.7a–2.7g): the dungeon chain is parameterised by family; setup builds L9–L12
+  inputs; a port of `level_l3.cpp` generates the Caves, which populate as native with Caves
+  doors and Nova chest traps; L8 leads to L9–L12, the Caves Town warp and the multiplayer
+  clvl 13 gate work, and floors resume on a fresh host. Snakes, Storm, Mega and Succubus
+  families fight as native, and the client draws L9–L12 with native art and lava light
+  (setup schema 10). A clvl 24 Warrior drives the new Town→L12 journey.
+
 - Solid objects, object art, portals and smooth lighting (2.6j–2.6m): chests, sarcophagi and
   other solid objects block walking, pathing and client prediction whether opened or not,
   and objects draw at their native anchor. Setup imports art for every object L1–L8 can

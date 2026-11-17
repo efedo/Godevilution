@@ -109,7 +109,7 @@ public sealed class NativeHellMonsterPublicationTests
         f.Target.RestoreNativeAiVars(f.Target.NativeAiVars! with { LastSeenEnemy = new(60, 50) });
         var remembered = state with { CombatTargets = [new(f.Target.CaptureCohortState(), null, false) { NativeInitialization = f.Target.NativeInitialization }] };
         var bytes = codec.Serialize(remembered); var decoded = codec.Deserialize(bytes);
-        Assert.Equal(new AuthoritativeCathedralPoint(60, 50), decoded.CombatTargets.Single().Monster.NativeAiVars!.LastSeenEnemy);
+        Assert.Equal(new AuthoritativeCathedralPopulationPoint(60, 50), decoded.CombatTargets.Single().Monster.NativeAiVars!.LastSeenEnemy);
         Assert.Equal(bytes, codec.Serialize(decoded));
         Assert.Equal(oldBytes, codec.Serialize(decoded with { CombatTargets = old.CombatTargets }));
     }

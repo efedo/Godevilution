@@ -59,9 +59,13 @@ public sealed record AuthoritativeNativeAiVars(int Var1, int Var2, bool Delaying
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Charging { get; init; }
 
-    /** ProcessMonsters updates position.last only while visible; Counselor's retreat/fades read that remembered tile. */
+    /** AiPlanPath's native eight-bit blocked/search counter; omitted from pre-door saves. */
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int PathCount { get; init; }
+
+    /** ProcessMonsters position.last: Bat and Counselor retain the most recently visible enemy through frozen modes. */
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public AuthoritativeCathedralPoint? LastSeenEnemy { get; init; }
+    public AuthoritativeCathedralPopulationPoint? LastSeenEnemy { get; init; }
 }
 
 /** Minimal server-owned combat target used by the initial combat boundary. */
@@ -507,7 +511,8 @@ public sealed partial class AuthoritativeCombatTarget
                 || state.GoalVar3 is not (0 or 1 or 4)
                 || state.GoalVar3 != 0 && NativeAi != "Mega"
                 || state.Charging && NativeAi != "Snake"
-                || state.LastSeenEnemy is { } last && ((uint)last.X >= 112 || (uint)last.Y >= 112 || NativeAi != "Counselor")))
+                || state.PathCount is < 0 or > byte.MaxValue
+                || state.LastSeenEnemy is { } last && (NativeAi is not ("Bat" or "Counselor") || (uint)last.X >= 112 || (uint)last.Y >= 112)))
             throw new InvalidDataException("Native ranged AI state is outside the source AI's ranges.");
         NativeAiVars = state;
     }

@@ -106,7 +106,7 @@ public sealed class NativeHellMonsterAiTests
             new DeterministicLegacyRandom(2588), monsterMissiles: new([f.Missile!]));
         processor.AdvanceTick(1, [f.Player]);
         Assert.Equal((39, 40), (f.Target.FuturePositionX, f.Target.FuturePositionY));
-        Assert.Equal(new AuthoritativeCathedralPoint(60, 40), f.Target.NativeAiVars!.LastSeenEnemy);
+        Assert.Equal(new AuthoritativeCathedralPopulationPoint(60, 40), f.Target.NativeAiVars!.LastSeenEnemy);
         Assert.Throws<InvalidDataException>(() => f.Target.RestoreNativeAiVars(f.Target.NativeAiVars with { LastSeenEnemy = new(112, 40) }));
     }
 
@@ -122,12 +122,12 @@ public sealed class NativeHellMonsterAiTests
         processor.AdvanceTick(1, [f.Player]);
         Assert.Equal(AuthoritativeNativeFade.Out, f.Target.NativeMeleeCursor!.Fade);
         f.Player.PositionY = 39; processor.AdvanceTick(2, [f.Player]);
-        Assert.Equal(new AuthoritativeCathedralPoint(41, 39), f.Target.NativeAiVars!.LastSeenEnemy);
+        Assert.Equal(new AuthoritativeCathedralPopulationPoint(41, 39), f.Target.NativeAiVars!.LastSeenEnemy);
         f.Player.PositionX = f.Player.PositionY = 70;
         for (ulong tick = 3; tick <= 30 && !f.Target.IsMoving; tick++) processor.AdvanceTick(tick, [f.Player]);
         Assert.True(f.Target.IsMoving);
         Assert.Equal((39, 41), (f.Target.FuturePositionX, f.Target.FuturePositionY));
-        Assert.Equal(new AuthoritativeCathedralPoint(41, 39), f.Target.NativeAiVars!.LastSeenEnemy);
+        Assert.Equal(new AuthoritativeCathedralPopulationPoint(41, 39), f.Target.NativeAiVars!.LastSeenEnemy);
     }
 
     [Theory] [InlineData(105)] [InlineData(106)] [InlineData(107)] [InlineData(108)]
@@ -142,18 +142,18 @@ public sealed class NativeHellMonsterAiTests
         var processor = new DiabloCombatCommandProcessor(world, f.NativeWorld.Spells, new(10, 1, 100),
             new DeterministicLegacyRandom(2588), monsterMissiles: new([f.Missile!]));
         processor.AdvanceTick(1, [f.Player]);
-        Assert.Equal(new AuthoritativeCathedralPoint(41, 40), f.Target.NativeAiVars!.LastSeenEnemy);
+        Assert.Equal(new AuthoritativeCathedralPopulationPoint(41, 40), f.Target.NativeAiVars!.LastSeenEnemy);
         f.Player.PositionX = 40; f.Player.PositionY = 39;
         processor.AdvanceTick(2, [f.Player]);
-        Assert.Equal(new AuthoritativeCathedralPoint(40, 39), f.Target.NativeAiVars!.LastSeenEnemy);
+        Assert.Equal(new AuthoritativeCathedralPopulationPoint(40, 39), f.Target.NativeAiVars!.LastSeenEnemy);
         f.Player.PositionX = f.Player.PositionY = 70;
         processor.AdvanceTick(3, [f.Player]);
-        Assert.Equal(new AuthoritativeCathedralPoint(40, 39), f.Target.NativeAiVars!.LastSeenEnemy);
+        Assert.Equal(new AuthoritativeCathedralPopulationPoint(40, 39), f.Target.NativeAiVars!.LastSeenEnemy);
         Assert.Equal((40, 40), (f.Target.PositionX, f.Target.PositionY));
         f.Target.IsPetrified = false;
         processor.AdvanceTick(4, [f.Player]);
         Assert.Equal((40, 41), (f.Target.FuturePositionX, f.Target.FuturePositionY));
-        Assert.Equal(new AuthoritativeCathedralPoint(40, 39), f.Target.NativeAiVars!.LastSeenEnemy);
+        Assert.Equal(new AuthoritativeCathedralPopulationPoint(40, 39), f.Target.NativeAiVars!.LastSeenEnemy);
     }
 
     internal static NativeMonsterAnimationFixture Fixture(int type)

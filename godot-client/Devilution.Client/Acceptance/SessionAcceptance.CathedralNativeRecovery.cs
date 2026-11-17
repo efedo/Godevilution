@@ -111,12 +111,27 @@ public partial class SessionAcceptance
         if (beltPotion is null && inventoryPotion.Item is null)
             return;
 
+        var selectionTick = main.ObservedSnapshot!.Tick;
+        var selectionLife = player.Life;
+        if (NativeDungeonFamilies.Caves.Contains(player.LevelId))
+            GD.Print($"Native L{player.LevelId} healing requested: tick={selectionTick}, life={selectionLife}/{player.LifeMaximum}, "
+                + $"source={(beltPotion is null ? "inventory" : "belt")}, seed={beltPotion?.ItemSeed ?? inventoryPotion.Item!.ItemSeed}, "
+                + $"stableId={beltPotion?.State.StableItemId ?? inventoryPotion.Item!.State.StableItemId}.");
         var sections = (TabContainer)main.FindChild("HudSections", true, false);
         Button useButton;
         if (beltPotion is not null) {
             Require(beltPotion.Slot < 8, $"The healing potion has invalid belt slot {beltPotion.Slot}.");
             useButton = (Button)main.FindChild($"QuickUseBelt{beltPotion.Slot + 1}", true, false);
         } else {
+            // Selecting an inventory item must not race a command still in flight from the fight;
+            // re-read the potion once the client is idle, since the inventory may have changed.
+            await Until(() => main.ObservedPendingCommandCount == 0,
+                "The client never became idle to select an inventory healing potion.", 5);
+            player = main.ObservedSnapshot!.Players.Single();
+            inventoryPotion = player.Inventory.Select((item, index) => (Item: item, Index: index))
+                .FirstOrDefault(entry => IsNativeHealingConsumable(entry.Item.State));
+            if (inventoryPotion.Item is null)
+                return;
             var potion = inventoryPotion.Item!;
             var index = inventoryPotion.Index;
             var layout = InventoryLayout.Build(player.Inventory, player.InventoryGrid);
@@ -127,7 +142,10 @@ public partial class SessionAcceptance
                 && reference.Slot == (uint)index && reference.StableItemId == potion.State.StableItemId
                 && main.ObservedPendingCommandCount == 0
                 && NativeProgressionCommandCursor(main) == selectedSequence,
-                "The ordinary inventory selection did not retain the exact healing potion reference.");
+                "The ordinary inventory selection did not retain the exact healing potion reference: "
+                + $"selected {selected?.Location}/{selected?.Slot}/{selected?.StableItemId}, expected slot {index} "
+                + $"item {potion.State.StableItemId}, pending {main.ObservedPendingCommandCount}, "
+                + $"cursor {NativeProgressionCommandCursor(main)} vs {selectedSequence}.");
             useButton = (Button)main.FindChild("UseConsumable", true, false);
         }
         Require(useButton.Visible && !useButton.Disabled,
@@ -168,7 +186,8 @@ public partial class SessionAcceptance
             var afterPlayer = afterSnapshot?.Players.SingleOrDefault();
             var failureReceipt = main.ObservedCommandResult;
             throw new InvalidOperationException(
-                $"{exception.Message} Native healing context: before[tick={beforeTick},life={beforeLife}/{player.LifeMaximum},"
+                $"{exception.Message} Native healing context: selection[tick={selectionTick},life={selectionLife}/{player.LifeMaximum}]; "
+                + $"before[tick={beforeTick},life={beforeLife}/{player.LifeMaximum},"
                 + $"mode={beforeMode},action={beforeAction}]; after[tick={afterSnapshot?.Tick},"
                 + $"life={afterPlayer?.Life}/{afterPlayer?.LifeMaximum},mode={afterPlayer?.CombatMode},"
                 + $"action={afterPlayer?.CurrentAction?.Kind}]; queued={main.ObservedLastQueuedSequence},"
@@ -217,11 +236,7 @@ public partial class SessionAcceptance
     private static bool NativeHealingThresholdReached(Main main)
     {
         var player = main.ObservedSnapshot!.Players.Single();
-        if (player.Life <= 0 || player.LifeMaximum <= 0)
-            return false;
-        return IsNativeProgressionCombatFloor(main)
-            ? (long)player.Life * 100 <= (long)player.LifeMaximum * 90
-            : (long)player.Life * 3 <= (long)player.LifeMaximum * 2;
+        return NativeRouteHealingPolicy.ThresholdReached(player, IsNativeProgressionCombatFloor(main));
     }
 
     private static bool NativeHealingPotionAvailable(PlayerSnapshot player)

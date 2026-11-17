@@ -41,8 +41,7 @@ public sealed partial class DiabloCombatCommandProcessor
         var state = controller.NativeMonsterMissile!;
         var lightning = state.Kind is AuthoritativeNativeMonsterMissileKind.ThinLightningControl or AuthoritativeNativeMonsterMissileKind.LightningControl;
         var duration = (int)controller.RemainingTicks - 1;
-        var range = state.Kind == AuthoritativeNativeMonsterMissileKind.LightningControl
-            ? NativeCounselorDamageRange(state) : (Minimum: state.SourceMinimumDamage, Maximum: state.SourceMaximumDamage);
+        var range = ResolveNativeMonsterMissileDamageRange(state, world.CombatTargets.GetValueOrDefault(controller.SourceEntityId));
         var damage = lightning ? 2 * random.RandomIntBetween(range.Minimum, range.Maximum) : 0;
         var previousX = controller.PositionX; var previousY = controller.PositionY;
         if (lightning) {
@@ -79,7 +78,10 @@ public sealed partial class DiabloCombatCommandProcessor
             : lightning ? AuthoritativeNativeMonsterMissileKind.ThinLightning : AuthoritativeNativeMonsterMissileKind.Inferno;
         var state = parent.NativeMonsterMissile! with { Kind = kind, LastCollisionTargetHash = 0 };
         int? frame = lightning ? random.RandomIntBetween(1, 8) - 1 : null;
-        if (!lightning) damage = random.RandomIntBetween(state.SourceMinimumDamage, state.SourceMaximumDamage);
+        if (!lightning) {
+            var range = ResolveNativeMonsterMissileDamageRange(state, world.CombatTargets.GetValueOrDefault(parent.SourceEntityId));
+            damage = random.RandomIntBetween(range.Minimum, range.Maximum);
+        }
         var segment = new AuthoritativeProjectile(AllocateProjectileEntityId(), parent.SourceEntityId, 0,
             parent.SpellId, parent.LevelId, parent.PositionX, parent.PositionY, parent.StartX, parent.StartY,
             damage, parent.DamageType, 0, lightning ? (state.SourceNativeTypeId == 41 ? 8U : 10U) : (uint)(5 * parent.PathIndex + 20)) {

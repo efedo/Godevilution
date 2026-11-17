@@ -103,13 +103,19 @@ struct CatacombsAiLane {
 	_monster_id type;
 	int x = 50;
 	int uniqueId = -1;
+	int doorType = -1;
+	bool unseen = false;
+	int wallX = -1;
+	bool blockedStart = false;
+	int markerCase = 0; // 1 dying monster, 2 dead player, 3 leashed member.
+	uint32_t seed = 2588;
 };
 
 /**
  * Free-running native AI for prepared L5-L8 actors. One actor per lane approaches a
  * stationary, durable level-1 Warrior; every tick records the actor, the Warrior's life
  * and the shared RNG after ProcessMonsters and ProcessMissiles, and with recordMissiles
- * every live missile. Every tile is visible, so the active window never lapses.
+ * every live missile. Ordinary lanes keep every tile visible; door and blocked-start lanes run native vision.
  */
 template <size_t LaneCount, typename PrepareActor>
 void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesystem::path &root, const char *fileName,
@@ -165,12 +171,15 @@ void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesys
 			MissilePreFlag = false;
 			MyPlayer->life = { DurableLife, DurableLife, DurableLife, DurableLife, 100 };
 			MyPlayer->pLvlLoad = 0; // Live play: monster sound effects draw their variant.
-			SetRndSeed(2588);
+			SetRndSeed(lane.seed);
 			if (!firstCase) stream << ',';
 			firstCase = false;
 			JsonObject row(stream);
 			row.String("name", lane.name);
 			row.Number("depth", lane.depth);
+			if (lane.wallX >= 0) row.Number("wallX", lane.wallX);
+			if (lane.blockedStart) row.Boolean("blockedStart", true);
+			if (lane.markerCase != 0) row.Number("markerCase", lane.markerCase);
 			row.Number("nativeType", lane.type);
 			const MonsterData &data = actor->data();
 			row.Key("monsterData");
@@ -229,6 +238,22 @@ void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesys
 			row.Number("level", actor->level(sgGameInitInfo.nDifficulty));
 			row.Key("initialActor");
 			WriteRoomMonster(stream, static_cast<int>(actor->getId()), *actor);
+			if (lane.doorType >= 0) {
+				row.Key("initialDoors"); stream << '[';
+				bool first = true;
+				for (const Object &door : ObjectPoolAdapter::ActiveObjectsRange()) {
+					if (!first) stream << ','; first = false;
+					WriteRoomObject(stream, static_cast<int>(&door - &Objects[0]), door);
+				}
+				stream << ']';
+			}
+			if (lane.markerCase == 1 || lane.markerCase == 3) {
+				const Point position = lane.markerCase == 3 ? Point { 47, 50 } : Point { 51, 50 };
+				Monster *companion = FindMonsterAtPosition(position);
+				ASSERT_NE(companion, nullptr);
+				row.Key("initialCompanion");
+				WriteRoomMonster(stream, static_cast<int>(companion->getId()), *companion);
+			}
 			row.Key("initialPlayer");
 			WriteRangedPlayer(stream, *MyPlayer);
 			row.Number("initialPlayerLife", MyPlayer->life.current);
@@ -240,11 +265,30 @@ void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesys
 			stream << '[';
 			for (int tick = 0; tick < TickCount; ++tick) {
 				if (beforeTick) beforeTick(lane, *actor, tick);
+				if (lane.doorType >= 0 || lane.blockedStart) {
+					for (Tile &tile : tiles()) tile.removeFlags(DungeonFlag::Visible);
+					CurrentLightManager.DoVision(MyPlayer->position.tile, 10, MAP_EXP_NONE, true);
+				}
 				ProcessMonsters();
+				if (lane.doorType >= 0) ProcessObjects();
 				ProcessMissiles();
 				if (tick != 0) stream << ',';
 				JsonObject state(stream);
 				state.Number("random", GetLCGEngineState());
+				if (lane.doorType >= 0) {
+					state.Key("doors"); stream << '['; bool first = true;
+					for (const Object &door : ObjectPoolAdapter::ActiveObjectsRange()) {
+						if (!first) stream << ','; first = false;
+						stream << '[' << static_cast<int>(door._oVar4) << ',' << static_cast<int>(door._oAnimFrame) << ',' << tileAt(door.position).piece()
+							   << ',' << static_cast<int>(tileAt(door.position).special()) << ']';
+					}
+					stream << ']';
+				}
+				if (lane.markerCase != 0) {
+					const Point probe = lane.markerCase == 3 ? Point { 47, 50 } : Point { 51, 50 };
+					state.Key("probeMarker");
+					stream << '[' << probe.x << ',' << probe.y << ',' << tileAt(probe).monster() << ',' << static_cast<int>(tileAt(probe).player()) << ']';
+				}
 				state.Number("playerLife", MyPlayer->life.current);
 				state.Number("playerLifeMaximum", MyPlayer->life.maximum);
 				state.Number("playerMode", MyPlayer->_pmode);
@@ -281,7 +325,7 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 	const std::filesystem::path root = std::filesystem::absolute(directory);
 	ASSERT_TRUE(std::filesystem::is_directory(root));
 	ASSERT_TRUE(std::filesystem::is_empty(root)) << "Never overwrite retained native AI evidence.";
-	const std::array<CatacombsAiLane, 10> lanes { {
+	const std::array<CatacombsAiLane, 12> lanes { {
 		{ "zombie", 5, MT_YZOMBIE },
 		{ "fallen", 5, MT_BFALLSP },
 		{ "skeleton", 5, MT_XSKELAX },
@@ -290,11 +334,23 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 		{ "goat-melee", 6, MT_BGOATMC },
 		{ "fat", 6, MT_FAT },
 		{ "bat", 5, MT_GLOOM },
+		{ "blink", 5, MT_BLINK, 50, -1, -1, false, -1, true },
+		{ "blink-retreat-miss", 5, MT_BLINK },
 		{ "gargoyle", 6, MT_WINGED, 59 },
 		{ "rhino", 7, MT_HORNED },
 	} };
 	CaptureNativeCatacombsAiLanes(
-	    [this](const CatacombsAiLane &lane) { return PrepareCatacombsActor(lane.depth, lane.type, nullptr, lane.x); },
+	    [this](const CatacombsAiLane &lane) {
+		    Monster *actor = PrepareCatacombsActor(lane.depth, lane.type, nullptr, lane.x);
+		    if (lane.blockedStart) {
+			    // Isolate BatAi's idle/blocked-walk facing from the unrelated melee/retreat controller.
+			    tileProperties()[1] = TileProperties::Solid | TileProperties::BlockLight | TileProperties::BlockMissile;
+			    for (int y = -1; y <= 1; ++y)
+				    for (int x = -1; x <= 1; ++x)
+					    if (x != 0 || y != 0) tileAt(actor->position.tile + Displacement { x, y }).setPiece(1);
+		    }
+		    return actor;
+	    },
 	    root, "native-catacombs-melee-ai.json", "godevilution-catacombs-melee-ai",
 	    "prepared-original-diablo-catacombs-melee-ai-free-run", lanes, false);
 }
@@ -334,7 +390,25 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCavesAi)
 	const std::filesystem::path root = std::filesystem::absolute(directory);
 	ASSERT_TRUE(std::filesystem::is_directory(root));
 	ASSERT_TRUE(std::filesystem::is_empty(root));
-	const std::array<CatacombsAiLane, 24> lanes { {
+	// MonstCheckDoors sends the ordinary door command, even in single-player. Supply the real local transport.
+	const bool priorHeadless = HeadlessMode;
+	struct LocalTransportGuard {
+		bool headless;
+		bool initialized = false;
+		~LocalTransportGuard()
+		{
+			if (initialized) SNetDestroy();
+			HeadlessMode = headless;
+		}
+	} transport { priorHeadless };
+	HeadlessMode = true;
+	ASSERT_TRUE(SNetInitializeProvider(SELCONN_LOOPBACK, nullptr));
+	transport.initialized = true;
+	int localPlayer = 0;
+	GameData game = sgGameInitInfo;
+	game.swapLE();
+	ASSERT_TRUE(SNetCreateGame("native-caves-ai", "", reinterpret_cast<char *>(&game), sizeof(game), &localPlayer));
+	const std::array<CatacombsAiLane, 32> lanes { {
 		{ "storm", 9, MT_STORM }, { "red-storm", 10, MT_RSTORM },
 		{ "storm-lord", 11, MT_STORML }, { "maelstrom", 12, MT_MAEL },
 		{ "mega", 9, MT_MEGA }, { "guardian", 10, MT_GUARD },
@@ -349,6 +423,14 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCavesAi)
 		{ "blightfire", 9, MT_RGOATBW, 50, 47 }, { "doomgrin", 10, MT_REDDTH, 50, 56 },
 		{ "madburner", 11, MT_FLAMLRD, 50, 57 }, { "bonesaw", 12, MT_LTCHDMN, 50, 58 },
 		{ "festerskull", 12, MT_UDEDBLRG, 50, 71 },
+		{ "storm-door-left", 9, MT_STORM, 50, -1, OBJ_L3LDOOR },
+		{ "mega-door-right", 10, MT_MEGA, 50, -1, OBJ_L3RDOOR },
+		{ "storm-door-unseen", 11, MT_STORM, 50, -1, OBJ_L3RDOOR, true },
+		{ "magma-door-unseen", 12, MT_NMAGMA, 50, -1, OBJ_L3LDOOR, true },
+		{ "storm-door-detour", 12, MT_STORM, 50, -1, OBJ_L3LDOOR, false, 52 },
+		{ "storm-door-dying", 9, MT_STORM, 50, -1, OBJ_L3LDOOR, false, -1, false, 1, 1 },
+		{ "storm-door-dead-player", 9, MT_STORM, 50, -1, OBJ_L3LDOOR, false, -1, false, 2 },
+		{ "storm-door-leashed", 9, MT_STORM, 50, -1, OBJ_L3LDOOR, false, -1, false, 3 },
 	} };
 	CaptureNativeCatacombsAiLanes(
 	    [this](const CatacombsAiLane &lane) {
@@ -361,6 +443,47 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCavesAi)
 			    tileAt(1, i).setPiece(1); tileAt(110, i).setPiece(1);
 			    tileAt(i, 1).setPiece(1); tileAt(i, 110).setPiece(1);
 		    }
+			if (lane.doorType >= 0) {
+				tileProperties()[530] = tileProperties()[533] = TileProperties::Solid | TileProperties::BlockLight | TileProperties::BlockMissile;
+				const Point doorPosition = lane.markerCase == 0 ? Point { 51, 50 } : Point { 50, 49 };
+				tileAt(doorPosition).setPiece(lane.doorType == OBJ_L3LDOOR ? 530 : 533);
+				tileAt(doorPosition).setSpecial(0);
+				AddObject(static_cast<_object_id>(lane.doorType), doorPosition);
+				if (!lane.unseen) actor->flags |= MFLAG_SEARCH;
+				else {
+					tileAt(MyPlayer->position.tile).setPlayer(0);
+					MyPlayer->position.tile = MyPlayer->position.future = MyPlayer->position.old = { 80, 80 };
+					tileAt(MyPlayer->position.tile).setPlayer(1);
+					actor->enemyPosition = actor->position.last = MyPlayer->position.tile;
+				}
+				if (lane.wallX >= 0) tileAt(lane.wallX, 50).setPiece(1);
+			}
+			if (lane.markerCase != 0) {
+				tileAt(MyPlayer->position.tile).setPlayer(0);
+				MyPlayer->position.tile = MyPlayer->position.future = MyPlayer->position.old = { 58, 50 };
+				tileAt(MyPlayer->position.tile).setPlayer(1);
+				actor->enemyPosition = actor->position.last = MyPlayer->position.tile;
+				actor->pathCount = 5; // Search on the first update, before death conversion can clear the marker.
+				if (lane.markerCase == 2) {
+					// Dead players leave the corpse flag, with no dPlayer marker.
+					tileAt(51, 50).setPlayer(0);
+					tileAt(51, 50).addFlags(DungeonFlag::DeadPlayer);
+				} else {
+					const Point position = lane.markerCase == 3 ? Point { 47, 50 } : Point { 51, 50 };
+					Monster *companion = AddMonster(position, Direction::SouthEast, actor->levelType, true);
+					if (companion == nullptr) return static_cast<Monster *>(nullptr);
+					companion->activeForTicks = UINT8_MAX;
+					companion->var1 = companion->var2 = companion->var3 = 0;
+					if (lane.markerCase == 1) {
+						companion->hitPoints = 0; companion->mode = MonsterMode::Death;
+						companion->changeAnimationData(MonsterGraphic::Death);
+						companion->animInfo.currentFrame = 0; companion->animInfo.tickCounterOfCurrentFrame = 0;
+					} else {
+						companion->mode = MonsterMode::Petrified; companion->packSize = 1;
+						actor->leader = static_cast<uint8_t>(companion->getId()); actor->leaderRelation = LeaderRelation::Leashed;
+					}
+				}
+			}
 		    return actor;
 	    }, root, "native-caves-ai.json", "godevilution-caves-ai",
 	    "prepared-original-diablo-caves-ai-free-run", lanes, true);

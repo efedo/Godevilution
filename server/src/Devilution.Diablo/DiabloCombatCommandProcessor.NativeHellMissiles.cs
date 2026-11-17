@@ -121,7 +121,7 @@ public sealed partial class DiabloCombatCommandProcessor
     {
         var duration = (int)p.RemainingTicks - 1;
         if (p.Phase != AuthoritativeProjectilePhase.Impact) {
-            var range = NativeCounselorDamageRange(p.NativeMonsterMissile!);
+            var range = ResolveNativeMonsterMissileDamageRange(p.NativeMonsterMissile!, world.CombatTargets.GetValueOrDefault(p.SourceEntityId));
             MoveNativeHellProjectile(tick, p, range.Minimum, range.Maximum, ignoreStart: true,
                 ref duration, players, events);
             if (!world.ContainsPosition(p.LevelId, p.PositionX, p.PositionY)) {
@@ -145,11 +145,6 @@ public sealed partial class DiabloCombatCommandProcessor
         if (duration == 0 || !world.ContainsPosition(p.LevelId, p.PositionX, p.PositionY)) world.Projectiles.Remove(p.EntityId);
         else p.RemainingTicks = (uint)duration;
     }
-
-    /** Native InitMonster scales min/max before ProcessFireball/LightningControl reads them; saves retain the base facts. */
-    private (int Minimum, int Maximum) NativeCounselorDamageRange(AuthoritativeNativeMonsterMissileState source)
-        => (rules.DifficultyRules.ApplyDamageScaling(source.SourceMinimumDamage, difficulty),
-            rules.DifficultyRules.ApplyDamageScaling(source.SourceMaximumDamage, difficulty));
 
     /** missiles.cpp MoveMissileAndCheckMissileCol: native monster collision path; these callers retain the hit tile. */
     private bool MoveNativeHellProjectile(ulong tick, AuthoritativeProjectile p, int minimum, int maximum, bool ignoreStart,
