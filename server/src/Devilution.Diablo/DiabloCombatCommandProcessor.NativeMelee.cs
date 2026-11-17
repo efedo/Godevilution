@@ -60,7 +60,7 @@ public sealed partial class DiabloCombatCommandProcessor
 	}
 
 	/** Starts a native Sneak fade on the Special graphic and applies this update's processAnimation. */
-	internal static void BeginNativeFade(AuthoritativeCombatTarget target, AuthoritativeNativeFade fade)
+	internal static void BeginNativeFade(AuthoritativeCombatTarget target, AuthoritativeNativeFade fade, bool advanceImmediately = true)
 	{
 		ArgumentNullException.ThrowIfNull(target);
 		if (fade == AuthoritativeNativeFade.None)
@@ -71,7 +71,7 @@ public sealed partial class DiabloCombatCommandProcessor
 			throw new InvalidOperationException("A native animation is already active.");
 		target.ClearNativePresentationCursor();
 		target.RestoreNativeMeleeCursor(new AuthoritativeNativeMeleeCursor(0, 0) { Fade = fade });
-		_ = AdvanceNativeMelee(target);
+		if (advanceImmediately) _ = AdvanceNativeMelee(target);
 	}
 
 	/** Starts the imported hit-recovery animation after native hard-hit admission. */

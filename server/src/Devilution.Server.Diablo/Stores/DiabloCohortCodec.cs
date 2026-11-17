@@ -536,6 +536,7 @@ public sealed partial class DiabloCohortCodec
                 || IsOptionalNativeShrineField(type, name)
                 || IsOptionalNativeCorpseField(type, name)
                 || IsOptionalNativeCavesField(type, name)
+                || type == typeof(AuthoritativeNativeAiVars) && name == nameof(AuthoritativeNativeAiVars.LastSeenEnemy)
                 || type == typeof(DiabloNativeTrapState) && name == nameof(DiabloNativeTrapState.FiredTick));
     }
 

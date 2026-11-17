@@ -996,6 +996,9 @@ public sealed partial class DiabloCombatCommandProcessor
         // Monster::isPossibleToHit also excludes Charge, for melee and every missile hit path using these goal gates.
         if (target.NativeAiVars is { Charging: true })
             return true;
+        if (target.NativeInitialization?.Binding.NativeTypeId is >= 105 and <= 108
+            && IsNativeCatacombsActor(target) && target.NativeAiVars is { Goal: not NativeNormalGoal })
+            return true;
         if (UsesNativeCounselorAi(target) && target.CounselorRetreatTicks != 0)
             return true;
 

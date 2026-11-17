@@ -13,7 +13,7 @@ internal sealed class NativeMonsterAnimationFixture
     internal AuthoritativePlayerState Player { get; }
     internal AuthoritativeMonsterMissileDefinition? Missile { get; }
 
-    internal NativeMonsterAnimationFixture(uint level = 5, bool unique = false, int? nativeType = null, bool emerging = false, DiabloGameMode mode = DiabloGameMode.SinglePlayer, bool combatStats = false, int? nativeUniqueId = null)
+    internal NativeMonsterAnimationFixture(uint level = 5, bool unique = false, int? nativeType = null, bool emerging = false, DiabloGameMode mode = DiabloGameMode.SinglePlayer, bool combatStats = false, int? nativeUniqueId = null, bool exactNativeStats = false)
     {
         var type = unique ? 34 : nativeType ?? (level >= 5 ? 52 : 0);
         string[]? uniqueNames = null, uniqueFields = null;
@@ -46,7 +46,8 @@ internal sealed class NativeMonsterAnimationFixture
         };
         Target = new(0x09001004, 40, 40, 100, levelId: level, monsterId: 999,
             nativeAi: aiName, unique: unique, uniqueIdentity: nativeUniqueId is { } id ? $"native_unique_{id}" : unique ? "gharbad_the_weak" : "", direction: 3,
-            intelligence: nativeUniqueId is null ? 0 : int.Parse(UniqueField("intelligence")),
+            intelligence: nativeUniqueId is not null ? int.Parse(UniqueField("intelligence")) : exactNativeStats ? int.Parse(Field("intelligence")) : 0,
+            monsterLevel: exactNativeStats ? int.Parse(Field("level")) : 0,
             toHit: combatStats ? int.Parse(Field("toHit")) : 0,
             toHitSpecial: combatStats ? int.Parse(Field("toHitSpecial")) : 0,
             minDamage: combatStats ? Damage("minDamage") : 0,
@@ -69,6 +70,11 @@ internal sealed class NativeMonsterAnimationFixture
                 AuthoritativeMonsterRangedAttackMode.RangedAvoidance, MonsterId: 999, SpellId: 3),
             "Acid" => new(aiName, "Acid", AuthoritativeProjectileBehavior.Acid,
                 AuthoritativeMonsterRangedAttackMode.RangedAvoidance, MonsterId: 999, SpellId: 3),
+            "Counselor" => AuthoritativeMonsterMissileCatalog.LoadTsv("monster_missiles.tsv",
+                File.ReadAllText(Path.Combine(RepositoryRoot(), "server/content/base/monster_missiles.tsv")))
+                .Definitions.First(value => value.NativeAi == aiName && value.MissileId == (Target.Intelligence switch {
+                    0 => "Firebolt", 1 => "ChargedBolt", 2 => "LightningControl", _ => "Fireball",
+                })) with { MonsterId = 999 },
             "Storm" or "Mega" or "Snake" or "Succubus" => AuthoritativeMonsterMissileCatalog.LoadTsv("monster_missiles.tsv",
                 File.ReadAllText(Path.Combine(RepositoryRoot(), "server/content/base/monster_missiles.tsv")))
                 .Definitions.Single(value => value.NativeAi == aiName) with { MonsterId = 999 },

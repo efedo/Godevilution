@@ -90,6 +90,10 @@ diablo_classes=(
 )
 client_classes=(NativeArchiveOracleTests)
 
+# 2.8e: archive-free Hell AI and monster missiles, including native unique overrides.
+captures+=("theme_item_generation_test|ThemeRoomGenerationTest.CaptureNativeHellAi|GODEVILUTION_HELL_AI_ORACLE_DIRECTORY")
+diablo_classes+=(AuthoritativeHellAiNativeOracleTests)
+
 # 2.7d: archive-free Caves geometry/population, including multiplayer and all L9-L12 depths.
 captures+=("theme_item_generation_test|ThemeRoomGenerationTest.CaptureCavesPopulation|GODEVILUTION_CAVES_POPULATION_ORACLE_DIRECTORY")
 diablo_classes+=(AuthoritativeCavesPopulationNativeOracleTests)

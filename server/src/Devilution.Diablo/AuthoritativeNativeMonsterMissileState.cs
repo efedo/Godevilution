@@ -17,6 +17,14 @@ public enum AuthoritativeNativeMonsterMissileKind
     BloodStar = 12,
     BloodStarExplosion = 13,
     Rhino = 14,
+    Firebolt = 15,
+    FireboltExplosion = 16,
+    ChargedBolt = 17,
+    LightningControl = 18,
+    CounselorLightning = 19,
+    Fireball = 20,
+    FlashBottom = 21,
+    FlashTop = 22,
 }
 
 /**
@@ -75,7 +83,7 @@ public sealed partial record AuthoritativeNativeMonsterMissileState(
             ImpactLifetime = state.ImpactLifetime,
         };
         ValidateShape(projectile);
-        if (IsCavesMissile) ValidateCavesPayload(state);
+        if (IsCavesMissile || IsHellMissile) ValidateCavesPayload(state);
         if (Kind == AuthoritativeNativeMonsterMissileKind.Lightning)
             ValidateFamiliarLightningShape(state);
     }
@@ -126,6 +134,8 @@ public sealed partial record AuthoritativeNativeMonsterMissileState(
 
     /** The native missile name used for presentation and evidence. */
     internal string MissileId => Kind switch {
+        AuthoritativeNativeMonsterMissileKind.CounselorLightning => "Lightning",
+        AuthoritativeNativeMonsterMissileKind.FireboltExplosion => "MagmaBallExplosion",
         AuthoritativeNativeMonsterMissileKind.BloodStar => BloodStarGraphic,
         AuthoritativeNativeMonsterMissileKind.BloodStarExplosion => BloodStarGraphic + "Explosion",
         _ => Kind.ToString(),
@@ -148,11 +158,15 @@ public sealed partial record AuthoritativeNativeMonsterMissileState(
             || SourceIntelligence is < 0 or > 255
             || Ending && Kind != AuthoritativeNativeMonsterMissileKind.AcidPuddle
             || MissileDistance != 0 && Kind is not (AuthoritativeNativeMonsterMissileKind.Arrow or AuthoritativeNativeMonsterMissileKind.Rhino)
-            || SourceNativeTypeId is < 0 or > 137 || !IsCavesMissile && SourceNativeTypeId != 0
+            || SourceNativeTypeId is < 0 or > 137 || !IsCavesMissile && !IsHellMissile && SourceNativeTypeId != 0
             || projectile.NativeMissileId != MissileId
             || projectile.NativeTrapArrow is not null || projectile.NativeWeaponArrow is not null)
             throw new InvalidDataException("A native monster missile is outside its kind, clock or source facts.");
-        if (Kind >= AuthoritativeNativeMonsterMissileKind.ThinLightningControl) {
+        if (IsHellMissile) {
+            ValidateHellShape(projectile);
+            return;
+        }
+        if (IsCavesMissile) {
             ValidateCavesShape(projectile);
             return;
         }
