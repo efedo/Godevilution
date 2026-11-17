@@ -9,7 +9,7 @@ public sealed partial class DiabloWorldState
         if (target.HitPointsQ6 <= 0) return target.NativeDeathPresentation?.Capture(tick);
         var owner = NativePopulationForLevel(target.LevelId);
         if (target.NativeMeleeCursor is { } cursor) {
-            var special = cursor.UsesSpecialAttack || cursor.Fade != AuthoritativeNativeFade.None;
+            var special = cursor.UsesSpecialAttack || cursor.Fade != AuthoritativeNativeFade.None || cursor.Healing;
             var graphic = cursor.HitRecovery ? AuthoritativeMonsterGraphic.GotHit
                 : special ? AuthoritativeMonsterGraphic.Special : AuthoritativeMonsterGraphic.Attack;
             var count = cursor.HitRecovery ? native.NativeHitRecoveryFrameCount
@@ -24,8 +24,9 @@ public sealed partial class DiabloWorldState
                 _ => false,
             };
             var frame = reverse ? count - 1 - cursor.FrameIndex : cursor.FrameIndex;
-            return Animation(graphic, frame, cursor.TickCounter, count, rate, reverse: reverse,
-                held: target.NativeAi == "Mega" && cursor.SpecialHoldTicks is > 0 and < 15);
+            return Animation(graphic, frame, cursor.TickCounter, count, rate, reverse: reverse || cursor.Healing,
+                held: cursor.Healing && target.GargoyleSpecialActive
+                    || target.NativeAi == "Mega" && cursor.SpecialHoldTicks is > 0 and < 15);
         }
         if (nativeRangedActions.TryGetValue(target.EntityId, out var ranged))
             return Animation(ranged.UsesSpecialAttack ? AuthoritativeMonsterGraphic.Special : AuthoritativeMonsterGraphic.Attack,

@@ -315,6 +315,7 @@ void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesys
 /**
  * Batch 2.4a: the L5-L8 melee families. The Bat swoop and Horned charge move the actor
  * through a missile; the Gargoyle starts beside the Warrior so it wakes from its perch.
+ * The L11 Blood Claw lanes also exercise its wounded retreat/heal behavior.
  */
 TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 {
@@ -323,7 +324,7 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 	const std::filesystem::path root = std::filesystem::absolute(directory);
 	ASSERT_TRUE(std::filesystem::is_directory(root));
 	ASSERT_TRUE(std::filesystem::is_empty(root)) << "Never overwrite retained native AI evidence.";
-	const std::array<CatacombsAiLane, 12> lanes { {
+	const std::array<CatacombsAiLane, 14> lanes { {
 		{ "zombie", 5, MT_YZOMBIE },
 		{ "fallen", 5, MT_BFALLSP },
 		{ "skeleton", 5, MT_XSKELAX },
@@ -336,10 +337,14 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 		{ "blink-retreat-miss", 5, MT_BLINK },
 		{ "gargoyle", 6, MT_WINGED, 59 },
 		{ "rhino", 7, MT_HORNED },
+		{ "blood-claw", 11, MT_BLOODCLW, 59 },
+		{ "blood-claw-wounded", 11, MT_BLOODCLW, 59 },
 	} };
 	CaptureNativeCatacombsAiLanes(
 	    [this](const CatacombsAiLane &lane) {
 		    Monster *actor = PrepareCatacombsActor(lane.depth, lane.type, nullptr, lane.x);
+		    if (lane.depth >= 9) currentLevel().setId(LevelId { .levelNum = static_cast<uint8_t>(lane.depth), .type = DTYPE_CAVES });
+		    if (actor != nullptr && std::string_view(lane.name) == "blood-claw-wounded") actor->hitPoints = actor->maxHitPoints / 3;
 		    if (lane.blockedStart) {
 			    // Isolate BatAi's idle/blocked-walk facing from the unrelated melee/retreat controller.
 			    tileProperties()[1] = TileProperties::Solid | TileProperties::BlockLight | TileProperties::BlockMissile;

@@ -1,0 +1,191 @@
+using Devilution.Client.Acceptance;
+using Devilution.Protocol.V1;
+using Xunit;
+
+namespace Devilution.Client.Protocol.Tests;
+
+public sealed class NativeCavesCombatTacticsTests
+{
+    [Theory]
+    [InlineData(true, 150U, 1)]
+    [InlineData(true, 100U, 0)]
+    [InlineData(false, 150U, 0)]
+    [InlineData(true, 0U, -1)]
+    public void CavesRestocksPreferAffordableFullHealingRatherThanAWeakerInventoryFallback(bool caves, uint gold, int selected)
+    {
+        var stock = new[] {
+            new StoreItemSnapshot { Price = 50, State = new() { StableItemId = 2180, ItemActionKind = ItemActionKind.RestorePartialLife } },
+            new StoreItemSnapshot { Price = 150, State = new() { StableItemId = 2181, ItemActionKind = ItemActionKind.RestoreFullLife } },
+        };
+        Assert.Equal(selected, NativeCavesHealingStock.Select(stock, gold, caves));
+    }
+
+    [Fact]
+    public void RecordedNoKillClearingMustRetreatAfterThreePotionsRatherThanSpendingSixteen()
+    {
+        var scene = Scene(); var player = scene.Players[0];
+        player.Experience = 3179764; player.Life = 10048; player.LifeMaximum = 14464;
+        var budget = new NativeCavesCombatBudget(scene, 15);
+        Assert.False(budget.Exhausted(scene, 14));
+        Assert.False(budget.Exhausted(scene, 13));
+        Assert.True(budget.Exhausted(scene, 12));
+        // Observations, target changes and a transient retry do not refund expenditure.
+        Assert.True(budget.Exhausted(scene, 12));
+        player.Experience += 1873;
+        scene.Corpses.Add(new CorpseSnapshot { EntityId = 151654417, LevelId = 11 });
+        Assert.False(budget.Exhausted(scene, 12));
+        Assert.Equal(0, budget.Spent);
+        Assert.False(budget.Exhausted(scene, 11));
+    }
+
+    [Fact]
+    public void PickingUpMorePotionsDoesNotRefundTheNoKillBudget()
+    {
+        var scene = Scene();
+        var budget = new NativeCavesCombatBudget(scene, 8);
+        Assert.False(budget.Exhausted(scene, 7));
+        Assert.False(budget.Exhausted(scene, 8));
+        Assert.False(budget.Exhausted(scene, 7));
+        Assert.True(budget.Exhausted(scene, 6));
+    }
+
+    [Fact]
+    public void RetryingTravelAndChangingFloorsCannotResetPotionExpenditureWithoutAKillOrRestock()
+    {
+        var recovery = new NativeCavesCombatRecovery();
+        var scene = Scene(); var player = scene.Players[0];
+        Assert.False(recovery.ClearingBudget(scene, player, 16).Exhausted(scene, 15));
+        Assert.False(recovery.ClearingBudget(scene, player, 15).Exhausted(scene, 14));
+        player.LevelId = 10;
+        Assert.False(recovery.ClearingBudget(scene, player, 14).Exhausted(scene, 14));
+        player.LevelId = 11;
+        Assert.True(recovery.ClearingBudget(scene, player, 14).Exhausted(scene, 13));
+        recovery.Restocked();
+        Assert.False(recovery.ClearingBudget(scene, player, 16).Exhausted(scene, 15));
+    }
+
+    [Fact]
+    public void ForeignFloorExperienceAndRepeatedCorpsesCannotPretendToClearThisPack()
+    {
+        var scene = Scene();
+        scene.Corpses.Add(new CorpseSnapshot { EntityId = 10, LevelId = 11 });
+        var budget = new NativeCavesCombatBudget(scene, 8);
+        Assert.False(budget.Exhausted(scene, 7));
+        scene.Players[0].Experience += 1873;
+        scene.Corpses.Add(new CorpseSnapshot { EntityId = 11, LevelId = 12 });
+        Assert.False(budget.Exhausted(scene, 6));
+        Assert.True(budget.Exhausted(scene, 5));
+        scene.Corpses.Add(new CorpseSnapshot { EntityId = 12, LevelId = 11 });
+        Assert.False(budget.Exhausted(scene, 5));
+        Assert.False(budget.Exhausted(scene, 4));
+        Assert.Equal(1, budget.Spent);
+    }
+
+    [Fact]
+    public void PackGuardPullsBackToAnObservedFreeCellBeforeTheRecordedCulDeSac()
+    {
+        var scene = Scene(); var player = scene.Players[0]; var guard = new NativeCavesTravelGuard();
+        player.PositionX = 10; player.PositionY = 5;
+        Assert.False(guard.Observe(scene, player));
+        player.PositionY = 7;
+        Assert.False(guard.Observe(scene, player));
+        player.PositionY = 9;
+        scene.Monsters.Add(Enumerable.Range(0, 10).Select(index => new MonsterSnapshot {
+            EntityId = (uint)index + 10, LevelId = 11, NativeMonsterType = 83, MonsterId = 85,
+            NativeAi = "Gargoyle", Alive = true, PositionX = 9 + index % 3, PositionY = 12 + index / 3,
+        }));
+        Assert.True(guard.Observe(scene, player));
+        Assert.Equal((10, 5), guard.Retreat);
+        scene.LevelGeometry[0].WarpTriggers.Add(new WarpTriggerSnapshot { TriggerX = 10, TriggerY = 5 });
+        Assert.True(guard.Observe(scene, player));
+        Assert.Equal((10, 7), guard.Retreat);
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 100, LevelId = 11, Alive = true, PositionX = 10, PositionY = 7 });
+        Assert.False(guard.Observe(scene, player));
+        Assert.Null(guard.Retreat);
+    }
+
+    [Fact]
+    public void GuardDoesNotInventClearedGroundOrUseAnotherFloorsHistory()
+    {
+        var scene = Scene(); var player = scene.Players[0]; var guard = new NativeCavesTravelGuard();
+        player.PositionX = player.PositionY = 5;
+        Assert.False(guard.Observe(scene, player));
+        player.LevelId = scene.LevelGeometry[0].LevelId = 12;
+        player.PositionY = 7;
+        scene.Monsters.Add(Enumerable.Range(0, 3).Select(index => new MonsterSnapshot {
+            EntityId = (uint)index + 10, LevelId = 12, Alive = true, PositionX = 6 + index, PositionY = 9,
+        }));
+        Assert.False(guard.Observe(scene, player));
+        Assert.Null(guard.Retreat);
+    }
+
+    [Fact]
+    public void GuardRetainsTheLastClearCellAcrossTwoEnemyObservationsBeforeThePackAppears()
+    {
+        // Recorded route: two enemies appeared between the last clear tile and the
+        // third attacker. A four-cell history window lost every safe retreat tile.
+        var scene = Scene(); var player = scene.Players[0]; var guard = new NativeCavesTravelGuard();
+        player.PositionX = 10; player.PositionY = 1;
+        Assert.False(guard.Observe(scene, player));
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 10, LevelId = 11, Alive = true, PositionX = 14, PositionY = 7 });
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 11, LevelId = 11, Alive = true, PositionX = 13, PositionY = 7 });
+        player.PositionY = 5;
+        Assert.False(guard.Observe(scene, player));
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 12, LevelId = 11, Alive = true, PositionX = 11, PositionY = 10 });
+        player.PositionY = 7;
+        Assert.True(guard.Observe(scene, player));
+        Assert.Equal((10, 1), guard.Retreat);
+        Assert.Equal(11U, guard.ThreatEntityId);
+    }
+
+    [Fact]
+    public void GuardIgnoresAPackBehindTheNativeVisionWall()
+    {
+        var scene = Scene(); var player = scene.Players[0]; var guard = new NativeCavesTravelGuard();
+        player.PositionX = 10; player.PositionY = 5;
+        Assert.False(guard.Observe(scene, player));
+        player.PositionY = 9;
+        scene.LevelGeometry[0].NativeVisionBlockedCells.Add(Enumerable.Range(0, 30).Select(x => 10 * 30 + x));
+        scene.Monsters.Add(Enumerable.Range(0, 3).Select(index => new MonsterSnapshot {
+            EntityId = (uint)index + 10, LevelId = 11, Alive = true, PositionX = 9 + index, PositionY = 12,
+        }));
+        Assert.False(guard.Observe(scene, player));
+        Assert.Null(guard.Retreat);
+    }
+
+    [Fact]
+    public async Task RestockUsesVisitedCavesWarpAndReturnsToTheBlockedFloorWithABoundedCumulativeBudget()
+    {
+        var recovery = new NativeCavesCombatRecovery();
+        var actions = new List<string>();
+        Task Travel(uint level, bool flee) { actions.Add($"{level}/{flee}"); return Task.CompletedTask; }
+        Task Restock() { actions.Add("restock"); return Task.CompletedTask; }
+        await recovery.RestockAsync(11, Travel, Restock);
+        Assert.Equal(new[] { "10/True", "9/True", "0/True", "restock", "9/False", "10/False", "11/False" }, actions);
+        actions.Clear();
+        await recovery.RestockAsync(11, Travel, Restock);
+        var count = actions.Count;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => recovery.RestockAsync(11, Travel, Restock));
+        Assert.Contains("two retreat/restock", error.Message);
+        Assert.Equal(count, actions.Count);
+    }
+
+    [Fact]
+    public async Task FailedDisengagementDoesNotPretendToRestockOrWalkDeeper()
+    {
+        var recovery = new NativeCavesCombatRecovery();
+        var restocked = false;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => recovery.RestockAsync(11,
+            (_, _) => throw new InvalidOperationException("blocked retreat"),
+            () => { restocked = true; return Task.CompletedTask; }));
+        Assert.False(restocked);
+    }
+
+    private static Snapshot Scene()
+    {
+        var scene = new Snapshot { Tick = 1 };
+        scene.Players.Add(new PlayerSnapshot { EntityId = 1, LevelId = 11, Life = 14464 });
+        scene.LevelGeometry.Add(new LevelGeometrySnapshot { LevelId = 11, Width = 30, Height = 30 });
+        return scene;
+    }
+}

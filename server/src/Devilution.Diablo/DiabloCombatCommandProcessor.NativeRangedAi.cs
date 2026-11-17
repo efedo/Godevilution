@@ -27,7 +27,7 @@ public sealed partial class DiabloCombatCommandProcessor
     private static bool IsNativeRangedFamily(AuthoritativeCombatTarget target)
         => IsNativeCatacombsActor(target)
             && (target.NativeAi is "SkeletonRanged" or "GoatRanged" or "Acid" or "Magma"
-                or "Storm" or "Succubus" or "LazarusSuccubus" or "Mega" or "Snake" || IsNativeFamiliar(target));
+                or "Storm" or "Succubus" or "LazarusSuccubus" or "Mega" or "Snake" or "Gargoyle" || IsNativeFamiliar(target));
 
     private static bool IsNativeFamiliar(AuthoritativeCombatTarget target)
         => target.NativeAi == "Bat" && target.NativeInitialization?.Binding.NativeTypeId == NativeFamiliarTypeId;
@@ -88,6 +88,10 @@ public sealed partial class DiabloCombatCommandProcessor
             return false;
         var vars = target.NativeAiVars ?? InitialNativeAiVars;
         if (vars.Charging) return false;
+        if (target.NativeMeleeCursor is { Healing: true }) {
+            AdvanceNativeGargoyleHealing(target, players, events);
+            return false;
+        }
         if (target.NativeMeleeCursor is { } cursor) {
             if (target.NativeAi == "Snake" && !cursor.HitRecovery && cursor.RangedMissile is null && cursor.FrameIndex == 0)
                 random.AdvanceRndSeed(); // MonsterAttack: Snake's attack sound is on frame zero, not the hit frame.
@@ -152,6 +156,9 @@ public sealed partial class DiabloCombatCommandProcessor
         var context = new NativeRangedAiContext(target, enemy, players,
             target.NativeAiVars ?? InitialNativeAiVars) { SameTransparencyRegion = sameRegion };
         switch (target.NativeAi) {
+        case "Gargoyle":
+            NativeGargoyleAi(context);
+            break;
         case "SkeletonRanged":
             NativeSkeletonBowAi(context);
             break;

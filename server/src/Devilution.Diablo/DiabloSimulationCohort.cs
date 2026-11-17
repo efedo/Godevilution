@@ -583,10 +583,10 @@ public sealed partial class DiabloSimulation
             monster.Petrified);
         target.RestoreMovementTiming(monster.MovementStartedTick, monster.MovementEffectTick);
         target.RestoreCohortFallenRallyAttackPending(state.FallenRallyAttackPending);
+        target.RestoreNativeAiVars(monster.NativeAiVars);
         target.RestoreNativeMeleeCursor(monster.NativeMeleeCursor);
         target.RestoreNativeWalkCursor(monster.NativeWalkCursor);
         target.RestoreNativeSneakState(monster.NativeSneak);
-        target.RestoreNativeAiVars(monster.NativeAiVars);
         RequireExactActor(state,
             new DiabloCohortCombatTargetState(target.CaptureCohortState(),
                 CaptureOptionalWorldItem(target.Drop), target.FallenRallyAttackPending) {

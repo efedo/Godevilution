@@ -85,9 +85,12 @@ internal static partial class CatacombsAiNativeOracle
             var pool = hasDoors ? DoorArenaState(state, initialDoors, wall, initialCompanion) : AuthoritativeCatacombsMonsterRuntimeAdapterTests.CreateState(state);
             var bindings = hasDoors ? Enumerable.Range(0, pool.ActiveMonsterCount).Select(slot => new AuthoritativeCathedralMonsterRuntimeBinding(
                 slot, slot >= 4 ? EntityId + (uint)(slot - 4) : 600U + (uint)slot, slot >= 4 ? content.MonsterId : 9999U, levelId)).ToArray() : [new AuthoritativeCathedralMonsterRuntimeBinding(0, EntityId, content.MonsterId, levelId)];
-            var phases = depth <= 8 ? AuthoritativeCatacombsMonsterRuntimeAdapter.AdaptWithBindings(depth, levelId,
+            // Caves uses this same owner in production; its Gargoyles need the
+            // frozen statue cursor before their ordinary AI may run.
+            var phases = depth <= 12 ? AuthoritativeCatacombsMonsterRuntimeAdapter.AdaptWithBindings(depth, levelId,
                 pool, runtime, Fingerprint,
-                bindings, bestiary, uniqueDefinitions: uniques, monsterTypeCatalog: monsterTypes, uniqueIdentities: uniqueIdentities) : null;
+                bindings, bestiary, uniqueDefinitions: uniques, monsterTypeCatalog: hasDoors ? null : monsterTypes, uniqueIdentities: uniqueIdentities,
+                familyContext: depth > 8 ? AuthoritativeNativeDungeonFamilyContext.Caves(depth) : null) : null;
             var admission = phases?.SharedRuntime ?? AuthoritativeCathedralMonsterRuntimeAdapter.AdaptDungeonMonstersWithBindings(depth,
                 pool, runtime, Fingerprint,
                 bindings, bestiary, uniqueDefinitions: uniques, monsterTypeCatalog: hasDoors ? null : monsterTypes, uniqueIdentities: uniqueIdentities);

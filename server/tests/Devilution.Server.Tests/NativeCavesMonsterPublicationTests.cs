@@ -82,6 +82,63 @@ public sealed class NativeCavesMonsterPublicationTests
         if (type is >= 85 and <= 88) Assert.True(heldRestored);
     }
 
+    [Theory]
+    [InlineData(0)] [InlineData(1)] [InlineData(2)] [InlineData(3)]
+    public void GargoyleRetreatAndHealingResumeThroughTheCodecAndFreshOwner(int phase)
+    {
+        var f = new NativeMonsterAnimationFixture(nativeType: 83);
+        var world = f.Simulation.WorldState;
+        Assert.True(world.TryWakeNativeCatacombsGargoyle(f.Target));
+        for (var step = 0; step < 128 && world.AdvanceNativeCatacombsGargoyle(f.Target); step++) { }
+        // The recorded wounded Blood Claw regenerated above half life before its
+        // retreat finished. Native still starts Heal; the old controller stopped it.
+        f.Target.RestoreHitPointsQ6(3600, 6400);
+        f.Target.RestoreNativeAiVars(new(1, 0, false, 2, 0, 0));
+        f.Player.PositionX = 44;
+        f.Player.PositionY = 40;
+        if (phase == 3)
+            ((DeterministicLegacyRandom)typeof(DiabloCombatCommandProcessor).GetField("random", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .GetValue(Combat(f.Simulation))!).Restore(1457187811); // Native GenerateRnd(5) == -3.
+        bool Reached() => phase switch {
+            1 => f.Target.NativeMeleeCursor is { Healing: true, FrameIndex: 0 } && f.Target.GargoyleSpecialActive,
+            2 => f.Target.NativeMeleeCursor is { UsesSpecialAttack: true },
+            _ => f.Target.NativeMeleeCursor is { Healing: true, FrameIndex: > 0 },
+        };
+        ulong tick = 0;
+        do { f.Simulation.AdvanceTick(++tick, [f.Player]); } while (!Reached() && tick < 128);
+        Assert.True(Reached(), $"Native Gargoyle did not reach healing phase {phase}.");
+        if (phase == 3) Assert.Equal(400, f.Target.NativeAiVars!.Var1);
+        var source = f.Capture(tick);
+        var wire = DiabloProtocolMapper.ToProtocolSnapshot(source);
+        AuthoritativeSnapshotValidator.Validate(wire);
+        new AuthoritativeClientModel().Apply(new AuthoritativeClientMessage(Snapshot: Snapshot.Parser.ParseFrom(wire.ToByteArray())));
+        var animation = Assert.Single(wire.Monsters).Animation;
+        Assert.Equal(MonsterGraphic.Special, animation.Graphic);
+        Assert.Equal(phase != 2, animation.Reverse);
+        Assert.Equal(phase == 1 ? 0U : 1U, animation.TicksPerFrame);
+        var checkpoint = NativeShrineHostPublicationTests.Checkpoint(f.NativeWorld, f.Player, source, 5);
+        checkpoint = checkpoint with {
+            CombatTargets = [new(f.Target.CaptureCohortState(), null, false) { NativeInitialization = f.Target.NativeInitialization }],
+            RandomState = source.RandomState,
+            NativeCatacombs = checkpoint.NativeCatacombs! with { MonsterPhases = world.CaptureNativeMonsterPhases() },
+            Participants = [checkpoint.Participants[0] with { PlayerClassBound = false, ItemCatalogBound = false }],
+            Allocators = checkpoint.Allocators with { CombatCommand = Combat(f.Simulation).CaptureCohortAllocators() },
+        };
+        var codec = new DiabloCohortCodec();
+        var bytes = codec.Serialize(checkpoint);
+        var decoded = codec.Deserialize(bytes);
+        Assert.Equal(bytes, codec.Serialize(decoded));
+        var fresh = new NativeMonsterAnimationFixture(nativeType: 83, restoredPhases: decoded.NativeCatacombs!.MonsterPhases);
+        var player = RestoreIntoFreshOwner(fresh, decoded);
+        for (var step = 0; step < 50; step++) {
+            var resumed = fresh.Simulation.CapturePresentationSnapshot(player, tick);
+            Assert.Equal(f.Capture(tick).Monsters.Single(), resumed.Monsters.Single());
+            Assert.Equal(f.Capture(tick).RandomState, resumed.RandomState);
+            f.Simulation.AdvanceTick(++tick, [f.Player]);
+            fresh.Simulation.AdvanceTick(tick, [player]);
+        }
+    }
+
     [Fact]
     public void BatLastSeenEnemySurvivesTheRealCodecAndFreshOwnerWhileOlderMembersStayOmitted()
     {
@@ -132,11 +189,13 @@ public sealed class NativeCavesMonsterPublicationTests
         };
         var codec = new DiabloCohortCodec(); var bytes = codec.Serialize(state);
         foreach (var field in new[] { "SpecialHoldTicks", "Charging", "SourceNativeTypeId" }) Assert.DoesNotContain(field, bytes);
+        Assert.Null(JsonNode.Parse(bytes)!["CombatTargets"]![0]!["Monster"]!["NativeMeleeCursor"]!["Healing"]);
         Assert.Null(JsonNode.Parse(bytes)!["CombatTargets"]![0]!["Monster"]!["NativeAiVars"]!["GoalVar3"]);
         Assert.Equal(bytes, codec.Serialize(codec.Deserialize(bytes)));
         // Removing the additions' omission/read defaults breaks this exact pre-Caves payload.
         var decoded = codec.Deserialize(bytes);
         Assert.Equal(0, decoded.CombatTargets.Single().Monster.NativeMeleeCursor!.SpecialHoldTicks);
+        Assert.False(decoded.CombatTargets.Single().Monster.NativeMeleeCursor!.Healing);
         Assert.False(decoded.CombatTargets.Single().Monster.NativeAiVars!.Charging);
     }
 

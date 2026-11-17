@@ -220,7 +220,7 @@ public sealed partial class DiabloCohortCodec
     {
         if (!catacombsActors && state.CombatTargets?.Any(target => target?.NativeInitialization is { CatacombsDepth: not 0 }
                 or { NativeSpecialAttackFrameCount: not 0 } or { NativeSpecialAttackTicksPerFrame: not 0 }
-            || target?.Monster?.NativeMeleeCursor is { UsesSpecialAttack: true } or { Fade: not AuthoritativeNativeFade.None }
+            || target?.Monster?.NativeMeleeCursor is { UsesSpecialAttack: true } or { Fade: not AuthoritativeNativeFade.None } or { Healing: true }
                 or { RangedMissile: not null } or { RangedDamage: not 0 }
             || target?.Monster?.NativeSneak is not null || target?.Monster?.NativeAiVars is not null) == true
             || !catacombsActors && state.Projectiles?.Any(projectile => projectile?.NativeMonsterMissile is not null) == true)
@@ -542,7 +542,7 @@ public sealed partial class DiabloCohortCodec
 
     /** Added actor mechanics retain the exact pre-Caves bytes when their state is unused. */
     private static bool IsOptionalNativeCavesField(Type type, string name)
-        => type == typeof(AuthoritativeNativeMeleeCursor) && name == nameof(AuthoritativeNativeMeleeCursor.SpecialHoldTicks)
+        => type == typeof(AuthoritativeNativeMeleeCursor) && name is nameof(AuthoritativeNativeMeleeCursor.SpecialHoldTicks) or nameof(AuthoritativeNativeMeleeCursor.Healing)
             || type == typeof(AuthoritativeNativeAiVars) && name is nameof(AuthoritativeNativeAiVars.GoalVar3) or nameof(AuthoritativeNativeAiVars.Charging)
             || type == typeof(AuthoritativeNativeMonsterMissileState) && name == nameof(AuthoritativeNativeMonsterMissileState.SourceNativeTypeId);
 

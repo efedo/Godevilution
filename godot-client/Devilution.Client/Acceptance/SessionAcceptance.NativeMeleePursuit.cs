@@ -13,12 +13,7 @@ public partial class SessionAcceptance
             var snapshot = main.ObservedSnapshot!;
             var player = snapshot.Players.Single();
             Require(player.Life > 0 && player.LevelId == levelId, $"Native melee pursuit left its living L{levelId} context.");
-            var geometry = DepthGeometry(main, levelId);
-            var blocked = NativeMeleePursuit.BlockedCells(snapshot, player, geometry);
-            bool Open(int x, int y) => (uint)x < geometry.Width && (uint)y < geometry.Height && !blocked.Contains(y * geometry.Width + x);
-            bool Attackable(MonsterSnapshot target) => NativeDistance(player.PositionX, player.PositionY, target.PositionX, target.PositionY) <= 1
-                && AuthoritativeTargetSelector.SelectCombatTarget(snapshot, player.EntityId, target.PositionX, target.PositionY) == target.EntityId;
-            var decision = pursuit.Choose(snapshot, player, geometry, Open, Attackable);
+            var decision = PlanNativeMeleePursuit(main, snapshot, player, pursuit);
             if (decision is null) {
                 if (pursuit.LastSearchExhausted) throw new NativeMeleeChaseBudgetException("All reachable native melee targets exhausted their bounded chases.");
                 throw new InvalidOperationException("No ordinary walk path reaches a native melee target.");
@@ -30,6 +25,7 @@ public partial class SessionAcceptance
                     var now = current.Players.Single();
                     Require(now.Life > 0 && now.LevelId == levelId, "Native melee pursuit lost its living floor context.");
                     return Settled(main) || current.Monsters.Any(target => target.Alive && !target.IsPlayerMinion && target.LevelId == levelId
+                        && pursuit.AcceptsAttackBoundary(target.EntityId)
                         && NativeDistance(now.PositionX, now.PositionY, target.PositionX, target.PositionY) <= 1
                         && AuthoritativeTargetSelector.SelectCombatTarget(current, now.EntityId, target.PositionX, target.PositionY) == target.EntityId);
                 }, "Native melee pursuit did not reach the next walk or attack boundary.", stageSeconds: 10);
@@ -47,6 +43,7 @@ public partial class SessionAcceptance
                 var now = current.Players.Single();
                 // Queue a real right-click attack as soon as a diagonal/cardinal target is adjacent, even before the walk ends.
                 return Settled(main) || current.Monsters.Any(monster => monster.Alive && !monster.IsPlayerMinion && monster.LevelId == levelId
+                    && pursuit.AcceptsAttackBoundary(monster.EntityId)
                     && NativeDistance(now.PositionX, now.PositionY, monster.PositionX, monster.PositionY) <= 1
                     && AuthoritativeTargetSelector.SelectCombatTarget(current, now.EntityId, monster.PositionX, monster.PositionY) == monster.EntityId);
             }, "Native melee pursuit step did not reach its receipt or an attack boundary.", stageSeconds: 10);
@@ -54,5 +51,16 @@ public partial class SessionAcceptance
             await UseNativeHealingPotionIfNeeded(main);
         }
         throw new NativeMeleeChaseBudgetException($"Native melee pursuit exceeded {maximumMoves} settled steps.");
+    }
+
+    private static NativeMeleePursuit.Decision? PlanNativeMeleePursuit(Main main, Snapshot snapshot,
+        PlayerSnapshot player, NativeMeleePursuit pursuit)
+    {
+        var geometry = DepthGeometry(main, player.LevelId);
+        var blocked = NativeMeleePursuit.BlockedCells(snapshot, player, geometry);
+        bool Open(int x, int y) => (uint)x < geometry.Width && (uint)y < geometry.Height && !blocked.Contains(y * geometry.Width + x);
+        bool Attackable(MonsterSnapshot target) => NativeDistance(player.PositionX, player.PositionY, target.PositionX, target.PositionY) <= 1
+            && AuthoritativeTargetSelector.SelectCombatTarget(snapshot, player.EntityId, target.PositionX, target.PositionY) == target.EntityId;
+        return pursuit.Choose(snapshot, player, geometry, Open, Attackable);
     }
 }

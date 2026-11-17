@@ -282,7 +282,7 @@ public sealed partial record DiabloCohortState(
             throw new InvalidDataException("A Diablo cohort contains an incomplete combat target.");
         if (!DungeonFloorsAllowed && CombatTargets.Any(target => target.NativeInitialization is { CatacombsDepth: not 0 }
                 or { NativeSpecialAttackFrameCount: not 0 } or { NativeSpecialAttackTicksPerFrame: not 0 }
-            || target.Monster.NativeMeleeCursor is { UsesSpecialAttack: true } or { Fade: not AuthoritativeNativeFade.None }
+            || target.Monster.NativeMeleeCursor is { UsesSpecialAttack: true } or { Fade: not AuthoritativeNativeFade.None } or { Healing: true }
                 or { RangedMissile: not null }
             || target.Monster.NativeSneak is not null || target.Monster.NativeAiVars is not null)
             || !DungeonFloorsAllowed && Projectiles.Any(projectile => projectile?.NativeMonsterMissile is not null))
@@ -341,11 +341,14 @@ public sealed partial record DiabloCohortState(
                     throw new InvalidDataException("Native combat cohorts require imported attack animation timing.");
                 // Special attacks and Sneak fades run on the Special graphic.
                 if (target.Monster.NativeMeleeCursor is { } cursor
-                    && (cursor.FrameIndex < 0 || cursor.FrameIndex >= (cursor.HitRecovery ? native.NativeHitRecoveryFrameCount
-                            : cursor.UsesSpecialAttack || cursor.Fade != AuthoritativeNativeFade.None ? native.NativeSpecialAttackFrameCount
+                    && (cursor.Healing && (target.Monster.NativeAi != "Gargoyle" || cursor.HitRecovery || cursor.UsesSpecialAttack
+                            || cursor.Fade != AuthoritativeNativeFade.None || cursor.RangedMissile is not null || cursor.SpecialHoldTicks != 0
+                            || target.Monster.NativeAiVars is null || target.Monster.NativeAiVars.Var1 > target.Monster.MaxHitPointsQ6 / 16)
+                        || cursor.FrameIndex < 0 || cursor.FrameIndex >= (cursor.HitRecovery ? native.NativeHitRecoveryFrameCount
+                            : cursor.UsesSpecialAttack || cursor.Fade != AuthoritativeNativeFade.None || cursor.Healing ? native.NativeSpecialAttackFrameCount
                             : native.NativeAttackFrameCount)
                         || cursor.TickCounter < 0 || cursor.TickCounter >= Math.Max(1, cursor.HitRecovery ? native.NativeHitRecoveryTicksPerFrame
-                            : cursor.UsesSpecialAttack || cursor.Fade != AuthoritativeNativeFade.None ? native.NativeSpecialAttackTicksPerFrame
+                            : cursor.UsesSpecialAttack || cursor.Fade != AuthoritativeNativeFade.None || cursor.Healing ? native.NativeSpecialAttackTicksPerFrame
                             : native.NativeAttackTicksPerFrame)
                         || target.Monster.HitPointsQ6 <= 0 || target.Monster.Moving))
                     throw new InvalidDataException("A native melee cursor is outside its owned animation.");

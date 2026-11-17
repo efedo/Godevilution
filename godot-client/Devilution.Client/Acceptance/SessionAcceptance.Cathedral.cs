@@ -88,7 +88,8 @@ public partial class SessionAcceptance
     }
 
     private async Task TravelCathedralRoute(Main main, string directory, uint warpId, uint destinationLevel, bool stopEarly,
-        int minimumDistinctPositions = 8, bool distanceBoundedApproachDeadline = false, Func<bool>? interrupt = null)
+        int minimumDistinctPositions = 8, bool distanceBoundedApproachDeadline = false, Func<bool>? interrupt = null,
+        Func<Task>? cancelInterruptedTravel = null)
     {
         var interrupted = false;
         await Until(() => Settled(main), "Generated-route start did not settle.");
@@ -146,7 +147,7 @@ public partial class SessionAcceptance
             }, "Continuous generated-route movement did not reach its boundary.", traversalDeadlineSeconds);
             if (interrupted) {
                 var arrived = await AcceptanceCommandBoundary.ArrivedAfterTravelCancellationAsync(
-                    () => StopNativeTravelAsync(main),
+                    cancelInterruptedTravel ?? (() => StopNativeTravelAsync(main)),
                     () => WaitForNativeCommandBoundaryAsync(main, "Interrupted generated-route traversal"),
                     () => ObserveNativeCommandBoundary(main), destinationLevel);
                 if (stopEarly || !arrived)

@@ -1,5 +1,6 @@
 using Devilution.Protocol.V1;
 using Devilution.Client.Protocol;
+using Devilution.Protocol;
 
 namespace Devilution.Client.Acceptance;
 
@@ -10,6 +11,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
     private readonly Dictionary<uint, Chase> chases = [];
     private readonly Dictionary<uint, Observation> previous = [];
     private uint? following = preferredTarget;
+    private uint? woundedGargoyle;
     private uint? level;
     internal bool LastSearchExhausted { get; private set; }
     internal int MaximumChaseSteps { get; } = maximumChaseSteps > 0 ? maximumChaseSteps : throw new ArgumentOutOfRangeException(nameof(maximumChaseSteps));
@@ -22,12 +24,24 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
     internal Decision? Choose(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry,
         Func<int, int, bool> open, Func<MonsterSnapshot, bool> attackable)
     {
-        if (level is not null && level != player.LevelId) { chases.Clear(); previous.Clear(); following = null; }
+        if (level is not null && level != player.LevelId) { chases.Clear(); previous.Clear(); following = null; woundedGargoyle = null; }
         level = player.LevelId;
         LastSearchExhausted = false;
         var monsters = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden && monster.LevelId == player.LevelId).ToArray();
+        // Native GargoyleAi retreats below half life and heals out of range. Finish a
+        // wounded Caves Gargoyle instead of spreading damage over its healthy pack.
+        var focus = monsters.FirstOrDefault(monster => monster.EntityId == woundedGargoyle);
+        if (focus is null && NativeDungeonFamilies.Caves.Contains(player.LevelId)) {
+            focus = monsters.Where(monster => monster.NativeAi == "Gargoyle" && monster.HitPointsQ6 > 0
+                    && (long)monster.HitPointsQ6 * 2 < monster.MaxHitPointsQ6
+                    && Distance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY) <= 4)
+                .OrderBy(monster => monster.EntityId == following ? 0 : 1)
+                .ThenBy(monster => monster.HitPointsQ6).ThenBy(monster => monster.EntityId).FirstOrDefault();
+        }
+        woundedGargoyle = focus?.EntityId;
         var adjacent = monsters.Where(attackable).OrderBy(monster => monster.HitPointsQ6).ThenBy(monster => monster.EntityId).FirstOrDefault();
-        if (adjacent is not null) return new(adjacent, true, null, (adjacent.PositionX, adjacent.PositionY), false, false, 0);
+        if (focus is not null && attackable(focus)) return Attack(focus);
+        if (adjacent is not null && focus is null) return Attack(adjacent);
         var origin = (X: player.PositionX, Y: player.PositionY);
         var reached = new Dictionary<(int X, int Y), Reach> { [origin] = new(0, origin) };
         var queue = new Queue<(int X, int Y)>(); queue.Enqueue(origin);
@@ -69,16 +83,22 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
             candidates.Add(new(monster, false, reached[goal].First, goal, retreating, cornered, reached[nearest].Distance));
         }
         static int Tier(Decision choice) => choice.Retreating && !choice.Cornered ? 1 : 0;
+        var focused = candidates.FirstOrDefault(choice => choice.Target.EntityId == woundedGargoyle);
+        // An occupied escape path or exhausted chase must still allow a reachable attacker.
+        if (focused is null && adjacent is not null) return Attack(adjacent);
         var best = candidates.OrderBy(Tier).ThenBy(choice => choice.Distance).ThenBy(choice => choice.Target.EntityId).FirstOrDefault();
         if (best is null) return null;
         // Keep a short detour stable, but abandon it when a materially closer or less evasive target appears.
         var retained = candidates.FirstOrDefault(choice => choice.Target.EntityId == following && Tier(choice) == Tier(best)
             && choice.Distance <= best.Distance + 2);
-        best = retained ?? best;
+        best = focused ?? retained ?? best;
         following = best.Target.EntityId;
         if (!chases.ContainsKey(following.Value)) chases.Add(following.Value, new(snapshot.Tick, best.Distance));
         return best;
     }
+
+    private static Decision Attack(MonsterSnapshot monster)
+        => new(monster, true, null, (monster.PositionX, monster.PositionY), false, false, 0);
 
     /** Same conservative click-walk occupancy as the acceptance approach, materialized once per snapshot search. */
     internal static HashSet<int> BlockedCells(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry)
@@ -86,7 +106,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         var blocked = geometry.BlockedCells.Concat(geometry.StaticObjectBlockedCells).ToHashSet();
         bool Door(ObjectSnapshot value) => value.CathedralDoor is { DoorState: 1 or 2 }
                 && AuthoritativeObjectSelector.HasAuthoritativeInteraction(value)
-            || value.NativeObjectId is 42 or 43 && value.MissilePassable;
+            || value.NativeObjectId is 42 or 43 or 74 or 75 && value.MissilePassable;
         var objects = snapshot.Objects.Where(value => value.LevelId == player.LevelId && !value.Destroyed).ToArray();
         foreach (var value in objects.Where(Door)) blocked.Remove(value.PositionY * geometry.Width + value.PositionX);
         foreach (var value in objects)
@@ -110,6 +130,8 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
 
     internal void Stepped(uint target) { if (chases.TryGetValue(target, out var chase)) chase.Steps++; }
 
+    internal bool AcceptsAttackBoundary(uint entityId) => woundedGargoyle is null || woundedGargoyle == entityId;
+
     internal static (int X, int Y) Future(MonsterSnapshot monster)
         => monster.Moving ? (monster.FuturePositionX, monster.FuturePositionY) : (monster.PositionX, monster.PositionY);
 
@@ -124,7 +146,8 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         var retreating = monster.Moving && Distance(player.PositionX, player.PositionY, monster.FuturePositionX, monster.FuturePositionY)
             > Distance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY);
         if (previous.TryGetValue(monster.EntityId, out var old)) {
-            if (old.Tick == tick) return (old.Dx, old.Dy, IsRanged(monster) && (retreating || old.Dx != 0 || old.Dy != 0));
+            if (old.Tick == tick) return (old.Dx, old.Dy, (IsRanged(monster) || monster.EntityId == woundedGargoyle)
+                && (retreating || old.Dx != 0 || old.Dy != 0));
             if (!monster.Moving && (monster.PositionX != old.X || monster.PositionY != old.Y)) {
                 dx = Math.Sign(monster.PositionX - old.X); dy = Math.Sign(monster.PositionY - old.Y);
                 retreating = Distance(old.PlayerX, old.PlayerY, monster.PositionX, monster.PositionY) > Distance(old.PlayerX, old.PlayerY, old.X, old.Y);
@@ -132,7 +155,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         }
         if (!retreating) { dx = 0; dy = 0; }
         previous[monster.EntityId] = new(tick, monster.PositionX, monster.PositionY, player.PositionX, player.PositionY, dx, dy);
-        return (dx, dy, IsRanged(monster) && retreating);
+        return (dx, dy, (IsRanged(monster) || monster.EntityId == woundedGargoyle) && retreating);
     }
 
     private static long Distance(int x, int y, int targetX, int targetY) => Math.Max(Math.Abs((long)x - targetX), Math.Abs((long)y - targetY));

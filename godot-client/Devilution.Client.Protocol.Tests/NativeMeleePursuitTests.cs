@@ -119,6 +119,63 @@ public sealed class NativeMeleePursuitTests
         Assert.Contains(7 * 20 + 7, NativeMeleePursuit.BlockedCells(scene, scene.Players[0], geometry));
     }
 
+    [Theory]
+    [InlineData(74U)]
+    [InlineData(75U)]
+    public void AnOpenedCavesDoorAllowsPursuitAndAClosedOneStillBlocks(uint nativeType)
+    {
+        var scene = Scene(Monster(10, 8, 5));
+        scene.Players[0].LevelId = scene.Monsters[0].LevelId = 11;
+        var geometry = new LevelGeometrySnapshot { Width = 20, Height = 20 };
+        geometry.StaticObjectBlockedCells.Add(5 * 20 + 6);
+        scene.Objects.Add(new ObjectSnapshot { EntityId = 30, LevelId = 11, NativeObjectId = nativeType,
+            PositionX = 6, PositionY = 5, MissilePassable = true });
+        Assert.DoesNotContain(5 * 20 + 6, NativeMeleePursuit.BlockedCells(scene, scene.Players[0], geometry));
+        scene.Objects[0].MissilePassable = false;
+        Assert.Contains(5 * 20 + 6, NativeMeleePursuit.BlockedCells(scene, scene.Players[0], geometry));
+    }
+
+    [Fact]
+    public void WoundedCavesGargoyleIsPursuedPastHealthyAdjacentAttackersAndRetainsFocusAfterHealing()
+    {
+        // The recorded L11 target lost more than half its HP, moved one cell out of
+        // range, and was permanently excluded while the bot attacked the rest of the pack.
+        var wounded = Monster(10, 7, 5, "Gargoyle");
+        wounded.HitPointsQ6 = 1142; wounded.MaxHitPointsQ6 = 2880;
+        var healthy = Monster(11, 6, 4, "Gargoyle");
+        healthy.HitPointsQ6 = healthy.MaxHitPointsQ6 = 3200;
+        var scene = Scene(wounded, healthy);
+        scene.Players[0].LevelId = wounded.LevelId = healthy.LevelId = 11;
+        var pursuit = new NativeMeleePursuit(preferredTarget: wounded.EntityId);
+
+        var decision = Choose(pursuit, scene)!;
+        Assert.False(decision.Attack);
+        Assert.Equal(wounded.EntityId, decision.Target.EntityId);
+        Assert.Equal((6, 5), decision.Step);
+        Assert.False(pursuit.AcceptsAttackBoundary(healthy.EntityId));
+        Assert.True(pursuit.AcceptsAttackBoundary(wounded.EntityId));
+        scene.Tick += 80;
+        wounded.HitPointsQ6 = wounded.MaxHitPointsQ6;
+        Assert.Equal(wounded.EntityId, Choose(pursuit, scene)!.Target.EntityId);
+        scene.Players[0].PositionX = 6;
+        decision = Choose(pursuit, scene)!;
+        Assert.True(decision.Attack);
+        Assert.Equal(wounded.EntityId, decision.Target.EntityId);
+    }
+
+    [Fact]
+    public void AFocusedGargoyleBehindAnImpassableWallDoesNotHideAnAdjacentAttacker()
+    {
+        var wounded = Monster(10, 8, 5, "Gargoyle");
+        wounded.HitPointsQ6 = 100; wounded.MaxHitPointsQ6 = 1000;
+        var adjacent = Monster(11, 5, 6);
+        var scene = Scene(wounded, adjacent);
+        scene.Players[0].LevelId = wounded.LevelId = adjacent.LevelId = 11;
+        var decision = Choose(new(preferredTarget: wounded.EntityId), scene, (x, y) => x == 7)!;
+        Assert.True(decision.Attack);
+        Assert.Equal(adjacent.EntityId, decision.Target.EntityId);
+    }
+
     private static MonsterSnapshot Monster(uint id, int x, int y, string ai = "Zombie", int? futureX = null, int? futureY = null)
         => new() { EntityId = id, LevelId = 5, PositionX = x, PositionY = y, Alive = true, NativeAi = ai,
             HitPoints = 10, MaxHitPoints = 10, Moving = futureX.HasValue, FuturePositionX = futureX ?? x, FuturePositionY = futureY ?? y };

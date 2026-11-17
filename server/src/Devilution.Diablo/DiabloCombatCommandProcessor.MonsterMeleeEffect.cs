@@ -27,7 +27,10 @@ public sealed partial class DiabloCombatCommandProcessor
                 victim.CharacterLevel,
                 target.LevelId,
                 armorClass);
-            if (random.RandomIntLessThan(100) >= hitChance)
+            var hitRoll = random.RandomIntLessThan(100);
+            // Native MonsterAttackPlayer draws an eligible shield roll even on a
+            // miss. Keep the authored compatibility stream's historical early exit.
+            if (hitRoll >= hitChance && !OwnsNativeMonsterTiming(target))
                 return;
 
             var victimClass = GetPlayerClass(victim);
@@ -37,6 +40,8 @@ public sealed partial class DiabloCombatCommandProcessor
             var blockRoll = canBlock
                 ? random.RandomIntLessThan(100)
                 : 100;
+            if (hitRoll >= hitChance)
+                return;
             var blockChance = Math.Clamp(
                 victim.Attributes.Dexterity.Current
                     + (victimClass?.BaseBlockChance ?? 0)

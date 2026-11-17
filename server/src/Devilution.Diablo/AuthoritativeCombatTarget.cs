@@ -30,6 +30,10 @@ public sealed record AuthoritativeNativeMeleeCursor(int FrameIndex, int TickCoun
     /** MonsterRangedSpecialAttack's Mega var2: fourteen held updates on the Inferno release frame. */
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int SpecialHoldTicks { get; init; }
+
+    /** Native Gargoyle Heal mode reverses Special, then holds frame zero. */
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Healing { get; init; }
 }
 
 /** Native Sneak fade modes carried by the shared animation cursor. */
@@ -503,7 +507,7 @@ public sealed partial class AuthoritativeCombatTarget
     internal void RestoreNativeAiVars(AuthoritativeNativeAiVars? state)
     {
         if (state is not null
-            && (state.Var1 is < 0 or > 17
+            && (state.Var1 < 0 || state.Var1 > (NativeAi == "Gargoyle" ? Math.Max(17, MaxHitPointsQ6 / 16) : 17)
                 || state.Var2 is < 0 or > short.MaxValue
                 || state.Goal is not (1 or 2 or 4)
                 || state.GoalVar1 < 0 || state.GoalVar1 > (NativeAi == "Snake" ? 5 : short.MaxValue)
@@ -552,7 +556,7 @@ public sealed partial class AuthoritativeCombatTarget
 
         var initialization = NativeInitialization
             ?? throw new InvalidDataException("A native melee cursor requires native monster initialization.");
-        var special = cursor.UsesSpecialAttack || cursor.Fade != AuthoritativeNativeFade.None;
+        var special = cursor.UsesSpecialAttack || cursor.Fade != AuthoritativeNativeFade.None || cursor.Healing;
         var frameCount = cursor.HitRecovery
             ? initialization.NativeHitRecoveryFrameCount
             : special ? initialization.NativeSpecialAttackFrameCount
@@ -563,6 +567,9 @@ public sealed partial class AuthoritativeCombatTarget
             : initialization.NativeAttackTicksPerFrame;
         var effectiveTicksPerFrame = Math.Max(1, ticksPerFrame);
         if (HitPointsQ6 <= 0
+            || cursor.Healing && (NativeAi != "Gargoyle" || cursor.HitRecovery || cursor.UsesSpecialAttack
+                || cursor.Fade != AuthoritativeNativeFade.None || cursor.RangedMissile is not null || cursor.SpecialHoldTicks != 0
+                || NativeAiVars is null || NativeAiVars.Var1 > MaxHitPointsQ6 / 16)
             || cursor.HitRecovery && cursor.UsesSpecialAttack
             || cursor.Fade is not (AuthoritativeNativeFade.None or AuthoritativeNativeFade.In or AuthoritativeNativeFade.Out)
             || cursor.Fade != AuthoritativeNativeFade.None && (cursor.HitRecovery || cursor.UsesSpecialAttack)
