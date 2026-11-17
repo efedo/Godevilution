@@ -458,7 +458,7 @@ public sealed partial class DiabloCombatCommandProcessor
         public int EnemyDirection => GetDirection(Target.PositionX, Target.PositionY, EnemyX, EnemyY);
 
         /** GetDirection(tile, position.last); a visible enemy's last position is its future tile. */
-        public int LastDirection => Vars.LastSeenEnemy is { } last
+        public int LastDirection => (Vars.LastSeenEnemy ?? Target.NativeInitialization?.InitialState.Last) is { } last
             ? GetDirection(Target.PositionX, Target.PositionY, last.X, last.Y) : EnemyDirection;
 
         public bool SameTransparencyRegion { get; init; } = true;

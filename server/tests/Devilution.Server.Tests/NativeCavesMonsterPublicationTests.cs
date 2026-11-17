@@ -139,17 +139,24 @@ public sealed class NativeCavesMonsterPublicationTests
         }
     }
 
-    [Fact]
-    public void BatLastSeenEnemySurvivesTheRealCodecAndFreshOwnerWhileOlderMembersStayOmitted()
+    [Theory] [InlineData(39)] [InlineData(83)]
+    public void LastSeenEnemySurvivesTheRealCodecAndFreshOwnerWhileOlderMembersStayOmitted(int type)
     {
-        var f = new NativeMonsterAnimationFixture(nativeType: 39, nativeVision: true);
-        f.Player.PositionX = 44; f.Player.PositionY = 40; f.Target.RestoreBatMovementState(1, 0);
+        var f = new NativeMonsterAnimationFixture(nativeType: type, nativeVision: true);
+        if (type == 83) {
+            Assert.True(f.Simulation.WorldState.TryWakeNativeCatacombsGargoyle(f.Target));
+            for (var step = 0; step < 128 && f.Simulation.WorldState.AdvanceNativeCatacombsGargoyle(f.Target); step++) { }
+        }
+        f.Player.PositionX = 44; f.Player.PositionY = 40;
+        if (type == 39) f.Target.RestoreBatMovementState(1, 0);
         f.Simulation.AdvanceTick(1, [f.Player]);
         f.Player.PositionX = 80; f.Player.PositionY = 80; f.Simulation.AdvanceTick(2, [f.Player]);
         var source = f.Capture(2);
         var checkpoint = NativeShrineHostPublicationTests.Checkpoint(f.NativeWorld, f.Player, source, 5) with {
             CombatTargets = [new(f.Target.CaptureCohortState(), null, false) { NativeInitialization = f.Target.NativeInitialization }],
             RandomState = source.RandomState,
+            NativeCatacombs = NativeShrineHostPublicationTests.Checkpoint(f.NativeWorld, f.Player, source, 5).NativeCatacombs!
+                with { MonsterPhases = f.Simulation.WorldState.CaptureNativeMonsterPhases() },
             Participants = [NativeShrineHostPublicationTests.Checkpoint(f.NativeWorld, f.Player, source, 5).Participants[0]
                 with { PlayerClassBound = false, ItemCatalogBound = false }],
         };
@@ -157,7 +164,9 @@ public sealed class NativeCavesMonsterPublicationTests
         var codec = new DiabloCohortCodec(); var bytes = codec.Serialize(checkpoint);
         var decoded = codec.Deserialize(bytes); Assert.Equal(bytes, codec.Serialize(decoded));
         Assert.Equal(new AuthoritativeCathedralPopulationPoint(44, 40), decoded.CombatTargets.Single().Monster.NativeAiVars!.LastSeenEnemy);
-        var fresh = new NativeMonsterAnimationFixture(nativeType: 39, nativeVision: true); var restoredPlayer = RestoreIntoFreshOwner(fresh, decoded);
+        var fresh = new NativeMonsterAnimationFixture(nativeType: type, nativeVision: true,
+            restoredPhases: decoded.NativeCatacombs!.MonsterPhases);
+        var restoredPlayer = RestoreIntoFreshOwner(fresh, decoded);
         var restored = fresh.Simulation.CapturePresentationSnapshot(restoredPlayer, 2);
         var wire = DiabloProtocolMapper.ToProtocolSnapshot(restored); AuthoritativeSnapshotValidator.Validate(wire);
         new AuthoritativeClientModel().Apply(new AuthoritativeClientMessage(Snapshot: Snapshot.Parser.ParseFrom(wire.ToByteArray())));

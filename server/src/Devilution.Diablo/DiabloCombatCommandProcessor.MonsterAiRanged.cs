@@ -497,10 +497,10 @@ public sealed partial class DiabloCombatCommandProcessor
         monster.RestoreDirection(GetDirection(monster.PositionX, monster.PositionY, last.X, last.Y));
     }
 
-    /** ProcessMonsters refreshes position.last while visible, including while walking or attacking. */
+    /** ProcessMonsters updates position.last for monsters targeting a visible player, including during frozen modes. */
     private void UpdateNativeEnemyMemory(AuthoritativeCombatTarget monster, IReadOnlyList<AuthoritativePlayerState> players)
     {
-        if (!OwnsNativeMonsterTiming(monster) || monster.NativeAi is not ("Bat" or "Counselor")
+        if (!OwnsNativeMonsterTiming(monster) || monster.IsPlayerMinion
             || !IsMonsterVisibleToAnyPlayer(monster, players) || SelectNativeEnemy(monster, players) is not { } enemy) return;
         var position = new AuthoritativeCathedralPopulationPoint(enemy.FuturePositionX, enemy.FuturePositionY);
         var vars = monster.NativeAi == "Counselor" ? NativeCounselorVars(monster) : monster.NativeAiVars ?? InitialNativeAiVars;

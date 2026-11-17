@@ -326,7 +326,7 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 	const std::filesystem::path root = std::filesystem::absolute(directory);
 	ASSERT_TRUE(std::filesystem::is_directory(root));
 	ASSERT_TRUE(std::filesystem::is_empty(root)) << "Never overwrite retained native AI evidence.";
-	const std::array<CatacombsAiLane, 16> lanes { {
+	const std::array<CatacombsAiLane, 17> lanes { {
 		{ "zombie", 5, MT_YZOMBIE },
 		{ "fallen", 5, MT_BFALLSP },
 		{ "skeleton", 5, MT_XSKELAX },
@@ -344,6 +344,7 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 		// Explicit cross-family fixtures: the shared Gargoyle owner must not stop at L12.
 		{ "shared-gargoyle-hell", 13, MT_BLOODCLW, 59 },
 		{ "shared-gargoyle-hell-wounded", 13, MT_BLOODCLW, 59 },
+		{ "gargoyle-unseen", 11, MT_BLOODCLW, 59 },
 	} };
 	CaptureNativeCatacombsAiLanes(
 	    [this](const CatacombsAiLane &lane) {
@@ -360,7 +361,18 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 		    return actor;
 	    },
 	    root, "native-catacombs-melee-ai.json", "godevilution-catacombs-melee-ai",
-	    "prepared-original-diablo-catacombs-melee-ai-free-run", lanes, false);
+	    "prepared-original-diablo-catacombs-melee-ai-free-run", lanes, false,
+	    [](const CatacombsAiLane &lane, Monster &, int tick) {
+		    if (std::string_view { lane.name } != "gargoyle-unseen") return;
+		    if (tick == 5 || tick == 10) {
+			    tileAt(MyPlayer->position.tile).setPlayer(0);
+			    const Point destination = tick == 5 ? Point { 60, 49 } : Point { 70, 70 };
+			    MyPlayer->position.tile = MyPlayer->position.future = MyPlayer->position.old = destination;
+			    tileAt(destination).setPlayer(1);
+		    }
+		    if (tick == 10)
+			    for (Tile &tile : tiles()) tile.removeFlags(DungeonFlag::Visible);
+	    });
 }
 
 /**

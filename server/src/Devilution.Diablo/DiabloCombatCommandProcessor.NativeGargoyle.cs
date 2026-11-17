@@ -97,15 +97,18 @@ public sealed partial class DiabloCombatCommandProcessor
                 }
             }
         } else context.Vars = context.Vars with { Goal = NativeNormalGoal };
-        if (context.Vars.Goal != NativeNormalGoal) return;
-        if (distance >= 2) {
-            if (context.Vars.Var2 > 20 && v < 2 * monster.Intelligence + 28
-                || IsNativeMoveMode(context.Vars.Var1) && context.Vars.Var2 == 0 && v < 2 * monster.Intelligence + 78)
-                NativeRandomWalk(context, md);
-        } else if (v < 2 * monster.Intelligence + 23) {
-            monster.RestoreDirection(md);
-            BeginNativeMelee(monster);
+        if (context.Vars.Goal == NativeNormalGoal) {
+            if (distance >= 2) {
+                if (context.Vars.Var2 > 20 && v < 2 * monster.Intelligence + 28
+                    || IsNativeMoveMode(context.Vars.Var1) && context.Vars.Var2 == 0 && v < 2 * monster.Intelligence + 78)
+                    NativeRandomWalk(context, md);
+            } else if (v < 2 * monster.Intelligence + 23) {
+                monster.RestoreDirection(md);
+                BeginNativeMelee(monster);
+            }
         }
+        // checkStandAnimationIsLoaded also faces the last tile when no action starts.
+        if (IsNativeStanding(monster)) monster.RestoreDirection(md);
     }
 
     /** monsters.cpp MonsterHeal and ProcessMonsters' reverse/held animation pass. */

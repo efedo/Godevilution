@@ -67,7 +67,7 @@ public sealed record AuthoritativeNativeAiVars(int Var1, int Var2, bool Delaying
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int PathCount { get; init; }
 
-    /** ProcessMonsters position.last: Bat and Counselor retain the most recently visible enemy through frozen modes. */
+    /** ProcessMonsters position.last: native AIs retain the most recently visible enemy through frozen modes. */
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AuthoritativeCathedralPopulationPoint? LastSeenEnemy { get; init; }
 }
@@ -516,7 +516,7 @@ public sealed partial class AuthoritativeCombatTarget
                 || state.GoalVar3 != 0 && NativeAi != "Mega"
                 || state.Charging && NativeAi != "Snake"
                 || state.PathCount is < 0 or > byte.MaxValue
-                || state.LastSeenEnemy is { } last && (NativeAi is not ("Bat" or "Counselor") || (uint)last.X >= 112 || (uint)last.Y >= 112)))
+                || state.LastSeenEnemy is { } last && ((uint)last.X >= 112 || (uint)last.Y >= 112)))
             throw new InvalidDataException("Native ranged AI state is outside the source AI's ranges.");
         NativeAiVars = state;
     }
