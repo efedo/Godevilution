@@ -358,6 +358,149 @@ public sealed class NativeCavesCombatTacticsTests
         Assert.Equal(3, budget.Spent);
     }
 
+    [Theory]
+    [InlineData(9U)] [InlineData(13U)]
+    public async Task RecordedStationaryPackDoesNotFollowSoTheBotRevealsAndFightsItsEdge(uint level)
+    {
+        var scene = Scene(level); var player = scene.Players[0];
+        scene.LevelGeometry[0].Width = scene.LevelGeometry[0].Height = 112;
+        scene.LevelGeometry[0].NativeVisionBlockedCells.Add(0);
+        player.PositionX = 60; player.PositionY = 39; player.LightRadius = 10;
+        player.Life = 14798; player.LifeMaximum = 15488;
+        var guard = new NativeCavesTravelGuard();
+        Assert.False(guard.Observe(scene, player));
+        player.PositionY = 44;
+        scene.Monsters.Add(Enumerable.Range(0, 6).Select(index => new MonsterSnapshot {
+            EntityId = (uint)index + 151523357, LevelId = level, NativeMonsterType = 37,
+            Alive = true, PositionX = 59 + index % 3, PositionY = 51 + index / 3, HitPointsQ6 = 35 * 64,
+        }));
+        Assert.True(guard.Observe(scene, player));
+        var encounter = Assert.IsType<NativeCavesPackEncounter>(guard.Encounter);
+        Assert.Equal((60, 39), encounter.Cleared);
+        player.PositionY = 39;
+        Assert.False(guard.Observe(scene, player)); // The pack is outside native sight at the cleared point.
+        Assert.Same(encounter, guard.Encounter);
+        Assert.False(encounter.Following(scene));
+        var budget = new NativeCavesCombatBudget(scene, 16);
+        var frames = 0; var approaches = 0; uint? attacked = null;
+        await encounter.EngageAsync(() => scene, () => {
+            var tick = scene.Tick;
+            while (!encounter.FollowerWaitComplete(scene, tick, frames / 200.0)) {
+                Assert.False(encounter.Following(scene));
+                scene.Tick++; frames++;
+            }
+            return Task.CompletedTask;
+        }, contact => {
+            Assert.Equal((60, 44), contact); // Last observed contact, never the unseen pack's new position.
+            approaches++;
+            player.PositionY++;
+            scene.Tick += 8;
+            return Task.FromResult(true);
+        }, target => {
+            attacked = target;
+            scene.Monsters.Single(monster => monster.EntityId == target).HitPointsQ6--;
+            return Task.CompletedTask;
+        }, () => 16, budget);
+        Assert.Equal(40, frames);
+        Assert.InRange(approaches, 1, 5);
+        Assert.NotNull(attacked);
+        Assert.Equal(0, budget.UnproductivePullbacks);
+    }
+
+    [Fact]
+    public async Task FollowingPackIsFoughtFromClearedGroundWithoutAnotherApproach()
+    {
+        var scene = PackScene(); var encounter = PackEncounter();
+        var fights = 0;
+        await encounter.EngageAsync(() => scene, () => {
+            Assert.False(encounter.Following(scene));
+            scene.Monsters[0].PositionY = 6;
+            Assert.True(encounter.Following(scene));
+            return Task.CompletedTask;
+        }, _ => throw new InvalidOperationException("A follower needs no advance"), target => {
+            fights++;
+            scene.Monsters.Single(monster => monster.EntityId == target).HitPointsQ6--;
+            return Task.CompletedTask;
+        }, () => 16, new(scene, 16));
+        Assert.Equal(1, fights);
+        Assert.Equal(5, scene.Players[0].PositionY);
+    }
+
+    [Fact]
+    public async Task RepeatedHealthyPullbacksCountAgainstTheFloorBudgetDespiteRestockAndChangedVisibility()
+    {
+        var scene = PackScene(); var encounter = PackEncounter(); var recovery = new NativeCavesCombatRecovery();
+        var budget = recovery.ClearingBudget(scene, scene.Players[0], 16);
+        var attempts = 0;
+        Task FollowUp() => encounter.EngageAsync(() => scene, () => Task.CompletedTask,
+            _ => Task.FromResult(false), _ => { attempts++; return Task.CompletedTask; }, () => 16,
+            recovery.ClearingBudget(scene, scene.Players[0], 16));
+        await FollowUp();
+        Assert.Equal(1, budget.UnproductivePullbacks);
+        recovery.Restocked(16);
+        scene.Monsters[0].SneakHidden = true;
+        await FollowUp();
+        Assert.Equal(2, budget.UnproductivePullbacks);
+        scene.Monsters[0].SneakHidden = false;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(FollowUp);
+        Assert.Contains("Native L11 pack made no progress after 3 pull-backs to cleared (10,5)", error.Message);
+        Assert.Equal(2, attempts);
+        Assert.Equal(0, budget.Spent); // Full life and sixteen potions never made the old guard count these cycles.
+    }
+
+    [Fact]
+    public async Task DamageAndKillsResetPullbackFailuresButRegenerationAndTargetChangesDoNot()
+    {
+        var scene = PackScene(); var encounter = PackEncounter(); var budget = new NativeCavesCombatBudget(scene, 16);
+        Task FollowUp(Action? hit = null) => encounter.EngageAsync(() => scene, () => Task.CompletedTask,
+            _ => Task.FromResult(false), _ => { hit?.Invoke(); return Task.CompletedTask; }, () => 16, budget);
+        await FollowUp(); await FollowUp();
+        await FollowUp(() => scene.Monsters[0].HitPointsQ6--);
+        Assert.Equal(0, budget.UnproductivePullbacks);
+        scene.Monsters[0].HitPointsQ6++;
+        await FollowUp(); await FollowUp();
+        Assert.Equal(2, budget.UnproductivePullbacks);
+        await FollowUp(() => {
+            scene.Monsters[0].Alive = false;
+            scene.Corpses.Add(new CorpseSnapshot { EntityId = 10, LevelId = 11 });
+        });
+        Assert.Equal(0, budget.UnproductivePullbacks);
+    }
+
+    [Fact]
+    public async Task UnseenPackReapproachIsBoundedEvenIfMovementMakesNoProgress()
+    {
+        var scene = PackScene(); scene.Monsters[0].SneakHidden = true;
+        var moves = 0; var budget = new NativeCavesCombatBudget(scene, 16);
+        await PackEncounter().EngageAsync(() => scene, () => Task.CompletedTask,
+            _ => { moves++; return Task.FromResult(true); }, _ => throw new InvalidOperationException("Hidden pack cannot be attacked"), () => 16, budget);
+        Assert.Equal(8, moves);
+        Assert.Equal(1, budget.UnproductivePullbacks);
+    }
+
+    [Fact]
+    public void FollowerWaitHasATickLimitAndAWallBackstopForAStalledSnapshot()
+    {
+        var scene = PackScene(); var encounter = PackEncounter();
+        Assert.False(encounter.FollowerWaitComplete(scene, scene.Tick, 0));
+        Assert.True(encounter.FollowerWaitComplete(scene, scene.Tick, 2));
+        var tick = scene.Tick;
+        scene.Tick += 40;
+        Assert.True(encounter.FollowerWaitComplete(scene, tick, 0.2));
+    }
+
+    private static Snapshot PackScene()
+    {
+        var scene = Scene(); var player = scene.Players[0];
+        player.PositionX = 10; player.PositionY = 5; player.LightRadius = 10;
+        player.Life = player.LifeMaximum = 15488;
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 10, LevelId = 11, Alive = true,
+            PositionX = 10, PositionY = 11, HitPointsQ6 = 6400 });
+        return scene;
+    }
+
+    private static NativeCavesPackEncounter PackEncounter() => new(11, [10], (10, 9), (10, 5));
+
     private static Snapshot Scene(uint level = 11)
     {
         var scene = new Snapshot { Tick = 1 };

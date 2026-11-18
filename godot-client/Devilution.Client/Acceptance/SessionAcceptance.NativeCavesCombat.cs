@@ -25,6 +25,48 @@ public partial class SessionAcceptance
                     });
     }
 
+    private async Task EngageNativeCavesPackAsync(Main main, NativeCavesPackEncounter encounter)
+    {
+        var initial = main.ObservedSnapshot!;
+        var player = initial.Players.Single();
+        if (player.LevelId != encounter.Level) return;
+        var budget = nativeCavesCombatRecovery.ClearingBudget(initial, player, NativeHealingSupply(player));
+        void CheckHealingBudget()
+        {
+            var snapshot = main.ObservedSnapshot!;
+            if (snapshot.Players.Single().LevelId == encounter.Level
+                && budget.Exhausted(snapshot, NativeHealingSupply(snapshot.Players.Single())))
+                throw new NativeWarriorRetreatException($"native pack edge approach spent {budget.Spent} potions without damage or a kill; "
+                    + DescribeNativeWarriorSurroundings(main));
+        }
+        CheckHealingBudget();
+        var waitClock = System.Diagnostics.Stopwatch.StartNew();
+        var waitTick = initial.Tick;
+        await encounter.EngageAsync(() => main.ObservedSnapshot!, async () => {
+            GD.Print($"Native L{encounter.Level} pack: waiting briefly at cleared ({player.PositionX},{player.PositionY}) for followers.");
+            await WaitForNativeDeepCombatAsync(main, "Native pack follower wait", reached: snapshot =>
+                encounter.FollowerWaitComplete(snapshot, waitTick, waitClock.Elapsed.TotalSeconds), afterHealing: CheckHealingBudget);
+        }, async contact => {
+            CheckHealingBudget();
+            var snapshot = main.ObservedSnapshot!;
+            var actor = snapshot.Players.Single();
+            var step = FindNativeClassApproachStep(main, snapshot, actor, DepthGeometry(main, actor.LevelId),
+                (x, y) => x == contact.X && y == contact.Y);
+            if (step is null) return false;
+            Require(IsRenderedWorldTileVisible(main, step.Value.X, step.Value.Y), "The native pack approach step left the viewport.");
+            GD.Print($"Native L{encounter.Level} pack did not follow: approaching observed edge at ({contact.X},{contact.Y}) from ({actor.PositionX},{actor.PositionY}).");
+            var sequence = main.ObservedLastQueuedSequence;
+            await Click(main.ObservedTileScreenPosition(step.Value.X, step.Value.Y), walk: true);
+            var receipt = await WaitForNativeDeepCombatAsync(main, "Native pack edge approach", sequence + 1, afterHealing: CheckHealingBudget);
+            Require(receipt is not null && Devilution.Client.Protocol.AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt),
+                $"Native pack edge approach: {receipt?.Status}/{receipt?.RejectReason}.");
+            return true;
+        }, async target => {
+            GD.Print($"Native L{encounter.Level} pack: engaging visible edge monster {target} from cleared ground.");
+            await AttackNativeWarriorTargetAsync(main, encounter.Level, target, NativeWarriorAttacksPerFloor, reserve: 2, cavesBudget: budget);
+        }, () => NativeHealingSupply(main.ObservedSnapshot!.Players.Single()), budget);
+    }
+
     /** Cancel the server-owned long walk with ordinary manual input, not only the client route UI. */
     private async Task CancelNativeCavesRouteAsync(Main main, NativeCavesTravelGuard? guard)
     {

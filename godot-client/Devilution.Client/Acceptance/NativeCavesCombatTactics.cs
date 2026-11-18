@@ -38,6 +38,8 @@ internal sealed class NativeCavesCombatBudget(Snapshot initial, int supply, Acti
         .ToDictionary(monster => monster.EntityId, Life);
     private int previousSupply = supply;
     internal int Spent { get; private set; }
+    internal int ProgressRevision { get; private set; }
+    internal int UnproductivePullbacks { get; private set; }
 
     internal bool Exhausted(Snapshot snapshot, int remaining)
     {
@@ -50,6 +52,8 @@ internal sealed class NativeCavesCombatBudget(Snapshot initial, int supply, Acti
             lowestLife[monster.EntityId] = lowestLife.TryGetValue(monster.EntityId, out previous) ? Math.Min(previous, life) : life;
         }
         if (madeProgress) {
+            ProgressRevision++;
+            UnproductivePullbacks = 0;
             Spent = 0;
             progress?.Invoke();
         } else if (remaining < previousSupply) {
@@ -57,6 +61,15 @@ internal sealed class NativeCavesCombatBudget(Snapshot initial, int supply, Acti
         }
         previousSupply = remaining;
         return Spent >= PotionsWithoutProgress;
+    }
+
+    internal void RequirePullbackProgress(Snapshot snapshot, int remaining, int revisionBefore, (int X, int Y) cleared)
+    {
+        Exhausted(snapshot, remaining);
+        if (ProgressRevision != revisionBefore) return;
+        if (++UnproductivePullbacks >= 3)
+            throw new InvalidOperationException($"Native L{level} pack made no progress after {UnproductivePullbacks} pull-backs "
+                + $"to cleared ({cleared.X},{cleared.Y}); the pack did not follow or take damage during edge engagement.");
     }
 
     internal void Restocked(int? supply)
@@ -84,11 +97,12 @@ internal sealed class NativeCavesTravelGuard
     private uint? level;
     internal (int X, int Y)? Retreat { get; private set; }
     internal uint? ThreatEntityId { get; private set; }
+    internal NativeCavesPackEncounter? Encounter { get; private set; }
 
     internal bool Observe(Snapshot snapshot, PlayerSnapshot player)
     {
         if (!NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) return false;
-        if (level != player.LevelId) { cleared.Clear(); level = player.LevelId; }
+        if (level != player.LevelId) { cleared.Clear(); Encounter = null; level = player.LevelId; }
         Retreat = null;
         ThreatEntityId = null;
         var geometry = snapshot.LevelGeometry.Single(level => level.LevelId == player.LevelId);
@@ -111,9 +125,70 @@ internal sealed class NativeCavesTravelGuard
         Retreat = candidates.Length == 0 ? null : candidates[0];
         ThreatEntityId = nearby.OrderBy(monster => Distance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY))
             .ThenBy(monster => monster.EntityId).First().EntityId;
+        Encounter = new(player.LevelId, nearby.Select(monster => monster.EntityId).ToArray(),
+            (player.PositionX, player.PositionY), Retreat ?? (player.PositionX, player.PositionY));
         // Stop even without a free retreat tile. Continuing the long route would enter the pack.
         return true;
     }
+
+    private static long Distance(int x, int y, int targetX, int targetY)
+        => Math.Max(Math.Abs((long)x - targetX), Math.Abs((long)y - targetY));
+}
+
+/** Remember only what was visible at contact, so a stationary pack cannot disappear from the retry's local search. */
+internal sealed record NativeCavesPackEncounter(uint Level, uint[] Entities, (int X, int Y) Contact, (int X, int Y) Cleared)
+{
+    internal bool Following(Snapshot snapshot)
+    {
+        var player = snapshot.Players.Single();
+        return player.LevelId != Level || !Remaining(snapshot)
+            || snapshot.Monsters.Any(monster => Entities.Contains(monster.EntityId) && Visible(snapshot, player, monster)
+                && Distance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY) <= 4);
+    }
+
+    internal bool FollowerWaitComplete(Snapshot snapshot, ulong startTick, double elapsedSeconds)
+        => Following(snapshot) || snapshot.Tick >= startTick + AcceptanceTickBudget.Ticks(2) || elapsedSeconds >= 2;
+
+    /** Wait briefly for a pull, then approach its remembered contact and use the ordinary visible-target edge pursuit. */
+    internal async Task EngageAsync(Func<Snapshot> observe, Func<Task> waitForFollowers,
+        Func<(int X, int Y), Task<bool>> approachContact, Func<uint, Task> fight, Func<int> supply,
+        NativeCavesCombatBudget budget)
+    {
+        var initial = observe();
+        if (initial.Players.Single().LevelId != Level) return;
+        budget.Exhausted(initial, supply());
+        var revision = budget.ProgressRevision;
+        await waitForFollowers();
+        for (var moves = 0; moves <= 8; moves++) {
+            var snapshot = observe();
+            var player = snapshot.Players.Single();
+            if (player.Life <= 0) throw new InvalidOperationException($"Native pack edge engagement: the character died at tick {snapshot.Tick}.");
+            if (player.LevelId != Level) return; // A stair transition is handled by ordinary route recovery.
+            if (!Remaining(snapshot)) break;
+            var geometry = snapshot.LevelGeometry.Single(level => level.LevelId == Level);
+            var blocked = NativeMeleePursuit.BlockedCells(snapshot, player, geometry);
+            bool Open(int x, int y) => (uint)x < geometry.Width && (uint)y < geometry.Height && !blocked.Contains(y * geometry.Width + x);
+            var choice = new NativeMeleePursuit().Choose(snapshot, player, geometry, Open,
+                monster => Distance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY) <= 1
+                    && AuthoritativeTargetSelector.SelectCombatTarget(snapshot, player.EntityId, monster.PositionX, monster.PositionY) == monster.EntityId);
+            if (choice is not null) {
+                try { await fight(choice.Target.EntityId); }
+                catch (InvalidOperationException) when (observe().Players.Single() is { Life: > 0 } moved && moved.LevelId != Level) { return; }
+                break;
+            }
+            // Do not follow an unseen actor's current snapshot coordinates. Reveal the old contact one safe step at a time.
+            if (moves == 8 || !await approachContact(Contact)) break;
+        }
+        if (observe().Players.Single().LevelId == Level) budget.RequirePullbackProgress(observe(), supply(), revision, Cleared);
+    }
+
+    private bool Remaining(Snapshot snapshot) => snapshot.Monsters.Any(monster => monster.LevelId == Level
+        && monster.Alive && !monster.IsPlayerMinion && Entities.Contains(monster.EntityId));
+
+    private static bool Visible(Snapshot snapshot, PlayerSnapshot player, MonsterSnapshot monster)
+        => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden
+            && AuthoritativeMonsterPresentationVisibility.IsVisible(monster, player.LevelId,
+                snapshot.LevelGeometry.Single(level => level.LevelId == player.LevelId), player.PositionX, player.PositionY, player.LightRadius);
 
     private static long Distance(int x, int y, int targetX, int targetY)
         => Math.Max(Math.Abs((long)x - targetX), Math.Abs((long)y - targetY));

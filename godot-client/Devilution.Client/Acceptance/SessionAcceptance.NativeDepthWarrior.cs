@@ -387,7 +387,7 @@ public partial class SessionAcceptance
         var fleeBudget = flee && NativeCavesCombatRecovery.SupportsLevel(origin)
             ? new NativeCavesCombatBudget(main.ObservedSnapshot,
                 NativeHealingSupply(main.ObservedSnapshot.Players.Single())) : null;
-        uint? cavesEncounter = null;
+        NativeCavesPackEncounter? cavesEncounter = null;
         var fleeRouteBlocked = false;
         for (var attempt = 0; attempt < NativeWarriorTravelAttempts; attempt++) {
             // An interrupted walk can still finish on the trigger; let a pending transition land first.
@@ -422,8 +422,11 @@ public partial class SessionAcceptance
                     + $"{fleeBudget.Spent} potions spent without damage or a kill while retreating; {DescribeNativeWarriorSurroundings(main)}.");
             if (player.LevelId != 0 && !flee) {
                 try {
-                    await ClearNativeWarriorThreatsAsync(main, player.LevelId, cavesEncounter);
-                    cavesEncounter = null;
+                    if (cavesEncounter is not null) {
+                        await EngageNativeCavesPackAsync(main, cavesEncounter);
+                        cavesEncounter = null;
+                    }
+                    await ClearNativeWarriorThreatsAsync(main, player.LevelId);
                 } catch (NativeWarriorRetreatException retreat) when (NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) {
                     GD.Print($"Native deep-floor clearing L{player.LevelId}: {retreat.Message}; retreating to Town to restock.");
                     await nativeCavesCombatRecovery.RestockAsync(player.LevelId,
@@ -470,7 +473,7 @@ public partial class SessionAcceptance
                 await UseNativeHealingPotionIfNeeded(main);
             }, () => ObserveNativeCommandBoundary(main), async failure => {
                 fleeRouteBlocked = flee;
-                cavesEncounter = cavesGuard?.ThreatEntityId;
+                cavesEncounter = cavesGuard?.Encounter;
                 GD.Print($"Native Warrior travel to L{destination} interrupted on L{main.ObservedSnapshot!.Players.Single().LevelId} "
                     + $"({failure.Message}); clearing and retrying; "
                     + DescribeNativeWarriorSurroundings(main));
