@@ -82,8 +82,10 @@
     <Compile Include="../Devilution.Client/Acceptance/NativeThemeObjectJourneyEvidence.cs"
              Link="Acceptance/NativeThemeObjectJourneyEvidence.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeMeleePursuit.cs" Link="Acceptance/NativeMeleePursuit.cs" />
+    <Compile Include="../Devilution.Client/Acceptance/NativeRetreatRoute.cs" Link="Acceptance/NativeRetreatRoute.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeCavesCombatTactics.cs" Link="Acceptance/NativeCavesCombatTactics.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeTownWarpJourney.cs" Link="Acceptance/NativeTownWarpJourney.cs" />
+    <Compile Include="../Devilution.Client/Acceptance/NativePackWithdrawal.cs" Link="Acceptance/NativePackWithdrawal.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeDeepCombatWait.cs" Link="Acceptance/NativeDeepCombatWait.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeCombatApproachTarget.cs"
              Link="Acceptance/NativeCombatApproachTarget.cs" />
@@ -93,6 +95,11 @@
              Link="Acceptance/AcceptanceStartupWatchdog.cs" />
     <Compile Include="../Devilution.Client/Acceptance/AcceptanceStageBudget.cs"
              Link="Acceptance/AcceptanceStageBudget.cs" />
+    <Compile Include="../Devilution.Client/HudViewportLayout.cs" Link="Presentation/HudViewportLayout.cs" />
+    <Compile Include="../Devilution.Client/HudPresentation.Belt.cs" Link="Presentation/HudPresentation.Belt.cs" />
+    <Compile Include="../Devilution.Client/Acceptance/AcceptanceControlLayout.cs" Link="Acceptance/AcceptanceControlLayout.cs" />
+    <Compile Include="../Devilution.Client/Acceptance/NativeJourneySafety.cs" Link="Acceptance/NativeJourneySafety.cs" />
+    <Compile Include="../Devilution.Client/Acceptance/NativeHealingBeltRefill.cs" Link="Acceptance/NativeHealingBeltRefill.cs" />
     <Compile Include="../Devilution.Client/Acceptance/AcceptanceControlClick.cs"
              Link="Acceptance/AcceptanceControlClick.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativePickedUpItemIdentity.cs"

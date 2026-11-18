@@ -62,6 +62,7 @@ public partial class HudPresentation : CanvasLayer
     private readonly Button identifySelected = new() { Text = "Identify selected" };
     private readonly Button readBookSelected = new() { Text = "Read book selected" };
     private readonly Button useConsumableSelected = new() { Name = "UseConsumable", Text = "Use consumable selected" };
+    private readonly Button storeInBelt = new() { Name = "StoreInBelt", Text = "Put in belt" };
     private readonly Button applyOilSelected = new() { Text = "Apply oil to target" };
     private readonly Button allocateStrength = new() { Text = "+Strength" };
     private readonly Button allocateMagic = new() { Text = "+Magic" };
@@ -277,6 +278,7 @@ public partial class HudPresentation : CanvasLayer
         identifySelected.Pressed += () => InvokeInventoryAction(IdentifyItemRequested);
         readBookSelected.Pressed += () => InvokeSelectedItemAction(ReadBookRequested);
         useConsumableSelected.Pressed += () => InvokeSelectedItemAction(UseConsumableRequested);
+        storeInBelt.Pressed += StoreSelectedItemInBelt;
         applyOilSelected.Pressed += ApplyOil;
         allocateStrength.Pressed += () => AllocateAttributeRequested?.Invoke(PlayerAttribute.Strength);
         allocateMagic.Pressed += () => AllocateAttributeRequested?.Invoke(PlayerAttribute.Magic);
@@ -642,6 +644,7 @@ public partial class HudPresentation : CanvasLayer
                 : "Identify selected");
         identifySelected.Disabled = !identifyQuote.CanInvoke;
         readBookSelected.Disabled = !connected || selectedItemAction != ItemActionKind.ReadBook;
+        storeInBelt.Disabled = !connected || HudBeltPlacement.Resolve(player, selectedItemReference) is null;
         RefreshSelectedConsumableAvailability();
         applyOilSelected.Disabled = !connected || !hasTargetedConsumable || selectedOilTarget is null;
         disarmTrap.Disabled = !connected || !hasTrapDisarmAbility || availableTrapEntityId is null;

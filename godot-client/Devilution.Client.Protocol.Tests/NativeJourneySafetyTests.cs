@@ -1,0 +1,147 @@
+using Devilution.Client.Acceptance;
+using Devilution.Protocol.V1;
+using Xunit;
+
+namespace Devilution.Client.Protocol.Tests;
+
+public sealed class NativeJourneySafetyTests
+{
+    [Theory]
+    [InlineData(0)] [InlineData(1)] [InlineData(3)] [InlineData(4)]
+    public void RecordedL12ArrivalRestocksBeforeEnteringHellAtFullLifeWithAnInsufficientEscapeReserve(int supply)
+    {
+        var snapshot = Scene(12, supply);
+        var safety = new NativeJourneySafety();
+        Assert.Equal(NativeJourneySafety.Decision.Continue, safety.Observe(snapshot, false, false));
+        Assert.Equal(NativeJourneySafety.Decision.Restock, safety.Observe(snapshot, false, false, destination: 13));
+    }
+
+    [Theory]
+    [InlineData(12, 13)] [InlineData(13, 14)] [InlineData(16, 0)]
+    public void FivePotionsAtFullLifeDoNotStartAnUnnecessaryTownTrip(uint level, uint destination)
+    {
+        Assert.Equal(NativeJourneySafety.Decision.Continue, new NativeJourneySafety().Observe(Scene(level, 5), false, false, destination: destination));
+    }
+
+    [Theory]
+    [InlineData(15488, 0)]
+    [InlineData(11000, 0)]
+    [InlineData(9000, 2)]
+    public void ShallowReservedPotionsDoNotForceAHealthyTownTrip(int life, int expected)
+    {
+        var snapshot = Scene(8, 6); snapshot.Players[0].Life = life;
+        Assert.Equal((NativeJourneySafety.Decision)expected, new NativeJourneySafety().Observe(snapshot, false, false, reserve: 6));
+    }
+
+    [Theory]
+    [InlineData(1U, 2)] [InlineData(4U, 2)] [InlineData(5U, 6)] [InlineData(8U, 6)]
+    [InlineData(9U, 2)] [InlineData(12U, 2)] [InlineData(13U, 4)] [InlineData(16U, 4)]
+    public void ApproachAndSwingAndWaitOwnersUseTheSameFamilyReserve(uint level, int expected)
+    {
+        Assert.Equal(expected, NativeJourneySafety.WarriorReserve(level));
+        var snapshot = Scene(level, expected); snapshot.Players[0].Life = 7000;
+        Assert.Equal(NativeJourneySafety.Decision.Restock, new NativeJourneySafety().Observe(snapshot, false, false,
+            reserve: NativeJourneySafety.WarriorReserve(level)));
+        Assert.Equal(NativeJourneySafety.Decision.Heal, new NativeJourneySafety().Observe(snapshot, false, true,
+            reserve: NativeJourneySafety.WarriorReserve(level)));
+    }
+
+    [Fact]
+    public void RecordedLastPotionWasGoneRatherThanSuppressedWhileEscaping()
+    {
+        var snapshot = Scene(13, 1); var player = snapshot.Players[0]; var safety = new NativeJourneySafety();
+        snapshot.Tick = 23926; player.Life = 9654;
+        Assert.Equal(NativeJourneySafety.Decision.Heal, safety.Observe(snapshot, false, escaping: true, reserve: 4));
+        player.Inventory.Clear(); snapshot.Tick = 24002; player.Life = 15488;
+        Assert.Equal(NativeJourneySafety.Decision.Continue, safety.Observe(snapshot, false, escaping: true));
+        snapshot.Tick = 24238; player.Life = 9248;
+        Assert.Equal(NativeJourneySafety.Decision.Continue, safety.Observe(snapshot, false, escaping: true));
+        snapshot.Tick = 24555; player.Life = 0;
+        var failure = Assert.Throws<InvalidOperationException>(() => safety.Observe(snapshot, false, true));
+        Assert.Contains("the character died on L13 at tick 24555", failure.Message);
+    }
+
+    [Fact]
+    public void TheSharedAttackInputFenceRejectsAnyLoopThatSwingsAgainWithoutConsultingSafety()
+    {
+        var safety = new NativeJourneySafety(); var snapshot = Scene(13, 16);
+        safety.Observe(snapshot, false, false);
+        safety.RequireAttackCheck();
+        var failure = Assert.Throws<InvalidOperationException>(() => {
+            for (var swing = 0; swing < 8; swing++) safety.RequireAttackCheck();
+        });
+        Assert.Contains("without consulting journey safety", failure.Message);
+        // The same fence accepts arbitrary numbers of checked swings; it does not consume a gameplay budget.
+        for (var swing = 0; swing < 64; swing++) {
+            safety.Observe(snapshot, false, false); safety.RequireAttackCheck();
+        }
+    }
+
+    [Fact]
+    public async Task FocusedExitDefenseConsultsAndHealsBetweenEverySwingIncludingHitRecovery()
+    {
+        var snapshot = Scene(13, 2); var player = snapshot.Players[0];
+        var target = snapshot.Monsters[0]; target.EntityId = 151785533; target.HitPointsQ6 = 10000;
+        var safety = new NativeJourneySafety(); var swings = 0; var checks = 0; var heals = 0; var checkedSinceSwing = false;
+        Assert.True(await NativeCavesExitDefense.ClearAsync(() => snapshot, true, true, () => {
+            checks++; checkedSinceSwing = true;
+            if (safety.Observe(snapshot, false, escaping: true) == NativeJourneySafety.Decision.Heal) {
+                Assert.Equal(PlayerCombatMode.GotHit, player.CombatMode);
+                heals++; player.Inventory.RemoveAt(0); player.Life = player.LifeMaximum;
+                safety.Observe(snapshot, false, true);
+            }
+            return Task.CompletedTask;
+        }, (id, budget) => {
+            Assert.True(checkedSinceSwing, "A focused swing bypassed the shared healing/reserve check");
+            checkedSinceSwing = false; safety.RequireAttackCheck();
+            Assert.Equal(target.EntityId, id); Assert.Equal(1, budget);
+            swings++; player.Life -= 4000; snapshot.Tick += 80; player.CombatMode = PlayerCombatMode.GotHit;
+            target.HitPointsQ6 -= 100;
+            if (swings == 5) target.Alive = false;
+            return Task.FromResult(1);
+        }));
+        Assert.Equal(5, swings); Assert.Equal(2, heals); Assert.Equal(swings + 1, checks);
+    }
+
+    [Fact]
+    public async Task EveryActionWaitPollConsultsSafetyWhileWaitingForItsOwnReceipt()
+    {
+        var snapshot = Scene(13, 8);
+        var state = new AcceptanceCommandBoundary.Observation(snapshot, new() { ClientSequence = 250,
+            AppliedTick = 24002, Status = CommandStatus.Accepted }, 255, 1);
+        snapshot.Tick = 24002; var frames = 0; var checks = 0;
+        var safety = new NativeJourneySafety(); var decision = NativeJourneySafety.Decision.Continue; var heals = 0;
+        var receipt = await NativeDeepCombatWait.WaitAsync(() => state, () => {
+            frames++; snapshot.Tick += 20;
+            if (frames == 1) snapshot.Players[0].Life = 9000;
+            if (frames == 3) state = state with { PendingCount = 0,
+                Receipt = new() { ClientSequence = 255, AppliedTick = snapshot.Tick, Status = CommandStatus.Accepted } };
+            return Task.CompletedTask;
+        }, () => {
+            Assert.Equal(3, frames); heals++; snapshot.Players[0].Life = 15488;
+            return Task.CompletedTask;
+        }, _ => decision == NativeJourneySafety.Decision.Heal, _ => frames > 6, "recorded exit swing", 255,
+            consult: observed => { checks++; decision = safety.Observe(observed.Snapshot!, false, true); });
+        Assert.Equal(255UL, receipt!.ClientSequence); Assert.Equal(1, heals); Assert.Equal(frames + 1, checks);
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public void EscapeCanSpendItsReservedInventoryItemsButANewFightCannot(bool escaping)
+    {
+        var scene = Scene(13, 2); scene.Players[0].Life = 9000;
+        Assert.Equal(escaping ? NativeJourneySafety.Decision.Heal : NativeJourneySafety.Decision.Restock,
+            new NativeJourneySafety().Observe(scene, false, escaping, reserve: 4));
+    }
+
+    private static Snapshot Scene(uint level, int supply)
+    {
+        var scene = new Snapshot { Tick = 24002, Players = { new PlayerSnapshot { EntityId = 1, LevelId = level,
+            PositionX = 20, PositionY = 67, Life = 15488, LifeMaximum = 15488, CombatMode = PlayerCombatMode.Stand } } };
+        for (var i = 0; i < supply; i++) scene.Players[0].Inventory.Add(new ItemSnapshot { ItemSeed = (uint)(i + 1),
+            State = new() { StableItemId = 2181, ItemActionKind = ItemActionKind.RestoreFullLife } });
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 151785533, NativeMonsterType = 94, Alive = true,
+            LevelId = level, PositionX = 20, PositionY = 68, HitPointsQ6 = 83 * 64 });
+        return scene;
+    }
+}

@@ -24,6 +24,10 @@ namespace Devilution.Client
         private string selectedSpellText = "none";
         private bool sessionMenuTransition = false;
         private PlayerSnapshot? currentPlayer;
+        private bool currentClientConnected = true;
+        internal bool HeadlessBeltConnected { set => currentClientConnected = value; }
+        public event Action<PlayerItemReference, PlayerItemReference>? MoveItemRequested;
+        internal void PressHeadlessStoreInBelt() => StoreSelectedItemInBelt();
         private PlayerItemReference? selectedItemReference;
         internal PlayerItemReference? HeadlessSelectedItem => selectedItemReference;
         internal PlayerItemReference? HeadlessSelectedOilTarget => selectedOilTarget;

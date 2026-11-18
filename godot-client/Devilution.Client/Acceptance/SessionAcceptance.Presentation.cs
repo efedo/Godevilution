@@ -127,7 +127,7 @@ public partial class SessionAcceptance
 
     private async Task Click(Vector2 position, bool walk = false, MouseButton button = MouseButton.Left, Action? validate = null)
     {
-        Require(GetViewport().GetVisibleRect().HasPoint(position), "Acceptance tried to click outside the viewport.");
+        Require(GetViewport().GetVisibleRect().HasPoint(position), $"Acceptance tried to click {position} outside viewport {GetViewport().GetVisibleRect()}.");
         validate?.Invoke();
         Input.ParseInputEvent(new InputEventMouseMotion { Position = position, GlobalPosition = position });
         await Frame();

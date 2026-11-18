@@ -55,12 +55,7 @@ public partial class SessionAcceptance
     private const int NativeWarriorRetreats = 8;
     // A full belt plus a row of inventory; the retreat keeps a reserve for the walk out.
     private const int NativeWarriorPotionSupply = 16;
-    private const int NativeWarriorPotionReserve = 2;
-    // L5-L8 packs pin the Warrior for longer, so the walk out keeps more.
-    private const int NativeWarriorCatacombsPotionReserve = 6;
-
-    private static int NativeWarriorPotionReserveOn(uint levelId)
-        => levelId >= NativeWarriorTownWarpDepth ? NativeWarriorCatacombsPotionReserve : NativeWarriorPotionReserve;
+    private static int NativeWarriorPotionReserveOn(uint levelId) => NativeJourneySafety.WarriorReserve(levelId);
 
     private sealed class NativeWarriorRetreatException(string message) : InvalidOperationException(message);
 
@@ -140,7 +135,8 @@ public partial class SessionAcceptance
                     if (NativeHellTravelPolicy.Applies(depth)) {
                         await nativeCavesCombatRecovery.RestockAsync(depth,
                             (level, escaping) => TravelNativeWarriorAsync(main, directory, level, escaping),
-                            () => VisitNativeWarriorTownAsync(main));
+                            () => VisitNativeWarriorTownAsync(main),
+                            () => RetreatNativeWarriorToTownAsync(main, directory));
                         continue;
                     }
                     // Back up to the Town healer and potion stock, then down again; the retained floors keep their state.
@@ -393,6 +389,10 @@ public partial class SessionAcceptance
     private async Task TravelNativeWarriorAsync(Main main, string directory, uint destination, bool flee = false)
     {
         var origin = main.ObservedSnapshot!.Players.Single().LevelId;
+        if (flee && destination < origin && NativeCavesCombatRecovery.SupportsLevel(origin)) {
+            await TravelNativeRetreatRouteAsync(main, destination);
+            return;
+        }
         using var escape = nativeCavesCombatRecovery.BeginEscape(flee);
         using var timed = NativeWarriorStep("travel", $"L{origin}->L{destination}");
         var fleeBudget = flee && NativeCavesCombatRecovery.SupportsLevel(origin)
@@ -402,17 +402,12 @@ public partial class SessionAcceptance
         var routeBlocked = false;
         for (var attempt = 0; attempt < NativeWarriorTravelAttempts; attempt++) {
             try {
+                await CheckNativeJourneySafetyAsync(main, destination: destination);
                 // An interrupted walk can still finish on the trigger; let a pending transition land first.
-                if (NativeCavesCombatRecovery.SupportsLevel(main.ObservedSnapshot!.Players.Single().LevelId))
-                    await WaitForNativeDeepCombatAsync(main, "Native deep-floor travel action boundary");
-                else
-                    await WaitTicksWhile(main, () => !Settled(main) && main.ObservedSnapshot!.Players.Single().Life > 0, 10);
+                await WaitForNativeDeepCombatAsync(main, "Native travel action boundary");
                 var player = main.ObservedSnapshot!.Players.Single();
                 if (player.LevelId == destination) {
-                    await Until(() => Settled(main) && (main.ObservedLastQueuedSequence == 0
-                        || AcceptanceCommandBoundary.HasLatestAppliedReceipt(main.ObservedSnapshot!.Tick,
-                            main.ObservedCommandResult, main.ObservedLastQueuedSequence)),
-                        $"The final arrival command on L{destination} was not admitted.", 10);
+                    await WaitForNativeDeepCombatAsync(main, $"The final arrival command on L{destination} was not admitted.");
                     await UseNativeHealingPotionIfNeeded(main);
                     return;
                 }
@@ -423,8 +418,8 @@ public partial class SessionAcceptance
                     continue;
                 }
                 if ((routeBlocked || NativeCavesExitDefense.InterruptShallowTravel(main.ObservedSnapshot!, player, NativeHealingSupply(player)))
-                    && await NativeCavesExitDefense.ClearAsync(() => main.ObservedSnapshot!, true, flee, async (blocker, budget) => {
-                    GD.Print($"Native L{origin} exit blocked: fighting adjacent monster {blocker} before retrying travel; swing budget {budget}.");
+                    && await NativeCavesExitDefense.ClearAsync(() => main.ObservedSnapshot!, true, flee, () => CheckNativeJourneySafetyAsync(main, adjacentOnly: true), async (blocker, budget) => {
+                    GD.Print($"Native L{origin} exit blocked: fighting adjacent monster {blocker} until a hole opens; next attack budget {budget}.");
                     // No chasing or new pack pull. Shallow pursuers can refill the gap after one kill.
                     var (_, used) = await AttackNativeWarriorTargetAsync(main, origin, blocker, budget, cavesBudget: fleeBudget, adjacentOnly: true);
                     return used;
@@ -445,10 +440,7 @@ public partial class SessionAcceptance
                 await UseNativeHealingPotionIfNeeded(main);
                 if (player.LevelId >= NativeWarriorTownWarpDepth)
                     await OpenNativeWarriorCatacombsDoorsAsync(main, destination);
-                if (NativeCavesCombatRecovery.SupportsLevel(main.ObservedSnapshot!.Players.Single().LevelId))
-                    await WaitForNativeDeepCombatAsync(main, "Native deep-floor travel action boundary");
-                else
-                    await WaitTicksWhile(main, () => !Settled(main) && main.ObservedSnapshot!.Players.Single().Life > 0, 10);
+                await WaitForNativeDeepCombatAsync(main, "Native travel action boundary");
                 if (main.ObservedSnapshot!.Players.Single().LevelId != player.LevelId)
                     continue; // Clearing finished an interrupted walk onto a trigger.
                 // Journey and resume run in separate processes, so the phase keeps their route evidence apart.
@@ -474,12 +466,12 @@ public partial class SessionAcceptance
                             var actor = current.Players.Single();
                             if (cavesGuard is null) {
                                 shallowDefenseInterrupted |= NativeCavesExitDefense.InterruptShallowTravel(current, actor, NativeHealingSupply(actor));
-                                var healingDue = NativeHealingThresholdReached(main) && NativeHealingSupply(actor) > 0;
+                                var healingDue = NativeJourneyNeedsPause(main, destination);
                                 healingInterrupted |= healingDue;
                                 return shallowDefenseInterrupted || (NativeHellTravelPolicy.Applies(player.LevelId) ? healingInterrupted : healingDue);
                             }
                             return cavesGuard.Observe(current, actor)
-                                || NativeHealingThresholdReached(main) && NativeHealingSupply(actor) > 0;
+                                || NativeJourneyNeedsPause(main, destination);
                         }, cancelInterruptedTravel: () => CancelNativeCavesRouteAsync(main, cavesGuard, stopShallowWalk: shallowDefenseInterrupted));
                     Require(main.ObservedSnapshot!.Players.Single().LevelId == destination,
                         $"The ordinary route did not reach level {destination}.");
@@ -492,12 +484,14 @@ public partial class SessionAcceptance
                     GD.Print($"Native Warrior travel to L{destination} interrupted on L{main.ObservedSnapshot!.Players.Single().LevelId} "
                         + $"({failure.Message}); clearing and retrying; "
                         + DescribeNativeWarriorSurroundings(main));
-                    await StopNativeTravelAsync(main);
-                    // Repeated hits can hold the Warrior out of Stand; the retry's clearing fights them.
-                    if (NativeCavesCombatRecovery.SupportsLevel(main.ObservedSnapshot!.Players.Single().LevelId))
-                        await WaitForNativeDeepCombatAsync(main, "Native deep-floor travel action boundary");
+                    var interruptedPlayer = main.ObservedSnapshot!.Players.Single();
+                    if (NativeCavesCombatRecovery.SupportsLevel(interruptedPlayer.LevelId)
+                        && NativePackWithdrawal.NeedsServerStop(interruptedPlayer))
+                        await CancelNativeCavesRouteAsync(main, guard: null);
                     else
-                        await WaitTicksWhile(main, () => !Settled(main) && main.ObservedSnapshot!.Players.Single().Life > 0, 10);
+                        await StopNativeTravelAsync(main);
+                    // Repeated hits can hold the Warrior out of Stand; the retry's clearing fights them.
+                    await WaitForNativeDeepCombatAsync(main, "Native travel action boundary");
                     // Give the interrupted walk's last queued command time to return its receipt.
                     await WaitTicksWhile(main, () => main.ObservedCommandResult?.ClientSequence != main.ObservedLastQueuedSequence, 2);
                 })) return;
@@ -508,7 +502,8 @@ public partial class SessionAcceptance
                     await CancelNativeCavesRouteAsync(main, guard: null);
                 await nativeCavesCombatRecovery.RestockAsync(regroupLevel,
                     (level, escaping) => TravelNativeWarriorAsync(main, directory, level, escaping),
-                    () => VisitNativeWarriorTownAsync(main));
+                    () => VisitNativeWarriorTownAsync(main),
+                    () => RetreatNativeWarriorToTownAsync(main, directory));
             }
         }
         throw new InvalidOperationException($"The Warrior could not reach level {destination} within {NativeWarriorTravelAttempts} attempts.");
@@ -790,6 +785,7 @@ public partial class SessionAcceptance
         var cavesBudget = NativeCavesCombatRecovery.SupportsLevel(levelId)
             ? nativeCavesCombatRecovery.ClearingBudget(main.ObservedSnapshot!, initial, NativeHealingSupply(initial)) : null;
         for (var kills = 0; kills < 12; kills++) {
+            await CheckNativeJourneySafetyAsync(main);
             var snapshot = main.ObservedSnapshot!;
             var player = snapshot.Players.Single();
             // Fighting can step onto stairs; the caller's travel loop takes the Warrior back.
@@ -840,9 +836,7 @@ public partial class SessionAcceptance
         var pursuit = new NativeMeleePursuit(main.ObservedIdentity?.TickRateHz ?? 20);
         while (attacks < NativeWarriorAttacksPerFloor) {
             try {
-                RequireNativeHellEscapeReserve(main);
-                if (NativeHealingSupply(main.ObservedSnapshot!.Players.Single()) > NativeWarriorPotionReserveOn(levelId))
-                    await UseNativeHealingPotionIfNeeded(main);
+                await CheckNativeJourneySafetyAsync(main, NativeWarriorPotionReserveOn(levelId));
                 MonsterSnapshot target;
                 try {
                     target = await FindNativeClassTargetAsync(main, ranged: false, levelId, NativeWarriorSearchMoves, meleePursuit: pursuit);
@@ -881,7 +875,8 @@ public partial class SessionAcceptance
                     await CancelNativeCavesRouteAsync(main, guard: null);
                     await nativeCavesCombatRecovery.RestockAsync(levelId,
                         (level, escaping) => TravelNativeWarriorAsync(main, directory, level, escaping),
-                        () => VisitNativeWarriorTownAsync(main));
+                        () => VisitNativeWarriorTownAsync(main),
+                    () => RetreatNativeWarriorToTownAsync(main, directory));
                     continue;
                 }
                 GD.Print($"Native Warrior retreating from L{levelId} ({retreat.Message})");
@@ -924,7 +919,9 @@ public partial class SessionAcceptance
         var swings = new List<string>();
         // Approaches are bounded so a fading, retreating or unreachable monster cannot hold the loop.
         while (attacks < budget && approaches < NativeWarriorTargetApproaches) {
-            RequireNativeHellEscapeReserve(main);
+            var checkedSequence = main.ObservedLastQueuedSequence;
+            await CheckNativeJourneySafetyAsync(main, reserve, adjacentOnly: adjacentOnly);
+            if (main.ObservedLastQueuedSequence != checkedSequence) continue;
             var snapshot = main.ObservedSnapshot!;
             var player = snapshot.Players.Single();
             Require(player.Life > 0, $"The Warrior died on L{levelId} during combat; last swings [{string.Join("; ", swings.TakeLast(12))}]; "
@@ -941,7 +938,9 @@ public partial class SessionAcceptance
                     && NativeDistance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY) <= 1).ToArray();
             // Focus the weakest attacker so a pack loses members before its regeneration catches up.
             MonsterSnapshot? adjacent;
-            if (NativeCavesCombatRecovery.SupportsLevel(levelId)) {
+            if (adjacentOnly && NativeCavesCombatRecovery.SupportsLevel(levelId))
+                adjacent = NativeCavesExitDefense.FocusedTarget(snapshot, player, targetId);
+            else if (NativeCavesCombatRecovery.SupportsLevel(levelId)) {
                 // A transient out-of-range refusal must not blacklist a wounded Gargoyle.
                 var planned = PlanNativeMeleePursuit(main, snapshot, player, pursuit);
                 adjacent = planned is { Attack: true } ? planned.Target : null;
@@ -952,16 +951,6 @@ public partial class SessionAcceptance
                             player.EntityId, monster.PositionX, monster.PositionY) == monster.EntityId))
                     .OrderBy(monster => monster.HitPointsQ6)
                     .ThenBy(monster => monster.EntityId == targetId ? 0 : 1).ThenBy(monster => monster.EntityId).FirstOrDefault();
-            if (NativeCavesExitDefense.MustRetreat(player, adjacentMonsters.Length, NativeHealingSupply(player), reserve, adjacentOnly))
-                throw new NativeWarriorRetreatException(
-                    $"{adjacentMonsters.Length} attackers, life {player.Life}/{player.LifeMaximum}, potions {NativeHealingSupply(player)}");
-            // Every pass drinks, including those that only approach or skip a monster that cannot be struck;
-            // the reserve is kept for the retreat walk, which the 60% rule above starts.
-            var beforeHealing = main.ObservedLastQueuedSequence;
-            if (NativeHealingSupply(player) > reserve)
-                await UseNativeHealingPotionIfNeeded(main);
-            if (NativeCavesCombatRecovery.SupportsLevel(levelId) && main.ObservedLastQueuedSequence != beforeHealing)
-                continue; // Inventory selection/drinking admitted newer positions and target states.
             if (adjacent is null) {
                 if (adjacentOnly) return (null, attacks);
                 var target = snapshot.Monsters.SingleOrDefault(monster => monster.EntityId == targetId && monster.Alive);
@@ -994,16 +983,12 @@ public partial class SessionAcceptance
             var clickClock = System.Diagnostics.Stopwatch.StartNew();
             CommandResult? attackReceipt = null;
             try {
-                if (NativeCavesCombatRecovery.SupportsLevel(levelId))
-                    attackReceipt = await WaitForNativeDeepCombatAsync(main, receiptFailure, sequence + 1, seconds: 30,
-                        afterHealing: () => {
-                            if (cavesBudget?.Exhausted(main.ObservedSnapshot!, NativeHealingSupply(main.ObservedSnapshot!.Players.Single())) == true)
-                                throw new NativeWarriorRetreatException($"no deep-floor damage or kill after spending {cavesBudget.Spent} potions; "
-                                    + DescribeNativeWarriorSurroundings(main));
-                        });
-                else
-                    await Until(() => main.ObservedCommandResult is { } result && result.ClientSequence > sequence
-                        && main.ObservedSnapshot!.Tick >= result.AppliedTick, receiptFailure, 15);
+                attackReceipt = await WaitForNativeDeepCombatAsync(main, receiptFailure, sequence + 1, seconds: 30, reserve: reserve, adjacentOnly: adjacentOnly,
+                    afterHealing: () => {
+                        if (cavesBudget?.Exhausted(main.ObservedSnapshot!, NativeHealingSupply(main.ObservedSnapshot!.Players.Single())) == true)
+                            throw new NativeWarriorRetreatException($"no deep-floor damage or kill after spending {cavesBudget.Spent} potions; "
+                                + DescribeNativeWarriorSurroundings(main));
+                    });
             } catch (InvalidOperationException exception) when (exception.Message == receiptFailure) {
                 var last = main.ObservedCommandResult;
                 throw new InvalidOperationException($"{receiptFailure} Clicked at tick {clickTick}; now tick {main.ObservedSnapshot!.Tick} "
@@ -1011,9 +996,6 @@ public partial class SessionAcceptance
                     + $"pending {main.ObservedPendingCommandCount}; next command tick {main.ObservedSuggestedCommandTick} (round trip {main.ObservedRoundTripMilliseconds:0} ms); last receipt "
                     + $"{last?.ClientSequence}/{last?.AppliedTick}/{last?.Status}/{last?.RejectReason}.", exception);
             }
-            if (!NativeCavesCombatRecovery.SupportsLevel(levelId))
-                await Until(() => Settled(main) || main.ObservedSnapshot!.Players.Single().Life <= 0,
-                    "Native Warrior melee did not reach its action boundary.", 30);
             var receipt = attackReceipt ?? main.ObservedCommandResult!;
             var after = main.ObservedSnapshot!;
             swings.Add($"{adjacent.EntityId}:hp{adjacent.HitPoints}->{after.Monsters.SingleOrDefault(monster => monster.EntityId == adjacent.EntityId)?.HitPoints}"

@@ -40,7 +40,7 @@ internal static class NativeHellTravelPolicy
     internal static bool MustRegroup(PlayerSnapshot player, int supply, bool escaping)
         => !escaping && Applies(player.LevelId) && player.Life > 0 && supply <= EscapeReserve;
     internal static bool RestockAfterKill(PlayerSnapshot player, int supply)
-        => (long)player.Life * 2 < player.LifeMaximum || supply <= EscapeReserve + NativeCavesCombatBudget.PotionsWithoutProgress;
+        => (long)player.Life * 2 < player.LifeMaximum || supply <= EscapeReserve;
 }
 
 /** Only a kill or a new per-monster health low counts as progress; regeneration cannot refund expenditure. */
@@ -221,7 +221,7 @@ internal static class NativeCavesExitDefense
                 && monster.LevelId == player.LevelId
                 && Math.Max(Math.Abs(monster.PositionX - player.PositionX), Math.Abs(monster.PositionY - player.PositionY)) <= 1
                 && AuthoritativeTargetSelector.SelectCombatTarget(snapshot, player.EntityId, monster.PositionX, monster.PositionY) == monster.EntityId)
-            .OrderBy(monster => monster.HitPointsQ6).ThenBy(monster => monster.EntityId)
+            .OrderBy(Life).ThenBy(monster => monster.EntityId)
             .Select(monster => (uint?)monster.EntityId).FirstOrDefault();
     }
 
@@ -231,28 +231,71 @@ internal static class NativeCavesExitDefense
             && !NativeCavesCombatRecovery.SupportsLevel(player.LevelId)
             && Target(snapshot, player, routeBlocked: true, fleeing: false) is not null;
 
-    /** Stay in real combat while weak shallow pursuers refill the gap; do not pay another route-menu cycle after every kill. */
+    /** Keep the selected deep blocker until a hole opens; shallow pursuers retain their eight-swing batch. */
     internal static async Task<bool> ClearAsync(Func<Snapshot> observe, bool routeBlocked, bool fleeing,
-        Func<uint, int, Task<int>> fight)
+        Func<Task> safety, Func<uint, int, Task<int>> fight)
     {
-        var engaged = false;
+        await safety();
+        var initial = observe();
+        var player = initial.Players.Single();
+        RequireAlive(initial, player);
+        if (Target(initial, player, routeBlocked, fleeing) is not { } target) return false;
+        if (NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) {
+            var lowest = Life(FocusedTarget(initial, player, target)!);
+            var missed = 0;
+            for (var total = 0; total < 128;) {
+                await safety();
+                var snapshot = observe();
+                var current = snapshot.Players.Single();
+                RequireAlive(snapshot, current);
+                if (current.LevelId != player.LevelId || FocusedTarget(snapshot, current, target) is null) return true;
+                var used = await fight(target, 1);
+                var attempts = Math.Max(1, used); // A refused/unqueued click cannot spin forever either.
+                total += attempts;
+                missed += attempts;
+                var after = observe();
+                current = after.Players.Single();
+                RequireAlive(after, current);
+                if (current.LevelId != player.LevelId || FocusedTarget(after, current, target) is not { } blocker) return true;
+                var life = Life(blocker);
+                if (life < lowest) { lowest = life; missed = 0; }
+                if (missed >= 24)
+                    throw new InvalidOperationException($"Native exit defense made no damage to blocker {target} on L{player.LevelId} "
+                        + $"over {missed} attack attempts; tick={after.Tick}, life={current.Life}/{current.LifeMaximum}.");
+            }
+            throw new InvalidOperationException($"Native exit defense exceeded 128 attack attempts on L{player.LevelId} against blocker {target}.");
+        }
         for (var remaining = 8; remaining > 0;) {
+            await safety();
             var snapshot = observe();
-            var player = snapshot.Players.Single();
-            if (player.Life <= 0) throw new InvalidOperationException($"Native exit defense: the character died on L{player.LevelId} at tick {snapshot.Tick}.");
-            if (Target(snapshot, player, routeBlocked, fleeing) is not { } target) return engaged;
-            var attacks = await fight(target, remaining);
-            engaged = true;
-            // Preserve the deep retreat's existing single attempt and cumulative potion watchdog.
-            if (attacks <= 0 || NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) return true;
+            player = snapshot.Players.Single();
+            RequireAlive(snapshot, player);
+            if (Target(snapshot, player, routeBlocked, fleeing) is not { } next) break;
+            var attacks = await fight(next, remaining);
+            if (attacks <= 0) break;
             remaining -= attacks;
         }
-        return engaged;
+        return true;
+    }
+
+    /** The combat caller must not reselect a fresher/weaker neighbour during the focused exit fight. */
+    internal static MonsterSnapshot? FocusedTarget(Snapshot snapshot, PlayerSnapshot player, uint target)
+        => snapshot.Monsters.FirstOrDefault(monster => monster.EntityId == target && monster.Alive && !monster.IsPlayerMinion
+            && !monster.SneakHidden && monster.LevelId == player.LevelId
+            && Math.Max(Math.Abs(monster.PositionX - player.PositionX), Math.Abs(monster.PositionY - player.PositionY)) <= 1
+            && AuthoritativeTargetSelector.SelectCombatTarget(snapshot, player.EntityId, monster.PositionX, monster.PositionY) == target);
+
+    private static long Life(MonsterSnapshot monster) => monster.HitPointsQ6 > 0 ? monster.HitPointsQ6 : (long)monster.HitPoints * 64;
+
+    private static void RequireAlive(Snapshot snapshot, PlayerSnapshot player)
+    {
+        if (player.Life <= 0)
+            throw new InvalidOperationException($"Native exit defense: the character died on L{player.LevelId} at tick {snapshot.Tick}.");
     }
 
     /** A blocked shallow exit must fight an adjacent attacker even without potions; repeating the retreat cannot create a path. */
-    internal static bool MustRetreat(PlayerSnapshot player, int adjacent, int supply, int reserve, bool adjacentOnly)
-        => !(adjacentOnly && !NativeCavesCombatRecovery.SupportsLevel(player.LevelId))
+    internal static bool MustRetreat(PlayerSnapshot player, int adjacent, int supply, int reserve, bool adjacentOnly, bool escaping = false)
+        => !(adjacentOnly && (escaping || !NativeCavesCombatRecovery.SupportsLevel(player.LevelId)))
             && (adjacent >= 1 && (long)player.Life * 5 < (long)player.LifeMaximum * 3 && supply <= reserve
                 || adjacent >= 3 && (long)player.Life * 10 < (long)player.LifeMaximum * 7
                     && (!NativeCavesCombatRecovery.SupportsLevel(player.LevelId) || supply <= reserve));
@@ -295,7 +338,8 @@ internal sealed class NativeCavesCombatRecovery
         foreach (var budget in clearing.Values) budget.Restocked(supply);
     }
 
-    internal async Task RestockAsync(uint level, Func<uint, bool, Task> travel, Func<Task> restock)
+    internal async Task RestockAsync(uint level, Func<uint, bool, Task> travel, Func<Task> restock,
+        Func<Task<IReadOnlyList<uint>>>? escapeToTown = null)
     {
         if (!SupportsLevel(level)) throw new ArgumentOutOfRangeException(nameof(level));
         var warpDepth = NativeDungeonFamilies.At(level)!.FirstDepth;
@@ -303,13 +347,19 @@ internal sealed class NativeCavesCombatRecovery
         if (count >= 2)
             throw new InvalidOperationException($"Native L{level} clearing made no progress after two retreat/restock trips.");
         retreats[level] = count + 1;
-        for (var up = (int)level - 1; up >= warpDepth; up--)
-            await travel((uint)up, true);
-        await travel(0, true); // The visited family Town warp: L9 or L13.
+        IReadOnlyList<uint> returnLevels;
+        if (escapeToTown is not null) {
+            returnLevels = await escapeToTown();
+            if (returnLevels.Count == 0 || returnLevels[^1] != level)
+                throw new InvalidOperationException($"Native L{level} retreat did not preserve its return route.");
+        } else {
+            for (var up = (int)level - 1; up >= warpDepth; up--)
+                await travel((uint)up, true);
+            await travel(0, true);
+            returnLevels = Enumerable.Range(warpDepth, checked((int)level - warpDepth + 1)).Select(depth => (uint)depth).ToArray();
+        }
         await restock();
         Restocked();
-        await travel((uint)warpDepth, false);
-        for (uint down = (uint)warpDepth + 1; down <= level; down++)
-            await travel(down, false);
+        foreach (var depth in returnLevels) await travel(depth, false);
     }
 }

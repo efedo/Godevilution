@@ -96,7 +96,10 @@ public partial class SessionAcceptance
             : currentDistance;
     }
 
-    private async Task UseNativeHealingPotionIfNeeded(Main main)
+    // Older stages use the same safety/real-controls path as the deep-floor combat owners.
+    private Task UseNativeHealingPotionIfNeeded(Main main) => CheckNativeJourneySafetyAsync(main);
+
+    private async Task UseNativeHealingPotionAsync(Main main)
     {
         var player = main.ObservedSnapshot!.Players.Single();
         Require(player.Life > 0, $"The Rogue died before a native healing command could be dispatched; {DescribeNativeHealingState(main)}.");
@@ -125,8 +128,7 @@ public partial class SessionAcceptance
         } else {
             // Selecting an inventory item must not race a command still in flight from the fight;
             // re-read the potion once the client is idle, since the inventory may have changed.
-            await Until(() => main.ObservedPendingCommandCount == 0,
-                "The client never became idle to select an inventory healing potion.", 5);
+            await WaitForNativeCommandBoundaryAsync(main, "Native inventory healing before selecting", settlePlayer: false);
             player = main.ObservedSnapshot!.Players.Single();
             if (!NativeHealingThresholdReached(main)) return;
             inventoryPotion = player.Inventory.Select((item, index) => (Item: item, Index: index))
@@ -148,6 +150,7 @@ public partial class SessionAcceptance
                 + $"item {potion.State.StableItemId}, pending {main.ObservedPendingCommandCount}, "
                 + $"cursor {NativeProgressionCommandCursor(main)} vs {selectedSequence}.");
             useButton = (Button)main.FindChild("UseConsumable", true, false);
+            await RevealControl(sections, 1, useButton);
         }
         await WaitForNativeCommandBoundaryAsync(main, "Native healing quick-use before clicking", settlePlayer: false);
         player = main.ObservedSnapshot!.Players.Single();
@@ -189,7 +192,7 @@ public partial class SessionAcceptance
         try {
             // Quick-use does not wait for Stand: hit recovery and repeated missiles can
             // otherwise hide the next threshold for hundreds of accelerated ticks.
-            if (preserveActiveNativeWalk || NativeCavesCombatRecovery.SupportsLevel(player.LevelId))
+            if (preserveActiveNativeWalk || nativeWarriorTiming is not null || NativeCavesCombatRecovery.SupportsLevel(player.LevelId))
                 await WaitForNativeCommandAppliedAsync(main, sequence, "Use native-route healing consumable");
             else
                 await AcceptedAndSettled(main, sequence, "Use native-route healing consumable");
@@ -238,8 +241,12 @@ public partial class SessionAcceptance
 
     private static bool IsNativeProgressionCombatFloor(Main main)
     {
+        return IsNativeProgressionCombatFloor(main.ObservedSnapshot?.Players.SingleOrDefault()?.LevelId);
+    }
+
+    private static bool IsNativeProgressionCombatFloor(uint? level)
+    {
         var phase = System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE");
-        var level = main.ObservedSnapshot?.Players.SingleOrDefault()?.LevelId;
         return level == 2
                 && (phase == "CathedralNativeProgressionJourney" || phase == "CathedralNativeProgressionResume")
             || level is >= 2 and <= 4 && IsNativeDepthProgressionPhase(phase);

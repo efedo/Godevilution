@@ -203,6 +203,9 @@ public partial class SessionAcceptance
     private async Task ClickWorld(Main main, int x, int y, MouseButton button = MouseButton.Left)
     {
         await RequireNativeMonsterArtBeforeClickAsync(main, x, y);
+        if (nativeWarriorTiming is not null && (button == MouseButton.Right
+            || AuthoritativeTargetSelector.SelectCombatTarget(main.ObservedSnapshot!, main.ObservedSnapshot!.Players.Single().EntityId, x, y) is not null))
+            nativeJourneySafety.RequireAttackCheck();
         var point = main.ObservedTileScreenPosition(x, y);
         var area = (Control)main.FindChild("WorldArea", true, false);
         Require(area.GetGlobalRect().HasPoint(point), "The observed target is outside the rendered world area.");
