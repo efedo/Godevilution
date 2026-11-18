@@ -18,8 +18,7 @@ internal sealed class NativeJourneySafety
         if (player.Life <= 0)
             throw new InvalidOperationException($"Journey safety: the character died on L{player.LevelId} at tick {snapshot.Tick}.");
         attackChecked = true;
-        var supply = player.Inventory.Count(item => NativeHealingBeltRefill.IsHealing(item.State))
-            + player.Belt.Count(item => NativeHealingBeltRefill.IsHealing(item.State));
+        var supply = NativeHealingBeltRefill.Supply(player);
         // A low-supply Caves arrival must resupply before entering Hell, while the Caves escape is still available.
         var hell = NativeHellTravelPolicy.Applies(player.LevelId) || destination.HasValue && NativeHellTravelPolicy.Applies(destination.Value);
         var protectedSupply = Math.Max(reserve, hell ? NativeHellTravelPolicy.EscapeReserve : 0);

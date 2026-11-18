@@ -6,8 +6,11 @@ namespace Devilution.Client.Acceptance;
 /** Refill only on cleared ground, never instead of an emergency heal or during a server-owned action. */
 internal static class NativeHealingBeltRefill
 {
-    internal static bool IsHealing(ItemStateSnapshot state) => state.ItemActionKind is ItemActionKind.RestorePartialLife
-        or ItemActionKind.RestoreFullLife or ItemActionKind.RestorePartialLifeAndMana or ItemActionKind.RestoreFullLifeAndMana;
+    internal static bool IsHealing(ItemStateSnapshot state) => !state.Deleted && (state.ItemActionKind is ItemActionKind.RestorePartialLife
+        or ItemActionKind.RestoreFullLife or ItemActionKind.RestorePartialLifeAndMana or ItemActionKind.RestoreFullLifeAndMana);
+
+    internal static int Supply(PlayerSnapshot player)
+        => player.Inventory.Count(item => IsHealing(item.State)) + player.Belt.Count(item => IsHealing(item.State));
 
     internal static HudBeltPlacement.Move? Next(Snapshot snapshot, bool commandsAdmitted, bool healingDue, bool continuing = false)
     {

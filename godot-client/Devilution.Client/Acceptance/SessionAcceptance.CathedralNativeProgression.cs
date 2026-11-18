@@ -525,8 +525,7 @@ public partial class SessionAcceptance
     }
 
     private static int NativeHealingSupply(PlayerSnapshot player)
-        => player.Inventory.Count(row => IsNativeHealingConsumable(row.State))
-            + player.Belt.Count(row => IsNativeHealingConsumable(row.State));
+        => NativeHealingBeltRefill.Supply(player);
 
     private static Dictionary<uint, int> NativeProgressionPotionSeedCounts(PlayerSnapshot player, uint stableItemId)
         => player.Inventory.Where(item => item.State.StableItemId == stableItemId).Select(item => item.ItemSeed)

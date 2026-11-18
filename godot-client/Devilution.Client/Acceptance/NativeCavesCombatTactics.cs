@@ -293,12 +293,11 @@ internal static class NativeCavesExitDefense
             throw new InvalidOperationException($"Native exit defense: the character died on L{player.LevelId} at tick {snapshot.Tick}.");
     }
 
-    /** A blocked shallow exit must fight an adjacent attacker even without potions; repeating the retreat cannot create a path. */
+    /** A blocked exit fights its adjacent attacker. Every retreat threshold requires the potion supply to reach its reserve. */
     internal static bool MustRetreat(PlayerSnapshot player, int adjacent, int supply, int reserve, bool adjacentOnly, bool escaping = false)
-        => !(adjacentOnly && (escaping || !NativeCavesCombatRecovery.SupportsLevel(player.LevelId)))
-            && (adjacent >= 1 && (long)player.Life * 5 < (long)player.LifeMaximum * 3 && supply <= reserve
-                || adjacent >= 3 && (long)player.Life * 10 < (long)player.LifeMaximum * 7
-                    && (!NativeCavesCombatRecovery.SupportsLevel(player.LevelId) || supply <= reserve));
+        => supply <= reserve && !(adjacentOnly && (escaping || !NativeCavesCombatRecovery.SupportsLevel(player.LevelId)))
+            && (adjacent >= 1 && (long)player.Life * 5 < (long)player.LifeMaximum * 3
+                || adjacent >= 3 && (long)player.Life * 10 < (long)player.LifeMaximum * 7);
 
 }
 

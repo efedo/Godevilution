@@ -325,10 +325,7 @@ public partial class SessionAcceptance
     }
 
     private static bool IsNativeHealingConsumable(ItemStateSnapshot state)
-        => state.ItemActionKind is ItemActionKind.RestorePartialLife
-            or ItemActionKind.RestoreFullLife
-            or ItemActionKind.RestorePartialLifeAndMana
-            or ItemActionKind.RestoreFullLifeAndMana;
+        => NativeHealingBeltRefill.IsHealing(state);
 
     private static int CountNativeHealingItemOccurrences(PlayerSnapshot player, uint stableItemId, uint itemSeed)
         => player.Inventory.Count(item => item.State.StableItemId == stableItemId && item.ItemSeed == itemSeed)
