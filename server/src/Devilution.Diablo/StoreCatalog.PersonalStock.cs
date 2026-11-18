@@ -2,38 +2,40 @@ namespace Devilution.Diablo;
 
 public sealed partial class StoreCatalog
 {
-    private readonly Dictionary<(uint StoreId, uint PlayerId), DiabloPersonalStoreState> personalStocks = [];
+    private readonly Dictionary<(uint StoreId, uint PlayerId), PersonalStock> personalStocks = [];
 
     public IReadOnlyList<StoreItem> GetItems(uint storeId, uint playerId)
-        => personalStocks.TryGetValue((storeId, playerId), out var stock) ? stock.Items.ToArray() : GetItems(storeId);
+        => personalStocks.TryGetValue((storeId, playerId), out var stock) ? stock.State.Items.ToArray() : GetItems(storeId);
 
     internal bool HasPersonalStock(uint storeId, uint playerId) => personalStocks.ContainsKey((storeId, playerId));
 
     internal void SetPersonalStock(uint storeId, DiabloPersonalStoreState state)
     {
         if (!stores.ContainsKey(storeId)) throw new InvalidDataException("Personal stock requires a registered store.");
-        personalStocks[(storeId, state.PlayerEntityId)] = state with { Items = state.Items.Select(CloneStoreItem).ToArray() };
+        var replacement = new PersonalStock(state with { Items = state.Items.Select(CloneStoreItem).ToArray() });
+        if (personalStocks.TryGetValue((storeId, state.PlayerEntityId), out var previous)) previous.Session.Invalidate();
+        personalStocks[(storeId, state.PlayerEntityId)] = replacement;
     }
 
     internal bool RemovePersonalItem(uint storeId, uint playerId, uint slot)
     {
         if (!personalStocks.TryGetValue((storeId, playerId), out var stock)
-            || !stock.Items.Any(item => item.StoreSlot == slot)) return false;
-        personalStocks[(storeId, playerId)] = stock with { Items = stock.Items.Where(item => item.StoreSlot != slot).ToArray() };
+            || !stock.State.Items.Any(item => item.StoreSlot == slot)) return false;
+        personalStocks[(storeId, playerId)] = stock with { State = stock.State with { Items = stock.State.Items.Where(item => item.StoreSlot != slot).ToArray() } };
         return true;
     }
 
     private IReadOnlyList<DiabloPersonalStoreState>? CapturePersonalStocks(uint storeId)
     {
         var rows = personalStocks.Where(pair => pair.Key.StoreId == storeId).OrderBy(pair => pair.Key.PlayerId)
-            .Select(pair => pair.Value with { Items = pair.Value.Items.Select(CloneStoreItem).ToArray() }).ToArray();
+            .Select(pair => pair.Value.State with { Items = pair.Value.State.Items.Select(CloneStoreItem).ToArray() }).ToArray();
         return rows.Length == 0 ? null : rows;
     }
 
-    private Dictionary<(uint StoreId, uint PlayerId), DiabloPersonalStoreState> ValidatePersonalStocks(
+    private Dictionary<(uint StoreId, uint PlayerId), PersonalStock> ValidatePersonalStocks(
         IReadOnlyList<DiabloStoreCatalogState> states)
     {
-        var result = new Dictionary<(uint StoreId, uint PlayerId), DiabloPersonalStoreState>();
+        var result = new Dictionary<(uint StoreId, uint PlayerId), PersonalStock>();
         foreach (var store in states) {
             if (store?.PersonalStocks is not { } stocks) continue;
             if (!roles.TryGetValue(store.StoreId, out var role) || role != AuthoritativeStoreRole.Witch)
@@ -51,7 +53,7 @@ public sealed partial class StoreCatalog
                     || stock.Items.Any(item => item.StoreSlot >= 3
                         && item.State.CreateInfo != (stock.GenerationLevel | 0x2000)))
                     throw new InvalidDataException("Invalid retained native Witch stock.");
-                if (!result.TryAdd((store.StoreId, stock.PlayerEntityId), stock with { Items = stock.Items.Select(CloneStoreItem).ToArray() }))
+                if (!result.TryAdd((store.StoreId, stock.PlayerEntityId), new PersonalStock(stock with { Items = stock.Items.Select(CloneStoreItem).ToArray() })))
                     throw new InvalidDataException("Duplicate personal store stock owner.");
             }
         }

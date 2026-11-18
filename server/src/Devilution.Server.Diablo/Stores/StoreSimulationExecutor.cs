@@ -598,10 +598,7 @@ public sealed class StoreSimulationExecutor
             sessionId,
             appliedTick,
             (player, participants) => command.IntentCase switch {
-                Command.IntentOneofCase.OpenStoreRequested => ExecuteStoreIntent(
-                    player,
-                    new DiabloOpenStoreIntent(command.OpenStoreRequested.StoreId),
-                    appliedTick),
+                Command.IntentOneofCase.OpenStoreRequested => ExecuteStoreOpening(player, command, appliedTick),
                 Command.IntentOneofCase.CloseStoreRequested => ExecuteStoreIntent(
                     player,
                     new DiabloCloseStoreIntent(),
@@ -632,12 +629,7 @@ public sealed class StoreSimulationExecutor
                     player,
                     new DiabloSortInventoryIntent(),
                     appliedTick),
-                Command.IntentOneofCase.PurchaseRequested => ExecuteStoreIntent(
-                    player,
-                    new DiabloPurchaseIntent(
-                        command.PurchaseRequested.StoreId,
-                        command.PurchaseRequested.StoreSlot),
-                    appliedTick),
+                Command.IntentOneofCase.PurchaseRequested => ExecuteStorePurchase(player, command, appliedTick),
                 Command.IntentOneofCase.SellItemRequested => ExecuteItemServiceIntent(
                     player,
                     command.SellItemRequested.Item,
@@ -764,12 +756,7 @@ public sealed class StoreSimulationExecutor
                         command.TurnInQuestRequested.QuestId,
                         command.TurnInQuestRequested.TownerId),
                     appliedTick),
-                Command.IntentOneofCase.TalkToTownerRequested => ExecuteWorldIntent(
-                    player,
-                    participants,
-                    new DiabloTalkToTownerIntent(
-                        checked((int)command.TalkToTownerRequested.TownerId)),
-                    appliedTick),
+                Command.IntentOneofCase.TalkToTownerRequested => ExecuteTownerInteraction(player, participants, command, appliedTick),
                 Command.IntentOneofCase.SetFriendlyModeRequested => ExecuteWorldIntent(
                     player,
                     participants,
@@ -922,6 +909,34 @@ public sealed class StoreSimulationExecutor
             entityId,
             tick,
             state.Simulation.DialogueMessages));
+    }
+
+    private SimulationStepResult<CommandExecutionResult, DiabloGameplayEvent> ExecuteStoreOpening(
+        AuthoritativePlayerState player, Command command, ulong appliedTick)
+    {
+        var result = ExecuteStoreIntent(player, new DiabloOpenStoreIntent(command.OpenStoreRequested.StoreId), appliedTick);
+        if (result.Result.Succeeded) player.RecordStoreSessionOpening(command.ClientSequence);
+        return result;
+    }
+
+    private SimulationStepResult<CommandExecutionResult, DiabloGameplayEvent> ExecuteTownerInteraction(
+        AuthoritativePlayerState player, IReadOnlyList<AuthoritativePlayerState> participants, Command command, ulong appliedTick)
+    {
+        var result = ExecuteWorldIntent(player, participants,
+            new DiabloTalkToTownerIntent(checked((int)command.TalkToTownerRequested.TownerId)), appliedTick);
+        if (result.Result.Succeeded && command.TalkToTownerRequested.TownerId == 6 && simulation.WorldState.HasNativeCathedralItems)
+            player.RecordStoreSessionOpening(command.ClientSequence);
+        return result;
+    }
+
+    private SimulationStepResult<CommandExecutionResult, DiabloGameplayEvent> ExecuteStorePurchase(
+        AuthoritativePlayerState player, Command command, ulong appliedTick)
+    {
+        // The ledger resolves known attempts first. An unknown older command must not borrow a reopened shop.
+        if (!player.IsStorePurchaseSequenceCurrent(command.ClientSequence))
+            return new(CommandExecutionResult.Rejected(CommandRejectReason.NotAllowed));
+        return ExecuteStoreIntent(player,
+            new DiabloPurchaseIntent(command.PurchaseRequested.StoreId, command.PurchaseRequested.StoreSlot), appliedTick);
     }
 
     private SimulationStepResult<CommandExecutionResult, DiabloGameplayEvent> ExecuteStoreIntent(

@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Devilution.Diablo.Tests;
 
-public sealed class NativeWitchStoreTests
+public sealed partial class NativeWitchStoreTests
 {
     private static (NativeShrineTestFixture Fixture, StoreCatalog Catalog, DiabloStoreCommandProcessor Processor, AuthoritativePlayerState Player, DiabloRandom Random) Create()
     {

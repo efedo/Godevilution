@@ -542,7 +542,8 @@ public sealed partial class DiabloCohortCodec
     }
 
     private static bool IsOptionalStoreField(Type type, string name)
-        => type == typeof(DiabloStoreCatalogState) && name == nameof(DiabloStoreCatalogState.PersonalStocks);
+        => type == typeof(DiabloStoreCatalogState) && name == nameof(DiabloStoreCatalogState.PersonalStocks)
+            || type == typeof(StorePlayerSnapshot) && name == nameof(StorePlayerSnapshot.ActiveStoreOpeningSequence);
 
     /** Added actor mechanics retain the exact pre-Caves bytes when their state is unused. */
     private static bool IsOptionalNativeCavesField(Type type, string name)

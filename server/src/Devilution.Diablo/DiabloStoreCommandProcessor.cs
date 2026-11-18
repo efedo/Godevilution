@@ -181,7 +181,14 @@ public sealed partial class DiabloStoreCommandProcessor
 
         EnsureNativeWitchStock(player);
         player.ActiveStoreId = storeId;
+        BindStoreSession(player);
         return DiabloIntentResult.Accepted;
+    }
+
+    internal void BindStoreSession(AuthoritativePlayerState player)
+    {
+        if (player.ActiveStoreId is { } storeId)
+            player.BindStoreSession(catalog.CaptureSession(StockStoreId(storeId), player.EntityId));
     }
 
     private DiabloIntentResult ValidateOpenStore(AuthoritativePlayerState player, uint storeId)

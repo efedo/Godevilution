@@ -1087,6 +1087,7 @@ public sealed partial class DiabloSimulation
         if (restoredStore is not null
             && !storeCatalog.HasPersonalStock(storeCommands.StockStoreId(restoredStore.StoreId), destination.EntityId))
             storeCatalog.ReplaceStore(storeCommands.StockStoreId(restoredStore.StoreId), restoredStore.Items);
+        storeCommands.BindStoreSession(destination);
     }
 
 }

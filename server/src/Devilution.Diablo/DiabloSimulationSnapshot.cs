@@ -720,6 +720,7 @@ public sealed partial class DiabloSimulation
             player.Equipment.ToArray(),
             player.InventoryGrid.ToArray(),
             player.Belt.ToArray()) {
+            ActiveStoreOpeningSequence = player.ActiveStoreOpeningSequence,
             PositionX = player.PositionX,
             PositionY = player.PositionY,
             LifeMaximum = player.LifeMaximum,

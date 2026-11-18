@@ -157,7 +157,7 @@ public sealed record StoreItem(uint StoreSlot, uint ItemSeed, uint Price)
  */
 public sealed partial class StoreCatalog
 {
-    private readonly Dictionary<uint, Dictionary<uint, StoreItem>> stores = new();
+    private readonly Dictionary<uint, StoreStock> stores = new();
     private readonly Dictionary<uint, AuthoritativeStoreRole> roles = new();
     private readonly Dictionary<(uint StoreId, uint StoreSlot), NativePinnedStoreSlot> nativePinnedStoreSlots = [];
 
@@ -246,7 +246,7 @@ public sealed partial class StoreCatalog
         if (stores.ContainsKey(storeId))
             throw new ArgumentException($"Store {storeId} has already been registered.", nameof(storeId));
 
-        var stock = new Dictionary<uint, StoreItem>();
+        var stock = new StoreStock();
         foreach (var item in items) {
             if (!stock.TryAdd(item.StoreSlot, item))
                 throw new ArgumentException($"Store {storeId} contains duplicate slot {item.StoreSlot}.", nameof(items));
@@ -324,6 +324,7 @@ public sealed partial class StoreCatalog
         stock[1] = configuredFullHealing.Stock;
         nativePinnedStoreSlots.Add((healerStoreId, 0), configuredHealing.Policy);
         nativePinnedStoreSlots.Add((healerStoreId, 1), configuredFullHealing.Policy);
+        stock.InvalidateSessions();
     }
 
     private static void ValidatePinnedHealerCapabilityRow(
@@ -400,7 +401,7 @@ public sealed partial class StoreCatalog
         if (!stores.ContainsKey(storeId))
             throw new ArgumentException($"Store {storeId} is not registered.", nameof(storeId));
 
-        var stock = new Dictionary<uint, StoreItem>();
+        var stock = new StoreStock();
         foreach (var item in items) {
             ArgumentNullException.ThrowIfNull(item);
             if (!stock.TryAdd(item.StoreSlot, item)) {
@@ -410,6 +411,7 @@ public sealed partial class StoreCatalog
             }
         }
         ValidateNativePinnedStoreItems(storeId, stock);
+        stores[storeId].Session.Invalidate();
         stores[storeId] = stock;
     }
 
@@ -485,7 +487,7 @@ public sealed partial class StoreCatalog
 
         var restoredPersonal = ValidatePersonalStocks(states);
         var seenStoreIds = new HashSet<uint>();
-        var restoredStocks = new Dictionary<uint, Dictionary<uint, StoreItem>>();
+        var restoredStocks = new Dictionary<uint, StoreStock>();
         foreach (var state in states) {
             if (state is null)
                 throw new InvalidDataException("The store catalog checkpoint contains a null store.");
@@ -505,7 +507,7 @@ public sealed partial class StoreCatalog
                 throw new InvalidDataException(
                     $"The store catalog checkpoint contains null stock for store {state.StoreId}.");
 
-            var stock = new Dictionary<uint, StoreItem>();
+            var stock = new StoreStock();
             foreach (var item in state.Items) {
                 if (item is null || item.State is null)
                     throw new InvalidDataException(
@@ -529,6 +531,8 @@ public sealed partial class StoreCatalog
             ValidateNativePinnedStoreItems(storeId, stock);
         }
 
+        foreach (var personal in personalStocks.Values) personal.Session.Invalidate();
+        foreach (var stock in stores.Values) stock.Session.Invalidate();
         personalStocks.Clear();
         foreach (var (key, value) in restoredPersonal) personalStocks.Add(key, value);
         foreach (var (storeId, stock) in restoredStocks)

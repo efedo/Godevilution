@@ -29,6 +29,7 @@ public sealed class NativeWitchTownLoadTests
         Assert.True(source.Simulation.Execute(hero, new DiabloPurchaseIntent(2, finite.StoreSlot), 0).Succeeded);
         Assert.True(source.Simulation.Execute(hero, new DiabloCloseStoreIntent(), 0).Succeeded);
         hero.MarkLevelVisited(8);
+        if (inTown) Assert.True(source.Simulation.Execute(hero, new DiabloOpenStoreIntent(2), 0).Succeeded);
         if (!inTown) {
             var stairs = source.Simulation.WorldState.World!.WarpTargets.Single(warp => warp.SourceLevelId == 0 && warp.TargetLevelId == 1);
             hero.LevelId = 1; hero.PositionX = stairs.TargetX; hero.PositionY = stairs.TargetY;
@@ -63,7 +64,8 @@ public sealed class NativeWitchTownLoadTests
             store.Save(AuthoritativeTcpServer.ComposeCohortDocument(1, identity, module,
                 new AuthoritativeCommandCohortState(saved.Tick, 1, [new(session, [])]), 18, roster));
             var handshake = new ProtocolHandshake(new ProtocolServerIdentity("witch-town-load", ProtocolServerIdentity.IndependentIdentityProtocolSchemaVersion, hash, 20));
-            await using var server = new AuthoritativeTcpServer(new AuthoritativeCommandServer(leased), handshake,
+            var commands = new AuthoritativeCommandServer(leased);
+            await using var server = new AuthoritativeTcpServer(commands, handshake,
                 new FixedClock(saved.Tick), leased, port: 0, address: IPAddress.Loopback) { CohortStore = store };
             server.Start();
             var loaded = codec.Deserialize(selected.CaptureCohortState().SerializedState);
@@ -83,6 +85,31 @@ public sealed class NativeWitchTownLoadTests
                 }).ToArray();
                 Assert.Equal(offers, personal.Items);
                 Assert.Contains(personal.Items, item => item.StoreSlot == finite.StoreSlot);
+                Assert.Null(Assert.Single(loaded.Participants).Player.ActiveStoreId);
+                var stale = saved.Stores.Single(row => row.StoreId == 2).PersonalStocks!.Single().Items.First(old => old.StoreSlot >= 3
+                    && personal.Items.Any(current => current.StoreSlot == old.StoreSlot && current.Price <= hero.Gold
+                        && (current.ItemSeed, current.Price) != (old.ItemSeed, old.Price)));
+                var purchase = new Devilution.Protocol.V1.Command { ClientSequence = 1, RequestedTick = saved.Tick,
+                    PurchaseRequested = new() { StoreId = 2, StoreSlot = stale.StoreSlot } };
+                var refused = commands.Process(session, purchase, saved.Tick);
+                Assert.Equal(Devilution.Protocol.V1.CommandStatus.Rejected, refused.Status);
+                Assert.Equal(Devilution.Protocol.V1.CommandRejectReason.NotAllowed, refused.RejectReason);
+                var afterRefusal = codec.Deserialize(selected.CaptureCohortState().SerializedState);
+                Assert.Equal(loaded.Participants.Single().Player.Gold, afterRefusal.Participants.Single().Player.Gold);
+                Assert.Equal(loaded.RandomState, afterRefusal.RandomState);
+                // A fresh session cannot revive a refused purchase; the ledger keeps its original result.
+                var reopen = new Devilution.Protocol.V1.Command { ClientSequence = 3, RequestedTick = saved.Tick };
+                if (olderSave) reopen.TalkToTownerRequested = new() { TownerId = 6 };
+                else reopen.OpenStoreRequested = new() { StoreId = 2 };
+                Assert.Equal(Devilution.Protocol.V1.CommandStatus.Accepted, commands.Process(session, reopen, saved.Tick).Status);
+                // An older purchase that has never reached the ledger cannot borrow this new session either.
+                var delayed = purchase.Clone(); delayed.ClientSequence = 2;
+                var delayedReceipt = commands.Process(session, delayed, saved.Tick);
+                Assert.Equal(Devilution.Protocol.V1.CommandStatus.Rejected, delayedReceipt.Status);
+                Assert.Equal(Devilution.Protocol.V1.CommandRejectReason.NotAllowed, delayedReceipt.RejectReason);
+                var duplicate = commands.Process(session, purchase, saved.Tick);
+                Assert.Equal(Devilution.Protocol.V1.CommandStatus.Duplicate, duplicate.Status);
+                Assert.Equal(Devilution.Protocol.V1.CommandRejectReason.NotAllowed, duplicate.RejectReason);
             } else {
                 Assert.Equal(saved.RandomState, loaded.RandomState);
                 Assert.DoesNotContain(loaded.Stores.Single(row => row.StoreId == 2).PersonalStocks!.Single().Items,

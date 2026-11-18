@@ -34,7 +34,10 @@ public sealed partial class DiabloStoreCommandProcessor
                 binding, profile.ContentInventoryDimensions);
             return new StoreItem(checked((uint)index), raw.Seed, projection.Price, projection.State);
         }).ToArray();
+        var wasOpen = IsNativeWitchSession(player);
         catalog.SetPersonalStock(NativeWitchStoreId, new(player.EntityId, level, stock));
+        // Native InitStores closes the menu on load; saved open sessions have no runtime lease yet.
+        if (wasOpen) player.ActiveStoreId = null;
         random.Restore(result.FinalRandomState);
     }
 

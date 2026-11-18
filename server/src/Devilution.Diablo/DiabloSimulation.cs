@@ -1412,6 +1412,8 @@ public sealed partial class DiabloSimulation
     public void LoadParticipantLevel(AuthoritativePlayerState player)
     {
         ArgumentNullException.ThrowIfNull(player);
+        // Native stores.cpp InitStores clears the saved menu on a real load, for every vendor.
+        if (WorldState.HasNativeCathedralItems) player.ActiveStoreId = null;
         storeCommands.EnsureNativeWitchStock(player, refresh: true);
     }
 

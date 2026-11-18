@@ -128,6 +128,10 @@ public sealed record StorePlayerSnapshot(
     IReadOnlyList<int> InventoryGrid,
     IReadOnlyList<BeltStoreItem> Belt)
 {
+    /** Admission metadata for the current shop; absent in older saves, outside gameplay hashing. */
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public ulong ActiveStoreOpeningSequence { get; init; }
+
     /** Item currently carried by the native cursor and excluded from inventory totals. */
     public OwnedStoreItem? HeldItem { get; init; }
 
@@ -449,7 +453,29 @@ public sealed partial class AuthoritativePlayerState(
 
     public List<int> InventoryGrid { get; } = inventoryGrid.ToList();
 
-    public uint? ActiveStoreId { get; set; }
+    private uint? activeStoreId;
+    private StoreCatalog.Session? storeSession;
+    private ulong storeSessionOpeningSequence;
+
+    public uint? ActiveStoreId
+    {
+        get => storeSession is { IsCurrent: false } ? null : activeStoreId;
+        set { activeStoreId = value; storeSession = null; storeSessionOpeningSequence = 0; }
+    }
+
+    internal void BindStoreSession(StoreCatalog.Session? session) => storeSession = session;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ulong ActiveStoreOpeningSequence => ActiveStoreId is null ? 0 : storeSessionOpeningSequence;
+
+    /** A delayed purchase cannot borrow a later open command's session. */
+    public void RecordStoreSessionOpening(ulong sequence)
+    {
+        if (ActiveStoreId is not null) storeSessionOpeningSequence = sequence;
+    }
+
+    public bool IsStorePurchaseSequenceCurrent(ulong sequence)
+        => sequence == 0 || storeSessionOpeningSequence == 0 || sequence > storeSessionOpeningSequence;
 
     public List<OwnedStoreItem> Inventory { get; } = inventory?.ToList() ?? [];
 

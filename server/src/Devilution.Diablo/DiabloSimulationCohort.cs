@@ -836,6 +836,7 @@ public sealed partial class DiabloSimulation
             ? participant.EntityId
             : snapshot.EntityId;
         player.ActiveStoreId = snapshot.ActiveStoreId;
+        player.RecordStoreSessionOpening(snapshot.ActiveStoreOpeningSequence);
         player.RestoreNativeMana(snapshot.Mana, snapshot.ManaMaximum);
         player.RestoreNativeResourceBases(snapshot.NativeLifeBase, snapshot.NativeManaBase);
         player.FullyExploredLevelIds.UnionWith(snapshot.FullyExploredLevelIds ?? []);
@@ -907,6 +908,7 @@ public sealed partial class DiabloSimulation
                 || maps.Any(levelId => levelId == 0 || !AuthoritativeLevelIdentityRules.IsRegularLevel(levelId)))
             || snapshot.BaseLifeMaximum < 0
             || snapshot.BaseManaMaximum < 0
+            || (snapshot.ActiveStoreId is null && snapshot.ActiveStoreOpeningSequence != 0)
             || snapshot.NativeLifeBase.HasValue != snapshot.NativeManaBase.HasValue
             || snapshot.NativeLifeBase is < -(2000 << 6) || snapshot.NativeLifeBase > snapshot.BaseLifeMaximum
             || snapshot.NativeManaBase is < -(2000 << 6) || snapshot.NativeManaBase > snapshot.BaseManaMaximum)
@@ -1037,6 +1039,7 @@ public sealed partial class DiabloSimulation
     {
         return expected.Gold == actual.Gold
             && expected.ActiveStoreId == actual.ActiveStoreId
+            && expected.ActiveStoreOpeningSequence == actual.ActiveStoreOpeningSequence
             && expected.Experience == actual.Experience
             && expected.Life == actual.Life
             && expected.Mana == actual.Mana
@@ -1287,6 +1290,7 @@ public sealed partial class DiabloSimulation
         appliedNativeDunFragments.UnionWith(state.AppliedNativeDunFragmentIds);
 
         storeCatalog.RestoreAll(state.Stores);
+        foreach (var player in players) storeCommands.BindStoreSession(player);
         random.Restore(state.RandomState);
         worldCommands.RestoreCohortAllocators(state.Allocators.WorldCommand);
         combatCommands.RestoreCohortAllocators(state.Allocators.CombatCommand);
@@ -1527,6 +1531,7 @@ public sealed partial class DiabloSimulation
             player.Equipment.Select(CloneEquippedItem).ToArray(),
             player.InventoryGrid.ToArray(),
             player.Belt.Select(CloneBeltItem).ToArray()) {
+            ActiveStoreOpeningSequence = player.ActiveStoreOpeningSequence,
             PositionX = player.PositionX,
             PositionY = player.PositionY,
             LifeMaximum = player.LifeMaximum,

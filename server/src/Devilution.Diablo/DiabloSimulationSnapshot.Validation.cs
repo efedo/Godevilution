@@ -238,6 +238,7 @@ public sealed partial class DiabloSimulation
         destination.LevelId = source.LevelId;
         destination.StatusEffects = source.StatusEffects.ToList();
         destination.ActiveStoreId = source.ActiveStoreId;
+        destination.RecordStoreSessionOpening(source.ActiveStoreOpeningSequence);
         destination.RestoreNativeResourceBases(null, null);
         destination.Inventory.Clear();
         destination.Inventory.AddRange(source.Inventory);
@@ -866,6 +867,7 @@ public sealed partial class DiabloSimulation
             || source.LifeMaximum != (source.NativeLifeBase.HasValue ? Math.Clamp(expectedResources.LifeQ6, 64, 2000 << 6) : expectedResources.LifeQ6)
             || source.ManaMaximum >= 0 && source.ManaMaximum != (source.NativeManaBase.HasValue ? Math.Clamp(expectedResources.ManaQ6, 0, 2000 << 6) : expectedResources.ManaQ6)
             || (source.StashOpen && source.ActiveStoreId is not null)
+            || (source.ActiveStoreId is null && source.ActiveStoreOpeningSequence != 0)
             || !HasValidAttributeState(source.Attributes)) {
             throw new InvalidDataException(
                 "The authoritative save contains out-of-range player state.");
