@@ -9,7 +9,7 @@ internal static class NativeDeepCombatWait
     internal static async Task<CommandResult?> WaitAsync(Func<AcceptanceCommandBoundary.Observation> observe,
         Func<Task> nextFrame, Func<Task> heal, Func<PlayerSnapshot, bool> healingDue,
         Func<AcceptanceCommandBoundary.Observation, bool> expired, string context, ulong expectedIntent = 0,
-        Func<Snapshot, bool>? reached = null, Action? afterHealing = null)
+        Func<Snapshot, bool>? reached = null, Action? afterHealing = null, Action? onAdmitted = null)
     {
         CommandResult? actionReceipt = null;
         ulong? lastHealingAttempt = null;
@@ -23,6 +23,7 @@ internal static class NativeDeepCombatWait
             if (expired(state))
                 throw new InvalidOperationException($"{context} timed out; expectedIntent={expectedIntent}; {state.Describe()}.");
             if ((expectedIntent == 0 || actionReceipt is not null) && state.CommandsAdmitted) {
+                onAdmitted?.Invoke();
                 if (state.Player is { } player && healingDue(player) && lastHealingAttempt != state.Snapshot!.Tick) {
                     lastHealingAttempt = state.Snapshot.Tick;
                     await heal();

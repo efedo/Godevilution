@@ -40,6 +40,7 @@ public partial class SessionAcceptance
         try {
             for (var movement = 0; movement < maximumMoves; movement++) {
                 CheckHealingBudget();
+                RequireNativeHellEscapeReserve(main);
                 if (nativePath) {
                     await UseNativeHealingPotionIfNeeded(main);
                     CheckHealingBudget();

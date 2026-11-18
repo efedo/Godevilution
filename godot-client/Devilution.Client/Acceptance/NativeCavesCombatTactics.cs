@@ -7,11 +7,12 @@ namespace Devilution.Client.Acceptance;
 /** Caves and Hell trips use full heals; shallow journeys retain the ordinary Pepin purchase. */
 internal static class NativeCavesHealingStock
 {
-    internal static void RequireDepartureSupply(int supply, uint gold)
+    internal static void RequireDepartureSupply(int supply, uint gold, uint depth = 0)
     {
-        if (supply < NativeCavesCombatBudget.PotionsWithoutProgress)
+        var minimum = NativeHellTravelPolicy.Applies(depth) ? NativeHellTravelPolicy.EscapeReserve + 1 : NativeCavesCombatBudget.PotionsWithoutProgress;
+        if (supply < minimum)
             throw new InvalidOperationException($"Town restock cannot support another deep-floor fight: potions={supply}, Gold={gold}; "
-                + $"need at least {NativeCavesCombatBudget.PotionsWithoutProgress} healing items.");
+                + $"need at least {minimum} healing items.");
     }
 
     internal static int Select(IReadOnlyList<StoreItemSnapshot> rows, uint gold, bool caves)
@@ -25,6 +26,18 @@ internal static class NativeCavesHealingStock
                 return index;
         return -1;
     }
+}
+
+/** Hell travel should reach its stairs, without chasing a screen of knights into unblocked Snow Witch fire. */
+internal static class NativeHellTravelPolicy
+{
+    internal const int EscapeReserve = 4;
+    internal static bool Applies(uint depth) => depth is >= 13 and <= 16;
+    internal static bool AdjacentOnlyBeforeTravel(uint depth, bool routeBlocked) => Applies(depth) && !routeBlocked;
+    internal static bool MustRegroup(PlayerSnapshot player, int supply, bool escaping)
+        => !escaping && Applies(player.LevelId) && player.Life > 0 && supply <= EscapeReserve;
+    internal static bool RestockAfterKill(PlayerSnapshot player, int supply)
+        => (long)player.Life * 2 < player.LifeMaximum || supply <= EscapeReserve + NativeCavesCombatBudget.PotionsWithoutProgress;
 }
 
 /** Only a kill or a new per-monster health low counts as progress; regeneration cannot refund expenditure. */
@@ -248,6 +261,20 @@ internal sealed class NativeCavesCombatRecovery
 {
     private readonly Dictionary<uint, int> retreats = [];
     private readonly Dictionary<uint, NativeCavesCombatBudget> clearing = [];
+    private int escapeDepth;
+    internal bool IsEscaping => escapeDepth != 0;
+
+    internal IDisposable? BeginEscape(bool escaping)
+    {
+        if (!escaping) return null;
+        escapeDepth++;
+        return new EscapeScope(this);
+    }
+
+    private sealed class EscapeScope(NativeCavesCombatRecovery owner) : IDisposable
+    {
+        public void Dispose() => owner.escapeDepth--;
+    }
 
     internal static bool SupportsLevel(uint level)
         => NativeDungeonFamilies.At(level) is { Available: true, FirstDepth: >= NativeDungeonFamilies.CavesFirstDepth };

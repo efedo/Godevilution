@@ -22,7 +22,16 @@ public partial class SessionAcceptance
                         if (watchdog.Exhausted(after, NativeHealingSupply(after.Players.Single())))
                             throw new NativeWarriorRetreatException($"Native deep-floor wait spent {watchdog.Spent} potions without damage or a kill: {context}; "
                                 + DescribeNativeWarriorSurroundings(main));
-                    });
+                    }, onAdmitted: () => RequireNativeHellEscapeReserve(main));
+    }
+
+    private void RequireNativeHellEscapeReserve(Main main)
+    {
+        var player = main.ObservedSnapshot!.Players.Single();
+        var supply = NativeHealingSupply(player);
+        if (NativeHellTravelPolicy.MustRegroup(player, supply, nativeCavesCombatRecovery.IsEscaping))
+            throw new NativeWarriorRetreatException($"Hell escape reserve reached: {supply} healing items remain; "
+                + DescribeNativeWarriorSurroundings(main));
     }
 
     private async Task EngageNativeCavesPackAsync(Main main, NativeCavesPackEncounter encounter)
@@ -75,6 +84,7 @@ public partial class SessionAcceptance
             await StopNativeTravelAsync(main);
             return;
         }
+        using var escape = nativeCavesCombatRecovery.BeginEscape(true);
         // CancelTravel stops the client route only. A real current-tile click also replaces
         // the server's pending long walk when there is no safe observed retreat cell.
         var point = guard?.Retreat ?? (X: player.PositionX, Y: player.PositionY);
