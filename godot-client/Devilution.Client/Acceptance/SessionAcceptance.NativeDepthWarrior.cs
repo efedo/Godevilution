@@ -157,8 +157,15 @@ public partial class SessionAcceptance
             // From L5 and below, the way home is L5's warp-up, which opens the Town warp (batch 2.2c).
             var stairsUpTo = target >= NativeWarriorTownWarpDepth ? (int)NativeDepthResumeEvidence.ReturnWarpDepth(target) : 0;
             if (NativeCavesCombatRecovery.SupportsLevel(target) && await EscapeViaNativeTownPortalAsync(main)) {
+                var returnPortal = NativeTownPortalRetreat.OwnedPortal(main.ObservedSnapshot!, target)?.Clone()
+                    ?? throw new InvalidOperationException("The final portal escape lost its exact owned return before restocking.");
                 await VisitNativeWarriorTownAsync(main);
-                await TravelNativeWarriorAsync(main, directory, (uint)stairsUpTo, flee: true);
+                using var warpApproachEscape = nativeCavesCombatRecovery.BeginEscape(true);
+                await NativeTownWarpJourney.ReachFloorAsync((uint)stairsUpTo,
+                    () => ObserveNativeWarriorTownWarp(main, (uint)stairsUpTo),
+                    destination => TravelNativeWarriorAsync(main, directory, destination, flee: true),
+                    () => NativeTownPortalRetreat.ReturnAsync(returnPortal, () => main.ObservedSnapshot!,
+                        () => CheckNativeJourneySafetyAsync(main), portal => EnterNativeEscapePortalAsync(main, portal)));
             } else {
                 for (var destination = (int)target - 1; destination >= stairsUpTo; destination--)
                     await TravelNativeWarriorAsync(main, directory, (uint)destination, flee: NativeHellTravelPolicy.Applies(target));
@@ -265,16 +272,17 @@ public partial class SessionAcceptance
     private async Task<object> NativeWarriorTownWarpLegAsync(Main main, string directory, uint warpDepth)
     {
         using var timed = NativeWarriorStep("travel", "Town warp leg");
-        NativeTownWarpJourney.Observation Observe()
-        {
-            var player = main.ObservedSnapshot!.Players.Single();
-            return new(player.LevelId, NativeWarriorTownWarpOpen(main, warpDepth), player.PositionX, player.PositionY);
-        }
-        var evidence = await NativeTownWarpJourney.RunAsync(warpDepth, Observe,
+        var evidence = await NativeTownWarpJourney.RunAsync(warpDepth, () => ObserveNativeWarriorTownWarp(main, warpDepth),
             destination => TravelNativeWarriorAsync(main, directory, destination, flee: NativeHellTravelPolicy.Applies(warpDepth)));
         GD.Print($"Native Warrior {(evidence.AlreadyOpenBefore ? "reused the previously opened" : "opened the")} Town warp "
             + $"at ({evidence.ArrivalX},{evidence.ArrivalY}) and took it to L{warpDepth} and back");
         return evidence;
+    }
+
+    private static NativeTownWarpJourney.Observation ObserveNativeWarriorTownWarp(Main main, uint warpDepth)
+    {
+        var player = main.ObservedSnapshot!.Players.Single();
+        return new(player.LevelId, NativeWarriorTownWarpOpen(main, warpDepth), player.PositionX, player.PositionY);
     }
 
     private static bool NativeWarriorTownWarpOpen(Main main, uint warpDepth)

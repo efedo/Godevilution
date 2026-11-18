@@ -77,14 +77,29 @@ internal static class NativeTownPortalRetreat
     {
         var portal = await EscapeAsync(observe, safety, cast, enter);
         if (portal is null) return false;
-        await safety(); await restock(); await safety();
-        var current = observe().Portals.SingleOrDefault(value => value.PortalId == portal.PortalId);
-        if (current is null || current.OwnerEntityId != portal.OwnerEntityId || current.SourceLevelId != portal.SourceLevelId)
+        await safety(); await restock();
+        await ReturnAsync(portal, observe, safety, enter);
+        return true;
+    }
+
+    /** Reuse the exact escape endpoint after shopping, including before the first native warp-up trip. */
+    internal static async Task ReturnAsync(PortalSnapshot portal, Func<Snapshot> observe, Func<Task> safety,
+        Func<PortalSnapshot, Task> enter)
+    {
+        await safety();
+        var before = observe();
+        var current = before.Portals.SingleOrDefault(value => value.PortalId == portal.PortalId);
+        if (before.Players.Single().LevelId != 0 || current is null
+            || current.OwnerEntityId != portal.OwnerEntityId || current.OwnerEntityId != before.Players.Single().EntityId
+            || current.SourceLevelId != portal.SourceLevelId || current.DestinationLevelId != 0
+            || !current.Bidirectional || current.RemainingTicks == 0
+            || current.SourcePositionX != portal.SourcePositionX || current.SourcePositionY != portal.SourcePositionY
+            || current.DestinationPositionX != portal.DestinationPositionX || current.DestinationPositionY != portal.DestinationPositionY)
             throw new InvalidOperationException("Town restock lost the exact owned Town Portal return.");
         await enter(current);
         var after = observe();
         if (after.Players.Single().LevelId != portal.SourceLevelId || after.Portals.Any(value => value.PortalId == portal.PortalId))
             throw new InvalidOperationException("Town Portal owner return did not resume its source floor and close the portal.");
-        await safety(); return true;
+        await safety();
     }
 }

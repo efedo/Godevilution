@@ -88,6 +88,88 @@ public sealed class NativeTownPortalRetreatTests
         Assert.Equal(1, NativeTownPortalRetreat.Scrolls(scene.Players[0]));
     }
 
+    [Theory]
+    [InlineData(12U, false)] [InlineData(12U, true)]
+    [InlineData(15U, false)] [InlineData(15U, true)]
+    public async Task FinalPortalEscapeReachesTheWarpFloorWithoutInventingAClosedTownRoute(uint source, bool open)
+    {
+        // 28ai Caves: portal escape from L12 left all Town warps closed. Adria
+        // restocking cannot unlock the L9 warp; only the native warp-up trip does.
+        var scene = Scene(); scene.Players[0].LevelId = source; scene.Players[0].Gold = 10000;
+        var owned = Portal(); owned.PortalId = 536870912; owned.SourceLevelId = source;
+        scene.Portals.Add(owned);
+        var depth = NativeDepthResumeEvidence.ReturnWarpDepth(source);
+        scene.LevelGeometry.Add(new LevelGeometrySnapshot { LevelId = 0, WarpTriggers = {
+            new WarpTriggerSnapshot { WarpId = 9, TargetLevelId = depth, Available = open },
+        } });
+        var trips = new List<uint>(); var returns = 0; var shops = 0;
+        Task Enter(PortalSnapshot portal) {
+            Assert.Equal(owned.PortalId, portal.PortalId);
+            var player = scene.Players[0]; player.LevelId = player.LevelId == 0 ? source : 0;
+            if (player.LevelId == source) { returns++; scene.Portals.Clear(); }
+            return Task.CompletedTask;
+        }
+        var escaped = await NativeTownPortalRetreat.EscapeAsync(() => scene, () => Task.CompletedTask,
+            () => throw new Exception("The exact portal is already open"), Enter);
+        Assert.NotNull(escaped); Assert.Equal(0U, scene.Players[0].LevelId);
+        shops++; scene.Players[0].Gold -= 200; scene.Players[0].Inventory.Add(new ItemSnapshot { State = Scroll() });
+        NativeTownWarpJourney.Observation Observe() => new(scene.Players[0].LevelId,
+            scene.LevelGeometry[0].WarpTriggers[0].Available, scene.Players[0].PositionX, scene.Players[0].PositionY);
+        Task Travel(uint destination) {
+            var player = scene.Players[0];
+            if (player.LevelId == 0)
+                _ = scene.LevelGeometry[0].WarpTriggers.Single(route => route.Available && route.TargetLevelId == destination);
+            else if (destination == 0) {
+                Assert.Equal(depth, player.LevelId); scene.LevelGeometry[0].WarpTriggers[0].Available = true;
+                (player.PositionX, player.PositionY) = depth == 9 ? (18, 69) : (41, 81);
+            } else Assert.Equal(player.LevelId - 1, destination);
+            player.LevelId = destination; trips.Add(destination); return Task.CompletedTask;
+        }
+        await NativeTownWarpJourney.ReachFloorAsync(depth, Observe, Travel,
+            () => NativeTownPortalRetreat.ReturnAsync(escaped, () => scene, () => Task.CompletedTask, Enter));
+        Assert.Equal(depth, scene.Players[0].LevelId);
+        Assert.Equal(open ? 0 : 1, returns); Assert.Equal(1, shops);
+        Assert.Equal(open ? new[] { depth } : Enumerable.Range((int)depth, (int)(source - depth)).Reverse().Select(level => (uint)level), trips);
+        var evidence = await NativeTownWarpJourney.RunAsync(depth, Observe, Travel);
+        Assert.Equal(open, evidence.AlreadyOpenBefore); Assert.Equal(!open, evidence.OpenedDuringLeg);
+        Assert.Equal(0U, scene.Players[0].LevelId);
+    }
+
+    [Theory]
+    [InlineData("id")] [InlineData("owner")] [InlineData("floor")]
+    [InlineData("source-cell")] [InlineData("town-cell")] [InlineData("expired")]
+    public async Task AClosedWarpFallbackStillRequiresItsExactUnchangedOwnedPortal(string change)
+    {
+        var scene = Scene(); scene.Players[0].LevelId = 0;
+        var escaped = Portal(); var current = escaped.Clone(); scene.Portals.Add(current);
+        switch (change) {
+        case "id": current.PortalId++; break;
+        case "owner": current.OwnerEntityId++; break;
+        case "floor": current.SourceLevelId--; break;
+        case "source-cell": current.SourcePositionX++; break;
+        case "town-cell": current.DestinationPositionY++; break;
+        case "expired": current.RemainingTicks = 0; break;
+        }
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => NativeTownPortalRetreat.ReturnAsync(
+            escaped, () => scene, () => Task.CompletedTask, _ => throw new Exception("No unrelated portal entry")));
+        Assert.Contains("exact owned Town Portal return", error.Message);
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task TheFallbackReturnMustReachItsSourceAndCloseTheOwnersPortal(bool wrongFloor)
+    {
+        var scene = Scene(); scene.Players[0].LevelId = 0; scene.Portals.Add(Portal());
+        var escaped = scene.Portals[0].Clone();
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => NativeTownPortalRetreat.ReturnAsync(
+            escaped, () => scene, () => Task.CompletedTask, _ => {
+                scene.Players[0].LevelId = wrongFloor ? 13U : 14U;
+                if (wrongFloor) scene.Portals.Clear();
+                return Task.CompletedTask;
+            }));
+        Assert.Contains("resume its source floor and close the portal", error.Message);
+    }
+
     [Fact]
     public async Task RestockLosingTheOwnedPortalFailsInsteadOfReturningByAnUnrelatedRoute()
     {

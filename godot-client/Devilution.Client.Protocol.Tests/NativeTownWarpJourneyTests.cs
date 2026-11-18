@@ -6,6 +6,28 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed class NativeTownWarpJourneyTests
 {
     [Theory]
+    [InlineData(0U)] [InlineData(8U)] [InlineData(13U)]
+    public async Task AClosedCavesWarpCannotUseAMissingOrWrongFamilyPortalReturn(uint returnedLevel)
+    {
+        var state = new NativeTownWarpJourney.Observation(0, false, 80, 21);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => NativeTownWarpJourney.ReachFloorAsync(9,
+            () => state, _ => throw new Exception("No route may be invented from the wrong portal floor"),
+            () => { state = state with { Level = returnedLevel }; return Task.CompletedTask; }));
+        Assert.Contains("owned portal did not return within L9-L12", error.Message);
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task PortalRestockWarpApproachStillRequiresTheExactArrival(bool open)
+    {
+        var state = new NativeTownWarpJourney.Observation(0, open, 80, 21);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => NativeTownWarpJourney.ReachFloorAsync(9,
+            () => state, _ => Task.CompletedTask,
+            () => { state = state with { Level = 12 }; return Task.CompletedTask; }));
+        Assert.Contains(open ? "open Town warp did not reach L9" : "up stairs did not reach L11", error.Message);
+    }
+
+    [Theory]
     [InlineData(5U, 49, 22)] [InlineData(9U, 18, 69)] [InlineData(13U, 41, 81)]
     public async Task AClosedWarpMustOpenAndCompleteTheRealRoundTrip(uint depth, int x, int y)
     {

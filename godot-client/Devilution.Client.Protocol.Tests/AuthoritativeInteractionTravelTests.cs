@@ -132,6 +132,53 @@ public sealed class AuthoritativeInteractionTravelTests
     }
 
     [Fact]
+    public void TownPortalReturnWaitsForNativeWalkContinuationBeforeSendingTheExactInteraction()
+    {
+        // 28ai Hell: Adria (80,21), accepted movement 568@46585, then idle at (57,40),
+        // portal 536870912 still present; no UsePortal was ever submitted.
+        var scene = State(); scene.Tick = 46584;
+        var player = scene.Players[0]; player.PositionX = 80; player.PositionY = 21;
+        scene.Portals.Add(new PortalSnapshot { PortalId = 536870912, OwnerEntityId = 1,
+            SourceLevelId = 15, SourcePositionX = 84, SourcePositionY = 41,
+            DestinationLevelId = 0, DestinationPositionX = 57, DestinationPositionY = 40,
+            Bidirectional = true, RemainingTicks = 1 });
+        var target = Assert.Single(AuthoritativeWorldDestinationSelector.GetDestinations(scene));
+        var travel = new AuthoritativeInteractionTravel();
+        travel.Start(scene, target.X, target.Y, target.CreateInteraction(), true);
+        Assert.NotNull(travel.Next(scene, null, true, 0, true, false)!.MoveRequested);
+        travel.Submitted(568, player);
+        var receipt = new CommandResult { ClientSequence = 568, AppliedTick = 46585, Status = CommandStatus.Accepted };
+        scene.Tick = receipt.AppliedTick; player.NativeWalkPathPending = true;
+        // CaptureNativeDestinationPath admits the path while the first walk has not started.
+        Assert.Null(travel.Next(scene, receipt, true, 0, true, false));
+        Assert.True(travel.Active);
+        player.PositionX = 79; scene.Tick++;
+        // Stand can recur between native walk actions while more directions remain.
+        Assert.Null(travel.Next(scene, receipt, true, 0, true, false));
+        Assert.True(travel.Active);
+        player.PositionX = 57; player.PositionY = 40; scene.Tick += 150;
+        Assert.Null(travel.Next(scene, receipt, true, 0, true, true));
+        player.NativeWalkPathPending = false;
+        var interaction = travel.Next(scene, receipt, true, 0,
+            AuthoritativeWorldDestinationSelector.IsPresent(scene, target.X, target.Y, target.CreateInteraction()),
+            AuthoritativeInteractionRange.IsAtPortalEndpoint(player, scene.Portals[0]));
+        Assert.Equal(536870912U, interaction!.UsePortalRequested.PortalId);
+        Assert.False(travel.Active);
+        Assert.Null(travel.Next(scene, receipt, true, 0, true, true));
+    }
+
+    [Fact]
+    public void ANewInteractionDoesNotReplaceAnAlreadyQueuedNativeWalk()
+    {
+        var scene = State(); scene.Players[0].NativeWalkPathPending = true;
+        var travel = Start(scene);
+        Assert.Null(travel.Next(scene, null, true, 0, true, false));
+        Assert.True(travel.Active);
+        scene.Players[0].NativeWalkPathPending = false;
+        Assert.NotNull(travel.Next(scene, null, true, 0, true, false)!.MoveRequested);
+    }
+
+    [Fact]
     public void CannotStartWithoutLivePlayerOrOverwriteInFlightSequence()
     {
         var snapshot = State();

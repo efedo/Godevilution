@@ -87,5 +87,5 @@ public sealed class AuthoritativeInteractionTravel
     }
 
     private static bool Settled(PlayerSnapshot player)
-        => player.CombatMode == PlayerCombatMode.Stand && player.CurrentAction is null;
+        => AuthoritativePlayerSettlement.IsSettled(player, pendingCommandCount: 0);
 }
