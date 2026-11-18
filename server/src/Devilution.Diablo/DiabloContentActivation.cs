@@ -227,6 +227,27 @@ public sealed record DiabloContentActivation
     /** Validated native set-level map assets and entry points used by activation. */
     public AuthoritativeSetLevelMapCatalog? SetLevelMaps { get; }
 
+    /** Acceptance-only played equipment uses the native generator and the ordinary item projection. */
+    public EquippedStoreItem CreateNativeTestEquipment(uint slot, uint itemId, uint seed, int itemLevel)
+    {
+        if (seed == 0 || itemLevel is < 1 or > 50) throw new InvalidDataException("Invalid native test equipment roll.");
+        var profile = TrustedOptions?.NativeCathedralItems
+            ?? throw new InvalidDataException("Native test equipment requires the compiled native item profile.");
+        var definition = Simulation.Items!.GetRequired(itemId);
+        var result = AuthoritativeCathedralThemeItemGenerator.SetupAllItems(
+            new(seed, definition.NativeItemIndex, itemLevel, 0, true, false, ResetBeforeGetItemAttrs: true),
+            profile.ItemCatalog, profile.ItemPolicy);
+        if (result.Item.Magical != 1) throw new InvalidDataException("A native test equipment seed must produce ordinary magic gear.");
+        var runtime = new AuthoritativeCathedralItemRuntime(profile);
+        // Played gear may predate this fresh world's L1 bindings (for example a deep-floor ring).
+        var binding = new AuthoritativeCathedralItemContentBinding(definition.NativeItemIndex, definition.ItemId,
+            definition.StableSymbol, definition.InventoryWidth, definition.InventoryHeight, definition.SpellSourceKind, definition.ItemActionKind);
+        var state = runtime.ProjectNativeItem(0, 1, seed, 0, result.Item with { Identified = true },
+            binding, profile.ContentInventoryDimensions).State;
+        if (state.StableItemId != itemId) throw new InvalidDataException("Native test equipment changed its base item.");
+        return new(slot, seed, state);
+    }
+
     /** Validated cumulative character-level experience thresholds. */
     public AuthoritativeExperienceCatalog? Experience { get; }
 }

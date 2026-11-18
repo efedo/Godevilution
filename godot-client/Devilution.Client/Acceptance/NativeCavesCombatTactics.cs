@@ -87,7 +87,7 @@ internal sealed class NativeCavesTravelGuard
         var geometry = snapshot.LevelGeometry.Single(level => level.LevelId == player.LevelId);
         var nearby = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion
             && !monster.SneakHidden && monster.LevelId == player.LevelId
-            && Distance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY) <= 6
+            && Distance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY) <= 10
             && AuthoritativeMonsterPresentationVisibility.IsVisible(monster, player.LevelId, geometry,
                 player.PositionX, player.PositionY, player.LightRadius)).ToArray();
         if (nearby.Length < 3) {
@@ -102,14 +102,29 @@ internal sealed class NativeCavesTravelGuard
             && !blocked.Contains(point.Y * geometry.Width + point.X))
             .OrderByDescending(point => Distance(player.PositionX, player.PositionY, point.X, point.Y)).ToArray();
         Retreat = candidates.Length == 0 ? null : candidates[0];
-        if (Retreat is not null)
-            ThreatEntityId = nearby.OrderBy(monster => Distance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY))
-                .ThenBy(monster => monster.EntityId).First().EntityId;
-        return Retreat is not null;
+        ThreatEntityId = nearby.OrderBy(monster => Distance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY))
+            .ThenBy(monster => monster.EntityId).First().EntityId;
+        // Stop even without a free retreat tile. Continuing the long route would enter the pack.
+        return true;
     }
 
     private static long Distance(int x, int y, int targetX, int targetY)
         => Math.Max(Math.Abs((long)x - targetX), Math.Abs((long)y - targetY));
+}
+
+/** A blocked exit needs a hole in its adjacent pack, not another identical stair click. No chasing while fleeing. */
+internal static class NativeCavesExitDefense
+{
+    internal static uint? Target(Snapshot snapshot, PlayerSnapshot player, bool routeBlocked)
+    {
+        if (!routeBlocked || !NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) return null;
+        return snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden
+                && monster.LevelId == player.LevelId
+                && Math.Max(Math.Abs(monster.PositionX - player.PositionX), Math.Abs(monster.PositionY - player.PositionY)) <= 1
+                && AuthoritativeTargetSelector.SelectCombatTarget(snapshot, player.EntityId, monster.PositionX, monster.PositionY) == monster.EntityId)
+            .OrderBy(monster => monster.HitPointsQ6).ThenBy(monster => monster.EntityId)
+            .Select(monster => (uint?)monster.EntityId).FirstOrDefault();
+    }
 }
 
 /** At most two resupply trips without new damage or a kill; health lows survive Town returns. */

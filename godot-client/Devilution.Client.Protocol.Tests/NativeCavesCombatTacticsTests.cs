@@ -100,7 +100,7 @@ public sealed class NativeCavesCombatTacticsTests
         Assert.True(guard.Observe(scene, player));
         Assert.Equal((10, 7), guard.Retreat);
         scene.Monsters.Add(new MonsterSnapshot { EntityId = 100, LevelId = 11, Alive = true, PositionX = 10, PositionY = 7 });
-        Assert.False(guard.Observe(scene, player));
+        Assert.True(guard.Observe(scene, player));
         Assert.Null(guard.Retreat);
     }
 
@@ -115,7 +115,7 @@ public sealed class NativeCavesCombatTacticsTests
         scene.Monsters.Add(Enumerable.Range(0, 3).Select(index => new MonsterSnapshot {
             EntityId = (uint)index + 10, LevelId = 12, Alive = true, PositionX = 6 + index, PositionY = 9,
         }));
-        Assert.False(guard.Observe(scene, player));
+        Assert.True(guard.Observe(scene, player));
         Assert.Null(guard.Retreat);
     }
 
@@ -276,6 +276,45 @@ public sealed class NativeCavesCombatTacticsTests
         Assert.False(budget.Exhausted(scene, 13));
         await Trip();
         await Assert.ThrowsAsync<InvalidOperationException>(Trip);
+    }
+
+    [Fact]
+    public void GuardStopsAtTheVisiblePackBeforeItEntersTheOldSixTileBoundary()
+    {
+        var scene = Scene(10); var player = scene.Players[0]; player.LightRadius = 10;
+        player.PositionX = 10; player.PositionY = 2;
+        var guard = new NativeCavesTravelGuard();
+        Assert.False(guard.Observe(scene, player));
+        player.PositionY = 3;
+        scene.Monsters.Add(Enumerable.Range(0, 8).Select(index => new MonsterSnapshot {
+            EntityId = (uint)index + 10, LevelId = 10, NativeMonsterType = 85,
+            Alive = true, PositionX = 9 + index % 3, PositionY = 10 + index / 3,
+        }));
+        Assert.True(guard.Observe(scene, player));
+        Assert.Equal((10, 2), guard.Retreat);
+        Assert.NotNull(guard.ThreatEntityId);
+    }
+
+    [Theory]
+    [InlineData(10U)] [InlineData(14U)]
+    public void BlockedRetreatFightsAReachableAdjacentAttackerWithoutChasingOrRemovingItsBudget(uint level)
+    {
+        var scene = Scene(level); var player = scene.Players[0]; player.PositionX = player.PositionY = 10;
+        player.Life = 12480; player.LifeMaximum = 13952;
+        scene.Monsters.Add(Enumerable.Range(0, 8).Select(index => new MonsterSnapshot {
+            EntityId = (uint)index + 10, LevelId = level, NativeMonsterType = 85,
+            Alive = true, HitPointsQ6 = (64 + index) * 64, PositionX = 9 + index % 3, PositionY = 9 + index / 3,
+        }));
+        scene.Monsters.RemoveAt(4); // The centre is occupied by the player.
+        Assert.Null(NativeCavesExitDefense.Target(scene, player, routeBlocked: false));
+        Assert.Equal(10U, NativeCavesExitDefense.Target(scene, player, routeBlocked: true));
+        var budget = new NativeCavesCombatBudget(scene, 8);
+        Assert.False(budget.Exhausted(scene, 7));
+        Assert.False(budget.Exhausted(scene, 6));
+        Assert.True(budget.Exhausted(scene, 5));
+        scene.Monsters.Clear();
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 100, LevelId = level, Alive = true, PositionX = 16, PositionY = 10 });
+        Assert.Null(NativeCavesExitDefense.Target(scene, player, routeBlocked: true));
     }
 
     private static Snapshot Scene(uint level = 11)

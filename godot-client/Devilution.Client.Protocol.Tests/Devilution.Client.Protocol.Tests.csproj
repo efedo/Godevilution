@@ -83,6 +83,7 @@
              Link="Acceptance/NativeThemeObjectJourneyEvidence.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeMeleePursuit.cs" Link="Acceptance/NativeMeleePursuit.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeCavesCombatTactics.cs" Link="Acceptance/NativeCavesCombatTactics.cs" />
+    <Compile Include="../Devilution.Client/Acceptance/NativeDeepCombatWait.cs" Link="Acceptance/NativeDeepCombatWait.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeCombatApproachTarget.cs"
              Link="Acceptance/NativeCombatApproachTarget.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeCatacombsDoorTrapObservation.cs"

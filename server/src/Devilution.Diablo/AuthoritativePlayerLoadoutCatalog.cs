@@ -262,13 +262,15 @@ public sealed class AuthoritativePlayerLoadoutCatalog
 
         foreach (var startingItem in (testStart?.Apply(loadout.Items) ?? loadout.Items).OrderBy(item => item.Order)) {
             var loadoutItem = startingItem;
-            var seed = CreateUniqueItemSeed(
-                sessionId,
-                classId,
-                loadoutItem,
-                usedSeeds);
+            var generated = loadoutItem.Location == DiabloPlayerLoadoutItemLocation.Equipment
+                ? testStart?.GeneratedEquipment?.GetValueOrDefault(loadoutItem.Slot) : null;
+            var seed = generated?.ItemSeed ?? CreateUniqueItemSeed(sessionId, classId, loadoutItem, usedSeeds);
+            if (generated is not null && !usedSeeds.Add(seed))
+                throw new InvalidDataException("Native test equipment contains a duplicate item seed.");
             var itemDefinition = items.GetRequired(loadoutItem.ItemId);
-            var state = items.Generate(loadoutItem.ItemId, seed) with {
+            if (generated is not null && generated.State.StableItemId != itemDefinition.ItemId)
+                throw new InvalidDataException("Native test equipment does not match its loadout slot.");
+            var state = (generated?.State ?? items.Generate(loadoutItem.ItemId, seed)) with {
                 StatFlag = itemDefinition.MinimumStrength <= attributes.Strength.Current
                     && itemDefinition.MinimumMagic <= attributes.Magic.Current
                     && itemDefinition.MinimumDexterity <= attributes.Dexterity.Current,
@@ -811,6 +813,9 @@ public sealed record DiabloPlayerTestStart(
     IReadOnlyDictionary<uint, uint> BeltItemIds,
     uint? Gold)
 {
+    /** Optional played gear is constructed only by the --test-participant native generator. */
+    public IReadOnlyDictionary<uint, EquippedStoreItem>? GeneratedEquipment { get; init; }
+
     /** The class loadout with the given equipment and belt slots replaced. */
     public IReadOnlyList<AuthoritativePlayerLoadoutItemDefinition> Apply(IReadOnlyList<AuthoritativePlayerLoadoutItemDefinition> loadout)
     {

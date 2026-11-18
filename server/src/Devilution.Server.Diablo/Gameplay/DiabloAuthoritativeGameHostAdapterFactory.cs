@@ -169,7 +169,7 @@ public sealed class DiabloAuthoritativeGameHostAdapterFactory
         if (testParticipant is not null && !isNativePopulationProfile)
             throw new NotSupportedException("A test participant is supported only on native-populated profiles.");
         var testStart = testParticipant?.ToTestStart(activatedContent.Simulation.Items
-            ?? throw new InvalidDataException("A test participant requires the active item catalog."));
+            ?? throw new InvalidDataException("A test participant requires the active item catalog."), activatedContent);
         return new StoreSimulationExecutor(
             activatedContent,
             (sessionId, requestedClassId) => {

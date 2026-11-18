@@ -428,10 +428,15 @@ public partial class SessionAcceptance
                 Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
                 Input.FlushBufferedEvents();
             }
-            await Until(() => AcceptanceCommandBoundary.CommandSettled(ObserveNativeCommandBoundary(main), sequence,
-                    "The cardinal native chest approach command"),
-                "The cardinal native chest approach command did not settle.", stageSeconds: 10);
-            var receipt = main.ObservedCommandResult!;
+            CommandResult receipt;
+            if (NativeCavesCombatRecovery.SupportsLevel(player.LevelId))
+                receipt = (await WaitForNativeDeepCombatAsync(main, "The cardinal native chest approach command", sequence))!;
+            else {
+                await Until(() => AcceptanceCommandBoundary.CommandSettled(ObserveNativeCommandBoundary(main), sequence,
+                        "The cardinal native chest approach command"),
+                    "The cardinal native chest approach command did not settle.", stageSeconds: 10);
+                receipt = main.ObservedCommandResult!;
+            }
             // A wall trap can start Block/GetHit after the standing snapshot that
             // queued this key. Keep the target and retry from a fresh settled boundary.
             var actorBlocked = receipt is { Status: CommandStatus.Rejected, RejectReason: CommandRejectReason.InvalidTarget }
@@ -488,6 +493,11 @@ public partial class SessionAcceptance
     /** Wait before reading the next route snapshot; recovery or admission can change its starting cell. */
     private Task WaitForNativeCommandBoundaryAsync(Main main, string context, bool settlePlayer = true)
     {
+        // This boundary has no particular action receipt to validate; callers plan from its latest snapshot.
+        // Potion preparation passes false, so it cannot recursively request another heal.
+        if (settlePlayer && main.ObservedSnapshot?.Players.SingleOrDefault() is { } player
+            && NativeCavesCombatRecovery.SupportsLevel(player.LevelId))
+            return WaitForNativeDeepCombatAsync(main, context);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var startTick = main.ObservedSnapshot?.Tick;
         return AcceptanceCommandBoundary.WaitAsync(() => ObserveNativeCommandBoundary(main), Frame,

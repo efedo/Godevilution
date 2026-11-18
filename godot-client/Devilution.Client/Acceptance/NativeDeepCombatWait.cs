@@ -1,0 +1,39 @@
+using Devilution.Client.Protocol;
+using Devilution.Protocol.V1;
+
+namespace Devilution.Client.Acceptance;
+
+/** Healing is allowed during native actions; retain the action's receipt when a potion admits a newer one. */
+internal static class NativeDeepCombatWait
+{
+    internal static async Task<CommandResult?> WaitAsync(Func<AcceptanceCommandBoundary.Observation> observe,
+        Func<Task> nextFrame, Func<Task> heal, Func<PlayerSnapshot, bool> healingDue,
+        Func<AcceptanceCommandBoundary.Observation, bool> expired, string context, ulong expectedIntent = 0,
+        Func<Snapshot, bool>? reached = null, Action? afterHealing = null)
+    {
+        CommandResult? actionReceipt = null;
+        ulong? lastHealingAttempt = null;
+        while (true) {
+            var state = observe();
+            AcceptanceCommandBoundary.RequireAlive(state, context);
+            if (actionReceipt is null && expectedIntent != 0 && state.Snapshot is { } admitted
+                && state.Receipt is { } receipt && admitted.Tick >= receipt.AppliedTick
+                && AuthoritativeCommandOutcome.IsForIntent(receipt, state.ReceiptIntentSequence, expectedIntent))
+                actionReceipt = receipt.Clone();
+            if (expired(state))
+                throw new InvalidOperationException($"{context} timed out; expectedIntent={expectedIntent}; {state.Describe()}.");
+            if ((expectedIntent == 0 || actionReceipt is not null) && state.CommandsAdmitted) {
+                if (state.Player is { } player && healingDue(player) && lastHealingAttempt != state.Snapshot!.Tick) {
+                    lastHealingAttempt = state.Snapshot.Tick;
+                    await heal();
+                    afterHealing?.Invoke();
+                    // Pump even if no potion was queued: an unchanged observation must not spin.
+                    await nextFrame();
+                    continue;
+                }
+                if (reached?.Invoke(state.Snapshot!) ?? state.PlayerSettled) return actionReceipt;
+            }
+            await nextFrame();
+        }
+    }
+}

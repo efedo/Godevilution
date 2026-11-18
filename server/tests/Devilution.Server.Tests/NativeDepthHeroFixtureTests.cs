@@ -1,5 +1,6 @@
 using Devilution.Data;
 using Devilution.Diablo;
+using Devilution.Engine;
 using Devilution.Server.Gameplay;
 using Devilution.Tests;
 using Xunit;
@@ -8,18 +9,28 @@ namespace Devilution.Server.Tests;
 
 public sealed class NativeDepthHeroFixtureTests
 {
+    private static DiabloContentActivation Activation()
+    {
+        var root = HellMetadataTestFixture.RepositoryRoot();
+        var pack = ContentPackLoader.LoadManifestDirectory(Path.Combine(root, "server/content/base"));
+        var content = DiabloModule.Instance.ContentBootstrap.Activate(ComposedContent.Compose(new(pack.Id, pack.Version, [pack])));
+        var fixture = new NativeShrineTestFixture(1, 0, productionItemBindings: true);
+        return content with { TrustedOptions = new DiabloSimulationOptions(new StoreCatalog(), DiabloModule.Instance.Rules) {
+            NativeCathedralItems = fixture.ItemProfile,
+        } };
+    }
+
     [Theory]
-    [InlineData("warrior-l12.json", 24U, 40, 146, 64, 74)]
-    [InlineData("warrior-l16.json", 30U, 70, 218, 70, 80)]
-    public void DeepHeroesUseEarnedStatsUsablePlainEquipmentAndNativeMeleeChances(
-        string file, uint level, int vitality, int life, int slayerChance, int bloodClawChance)
+    [InlineData("warrior-l12.json", 26U, 50, 170, 89)]
+    [InlineData("warrior-l16.json", 32U, 80, 242, 95)]
+    public void DeepHeroesUseEarnedStatsAndOrdinaryNativeMagicEquipment(
+        string file, uint level, int vitality, int life, int slayerChance)
     {
         var root = HellMetadataTestFixture.RepositoryRoot();
         var hero = NativeTestParticipant.Parse(File.ReadAllText(Path.Combine(root, "tools/native-test-heroes", file)));
-        var pack = ContentPackLoader.LoadManifestDirectory(Path.Combine(root, "server/content/base"));
-        var activation = DiabloModule.Instance.ContentBootstrap.Activate(ComposedContent.Compose(new(pack.Id, pack.Version, [pack])));
+        var activation = Activation();
         var player = activation.PlayerLoadouts.CreateTemplate("hero", 0, null, null, null, 0,
-            testStart: hero.ToTestStart(activation.Simulation.Items!)).CreatePlayer();
+            testStart: hero.ToTestStart(activation.Simulation.Items!, activation)).CreatePlayer();
         Assert.Equal(level, player.CharacterLevel);
         var threshold = File.ReadLines(Path.Combine(root, "server/content/base/experience.tsv")).Skip(1)
             .Select(line => line.Split('\t')).Single(row => uint.Parse(row[0]) == level - 1);
@@ -28,9 +39,109 @@ public sealed class NativeDepthHeroFixtureTests
         Assert.Equal((90, 60, vitality), (player.Attributes.Strength.Current, player.Attributes.Dexterity.Current, player.Attributes.Vitality.Current));
         Assert.Equal(life * 64, player.LifeMaximum);
         Assert.All(player.Equipment, item => Assert.True(item.State.StatFlag));
+        var sword = player.Equipment.Single(item => item.Slot == 4);
+        Assert.Equal((100004U, 94, 23), (sword.ItemSeed, sword.State.PlusDamage, sword.State.PlusToHit));
+        Assert.StartsWith("Lord's", sword.State.IdentifiedName);
+        var plate = player.Equipment.Single(item => item.Slot == 6);
+        Assert.Equal(73, plate.State.PlusArmorClass);
+        Assert.StartsWith("Glorious", plate.State.IdentifiedName);
+        var rings = player.Equipment.Where(item => item.Slot is 1 or 2).ToArray();
+        Assert.Equal(2, rings.Length);
+        Assert.All(rings, ring => Assert.StartsWith("Obsidian", ring.State.IdentifiedName));
+        Assert.Equal(79, rings.Sum(item => item.State.PlusFireResistance));
+        Assert.Equal(79, rings.Sum(item => item.State.PlusLightningResistance));
+        Assert.Equal(79, rings.Sum(item => item.State.PlusMagicResistance));
+        Assert.All(player.Equipment.Where(item => item.Slot is 1 or 2 or 4 or 6), item => {
+            Assert.Equal(1, item.State.Magical);
+            Assert.True(item.State.Identified);
+            Assert.Equal(-1, item.State.SuffixPower);
+        });
+        Assert.Equal(slayerChance, Math.Clamp((int)level + hero.Dexterity / 2 + 70 + sword.State.PlusToHit - 60, 5, 95));
+    }
+
+    [Theory]
+    [InlineData("warrior-l12.json", 85, 88, true)] [InlineData("warrior-l12.json", 85, 89, false)]
+    [InlineData("warrior-l16.json", 85, 94, true)] [InlineData("warrior-l16.json", 85, 95, false)]
+    [InlineData("warrior-l12.json", 47, 94, true)] [InlineData("warrior-l12.json", 47, 95, false)]
+    [InlineData("warrior-l16.json", 47, 94, true)] [InlineData("warrior-l16.json", 47, 95, false)]
+    public void NativeMeleeCommandUsesTheExpectedMagicGearToHitBoundary(string file, int type, int roll, bool hits)
+    {
+        var f = HeroCombat(file, type);
+        var seed = Enumerable.Range(0, 1000).Select(value => (uint)value)
+            .First(value => new DeterministicLegacyRandom(value).GenerateRnd(100) == roll);
+        var processor = new DiabloCombatCommandProcessor(f.Simulation.WorldState, f.NativeWorld.Spells,
+            new AuthoritativeCombatRules(10, 1, 100), new DeterministicLegacyRandom(seed), playerClasses: f.NativeWorld.Classes);
+        var life = f.Target.HitPointsQ6;
+        Assert.True(processor.Execute(f.Player, new DiabloAttackIntent(f.Target.EntityId), 2, [f.Player]).Succeeded);
+        Assert.Equal(hits, f.Target.HitPointsQ6 < life);
+        Assert.Equal(type == 85 ? (20, 100, 12, 20, 60) : (15, 45, 4, 16, 30),
+            (f.Target.MonsterLevel, f.Target.ToHit, f.Target.MinDamage, f.Target.MaxDamage, f.Target.ArmorClass));
+    }
+
+    [Theory]
+    [InlineData("warrior-l12.json")] [InlineData("warrior-l16.json")]
+    public void NativeInfernoCollisionUsesTheEquipmentResistanceCapAfterItsQ6Minimum(string file)
+    {
+        var f = HeroCombat(file, 85);
+        f.Player.PositionX = 42; f.Player.PositionY = 40;
+        var state = AuthoritativeNativeMonsterMissileState.Create(AuthoritativeNativeMonsterMissileKind.Inferno, f.Target);
+        var projectile = new AuthoritativeProjectile(1000, f.Target.EntityId, 0, f.Missile!.SpellId, 10, 41, 40,
+            41, 40, 12, AuthoritativeDamageType.Fire, 0, 20) {
+            Behavior = AuthoritativeProjectileBehavior.InfernoSegment,
+            NativeMissileId = state.MissileId, NativeMonsterMissile = state, ImpactLifetime = 0,
+            TraveledX = 32 << 16, TraveledY = 16 << 16,
+        };
+        projectile.PositionX = 42; projectile.PositionY = 40;
+        f.Simulation.WorldState.CombatTargets.Clear();
+        f.Simulation.WorldState.Projectiles.Add(projectile.EntityId, projectile);
+        var seed = Enumerable.Range(0, 1000).Select(value => (uint)value)
+            .First(value => new DeterministicLegacyRandom(value).GenerateRnd(100) < 10);
+        var processor = new DiabloCombatCommandProcessor(f.Simulation.WorldState, f.NativeWorld.Spells,
+            new AuthoritativeCombatRules(10, 1, 100), new DeterministicLegacyRandom(seed), playerClasses: f.NativeWorld.Classes);
+        var life = f.Player.Life;
+        processor.AdvanceTick(1, [f.Player]);
+        Assert.Equal(16, life - f.Player.Life); // Native 64 Q6 minimum, then 75% resistance, without shield blocking.
+    }
+
+    private static NativeMonsterAnimationFixture HeroCombat(string file, int type)
+    {
+        var root = HellMetadataTestFixture.RepositoryRoot();
+        var content = Activation();
+        var hero = NativeTestParticipant.Parse(File.ReadAllText(Path.Combine(root, "tools/native-test-heroes", file)));
+        var start = content.PlayerLoadouts.CreateTemplate("hero", 0, null, null, null, 10,
+            testStart: hero.ToTestStart(content.Simulation.Items!, content)).CreatePlayer();
+        var f = new NativeMonsterAnimationFixture(10, nativeType: type, combatStats: true, exactNativeStats: true);
+        // The shared animation fixture deliberately leaves AC zero; restore the public monstdat value for combat.
+        f.Target.ArmorClass = type == 85 ? 60 : 30;
+        f.Player.Attributes = start.Attributes; f.Player.CharacterLevel = start.CharacterLevel;
+        f.Player.Equipment.AddRange(start.Equipment);
+        return f;
+    }
+
+    [Fact]
+    public void OlderPlainHeroFormatStillUsesItsOriginalEquipment()
+    {
+        var content = Activation();
+        var hero = new NativeTestParticipant("warrior", 24, 3168651, 90, 10, 60, 40,
+            new Dictionary<uint, string> { [4] = "bastard_sword" });
+        var start = hero.ToTestStart(content.Simulation.Items!);
+        Assert.Null(start.GeneratedEquipment);
+        var player = content.PlayerLoadouts.CreateTemplate("legacy", 0, null, null, null, 0, testStart: start).CreatePlayer();
         Assert.All(player.Equipment, item => Assert.Equal(0, item.State.Magical));
-        var toHit = (int)level + hero.Dexterity / 2 + 70;
-        Assert.Equal(slayerChance, Math.Clamp(toHit - 60, 5, 95));
-        Assert.Equal(bloodClawChance, Math.Clamp(toHit - 50, 5, 95));
+        Assert.Equal(9344, player.LifeMaximum);
+    }
+
+    [Theory]
+    [InlineData(4U, 0U, 26)]
+    [InlineData(7U, 100004U, 26)]
+    [InlineData(4U, 100004U, 27)]
+    public void InvalidNativeEquipmentRollsCannotEnterTheLoadout(uint slot, uint seed, int itemLevel)
+    {
+        var content = Activation();
+        var hero = new NativeTestParticipant("warrior", 26, 5459523, 90, 10, 60, 50,
+            new Dictionary<uint, string> { [4] = "bastard_sword" }) {
+            EquipmentRolls = new Dictionary<uint, NativeTestParticipant.EquipmentRoll> { [slot] = new(seed, itemLevel) },
+        };
+        Assert.Throws<InvalidDataException>(() => hero.ToTestStart(content.Simulation.Items!, content));
     }
 }

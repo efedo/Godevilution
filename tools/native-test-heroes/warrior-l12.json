@@ -1,14 +1,16 @@
 {
-  "basis": "Native clvl 24 Warrior at the level-23 XP threshold: 115 earned stat points (60 Strength, 40 Dexterity, 15 Vitality). Strength 90 meets plain full plate; native-max Dexterity 60 improves melee accuracy and blocking; remaining points go to Vitality. Ordinary bastard sword, tower shield and great helm; full healing belt and sale Gold. No magic-item bonuses or extra stat points.",
+  "basis": "Native clvl 26 Warrior at the level-25 XP threshold: 125 earned points (60 Strength, 40 Dexterity, 25 Vitality), 170 base HP. Strength 90 meets full plate; Dexterity 60 is the native Warrior maximum. Plausible ordinary magic finds for Caves/Hell progression: prefix-only Lord's Bastard Sword (+94% damage, +23 to hit), Glorious Full Plate (+73% armour), and two Obsidian Rings (+40/+39 all resistances, native 75% cap). Equipment rolls use native SetupAllItems at item levels 24/26, fixed seeds, identified, no uniques or hand-written bonuses. Plain tower shield/great helm, eight full heals and sale Gold.",
   "classSymbol": "warrior",
-  "characterLevel": 24,
-  "experience": 3168651,
+  "characterLevel": 26,
+  "experience": 5459523,
   "strength": 90,
   "magic": 10,
   "dexterity": 60,
-  "vitality": 40,
+  "vitality": 50,
   "equipment": {
     "0": "great_helm",
+    "1": "ring_level_15",
+    "2": "ring_level_15",
     "4": "bastard_sword",
     "5": "tower_shield",
     "6": "full_plate_mail"
@@ -23,5 +25,23 @@
     "6": "potion_full_healing",
     "7": "potion_full_healing"
   },
-  "gold": 10000
+  "gold": 10000,
+  "equipmentRolls": {
+    "1": {
+      "seed": 100000,
+      "itemLevel": 26
+    },
+    "2": {
+      "seed": 100432,
+      "itemLevel": 26
+    },
+    "4": {
+      "seed": 100004,
+      "itemLevel": 26
+    },
+    "6": {
+      "seed": 100013,
+      "itemLevel": 24
+    }
+  }
 }

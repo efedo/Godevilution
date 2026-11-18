@@ -181,7 +181,9 @@ public partial class SessionAcceptance
                 + $"preparedTick={beforeTick}, queuedSnapshotTick={main.ObservedSnapshot!.Tick}, "
                 + $"suggestedTick={main.ObservedSuggestedCommandTick}, roundTripMs={main.ObservedRoundTripMilliseconds:0}.");
         try {
-            if (preserveActiveNativeWalk)
+            // Quick-use does not wait for Stand: hit recovery and repeated missiles can
+            // otherwise hide the next threshold for hundreds of accelerated ticks.
+            if (preserveActiveNativeWalk || NativeCavesCombatRecovery.SupportsLevel(player.LevelId))
                 await WaitForNativeCommandAppliedAsync(main, sequence, "Use native-route healing consumable");
             else
                 await AcceptedAndSettled(main, sequence, "Use native-route healing consumable");

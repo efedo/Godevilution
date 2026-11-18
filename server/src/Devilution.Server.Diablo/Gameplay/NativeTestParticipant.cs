@@ -6,6 +6,7 @@ namespace Devilution.Server.Gameplay;
 /**
  * Acceptance-only played-character start for native profiles: class, level,
  * experience, base attributes, and equipment/belt slots by stable item symbol.
+ * Optional equipment rolls reproduce ordinary native magic gear without drawing gameplay RNG.
  * Supplied only through --test-participant; normal launches never set it.
  */
 public sealed record NativeTestParticipant(
@@ -20,6 +21,9 @@ public sealed record NativeTestParticipant(
     IReadOnlyDictionary<uint, string>? Belt = null,
     uint? Gold = null)
 {
+    public sealed record EquipmentRoll(uint Seed, int ItemLevel);
+    public IReadOnlyDictionary<uint, EquipmentRoll>? EquipmentRolls { get; init; }
+
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
     public static NativeTestParticipant Parse(string json)
@@ -33,16 +37,26 @@ public sealed record NativeTestParticipant(
         return participant;
     }
 
-    public DiabloPlayerTestStart ToTestStart(AuthoritativeItemCatalog items)
+    public DiabloPlayerTestStart ToTestStart(AuthoritativeItemCatalog items) => ToTestStart(items, null);
+
+    public DiabloPlayerTestStart ToTestStart(AuthoritativeItemCatalog items, DiabloContentActivation? nativeContent)
     {
         ArgumentNullException.ThrowIfNull(items);
         uint ItemId(string symbol) => items.Definitions.SingleOrDefault(item => item.StableSymbol == symbol)?.ItemId
             ?? throw new InvalidDataException($"The test participant names unknown item '{symbol}'.");
         PlayerAttributeState Attribute(int value) => new(value, value);
+        var generated = new Dictionary<uint, EquippedStoreItem>();
+        foreach (var (slot, roll) in EquipmentRolls ?? new Dictionary<uint, EquipmentRoll>()) {
+            if (roll is null || Equipment is null || !Equipment.TryGetValue(slot, out var symbol)
+                || roll.Seed == 0 || roll.ItemLevel is < 1 or > 50 || roll.ItemLevel > CharacterLevel
+                || nativeContent is null)
+                throw new InvalidDataException("Native test equipment needs a matching slot, legal item level, seed and native content.");
+            generated[slot] = nativeContent.CreateNativeTestEquipment(slot, ItemId(symbol), roll.Seed, roll.ItemLevel);
+        }
         return new DiabloPlayerTestStart(CharacterLevel, Experience,
             new PlayerAttributesState(Attribute(Strength), Attribute(Magic), Attribute(Dexterity), Attribute(Vitality)),
             (Equipment ?? new Dictionary<uint, string>()).ToDictionary(pair => pair.Key, pair => ItemId(pair.Value)),
             (Belt ?? new Dictionary<uint, string>()).ToDictionary(pair => pair.Key, pair => ItemId(pair.Value)),
-            Gold);
+            Gold) { GeneratedEquipment = generated.Count == 0 ? null : generated };
     }
 }
