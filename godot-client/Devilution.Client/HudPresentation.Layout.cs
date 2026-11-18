@@ -67,6 +67,8 @@ public partial class HudPresentation
         sidePanel = new PanelContainer { Name = "HudPanel" };
         sidePanel.AddChild(sections);
         AddChild(sidePanel);
+        sidePanel.MinimumSizeChanged += () => layoutDirty = true;
+        sections.TabChanged += _ => layoutDirty = true;
         var hero = AddPage("Hero");
         hero.AddChild(attributes);
         hero.AddChild(Buttons(allocateStrength, allocateMagic, allocateDexterity, allocateVitality));
@@ -84,7 +86,7 @@ public partial class HudPresentation
         items.AddChild(inventoryGrid);
         readBookSelected.Text = "Read book";
         useConsumableSelected.Text = "Use item";
-        items.AddChild(Buttons(readBookSelected, useConsumableSelected, dropHeld));
+        items.AddChild(Buttons(readBookSelected, useConsumableSelected, storeInBelt, dropHeld));
         AddList(items, "ui.hud.belt", "Belt: select a book or consumable source", beltItems, 80);
         AddList(items, "ui.hud.equipment", "Equipment: select an item, or an inventory item's destination", equipmentItems, 200);
         AddList(items, "ui.hud.oil-targets", "Oil targets: select equipment or inventory", oilTargets, 100);
@@ -195,8 +197,8 @@ public partial class HudPresentation
             return;
         var size = GetViewport().GetVisibleRect().Size;
         var sideWidth = Mathf.Clamp(size.X * 0.34f, 400, 480);
-        sidePanel.Position = new Vector2(size.X - sideWidth - 12, 12);
         sidePanel.Size = new Vector2(sideWidth, Math.Max(1, size.Y - 24));
+        sidePanel.Position = new Vector2(HudViewportLayout.SidePanelX(size.X, sidePanel.Size.X), 12);
         statusPanel.Position = new Vector2(12, 12);
         statusPanel.Size = new Vector2(Math.Max(1, sidePanel.Position.X - 24),
             Math.Max(96, statusPanel.GetCombinedMinimumSize().Y));

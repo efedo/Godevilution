@@ -536,12 +536,17 @@ public partial class SessionAcceptance
         Require(scroll.IsAncestorOf(control), $"{control.Name} does not belong to HUD tab {page}.");
         if (sections.CurrentTab != page)
             await SelectTab(sections, page);
-        scroll.EnsureControlVisible(control);
-        await Frame();
-        await Frame();
-        Require(control.IsVisibleInTree(), $"{control.Name} is not visible in its tab.");
-        Require(((Control)sections.GetChild(page)).GetGlobalRect().Encloses(control.GetGlobalRect().Grow(-0.5f)),
-            $"{control.Name} {control.GetGlobalRect()} remains clipped by its tab {((Control)sections.GetChild(page)).GetGlobalRect()}.");
+        var deadline = System.Diagnostics.Stopwatch.StartNew();
+        static AcceptanceControlLayout.Bounds Bounds(Rect2 rect) => new(rect.Position.X, rect.Position.Y, rect.Size.X, rect.Size.Y);
+        await AcceptanceControlLayout.WaitAsync(() => {
+            if (timingObservedMain is { } main)
+                AcceptanceCommandBoundary.RequireAlive(ObserveNativeCommandBoundary(main), $"Reveal {control.Name} on HUD tab {page}");
+            return new(control.IsVisibleInTree(), Bounds(control.GetGlobalRect()), Bounds(scroll.GetGlobalRect()), Bounds(GetViewport().GetVisibleRect()));
+        }, () => {
+            // FollowFocus must not scroll back to an older selection after EnsureControlVisible.
+            if (control.FocusMode != Control.FocusModeEnum.None) control.GrabFocus();
+            scroll.EnsureControlVisible(control);
+        }, Frame, () => deadline.Elapsed >= TimeSpan.FromSeconds(3), $"Reveal {control.Name} on HUD tab {page}");
     }
 
     private async Task SelectRoute(Main main, OptionButton routes, int index)

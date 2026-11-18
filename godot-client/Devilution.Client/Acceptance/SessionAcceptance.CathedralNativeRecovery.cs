@@ -98,6 +98,17 @@ public partial class SessionAcceptance
 
     private async Task UseNativeHealingPotionIfNeeded(Main main)
     {
+        AcceptanceCommandBoundary.RequireAlive(ObserveNativeCommandBoundary(main), "Native healing preparation");
+        await RefillNativeHealingBeltIfSafeAsync(main);
+        if (!NativeHealingThresholdReached(main)) return;
+        var sections = (TabContainer)main.FindChild("HudSections", true, false);
+        var hud = main.GetChildren().OfType<HudPresentation>().Single();
+        await AcceptanceControlLayout.OnPageAsync(() => sections.CurrentTab, page => SelectTab(sections, page),
+            () => UseNativeHealingPotionAsync(main), hud.ClearItemSelection);
+    }
+
+    private async Task UseNativeHealingPotionAsync(Main main)
+    {
         var player = main.ObservedSnapshot!.Players.Single();
         Require(player.Life > 0, $"The Rogue died before a native healing command could be dispatched; {DescribeNativeHealingState(main)}.");
         if (!NativeHealingThresholdReached(main))
@@ -125,8 +136,7 @@ public partial class SessionAcceptance
         } else {
             // Selecting an inventory item must not race a command still in flight from the fight;
             // re-read the potion once the client is idle, since the inventory may have changed.
-            await Until(() => main.ObservedPendingCommandCount == 0,
-                "The client never became idle to select an inventory healing potion.", 5);
+            await WaitForNativeCommandBoundaryAsync(main, "Native inventory healing before selecting", settlePlayer: false);
             player = main.ObservedSnapshot!.Players.Single();
             if (!NativeHealingThresholdReached(main)) return;
             inventoryPotion = player.Inventory.Select((item, index) => (Item: item, Index: index))
@@ -148,6 +158,7 @@ public partial class SessionAcceptance
                 + $"item {potion.State.StableItemId}, pending {main.ObservedPendingCommandCount}, "
                 + $"cursor {NativeProgressionCommandCursor(main)} vs {selectedSequence}.");
             useButton = (Button)main.FindChild("UseConsumable", true, false);
+            await RevealControl(sections, 1, useButton);
         }
         await WaitForNativeCommandBoundaryAsync(main, "Native healing quick-use before clicking", settlePlayer: false);
         player = main.ObservedSnapshot!.Players.Single();

@@ -95,6 +95,10 @@
              Link="Acceptance/AcceptanceStartupWatchdog.cs" />
     <Compile Include="../Devilution.Client/Acceptance/AcceptanceStageBudget.cs"
              Link="Acceptance/AcceptanceStageBudget.cs" />
+    <Compile Include="../Devilution.Client/HudViewportLayout.cs" Link="Presentation/HudViewportLayout.cs" />
+    <Compile Include="../Devilution.Client/HudPresentation.Belt.cs" Link="Presentation/HudPresentation.Belt.cs" />
+    <Compile Include="../Devilution.Client/Acceptance/AcceptanceControlLayout.cs" Link="Acceptance/AcceptanceControlLayout.cs" />
+    <Compile Include="../Devilution.Client/Acceptance/NativeHealingBeltRefill.cs" Link="Acceptance/NativeHealingBeltRefill.cs" />
     <Compile Include="../Devilution.Client/Acceptance/AcceptanceControlClick.cs"
              Link="Acceptance/AcceptanceControlClick.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativePickedUpItemIdentity.cs"
