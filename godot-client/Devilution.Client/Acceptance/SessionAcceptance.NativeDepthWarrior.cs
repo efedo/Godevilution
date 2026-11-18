@@ -248,22 +248,20 @@ public partial class SessionAcceptance
         GD.Print("Native Warrior Town/L1-L4 fresh-host resume and retained revisit passed");
     }
 
-    /**
-     * Native single-player WM_DIABTWARPUP: L5's warp-up returns to Town (49,22) and opens
-     * the Catacombs Town warp, which leads back to L5; the Warrior then returns by the warp-up.
-     */
+    /** Proves the native family warp round trip even when bounded resupply already unlocked it. */
     private async Task<object> NativeWarriorTownWarpLegAsync(Main main, string directory, uint warpDepth)
     {
         using var timed = NativeWarriorStep("travel", "Town warp leg");
-        Require(main.ObservedSnapshot!.Players.Single().LevelId == warpDepth && !NativeWarriorTownWarpOpen(main, warpDepth),
-            $"The Town warp leg must start on L{warpDepth} with the Town warp closed.");
-        await TravelNativeWarriorAsync(main, directory, 0);
-        var arrival = main.ObservedSnapshot!.Players.Single();
-        Require(NativeWarriorTownWarpOpen(main, warpDepth), $"L{warpDepth}'s warp-up did not open the Town warp.");
-        await TravelNativeWarriorAsync(main, directory, warpDepth);
-        await TravelNativeWarriorAsync(main, directory, 0);
-        GD.Print($"Native Warrior opened the Town warp at ({arrival.PositionX},{arrival.PositionY}) and took it to L{warpDepth} and back");
-        return new { Opened = true, ArrivalX = arrival.PositionX, ArrivalY = arrival.PositionY };
+        NativeTownWarpJourney.Observation Observe()
+        {
+            var player = main.ObservedSnapshot!.Players.Single();
+            return new(player.LevelId, NativeWarriorTownWarpOpen(main, warpDepth), player.PositionX, player.PositionY);
+        }
+        var evidence = await NativeTownWarpJourney.RunAsync(warpDepth, Observe,
+            destination => TravelNativeWarriorAsync(main, directory, destination));
+        GD.Print($"Native Warrior {(evidence.AlreadyOpenBefore ? "reused the previously opened" : "opened the")} Town warp "
+            + $"at ({evidence.ArrivalX},{evidence.ArrivalY}) and took it to L{warpDepth} and back");
+        return evidence;
     }
 
     private static bool NativeWarriorTownWarpOpen(Main main, uint warpDepth)
