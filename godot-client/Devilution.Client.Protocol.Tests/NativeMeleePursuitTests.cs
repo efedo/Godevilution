@@ -183,7 +183,7 @@ public sealed class NativeMeleePursuitTests
     [InlineData(9U)] [InlineData(13U)]
     public void NativePathPursuitWalksContinuouslyToItsInterceptionInsteadOfPayingALeadForEveryTile(uint level)
     {
-        var target = Monster(10, 12, 5, "Succubus", 13, 5);
+        var target = Monster(10, 12, 5, "GoatRanged", 13, 5);
         var scene = Scene(target); scene.Players[0].LevelId = target.LevelId = level;
         var choice = Choose(new(), scene)!;
         Assert.False(choice.Attack);
@@ -197,7 +197,7 @@ public sealed class NativeMeleePursuitTests
     [Fact]
     public void ALongInterceptionOutsideTheWorldControlUsesAVisibleFirstStepInsteadOfClickingTheHud()
     {
-        var target = Monster(10, 12, 5, "Succubus", 13, 5);
+        var target = Monster(10, 12, 5, "GoatRanged", 13, 5);
         var scene = Scene(target); scene.Players[0].LevelId = target.LevelId = 13;
         var choice = Choose(new(), scene)!;
         Assert.Equal(choice.Goal, choice.ClickPoint(_ => true));
@@ -208,11 +208,11 @@ public sealed class NativeMeleePursuitTests
     [Fact]
     public void DeepPursuitChoosesTheExposedEdgeRatherThanEnteringTheCentreOfAShooterPack()
     {
-        var scene = Scene(Monster(10, 10, 10, "Succubus")); scene.Players[0].LevelId = 13;
+        var scene = Scene(Monster(10, 10, 10, "GoatRanged")); scene.Players[0].LevelId = 13;
         scene.Players[0].PositionX = 10; scene.Players[0].PositionY = 5;
         scene.Monsters[0].LevelId = 13;
         scene.Monsters.Add(Enumerable.Range(0, 6).Select(i => new MonsterSnapshot {
-            EntityId = (uint)i + 20, LevelId = 13, Alive = true, NativeAi = "Succubus", PositionX = 9 + i % 3, PositionY = 12 + i / 3,
+            EntityId = (uint)i + 20, LevelId = 13, Alive = true, NativeAi = "GoatRanged", PositionX = 9 + i % 3, PositionY = 12 + i / 3,
         }));
         var choice = Choose(new(preferredTarget: 10), scene)!;
         Assert.Equal(10U, choice.Target.EntityId);

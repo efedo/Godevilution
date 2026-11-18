@@ -128,6 +128,7 @@ public partial class SessionAcceptance
             await Until(() => main.ObservedPendingCommandCount == 0,
                 "The client never became idle to select an inventory healing potion.", 5);
             player = main.ObservedSnapshot!.Players.Single();
+            if (!NativeHealingThresholdReached(main)) return;
             inventoryPotion = player.Inventory.Select((item, index) => (Item: item, Index: index))
                 .FirstOrDefault(entry => IsNativeHealingConsumable(entry.Item.State));
             if (inventoryPotion.Item is null)
@@ -148,10 +149,15 @@ public partial class SessionAcceptance
                 + $"cursor {NativeProgressionCommandCursor(main)} vs {selectedSequence}.");
             useButton = (Button)main.FindChild("UseConsumable", true, false);
         }
-        Require(useButton.Visible && !useButton.Disabled,
-            $"The ordinary consumable control was unavailable; life={player.Life}/{player.LifeMaximum}.");
         await WaitForNativeCommandBoundaryAsync(main, "Native healing quick-use before clicking", settlePlayer: false);
         player = main.ObservedSnapshot!.Players.Single();
+        if (!NativeHealingThresholdReached(main)) {
+            // A level-up or another admitted resource change can make the prepared heal unnecessary.
+            if (beltPotion is null) main.GetChildren().OfType<HudPresentation>().Single().ClearItemSelection();
+            return;
+        }
+        Require(useButton.Visible && !useButton.Disabled,
+            $"The ordinary consumable control was unavailable; life={player.Life}/{player.LifeMaximum}.");
         var beforeLife = player.Life;
         var beforeTick = main.ObservedSnapshot!.Tick;
         var beforeAction = player.CurrentAction?.Kind;
@@ -241,8 +247,7 @@ public partial class SessionAcceptance
 
     private static bool NativeHealingThresholdReached(Main main)
     {
-        var player = main.ObservedSnapshot!.Players.Single();
-        return NativeRouteHealingPolicy.ThresholdReached(player, IsNativeProgressionCombatFloor(main));
+        return NativeRouteHealingPolicy.ThresholdReachedInSnapshot(main.ObservedSnapshot!, IsNativeProgressionCombatFloor(main));
     }
 
     private static bool NativeHealingPotionAvailable(PlayerSnapshot player)

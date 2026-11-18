@@ -11,7 +11,6 @@ public sealed class NativeRouteHealingPolicyTests
     [InlineData(10)]
     [InlineData(11)]
     [InlineData(12)]
-    [InlineData(13)] [InlineData(14)] [InlineData(15)] [InlineData(16)]
     public void DeepDungeonHealingStartsBeforeTheRecordedSecondAttack(uint level)
     {
         // Recorded L10 return: the last belt heal was accepted at 19954, then the
@@ -67,6 +66,47 @@ public sealed class NativeRouteHealingPolicyTests
         Assert.False(NativeRouteHealingPolicy.ThresholdReached(Player(10, -1), false));
         Assert.False(NativeRouteHealingPolicy.ThresholdReached(new() { Life = 1 }, false));
         Assert.False(NativeRouteHealingPolicy.ThresholdReached(Player(10, int.MaxValue), false));
+    }
+
+    [Theory]
+    [InlineData(13U)] [InlineData(14U)] [InlineData(15U)] [InlineData(16U)]
+    public void HellUsesHalfLifeForChipDamageAndSixtyFivePercentForCloseThreats(uint level)
+    {
+        var player = new PlayerSnapshot { LevelId = level, LifeMaximum = 15488 };
+        foreach (var life in new[] { 15488, 11584, 11024, 10576, 10192 }) {
+            player.Life = life;
+            Assert.False(NativeRouteHealingPolicy.ThresholdReached(player, false));
+            Assert.False(NativeRouteHealingPolicy.ThresholdReached(player, false, closeThreat: true));
+        }
+        player.Life = 7744;
+        Assert.True(NativeRouteHealingPolicy.ThresholdReached(player, false));
+        player.Life++;
+        Assert.False(NativeRouteHealingPolicy.ThresholdReached(player, false));
+        player.Life = 10067;
+        Assert.True(NativeRouteHealingPolicy.ThresholdReached(player, false, closeThreat: true));
+        player.Life++;
+        Assert.False(NativeRouteHealingPolicy.ThresholdReached(player, false, closeThreat: true));
+    }
+
+    [Theory]
+    [InlineData(0U, true, false, false, 1, true)]
+    [InlineData(13U, true, false, false, 1, true)]
+    [InlineData(13U, true, false, false, 2, false)]
+    [InlineData(14U, true, false, false, 1, false)]
+    [InlineData(13U, false, false, false, 1, false)]
+    [InlineData(13U, true, true, false, 1, false)]
+    [InlineData(13U, true, false, true, 1, false)]
+    public void OnlyALiveCloseVisibleHostileOnTheCurrentFloorRaisesTheHealingMargin(
+        uint level, bool alive, bool minion, bool hidden, int distance, bool due)
+    {
+        var snapshot = new Snapshot();
+        snapshot.Players.Add(new PlayerSnapshot { LevelId = 13, PositionX = 20, PositionY = 20, Life = 10000, LifeMaximum = 15488 });
+        snapshot.Monsters.Add(new MonsterSnapshot { LevelId = level, PositionX = 20 + distance, PositionY = 20,
+            Alive = alive, IsPlayerMinion = minion, SneakHidden = hidden });
+        Assert.Equal(due, NativeRouteHealingPolicy.ThresholdReachedInSnapshot(snapshot, false));
+        // A prepared potion must be rechecked after a level-up or other admitted recovery.
+        snapshot.Players[0].Life = 15488;
+        Assert.False(NativeRouteHealingPolicy.ThresholdReachedInSnapshot(snapshot, false));
     }
 
     private static PlayerSnapshot Player(uint level, int life)

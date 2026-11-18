@@ -34,6 +34,9 @@ internal static class NativeHellTravelPolicy
     internal const int EscapeReserve = 4;
     internal static bool Applies(uint depth) => depth is >= 13 and <= 16;
     internal static bool AdjacentOnlyBeforeTravel(uint depth, bool routeBlocked) => Applies(depth) && !routeBlocked;
+    internal static bool RouteBlockedAfterInterrupt(uint depth, bool healingInterrupted, CommandResult? receipt)
+        => !Applies(depth) || !healingInterrupted
+            || receipt is { Status: CommandStatus.Rejected, RejectReason: CommandRejectReason.InvalidTarget };
     internal static bool MustRegroup(PlayerSnapshot player, int supply, bool escaping)
         => !escaping && Applies(player.LevelId) && player.Life > 0 && supply <= EscapeReserve;
     internal static bool RestockAfterKill(PlayerSnapshot player, int supply)

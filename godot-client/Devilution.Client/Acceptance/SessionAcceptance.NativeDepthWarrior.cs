@@ -464,6 +464,7 @@ public partial class SessionAcceptance
                     ? new NativeCavesTravelGuard() : null;
                 cavesGuard?.Observe(main.ObservedSnapshot!, position);
                 var shallowDefenseInterrupted = false;
+                var healingInterrupted = false;
                 if (await AcceptanceRouteRecovery.TryAsync(async () => {
                     // Walking continuity is the route tests' concern; the journey needs only the transition.
                     await TravelCathedralRoute(main, routeDirectory, route.WarpId, destination, stopEarly: false,
@@ -473,17 +474,20 @@ public partial class SessionAcceptance
                             var actor = current.Players.Single();
                             if (cavesGuard is null) {
                                 shallowDefenseInterrupted |= NativeCavesExitDefense.InterruptShallowTravel(current, actor, NativeHealingSupply(actor));
-                                return shallowDefenseInterrupted || NativeHealingThresholdReached(main) && NativeHealingSupply(actor) > 0;
+                                var healingDue = NativeHealingThresholdReached(main) && NativeHealingSupply(actor) > 0;
+                                healingInterrupted |= healingDue;
+                                return shallowDefenseInterrupted || (NativeHellTravelPolicy.Applies(player.LevelId) ? healingInterrupted : healingDue);
                             }
                             return cavesGuard.Observe(current, actor)
-                                || NativeRouteHealingPolicy.ThresholdReached(actor, progressionCombatFloor: false) && NativeHealingSupply(actor) > 0;
+                                || NativeHealingThresholdReached(main) && NativeHealingSupply(actor) > 0;
                         }, cancelInterruptedTravel: () => CancelNativeCavesRouteAsync(main, cavesGuard, stopShallowWalk: shallowDefenseInterrupted));
                     Require(main.ObservedSnapshot!.Players.Single().LevelId == destination,
                         $"The ordinary route did not reach level {destination}.");
                     // An interrupt can finish on the trigger; still perform the healing it requested.
                     await UseNativeHealingPotionIfNeeded(main);
                 }, () => ObserveNativeCommandBoundary(main), async failure => {
-                    routeBlocked = true;
+                    // Healing is a deliberate pause, not evidence that a distant pack blocks the route.
+                    routeBlocked = NativeHellTravelPolicy.RouteBlockedAfterInterrupt(player.LevelId, healingInterrupted, main.ObservedCommandResult);
                     cavesEncounter = cavesGuard?.Encounter;
                     GD.Print($"Native Warrior travel to L{destination} interrupted on L{main.ObservedSnapshot!.Players.Single().LevelId} "
                         + $"({failure.Message}); clearing and retrying; "
@@ -793,6 +797,7 @@ public partial class SessionAcceptance
                 return;
             var threat = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && monster.LevelId == levelId
                     && !skipped.Contains(monster.EntityId)
+                    && !NativeMeleePursuit.IsOpenGroundCaster(monster, player, DepthGeometryFromSnapshot(snapshot, player.LevelId))
                     && (NativeDistance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY) <= (adjacentOnly ? 1 : 4)
                         || !adjacentOnly && monster.EntityId == preferredThreat
                             && NativeDistance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY) <= 10))

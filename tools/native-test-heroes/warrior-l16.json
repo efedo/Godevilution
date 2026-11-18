@@ -1,5 +1,5 @@
 {
-  "basis": "Native clvl 32 Warrior at the level-31 XP threshold: 155 earned points (60 Strength, 40 Dexterity, 55 Vitality), 242 base HP. Strength 90 meets full plate; Dexterity 60 is the native Warrior maximum. Plausible ordinary magic finds for Caves/Hell progression: prefix-only Lord's Bastard Sword (+94% damage, +23 to hit), Glorious Full Plate (+73% armour), and two Obsidian Rings (+40/+39 all resistances, native 75% cap). Equipment rolls use native SetupAllItems at item levels 24/26, fixed seeds, identified, no uniques or hand-written bonuses. Plain tower shield/great helm, eight full heals and sale Gold.",
+  "basis": "Native clvl 32 Warrior at the level-31 XP threshold: 155 earned points (60 Strength, 40 Dexterity, 55 Vitality), 242 base HP. Strength 90 meets full plate; Dexterity 60 is the native Warrior maximum. Plausible ordinary magic finds for Caves/Hell progression: prefix-only Lord's Bastard Sword (+94% damage, +23 to hit), Glorious Full Plate (+73% armour), and two Obsidian Rings (+40/+39 all resistances, native 75% cap). Equipment rolls use native SetupAllItems at item levels 24/26, fixed seeds, identified, no uniques or hand-written bonuses. Plain tower shield/great helm, eight full heals and 50,000 Gold saved from ordinary loot sales by clvl 32 (ten native 5,000-Gold stacks fit beside potion supplies).",
   "classSymbol": "warrior",
   "characterLevel": 32,
   "experience": 25774405,
@@ -25,7 +25,7 @@
     "6": "potion_full_healing",
     "7": "potion_full_healing"
   },
-  "gold": 5000,
+  "gold": 50000,
   "equipmentRolls": {
     "1": {
       "seed": 100000,

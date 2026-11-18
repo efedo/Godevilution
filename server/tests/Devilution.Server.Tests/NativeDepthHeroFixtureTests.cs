@@ -147,6 +147,21 @@ public sealed class NativeDepthHeroFixtureTests
     }
 
     [Fact]
+    public void HellHeroCarriesPlausibleSaleGoldWithinNativeInventoryCapacity()
+    {
+        var root = HellMetadataTestFixture.RepositoryRoot();
+        var hero = NativeTestParticipant.Parse(File.ReadAllText(Path.Combine(root, "tools/native-test-heroes/warrior-l16.json")));
+        var content = Activation();
+        var player = content.PlayerLoadouts.CreateTemplate("hero", 0, null, null, null, 0,
+            testStart: hero.ToTestStart(content.Simulation.Items!, content)).CreatePlayer();
+        Assert.Equal(50000U, player.Gold);
+        // GOLD_MAX_LIMIT is 5,000 in native items.hpp. Ten piles plus eight inventory
+        // full heals (in addition to the belt) fit in the ordinary 10x4 inventory.
+        Assert.True((player.Gold + 4999) / 5000 + 8 <= 40);
+        Assert.Equal(8, player.Belt.Count);
+    }
+
+    [Fact]
     public void OlderPlainHeroFormatStillUsesItsOriginalEquipment()
     {
         var content = Activation();

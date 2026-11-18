@@ -66,6 +66,9 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         var reached = Reachable(origin, geometry, open);
         var candidates = new List<Decision>();
         foreach (var monster in monsters) {
+            // AiRanged retreats inside four tiles. Do not spend a melee search chasing
+            // an open-ground Succubus, even while it pauses to shoot or is the preferred target.
+            if (IsOpenGroundCaster(monster, player, geometry)) continue;
             var (dx, dy, retreating) = Observe(monster, player, snapshot.Tick);
             if (chases.TryGetValue(monster.EntityId, out var chase)
                 && (chase.Steps >= MaximumChaseSteps + (retreating ? 0 : chase.InitialDistance)
@@ -76,7 +79,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
                 .Where(cell => reached.TryGetValue(cell, out var entry) && entry.Distance > 0).OrderBy(cell => reached[cell].Distance).ThenBy(cell => cell.Y).ThenBy(cell => cell.X).ToArray();
             if (goals.Length == 0) continue;
             var nearest = goals[0];
-            var cornered = retreating && !Steps.Any(offset => open(future.X + offset.X, future.Y + offset.Y)
+            var cornered = (retreating || IsHellCaster(monster, player)) && !Steps.Any(offset => open(future.X + offset.X, future.Y + offset.Y)
                 && Distance(player.PositionX, player.PositionY, future.X + offset.X, future.Y + offset.Y)
                     > Distance(player.PositionX, player.PositionY, future.X, future.Y)
                 && (offset.X == 0 || offset.Y == 0 || open(future.X + offset.X, future.Y) && open(future.X, future.Y + offset.Y)));
@@ -100,7 +103,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
                 FirstStep = reached[goal].First,
             });
         }
-        static int Tier(Decision choice) => choice.Retreating && !choice.Cornered ? 1 : 0;
+        int Tier(Decision choice) => IsHellCaster(choice.Target, player) ? 2 : choice.Retreating && !choice.Cornered ? 1 : 0;
         var focused = candidates.FirstOrDefault(choice => choice.Target.EntityId == woundedGargoyle);
         // An occupied escape path or exhausted chase must still allow a reachable attacker.
         if (focused is null && adjacent is not null) return Attack(adjacent);
@@ -133,11 +136,17 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
                     geometry, player.PositionX, player.PositionY, radius)) explored.Add((x, y));
         var origin = (X: player.PositionX, Y: player.PositionY);
         var reached = Reachable(origin, geometry, Open);
-        if (explorationGoal is not { } goal || explored.Contains(goal) || !reached.ContainsKey(goal)) {
+        var casters = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden
+            && IsOpenGroundCaster(monster, player, geometry)
+            && AuthoritativeMonsterPresentationVisibility.IsVisible(monster, player.LevelId, geometry,
+                player.PositionX, player.PositionY, player.LightRadius)).ToArray();
+        long Exposure((int X, int Y) point) => casters.Sum(monster => Math.Max(0L, 8 - Distance(point.X, point.Y, monster.PositionX, monster.PositionY)));
+        if (explorationGoal is not { } goal || explored.Contains(goal) || !reached.ContainsKey(goal) || casters.Length != 0) {
             // Stairs guide equal-distance frontiers; their trigger cells remain blocked so the required kill stays on this floor.
             var down = geometry.WarpTriggers.FirstOrDefault(trigger => trigger.Available && trigger.TargetLevelId > player.LevelId);
             explorationGoal = reached.Keys.Where(cell => cell != origin && !explored.Contains(cell))
-                .OrderBy(cell => reached[cell].Distance)
+                .OrderBy(cell => Exposure(reached[cell].First)).ThenBy(Exposure)
+                .ThenBy(cell => reached[cell].Distance)
                 .ThenBy(cell => down is null ? 0 : Distance(cell.X, cell.Y, down.TriggerX, down.TriggerY))
                 .ThenBy(cell => cell.Y).ThenBy(cell => cell.X).Select(cell => ((int X, int Y)?)cell).FirstOrDefault();
         }
@@ -226,6 +235,24 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
 
     internal static (int X, int Y) Future(MonsterSnapshot monster)
         => monster.Moving ? (monster.FuturePositionX, monster.FuturePositionY) : (monster.PositionX, monster.PositionY);
+
+    private static bool IsHellCaster(MonsterSnapshot monster, PlayerSnapshot player)
+        => NativeHellTravelPolicy.Applies(player.LevelId) && monster.LevelId == player.LevelId
+            && (monster.NativeAi is "Succubus" or "LazarusSuccubus" || monster.NativeMonsterType is >= 101 and <= 104);
+
+    /** A temporary ring of other witches is not a terrain corner. Adjacent targets can always be struck. */
+    internal static bool IsOpenGroundCaster(MonsterSnapshot monster, PlayerSnapshot player, LevelGeometrySnapshot geometry)
+    {
+        if (!IsHellCaster(monster, player) || Distance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY) <= 1)
+            return false;
+        var future = Future(monster);
+        bool Open(int x, int y) => (uint)x < geometry.Width && (uint)y < geometry.Height
+            && !geometry.BlockedCells.Contains(y * geometry.Width + x) && !geometry.StaticObjectBlockedCells.Contains(y * geometry.Width + x);
+        return Steps.Any(offset => Open(future.X + offset.X, future.Y + offset.Y)
+            && Distance(player.PositionX, player.PositionY, future.X + offset.X, future.Y + offset.Y)
+                >= Distance(player.PositionX, player.PositionY, future.X, future.Y)
+            && (offset.X == 0 || offset.Y == 0 || Open(future.X + offset.X, future.Y) && Open(future.X, future.Y + offset.Y)));
+    }
 
     internal static bool IsRanged(MonsterSnapshot monster)
         => monster.NativeAi is "SkeletonRanged" or "GoatRanged" or "Succubus" or "LazarusSuccubus" or "Magma" or "Acid" or "Mega"

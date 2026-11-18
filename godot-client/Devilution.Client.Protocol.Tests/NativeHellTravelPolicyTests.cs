@@ -42,6 +42,24 @@ public sealed class NativeHellTravelPolicyTests
     public void TransitAvoidsIncidentalRangedPacksButAnActualBlockerCanStillBeCleared(uint level, bool routeBlocked, bool adjacentOnly)
         => Assert.Equal(adjacentOnly, NativeHellTravelPolicy.AdjacentOnlyBeforeTravel(level, routeBlocked));
 
+    [Theory]
+    [InlineData(13U, true, CommandRejectReason.Unspecified, false)]
+    [InlineData(16U, true, CommandRejectReason.Unspecified, false)]
+    [InlineData(13U, true, CommandRejectReason.InvalidTarget, true)]
+    [InlineData(13U, false, CommandRejectReason.InvalidTarget, true)]
+    [InlineData(13U, false, CommandRejectReason.Unspecified, true)]
+    [InlineData(12U, true, CommandRejectReason.Unspecified, true)]
+    [InlineData(8U, true, CommandRejectReason.Unspecified, true)]
+    public void AHealingPauseDoesNotTurnHellTransitIntoADistantThreatChase(
+        uint level, bool healing, CommandRejectReason reason, bool blocked)
+    {
+        var receipt = new CommandResult { Status = reason == CommandRejectReason.Unspecified ? CommandStatus.Accepted : CommandStatus.Rejected,
+            RejectReason = reason };
+        Assert.Equal(blocked, NativeHellTravelPolicy.RouteBlockedAfterInterrupt(level, healing, receipt));
+        if (healing && NativeHellTravelPolicy.Applies(level) && reason != CommandRejectReason.InvalidTarget)
+            Assert.True(NativeHellTravelPolicy.AdjacentOnlyBeforeTravel(level, blocked));
+    }
+
     [Fact]
     public async Task HealthyRepeatedReserveEscapesWithoutAKillOrDamageStillHaveABoundedRestockGuard()
     {
@@ -135,7 +153,7 @@ public sealed class NativeHellTravelPolicyTests
     private static AcceptanceCommandBoundary.Observation State()
     {
         var snapshot = new Snapshot { Tick = 30007 };
-        snapshot.Players.Add(new PlayerSnapshot { EntityId = 1, LevelId = 13, Life = 7888, LifeMaximum = 15488,
+        snapshot.Players.Add(new PlayerSnapshot { EntityId = 1, LevelId = 13, Life = 7000, LifeMaximum = 15488,
             CombatMode = PlayerCombatMode.GotHit });
         return new(snapshot, new() { ClientSequence = 560, AppliedTick = 29990, Status = CommandStatus.Accepted }, 560, 0);
     }

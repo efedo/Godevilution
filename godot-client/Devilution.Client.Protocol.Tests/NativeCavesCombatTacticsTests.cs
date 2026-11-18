@@ -340,7 +340,7 @@ public sealed class NativeCavesCombatTacticsTests
         var supply = 16; var completedMoves = 0;
         async Task Move()
         {
-            player.Life = 11008;
+            player.Life = 7000;
             var state = new AcceptanceCommandBoundary.Observation(scene, null, 0, 0);
             await NativeDeepCombatWait.WaitAsync(() => state, () => { scene.Tick++; return Task.CompletedTask; },
                 () => { supply--; player.Life = player.LifeMaximum; return Task.CompletedTask; },

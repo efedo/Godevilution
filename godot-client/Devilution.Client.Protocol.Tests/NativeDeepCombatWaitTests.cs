@@ -120,6 +120,28 @@ public sealed class NativeDeepCombatWaitTests
         Assert.Contains("three potions", error.Message);
     }
 
+    [Fact]
+    public async Task RecordedSnowWitchChipHitsDoNotDrainThreeFullHealsWhileTheHeroIsHealthy()
+    {
+        var state = State(); state.Player!.LevelId = 13; state.Player.LifeMaximum = 15488;
+        state.Player.Life = 11584; state.Player.CombatMode = PlayerCombatMode.WalkNorthwards;
+        var frames = 0; var heals = 0;
+        var receipt = await NativeDeepCombatWait.WaitAsync(() => state, () => {
+            state.Snapshot!.Tick++;
+            if (++frames == 1) state.Player!.Life = 10576;
+            else if (frames == 2) state.Player!.Life = 7000;
+            else { state.Player!.Life = 15488; state.Player.CombatMode = PlayerCombatMode.Stand; }
+            return Task.CompletedTask;
+        }, () => {
+            Assert.Equal(7000, state.Player!.Life);
+            heals++; state.Player.Life = 15488;
+            return Task.CompletedTask;
+        }, player => NativeRouteHealingPolicy.ThresholdReached(player, false), _ => frames > 5, "Hell chip damage", 84);
+        Assert.Equal(1, heals);
+        Assert.Equal(84UL, receipt!.ClientSequence);
+        Assert.Equal(3, frames);
+    }
+
     private static AcceptanceCommandBoundary.Observation State()
     {
         var snapshot = new Snapshot { Tick = 7976 };

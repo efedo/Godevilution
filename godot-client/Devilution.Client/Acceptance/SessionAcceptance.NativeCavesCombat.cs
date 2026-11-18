@@ -14,7 +14,7 @@ public partial class SessionAcceptance
         var watchdog = new NativeCavesCombatBudget(initial, NativeHealingSupply(initial.Players.Single()));
         return NativeDeepCombatWait.WaitAsync(() => ObserveNativeCommandBoundary(main), Frame,
             () => UseNativeHealingPotionIfNeeded(main), player => NativeCavesCombatRecovery.SupportsLevel(player.LevelId)
-                && NativeRouteHealingPolicy.ThresholdReached(player, progressionCombatFloor: false)
+                && NativeHealingThresholdReached(main)
                 && NativeHealingPotionAvailable(player), state => AcceptanceTickBudget.StageExpired(seconds, clock.Elapsed.TotalSeconds,
                     main.ObservedIdentity?.TickRateHz, tick, state.Snapshot?.Tick), context, expectedIntent, reached, () => {
                         afterHealing?.Invoke();
