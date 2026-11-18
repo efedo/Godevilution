@@ -1062,6 +1062,7 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
                 : exception is InvalidDataException or InvalidProtocolBufferException
                     ? AuthoritativeClientReceiveTerminalKind.ProtocolFailure
                     : AuthoritativeClientReceiveTerminalKind.UnexpectedFailure;
+            if (!cancellationToken.IsCancellationRequested) EnqueueConnectionClosed(exception.Message);
             throw;
         } finally {
             // Keep the original receive outcome even when the UI reports only connection loss.

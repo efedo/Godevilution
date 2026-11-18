@@ -35,6 +35,8 @@ public partial class Main : IAsyncDisposable
     internal void SetNativeMonsterDrawsForTest(IReadOnlyList<PresentationAssets.NativeMonsterDrawObservation> draws)
         => world = new HeadlessWorld(draws);
     internal string? AdmissionStatus => sessionStatusOverride;
+    internal Exception? AdmissionFailure { get; private set; }
+    private void ReportConnectionRecoveryFailure(Exception failure) => AdmissionFailure = failure;
     internal bool AdmissionMenuVisible => characterSetup.Visible;
     internal string? AdmissionMenuError => characterSetup.Error;
     internal Task? AdmissionReconnectTask => reconnectTask;

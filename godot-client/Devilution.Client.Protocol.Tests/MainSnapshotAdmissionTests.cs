@@ -118,6 +118,7 @@ public sealed partial class MainSnapshotAdmissionTests
         Assert.Equal(4, peer.Handshakes); // One original connection plus the three bounded retries.
         Assert.False(client.IsTransportConnected);
         Assert.Null(scene.AdmissionModel.Snapshot);
+        Assert.Null(scene.AdmittedNativeContentManifestHash);
         Assert.Contains("failed after 3 attempts", scene.AdmissionMenuError);
         Assert.True(scene.ObservedReturnCleanupSucceeded);
         time.Advance(TimeSpan.FromMinutes(1));

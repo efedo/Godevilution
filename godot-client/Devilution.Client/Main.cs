@@ -478,6 +478,9 @@ public partial class Main : Node2D
         }
     }
 
+    private static void ReportConnectionRecoveryFailure(Exception failure)
+        => GD.PushWarning($"Authoritative connection recovery: {failure}");
+
     private void ProcessFrame(double delta)
     {
         if (localSessionWarning is not null && client?.IsConnected == true) {
@@ -515,14 +518,17 @@ public partial class Main : Node2D
 
             if (pollTask is { IsCompleted: true }) {
                 var pollFailed = pollTask.IsFaulted;
-                _ = pollTask.Exception;
+                if (pollTask.Exception is { } failure) ReportConnectionRecoveryFailure(failure.GetBaseException());
                 pollTask = null;
                 if (pollFailed)
                     StartReconnect(force: true);
             }
 
-            if (NeedsTransportReconnect(activeClient, connectionTask, reconnectTask)
-                || activeClient.RequiresCompleteSnapshotAdmission && (reconnectTask?.IsCompleted ?? true))
+            if (NeedsTransportReconnect(activeClient, connectionTask, reconnectTask)) {
+                GD.PushWarning($"Authoritative transport closed at snapshot tick {model.Snapshot?.Tick}: "
+                    + (model.LastError ?? "The peer closed the stream without an error.") + " Reconnecting.");
+                StartReconnect(force: false);
+            } else if (activeClient.RequiresCompleteSnapshotAdmission && (reconnectTask?.IsCompleted ?? true))
                 StartReconnect(force: false);
         }
 
@@ -551,8 +557,7 @@ public partial class Main : Node2D
         }
         var worldStarted = FrameCostTimestamp();
         var worldAllocationStart = FrameCostAllocation();
-        world?.SetNativePlayerContentIdentity(ObservedInitialConnection is { AdmissionCompleted: true }
-            ? client?.ServerIdentity?.ContentManifestHash : null);
+        world?.SetNativePlayerContentIdentity(AdmittedNativeContentManifestHash);
         world?.ApplyAccepted(
             model.Snapshot,
             acceptedSnapshotContentRevision: model.AcceptedSnapshotContentRevision,

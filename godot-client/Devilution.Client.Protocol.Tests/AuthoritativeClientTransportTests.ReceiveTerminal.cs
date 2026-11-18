@@ -64,6 +64,12 @@ public sealed partial class AuthoritativeClientTransportTests
             Assert.True(terminal.TransportGeneration > 0);
             Assert.True(terminal.StopwatchTimestamp > 0);
             Assert.False(client.IsConnected);
+            if (mode is 1 or 2 or 3) {
+                var error = Assert.Single(client.DrainMessages(), message => message.Error is not null).Error!;
+                Assert.Equal(ProtocolErrorCode.NotAuthenticated, error.Code);
+                Assert.StartsWith("Authoritative connection closed:", error.Detail);
+                Assert.True(error.Detail.Length > "Authoritative connection closed:".Length);
+            }
             Assert.Empty(recorder.CaptureReport().Commands);
         } finally {
             if (!disposed) await client.DisposeAsync();

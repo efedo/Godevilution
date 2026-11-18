@@ -5,6 +5,10 @@ namespace Devilution.Client;
 public partial class Main
 {
     internal const int MaximumAdmissionRecoveryAttempts = 3;
+    private string? admittedNativeContentManifestHash;
+    // A reconnect's pending handshake cannot revoke the art of the snapshot still on screen.
+    internal string? AdmittedNativeContentManifestHash
+        => model.Snapshot is null ? null : admittedNativeContentManifestHash;
     private TimeProvider reconnectTime = TimeProvider.System;
     private RecoveryAdmissionBoundary? recoveryAdmission;
     private AdmissionRecoveryFailure? failedAdmissionRecovery;
@@ -34,7 +38,16 @@ public partial class Main
                 var admissionStarted = FrameCostTimestamp();
                 var allocationStarted = FrameCostAllocation();
                 var recovering = activeClient.RequiresCompleteSnapshotAdmission;
-                try { activeClient.ApplyMessageToModel(model, message); }
+                var previousRevision = model.AcceptedSnapshotRevision;
+                try {
+                    activeClient.ApplyMessageToModel(model, message);
+                    if (message.Snapshot is not null && model.AcceptedSnapshotRevision != previousRevision) {
+                        var identity = model.Snapshot!.ContentManifestHash;
+                        // Older peers omit snapshot identity; their admitted handshake supplies it.
+                        admittedNativeContentManifestHash = identity.Length != 0
+                            ? identity : activeClient.ServerIdentity?.ContentManifestHash;
+                    }
+                }
                 finally {
                     admissionMilliseconds += FrameCostElapsed(admissionStarted);
                     admissionAllocated += FrameCostAllocationSince(allocationStarted);
@@ -49,6 +62,8 @@ public partial class Main
                     routeTravel.ObserveRetry(retry);
                     interactionTravel.ObserveRetry(retry);
                 }
+                if (message.Error is { Code: Devilution.Protocol.V1.ProtocolErrorCode.NotAuthenticated } error)
+                    ReportConnectionRecoveryFailure(new IOException(error.Detail));
                 if (message.Events is not null) observedEventBatchCount = checked(observedEventBatchCount + 1);
                 if (message.Acknowledgement is { } acknowledgement) {
                     foreach (var result in acknowledgement.Results) heldEntityAttack.ObserveResult(result);
@@ -59,6 +74,7 @@ public partial class Main
                     AcceptanceSnapshotObserver?.Invoke(model.CompleteSnapshotObservation(message.Snapshot));
                 }
             } catch (Exception exception) {
+                if (failure is null) ReportConnectionRecoveryFailure(exception);
                 failure ??= exception;
                 failedEpoch = activeClient.InitialConnectionObservation!.AttemptEpoch;
                 sessionStatusOverride = $"Invalid authoritative state: {failure.Message} Reconnecting for a complete snapshot; gameplay is disabled.";

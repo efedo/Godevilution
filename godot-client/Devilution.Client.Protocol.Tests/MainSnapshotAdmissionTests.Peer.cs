@@ -9,7 +9,8 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed partial class MainSnapshotAdmissionTests
 {
     /** Real sockets/codec/ACK ledger; faults are supplied by the peer, never by a reconnect substitute. */
-    private sealed class RecoveryPeer(bool rejectRecovery, CommandStatus? batchReceipt = null) : IAsyncDisposable
+    private sealed class RecoveryPeer(bool rejectRecovery, CommandStatus? batchReceipt = null,
+        Task? recoveryGate = null, Func<ulong, Snapshot>? snapshotFactory = null) : IAsyncDisposable
     {
         private readonly TcpListener listener = new(IPAddress.Loopback, 0);
         private readonly CancellationTokenSource stop = new();
@@ -44,13 +45,14 @@ public sealed partial class MainSnapshotAdmissionTests
                     var hello = await EnvelopeCodec.ReadAsync(stream, stop.Token);
                     Assert.NotNull(hello?.ClientHello);
                     var ordinal = Interlocked.Increment(ref handshakes);
+                    if (ordinal > 1 && recoveryGate is not null) await recoveryGate.WaitAsync(stop.Token);
                     await EnvelopeCodec.WriteAsync(stream, new Envelope { ServerHello = new() {
                         ProtocolSchemaVersion = "0.2.0", ContentManifestHash = new('c', 64), RulesetIdentityHash = new('d', 64),
                         SessionToken = "retained-session", HostInstanceId = "retained-host", TickRateHz = 20,
                         GameMode = GameMode.SinglePlayer, CommandSchedulingMode = CommandSchedulingMode.Immediate,
                         SupportsSnapshotReferences = true, LastClientSequence = (ulong)Interlocked.Read(ref ledger),
                     } }, stop.Token);
-                    var full = FullSnapshot((ulong)(10 + ordinal * 2));
+                    var full = (snapshotFactory ?? FullSnapshot)((ulong)(10 + ordinal * 2));
                     if (ordinal > 1 && rejectRecovery) full.Players[0].Life = 65;
                     await EnvelopeCodec.WriteAsync(stream, new Envelope { Snapshot = full }, stop.Token);
                     while (await EnvelopeCodec.ReadAsync(stream, stop.Token) is { } request) {
