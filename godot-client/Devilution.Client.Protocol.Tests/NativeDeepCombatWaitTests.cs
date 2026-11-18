@@ -115,7 +115,7 @@ public sealed class NativeDeepCombatWaitTests
         Assert.Equal(231UL, receipt!.ClientSequence); Assert.Equal(3, budget.Spent);
         player.CurrentAction = null; player.NativeWalkPathPending = false; player.CombatMode = PlayerCombatMode.Stand;
         var attacks = 0;
-        Assert.True(await NativeCavesExitDefense.ClearAsync(() => scene, true, true, (target, _) => {
+        Assert.True(await NativeCavesExitDefense.ClearAsync(() => scene, true, true, () => Task.CompletedTask, (target, _) => {
             Assert.Equal(151785519U, target); attacks++;
             var monster = scene.Monsters.Single(m => m.EntityId == target); monster.HitPointsQ6 -= 45 * 64;
             if (monster.HitPointsQ6 <= 0) { monster.Alive = false; scene.Corpses.Add(new CorpseSnapshot { EntityId = target, LevelId = 13 }); }

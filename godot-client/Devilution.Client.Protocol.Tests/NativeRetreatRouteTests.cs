@@ -122,7 +122,7 @@ public sealed class NativeRetreatRouteTests
         await new NativeRetreatRoute().WalkAsync(() => scene, () => Task.CompletedTask, cell => {
             Assert.Equal(10, swings); walked = true; player.PositionX = cell.X; player.PositionY = cell.Y; player.LevelId = 12;
             return Task.CompletedTask;
-        }, () => NativeCavesExitDefense.ClearAsync(() => scene, true, true, (target, _) => {
+        }, () => NativeCavesExitDefense.ClearAsync(() => scene, true, true, () => Task.CompletedTask, (target, _) => {
             Assert.False(walked); swings++;
             var monster = scene.Monsters.Single(row => row.EntityId == target);
             Assert.Equal(1, monster.PositionX); monster.HitPointsQ6 -= 64; monster.Alive = monster.HitPointsQ6 > 0;

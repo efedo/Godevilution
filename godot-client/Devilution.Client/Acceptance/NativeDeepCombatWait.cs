@@ -10,13 +10,14 @@ internal static class NativeDeepCombatWait
         Func<Task> nextFrame, Func<Task> heal, Func<PlayerSnapshot, bool> healingDue,
         Func<AcceptanceCommandBoundary.Observation, bool> expired, string context, ulong expectedIntent = 0,
         Func<Snapshot, bool>? reached = null, Action? afterHealing = null, Action? onAdmitted = null,
-        Func<Snapshot, bool>? interrupt = null)
+        Func<Snapshot, bool>? interrupt = null, Action<AcceptanceCommandBoundary.Observation>? consult = null)
     {
         CommandResult? actionReceipt = null;
         ulong? lastHealingAttempt = null;
         while (true) {
             var state = observe();
             AcceptanceCommandBoundary.RequireAlive(state, context);
+            consult?.Invoke(state); // Observe even while receipt admission prevents another command.
             if (actionReceipt is null && expectedIntent != 0 && state.Snapshot is { } admitted
                 && state.Receipt is { } receipt && admitted.Tick >= receipt.AppliedTick
                 && AuthoritativeCommandOutcome.IsForIntent(receipt, state.ReceiptIntentSequence, expectedIntent))

@@ -31,7 +31,7 @@ public partial class SessionAcceptance
         {
             if (NativePackWithdrawal.NeedsServerStop(main.ObservedSnapshot!.Players.Single()))
                 await CancelNativeCavesRouteAsync(main, guard: null);
-            var fought = await NativeCavesExitDefense.ClearAsync(() => main.ObservedSnapshot!, true, true, async (target, attacks) => {
+            var fought = await NativeCavesExitDefense.ClearAsync(() => main.ObservedSnapshot!, true, true, () => CheckNativeJourneySafetyAsync(main, adjacentOnly: true), async (target, attacks) => {
                 if (defending != target)
                     GD.Print($"Native L{origin} exit blocked: focusing adjacent monster {target} until it dies or leaves the gap.");
                 defending = target;
@@ -98,7 +98,7 @@ public partial class SessionAcceptance
             levels.Add(player.LevelId);
             var choice = route.Choose(snapshot);
             // A fully boxed hero must finish the weakest blocker before choosing a reachable exit.
-            if (choice is null && await NativeCavesExitDefense.ClearAsync(() => main.ObservedSnapshot!, true, true, async (target, attacks) => {
+            if (choice is null && await NativeCavesExitDefense.ClearAsync(() => main.ObservedSnapshot!, true, true, () => CheckNativeJourneySafetyAsync(main, adjacentOnly: true), async (target, attacks) => {
                 var (_, used) = await AttackNativeWarriorTargetAsync(main, player.LevelId, target, attacks, adjacentOnly: true);
                 return used;
             })) choice = route.Choose(main.ObservedSnapshot!);

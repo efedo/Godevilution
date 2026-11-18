@@ -6,32 +6,29 @@ namespace Devilution.Client.Acceptance;
 public partial class SessionAcceptance
 {
     private Task<CommandResult?> WaitForNativeDeepCombatAsync(Main main, string context, ulong expectedIntent = 0,
-        Func<Snapshot, bool>? reached = null, double seconds = 10, Action? afterHealing = null, Func<Snapshot, bool>? interrupt = null)
+        Func<Snapshot, bool>? reached = null, double seconds = 10, Action? afterHealing = null, Func<Snapshot, bool>? interrupt = null, int reserve = 0, bool adjacentOnly = false)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var initial = main.ObservedSnapshot!;
         var tick = initial.Tick;
-        var watchdog = new NativeCavesCombatBudget(initial, NativeHealingSupply(initial.Players.Single()));
+        var watchdog = NativeCavesCombatRecovery.SupportsLevel(initial.Players.Single().LevelId)
+            ? new NativeCavesCombatBudget(initial, NativeHealingSupply(initial.Players.Single())) : null;
+        var safety = NativeJourneySafety.Decision.Continue;
         return NativeDeepCombatWait.WaitAsync(() => ObserveNativeCommandBoundary(main), Frame,
-            () => UseNativeHealingPotionIfNeeded(main), player => NativeCavesCombatRecovery.SupportsLevel(player.LevelId)
-                && NativeHealingThresholdReached(main)
-                && NativeHealingPotionAvailable(player), state => AcceptanceTickBudget.StageExpired(seconds, clock.Elapsed.TotalSeconds,
+            () => CheckNativeJourneySafetyAsync(main, reserve, adjacentOnly: adjacentOnly), _ => safety == NativeJourneySafety.Decision.Heal, state => AcceptanceTickBudget.StageExpired(seconds, clock.Elapsed.TotalSeconds,
                     main.ObservedIdentity?.TickRateHz, tick, state.Snapshot?.Tick), context, expectedIntent, reached, () => {
                         afterHealing?.Invoke();
                         var after = main.ObservedSnapshot!;
-                        if (watchdog.Exhausted(after, NativeHealingSupply(after.Players.Single())))
+                        if (watchdog?.Exhausted(after, NativeHealingSupply(after.Players.Single())) == true)
                             throw new NativeWarriorRetreatException($"Native deep-floor wait spent {watchdog.Spent} potions without damage or a kill: {context}; "
                                 + DescribeNativeWarriorSurroundings(main));
-                    }, onAdmitted: () => RequireNativeHellEscapeReserve(main), interrupt: interrupt);
+                    }, onAdmitted: () => RequireNativeJourneyReserve(main, safety), interrupt: interrupt,
+                    consult: state => safety = ObserveNativeJourneySafety(main, state.Snapshot, reserve, adjacentOnly: adjacentOnly));
     }
 
     private void RequireNativeHellEscapeReserve(Main main)
     {
-        var player = main.ObservedSnapshot!.Players.Single();
-        var supply = NativeHealingSupply(player);
-        if (NativeHellTravelPolicy.MustRegroup(player, supply, nativeCavesCombatRecovery.IsEscaping))
-            throw new NativeWarriorRetreatException($"Hell escape reserve reached: {supply} healing items remain; "
-                + DescribeNativeWarriorSurroundings(main));
+        RequireNativeJourneyReserve(main, ObserveNativeJourneySafety(main));
     }
 
     private async Task EngageNativeCavesPackAsync(Main main, NativeCavesPackEncounter encounter)

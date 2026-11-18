@@ -72,7 +72,7 @@ public sealed class NativeBlockedExitDefenseTests
     public async Task WeakPursuersRefillingTheBoxAreClearedBeforeAnotherRouteMenuCycle()
     {
         var scene = Scene(1); var attacks = new List<uint>(); var budgets = new List<int>();
-        Assert.True(await NativeCavesExitDefense.ClearAsync(() => scene, true, false, (target, budget) => {
+        Assert.True(await NativeCavesExitDefense.ClearAsync(() => scene, true, false, () => Task.CompletedTask, (target, budget) => {
             attacks.Add(target); budgets.Add(budget);
             scene.Monsters.Single(monster => monster.EntityId == target).Alive = false;
             if (attacks.Count == 1) {
@@ -93,7 +93,7 @@ public sealed class NativeBlockedExitDefenseTests
         var blocker = scene.Monsters.Single(monster => monster.EntityId == 150999096);
         blocker.HitPointsQ6 = 1200;
         foreach (var other in scene.Monsters.Where(monster => monster.EntityId != blocker.EntityId)) other.HitPointsQ6 = 2000;
-        Assert.True(await NativeCavesExitDefense.ClearAsync(() => scene, true, true, (target, budget) => {
+        Assert.True(await NativeCavesExitDefense.ClearAsync(() => scene, true, true, () => Task.CompletedTask, (target, budget) => {
             Assert.Equal(blocker.EntityId, target); Assert.Equal(1, budget);
             calls++;
             // A new weaker neighbour must not steal focus halfway through this kill.
@@ -105,7 +105,7 @@ public sealed class NativeBlockedExitDefenseTests
         Assert.Equal(12, calls);
         Assert.False(blocker.Alive);
         Assert.True(scene.Monsters[1].Alive);
-        Assert.False(await NativeCavesExitDefense.ClearAsync(() => scene, true, false,
+        Assert.False(await NativeCavesExitDefense.ClearAsync(() => scene, true, false, () => Task.CompletedTask,
             (_, _) => throw new InvalidOperationException("Ordinary deep clearing is separate")));
     }
 
@@ -126,7 +126,7 @@ public sealed class NativeBlockedExitDefenseTests
     public async Task BoxedDoomGuardMissesHaveANamedBoundInsteadOfReturningToTheSameWalk()
     {
         var scene = Scene(13); var calls = 0;
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => NativeCavesExitDefense.ClearAsync(() => scene, true, true,
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => NativeCavesExitDefense.ClearAsync(() => scene, true, true, () => Task.CompletedTask,
             (_, _) => { calls++; return Task.FromResult(1); }));
         Assert.Contains("Native exit defense made no damage", error.Message);
         Assert.Contains("L13", error.Message);
@@ -138,7 +138,7 @@ public sealed class NativeBlockedExitDefenseTests
     {
         var scene = Scene(13); var calls = 0;
         var blocker = scene.Monsters[0];
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => NativeCavesExitDefense.ClearAsync(() => scene, true, true, (_, _) => {
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => NativeCavesExitDefense.ClearAsync(() => scene, true, true, () => Task.CompletedTask, (_, _) => {
             calls++;
             blocker.HitPointsQ6 = calls % 2 == 0 ? 128 : 192;
             scene.Monsters[1].HitPointsQ6--;
@@ -154,13 +154,13 @@ public sealed class NativeBlockedExitDefenseTests
         var scene = Scene(13); var blocker = scene.Monsters[0]; blocker.HitPointsQ6 = 10000;
         foreach (var other in scene.Monsters.Skip(1)) other.HitPointsQ6 = 20000;
         var calls = 0;
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => NativeCavesExitDefense.ClearAsync(() => scene, true, true, (_, _) => {
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => NativeCavesExitDefense.ClearAsync(() => scene, true, true, () => Task.CompletedTask, (_, _) => {
             calls++; blocker.HitPointsQ6--; return Task.FromResult(1);
         }));
         Assert.Contains("128 attack attempts", error.Message);
         Assert.Equal(128, calls);
         var reserve = new InvalidOperationException("Hell escape reserve reached");
-        Assert.Same(reserve, await Assert.ThrowsAsync<InvalidOperationException>(() => NativeCavesExitDefense.ClearAsync(() => scene, true, true,
+        Assert.Same(reserve, await Assert.ThrowsAsync<InvalidOperationException>(() => NativeCavesExitDefense.ClearAsync(() => scene, true, true, () => Task.CompletedTask,
             (_, _) => throw reserve)));
     }
 
@@ -168,7 +168,7 @@ public sealed class NativeBlockedExitDefenseTests
     public async Task MissesAndNewTargetsCannotRefundTheEightSwingBound()
     {
         var scene = Scene(1); var remaining = new List<int>();
-        Assert.True(await NativeCavesExitDefense.ClearAsync(() => scene, true, false, (_, budget) => {
+        Assert.True(await NativeCavesExitDefense.ClearAsync(() => scene, true, false, () => Task.CompletedTask, (_, budget) => {
             remaining.Add(budget);
             return Task.FromResult(1);
         }));
@@ -179,7 +179,7 @@ public sealed class NativeBlockedExitDefenseTests
     public async Task UnattackableTargetDoesNotSpinWithoutQueuingAnyAttack()
     {
         var scene = Scene(1); var calls = 0;
-        Assert.True(await NativeCavesExitDefense.ClearAsync(() => scene, true, false, (_, _) => {
+        Assert.True(await NativeCavesExitDefense.ClearAsync(() => scene, true, false, () => Task.CompletedTask, (_, _) => {
             calls++; return Task.FromResult(0);
         }));
         Assert.Equal(1, calls);
@@ -189,7 +189,7 @@ public sealed class NativeBlockedExitDefenseTests
     public async Task DeathFailsBeforeAnotherCombatOrRouteClick()
     {
         var scene = Scene(1); scene.Players[0].Life = 0;
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => NativeCavesExitDefense.ClearAsync(() => scene, true, false,
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => NativeCavesExitDefense.ClearAsync(() => scene, true, false, () => Task.CompletedTask,
             (_, _) => throw new InvalidOperationException("No input after death")));
         Assert.Contains("the character died on L1 at tick 24410", error.Message);
     }

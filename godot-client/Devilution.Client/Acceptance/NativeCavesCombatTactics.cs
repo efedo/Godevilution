@@ -233,8 +233,9 @@ internal static class NativeCavesExitDefense
 
     /** Keep the selected deep blocker until a hole opens; shallow pursuers retain their eight-swing batch. */
     internal static async Task<bool> ClearAsync(Func<Snapshot> observe, bool routeBlocked, bool fleeing,
-        Func<uint, int, Task<int>> fight)
+        Func<Task> safety, Func<uint, int, Task<int>> fight)
     {
+        await safety();
         var initial = observe();
         var player = initial.Players.Single();
         RequireAlive(initial, player);
@@ -243,6 +244,7 @@ internal static class NativeCavesExitDefense
             var lowest = Life(FocusedTarget(initial, player, target)!);
             var missed = 0;
             for (var total = 0; total < 128;) {
+                await safety();
                 var snapshot = observe();
                 var current = snapshot.Players.Single();
                 RequireAlive(snapshot, current);
@@ -264,6 +266,7 @@ internal static class NativeCavesExitDefense
             throw new InvalidOperationException($"Native exit defense exceeded 128 attack attempts on L{player.LevelId} against blocker {target}.");
         }
         for (var remaining = 8; remaining > 0;) {
+            await safety();
             var snapshot = observe();
             player = snapshot.Players.Single();
             RequireAlive(snapshot, player);
