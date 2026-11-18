@@ -266,7 +266,8 @@ public sealed partial class NativeTrapHostPublicationTests(ITestOutputHelper out
         public AuthoritativeTcpServer Server { get; }
         public AuthoritativeClientModel Model { get; } = new();
 
-        public SnapshotHost(ulong initialTick, Func<ulong, Snapshot> build, Action<ulong> advance, Action<Exception>? failureObserver = null)
+        public SnapshotHost(ulong initialTick, Func<ulong, Snapshot> build, Action<ulong> advance, Action<Exception>? failureObserver = null,
+            Action<AuthoritativeConnectionCloseObservation>? closedObserver = null)
         {
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
             clock = new MutableClock(initialTick);
@@ -278,6 +279,7 @@ public sealed partial class NativeTrapHostPublicationTests(ITestOutputHelper out
                 CohortStore = new AuthoritativeCohortStore(root),
                 UseClockGatedCommandScheduling = true,
                 ClientFailureObserver = failureObserver,
+                ConnectionClosedObserver = closedObserver,
             };
         }
 
@@ -295,9 +297,11 @@ public sealed partial class NativeTrapHostPublicationTests(ITestOutputHelper out
             Accept(await ReadAsync(), clock.CurrentTick);
         }
 
+        public void AdvanceClock(ulong tick) => clock.Set(tick);
+
         public async Task<Snapshot> PollAsync(ulong tick)
         {
-            clock.Set(tick);
+            AdvanceClock(tick);
             await EnvelopeCodec.WriteAsync(stream, new Envelope { SnapshotRequest = new Envelope.Types.SnapshotRequest {
                 TimingRequestId = tick,
             } }, timeout.Token);

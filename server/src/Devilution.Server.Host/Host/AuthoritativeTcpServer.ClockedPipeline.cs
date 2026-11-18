@@ -60,6 +60,7 @@ public sealed partial class AuthoritativeTcpServer
         uint entityId,
         ulong currentTick,
         int connectionOrdinal,
+        ConnectionCloseContext close,
         CancellationToken hostCancellationToken)
     {
         var scheduler = commandScheduler
@@ -94,6 +95,7 @@ public sealed partial class AuthoritativeTcpServer
             snapshotReuse,
             responseBudget,
             workChannel.Writer,
+            close,
             pipelineCancellation,
             hostCancellationToken);
         var writer = WriteClockGatedConnectionAsync(
@@ -108,6 +110,7 @@ public sealed partial class AuthoritativeTcpServer
             writtenSnapshots,
             responseBudget,
             workChannel.Reader,
+            close,
             pipelineCancellation,
             hostCancellationToken);
         try {
@@ -153,6 +156,7 @@ public sealed partial class AuthoritativeTcpServer
         ClockedCommandSnapshotReuseRegistry? snapshotReuse,
         ClockGatedResponseBudget responseBudget,
         ChannelWriter<ClockGatedResponseWork> workWriter,
+        ConnectionCloseContext close,
         CancellationTokenSource pipelineCancellation,
         CancellationToken hostCancellationToken)
     {
@@ -178,19 +182,24 @@ public sealed partial class AuthoritativeTcpServer
                         pipelineCancellation.Token);
                     terminal = true;
                     break;
-                } catch (EndOfStreamException) {
+                } catch (EndOfStreamException exception) {
+                    close.Record("truncated-input", exception.Message, exception);
                     transportFailure = true;
                     break;
                 } catch (Exception exception)
                     when (exception is SocketException or IOException or ObjectDisposedException) {
                     transportFailure = true;
-                    if (!hostCancellationToken.IsCancellationRequested)
+                    if (!hostCancellationToken.IsCancellationRequested) {
+                        close.Record("transport-failure", exception.Message, exception);
                         readFailure = exception;
+                    }
                     break;
                 }
 
-                if (envelope is null)
+                if (envelope is null) {
+                    close.Record("peer-eof", "The peer finished sending envelopes.");
                     break;
+                }
 
                 var envelopeReadCompletedTimestamp = CommandTimingRecorder is null
                     ? (long?)null
@@ -630,6 +639,7 @@ public sealed partial class AuthoritativeTcpServer
         ClockedConnectionSnapshotWriteState? writtenSnapshots,
         ClockGatedResponseBudget responseBudget,
         ChannelReader<ClockGatedResponseWork> workReader,
+        ConnectionCloseContext close,
         CancellationTokenSource pipelineCancellation,
         CancellationToken hostCancellationToken)
     {
@@ -692,6 +702,7 @@ public sealed partial class AuthoritativeTcpServer
                                 writtenSnapshots);
                             break;
                         case ClockGatedResponseKind.Error:
+                            if (work.Terminal) close.Reject(work.Error!.Code, work.Error.Detail);
                             await WriteClockedTransportEnvelopeAsync(
                                 stream,
                                 new Envelope { Error = work.Error },
@@ -709,11 +720,13 @@ public sealed partial class AuthoritativeTcpServer
             when (pipelineCancellation.IsCancellationRequested) {
         } catch (ClockGatedTransportException) when (hostCancellationToken.IsCancellationRequested) {
             MarkClockGatedTransportClosed(lane);
-        } catch (ClockGatedTransportException) {
+        } catch (ClockGatedTransportException exception) {
+            close.Record("transport-failure", exception.InnerException?.Message ?? exception.Message, exception.InnerException ?? exception);
             MarkClockGatedTransportClosed(lane);
             pipelineCancellation.Cancel();
             throw;
-        } catch (Exception) {
+        } catch (Exception exception) {
+            close.Record("pipeline-failure", exception.Message, exception);
             pipelineCancellation.Cancel();
             throw;
         } finally {

@@ -51,17 +51,22 @@ public sealed partial class DiabloWorldState
                 nativeProgression.DungeonMissiles!, players, verifyAtCommit)), catacombs.Entry);
         }
         var prepared = nativeProgression.Prepare(levelId, player, cathedralItems!.UniqueItemFlags);
-        // The new floor has a complete allowlist independent of carried item state.
+        var door = nativeProgression.GetDoor(levelId, cathedralDoorCatalog!);
+        var admission = PrepareNativeFloorAdmission(prepared.Build, door, items, spells, players, verifyAtCommit);
+        RequireNativeCarriedItemBindings(player, admission.Items);
+        return (new(admission, null), prepared.Entry);
+    }
+
+    private static void RequireNativeCarriedItemBindings(AuthoritativePlayerState player, AuthoritativeCathedralItemRuntime items)
+    {
+        // Native SpawnWitch keeps IDI_MANA/FULLMANA/PORTAL (25/30/27), aliases of drop rows 79/80/98.
+        // Resolve through the same trusted catalog as generation; never rewrite a carried item's IDidx.
         foreach (var item in player.Inventory.Select(value => value.State)
                      .Concat(player.Equipment.Select(value => value.State))
                      .Concat(player.Belt.Select(value => value.State))
                      .Concat(player.HeldItem is { } held ? [held.State] : [])) {
-            if (!prepared.Build.Items.ItemBindings.TryGetValue(item.ItemIndex, out var binding)
-                || binding.StableItemId != item.StableItemId)
-                throw new InvalidDataException("A native floor entry cannot admit an unbound carried item.");
+            _ = items.GetContentBinding(item.ItemIndex, item.StableItemId);
         }
-        var door = nativeProgression.GetDoor(levelId, cathedralDoorCatalog!);
-        return (new(PrepareNativeFloorAdmission(prepared.Build, door, items, spells, players, verifyAtCommit), null), prepared.Entry);
     }
 
     /** Enters each floor of this throwaway run, as live first entries would; see WarmNativeFloorEntries. */

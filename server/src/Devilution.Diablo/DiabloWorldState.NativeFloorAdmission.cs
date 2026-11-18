@@ -70,7 +70,8 @@ public sealed partial class DiabloWorldState
             NativePopulationOwners.Append(build.Policy.Bindings).OrderBy(policy => policy.LevelId)
                 .Select(policy => new { policy.LevelId, policy.Fingerprint }).ToArray())));
         var (profile, checkpoint) = CombineFloorItems(oldProfile, current, build.Items, fingerprint);
-        var combined = new AuthoritativeCathedralItemRuntime(profile, checkpoint, items.NativeGoldStackMetadata);
+        var combined = new AuthoritativeCathedralItemRuntime(profile, checkpoint, items.NativeGoldStackMetadata,
+            NativePopulationOwners.Append(build.Policy.Bindings).ToDictionary(owner => owner.LevelId, owner => owner.ItemFamilyContext), items);
         var doors = new AuthoritativeCathedralDoorCatalog(cathedralDoorCatalog.Definitions.Append(door));
         if (!verifyAtCommit) {
             floor.ValidateNativePopulationState([]);

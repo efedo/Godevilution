@@ -130,7 +130,8 @@ public sealed partial class DiabloWorldState
         var (profile, checkpoint) = CombineFloorItems(old, current,
             build.Items, AuthoritativeNativePopulationBindings.ComputeFamilyItemGenerationFingerprint(owners));
         var combined = new AuthoritativeCathedralItemRuntime(profile, checkpoint, items.NativeGoldStackMetadata,
-            owners.ToDictionary(value => value.LevelId, value => value.ItemFamilyContext));
+            owners.ToDictionary(value => value.LevelId, value => value.ItemFamilyContext), items);
+        foreach (var player in participants) RequireNativeCarriedItemBindings(player, combined);
         if (!verifyAtCommit)
             return new(floor, build, combined, null, null, null, participants.ToArray(), null);
         return new(floor, build, combined, CaptureNativeFamilyAdmissionState(this),
@@ -146,14 +147,6 @@ public sealed partial class DiabloWorldState
             || player.BaseManaMaximum != hero.MaximumManaBase || player.LightRadius != hero.LightRadius
             || player.FuturePositionX != hero.PreEntryFuture.X || player.FuturePositionY != hero.PreEntryFuture.Y)
             throw new InvalidDataException("The prepared Catacombs hero no longer matches the entering participant.");
-        foreach (var item in player.Inventory.Select(value => value.State)
-                .Concat(player.Equipment.Select(value => value.State))
-                .Concat(player.Belt.Select(value => value.State))
-                .Concat(player.HeldItem is { } held ? [held.State] : [])) {
-            if (!build.Items.ItemBindings.TryGetValue(item.ItemIndex, out var binding)
-                || binding.StableItemId != item.StableItemId)
-                throw new InvalidDataException("A Catacombs entry cannot admit an unbound carried item.");
-        }
     }
 
     /** Rechecks every mutable owner and destination map before the first live write. */

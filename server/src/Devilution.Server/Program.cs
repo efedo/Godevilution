@@ -257,6 +257,10 @@ internal static class Program
                 ? TimeSpan.FromSeconds(options.CohortCheckpointIntervalSeconds) : null,
             ClientFailureObserver = exception => Console.Error.WriteLine(
                 $"Authoritative session failed: {exception.GetType().Name}: {exception.Message}"),
+            ConnectionClosedObserver = close => {
+                var output = close.Reason == "host-failure" ? Console.Error : Console.Out;
+                output.WriteLine($"Authoritative connection {close.ConnectionOrdinal} closed at tick {close.Tick}: {close.Reason}; {close.Detail}");
+            },
             CheckpointFailureObserver = exception => Console.Error.WriteLine(
                 $"Cohort checkpoint write failed; retrying next interval: {exception.GetType().Name}: {exception.Message}"),
         };

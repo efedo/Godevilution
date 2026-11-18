@@ -648,25 +648,27 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
     {
         NetworkStream? stream = null;
         var clockGatedPipelineOwnsWrites = false;
-        var connectionOrdinal = CommandTimingRecorder is null
-            ? 0
-            : unchecked((int)Interlocked.Increment(ref nextConnectionOrdinal));
+        var connectionOrdinal = unchecked((int)Interlocked.Increment(ref nextConnectionOrdinal));
+        var close = new ConnectionCloseContext(connectionOrdinal);
         string? connectedSessionId = null;
         try {
             stream = client.GetStream();
             var helloEnvelope = await EnvelopeCodec.ReadAsync(stream, cancellationToken);
             if (helloEnvelope is null || helloEnvelope.PayloadCase != Envelope.PayloadOneofCase.ClientHello) {
+                close.Reject(ProtocolErrorCode.InvalidMessage, "The first envelope must be a client hello.");
                 await SendErrorAsync(stream, ProtocolErrorCode.InvalidMessage, "The first envelope must be a client hello.", cancellationToken);
                 return;
             }
 
             if (UseClockGatedCommandScheduling && !helloEnvelope.ClientHello.SupportsClockGatedCommands) {
+                close.Reject(ProtocolErrorCode.UnsupportedSchema, "This host requires clock-gated command support.");
                 await SendErrorAsync(stream, ProtocolErrorCode.UnsupportedSchema,
                     "This host requires clock-gated command support.", cancellationToken);
                 return;
             }
 
             if (ValidateGameSpeedPeer(helloEnvelope.ClientHello) is { } gameSpeedRejection) {
+                close.Reject(gameSpeedRejection.Code, gameSpeedRejection.Detail);
                 await EnvelopeCodec.WriteAsync(stream, new Envelope { Error = gameSpeedRejection }, cancellationToken);
                 return;
             }
@@ -682,6 +684,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                 var admission = commandServer.WithSynchronizedState(() =>
                     PrepareCohortHelloCore(helloEnvelope.ClientHello));
                 if (admission.Error is not null) {
+                    close.Reject(admission.Error.Code, admission.Error.Detail);
                     await WriteAuthoritativeEnvelopeAsync(stream, new Envelope { Error = admission.Error }, cancellationToken);
                     return;
                 }
@@ -697,6 +700,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                         admission = commandServer.WithSynchronizedState(
                             () => AdmitRulesetBoundSession(helloEnvelope.ClientHello, connectionOrdinal));
                     } catch (StrictSessionRestoreRejectedException) {
+                        close.Reject(ProtocolErrorCode.InvalidMessage, "The saved session cannot be resumed under the configured restore policy.");
                         await SendErrorAsync(
                             stream,
                             ProtocolErrorCode.InvalidMessage,
@@ -709,6 +713,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                         EmitCommandTimingOutsideAuthorityLock();
                     }
                     if (!admission.HandshakeResult.Accepted) {
+                        close.Reject(admission.HandshakeResult.Error!.Code, admission.HandshakeResult.Error.Detail);
                         await EnvelopeCodec.WriteAsync(
                             stream,
                             new Envelope { Error = admission.HandshakeResult.Error! },
@@ -737,6 +742,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                         allowResumedIdentityRefresh: existingSession is not null
                             || persistedSessionMatchesActiveIdentity);
                     if (!handshakeResult.Accepted) {
+                        close.Reject(handshakeResult.Error!.Code, handshakeResult.Error.Detail);
                         await EnvelopeCodec.WriteAsync(stream, new Envelope { Error = handshakeResult.Error! }, cancellationToken);
                         return;
                     }
@@ -788,6 +794,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                     entityId,
                     currentTick,
                     connectionOrdinal,
+                    close,
                     cancellationToken);
                 return;
             }
@@ -914,13 +921,16 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                         EmitCommandTimingOutsideAuthorityLock();
                     }
                 } else {
+                    close.Reject(ProtocolErrorCode.InvalidMessage, "The session only accepts command batches after the handshake.");
                     await SendErrorAsync(stream, ProtocolErrorCode.InvalidMessage, "The session only accepts command batches after the handshake.", cancellationToken);
                     return;
                 }
             }
-        } catch (EndOfStreamException) {
+        } catch (EndOfStreamException exception) {
+            close.Record("truncated-input", exception.Message, exception);
         } catch (ClockGatedCommandCapacityException exception)
             when (!clockGatedPipelineOwnsWrites) {
+            close.Reject(ProtocolErrorCode.InvalidMessage, exception.Message);
             try {
                 if (stream is not null)
                     await SendErrorAsync(stream, ProtocolErrorCode.InvalidMessage, exception.Message, cancellationToken);
@@ -929,6 +939,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
         } catch (InvalidDataException exception)
             when (!clockGatedPipelineOwnsWrites && Volatile.Read(ref cohortFailure) is null) {
             // Only peer input errors use this recovery; fenced adapter output must reach the fatal observer.
+            close.Reject(ProtocolErrorCode.InvalidMessage, exception.Message);
             try {
                 if (stream is not null) {
                     await SendErrorAsync(
@@ -946,6 +957,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                 && exception.InnerException is { } transportFailure
                 ? transportFailure
                 : exception;
+            close.Record("session-failure", clientFailure.Message, clientFailure);
             if (CohortStore is null) {
                 Volatile.Write(ref lastClientFailure, clientFailure);
                 ClientFailureObserver?.Invoke(clientFailure); // Preserve legacy observer-fault reporting.
@@ -961,11 +973,15 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                 }
             }
         } finally {
-            clients.TryRemove(client, out _);
-            client.Dispose();
-            if (connectedSessionId is not null)
-                CommandLog?.RecordLeave(connectedSessionId, commandServer.CurrentTick);
-            CheckpointAfterLastConnection();
+            try {
+                clients.TryRemove(client, out _);
+                client.Dispose();
+                if (connectedSessionId is not null)
+                    CommandLog?.RecordLeave(connectedSessionId, commandServer.CurrentTick);
+                CheckpointAfterLastConnection();
+            } finally {
+                ReportConnectionClosed(close, cancellationToken.IsCancellationRequested);
+            }
         }
     }
 

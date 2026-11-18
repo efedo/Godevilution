@@ -1255,6 +1255,28 @@ public partial class AuthoritativeCathedralItemRuntime
 
     internal AuthoritativeCathedralItemContentBinding GetContentBinding(int nativeItemIndex) => GetBinding(nativeItemIndex);
 
+    /** Fixed Witch rows in older floor-scoped profiles used their dropping row's stable identity. */
+    internal AuthoritativeCathedralItemContentBinding GetContentBinding(int nativeItemIndex, uint stableItemId)
+    {
+        var binding = GetBinding(nativeItemIndex);
+        if (binding.StableItemId == stableItemId) return binding;
+        var canonical = nativeItemIndex switch { 25 => 79, 30 => 80, 27 => 98, _ => nativeItemIndex };
+        if (canonical != nativeItemIndex) {
+            var legacy = GetBinding(canonical);
+            if (legacy.StableItemId == stableItemId) return legacy with { NativeItemIndex = nativeItemIndex };
+            if (contentItems is not null && contentItems.TryGet(stableItemId, out var fixedItem)
+                && fixedItem.NativeItemIndex == nativeItemIndex) {
+                var native = profile.ItemCatalog.Items.Single(item => item.NativeItemIndex == nativeItemIndex);
+                var spell = native.SpellId == 0 ? 0 : profile.NativeSpellBindings?.GetValueOrDefault(native.SpellId, -1) ?? -1;
+                if (AuthoritativeCathedralNativePopulationBuilder.MatchesNativeItemDefinition(native, fixedItem, spell,
+                    includeNativeDepthItems: true))
+                    return new(nativeItemIndex, fixedItem.ItemId, fixedItem.StableSymbol, fixedItem.InventoryWidth,
+                        fixedItem.InventoryHeight, fixedItem.SpellSourceKind, fixedItem.ItemActionKind);
+            }
+        }
+        throw new InvalidDataException($"A native floor entry cannot admit an unbound carried item ({nativeItemIndex}/{stableItemId}).");
+    }
+
     private AuthoritativeCathedralItemContentBinding GetBinding(int nativeItemIndex)
     {
         if (profile.ItemBindings.TryGetValue(nativeItemIndex, out var binding)) return binding;
