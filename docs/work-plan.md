@@ -175,7 +175,7 @@ Nothing native exists yet for L9–L16: no L3/L4 generator, no profile inputs, n
 | 2.8 Hell exit | A human plays Town→L16→Town in a window with any class, saves and resumes. | Visible L16 run; user playtest report. | Pending |
 ### Feature-gap 4.21: Adria stock and paid recharge
 
-Native Diablo Witch stock, per-player Town-entry refresh and shop/recharge controls verified: 360 native cases, fresh-host/older-cohort restore and all four suites pass. Quote-capable peers bind the hydrated offer; older peers retain sequence-guarded store/slot buying. Reopen acknowledgement gates both paths. Normal-launch visual shop check remains pending.
+Native Diablo Witch stock, per-player Town-entry refresh and shop/recharge controls verified: 360 native cases, fresh-host/older-cohort restore and all four suites pass. Quote-capable peers bind the hydrated offer; older peers retain sequence-guarded store/slot buying. Reopen acknowledgement gates both paths. Checkpoint resume preserves RNG, stock, player and cursors; only in-game Town entry refreshes stock. Normal-launch visual shop check remains pending.
 
 ### Phase 3: Complete client
 

@@ -1408,13 +1408,10 @@ public sealed partial class DiabloSimulation
         AuthoritativePlayerState player)
         => combatCommands.GetCurrentCommandCallbackPhase(player);
 
-    /** Native LoadGameLevelStores on a real saved-level load, not checkpoint reconstruction/replay. */
+    /** Compatibility hook: checkpoint continuation is not native LoadGame and changes no shop state. */
     public void LoadParticipantLevel(AuthoritativePlayerState player)
     {
         ArgumentNullException.ThrowIfNull(player);
-        // Native stores.cpp InitStores clears the saved menu on a real load, for every vendor.
-        if (WorldState.HasNativeCathedralItems) player.ActiveStoreId = null;
-        storeCommands.EnsureNativeWitchStock(player, refresh: true);
     }
 
     private void ConfigurePlayer(AuthoritativePlayerState player)
@@ -1422,6 +1419,9 @@ public sealed partial class DiabloSimulation
         ArgumentNullException.ThrowIfNull(player);
         player.ConfigureMaximumAttribute(CombatRules.MaximumAttribute);
         if (WorldState.HasNativePopulation) player.EnableNativeResourceBases();
-        storeCommands.EnsureNativeWitchStock(player);
+        // Older checkpoints may predate Witch stock. Capture/status reads must not create it on resume.
+        // Explicit store entry and actual Town transitions still initialize it through their normal paths.
+        if (System.Threading.Volatile.Read(ref cohortCandidateOnly) == 0)
+            storeCommands.EnsureNativeWitchStock(player);
     }
 }

@@ -94,7 +94,7 @@ public sealed partial class AuthoritativeTcpServer
                 entityIds.RestoreNextId(document.NextEntityId);
                 adapter.CommitCohortRestore(prepared);
                 foreach (var participant in document.Participants) {
-                    participantInitializer.LoadParticipantLevel(participant.SessionId);
+                    // A checkpoint resumes this session exactly; it is not a native level-entry/load event.
                     CommandLog?.RecordJoin(participant.SessionId, participant.EntityId, document.Tick, null, restored: true);
                     cohortSessionsById.Add(participant.SessionId,
                         new SessionState(participant.SessionId, string.Empty, participant.EntityId) {
