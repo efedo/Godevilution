@@ -30,7 +30,9 @@ public sealed class NativeHellTravelPolicyTests
     [Theory]
     [InlineData(10, 14656, false)] // First kill: walking all the way out just to refill six slots caused the pack engagement.
     [InlineData(8, 14656, false)]
-    [InlineData(7, 14656, true)]
+    [InlineData(7, 14656, false)]
+    [InlineData(5, 15488, false)]
+    [InlineData(4, 15488, true)]
     [InlineData(16, 6224, true)]
     public void RestockOnlyWhenAnotherBoundedEngagementOrHealthNeedsIt(int supply, int life, bool restock)
         => Assert.Equal(restock, NativeHellTravelPolicy.RestockAfterKill(new() { Life = life, LifeMaximum = 15488 }, supply));
