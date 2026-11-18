@@ -38,7 +38,9 @@ public partial class SessionAcceptance
             throw new NativeWarriorRetreatException("unsafe low-supply native melee pursuit; " + DescribeNativeWarriorSurroundings(main));
         }
         try {
-            for (var movement = 0; movement < maximumMoves; movement++) {
+            var chaseMoves = 0;
+            var hardBoundaryLimit = nativePath ? maximumMoves + 2 * NativeMeleePursuit.MaximumExplorationSteps : maximumMoves;
+            for (var boundaryPass = 0; boundaryPass < hardBoundaryLimit; boundaryPass++) {
                 CheckHealingBudget();
                 RequireNativeHellEscapeReserve(main);
                 if (nativePath) {
@@ -48,21 +50,26 @@ public partial class SessionAcceptance
                 var snapshot = main.ObservedSnapshot!;
                 var player = snapshot.Players.Single();
                 Require(player.Life > 0 && player.LevelId == levelId, $"Native melee pursuit left its living L{levelId} context.");
+                var area = ((Godot.Control)main.FindChild("WorldArea", true, false)).GetGlobalRect();
                 var decision = PlanNativeMeleePursuit(main, snapshot, player, pursuit);
                 (int X, int Y)? exploration = null;
                 if (decision is null) {
                     if (pursuit.LastSearchExhausted) throw new NativeMeleeChaseBudgetException("All reachable native melee targets exhausted their bounded chases.");
-                    if (nativePath) exploration = pursuit.Explore(snapshot, player, DepthGeometry(main, levelId));
+                    if (nativePath) exploration = pursuit.Explore(snapshot, player, DepthGeometry(main, levelId),
+                        cell => area.HasPoint(main.ObservedTileScreenPosition(cell.X, cell.Y)));
                     if (exploration is null)
-                        throw new InvalidOperationException($"No ordinary walk path reaches a native melee target or an unexplored cell on L{levelId} "
-                            + $"at ({player.PositionX},{player.PositionY}); explorationSteps={pursuit.ExplorationSteps}.");
+                        throw new InvalidOperationException($"Native L{levelId} directed exploration exhausted reachable frontiers or visible waypoints "
+                            + $"at ({player.PositionX},{player.PositionY}); {pursuit.ExplorationProgress}.");
                 }
                 if (decision is { Attack: true }) return decision.Target;
+                if (decision is not null && chaseMoves >= maximumMoves)
+                    throw new NativeMeleeChaseBudgetException($"Native melee pursuit exceeded {maximumMoves} chase commands.");
                 await WithdrawIfUnsafe(snapshot, attackAvailable: false);
                 bool AttackOrWalkBoundary(Snapshot current)
                 {
                     var now = current.Players.Single();
                     Require(now.Life > 0 && now.LevelId == levelId, "Native melee pursuit lost its living floor context.");
+                    if (exploration is not null) pursuit.ObserveMap(current, now, DepthGeometryFromSnapshot(current, now.LevelId));
                     var attackAvailable = current.Monsters.Any(target => target.Alive && !target.IsPlayerMinion && target.LevelId == levelId
                         && pursuit.AcceptsAttackBoundary(target.EntityId)
                         && NativeDistance(now.PositionX, now.PositionY, target.PositionX, target.PositionY) <= 1
@@ -80,13 +87,13 @@ public partial class SessionAcceptance
                         await WithdrawIfUnsafe(boundary, attackAvailable: PlanNativeMeleePursuit(main,
                             boundary, boundary.Players.Single(), pursuit) is { Attack: true });
                     }
+                    await Frame();
                     continue;
                 }
-                var area = ((Godot.Control)main.FindChild("WorldArea", true, false)).GetGlobalRect();
                 var step = exploration ?? decision!.ClickPoint(cell => area.HasPoint(main.ObservedTileScreenPosition(cell.X, cell.Y)));
                 Require(area.HasPoint(main.ObservedTileScreenPosition(step.X, step.Y)), "The native melee exploration step left the world controls.");
                 if (exploration is not null)
-                    Godot.GD.Print($"Native L{levelId} melee search: exploring from ({player.PositionX},{player.PositionY}) to ({step.X},{step.Y}); step {pursuit.ExplorationSteps + 1}/{NativeMeleePursuit.MaximumExplorationSteps}.");
+                    Godot.GD.Print($"Native L{levelId} melee search: exploring from ({player.PositionX},{player.PositionY}) to ({step.X},{step.Y}); {pursuit.ExplorationProgress}.");
                 var sequence = main.ObservedLastQueuedSequence;
                 await Click(main.ObservedTileScreenPosition(step.X, step.Y), walk: true);
                 if (NativeCavesCombatRecovery.SupportsLevel(levelId)) {
@@ -110,11 +117,11 @@ public partial class SessionAcceptance
                     var afterStep = main.ObservedSnapshot!;
                     await WithdrawIfUnsafe(afterStep, attackAvailable: PlanNativeMeleePursuit(main, afterStep, afterStep.Players.Single(), pursuit) is { Attack: true });
                 }
-                if (decision is not null) pursuit.Stepped(decision.Target.EntityId);
+                if (decision is not null) { chaseMoves++; pursuit.Stepped(decision.Target.EntityId); }
                 else pursuit.ExploredStep(main.ObservedSnapshot!.Players.Single());
                 await UseNativeHealingPotionIfNeeded(main);
             }
-            throw new NativeMeleeChaseBudgetException($"Native melee pursuit exceeded {maximumMoves} settled steps.");
+            throw new NativeMeleeChaseBudgetException($"Native melee search reached its hard boundary limit {hardBoundaryLimit}; {pursuit.ExplorationProgress}.");
         } catch (InvalidOperationException) when (nativePath) {
             // A vanished target or interrupted budget must also replace an in-flight server path.
             if (main.ObservedSnapshot!.Players.Single() is { Life: > 0, CurrentAction.Kind: PlayerActionKind.Move })
@@ -127,7 +134,9 @@ public partial class SessionAcceptance
         PlayerSnapshot player, NativeMeleePursuit pursuit)
     {
         var geometry = DepthGeometry(main, player.LevelId);
-        var blocked = NativeMeleePursuit.BlockedCells(snapshot, player, geometry);
+        var blocked = NativeMeleePursuit.BlockedCells(snapshot, player, geometry,
+            visibleActorsOnly: NativeCavesCombatRecovery.SupportsLevel(player.LevelId),
+            includeItems: !NativeCavesCombatRecovery.SupportsLevel(player.LevelId));
         bool Open(int x, int y) => (uint)x < geometry.Width && (uint)y < geometry.Height && !blocked.Contains(y * geometry.Width + x);
         bool Attackable(MonsterSnapshot target) => NativeDistance(player.PositionX, player.PositionY, target.PositionX, target.PositionY) <= 1
             && AuthoritativeTargetSelector.SelectCombatTarget(snapshot, player.EntityId, target.PositionX, target.PositionY) == target.EntityId;

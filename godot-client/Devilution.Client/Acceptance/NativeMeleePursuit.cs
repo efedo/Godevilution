@@ -14,10 +14,26 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
     private uint? woundedGargoyle;
     private uint? level;
     private readonly HashSet<(int X, int Y)> explored = [];
+    private readonly HashSet<(int X, int Y)> surveyed = [];
     private (int X, int Y)? explorationGoal;
     private (int X, int Y)? explorationOrigin;
     private int stationaryExplorations;
-    internal const int MaximumExplorationSteps = 64;
+    private readonly HashSet<(int X, int Y)> searchedGoals = [];
+    private readonly Dictionary<(int X, int Y), int> bestGoalDistances = [];
+    private Dictionary<(int X, int Y), Reach> explorationRoute = [];
+    private int accountedReveals;
+    private int unproductiveExplorations;
+    private bool searchedDownStairs;
+    private (int X, int Y)? lastMapPosition;
+    private (int Width, int Height, int Radius, bool Full, bool NoFog)? mapSightKey;
+    private int[] mapSightBlockers = [];
+    internal const int MaximumExplorationSteps = 512;
+    internal const int MaximumUnproductiveExplorations = 12;
+    internal const int ExplorationWaypointLength = 6;
+    internal int RevealedTiles => surveyed.Count;
+    internal (int X, int Y)? ExplorationGoal => explorationGoal;
+    internal string ExplorationProgress => $"commands={ExplorationSteps}/{MaximumExplorationSteps}, revealed={RevealedTiles}, "
+        + $"goal={explorationGoal}, idle={unproductiveExplorations}/{MaximumUnproductiveExplorations}";
     internal int ExplorationSteps { get; private set; }
     internal bool LastSearchExhausted { get; private set; }
     internal int MaximumChaseSteps { get; } = maximumChaseSteps > 0 ? maximumChaseSteps : throw new ArgumentOutOfRangeException(nameof(maximumChaseSteps));
@@ -43,6 +59,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         ObserveLevel(player.LevelId);
         LastSearchExhausted = false;
         var nativePath = NativeCavesCombatRecovery.SupportsLevel(player.LevelId);
+        if (nativePath) ObserveMap(snapshot, player, geometry);
         var monsters = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden && monster.LevelId == player.LevelId
             && (!nativePath || AuthoritativeMonsterPresentationVisibility.IsVisible(monster, player.LevelId, geometry,
                 player.PositionX, player.PositionY, player.LightRadius))).ToArray();
@@ -120,40 +137,97 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         return best;
     }
 
-    /** No visible/reachable target is not a dead end: reveal a reachable frontier instead of targeting unseen monsters. */
-    internal (int X, int Y)? Explore(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry)
+    /** Remember only native-visible terrain (or a legitimately revealed automap), never hidden actor positions. */
+    internal void ObserveMap(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry)
     {
         ObserveLevel(player.LevelId);
+        if (!NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) return;
+        var position = (X: player.PositionX, Y: player.PositionY);
+        var moved = lastMapPosition != position;
+        if (lastMapPosition is { } oldPosition && Distance(position.X, position.Y, oldPosition.X, oldPosition.Y) > ExplorationWaypointLength) {
+            // A separate chase, knockback or Town-warp return moved the hero outside the
+            // exploration walk. Rebase its goal, retaining discovered terrain and the hard budget.
+            explorationGoal = null; explorationRoute.Clear(); bestGoalDistances.Clear();
+            unproductiveExplorations = 0; stationaryExplorations = 0;
+        }
+        lastMapPosition = position;
+        var noFog = geometry.NativeVisionBlockedCells.Count == 0 && geometry.NativeTransparency.Count == 0;
+        var full = player.FullyExploredLevelIds.Contains(player.LevelId) || noFog;
+        var radius = player.LightRadius is >= 2 and <= 15 ? player.LightRadius : 10;
+        var sightKey = (geometry.Width, geometry.Height, radius, full, noFog);
+        var blockers = geometry.NativeVisionBlockedCells.Count != 0 ? geometry.NativeVisionBlockedCells : geometry.BlockedCells;
+        var unchanged = !moved && mapSightKey == sightKey && blockers.Count == mapSightBlockers.Length;
+        for (var index = 0; unchanged && index < blockers.Count; index++) unchanged = blockers[index] == mapSightBlockers[index];
+        if (unchanged) return;
+        mapSightKey = sightKey; mapSightBlockers = blockers.ToArray();
+        if (full && explored.Count != (long)geometry.Width * geometry.Height)
+            for (var y = 0; y < geometry.Height; y++)
+                for (var x = 0; x < geometry.Width; x++) explored.Add((x, y));
+        if (noFog) { surveyed.UnionWith(explored); return; }
+        // An automap reveals terrain, not the actors in rooms the player has not inspected.
+        for (var y = Math.Max(0, player.PositionY - radius); y < Math.Min(geometry.Height, player.PositionY + radius + 1); y++)
+            for (var x = Math.Max(0, player.PositionX - radius); x < Math.Min(geometry.Width, player.PositionX + radius + 1); x++)
+                if (AuthoritativeNativeVisionVisibility.IsVisible(player.LevelId, x, y, player.LevelId,
+                    geometry, player.PositionX, player.PositionY, radius)) { explored.Add((x, y)); surveyed.Add((x, y)); }
+    }
+
+    /** Persist a real route toward the known down stairs or a useful frontier; a newly seen goal is not a reason to turn back. */
+    internal (int X, int Y)? Explore(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry,
+        Func<(int X, int Y), bool>? visible = null)
+    {
+        ObserveMap(snapshot, player, geometry);
         if (!NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) return null;
         if (ExplorationSteps >= MaximumExplorationSteps)
-            throw new NativeMeleeChaseBudgetException($"Native L{player.LevelId} exploration exceeded {MaximumExplorationSteps} steps without a reachable visible target.");
-        var blocked = BlockedCells(snapshot, player, geometry);
-        bool Open(int x, int y) => (uint)x < geometry.Width && (uint)y < geometry.Height && !blocked.Contains(y * geometry.Width + x);
-        var radius = player.LightRadius is >= 2 and <= 15 ? player.LightRadius : 10;
-        for (var y = Math.Max(0, player.PositionY - radius); y <= Math.Min(geometry.Height - 1, player.PositionY + radius); y++)
-            for (var x = Math.Max(0, player.PositionX - radius); x <= Math.Min(geometry.Width - 1, player.PositionX + radius); x++)
-                if (Open(x, y) && AuthoritativeNativeVisionVisibility.IsVisible(player.LevelId, x, y, player.LevelId,
-                    geometry, player.PositionX, player.PositionY, radius)) explored.Add((x, y));
+            throw ExplorationFailure(player, "hard command limit reached");
+        var blocked = BlockedCells(snapshot, player, geometry, visibleActorsOnly: true, includeItems: false);
+        bool Open(int x, int y) => (uint)x < geometry.Width && (uint)y < geometry.Height
+            && explored.Contains((x, y)) && !blocked.Contains(y * geometry.Width + x);
         var origin = (X: player.PositionX, Y: player.PositionY);
         var reached = Reachable(origin, geometry, Open);
-        var casters = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden
-            && IsOpenGroundCaster(monster, player, geometry)
-            && AuthoritativeMonsterPresentationVisibility.IsVisible(monster, player.LevelId, geometry,
-                player.PositionX, player.PositionY, player.LightRadius)).ToArray();
-        long Exposure((int X, int Y) point) => casters.Sum(monster => Math.Max(0L, 8 - Distance(point.X, point.Y, monster.PositionX, monster.PositionY)));
-        if (explorationGoal is not { } goal || explored.Contains(goal) || !reached.ContainsKey(goal) || casters.Length != 0) {
-            // Stairs guide equal-distance frontiers; their trigger cells remain blocked so the required kill stays on this floor.
-            var down = geometry.WarpTriggers.FirstOrDefault(trigger => trigger.Available && trigger.TargetLevelId > player.LevelId);
-            explorationGoal = reached.Keys.Where(cell => cell != origin && !explored.Contains(cell))
-                .OrderBy(cell => Exposure(reached[cell].First)).ThenBy(Exposure)
-                .ThenBy(cell => reached[cell].Distance)
-                .ThenBy(cell => down is null ? 0 : Distance(cell.X, cell.Y, down.TriggerX, down.TriggerY))
-                .ThenBy(cell => cell.Y).ThenBy(cell => cell.X).Select(cell => ((int X, int Y)?)cell).FirstOrDefault();
+        var down = geometry.WarpTriggers.FirstOrDefault(trigger => trigger.Available && trigger.TargetLevelId > player.LevelId);
+        if (down is not null && Distance(origin.X, origin.Y, down.TriggerX, down.TriggerY) <= 2) searchedDownStairs = true;
+        if (explorationGoal == origin) { searchedGoals.Add(origin); explorationGoal = null; }
+        if (explorationGoal is { } oldGoal && !reached.ContainsKey(oldGoal)) {
+            explorationGoal = null; // A visible actor can temporarily block the old route; it has not been searched.
         }
-        if (explorationGoal is not { } target) return null;
+        if (explorationGoal is null) {
+            var casters = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden
+                && IsOpenGroundCaster(monster, player, geometry)
+                && AuthoritativeMonsterPresentationVisibility.IsVisible(monster, player.LevelId, geometry,
+                    player.PositionX, player.PositionY, player.LightRadius)).ToArray();
+            long Exposure((int X, int Y) point) => casters.Sum(monster => Math.Max(0L, 5 - Distance(point.X, point.Y, monster.PositionX, monster.PositionY)));
+            bool Frontier((int X, int Y) cell) => Steps.Any(offset => (uint)(cell.X + offset.X) < geometry.Width
+                && (uint)(cell.Y + offset.Y) < geometry.Height && !explored.Contains((cell.X + offset.X, cell.Y + offset.Y)));
+            explorationGoal = reached.Keys.Where(cell => cell != origin && !searchedGoals.Contains(cell)
+                    && (Frontier(cell) || !surveyed.Contains(cell) || !searchedDownStairs && down is not null && Distance(cell.X, cell.Y, down.TriggerX, down.TriggerY) <= 2))
+                .OrderBy(cell => Exposure(reached[cell].First)).ThenBy(Exposure)
+                .ThenBy(cell => down is null ? reached[cell].Distance : Distance(cell.X, cell.Y, down.TriggerX, down.TriggerY))
+                .ThenBy(cell => reached[cell].Distance).ThenBy(cell => cell.Y).ThenBy(cell => cell.X)
+                .Select(cell => ((int X, int Y)?)cell).FirstOrDefault();
+        }
+        if (explorationGoal is not { } goal) return null;
+        explorationRoute = Reachable(goal, geometry, Open);
+        if (!explorationRoute.TryGetValue(origin, out var start)) return null;
+        bestGoalDistances.TryAdd(goal, start.Distance);
         explorationOrigin = origin;
-        // Reveal one step at a time rather than committing a long path through a newly visible pack.
-        return reached[target].First;
+        var waypoint = origin;
+        // Native FindPath does not avoid stair triggers. Use adjacent clicks near a known
+        // trigger so its shorter path cannot take an unintended level transition.
+        var waypointLength = geometry.WarpTriggers.Any(trigger => Distance(origin.X, origin.Y, trigger.TriggerX, trigger.TriggerY) <= ExplorationWaypointLength + 1)
+            ? 1 : ExplorationWaypointLength;
+        for (var length = 0; length < waypointLength && waypoint != goal; length++) {
+            var current = waypoint;
+            var next = Steps.Select(offset => (X: current.X + offset.X, Y: current.Y + offset.Y))
+                .Where(cell => Open(cell.X, cell.Y) && explorationRoute.TryGetValue(cell, out var entry)
+                    && entry.Distance == explorationRoute[current].Distance - 1
+                    && (cell.X == current.X || cell.Y == current.Y || Open(cell.X, current.Y) && Open(current.X, cell.Y)))
+                .Select(cell => ((int X, int Y)?)cell).FirstOrDefault();
+            if (next is not { } point || visible?.Invoke(point) == false
+                || !AuthoritativeNativeVisionVisibility.IsVisible(player.LevelId, point.X, point.Y, player.LevelId,
+                    geometry, player.PositionX, player.PositionY, player.LightRadius)) break;
+            waypoint = point;
+        }
+        return waypoint == origin ? null : waypoint;
     }
 
     internal void ExploredStep(PlayerSnapshot player)
@@ -161,14 +235,29 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         ExplorationSteps++;
         stationaryExplorations = explorationOrigin == (player.PositionX, player.PositionY) ? stationaryExplorations + 1 : 0;
         if (stationaryExplorations >= 3)
-            throw new NativeMeleeChaseBudgetException($"Native L{player.LevelId} exploration made no progress after 3 accepted steps at ({player.PositionX},{player.PositionY}).");
+            throw ExplorationFailure(player, $"no progress after 3 accepted steps at ({player.PositionX},{player.PositionY})");
+        var progress = surveyed.Count > accountedReveals;
+        accountedReveals = surveyed.Count;
+        if (explorationGoal is { } goal && explorationRoute.TryGetValue((player.PositionX, player.PositionY), out var entry)
+            && entry.Distance < bestGoalDistances[goal]) {
+            bestGoalDistances[goal] = entry.Distance; progress = true;
+        }
+        unproductiveExplorations = progress ? 0 : unproductiveExplorations + 1;
+        if (unproductiveExplorations >= MaximumUnproductiveExplorations)
+            throw ExplorationFailure(player, "no new terrain or shorter goal route");
     }
+
+    private NativeMeleeChaseBudgetException ExplorationFailure(PlayerSnapshot player, string reason)
+        => new($"Native L{player.LevelId} directed exploration: {reason}; position=({player.PositionX},{player.PositionY}), {ExplorationProgress}.");
 
     private void ObserveLevel(uint currentLevel)
     {
         if (level is not null && level != currentLevel) {
             chases.Clear(); previous.Clear(); following = null; woundedGargoyle = null;
-            explored.Clear(); explorationGoal = null; explorationOrigin = null; ExplorationSteps = 0; stationaryExplorations = 0;
+            explored.Clear(); surveyed.Clear(); searchedGoals.Clear(); bestGoalDistances.Clear(); explorationRoute.Clear();
+            explorationGoal = null; explorationOrigin = null; ExplorationSteps = 0; stationaryExplorations = 0;
+            accountedReveals = 0; unproductiveExplorations = 0; searchedDownStairs = false; lastMapPosition = null;
+            mapSightKey = null; mapSightBlockers = [];
         }
         level = currentLevel;
     }
@@ -202,7 +291,8 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         => new(monster, true, null, (monster.PositionX, monster.PositionY), false, false, 0);
 
     /** Same conservative click-walk occupancy as the acceptance approach, materialized once per snapshot search. */
-    internal static HashSet<int> BlockedCells(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry)
+    internal static HashSet<int> BlockedCells(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry,
+        bool visibleActorsOnly = false, bool includeItems = true)
     {
         var blocked = geometry.BlockedCells.Concat(geometry.StaticObjectBlockedCells).ToHashSet();
         bool Door(ObjectSnapshot value) => value.CathedralDoor is { DoorState: 1 or 2 }
@@ -213,12 +303,16 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         foreach (var value in objects)
             if (!Door(value) || objects.Any(other => other.EntityId != value.EntityId && other.PositionX == value.PositionX && other.PositionY == value.PositionY))
                 blocked.Add(value.PositionY * geometry.Width + value.PositionX);
-        foreach (var item in snapshot.WorldItems.Where(value => value.LevelId == player.LevelId)) blocked.Add(item.PositionY * geometry.Width + item.PositionX);
-        foreach (var value in snapshot.Monsters.Where(value => value.Alive && value.LevelId == player.LevelId)) {
+        foreach (var item in snapshot.WorldItems.Where(value => includeItems && value.LevelId == player.LevelId)) blocked.Add(item.PositionY * geometry.Width + item.PositionX);
+        foreach (var value in snapshot.Monsters.Where(value => value.Alive && value.LevelId == player.LevelId
+            && (!visibleActorsOnly || AuthoritativeMonsterPresentationVisibility.IsVisible(value, player.LevelId,
+                geometry, player.PositionX, player.PositionY, player.LightRadius)))) {
             blocked.Add(value.PositionY * geometry.Width + value.PositionX);
             if (value.Moving) blocked.Add(value.FuturePositionY * geometry.Width + value.FuturePositionX);
         }
-        foreach (var value in snapshot.Players.Where(value => value.EntityId != player.EntityId && value.Life > 0 && value.LevelId == player.LevelId)) {
+        foreach (var value in snapshot.Players.Where(value => value.EntityId != player.EntityId && value.Life > 0 && value.LevelId == player.LevelId
+            && (!visibleActorsOnly || AuthoritativeNativeVisionVisibility.IsVisible(value.LevelId, value.PositionX, value.PositionY,
+                player.LevelId, geometry, player.PositionX, player.PositionY, player.LightRadius)))) {
             blocked.Add(value.PositionY * geometry.Width + value.PositionX);
             if (value.CurrentAction is { Kind: PlayerActionKind.Move } move) {
                 var sign = move.EffectApplied ? -1 : 1;
@@ -246,8 +340,15 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         if (!IsHellCaster(monster, player) || Distance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY) <= 1)
             return false;
         var future = Future(monster);
-        bool Open(int x, int y) => (uint)x < geometry.Width && (uint)y < geometry.Height
-            && !geometry.BlockedCells.Contains(y * geometry.Width + x) && !geometry.StaticObjectBlockedCells.Contains(y * geometry.Width + x);
+        bool Open(int x, int y)
+        {
+            if ((uint)x >= geometry.Width || (uint)y >= geometry.Height) return false;
+            // Unseen terrain cannot prove a corner; allow a possible escape until it is known.
+            if (!player.FullyExploredLevelIds.Contains(player.LevelId)
+                && !AuthoritativeNativeVisionVisibility.IsVisible(player.LevelId, x, y, player.LevelId,
+                    geometry, player.PositionX, player.PositionY, player.LightRadius)) return true;
+            return !geometry.BlockedCells.Contains(y * geometry.Width + x) && !geometry.StaticObjectBlockedCells.Contains(y * geometry.Width + x);
+        }
         return Steps.Any(offset => Open(future.X + offset.X, future.Y + offset.Y)
             && Distance(player.PositionX, player.PositionY, future.X + offset.X, future.Y + offset.Y)
                 >= Distance(player.PositionX, player.PositionY, future.X, future.Y)

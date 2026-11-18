@@ -84,17 +84,19 @@ public sealed class NativeMeleeExplorationTests
     }
 
     [Fact]
-    public void OscillatingMovementAndSearchRetriesCannotRefundThePerFloorExplorationBudget()
+    public void OscillatingMovementAndSearchRetriesCannotRefundMeaningfulProgress()
     {
-        var scene = Scene(13, 40, 40, 15, 15); var pursuit = new NativeMeleePursuit();
-        for (var move = 0; move < NativeMeleePursuit.MaximumExplorationSteps; move++) {
-            Assert.Null(Choose(pursuit, scene));
-            Assert.NotNull(pursuit.Explore(scene, scene.Players[0], scene.LevelGeometry[0]));
-            scene.Players[0].PositionX = move % 2 == 0 ? 16 : 15;
-            pursuit.ExploredStep(scene.Players[0]);
-        }
-        var failure = Assert.Throws<NativeMeleeChaseBudgetException>(() => pursuit.Explore(scene, scene.Players[0], scene.LevelGeometry[0]));
-        Assert.Contains("exceeded 64 steps", failure.Message);
+        var scene = Scene(13, 80, 80, 37, 42); var pursuit = new NativeMeleePursuit();
+        var error = Assert.Throws<NativeMeleeChaseBudgetException>(() => {
+            for (var move = 0; move < 32; move++) {
+                Assert.Null(Choose(pursuit, scene));
+                Assert.NotNull(pursuit.Explore(scene, scene.Players[0], scene.LevelGeometry[0]));
+                scene.Players[0].PositionX = move % 2 == 0 ? 38 : 37;
+                pursuit.ExploredStep(scene.Players[0]);
+            }
+        });
+        Assert.Contains("no new terrain or shorter goal route", error.Message);
+        Assert.InRange(pursuit.ExplorationSteps, 12, 31);
         scene.Players[0].LevelId = scene.LevelGeometry[0].LevelId = 14;
         Assert.NotNull(pursuit.Explore(scene, scene.Players[0], scene.LevelGeometry[0]));
         Assert.Equal(0, pursuit.ExplorationSteps);

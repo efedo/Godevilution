@@ -97,6 +97,18 @@ public sealed class NativeHellCasterAvoidanceTests
     }
 
     [Fact]
+    public void UnseenTerrainCannotClaimThatAMovingWitchIsCornered()
+    {
+        var scene = Scene(); var witch = Witch(10, 29, 20);
+        witch.Moving = true; witch.FuturePositionX = 30; witch.FuturePositionY = 20;
+        scene.Monsters.Add(witch);
+        for (var y = 19; y <= 21; y++) scene.LevelGeometry[0].BlockedCells.Add(y * 50 + 31);
+        scene.LevelGeometry[0].BlockedCells.Add(19 * 50 + 30);
+        scene.LevelGeometry[0].BlockedCells.Add(21 * 50 + 30);
+        Assert.True(NativeMeleePursuit.IsOpenGroundCaster(witch, scene.Players[0], scene.LevelGeometry[0]));
+    }
+
+    [Fact]
     public void CavesPursuitKeepsItsExistingBehavior()
     {
         var scene = Scene(); scene.Players[0].LevelId = scene.LevelGeometry[0].LevelId = 12;

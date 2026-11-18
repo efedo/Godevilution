@@ -1,0 +1,250 @@
+using Devilution.Client.Acceptance;
+using Devilution.Client.Protocol;
+using Devilution.Protocol.V1;
+using Xunit;
+
+namespace Devilution.Client.Protocol.Tests;
+
+/** Synthetic native-sized maps exercise the recorded arrival/oscillation without committing archive geometry. */
+public sealed class NativeDirectedExplorationTests
+{
+    [Theory]
+    [InlineData(9U)] [InlineData(13U)]
+    public void KnownDownStairsDirectTheSearchAndAnAdmittedRouteFindsAnEligibleMonster(uint level)
+    {
+        var scene = Scene(level); var player = scene.Players[0]; var geometry = scene.LevelGeometry[0];
+        geometry.WarpTriggers.Add(new WarpTriggerSnapshot { Available = true, TargetLevelId = level + 1, TriggerX = 60, TriggerY = 40 });
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 10, LevelId = level, Alive = true, PositionX = 60, PositionY = 36 });
+        var pursuit = new NativeMeleePursuit(200);
+        Assert.Null(Choose(pursuit, scene));
+        var first = pursuit.Explore(scene, player, geometry);
+        Assert.NotNull(first);
+        Assert.True(first.Value.X > player.PositionX);
+        NativeMeleePursuit.Decision? target = null;
+        for (var command = 0; command < 30; command++) {
+            Walk(scene, pursuit);
+            if ((target = Choose(pursuit, scene)) is not null) break;
+        }
+        Assert.Equal(10U, target?.Target.EntityId);
+        Assert.InRange(pursuit.ExplorationSteps, 1, 29);
+    }
+
+    [Fact]
+    public void ARevealedGoalPersistsWhileCasterExposureChangesInsteadOfRepeatingTheRecordedTwoCellOscillation()
+    {
+        var scene = Scene(13); var player = scene.Players[0]; var geometry = scene.LevelGeometry[0];
+        player.PositionX = 37; player.PositionY = 42;
+        geometry.WarpTriggers.Add(new WarpTriggerSnapshot { Available = true, TargetLevelId = 14, TriggerX = 64, TriggerY = 41 });
+        var witch = new MonsterSnapshot { EntityId = 10, LevelId = 13, Alive = true, NativeMonsterType = 102, PositionX = 34, PositionY = 34 };
+        scene.Monsters.Add(witch);
+        var pursuit = new NativeMeleePursuit(200);
+        Assert.NotNull(pursuit.Explore(scene, player, geometry));
+        var goal = pursuit.ExplorationGoal;
+        for (var step = 0; step < 5; step++) {
+            witch.PositionX = step % 2 == 0 ? 34 : 42;
+            var origin = (player.PositionX, player.PositionY);
+            Walk(scene, pursuit, point => Math.Max(Math.Abs(point.X - origin.PositionX), Math.Abs(point.Y - origin.PositionY)) <= 1);
+            Assert.Equal(goal, pursuit.ExplorationGoal);
+        }
+        Assert.True(player.PositionX > 38);
+    }
+
+    [Theory]
+    [InlineData(9U)] [InlineData(13U)]
+    [Trait("Category", "Slow")]
+    public void ALongMappedWalkCanMakeProgressPastSixtyFourCommandsWithoutAVisibleTarget(uint level)
+    {
+        var scene = Maze(level, 10); var pursuit = new NativeMeleePursuit(200);
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 10, LevelId = level, Alive = true, PositionX = 20, PositionY = 40 });
+        NativeMeleePursuit.Decision? choice = null;
+        for (var command = 0; command < NativeMeleePursuit.MaximumExplorationSteps; command++) {
+            Assert.Null(Choose(pursuit, scene));
+            Walk(scene, pursuit);
+            if ((choice = Choose(pursuit, scene)) is not null) break;
+        }
+        Assert.Equal(10U, choice?.Target.EntityId);
+        Assert.InRange(pursuit.ExplorationSteps, 65, NativeMeleePursuit.MaximumExplorationSteps - 1);
+    }
+
+    [Fact]
+    [Trait("Category", "Slow")]
+    public void ContinuousRouteProgressStillHasAHardNamedPerFloorLimit()
+    {
+        var scene = Maze(13, 20); var pursuit = new NativeMeleePursuit(200);
+        for (var command = 0; command < NativeMeleePursuit.MaximumExplorationSteps; command++) {
+            var player = scene.Players[0]; var origin = (player.PositionX, player.PositionY);
+            Walk(scene, pursuit, point => Math.Max(Math.Abs(point.X - origin.PositionX), Math.Abs(point.Y - origin.PositionY)) <= 1);
+        }
+        var error = Assert.Throws<NativeMeleeChaseBudgetException>(() => pursuit.Explore(scene, scene.Players[0], scene.LevelGeometry[0]));
+        Assert.Contains("hard command limit", error.Message);
+        Assert.Contains("commands=512/512", error.Message);
+    }
+
+    [Fact]
+    public void ATownWarpReturnRebasesItsRouteWithoutRefundingExplorationCommandsOrMapKnowledge()
+    {
+        var scene = Scene(13); var player = scene.Players[0]; var pursuit = new NativeMeleePursuit();
+        scene.LevelGeometry[0].WarpTriggers.Add(new WarpTriggerSnapshot { Available = true, TargetLevelId = 14, TriggerX = 60, TriggerY = 40 });
+        Walk(scene, pursuit);
+        var commands = pursuit.ExplorationSteps; var revealed = pursuit.RevealedTiles;
+        player.PositionX = 30; player.PositionY = 65;
+        pursuit.ObserveMap(scene, player, scene.LevelGeometry[0]);
+        Assert.Null(pursuit.ExplorationGoal);
+        Assert.Equal(commands, pursuit.ExplorationSteps);
+        Assert.True(pursuit.RevealedTiles >= revealed);
+        Assert.NotNull(pursuit.Explore(scene, player, scene.LevelGeometry[0]));
+        Assert.Equal(commands, pursuit.ExplorationSteps);
+    }
+
+    [Fact]
+    public void HiddenTerrainAndActorsDoNotChooseTheExplorationRoute()
+    {
+        var first = Scene(13); var second = first.Clone();
+        first.LevelGeometry[0].WarpTriggers.Add(new WarpTriggerSnapshot { Available = true, TargetLevelId = 14, TriggerX = 60, TriggerY = 40 });
+        second.LevelGeometry[0].WarpTriggers.Add(first.LevelGeometry[0].WarpTriggers[0].Clone());
+        first.Monsters.Add(new MonsterSnapshot { EntityId = 10, LevelId = 13, Alive = true, SneakHidden = true, PositionX = 41, PositionY = 40 });
+        second.Monsters.Add(new MonsterSnapshot { EntityId = 10, LevelId = 13, Alive = true, SneakHidden = true, PositionX = 37, PositionY = 40 });
+        for (var y = 60; y < 75; y++) for (var x = 60; x < 75; x++) second.LevelGeometry[0].BlockedCells.Add(y * 80 + x);
+        Assert.Equal(new NativeMeleePursuit().Explore(first, first.Players[0], first.LevelGeometry[0]),
+            new NativeMeleePursuit().Explore(second, second.Players[0], second.LevelGeometry[0]));
+    }
+
+    [Fact]
+    public void ARevealedAutomapStillSearchesUninspectedRoomsWhenThereAreNoDownStairs()
+    {
+        var scene = Scene(16); var player = scene.Players[0]; var geometry = scene.LevelGeometry[0];
+        player.FullyExploredLevelIds.Add(16);
+        for (var y = 0; y < 80; y++) for (var x = 0; x < 80; x++)
+            if (y != 40 || x < 10 || x > 50) { geometry.BlockedCells.Add(y * 80 + x); geometry.NativeVisionBlockedCells.Add(y * 80 + x); }
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 10, LevelId = 16, Alive = true, PositionX = 15, PositionY = 40 });
+        var pursuit = new NativeMeleePursuit();
+        Assert.Null(Choose(pursuit, scene));
+        NativeMeleePursuit.Decision? target = null;
+        for (var command = 0; command < 16; command++) {
+            Walk(scene, pursuit);
+            if ((target = Choose(pursuit, scene)) is not null) break;
+        }
+        Assert.Equal(10U, target?.Target.EntityId);
+    }
+
+    [Fact]
+    public void IdleVisibilityObservationDoesNotAllocateOrScanTheTerrainAgain()
+    {
+        var scene = Scene(13); var player = scene.Players[0]; var geometry = scene.LevelGeometry[0];
+        var pursuit = new NativeMeleePursuit();
+        pursuit.ObserveMap(scene, player, geometry);
+        for (var index = 0; index < 20; index++) pursuit.ObserveMap(scene, player, geometry);
+        var count = pursuit.RevealedTiles;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var index = 0; index < 100; index++) pursuit.ObserveMap(scene, player, geometry);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 128);
+        Assert.Equal(count, pursuit.RevealedTiles);
+    }
+
+    [Fact]
+    public void AChangedVisionBlockerInvalidatesObservationEvenAtTheSamePositionAndCount()
+    {
+        var scene = Scene(13); var player = scene.Players[0]; var geometry = scene.LevelGeometry[0];
+        for (var y = 30; y <= 50; y++) geometry.NativeVisionBlockedCells.Add(y * 80 + 42);
+        var pursuit = new NativeMeleePursuit();
+        pursuit.ObserveMap(scene, player, geometry);
+        var count = pursuit.RevealedTiles;
+        geometry.NativeVisionBlockedCells[geometry.NativeVisionBlockedCells.IndexOf(40 * 80 + 42)] = 1;
+        pursuit.ObserveMap(scene, player, geometry);
+        Assert.True(pursuit.RevealedTiles > count);
+    }
+
+    [Fact]
+    public void ShortNativeWaypointsNearStairsCannotShortcutAcrossTheTrigger()
+    {
+        var scene = Scene(13); var player = scene.Players[0];
+        scene.LevelGeometry[0].WarpTriggers.Add(new WarpTriggerSnapshot { Available = true, TargetLevelId = 14, TriggerX = 44, TriggerY = 40 });
+        var pursuit = new NativeMeleePursuit();
+        var step = pursuit.Explore(scene, player, scene.LevelGeometry[0]);
+        Assert.NotNull(step);
+        Assert.Equal(1, Math.Max(Math.Abs(step.Value.X - player.PositionX), Math.Abs(step.Value.Y - player.PositionY)));
+        Walk(scene, pursuit);
+    }
+
+    [Fact]
+    public void CtrlWalkExplorationCanCrossFloorLootWithoutTreatingItAsASolidCell()
+    {
+        var scene = Scene(13); var player = scene.Players[0];
+        scene.LevelGeometry[0].WarpTriggers.Add(new WarpTriggerSnapshot { Available = true, TargetLevelId = 14, TriggerX = 44, TriggerY = 40 });
+        scene.WorldItems.Add(new WorldItemSnapshot { EntityId = 10, LevelId = 13, PositionX = 41, PositionY = 40 });
+        Assert.Equal((41, 40), new NativeMeleePursuit().Explore(scene, player, scene.LevelGeometry[0]));
+    }
+
+    [Fact(Explicit = true)]
+    [Trait("Category", "Slow")]
+    public void PrivateSavedL13ArrivalFindsAVisibleEligibleTargetWithoutRetailDataInTheFixture()
+    {
+        var path = Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_MELEE_ARRIVAL_SNAPSHOT");
+        if (string.IsNullOrWhiteSpace(path)) Assert.Skip("Select a local captured L13 arrival Snapshot protobuf.");
+        var scene = Snapshot.Parser.ParseFrom(File.ReadAllBytes(path!));
+        Assert.Equal(13U, scene.Players.Single().LevelId);
+        var pursuit = new NativeMeleePursuit(200); NativeMeleePursuit.Decision? choice = null;
+        for (var command = 0; command < NativeMeleePursuit.MaximumExplorationSteps; command++) {
+            if ((choice = Choose(pursuit, scene)) is not null) break;
+            Walk(scene, pursuit);
+        }
+        Assert.NotNull(choice);
+        Assert.False(NativeMeleePursuit.IsOpenGroundCaster(choice.Target, scene.Players[0], scene.LevelGeometry[0]));
+    }
+
+    private static Snapshot Scene(uint level)
+    {
+        var scene = new Snapshot { Tick = 15000 };
+        scene.Players.Add(new PlayerSnapshot { EntityId = 1, LevelId = level, PositionX = 40, PositionY = 40,
+            Life = 15488, LifeMaximum = 15488, LightRadius = 10 });
+        scene.LevelGeometry.Add(new LevelGeometrySnapshot { LevelId = level, Width = 80, Height = 80 });
+        scene.LevelGeometry[0].NativeVisionBlockedCells.Add(0);
+        return scene;
+    }
+
+    private static Snapshot Maze(uint level, int rows)
+    {
+        var scene = Scene(level); var player = scene.Players[0]; var geometry = scene.LevelGeometry[0];
+        geometry.Width = geometry.Height = 112; geometry.NativeVisionBlockedCells.Clear();
+        player.PositionX = player.PositionY = 4; player.FullyExploredLevelIds.Add(level);
+        var open = new HashSet<(int X, int Y)>();
+        for (var row = 0; row < rows; row++) {
+            for (var x = 4; x <= 104; x++) open.Add((x, 4 + row * 4));
+            if (row + 1 < rows) for (var y = 4 + row * 4; y <= 8 + row * 4; y++) open.Add((row % 2 == 0 ? 104 : 4, y));
+        }
+        for (var y = 0; y < geometry.Height; y++) for (var x = 0; x < geometry.Width; x++)
+            if (!open.Contains((x, y))) { geometry.BlockedCells.Add(y * geometry.Width + x); geometry.NativeVisionBlockedCells.Add(y * geometry.Width + x); }
+        geometry.WarpTriggers.Add(new WarpTriggerSnapshot { Available = true, TargetLevelId = level + 1, TriggerX = rows % 2 == 0 ? 4 : 104, TriggerY = rows * 4 });
+        return scene;
+    }
+
+    private static NativeMeleePursuit.Decision? Choose(NativeMeleePursuit pursuit, Snapshot scene)
+    {
+        var player = scene.Players.Single(); var geometry = scene.LevelGeometry.Single(row => row.LevelId == player.LevelId);
+        var blocked = NativeMeleePursuit.BlockedCells(scene, player, geometry, visibleActorsOnly: true, includeItems: false);
+        bool Open(int x, int y) => (uint)x < geometry.Width && (uint)y < geometry.Height && !blocked.Contains(y * geometry.Width + x);
+        return pursuit.Choose(scene, player, geometry, Open, monster => Math.Max(Math.Abs(player.PositionX - monster.PositionX), Math.Abs(player.PositionY - monster.PositionY)) <= 1);
+    }
+
+    private static void Walk(Snapshot scene, NativeMeleePursuit pursuit, Func<(int X, int Y), bool>? visible = null)
+    {
+        var player = scene.Players.Single(); var geometry = scene.LevelGeometry.Single(row => row.LevelId == player.LevelId);
+        var next = pursuit.Explore(scene, player, geometry, visible);
+        Assert.NotNull(next);
+        var blocked = NativeMeleePursuit.BlockedCells(scene, player, geometry, includeItems: false);
+        foreach (var trigger in geometry.WarpTriggers) blocked.Remove(trigger.TriggerY * geometry.Width + trigger.TriggerX);
+        bool Open(int x, int y) => (uint)x < geometry.Width && (uint)y < geometry.Height && !blocked.Contains(y * geometry.Width + x);
+        // Production native A* chooses the real walk, independently of the explorer's known-map route.
+        var path = NativeWalkPredictionPathfinder.FindPath(player.PositionX, player.PositionY, next.Value.X, next.Value.Y, 100, Open,
+            (x, y, nx, ny) => x == nx || y == ny || Open(x, ny) && Open(nx, y));
+        Assert.NotEmpty(path);
+        foreach (var direction in path) {
+            var delta = NativeWalkPredictionPathfinder.GetDisplacement(direction);
+            player.PositionX += delta.X; player.PositionY += delta.Y; scene.Tick++;
+            Assert.True(Open(player.PositionX, player.PositionY), $"Native walk cannot occupy ({player.PositionX},{player.PositionY}).");
+            Assert.DoesNotContain(geometry.WarpTriggers, trigger => trigger.TriggerX == player.PositionX && trigger.TriggerY == player.PositionY);
+            pursuit.ObserveMap(scene, player, geometry);
+        }
+        pursuit.ExploredStep(player);
+    }
+}
