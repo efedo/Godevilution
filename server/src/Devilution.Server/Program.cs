@@ -98,6 +98,8 @@ internal static class Program
 
     private static async Task<int> RunAsync(ServerHostOptions options, IReadOnlyList<string> args)
     {
+        var startup = Stopwatch.StartNew();
+        Console.WriteLine("Server startup: validating persistence.");
         // Lease precedes every seed/save-root write, including startup failures.
         using var cohortStore = options.UseCohortPersistence
             ? new AuthoritativeCohortStore(options.SaveRoot) : null;
@@ -201,6 +203,7 @@ internal static class Program
             ProceduralMonsterLimit = options.ProceduralMonsterLimit,
             ProceduralMonsterLevelId = options.ProceduralMonsterLevelId,
         };
+        Console.WriteLine($"Server startup: activating content ({startup.Elapsed.TotalMilliseconds:F0} ms).");
         var rulesetRuntime = new GameplayRulesetRuntime<IAuthoritativeGameHostAdapter>(
             contentManifest,
             moduleCandidates,
@@ -257,7 +260,9 @@ internal static class Program
             CheckpointFailureObserver = exception => Console.Error.WriteLine(
                 $"Cohort checkpoint write failed; retrying next interval: {exception.GetType().Name}: {exception.Message}"),
         };
+        Console.WriteLine($"Server startup: restoring cohort and binding listener ({startup.Elapsed.TotalMilliseconds:F0} ms).");
         server.Start();
+        Console.WriteLine($"Server startup: ready ({startup.Elapsed.TotalMilliseconds:F0} ms).");
         if (options.SkipFloorEntryWarmup)
             Console.WriteLine("Floor entry warm-up skipped by host option.");
         else

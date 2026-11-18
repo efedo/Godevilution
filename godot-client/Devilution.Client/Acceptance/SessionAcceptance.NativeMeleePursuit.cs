@@ -9,58 +9,109 @@ public partial class SessionAcceptance
         uint? preferredTarget, NativeMeleePursuit? pursuit)
     {
         pursuit ??= new NativeMeleePursuit(main.ObservedIdentity?.TickRateHz ?? 20, preferredTarget);
-        for (var movement = 0; movement < maximumMoves; movement++) {
-            if (NativeCavesCombatRecovery.SupportsLevel(levelId)) await UseNativeHealingPotionIfNeeded(main);
-            var snapshot = main.ObservedSnapshot!;
-            var player = snapshot.Players.Single();
-            Require(player.Life > 0 && player.LevelId == levelId, $"Native melee pursuit left its living L{levelId} context.");
-            var decision = PlanNativeMeleePursuit(main, snapshot, player, pursuit);
-            if (decision is null) {
-                if (pursuit.LastSearchExhausted) throw new NativeMeleeChaseBudgetException("All reachable native melee targets exhausted their bounded chases.");
-                throw new InvalidOperationException("No ordinary walk path reaches a native melee target.");
-            }
-            if (decision.Attack) return decision.Target;
-            bool AttackOrWalkBoundary(Snapshot current)
-            {
-                var now = current.Players.Single();
-                Require(now.Life > 0 && now.LevelId == levelId, "Native melee pursuit lost its living floor context.");
-                return AuthoritativePlayerSettlement.IsSettled(now, main.ObservedPendingCommandCount) || current.Monsters.Any(target => target.Alive && !target.IsPlayerMinion && target.LevelId == levelId
-                    && pursuit.AcceptsAttackBoundary(target.EntityId)
-                    && NativeDistance(now.PositionX, now.PositionY, target.PositionX, target.PositionY) <= 1
-                    && AuthoritativeTargetSelector.SelectCombatTarget(current, now.EntityId, target.PositionX, target.PositionY) == target.EntityId);
-            }
-            if (player.CurrentAction is { Kind: PlayerActionKind.Move }) {
-                if (NativeCavesCombatRecovery.SupportsLevel(levelId))
-                    await WaitForNativeDeepCombatAsync(main, "Native melee pursuit walk or attack boundary", reached: AttackOrWalkBoundary);
-                else
-                    await Until(() => AttackOrWalkBoundary(main.ObservedSnapshot!),
-                        "Native melee pursuit did not reach the next walk or attack boundary.", stageSeconds: 10);
-                continue;
-            }
-            var step = decision.Step!.Value;
-            var sequence = main.ObservedLastQueuedSequence;
-            await Click(main.ObservedTileScreenPosition(step.X, step.Y), walk: true);
-            if (NativeCavesCombatRecovery.SupportsLevel(levelId)) {
-                var receipt = await WaitForNativeDeepCombatAsync(main, "Native melee pursuit step", sequence + 1, AttackOrWalkBoundary);
-                Require(receipt is not null && Devilution.Client.Protocol.AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt),
-                    $"Native melee pursuit: {receipt?.Status}/{receipt?.RejectReason}.");
-            } else await Until(() => {
-                var current = main.ObservedSnapshot!;
-                Require(current.Players.Single().Life > 0, $"Native melee pursuit: the character died at tick {current.Tick}.");
-                if (main.ObservedCommandResult is not { } result || result.ClientSequence <= sequence
-                    || !AcceptanceCommandBoundary.HasLatestAppliedReceipt(current.Tick, result, main.ObservedLastQueuedSequence)) return false;
-                Require(main.ObservedCommandWasApplied, $"Native melee pursuit: {result.Status}/{result.RejectReason}.");
-                var now = current.Players.Single();
-                // Queue a real right-click attack as soon as a diagonal/cardinal target is adjacent, even before the walk ends.
-                return Settled(main) || current.Monsters.Any(monster => monster.Alive && !monster.IsPlayerMinion && monster.LevelId == levelId
-                    && pursuit.AcceptsAttackBoundary(monster.EntityId)
-                    && NativeDistance(now.PositionX, now.PositionY, monster.PositionX, monster.PositionY) <= 1
-                    && AuthoritativeTargetSelector.SelectCombatTarget(current, now.EntityId, monster.PositionX, monster.PositionY) == monster.EntityId);
-            }, "Native melee pursuit step did not reach its receipt or an attack boundary.", stageSeconds: 10);
-            pursuit.Stepped(decision.Target.EntityId);
-            await UseNativeHealingPotionIfNeeded(main);
+        var nativePath = NativeCavesCombatRecovery.SupportsLevel(levelId);
+        var initial = nativePath ? main.ObservedSnapshot! : null;
+        var healingBudget = initial is not null
+            ? nativeCavesCombatRecovery.ClearingBudget(initial, initial.Players.Single(), NativeHealingSupply(initial.Players.Single())) : null;
+        void CheckHealingBudget()
+        {
+            if (healingBudget is null) return;
+            var current = main.ObservedSnapshot!;
+            if (healingBudget?.Exhausted(current, NativeHealingSupply(current.Players.Single())) == true)
+                throw new NativeWarriorRetreatException($"native melee pursuit spent {healingBudget.Spent} potions without damage or a kill; "
+                    + DescribeNativeWarriorSurroundings(main));
         }
-        throw new NativeMeleeChaseBudgetException($"Native melee pursuit exceeded {maximumMoves} settled steps.");
+        bool Withdraw(Snapshot current, bool attackAvailable)
+        {
+            if (!nativePath) return false;
+            var actor = current.Players.Single();
+            var geometry = DepthGeometryFromSnapshot(current, actor.LevelId);
+            var ranged = current.Monsters.Count(monster => NativeMeleePursuit.IsRanged(monster)
+                && AuthoritativeMonsterPresentationVisibility.IsVisible(monster, actor.LevelId, geometry,
+                    actor.PositionX, actor.PositionY, actor.LightRadius));
+            return NativeMeleePursuit.ShouldWithdraw(actor, NativeHealingSupply(actor), ranged, attackAvailable);
+        }
+        async Task WithdrawIfUnsafe(Snapshot current, bool attackAvailable)
+        {
+            if (!Withdraw(current, attackAvailable)) return;
+            await CancelNativeCavesRouteAsync(main, null);
+            throw new NativeWarriorRetreatException("unsafe low-supply native melee pursuit; " + DescribeNativeWarriorSurroundings(main));
+        }
+        try {
+            for (var movement = 0; movement < maximumMoves; movement++) {
+                CheckHealingBudget();
+                if (nativePath) {
+                    await UseNativeHealingPotionIfNeeded(main);
+                    CheckHealingBudget();
+                }
+                var snapshot = main.ObservedSnapshot!;
+                var player = snapshot.Players.Single();
+                Require(player.Life > 0 && player.LevelId == levelId, $"Native melee pursuit left its living L{levelId} context.");
+                var decision = PlanNativeMeleePursuit(main, snapshot, player, pursuit);
+                if (decision is null) {
+                    if (pursuit.LastSearchExhausted) throw new NativeMeleeChaseBudgetException("All reachable native melee targets exhausted their bounded chases.");
+                    throw new InvalidOperationException("No ordinary walk path reaches a native melee target.");
+                }
+                if (decision.Attack) return decision.Target;
+                await WithdrawIfUnsafe(snapshot, attackAvailable: false);
+                bool AttackOrWalkBoundary(Snapshot current)
+                {
+                    var now = current.Players.Single();
+                    Require(now.Life > 0 && now.LevelId == levelId, "Native melee pursuit lost its living floor context.");
+                    var attackAvailable = current.Monsters.Any(target => target.Alive && !target.IsPlayerMinion && target.LevelId == levelId
+                        && pursuit.AcceptsAttackBoundary(target.EntityId)
+                        && NativeDistance(now.PositionX, now.PositionY, target.PositionX, target.PositionY) <= 1
+                        && AuthoritativeTargetSelector.SelectCombatTarget(current, now.EntityId, target.PositionX, target.PositionY) == target.EntityId);
+                    return AuthoritativePlayerSettlement.IsSettled(now, main.ObservedPendingCommandCount) || attackAvailable || Withdraw(current, attackAvailable);
+                }
+                if (player.CurrentAction is { Kind: PlayerActionKind.Move }) {
+                    if (NativeCavesCombatRecovery.SupportsLevel(levelId))
+                        await WaitForNativeDeepCombatAsync(main, "Native melee pursuit walk or attack boundary", reached: AttackOrWalkBoundary, afterHealing: CheckHealingBudget);
+                    else
+                        await Until(() => AttackOrWalkBoundary(main.ObservedSnapshot!),
+                            "Native melee pursuit did not reach the next walk or attack boundary.", stageSeconds: 10);
+                    if (nativePath) {
+                        var boundary = main.ObservedSnapshot!;
+                        await WithdrawIfUnsafe(boundary, attackAvailable: PlanNativeMeleePursuit(main,
+                            boundary, boundary.Players.Single(), pursuit) is { Attack: true });
+                    }
+                    continue;
+                }
+                var area = ((Godot.Control)main.FindChild("WorldArea", true, false)).GetGlobalRect();
+                var step = decision.ClickPoint(cell => area.HasPoint(main.ObservedTileScreenPosition(cell.X, cell.Y)));
+                var sequence = main.ObservedLastQueuedSequence;
+                await Click(main.ObservedTileScreenPosition(step.X, step.Y), walk: true);
+                if (NativeCavesCombatRecovery.SupportsLevel(levelId)) {
+                    var receipt = await WaitForNativeDeepCombatAsync(main, "Native melee pursuit step", sequence + 1, AttackOrWalkBoundary, afterHealing: CheckHealingBudget);
+                    Require(receipt is not null && Devilution.Client.Protocol.AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt),
+                        $"Native melee pursuit: {receipt?.Status}/{receipt?.RejectReason}.");
+                } else await Until(() => {
+                    var current = main.ObservedSnapshot!;
+                    Require(current.Players.Single().Life > 0, $"Native melee pursuit: the character died at tick {current.Tick}.");
+                    if (main.ObservedCommandResult is not { } result || result.ClientSequence <= sequence
+                        || !AcceptanceCommandBoundary.HasLatestAppliedReceipt(current.Tick, result, main.ObservedLastQueuedSequence)) return false;
+                    Require(main.ObservedCommandWasApplied, $"Native melee pursuit: {result.Status}/{result.RejectReason}.");
+                    var now = current.Players.Single();
+                    // Queue a real right-click attack as soon as a diagonal/cardinal target is adjacent, even before the walk ends.
+                    return Settled(main) || current.Monsters.Any(monster => monster.Alive && !monster.IsPlayerMinion && monster.LevelId == levelId
+                        && pursuit.AcceptsAttackBoundary(monster.EntityId)
+                        && NativeDistance(now.PositionX, now.PositionY, monster.PositionX, monster.PositionY) <= 1
+                        && AuthoritativeTargetSelector.SelectCombatTarget(current, now.EntityId, monster.PositionX, monster.PositionY) == monster.EntityId);
+                }, "Native melee pursuit step did not reach its receipt or an attack boundary.", stageSeconds: 10);
+                if (nativePath) {
+                    var afterStep = main.ObservedSnapshot!;
+                    await WithdrawIfUnsafe(afterStep, attackAvailable: PlanNativeMeleePursuit(main, afterStep, afterStep.Players.Single(), pursuit) is { Attack: true });
+                }
+                pursuit.Stepped(decision.Target.EntityId);
+                await UseNativeHealingPotionIfNeeded(main);
+            }
+            throw new NativeMeleeChaseBudgetException($"Native melee pursuit exceeded {maximumMoves} settled steps.");
+        } catch (InvalidOperationException) when (nativePath) {
+            // A vanished target or interrupted budget must also replace an in-flight server path.
+            if (main.ObservedSnapshot!.Players.Single() is { Life: > 0, CurrentAction.Kind: PlayerActionKind.Move })
+                await CancelNativeCavesRouteAsync(main, null);
+            throw;
+        }
     }
 
     private static NativeMeleePursuit.Decision? PlanNativeMeleePursuit(Main main, Snapshot snapshot,

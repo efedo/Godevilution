@@ -14,6 +14,11 @@ namespace Devilution.Server.Tests;
 /** Private captured sessions are replayed through the real executor without either game process. */
 public sealed class NativeJourneyCombatReplayTests(ITestOutputHelper output)
 {
+    [Fact(Explicit = true)]
+    [Trait("Category", "Slow")]
+    public void RecordedL13SnowWitchPursuitReportsItsDamageAndReceipts()
+        => RecordedCombatRetainsReceiptsAndReportsEveryDamageTick("HELL28", 15, 53588, 55868);
+
     [Theory(Explicit = true)]
     [Trait("Category", "Slow")]
     [InlineData("CAVES", 3UL, 7600UL, 8224UL)]

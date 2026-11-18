@@ -179,6 +179,59 @@ public sealed class NativeMeleePursuitTests
     private static MonsterSnapshot Monster(uint id, int x, int y, string ai = "Zombie", int? futureX = null, int? futureY = null)
         => new() { EntityId = id, LevelId = 5, PositionX = x, PositionY = y, Alive = true, NativeAi = ai,
             HitPoints = 10, MaxHitPoints = 10, Moving = futureX.HasValue, FuturePositionX = futureX ?? x, FuturePositionY = futureY ?? y };
+    [Theory]
+    [InlineData(9U)] [InlineData(13U)]
+    public void NativePathPursuitWalksContinuouslyToItsInterceptionInsteadOfPayingALeadForEveryTile(uint level)
+    {
+        var target = Monster(10, 12, 5, "Succubus", 13, 5);
+        var scene = Scene(target); scene.Players[0].LevelId = target.LevelId = level;
+        var choice = Choose(new(), scene)!;
+        Assert.False(choice.Attack);
+        Assert.True(choice.Retreating);
+        Assert.Equal(choice.Goal, choice.Step);
+        Assert.True(Math.Max(Math.Abs(choice.Step!.Value.X - 5), Math.Abs(choice.Step.Value.Y - 5)) > 1);
+        // At 200 Hz an 80-tick command lead dominated the native eight-frame Warrior walk.
+        // One click now submits the whole ordinary native path, allowing an adjacent-attack interrupt.
+    }
+
+    [Fact]
+    public void ALongInterceptionOutsideTheWorldControlUsesAVisibleFirstStepInsteadOfClickingTheHud()
+    {
+        var target = Monster(10, 12, 5, "Succubus", 13, 5);
+        var scene = Scene(target); scene.Players[0].LevelId = target.LevelId = 13;
+        var choice = Choose(new(), scene)!;
+        Assert.Equal(choice.Goal, choice.ClickPoint(_ => true));
+        Assert.Equal(choice.FirstStep, choice.ClickPoint(cell => cell.X <= 8));
+        Assert.Throws<InvalidOperationException>(() => choice.ClickPoint(_ => false));
+    }
+
+    [Fact]
+    public void DeepPursuitChoosesTheExposedEdgeRatherThanEnteringTheCentreOfAShooterPack()
+    {
+        var scene = Scene(Monster(10, 10, 10, "Succubus")); scene.Players[0].LevelId = 13;
+        scene.Players[0].PositionX = 10; scene.Players[0].PositionY = 5;
+        scene.Monsters[0].LevelId = 13;
+        scene.Monsters.Add(Enumerable.Range(0, 6).Select(i => new MonsterSnapshot {
+            EntityId = (uint)i + 20, LevelId = 13, Alive = true, NativeAi = "Succubus", PositionX = 9 + i % 3, PositionY = 12 + i / 3,
+        }));
+        var choice = Choose(new(preferredTarget: 10), scene)!;
+        Assert.Equal(10U, choice.Target.EntityId);
+        Assert.True(choice.Goal.Y < choice.Target.PositionY);
+    }
+
+    [Theory]
+    [InlineData(15488, 0, 7, false, true)]
+    [InlineData(11008, 2, 7, false, true)]
+    [InlineData(7500, 8, 7, false, true)]
+    [InlineData(14000, 8, 7, false, false)]
+    [InlineData(14000, 0, 7, true, false)]
+    [InlineData(14000, 0, 1, false, false)]
+    public void SnowWitchPursuitStopsForAnUnsafeReserveWithoutDisablingHealthyMelee(
+        int life, int supply, int ranged, bool adjacentAttack, bool withdraw)
+        => Assert.Equal(withdraw, NativeMeleePursuit.ShouldWithdraw(new PlayerSnapshot {
+            LevelId = 13, Life = life, LifeMaximum = 15488,
+        }, supply, ranged, adjacentAttack));
+
     private static Snapshot Scene(params MonsterSnapshot[] monsters)
     {
         var result = new Snapshot { Tick = 1 }; result.Players.Add(new PlayerSnapshot { EntityId = 1, LevelId = 5, PositionX = 5, PositionY = 5, Life = 100 });

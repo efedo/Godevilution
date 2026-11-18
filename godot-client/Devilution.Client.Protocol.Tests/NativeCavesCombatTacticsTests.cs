@@ -317,6 +317,47 @@ public sealed class NativeCavesCombatTacticsTests
         Assert.Null(NativeCavesExitDefense.Target(scene, player, routeBlocked: true));
     }
 
+    [Fact]
+    public async Task FailedThirtyGoldRestockStaysInTownInsteadOfReenteringL13WithoutPotions()
+    {
+        var actions = new List<string>();
+        var recovery = new NativeCavesCombatRecovery();
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => recovery.RestockAsync(13,
+            (level, _) => { actions.Add($"L{level}"); return Task.CompletedTask; },
+            () => { NativeCavesHealingStock.RequireDepartureSupply(0, 30); return Task.CompletedTask; }));
+        Assert.Equal(new[] { "L0" }, actions);
+        Assert.Contains("potions=0, Gold=30", failure.Message);
+        NativeCavesHealingStock.RequireDepartureSupply(3, 0);
+    }
+
+    [Fact]
+    public async Task PursuitCannotSpendElevenPotionsBetweenObservationsOfTheSharedFloorBudget()
+    {
+        var scene = Scene(13); var player = scene.Players[0]; player.LifeMaximum = 15488;
+        player.CombatMode = PlayerCombatMode.WalkNorthwards;
+        var recovery = new NativeCavesCombatRecovery();
+        var budget = recovery.ClearingBudget(scene, player, 16);
+        var supply = 16; var completedMoves = 0;
+        async Task Move()
+        {
+            player.Life = 11008;
+            var state = new AcceptanceCommandBoundary.Observation(scene, null, 0, 0);
+            await NativeDeepCombatWait.WaitAsync(() => state, () => { scene.Tick++; return Task.CompletedTask; },
+                () => { supply--; player.Life = player.LifeMaximum; return Task.CompletedTask; },
+                actor => NativeRouteHealingPolicy.ThresholdReached(actor, false), _ => false, "ranged pursuit", reached: _ => true,
+                afterHealing: () => {
+                    if (budget.Exhausted(scene, supply)) throw new InvalidOperationException("three potions without a hit during pursuit");
+                });
+            completedMoves++;
+        }
+        await Move(); await Move();
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(Move);
+        Assert.Contains("three potions", error.Message);
+        Assert.Equal(2, completedMoves);
+        Assert.Equal(13, supply);
+        Assert.Equal(3, budget.Spent);
+    }
+
     private static Snapshot Scene(uint level = 11)
     {
         var scene = new Snapshot { Tick = 1 };

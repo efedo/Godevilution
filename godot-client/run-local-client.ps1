@@ -1327,7 +1327,12 @@ try {
             $gameMode = $null
             $commandScheduling = $null
             $persistence = $null
-            for ($attempt = 0; $attempt -lt 120; $attempt++) {
+            # A populated Caves/Hell cohort reconstructs every visited native floor before binding.
+            # Keep new-world failures quick, but allow the bounded cold restore to finish in Debug.
+            $restoringCohort = $PersistenceMode -eq 'cohort' -and
+                (Test-Path -LiteralPath (Join-Path $SessionDirectory 'save/authoritative-cohort.json') -PathType Leaf)
+            $startupTimeoutSeconds = if ($restoringCohort) { 180 } else { 30 }
+            for ($attempt = 0; $attempt -lt ($startupTimeoutSeconds * 4); $attempt++) {
                 if ($serverProcess.HasExited) { throw "Authoritative server exited during startup. See $stderrPath" }
                 # A [string] keeps -match scalar, so a partly written log still sets $Matches.
                 $output = [string](Get-Content -LiteralPath $stdoutPath -Raw -ErrorAction SilentlyContinue)
@@ -1341,7 +1346,8 @@ try {
                 Start-Sleep -Milliseconds 250
             }
             if (-not ($actualPort -and $contentHash -and $rulesetHash -and $gameMode -and $commandScheduling -and $persistence)) {
-                throw "Timed out waiting for the authoritative server identity. See $stdoutPath and $stderrPath"
+                $lastStage = @($output -split '\r?\n' | Where-Object { $_ -like 'Server startup:*' } | Select-Object -Last 1)
+                throw "Timed out waiting for the authoritative server identity after $startupTimeoutSeconds s. Last stage: $lastStage. See $stdoutPath and $stderrPath"
             }
             if ($gameMode -ne $expectedGameMode) { throw "Unexpected server mode: $gameMode" }
             if ($commandScheduling -ne 'clock-gated') { throw "Unexpected command scheduling: $commandScheduling" }

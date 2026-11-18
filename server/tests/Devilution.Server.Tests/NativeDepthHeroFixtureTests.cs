@@ -64,6 +64,8 @@ public sealed class NativeDepthHeroFixtureTests
     [InlineData("warrior-l16.json", 85, 94, true)] [InlineData("warrior-l16.json", 85, 95, false)]
     [InlineData("warrior-l12.json", 47, 94, true)] [InlineData("warrior-l12.json", 47, 95, false)]
     [InlineData("warrior-l16.json", 47, 94, true)] [InlineData("warrior-l16.json", 47, 95, false)]
+    [InlineData("warrior-l16.json", 102, 89, true)] [InlineData("warrior-l16.json", 102, 90, false)]
+    [InlineData("warrior-l16.json", 94, 79, true)] [InlineData("warrior-l16.json", 94, 80, false)]
     public void NativeMeleeCommandUsesTheExpectedMagicGearToHitBoundary(string file, int type, int roll, bool hits)
     {
         var f = HeroCombat(file, type);
@@ -74,7 +76,7 @@ public sealed class NativeDepthHeroFixtureTests
         var life = f.Target.HitPointsQ6;
         Assert.True(processor.Execute(f.Player, new DiabloAttackIntent(f.Target.EntityId), 2, [f.Player]).Succeeded);
         Assert.Equal(hits, f.Target.HitPointsQ6 < life);
-        Assert.Equal(type == 85 ? (20, 100, 12, 20, 60) : (15, 45, 4, 16, 30),
+        Assert.Equal(type switch { 85 => (20, 100, 12, 20, 60), 94 => (26, 130, 18, 25, 75), 102 => (26, 110, 1, 24, 65), _ => (15, 45, 4, 16, 30) },
             (f.Target.MonsterLevel, f.Target.ToHit, f.Target.MinDamage, f.Target.MaxDamage, f.Target.ArmorClass));
     }
 
@@ -103,6 +105,32 @@ public sealed class NativeDepthHeroFixtureTests
         Assert.Equal(16, life - f.Player.Life); // Native 64 Q6 minimum, then 75% resistance, without shield blocking.
     }
 
+    [Theory]
+    [InlineData(1, 16)] [InlineData(10, 160)] [InlineData(24, 384)]
+    public void SnowWitchBloodStarUsesNativeWholeHpDamageAndTheHeroesMagicResistance(int damage, int expectedQ6)
+    {
+        var f = HeroCombat("warrior-l16.json", 102);
+        f.Player.PositionX = 42; f.Player.PositionY = 40;
+        var state = AuthoritativeNativeMonsterMissileState.Create(AuthoritativeNativeMonsterMissileKind.BloodStar, f.Target);
+        var velocity = DeterministicGridVelocity.CalculateNative(41, 40, 43, 40, 16);
+        var projectile = new AuthoritativeProjectile(1000, f.Target.EntityId, 0, f.Missile!.SpellId, 13,
+            41, 40, 43, 40, damage, AuthoritativeDamageType.Magic, 0, 253) {
+            Behavior = AuthoritativeProjectileBehavior.BloodStar, NativeMissileId = state.MissileId,
+            NativeMonsterMissile = state, Speed = 16, ImpactLifetime = 0,
+            VelocityX = velocity.X, VelocityY = velocity.Y, TraveledX = 3 * velocity.X, TraveledY = 3 * velocity.Y,
+        };
+        projectile.PositionX = 42; projectile.PositionY = 40;
+        f.Simulation.WorldState.CombatTargets.Clear();
+        f.Simulation.WorldState.Projectiles.Add(projectile.EntityId, projectile);
+        var seed = Enumerable.Range(0, 1000).Select(value => (uint)value)
+            .First(value => new DeterministicLegacyRandom(value).GenerateRnd(100) < 10);
+        var processor = new DiabloCombatCommandProcessor(f.Simulation.WorldState, f.NativeWorld.Spells,
+            new AuthoritativeCombatRules(10, 1, 100), new DeterministicLegacyRandom(seed), playerClasses: f.NativeWorld.Classes);
+        var life = f.Player.Life;
+        processor.AdvanceTick(1, [f.Player]);
+        Assert.Equal(expectedQ6, life - f.Player.Life);
+    }
+
     private static NativeMonsterAnimationFixture HeroCombat(string file, int type)
     {
         var root = HellMetadataTestFixture.RepositoryRoot();
@@ -110,9 +138,9 @@ public sealed class NativeDepthHeroFixtureTests
         var hero = NativeTestParticipant.Parse(File.ReadAllText(Path.Combine(root, "tools/native-test-heroes", file)));
         var start = content.PlayerLoadouts.CreateTemplate("hero", 0, null, null, null, 10,
             testStart: hero.ToTestStart(content.Simulation.Items!, content)).CreatePlayer();
-        var f = new NativeMonsterAnimationFixture(10, nativeType: type, combatStats: true, exactNativeStats: true);
+        var f = new NativeMonsterAnimationFixture(type >= 94 ? 13U : 10U, nativeType: type, combatStats: true, exactNativeStats: true);
         // The shared animation fixture deliberately leaves AC zero; restore the public monstdat value for combat.
-        f.Target.ArmorClass = type == 85 ? 60 : 30;
+        f.Target.ArmorClass = type switch { 85 => 60, 94 => 75, 102 => 65, _ => 30 };
         f.Player.Attributes = start.Attributes; f.Player.CharacterLevel = start.CharacterLevel;
         f.Player.Equipment.AddRange(start.Equipment);
         return f;

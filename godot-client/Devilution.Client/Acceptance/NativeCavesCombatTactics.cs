@@ -7,6 +7,13 @@ namespace Devilution.Client.Acceptance;
 /** Caves and Hell trips use full heals; shallow journeys retain the ordinary Pepin purchase. */
 internal static class NativeCavesHealingStock
 {
+    internal static void RequireDepartureSupply(int supply, uint gold)
+    {
+        if (supply < NativeCavesCombatBudget.PotionsWithoutProgress)
+            throw new InvalidOperationException($"Town restock cannot support another deep-floor fight: potions={supply}, Gold={gold}; "
+                + $"need at least {NativeCavesCombatBudget.PotionsWithoutProgress} healing items.");
+    }
+
     internal static int Select(IReadOnlyList<StoreItemSnapshot> rows, uint gold, bool caves)
     {
         if (caves)

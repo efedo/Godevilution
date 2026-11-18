@@ -19,7 +19,17 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
     private sealed class Chase(ulong tick, int distance) { internal readonly ulong Started = tick; internal readonly int InitialDistance = distance; internal int Steps; }
     private readonly record struct Observation(ulong Tick, int X, int Y, int PlayerX, int PlayerY, int Dx, int Dy);
     private readonly record struct Reach(int Distance, (int X, int Y) First);
-    internal sealed record Decision(MonsterSnapshot Target, bool Attack, (int X, int Y)? Step, (int X, int Y) Goal, bool Retreating, bool Cornered, int Distance);
+    internal sealed record Decision(MonsterSnapshot Target, bool Attack, (int X, int Y)? Step, (int X, int Y) Goal, bool Retreating, bool Cornered, int Distance)
+    {
+        internal (int X, int Y)? FirstStep { get; init; }
+        internal (int X, int Y) ClickPoint(Func<(int X, int Y), bool> visible)
+        {
+            if (Step is { } goal && visible(goal)) return goal;
+            // A native-visible target can still lie outside the actual world control, beside the HUD.
+            if (FirstStep is { } first && visible(first)) return first;
+            throw new InvalidOperationException("No native melee pursuit waypoint lies inside the world controls.");
+        }
+    }
 
     internal Decision? Choose(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry,
         Func<int, int, bool> open, Func<MonsterSnapshot, bool> attackable)
@@ -27,7 +37,12 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         if (level is not null && level != player.LevelId) { chases.Clear(); previous.Clear(); following = null; woundedGargoyle = null; }
         level = player.LevelId;
         LastSearchExhausted = false;
-        var monsters = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden && monster.LevelId == player.LevelId).ToArray();
+        var nativePath = NativeCavesCombatRecovery.SupportsLevel(player.LevelId);
+        var monsters = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden && monster.LevelId == player.LevelId
+            && (!nativePath || AuthoritativeMonsterPresentationVisibility.IsVisible(monster, player.LevelId, geometry,
+                player.PositionX, player.PositionY, player.LightRadius))).ToArray();
+        int Exposure((int X, int Y) point, uint target) => monsters.Count(other => other.EntityId != target
+            && Distance(point.X, point.Y, other.PositionX, other.PositionY) <= 2);
         // Native GargoyleAi retreats below half life and heals out of range. Finish a
         // wounded Caves Gargoyle instead of spreading damage over its healthy pack.
         var focus = monsters.FirstOrDefault(monster => monster.EntityId == woundedGargoyle);
@@ -80,22 +95,41 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
                     .OrderByDescending(cell => (cell.X - future.X) * dx + (cell.Y - future.Y) * dy)
                     .ThenBy(cell => reached[cell].Distance).ThenBy(cell => cell.Y).ThenBy(cell => cell.X).DefaultIfEmpty(nearest).First();
             }
-            candidates.Add(new(monster, false, reached[goal].First, goal, retreating, cornered, reached[nearest].Distance));
+            if (nativePath) {
+                // Approach the edge of a visible pack rather than a cell surrounded by its other members.
+                goal = goals.Where(cell => reached[cell].Distance <= reached[nearest].Distance + 2)
+                    .OrderBy(cell => Exposure(cell, monster.EntityId)).ThenBy(cell => cell == goal ? 0 : 1)
+                    .ThenBy(cell => reached[cell].Distance).ThenBy(cell => cell.Y).ThenBy(cell => cell.X).First();
+            }
+            // One-tile commands pay another network lead after every seven/eight-frame walk.
+            // Native target-cell paths walk continuously; interrupt them as soon as an attack is available.
+            candidates.Add(new(monster, false, nativePath ? goal : reached[goal].First, goal, retreating, cornered, reached[nearest].Distance) {
+                FirstStep = reached[goal].First,
+            });
         }
         static int Tier(Decision choice) => choice.Retreating && !choice.Cornered ? 1 : 0;
         var focused = candidates.FirstOrDefault(choice => choice.Target.EntityId == woundedGargoyle);
         // An occupied escape path or exhausted chase must still allow a reachable attacker.
         if (focused is null && adjacent is not null) return Attack(adjacent);
-        var best = candidates.OrderBy(Tier).ThenBy(choice => choice.Distance).ThenBy(choice => choice.Target.EntityId).FirstOrDefault();
+        var best = candidates.OrderBy(Tier).ThenBy(choice => nativePath ? Exposure(choice.Goal, choice.Target.EntityId) : 0)
+            .ThenBy(choice => choice.Distance).ThenBy(choice => choice.Target.EntityId).FirstOrDefault();
         if (best is null) return null;
         // Keep a short detour stable, but abandon it when a materially closer or less evasive target appears.
         var retained = candidates.FirstOrDefault(choice => choice.Target.EntityId == following && Tier(choice) == Tier(best)
-            && choice.Distance <= best.Distance + 2);
+            && choice.Distance <= best.Distance + 2
+            && (!nativePath || Exposure(choice.Goal, choice.Target.EntityId) <= Exposure(best.Goal, best.Target.EntityId)));
         best = focused ?? retained ?? best;
         following = best.Target.EntityId;
         if (!chases.ContainsKey(following.Value)) chases.Add(following.Value, new(snapshot.Tick, best.Distance));
         return best;
     }
+
+    /** Healthy no-potion melee can still fight. Walking after evasive ranged packs needs an escape reserve. */
+    internal static bool ShouldWithdraw(PlayerSnapshot player, int supply, int visibleRanged, bool attackAvailable)
+        => NativeCavesCombatRecovery.SupportsLevel(player.LevelId) && player.Life > 0 && player.LifeMaximum > 0
+            && !attackAvailable && ((long)player.Life * 2 <= player.LifeMaximum
+                || supply <= 2 && (long)player.Life * 4 <= (long)player.LifeMaximum * 3
+                || supply == 0 && visibleRanged >= 3);
 
     private static Decision Attack(MonsterSnapshot monster)
         => new(monster, true, null, (monster.PositionX, monster.PositionY), false, false, 0);

@@ -946,6 +946,62 @@ public sealed class CohortLauncherBehaviorTests
             ["Test-CohortJsonInteger", "Get-CohortSceneEntityId"], body)), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(true, 141, true, 180)]
+    [InlineData(false, 141, false, 30)]
+    [InlineData(true, 721, false, 180)]
+    public void ColdRestoreStartupHasABoundedBudgetBeyondThirtySeconds(bool checkpoint, int readyPoll, bool succeeds, int seconds)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var root = NewRoot("Godevilution-Cohort-Startup-");
+        Directory.CreateDirectory(Path.Combine(root, "save"));
+        try {
+            if (checkpoint) File.WriteAllText(Path.Combine(root, "save/authoritative-cohort.json"), "{}");
+            var body = $$"""
+                $SessionDirectory = {{QuotePowerShell(root)}}
+                $captureRoot = $SessionDirectory
+                $repositoryRoot = $SessionDirectory
+                $PersistenceMode = 'cohort'
+                $TickRateHz = 200
+                $serverExecutable = 'fixture-no-process.exe'
+                $serverGameMode = 'single-player'
+                $expectedGameMode = 'SinglePlayer'
+                $script:polls = 0
+                $script:stopped = $false
+                $script:fake = [pscustomobject]@{ Handle = 1; HasExited = $false }
+                $script:fake | Add-Member -MemberType ScriptMethod -Name Dispose -Value { }
+                function Start-Process {
+                    param($FilePath, $ArgumentList, $WorkingDirectory, $WindowStyle, $RedirectStandardOutput, $RedirectStandardError, [switch]$PassThru)
+                    $script:outputPath = $RedirectStandardOutput
+                    [IO.File]::WriteAllText($script:outputPath, "Server startup: restoring cohort and binding listener.`r`n")
+                    return $script:fake
+                }
+                function Start-Sleep {
+                    param($Milliseconds)
+                    $script:polls++
+                    if ($script:polls -eq {{readyPoll}}) {
+                        $identity = "listening on 127.0.0.1:12345`r`nContent manifest: $('a' * 64)`r`nRuleset identity: $('b' * 64)`r`nGame mode: SinglePlayer`r`nCommand scheduling: clock-gated`r`nPersistence: complete cohort`r`n"
+                        [IO.File]::WriteAllText($script:outputPath, $identity)
+                    }
+                }
+                function Stop-OwnedLocalProcess { param($Process) $script:stopped = $true }
+                $failure = $null
+                try { $result = Start-SessionServer 0 'server' } catch { $failure = $_.Exception.Message }
+                if ({{(succeeds ? "$true" : "$false")}}) {
+                    if ($failure -or $result.Port -ne 12345 -or $script:polls -ne {{readyPoll}} -or $script:stopped) {
+                        throw "A valid delayed restore was rejected: $failure"
+                    }
+                } else {
+                    if ($failure -notlike '*after {{seconds}} s*' -or $failure -notlike '*restoring cohort*' -or -not $script:stopped -or $script:polls -ne {{seconds * 4}}) {
+                        throw "Startup lost its deadline, diagnostic or owned-child cleanup: $failure; polls=$script:polls"
+                    }
+                }
+                'PASS'
+                """;
+            Assert.Contains("PASS", RunPowerShell(BuildPowerShellHarness(["Start-SessionServer"], body), root), StringComparison.Ordinal);
+        } finally { DeleteOwnedTempDirectory(root, "Godevilution-Cohort-Startup-"); }
+    }
+
     [Fact]
     public void HarmlessFixtureTimeoutJoinsOwnedChildBeforeRemovingItsScript()
     {

@@ -359,8 +359,11 @@ public partial class SessionAcceptance
         await ClickControl(main, sections, 2, "CloseStore");
         await AcceptedAndSettled(main, closeSequence, "Close Pepin's Healer store");
         var restocked = main.ObservedSnapshot!.Players.Single();
-        nativeCavesCombatRecovery.Restocked(NativeHealingSupply(main.ObservedSnapshot!.Players.Single()));
-        GD.Print($"Native Warrior restocked in Town: potions={NativeHealingSupply(restocked)}; gold={restocked.Gold}");
+        var supplyAfter = NativeHealingSupply(restocked);
+        GD.Print($"Native Warrior restocked in Town: potions={supplyAfter}; gold={restocked.Gold}");
+        if (NativeWarriorDeepestFloor >= 9)
+            NativeCavesHealingStock.RequireDepartureSupply(supplyAfter, restocked.Gold);
+        nativeCavesCombatRecovery.Restocked(supplyAfter);
     }
 
     /** The played-character facts a per-floor test hero reproduces. */
@@ -932,7 +935,8 @@ public partial class SessionAcceptance
                 MonsterSnapshot approached;
                 try {
                     approached = await FindNativeClassTargetAsync(main, ranged: false, levelId, requiredTarget: targetId, meleePursuit: pursuit);
-                } catch (InvalidOperationException) when (main.ObservedSnapshot!.Players.Single().Life > 0) {
+                } catch (InvalidOperationException failure) when (failure is not NativeWarriorRetreatException
+                    && main.ObservedSnapshot!.Players.Single().Life > 0) {
                     return (null, attacks); // Not reachable from here (for example behind a wall).
                 }
                 targetId = approached.EntityId;
