@@ -36,7 +36,7 @@ public sealed class NativeJourneySafetyTests
     [Theory]
     [InlineData(1U, 2)] [InlineData(4U, 2)] [InlineData(5U, 6)] [InlineData(8U, 6)]
     [InlineData(9U, 2)] [InlineData(12U, 2)] [InlineData(13U, 4)] [InlineData(16U, 4)]
-    public void ApproachAndSwingAndWaitOwnersUseTheSameFamilyReserve(uint level, int expected)
+    public void ExplicitCombatReservesRequestRecoveryAndAllowHealingDuringEscape(uint level, int expected)
     {
         Assert.Equal(expected, NativeJourneySafety.WarriorReserve(level));
         var snapshot = Scene(level, expected); snapshot.Players[0].Life = 7000;
