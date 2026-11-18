@@ -1029,27 +1029,9 @@ public partial class SessionAcceptance
     private async Task WaitForNativeCommandAppliedAsync(Main main, ulong previousSequence, string action)
     {
         var expectedSequence = checked(previousSequence + 1);
-        await Until(() => {
-            var snapshot = main.ObservedSnapshot;
-            if (snapshot is null)
-                return false;
-            AcceptanceCommandBoundary.RequireExpectedQueuedIntent(main.ObservedLastQueuedSequence,
-                main.ObservedLastQueuedIntentSequence, expectedSequence, action);
-            var result = main.ObservedCommandResult;
-            if (result is null || result.ClientSequence < expectedSequence)
-                return false;
-            Require(main.ObservedReceiptMatchesIntent(result, expectedSequence)
-                && main.ObservedQueuedCommandMatchesIntent(expectedSequence),
-                $"{action} did not produce exact sequence {expectedSequence}; "
-                + $"receipt={result.ClientSequence}, queued={main.ObservedLastQueuedSequence}.");
-            Require(IsAcceptedOrSuccessfulDuplicate(result),
-                $"{action} sequence {expectedSequence} was {result.Status}/{result.RejectReason}.");
-            if (main.ObservedPendingCommandCount != 0 || snapshot.Tick < result.AppliedTick)
-                return false;
-            Require(snapshot.Players.Single().Life > 0,
-                $"The Rogue died before {action} applied; {DescribeNativeHealingState(main)}.");
-            return true;
-        }, $"{action} did not reach its accepted, applied snapshot.", stageSeconds: 10);
+        await Until(() => AcceptanceCommandBoundary.CommandApplied(ObserveNativeCommandBoundary(main),
+            main.ObservedLastQueuedIntentSequence, expectedSequence, main.ObservedCommandWasApplied, action),
+            $"{action} did not reach its applied snapshot.", stageSeconds: 10);
     }
 
     private static bool IsNativeProgressionAttackReady(PlayerSnapshot player, ulong tick)

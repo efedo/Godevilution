@@ -1014,7 +1014,9 @@ public sealed partial class DiabloWorldCommandProcessor
         var nativePortal = useNativePlayerActionTiming && portal.OwnerEntityId != 0 && portal.Bidirectional
             && world.OwnsNativePopulationLevel(portal.SourceLevelId);
         if (nativePortal) {
-            if (useDestinationEndpoint && portal.OwnerEntityId != player.EntityId) { destinationPositionX++; destinationPositionY++; }
+            // portal.cpp GetPortalLvlPos: Town always shifts southeast, as does a non-owner's dungeon arrival.
+            if (destinationLevelId == combatRules.TownLevelId
+                || useDestinationEndpoint && portal.OwnerEntityId != player.EntityId) { destinationPositionX++; destinationPositionY++; }
             var arrival = NativePortalArrival(destinationLevelId, destinationPositionX, destinationPositionY, players.ToArray());
             if (arrival is null) return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
             destinationPositionX = arrival.Value.X; destinationPositionY = arrival.Value.Y;

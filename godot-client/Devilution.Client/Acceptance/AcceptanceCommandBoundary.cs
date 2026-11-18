@@ -54,6 +54,26 @@ internal static class AcceptanceCommandBoundary
         => receipt is {ClientSequence: > 0} && receipt.ClientSequence == lastQueuedSequence
             && snapshotTick >= receipt.AppliedTick;
 
+    /** Exact input admission, independent of action settlement; the model validates the sent command's receipt. */
+    internal static bool CommandApplied(Observation state, ulong queuedIntentSequence, ulong expectedSequence,
+        bool commandWasApplied, string context)
+    {
+        if (state.Snapshot is null) return false;
+        RequireExpectedQueuedIntent(state.LastQueuedSequence, queuedIntentSequence, expectedSequence, context);
+        var result = state.Receipt;
+        if (result is null || result.ClientSequence < expectedSequence) return false;
+        if (!AuthoritativeCommandOutcome.IsForIntent(result, state.ReceiptIntentSequence, expectedSequence)
+            || !QueuedCommandMatchesIntent(state.LastQueuedSequence, queuedIntentSequence, expectedSequence))
+            throw new InvalidOperationException($"{context} did not produce exact sequence {expectedSequence}; "
+                + $"receipt={result.ClientSequence}, queued={state.LastQueuedSequence}.");
+        // Rescheduled is success only with the model's matching sent-command evidence and bounded UI tolerance.
+        if (!commandWasApplied)
+            throw new InvalidOperationException($"{context} sequence {expectedSequence} was {result.Status}/{result.RejectReason}.");
+        if (state.PendingCount != 0 || state.Snapshot.Tick < result.AppliedTick) return false;
+        RequireAlive(state, context);
+        return true;
+    }
+
     /** Real potion input can admit another command; plan or operate only from its settled snapshot. */
     internal static async Task PrepareObjectAsync(Func<Task> waitForBoundary, Func<Task> heal)
     {

@@ -45,6 +45,31 @@ public sealed class NativeTownPortalCastingTests
     }
 
     [Theory]
+    [InlineData(1U, 1U, false)] [InlineData(2U, 2U, false)]
+    [InlineData(3U, 3U, false)] [InlineData(4U, 4U, false)]
+    [InlineData(2U, 1U, false)] [InlineData(1U, 1U, true)]
+    public void NativeDungeonToTownArrivalSearchStartsSoutheastOfThePortal(uint travelerId, uint ownerId, bool blockedArrival)
+    {
+        // portal.cpp GetPortalLvlPos shifts every Town slot before players.cpp syncInitialPosition searches.
+        var f = new NativeShrineTestFixture(13, 0, nativeMovement: true);
+        f.World.AddLevel(new(0, 112, 112));
+        var hero = Hero(13); hero.EntityId = travelerId; hero.PositionX = 60; hero.PositionY = 60;
+        var townX = AuthoritativePortalRules.GetTownPositionX(ownerId);
+        var portal = new AuthoritativePortal(999, 13, 60, 60, 0, townX, 40) {
+            OwnerEntityId = ownerId, Bidirectional = true, RemainingTicks = 1,
+        };
+        f.World.Portals.Add(portal.PortalId, portal);
+        var blocker = Hero(0); blocker.EntityId = 900; blocker.PositionX = townX + 1; blocker.PositionY = 41;
+        var result = f.Rules.Execute(hero, new DiabloUsePortalIntent(portal.PortalId), 10,
+            blockedArrival ? [hero, blocker] : [hero]);
+        Assert.True(result.Succeeded, result.Failure?.ToString());
+        Assert.Equal((0U, townX + (blockedArrival ? 2 : 1), 41), (hero.LevelId, hero.PositionX, hero.PositionY));
+        Assert.Equal((hero.PositionX, hero.PositionY), (hero.FuturePositionX, hero.FuturePositionY));
+        Assert.Same(portal, Assert.Single(f.World.Portals.Values));
+        Assert.Equal((townX, 40), (portal.DestinationPositionX, portal.DestinationPositionY));
+    }
+
+    [Theory]
     [InlineData(false)] [InlineData(true)]
     public void NativeOwnerReturnFindsTheNativeFirstFreeEntryCellWhenAMonsterOccupiedItsPortal(bool dying)
     {

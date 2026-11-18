@@ -4,6 +4,8 @@
 #include "game/portals/portal.hpp"
 #include "game/portals/validation.hpp"
 
+#include "engine/world.hpp"
+
 #include <gtest/gtest.h>
 
 namespace devilution {
@@ -38,6 +40,21 @@ TEST_F(PortalTest, SetPortalStatsUpdatesSelectedPortal)
 	EXPECT_EQ(portal.level, 5);
 	EXPECT_EQ(portal.ltype, DTYPE_CATACOMBS);
 	EXPECT_FALSE(portal.setlvl);
+}
+
+TEST_F(PortalTest, TownArrivalStartsSoutheastOfEveryPortal)
+{
+	const dungeon_type previousType = levelType();
+	const Point previousView = viewPosition();
+	levelType() = DTYPE_TOWN;
+	for (size_t slot = 0; slot < MAXPORTAL; slot++) {
+		SetCurrentPortal(slot);
+		GetPortalLvlPos();
+		EXPECT_EQ(viewPosition(), Point(58 + 2 * static_cast<int>(slot), 41));
+	}
+	levelType() = previousType;
+	viewPosition() = previousView;
+	SetCurrentPortal(0);
 }
 
 TEST_F(PortalTest, PositionCheckAcceptsPortalAndArrivalTile)
