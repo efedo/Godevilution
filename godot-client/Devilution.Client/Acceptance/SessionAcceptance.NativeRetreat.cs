@@ -15,23 +15,48 @@ public partial class SessionAcceptance
         var budget = new NativeCavesCombatBudget(initial, NativeHealingSupply(initial.Players.Single()));
         if (!NativeHellTravelPolicy.Applies(origin)) await OpenNativeWarriorCatacombsDoorsAsync(main, destination);
         GD.Print($"Native retreat L{origin}->L{destination}: taking short walk steps away from known packs.");
+        var route = new NativeRetreatRoute();
+        ulong? combatTick = null; bool combatNeeded = false;
+        bool NeedsCombat(Snapshot snapshot)
+        {
+            var player = snapshot.Players.Single();
+            var exhausted = budget.Exhausted(snapshot, NativeHealingSupply(player));
+            if (exhausted && NativeCavesExitDefense.Target(snapshot, player, true) is not null) return true;
+            if (combatTick == snapshot.Tick) return combatNeeded;
+            combatTick = snapshot.Tick;
+            return combatNeeded = route.NeedsDefense(snapshot, destination);
+        }
         uint? defending = null;
-        Task<bool> ClearBlocker() => NativeCavesExitDefense.ClearAsync(() => main.ObservedSnapshot!, true, true, async (target, attacks) => {
-            if (defending != target)
-                GD.Print($"Native L{origin} exit blocked: focusing adjacent monster {target} until it dies or leaves the gap.");
-            defending = target;
-            var (_, used) = await AttackNativeWarriorTargetAsync(main, origin, target, attacks, cavesBudget: budget, adjacentOnly: true);
-            return used;
-        });
-        void CheckBudget()
+        async Task<bool> ClearBlocker()
+        {
+            if (NativePackWithdrawal.NeedsServerStop(main.ObservedSnapshot!.Players.Single()))
+                await CancelNativeCavesRouteAsync(main, guard: null);
+            var fought = await NativeCavesExitDefense.ClearAsync(() => main.ObservedSnapshot!, true, true, async (target, attacks) => {
+                if (defending != target)
+                    GD.Print($"Native L{origin} exit blocked: focusing adjacent monster {target} until it dies or leaves the gap.");
+                defending = target;
+                // The walking guard may already be spent; the focused 24/128-attempt combat guard owns this breakout.
+                var (_, used) = await AttackNativeWarriorTargetAsync(main, origin, target, attacks, adjacentOnly: true);
+                return used;
+            });
+            combatTick = null;
+            RequireBudget(); // Only actual monster damage/death refunds the cumulative walking expenditure.
+            return fought;
+        }
+        void RequireBudget()
         {
             var snapshot = main.ObservedSnapshot!;
             if (budget.Exhausted(snapshot, NativeHealingSupply(snapshot.Players.Single())))
                 throw new InvalidOperationException($"Native L{origin}: cannot disengage; {budget.Spent} potions spent without damage or a kill "
                     + $"while retreating; {DescribeNativeWarriorSurroundings(main)}.");
         }
-        await new NativeRetreatRoute().WalkAsync(() => main.ObservedSnapshot!, async () => {
-            await WaitForNativeDeepCombatAsync(main, "Native retreat action boundary", afterHealing: CheckBudget);
+        void CheckBudget()
+        {
+            if (!NeedsCombat(main.ObservedSnapshot!)) RequireBudget();
+        }
+        await route.WalkAsync(() => main.ObservedSnapshot!, async () => {
+            await WaitForNativeDeepCombatAsync(main, "Native retreat action boundary", afterHealing: CheckBudget, interrupt: NeedsCombat);
+            if (NeedsCombat(main.ObservedSnapshot!)) await ClearBlocker();
             CheckBudget();
         }, async step => {
             var before = main.ObservedSnapshot!;
@@ -43,13 +68,15 @@ public partial class SessionAcceptance
                 && main.ObservedLastQueuedIntent == Command.IntentOneofCase.MoveRequested,
                 "Native retreat click queued a non-movement command.");
             var receipt = await WaitForNativeDeepCombatAsync(main, "Native retreat walk step", sequence + 1,
-                reached: snapshot => Settled(main) || NativeRetreatRoute.NeedsReplan(snapshot, step, before), afterHealing: CheckBudget);
+                reached: snapshot => Settled(main) || NativeRetreatRoute.NeedsReplan(snapshot, step, before), afterHealing: CheckBudget, interrupt: NeedsCombat);
             Require(receipt is not null, "Native retreat walk has no admitted receipt.");
             if (!AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt!)) {
                 Require(receipt!.Status == CommandStatus.Rejected
                     && receipt.RejectReason is CommandRejectReason.NotAllowed or CommandRejectReason.InvalidTarget or CommandRejectReason.TooLate,
                     $"Native retreat walk: {receipt.Status}/{receipt.RejectReason}.");
                 // A blocked step fights one focused adjacent blocker, never another eight-swing route cycle.
+                await ClearBlocker();
+            } else if (NeedsCombat(main.ObservedSnapshot!)) {
                 await ClearBlocker();
             } else if (NativeRetreatRoute.NeedsReplan(main.ObservedSnapshot!, step, before)) {
                 await CancelNativeCavesRouteAsync(main, guard: null);

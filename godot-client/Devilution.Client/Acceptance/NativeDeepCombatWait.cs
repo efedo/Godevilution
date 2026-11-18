@@ -9,7 +9,8 @@ internal static class NativeDeepCombatWait
     internal static async Task<CommandResult?> WaitAsync(Func<AcceptanceCommandBoundary.Observation> observe,
         Func<Task> nextFrame, Func<Task> heal, Func<PlayerSnapshot, bool> healingDue,
         Func<AcceptanceCommandBoundary.Observation, bool> expired, string context, ulong expectedIntent = 0,
-        Func<Snapshot, bool>? reached = null, Action? afterHealing = null, Action? onAdmitted = null)
+        Func<Snapshot, bool>? reached = null, Action? afterHealing = null, Action? onAdmitted = null,
+        Func<Snapshot, bool>? interrupt = null)
     {
         CommandResult? actionReceipt = null;
         ulong? lastHealingAttempt = null;
@@ -22,12 +23,17 @@ internal static class NativeDeepCombatWait
                 actionReceipt = receipt.Clone();
             if ((expectedIntent == 0 || actionReceipt is not null) && state.CommandsAdmitted) {
                 onAdmitted?.Invoke();
+                if (interrupt?.Invoke(state.Snapshot!) == true) return actionReceipt;
                 if (state.Player is { } player && healingDue(player) && lastHealingAttempt != state.Snapshot!.Tick) {
                     // Readiness may win a deadline tie; starting another heal may not extend an expired wait.
                     if (expired(state))
                         throw new InvalidOperationException($"{context} timed out; expectedIntent={expectedIntent}; {state.Describe()}.");
                     lastHealingAttempt = state.Snapshot.Tick;
                     await heal();
+                    var healed = observe();
+                    AcceptanceCommandBoundary.RequireAlive(healed, context);
+                    // A newly closed gap needs combat before an exhausted walking/potion guard can abort it.
+                    if (healed.CommandsAdmitted && interrupt?.Invoke(healed.Snapshot!) == true) return actionReceipt;
                     afterHealing?.Invoke();
                     // Pump even if no potion was queued: an unchanged observation must not spin.
                     await nextFrame();

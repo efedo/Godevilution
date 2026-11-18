@@ -132,6 +132,60 @@ public sealed class NativeRetreatRouteTests
     }
 
     [Fact]
+    public async Task AcceptedButInterruptedMovementFightsAnAdjacentBlockerEvenWhenTheOldMapRouteStillExists()
+    {
+        var scene = Scene(13); Exit(scene, 1, 12, 26, 8);
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 10, LevelId = 13, Alive = true,
+            PositionX = 1, PositionY = 8, HitPointsQ6 = 83 * 64 });
+        var walks = 0; var fights = 0;
+        await new NativeRetreatRoute().WalkAsync(() => scene, () => Task.CompletedTask, cell => {
+            if (++walks == 1) return Task.CompletedTask; // Accepted, but hit recovery consumed the captured step.
+            Assert.Equal(1, fights);
+            scene.Players[0].PositionX = cell.X; scene.Players[0].PositionY = cell.Y;
+            if (cell == (26, 8)) scene.Players[0].LevelId = 12;
+            return Task.CompletedTask;
+        }, () => {
+            fights++; scene.Monsters[0].Alive = false; return Task.FromResult(true);
+        }, 12);
+        Assert.Equal(1, fights);
+    }
+
+    [Fact]
+    public async Task ThreePursuersCannotForceEverLongerDetoursWithoutFighting()
+    {
+        var scene = Scene(13); Exit(scene, 1, 12, 26, 8); var walks = 0; var fights = 0;
+        await new NativeRetreatRoute().WalkAsync(() => scene, () => Task.CompletedTask, cell => {
+            if (++walks > 1) Assert.Equal(1, fights);
+            scene.Players[0].PositionX = cell.X; scene.Players[0].PositionY = cell.Y;
+            if (walks == 1) {
+                Assert.Equal((8, 8), cell);
+                Pack(scene, 7, 9); // Three pursuers behind the Warrior; north itself is open.
+                scene.Monsters[2].PositionX = 9; scene.Monsters[2].PositionY = 9;
+                for (var y = 5; y <= 18; y++) scene.LevelGeometry[0].BlockedCells.Add(y * 30 + 9);
+            }
+            if (cell == (26, 8)) scene.Players[0].LevelId = 12;
+            return Task.CompletedTask;
+        }, () => {
+            fights++; scene.Monsters[0].Alive = false; return Task.FromResult(true);
+        }, 12);
+        Assert.Equal(1, fights);
+    }
+
+    [Fact]
+    public async Task AnOpenEscapeThatReallyLeavesAdjacentPursuersCanStillRetreat()
+    {
+        var scene = Scene(13); var player = scene.Players[0]; player.PositionX = 8;
+        Exit(scene, 1, 12, 8, 2); Pack(scene, 7, 9);
+        scene.Monsters[2].PositionX = 9; scene.Monsters[2].PositionY = 9;
+        Assert.False(new NativeRetreatRoute().NeedsDefense(scene, 12));
+        await new NativeRetreatRoute().WalkAsync(() => scene, () => Task.CompletedTask, cell => {
+            player.PositionX = cell.X; player.PositionY = cell.Y;
+            if (cell == (8, 2)) player.LevelId = 12;
+            return Task.CompletedTask;
+        }, () => throw new Exception("The escape route is open and leads away from the pack"), 12);
+    }
+
+    [Fact]
     public async Task RejectedOrOscillatingStepsHaveANamedCumulativeNoProgressGuard()
     {
         var scene = Scene(13); Exit(scene, 1, 12, 26, 8);

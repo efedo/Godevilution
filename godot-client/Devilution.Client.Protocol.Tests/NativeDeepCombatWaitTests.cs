@@ -87,6 +87,58 @@ public sealed class NativeDeepCombatWaitTests
     }
 
     [Fact]
+    public async Task RecordedThirdRetreatPotionHandsOffToABoundedAdjacentFightBeforeTheWalkingGuardAborts()
+    {
+        var scene = new Snapshot { Tick = 22460 };
+        var player = new PlayerSnapshot { EntityId = 1, LevelId = 13, PositionX = 65, PositionY = 35,
+            Life = 9437, LifeMaximum = 15488, LightRadius = 15, CombatMode = PlayerCombatMode.WalkNorthwards,
+            CurrentAction = new() { Kind = PlayerActionKind.Move }, NativeWalkPathPending = true };
+        scene.Players.Add(player);
+        var geometry = new LevelGeometrySnapshot { LevelId = 13, Width = 112, Height = 112 };
+        geometry.WarpTriggers.Add(new WarpTriggerSnapshot { Available = true, TargetLevelId = 0, TriggerX = 47, TriggerY = 78 });
+        scene.LevelGeometry.Add(geometry);
+        foreach (var entry in new[] { (151785519U, 64, 36), (151785520U, 66, 36), (151785521U, 65, 37), (151785552U, 65, 36) })
+            scene.Monsters.Add(new MonsterSnapshot { EntityId = entry.Item1, LevelId = 13, PositionX = entry.Item2, PositionY = entry.Item3,
+                NativeMonsterType = 94, Alive = true, HitPoints = 83, HitPointsQ6 = 83 * 64 });
+        var supply = 4; var budget = new NativeCavesCombatBudget(scene, supply);
+        Assert.False(budget.Exhausted(scene, --supply)); Assert.False(budget.Exhausted(scene, --supply));
+        var state = new AcceptanceCommandBoundary.Observation(scene, new() { ClientSequence = 231, AppliedTick = 22361, Status = CommandStatus.Accepted }, 231, 0);
+        var route = new NativeRetreatRoute(); var heals = 0;
+        var receipt = await NativeDeepCombatWait.WaitAsync(() => state, () => throw new Exception("Must hand off rather than wait in the box"), () => {
+            heals++; supply--; player.Life = 15488; scene.Tick = 22510;
+            state = state with { LastQueuedSequence = 232, Receipt = new() { ClientSequence = 232, AppliedTick = 22510, Status = CommandStatus.Accepted } };
+            return Task.CompletedTask;
+        }, p => NativeRouteHealingPolicy.ThresholdReachedInSnapshot(scene, false), _ => false, "recorded retreat", 231,
+            afterHealing: () => throw new Exception("The exhausted walking guard must not prevent the first breakout attack"),
+            interrupt: snapshot => route.NeedsDefense(snapshot, 0, budget.Exhausted(snapshot, supply)));
+        Assert.Equal(1, heals); Assert.Equal(1, supply); Assert.Equal(15488, player.Life);
+        Assert.Equal(231UL, receipt!.ClientSequence); Assert.Equal(3, budget.Spent);
+        player.CurrentAction = null; player.NativeWalkPathPending = false; player.CombatMode = PlayerCombatMode.Stand;
+        var attacks = 0;
+        Assert.True(await NativeCavesExitDefense.ClearAsync(() => scene, true, true, (target, _) => {
+            Assert.Equal(151785519U, target); attacks++;
+            var monster = scene.Monsters.Single(m => m.EntityId == target); monster.HitPointsQ6 -= 45 * 64;
+            if (monster.HitPointsQ6 <= 0) { monster.Alive = false; scene.Corpses.Add(new CorpseSnapshot { EntityId = target, LevelId = 13 }); }
+            return Task.FromResult(1);
+        }));
+        Assert.Equal(2, attacks); Assert.False(budget.Exhausted(scene, supply));
+        Assert.False(NativeRouteHealingPolicy.ThresholdReachedInSnapshot(scene, false)); // The error's full life was the potion's result.
+    }
+
+    [Fact]
+    public async Task AnAlreadyBoxedAdmittedWalkYieldsBeforeDrinkingAndStillRequiresItsOwnReceipt()
+    {
+        var state = State() with { PendingCount = 1 };
+        state.Player!.Life = 6000; state.Player.NativeWalkPathPending = true;
+        var frames = 0;
+        var receipt = await NativeDeepCombatWait.WaitAsync(() => state, () => {
+            frames++; state = state with { PendingCount = 0 }; return Task.CompletedTask;
+        }, () => throw new Exception("Combat must get the boundary first"), _ => true, _ => frames > 2, "boxed walk", 84,
+            interrupt: _ => true);
+        Assert.Equal(1, frames); Assert.Equal(84UL, receipt!.ClientSequence);
+    }
+
+    [Fact]
     public async Task RecordedL12BoundaryThatSettlesOnTheDeadlineIsAccepted()
     {
         var state = State() with { LastQueuedSequence = 182, Receipt = new() {

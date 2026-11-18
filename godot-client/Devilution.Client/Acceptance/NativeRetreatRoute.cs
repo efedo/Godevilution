@@ -11,6 +11,7 @@ internal sealed class NativeRetreatRoute
     private static readonly (int X, int Y)[] Steps = [(0, 1), (1, 0), (0, -1), (-1, 0)];
     private readonly Dictionary<uint, Threat> known = [];
     private uint? level;
+    private int bestRemaining = int.MaxValue;
 
     /** Prefer the family Town warp when safe, otherwise the least exposed reachable up stairs. Never choose down stairs. */
     internal Plan? Choose(Snapshot snapshot, uint? destination = null)
@@ -124,6 +125,25 @@ internal sealed class NativeRetreatRoute
                 < Math.Max(Math.Abs(monster.PositionX - player.PositionX), Math.Abs(monster.PositionY - player.PositionY));
     }
 
+    /** A route on the map is insufficient when its first step remains boxed or pursuers force a longer loop. */
+    internal bool NeedsDefense(Snapshot snapshot, uint destination, bool exhausted = false)
+        => NeedsDefense(snapshot, Choose(snapshot, destination), exhausted);
+
+    private bool NeedsDefense(Snapshot snapshot, Plan? plan, bool exhausted = false)
+    {
+        var player = snapshot.Players.Single();
+        if (NativeCavesExitDefense.Target(snapshot, player, true) is null) return false;
+        if (plan is null || exhausted) return true;
+        var adjacent = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden
+            && monster.LevelId == player.LevelId
+            && Math.Max(Math.Abs(monster.PositionX - player.PositionX), Math.Abs(monster.PositionY - player.PositionY)) <= 1).ToArray();
+        if (adjacent.Length < 3 || plan.Path.Count == 0) return false;
+        // A freshly opened gap can take two steps to leave diagonal attackers, or end on the exit itself.
+        var leavesMelee = plan.Path.Count <= 3 || plan.Path.Take(3).Any(step => adjacent.All(monster =>
+            Math.Max(Math.Abs(monster.PositionX - step.X), Math.Abs(monster.PositionY - step.Y)) > 1));
+        return !leavesMelee || plan.Path.Count > bestRemaining;
+    }
+
     /** Healing and receipts settle at every real step, including combat interruptions. No resetting an unproductive route retry. */
     internal async Task<uint> WalkAsync(Func<Snapshot> observe, Func<Task> settle,
         Func<(int X, int Y), Task> walk, Func<Task<bool>> clearBlocker, uint destination)
@@ -149,16 +169,24 @@ internal sealed class NativeRetreatRoute
             if (stalled >= 24)
                 throw new InvalidOperationException($"Native retreat made no route progress over 24 settled steps on L{origin}; "
                     + $"at ({player.PositionX},{player.PositionY}), target=L{destination}, tick={snapshot.Tick}.");
-            if (plan is null) {
+            if (plan is null || NeedsDefense(snapshot, plan)) {
                 if (await clearBlocker()) continue;
+                if (plan is not null) continue; // The target moved during cancellation; re-observe before another walk.
                 throw new InvalidOperationException($"Native retreat has no reachable up route on L{origin} to L{destination}; "
                     + $"at ({player.PositionX},{player.PositionY}), tick={snapshot.Tick}.");
             }
             if (plan.Path.Count == 0)
                 throw new InvalidOperationException($"Native retreat trigger did not transition from L{origin} to L{destination}.");
+            bestRemaining = Math.Min(bestRemaining, plan.Path.Count);
             var waypoint = Waypoint(plan, player);
             if (snapshot.Monsters.Any(monster => ThreatensSegment(snapshot, monster, waypoint))) waypoint = plan.Path[0];
+            var submittedFrom = (player.PositionX, player.PositionY);
             await walk(waypoint);
+            var after = observe(); var current = after.Players.Single();
+            // Accepted only admits the path: native can consume blocked directions or interrupt the walk before it moves.
+            if (current.LevelId == origin && (current.PositionX, current.PositionY) == submittedFrom
+                && NativeCavesExitDefense.Target(after, current, true) is not null)
+                await clearBlocker();
         }
         throw new InvalidOperationException($"Native retreat exceeded 1024 settled steps on L{origin} to L{destination}.");
     }
