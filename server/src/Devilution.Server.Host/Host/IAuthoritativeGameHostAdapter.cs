@@ -60,6 +60,9 @@ public interface IAuthoritativeParticipantInitializer
     void InitializeParticipant(
         string sessionId,
         AuthoritativeParticipantSelection selection);
+
+    /** Once after host startup restores a participant's level; never on reconnect or replay. */
+    void LoadParticipantLevel(string sessionId) { }
 }
 
 /** Host-provided starting values interpreted by the selected game adapter. */

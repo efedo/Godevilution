@@ -529,6 +529,14 @@ public sealed class StoreSimulationExecutor
         });
     }
 
+    public void LoadParticipantLevel(string sessionId)
+    {
+        _ = WithActiveState(state => {
+            state.Runtime.Write(sessionId, player => state.Simulation.LoadParticipantLevel(player));
+            return 0;
+        });
+    }
+
     /** Registers an explicitly constructed module template for deterministic replay setup. */
     public void InitializeParticipant(
         string sessionId,

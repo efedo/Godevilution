@@ -326,6 +326,12 @@ public sealed class LeasedAuthoritativeGameHostAdapter
         WithAdapter(adapter => adapter.InitializeParticipant(sessionId, selection));
     }
 
+    public void LoadParticipantLevel(string sessionId)
+    {
+        ThrowIfDisposed();
+        WithAdapter(adapter => adapter.LoadParticipantLevel(sessionId));
+    }
+
     public void Dispose()
     {
         if (Interlocked.Exchange(ref disposed, 1) != 0)

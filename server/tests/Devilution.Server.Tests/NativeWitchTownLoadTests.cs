@@ -1,0 +1,108 @@
+using System.Net;
+using System.Text.Json.Nodes;
+using Devilution.Diablo;
+using Devilution.Engine;
+using Devilution.Server.Commands;
+using Devilution.Server.Gameplay;
+using Devilution.Server.Host;
+using Devilution.Server.Protocol;
+using Devilution.Server.Stores;
+using Devilution.Tests;
+using Xunit;
+
+namespace Devilution.Server.Tests;
+
+public sealed class NativeWitchTownLoadTests
+{
+    [Theory]
+    [InlineData(true, false)] [InlineData(true, true)] [InlineData(false, false)]
+    public async Task HostLoadSpawnsTownStockOnceButCheckpointReconstructionDoesNot(bool inTown, bool olderSave)
+    {
+        var source = CavesRunTestFixture.Activate(2);
+        var session = new string('a', 64);
+        var runtime = source.Simulation.CreateRuntime(source.PlayerLoadouts.CreateTemplate(session, 2, 10000, null, null,
+            0, startingPositionX: 79, startingPositionY: 20));
+        runtime.Write(session, player => player.EntityId = 17);
+        var hero = runtime.Read(session, player => player);
+        Assert.True(source.Simulation.Execute(hero, new DiabloOpenStoreIntent(2), 0).Succeeded);
+        var finite = source.Simulation.CapturePresentationSnapshot(hero, 0).ActiveStore!.Items.First(item => item.StoreSlot >= 3);
+        Assert.True(source.Simulation.Execute(hero, new DiabloPurchaseIntent(2, finite.StoreSlot), 0).Succeeded);
+        Assert.True(source.Simulation.Execute(hero, new DiabloCloseStoreIntent(), 0).Succeeded);
+        hero.MarkLevelVisited(8);
+        if (!inTown) {
+            var stairs = source.Simulation.WorldState.World!.WarpTargets.Single(warp => warp.SourceLevelId == 0 && warp.TargetLevelId == 1);
+            hero.LevelId = 1; hero.PositionX = stairs.TargetX; hero.PositionY = stairs.TargetY;
+        }
+        var codec = new DiabloCohortCodec();
+        var saved = source.Simulation.CaptureCohortState(runtime);
+        var bytes = codec.Serialize(saved);
+        if (olderSave) {
+            var legacy = JsonNode.Parse(bytes)!;
+            foreach (var store in legacy["Stores"]!.AsArray()) store!.AsObject().Remove("PersonalStocks");
+            bytes = codec.Serialize(codec.Deserialize(legacy.ToJsonString()));
+        }
+        var roster = new AuthoritativeModuleCohortParticipant[] { new(session, hero.EntityId) };
+        var module = new AuthoritativeModuleCohortState("devilution.diablo", 1, saved.Tick, roster, bytes);
+        var fresh = CavesRunTestFixture.Activate(2);
+        var adapter = new StoreSimulationExecutor(fresh, (id, _) => fresh.PlayerLoadouts.CreateTemplate(id, 2, null, null, null, 0));
+        // Exact restore is also used by command-log replay: it is not a level load.
+        using (var prepared = adapter.PrepareCohortRestore(module)) adapter.CommitCohortRestore(prepared);
+        Assert.Equal(bytes, adapter.CaptureCohortState().SerializedState);
+        // The real server starts with a fresh adapter, and selects the restored native class.
+        var activation = CavesRunTestFixture.Activate(2);
+        var executor = new StoreSimulationExecutor(activation, (id, _) => activation.PlayerLoadouts.CreateTemplate(id, 2, null, null, null, 0));
+        var selected = new NativeClassSelectingGameHostAdapter(new Dictionary<uint, StoreSimulationExecutor> { [2] = executor }, 2);
+        var rulesets = new GameplayRulesetRuntime<IAuthoritativeGameHostAdapter>(CavesRunTestFixture.Content.Manifest,
+            [DiabloModule.Instance], new FixedClock(saved.Tick), (_, _) => selected);
+        using var leased = new LeasedAuthoritativeGameHostAdapter(rulesets);
+        var root = Directory.CreateTempSubdirectory("witch-town-load-").FullName;
+        try {
+            const string hash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+            var identity = new AuthoritativeCohortIdentity(module.ModuleId, 1, ProtocolServerIdentity.IndependentIdentityProtocolSchemaVersion, hash, hash, 20, AuthoritativeGameMode.SinglePlayer);
+            using var store = new AuthoritativeCohortStore(root);
+            store.Save(AuthoritativeTcpServer.ComposeCohortDocument(1, identity, module,
+                new AuthoritativeCommandCohortState(saved.Tick, 1, [new(session, [])]), 18, roster));
+            var handshake = new ProtocolHandshake(new ProtocolServerIdentity("witch-town-load", ProtocolServerIdentity.IndependentIdentityProtocolSchemaVersion, hash, 20));
+            await using var server = new AuthoritativeTcpServer(new AuthoritativeCommandServer(leased), handshake,
+                new FixedClock(saved.Tick), leased, port: 0, address: IPAddress.Loopback) { CohortStore = store };
+            server.Start();
+            var loaded = codec.Deserialize(selected.CaptureCohortState().SerializedState);
+            if (inTown) {
+                // Native LoadGameLevelStores -> SetupTownStores -> SpawnWitch, once at this load.
+                var expected = AuthoritativeCathedralThemeItemGenerator.SpawnWitch(saved.RandomState, 10,
+                    source.Simulation.WorldState.NativeItemRuntime!.Profile.ItemCatalog, DiabloGameMode.SinglePlayer,
+                    new(MaximumManaBase: hero.BaseManaMaximum, MaximumLifeBase: hero.BaseLifeMaximum));
+                Assert.Equal(expected.FinalRandomState, loaded.RandomState);
+                var personal = loaded.Stores.Single(row => row.StoreId == 2).PersonalStocks!.Single();
+                Assert.Equal(10, personal.GenerationLevel);
+                var items = source.Simulation.WorldState.NativeItemRuntime!;
+                var offers = expected.Items.Select((raw, index) => {
+                    var projected = items.ProjectNativeItem(index, 0, raw.Seed, (uint)raw.IdentifiedValue, raw,
+                        items.GetContentBinding(raw.ItemIndex), items.Profile.ContentInventoryDimensions);
+                    return new StoreItem((uint)index, projected.ItemSeed, projected.Price, projected.State);
+                }).ToArray();
+                Assert.Equal(offers, personal.Items);
+                Assert.Contains(personal.Items, item => item.StoreSlot == finite.StoreSlot);
+            } else {
+                Assert.Equal(saved.RandomState, loaded.RandomState);
+                Assert.DoesNotContain(loaded.Stores.Single(row => row.StoreId == 2).PersonalStocks!.Single().Items,
+                    item => item.StoreSlot == finite.StoreSlot);
+            }
+            var afterLoad = selected.CaptureCohortState().SerializedState;
+            for (var i = 0; i < 3; i++) _ = selected.CreateSnapshot(session, hero.EntityId, saved.Tick);
+            if (inTown) {
+                Assert.True(selected.Execute(session, new() { OpenStoreRequested = new() { StoreId = 2 } }, saved.Tick).Succeeded);
+                Assert.True(selected.Execute(session, new() { CloseStoreRequested = new() }, saved.Tick).Succeeded);
+            }
+            var afterOpen = codec.Deserialize(selected.CaptureCohortState().SerializedState);
+            Assert.Equal(loaded.RandomState, afterOpen.RandomState);
+            Assert.Equal(codec.Deserialize(afterLoad).Stores.Single(row => row.StoreId == 2).PersonalStocks!.Single().Items,
+                afterOpen.Stores.Single(row => row.StoreId == 2).PersonalStocks!.Single().Items);
+        } finally { Directory.Delete(root, true); }
+    }
+
+    private sealed class FixedClock(ulong tick) : IAuthoritativeClock
+    {
+        public ulong CurrentTick => tick;
+    }
+}

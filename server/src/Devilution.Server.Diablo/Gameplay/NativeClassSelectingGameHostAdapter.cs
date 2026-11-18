@@ -66,6 +66,8 @@ public sealed class NativeClassSelectingGameHostAdapter : IAuthoritativeFloorEnt
         }
     }
 
+    public void LoadParticipantLevel(string sessionId) => Selected.LoadParticipantLevel(sessionId);
+
     public void WarmFloorEntries() => Current.WarmFloorEntries();
 
     public void AdvanceTo(ulong tick)

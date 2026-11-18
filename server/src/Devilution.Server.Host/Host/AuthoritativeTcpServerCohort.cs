@@ -94,6 +94,7 @@ public sealed partial class AuthoritativeTcpServer
                 entityIds.RestoreNextId(document.NextEntityId);
                 adapter.CommitCohortRestore(prepared);
                 foreach (var participant in document.Participants) {
+                    participantInitializer.LoadParticipantLevel(participant.SessionId);
                     CommandLog?.RecordJoin(participant.SessionId, participant.EntityId, document.Tick, null, restored: true);
                     cohortSessionsById.Add(participant.SessionId,
                         new SessionState(participant.SessionId, string.Empty, participant.EntityId) {

@@ -652,6 +652,7 @@ public sealed partial class DiabloWorldCommandProcessor
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         }
 
+        var sourceLevelId = player.LevelId;
         player.LevelId = combatRules.RestartLevelId;
         player.MarkLevelVisited(player.LevelId);
         player.PositionX = combatRules.RestartPositionX;
@@ -665,6 +666,7 @@ public sealed partial class DiabloWorldCommandProcessor
         player.ManaShieldActive = false;
         RemoveLevelTransitionStatuses(player);
         player.ActiveStoreId = null;
+        nativeStoreTransitionInvalidator?.Invoke(player, sourceLevelId, player.LevelId);
         var endTick = checked(appliedTick + combatRules.RestartTransitionTicks);
         DiabloPlayerActionLifecycle.Begin(
             player,

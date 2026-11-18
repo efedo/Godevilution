@@ -282,13 +282,14 @@ public sealed partial class DiabloStoreCommandProcessor
                 player.PositionY) <= 1;
     }
 
-    /** Clears a metadata-bound native vendor session after entering a non-town level. */
+    /** Applies the native store lifecycle after a committed level entry. */
     internal void InvalidateNativeStoreAfterCrossLevelTransition(
         AuthoritativePlayerState player,
         uint sourceLevelId,
         uint destinationLevelId)
     {
-        if (sourceLevelId != destinationLevelId && destinationLevelId == townLevelId)
+        // Native LoadGameLevelStores -> SetupTownStores, including a restart within Town.
+        if (destinationLevelId == townLevelId)
             EnsureNativeWitchStock(player, refresh: true);
         if (townerGreetings is null
             || sourceLevelId == destinationLevelId

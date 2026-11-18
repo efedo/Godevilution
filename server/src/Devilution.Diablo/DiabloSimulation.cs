@@ -1408,6 +1408,13 @@ public sealed partial class DiabloSimulation
         AuthoritativePlayerState player)
         => combatCommands.GetCurrentCommandCallbackPhase(player);
 
+    /** Native LoadGameLevelStores on a real saved-level load, not checkpoint reconstruction/replay. */
+    public void LoadParticipantLevel(AuthoritativePlayerState player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        storeCommands.EnsureNativeWitchStock(player, refresh: true);
+    }
+
     private void ConfigurePlayer(AuthoritativePlayerState player)
     {
         ArgumentNullException.ThrowIfNull(player);
