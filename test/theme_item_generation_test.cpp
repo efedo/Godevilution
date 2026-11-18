@@ -49,6 +49,7 @@
 #include "game/players/players.hpp"
 #include "game/portals/portal.hpp"
 #include "game/spells/spells.hpp"
+#include "game/stores/stores.hpp"
 #include "game/quests/quests.hpp"
 #include "network/protocol/msg.h"
 #include "network/storm/storm_net.hpp"
@@ -1856,6 +1857,7 @@ private:
 
 void WriteChestMissiles(std::ostream &out, WorldTilePosition operationTarget);
 
+#include "theme_item_generation_witch_test.inc"
 #include "theme_item_generation_objects_test.inc"
 #include "theme_item_generation_population_test.inc"
 #include "theme_item_generation_caves_population_test.inc"

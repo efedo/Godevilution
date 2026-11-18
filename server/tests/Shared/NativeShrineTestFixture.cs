@@ -30,6 +30,7 @@ internal sealed class NativeShrineTestFixture
     private readonly uint level;
     internal const uint ShrineEntityId = 0x09003002;
     internal const uint AdditionalObjectEntityId = 0x09003003;
+    internal StoreCatalog Stores { get; } = new();
     internal DiabloSimulation Simulation { get; }
     internal DiabloWorldState World { get; }
     internal DiabloWorldCommandProcessor Rules { get; }
@@ -236,7 +237,7 @@ internal sealed class NativeShrineTestFixture
         items = items with { GenerationFingerprint = owner.Fingerprint,
             InitialCheckpoint = checkpoint with { GenerationFingerprint = owner.Fingerprint } };
         var worldGeometry = new AuthoritativeWorld(); worldGeometry.AddLevel(owner.CreateBackingLevel());
-        Simulation = DiabloSimulationFactory.Instance.Create(new(new StoreCatalog(), DiabloModule.Instance.Rules) {
+        Simulation = DiabloSimulationFactory.Instance.Create(new(Stores, DiabloModule.Instance.Rules) {
             World = worldGeometry, Objects = initial, Items = Items, Spells = Spells, SpellBooks = SpellBooks, PlayerClasses = Classes,
             PlayerAnimations = animations, UseNativePlayerActionTiming = nativeMovement,
             CombatRules = new AuthoritativeCombatRules(10, 1, 100, pvpEarItemId: 24),

@@ -13,6 +13,9 @@ public sealed partial class DiabloSimulation
         state.ValidateShape();
         sourceOptions = PrepareNativeProgressionCohortOptions(sourceOptions, state);
         state = AddMissingTownWarpRoutes(sourceOptions, state);
+        if (state.Stores.Any(store => store.PersonalStocks is { Count: > 0 })
+            && sourceOptions.NativeCathedralItems is null)
+            throw new InvalidDataException("Native Witch stock requires native item content.");
         if (state.FormatVersion >= DiabloCohortState.NativeCombatFormatVersion
             && sourceOptions.NativePopulationPolicy is null)
             throw new InvalidDataException("Native combat cohorts require the exact populated level owner.");

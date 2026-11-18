@@ -61,6 +61,18 @@ public sealed class StoreServicePricing
         return spellStaffCosts.TryGetValue(spellId, out var cost) ? cost : 0;
     }
 
+    /** Native stores.cpp AddStoreHoldRecharge reads the generated item's native spell staff cost. */
+    public StoreServicePricing WithNativeStaffCosts(AuthoritativeCathedralItemRuntimeProfile profile)
+    {
+        var costs = new Dictionary<int, uint>(spellStaffCosts);
+        foreach (var spell in profile.ItemCatalog.Spells) {
+            var stableId = profile.NativeSpellBindings?.GetValueOrDefault(spell.NativeSpellId) ?? spell.NativeSpellId;
+            costs[stableId] = checked((uint)spell.StaffCost);
+        }
+        return new(SaleDivisor, NormalRepairDivisor, MagicalRepairPercent, MagicalRepairDivisor,
+            IdentificationPrice, RechargeDivisor, ManaChunk, costs);
+    }
+
     /** Validates non-zero spell-staff pricing identities against active spells. */
     public void ValidateSpellReferences(AuthoritativeSpellCatalog spells)
     {

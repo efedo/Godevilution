@@ -6,6 +6,8 @@ public sealed partial class DiabloWorldState
 {
     private AuthoritativeCathedralItemRuntime? cathedralItems;
 
+    internal AuthoritativeCathedralItemRuntime? NativeItemRuntime => cathedralItems;
+
     public bool HasNativeCathedralItems => cathedralItems is not null;
     public string? CathedralItemMetadataFingerprint => cathedralItems?.Profile.MetadataFingerprint;
     public string? CathedralItemGenerationFingerprint => cathedralItems?.Profile.GenerationFingerprint;
@@ -89,14 +91,14 @@ public sealed partial class DiabloWorldState
                 throw new InvalidDataException("Native item spell bindings disagree with the active spell catalog.");
         }
         var candidate = new AuthoritativeCathedralItemRuntime(
-            profile, checkpoint, contentItems.NativeGoldStackMetadata, familyContexts);
+            profile, checkpoint, contentItems.NativeGoldStackMetadata, familyContexts, contentItems);
         var projected = new Dictionary<uint, AuthoritativeWorldItem>();
         foreach (var level in candidate.CaptureCheckpoint().Levels) {
             foreach (var binding in level.SlotEntityBindings.Where(value => value.EntityId != 0)) {
                 var raw = level.Items[binding.Slot];
                 var value = candidate.ProjectNativeItem(binding.Slot, binding.EntityId, raw.Seed,
                     checked((uint)Math.Max(0, raw.Identified ? raw.IdentifiedValue : raw.Value)), raw,
-                    profile.ItemBindings[raw.ItemIndex], profile.ContentInventoryDimensions);
+                    candidate.GetContentBinding(raw.ItemIndex), profile.ContentInventoryDimensions);
                 projected.Add(binding.EntityId, ToWorldItem(level.LevelId, value));
             }
         }

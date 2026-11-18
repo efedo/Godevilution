@@ -269,6 +269,7 @@ public partial class AuthoritativeCathedralItemRuntime
     public const int ActiveCapacity = AuthoritativeCathedralThemeItemWorldState.ActiveCapacity;
 
     private readonly AuthoritativeCathedralItemRuntimeProfile profile;
+    private readonly AuthoritativeItemCatalog? contentItems;
     private readonly Dictionary<uint, MutableLevel> levels;
     private readonly Guid runtimeIdentity = Guid.NewGuid();
     private readonly AuthoritativeNativeGoldStackMetadata? nativeGoldStackMetadata;
@@ -301,8 +302,10 @@ public partial class AuthoritativeCathedralItemRuntime
         AuthoritativeCathedralItemRuntimeProfile profile,
         DiabloCathedralItemCheckpoint? checkpoint,
         AuthoritativeNativeGoldStackMetadata? nativeGoldStackMetadata,
-        IReadOnlyDictionary<uint, AuthoritativeNativeDungeonFamilyContext>? nativeFamilyContexts)
+        IReadOnlyDictionary<uint, AuthoritativeNativeDungeonFamilyContext>? nativeFamilyContexts,
+        AuthoritativeItemCatalog? contentItems = null)
     {
+        this.contentItems = contentItems;
         this.profile = CloneProfile(profile ?? throw new ArgumentNullException(nameof(profile)));
         this.nativeFamilyContexts = nativeFamilyContexts is null ? null
             : new ReadOnlyDictionary<uint, AuthoritativeNativeDungeonFamilyContext>(nativeFamilyContexts.ToDictionary());
@@ -1244,10 +1247,43 @@ public partial class AuthoritativeCathedralItemRuntime
         => profile.LevelProfiles.FirstOrDefault(level => level.LevelId == levelId)
             ?? throw new KeyNotFoundException($"Native Cathedral item level profile {levelId} is not configured.");
 
+    private bool TryResolveContentBinding(int index, out AuthoritativeCathedralItemContentBinding binding)
+    {
+        try { binding = GetBinding(index); return true; }
+        catch (InvalidDataException) { binding = null!; return false; }
+    }
+
+    internal AuthoritativeCathedralItemContentBinding GetContentBinding(int nativeItemIndex) => GetBinding(nativeItemIndex);
+
     private AuthoritativeCathedralItemContentBinding GetBinding(int nativeItemIndex)
-        => profile.ItemBindings.TryGetValue(nativeItemIndex, out var binding)
-            ? binding
-            : throw new InvalidDataException($"Native item {nativeItemIndex} has no explicit stable content binding.");
+    {
+        if (profile.ItemBindings.TryGetValue(nativeItemIndex, out var binding)) return binding;
+        // Older floor-scoped profiles omit higher-level vendor rows and the three
+        // non-dropping Witch rows. Resolve through the same validated native content,
+        // retaining IDidx for the fixed aliases rather than changing saved item identity.
+        var definitionIndex = nativeItemIndex switch { 25 => 79, 30 => 80, 27 => 98, _ => nativeItemIndex };
+        if (definitionIndex != nativeItemIndex && profile.ItemBindings.TryGetValue(definitionIndex, out binding))
+            return binding with { NativeItemIndex = nativeItemIndex };
+        if (contentItems is not null) {
+            var native = profile.ItemCatalog.Items.SingleOrDefault(item => item.NativeItemIndex == definitionIndex);
+            if (native is { Available: true, DropRate: > 0, MinimumMonsterLevel: <= 16 }
+                && (definitionIndex != nativeItemIndex
+                    || AuthoritativeCathedralThemeItemGenerator.WitchItemOk(native, profile.ItemPolicy.GameMode))) {
+                var spell = native.MiscId == 21 && native.SpellId == 5 ? 0
+                    : profile.NativeSpellBindings?.GetValueOrDefault(native.SpellId, -1) ?? -1;
+                var candidates = contentItems.Definitions.Where(item => item.NativeItemIndex == definitionIndex
+                    && (AuthoritativeCathedralNativePopulationBuilder.MatchesNativeItemDefinition(native, item, spell,
+                            includeNativeDepthItems: true)
+                        || AuthoritativeCatacombsNativeItemBindings.MatchesElixir(native, item, spell))).ToArray();
+                if (candidates.Length == 1) {
+                    var item = candidates[0];
+                    return new(nativeItemIndex, item.ItemId, item.StableSymbol, item.InventoryWidth,
+                        item.InventoryHeight, item.SpellSourceKind, item.ItemActionKind);
+                }
+            }
+        }
+        throw new InvalidDataException($"Native item {nativeItemIndex} has no explicit stable content binding.");
+    }
 
     private static void DeleteItem(MutableLevel level, int slot)
     {
@@ -1576,7 +1612,7 @@ public partial class AuthoritativeCathedralItemRuntime
         AuthoritativeCathedralInitialItemGenerator.ValidateItemProjection(projection.Raw);
         if (projection.EntityId == 0 || projection.ItemSeed != projection.Raw.Seed
             || projection.Price != PriceFor(projection.Raw)
-            || !profile.ItemBindings.TryGetValue(projection.Raw.ItemIndex, out var expectedBinding)
+            || !TryResolveContentBinding(projection.Raw.ItemIndex, out var expectedBinding)
             || !Equals(expectedBinding, projection.Binding))
             throw new InvalidDataException("A live world-item projection requires a non-zero entity ID.");
         var expectedSpellId = ResolveProjectedSpellId(projection.Raw, projection.Binding);

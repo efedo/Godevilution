@@ -536,9 +536,13 @@ public sealed partial class DiabloCohortCodec
                 || IsOptionalNativeShrineField(type, name)
                 || IsOptionalNativeCorpseField(type, name)
                 || IsOptionalNativeCavesField(type, name)
+                || IsOptionalStoreField(type, name)
                 || type == typeof(AuthoritativeNativeAiVars) && name is nameof(AuthoritativeNativeAiVars.PathCount) or nameof(AuthoritativeNativeAiVars.LastSeenEnemy)
                 || type == typeof(DiabloNativeTrapState) && name == nameof(DiabloNativeTrapState.FiredTick));
     }
+
+    private static bool IsOptionalStoreField(Type type, string name)
+        => type == typeof(DiabloStoreCatalogState) && name == nameof(DiabloStoreCatalogState.PersonalStocks);
 
     /** Added actor mechanics retain the exact pre-Caves bytes when their state is unused. */
     private static bool IsOptionalNativeCavesField(Type type, string name)
@@ -725,9 +729,10 @@ public sealed partial class DiabloCohortCodec
                 ?? throw new NotSupportedException($"Cohort field '{field.Name}' has no public getter.");
             var getter = (Func<T, TProperty>)getterMethod.CreateDelegate(typeof(Func<T, TProperty>));
             var propertyName = JsonEncodedText.Encode(field.Name);
-            var optionalCaves = IsOptionalNativeCavesField(typeof(T), field.Name);
+            var omitDefault = IsOptionalNativeCavesField(typeof(T), field.Name)
+                || IsOptionalStoreField(typeof(T), field.Name);
             return (writer, value, options) => {
-                if (optionalCaves && EqualityComparer<TProperty>.Default.Equals(getter(value), default!)) return;
+                if (omitDefault && EqualityComparer<TProperty>.Default.Equals(getter(value), default!)) return;
                 writer.WritePropertyName(propertyName);
                 JsonSerializer.Serialize<TProperty>(writer, getter(value), options);
             };
@@ -747,6 +752,7 @@ public sealed partial class DiabloCohortCodec
                         : IsOptionalNativeQueuedRangedAttackField(typeof(T), field.Name, schema) ? null
                         : IsOptionalNativeShrineField(typeof(T), field.Name) ? null
                         : IsOptionalNativeCorpseField(typeof(T), field.Name) ? null
+                        : IsOptionalStoreField(typeof(T), field.Name) ? null
                         : IsOptionalNativeCavesField(typeof(T), field.Name) ? Activator.CreateInstance(field.PropertyType)
                         : IsOptionalCatacombsActorField(typeof(T), field.Name, schema)
                             ? field.PropertyType.IsValueType ? Activator.CreateInstance(field.PropertyType) : null

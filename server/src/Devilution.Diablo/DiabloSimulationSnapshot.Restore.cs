@@ -1084,8 +1084,9 @@ public sealed partial class DiabloSimulation
         RefreshAuthoredDialogueTargets();
         worldCommands.EnsureLevelEntryState(destination.LevelId);
         WorldState.VictoryTriggered = snapshot.VictoryTriggered;
-        if (restoredStore is not null)
-            storeCatalog.ReplaceStore(restoredStore.StoreId, restoredStore.Items);
+        if (restoredStore is not null
+            && !storeCatalog.HasPersonalStock(storeCommands.StockStoreId(restoredStore.StoreId), destination.EntityId))
+            storeCatalog.ReplaceStore(storeCommands.StockStoreId(restoredStore.StoreId), restoredStore.Items);
     }
 
 }

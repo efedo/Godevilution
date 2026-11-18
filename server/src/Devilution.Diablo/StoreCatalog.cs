@@ -155,7 +155,7 @@ public sealed record StoreItem(uint StoreSlot, uint ItemSeed, uint Price)
  * Immutable-by-convention store stock owned by the authoritative simulation.
  * The executor serializes mutations through its own state lock.
  */
-public sealed class StoreCatalog
+public sealed partial class StoreCatalog
 {
     private readonly Dictionary<uint, Dictionary<uint, StoreItem>> stores = new();
     private readonly Dictionary<uint, AuthoritativeStoreRole> roles = new();
@@ -465,7 +465,9 @@ public sealed class StoreCatalog
                 pair.Value.Values
                     .OrderBy(item => item.StoreSlot)
                     .Select(CloneStoreItem)
-                    .ToArray()))
+                    .ToArray()) {
+                    PersonalStocks = CapturePersonalStocks(pair.Key),
+                })
             .ToArray();
     }
 
@@ -481,6 +483,7 @@ public sealed class StoreCatalog
             throw new InvalidDataException(
                 "The store catalog checkpoint does not contain the exact registered store set.");
 
+        var restoredPersonal = ValidatePersonalStocks(states);
         var seenStoreIds = new HashSet<uint>();
         var restoredStocks = new Dictionary<uint, Dictionary<uint, StoreItem>>();
         foreach (var state in states) {
@@ -526,6 +529,8 @@ public sealed class StoreCatalog
             ValidateNativePinnedStoreItems(storeId, stock);
         }
 
+        personalStocks.Clear();
+        foreach (var (key, value) in restoredPersonal) personalStocks.Add(key, value);
         foreach (var (storeId, stock) in restoredStocks)
             stores[storeId] = stock;
     }

@@ -263,7 +263,7 @@ public partial class HudPresentation : CanvasLayer
             RefreshSelectedConsumableAvailability();
         };
         openSmith.Pressed += () => OpenStoreRequested?.Invoke(1);
-        openAdria.Pressed += () => OpenStoreRequested?.Invoke(10);
+        openAdria.Pressed += () => OpenStoreRequested?.Invoke(AuthoritativeWitchStore.StoreId);
         openPepin.Pressed += () => OpenStoreRequested?.Invoke(4);
         closeStore.Pressed += () => CloseStoreRequested?.Invoke();
         openStash.Pressed += () => OpenStashRequested?.Invoke();
@@ -623,7 +623,10 @@ public partial class HudPresentation : CanvasLayer
         allocateDexterity.Disabled = !hasStatPoints;
         allocateVitality.Disabled = !hasStatPoints;
         RefreshSelectedStorePurchaseAvailability();
-        sellSelected.Disabled = !connected || !hasSelectedItem;
+        var saleState = hasSelectedInventory ? player!.Inventory[selectedInventoryIndex].State
+            : hasSelectedBelt ? player!.Belt.First(item => item.Slot == selectedBeltSlot).State : null;
+        sellSelected.Disabled = !connected || !hasSelectedItem
+            || !AuthoritativeWitchStore.CanSell(activeStore, selectedItemReference, saleState);
         repairSelected.Text = repairQuote.ButtonText ?? (activeStore is null && hasRepairAbility
             ? "Repair selected (Warrior)"
             : "Repair selected");

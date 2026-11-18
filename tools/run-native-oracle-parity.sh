@@ -36,6 +36,7 @@ cmake --build "$build_dir" --target cathedral_monster_loot_test --parallel 2
 
 # executable | gtest filter | oracle environment variable
 captures=(
+	"theme_item_generation_test|ThemeItemGenerationTest.CaptureNativeWitchStock|GODEVILUTION_WITCH_STOCK_ORACLE_DIRECTORY"
 	"animationinfo_test|AnimationInfo.CaptureTimingOracle|GODEVILUTION_ANIMATION_TIMING_ORACLE_DIRECTORY"
 	"player_animation_context_test|NativePlayerAnimationContext.CaptureContextOracle|GODEVILUTION_PLAYER_ANIMATION_CONTEXT_ORACLE_DIRECTORY"
 	"theme_item_generation_test|ThemeItemPlacementTest.CaptureIndependentSelectorsAndWorldCreation|GODEVILUTION_THEME_ITEM_PLACEMENT_ORACLE_DIRECTORY"
@@ -66,6 +67,7 @@ captures=(
 # Managed consumers whose only external input is one of the corpora above.
 domain_classes=(NativeAnimationTimingOracleTests)
 diablo_classes=(
+	NativeWitchStockNativeOracleTests
 	AuthoritativeCavesAiNativeOracleTests
 	NativePlayerAnimationContextOracleTests
 	AuthoritativeCathedralThemeItemWorldNativeOracleTests

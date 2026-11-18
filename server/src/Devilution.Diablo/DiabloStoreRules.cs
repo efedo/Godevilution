@@ -58,13 +58,16 @@ public interface IDiabloStoreRules
 public sealed class DiabloStoreRules : IDiabloStoreRules, IDiabloStoreQuoteRules
 {
     private readonly AuthoritativeItemCatalog? items;
+    private readonly bool nativeRecharge;
 
     public DiabloStoreRules(
         StoreServicePricing? pricing = null,
-        AuthoritativeItemCatalog? items = null)
+        AuthoritativeItemCatalog? items = null,
+        bool nativeRecharge = false)
     {
         Pricing = pricing ?? StoreServicePricing.Default;
         this.items = items;
+        this.nativeRecharge = nativeRecharge;
     }
 
     public StoreServicePricing Pricing { get; }
@@ -161,7 +164,7 @@ public sealed class DiabloStoreRules : IDiabloStoreRules, IDiabloStoreQuoteRules
         if (ResolveMaximumCharges(state) <= state.Charges)
             return DiabloRuleFailure.NotAllowed;
         var price = GetRechargePrice(state);
-        if (price == 0)
+        if (price == 0 && !nativeRecharge)
             return DiabloRuleFailure.NotAllowed;
         return playerGold < price ? DiabloRuleFailure.InsufficientResources : null;
     }

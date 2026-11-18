@@ -673,7 +673,7 @@ public partial class Main : Node2D
             if (key.Keycode == Key.P)
                 Queue(new Command { PurchaseRequested = new PurchaseRequested { StoreId = 1, StoreSlot = 0 } });
             if (key.Keycode == Key.M)
-                Queue(new Command { OpenStoreRequested = new OpenStoreRequested { StoreId = 10 } });
+                Queue(AuthoritativeWitchStore.OpenCommand());
             if (key.Keycode == Key.R)
                 QueueIfConnected(new Command { RefillManaRequested = new RefillManaRequested() });
             if (key.Keycode == Key.X)

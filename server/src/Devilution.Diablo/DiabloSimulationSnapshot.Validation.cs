@@ -184,7 +184,7 @@ public sealed partial class DiabloSimulation
         }
         if (store is null
             || store.StoreId != player.ActiveStoreId
-            || !storeCatalog.ContainsStore(store.StoreId)
+            || !storeCatalog.ContainsStore(storeCommands.StockStoreId(store.StoreId))
             || store.Items.Any(item => item is null
                 || item.State is null
                 || !IsNativeItemPrice(item.Price)

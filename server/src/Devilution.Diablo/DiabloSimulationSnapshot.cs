@@ -783,7 +783,7 @@ public sealed partial class DiabloSimulation
         var activeStore = player.ActiveStoreId is uint storeId
             ? new DiabloStoreState(
                 storeId,
-                storeCatalog.GetItems(storeId)
+                storeCommands.CaptureStoreItems(player, storeId)
                     .Select(item => item with {
                         State = ResolveItemState(item.State, item.ItemSeed),
                     })

@@ -604,6 +604,7 @@ public sealed partial class DiabloSimulation
         this.storeCatalog = storeCatalog ?? throw new ArgumentNullException(nameof(storeCatalog));
         WorldState = worldState ?? throw new ArgumentNullException(nameof(worldState));
         this.storeCommands = storeCommands ?? throw new ArgumentNullException(nameof(storeCommands));
+        this.storeCommands.ConfigureNativeWitch(() => WorldState.NativeItemRuntime, gameMode);
         this.worldCommands = worldCommands ?? throw new ArgumentNullException(nameof(worldCommands));
         this.worldCommands.SetNativeStoreTransitionInvalidator(
             this.storeCommands.InvalidateNativeStoreAfterCrossLevelTransition);
@@ -1013,6 +1014,9 @@ public sealed partial class DiabloSimulation
             MaterializeNativeDunMonsters();
         if (result.Succeeded)
             RefreshAuthoredDialogueTargets();
+        if (result.Succeeded && intent is DiabloTalkToTownerIntent { TownerId: 6 }
+            && WorldState.HasNativeCathedralItems)
+            storeCommands.Execute(player, new DiabloOpenStoreIntent(storeCommands.NativeWitchStoreId), appliedTick);
         return result;
     }
 
@@ -1409,5 +1413,6 @@ public sealed partial class DiabloSimulation
         ArgumentNullException.ThrowIfNull(player);
         player.ConfigureMaximumAttribute(CombatRules.MaximumAttribute);
         if (WorldState.HasNativePopulation) player.EnableNativeResourceBases();
+        storeCommands.EnsureNativeWitchStock(player);
     }
 }

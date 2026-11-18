@@ -173,6 +173,10 @@ Nothing native exists yet for L9–L16: no L3/L4 generator, no profile inputs, n
 | 2.8e Hell monsters | Counselor-family casters (Firebolt, Charged Bolt, Lightning, Fireball, Flash) and the remaining L13–L16 monsters fight as native. | CI-run per-tick native AI traces; journey fights. | Planned |
 | 2.8f Render Hell | Setup imports L4 tiles, palettes, objects and L13–L16 monster art; Hell's light table; the client draws and lights L13–L16 natively. | Headless draw checks; journeys fail on any fallback; a visible capture. | Planned |
 | 2.8 Hell exit | A human plays Town→L16→Town in a window with any class, saves and resumes. | Visible L16 run; user playtest report. | Pending |
+### Feature-gap 4.21: Adria stock and paid recharge
+
+Native Diablo Witch stock, per-player Town-entry refresh and shop/recharge controls verified: 360 native cases, fresh-host/older-cohort restore and all four suites pass. Normal-launch visual shop check remains pending.
+
 ### Phase 3: Complete client
 
 - Remaining panels and flows: quests, the full store set, belt, spellbook

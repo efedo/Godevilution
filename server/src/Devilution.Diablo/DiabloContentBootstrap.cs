@@ -1564,7 +1564,9 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
             cathedralDoorCatalog = new AuthoritativeCathedralDoorCatalog([doorDefinition]);
         }
 
-        var rules = new DiabloStoreRules(pricing, itemCatalog);
+        var rules = new DiabloStoreRules(nativePopulationBuild?.Items is { } nativeStoreItems
+                ? pricing.WithNativeStaffCosts(nativeStoreItems) : pricing,
+            itemCatalog, nativeRecharge: nativePopulationBuild?.Items is not null);
         var simulationOptions = new DiabloSimulationOptions(stores, rules) {
             World = world,
             NativeGeneratedWorldIdentity = nativeGeneratedIdentity,
