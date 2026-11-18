@@ -61,7 +61,7 @@ public interface IAuthoritativeParticipantInitializer
         string sessionId,
         AuthoritativeParticipantSelection selection);
 
-    /** Once after host startup restores a participant's level; never on reconnect or replay. */
+    /** Legacy compatibility hook. Checkpoint restore is exact continuation and does not invoke level-load effects. */
     void LoadParticipantLevel(string sessionId) { }
 }
 

@@ -712,6 +712,8 @@ public sealed partial class DiabloSimulation
         // releasing the same reentrant runtime barrier used for collision checks.
         state.ConfigureMaximumAttribute(CombatRules.MaximumAttribute);
         runtime.AddParticipant(sessionId, state);
+        // This is a genuinely new participant in a restored run, not one from the checkpoint roster.
+        storeCommands.EnsureNativeWitchStock(state);
         return 0;
         });
     }

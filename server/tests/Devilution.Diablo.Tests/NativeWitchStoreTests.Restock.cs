@@ -41,15 +41,15 @@ public sealed partial class NativeWitchStoreTests
     }
     [Theory]
     [InlineData(AuthoritativeStoreRole.Smith)] [InlineData(AuthoritativeStoreRole.Healer)] [InlineData(AuthoritativeStoreRole.Wirt)]
-    public void RealNativeLevelLoadClearsOtherSavedVendorMenusToo(AuthoritativeStoreRole role)
+    public void CompatibilityResumeHookPreservesExistingVendorSessions(AuthoritativeStoreRole role)
     {
         var (f, _, _, hero, _) = Create();
         f.Stores.AddStore(3, [new(0, 11, 20)], role);
         Assert.True(f.Simulation.Execute(hero, new DiabloOpenStoreIntent(3), 0).Succeeded);
         f.Simulation.LoadParticipantLevel(hero);
-        Assert.Null(hero.ActiveStoreId);
-        Assert.Equal(DiabloRuleFailure.NotAllowed, f.Simulation.Execute(hero, new DiabloPurchaseIntent(3, 0), 0).Failure);
-        Assert.Equal(10000U, hero.Gold);
+        Assert.Equal(3U, hero.ActiveStoreId);
+        Assert.True(f.Simulation.Execute(hero, new DiabloPurchaseIntent(3, 0), 0).Succeeded);
+        Assert.Equal(9980U, hero.Gold);
     }
 
 }
