@@ -85,35 +85,55 @@ public partial class SessionAcceptance
             return;
         }
         using var escape = nativeCavesCombatRecovery.BeginEscape(true);
-        // CancelTravel stops the client route only. A real current-tile click also replaces
-        // the server's pending long walk when there is no safe observed retreat cell.
-        var point = guard?.Retreat ?? (X: player.PositionX, Y: player.PositionY);
-        GD.Print($"Native pack ahead on L{player.LevelId}: pulling back from "
-            + $"({player.PositionX},{player.PositionY}) to cleared ({point.X},{point.Y}) before fighting.");
-        var position = main.ObservedTileScreenPosition(point.X, point.Y);
-        Input.ParseInputEvent(new InputEventMouseMotion { Position = position, GlobalPosition = position });
-        await Frame();
-        // Hover can dispatch the route's next move. Capture the cursor immediately before
-        // the manual press cancels travel, and reproject after its moving camera frame.
-        position = main.ObservedTileScreenPosition(point.X, point.Y);
-        Require(GetViewport().GetVisibleRect().HasPoint(position), "The cleared retreat cell left the viewport.");
-        Input.ParseInputEvent(new InputEventMouseMotion { Position = position, GlobalPosition = position });
-        var sequence = main.ObservedLastQueuedSequence;
-        Input.ParseInputEvent(new InputEventMouseButton {
-            ButtonIndex = MouseButton.Left, Position = position, GlobalPosition = position, Pressed = true, CtrlPressed = true,
-        });
-        try { await Frame(); }
-        finally {
-            Input.ParseInputEvent(new InputEventMouseButton {
-                ButtonIndex = MouseButton.Left, Position = position, GlobalPosition = position, Pressed = false, CtrlPressed = true,
-            });
+        var origin = player.LevelId;
+        var worldArea = (Control)main.FindChild("WorldArea", true, false);
+        for (var rejection = 0; rejection < 3; rejection++) {
+            var expected = await NativePackWithdrawal.QueueAsync(
+                () => new(ObserveNativeCommandBoundary(main), main.ObservedLastQueuedIntent, main.ObservedLastQueuedIntentSequence), async () => {
+                    // Stop automatic route input before hover can submit another stair walk.
+                    await StopNativeTravelAsync(main);
+                    await WaitForNativeCommandBoundaryAsync(main, "Native pack withdrawal command admission", settlePlayer: false);
+                }, async fallback => {
+                    (int X, int Y) Point()
+                    {
+                        var current = main.ObservedSnapshot!.Players.Single();
+                        var future = Devilution.Client.Protocol.AuthoritativePlayerPositionProjection.Resolve(current);
+                        return NativePackWithdrawal.VisiblePoint(fallback ? null : guard?.Retreat, (future.X, future.Y),
+                            cell => worldArea.GetGlobalRect().Grow(-4).HasPoint(main.ObservedTileScreenPosition(cell.X, cell.Y)));
+                    }
+                    var point = Point();
+                    Input.ParseInputEvent(new InputEventMouseMotion { Position = main.ObservedTileScreenPosition(point.X, point.Y) });
+                    await Frame();
+                    // Both the camera and admitted player can change during hover; validate the world, not the window.
+                    point = Point();
+                    var position = main.ObservedTileScreenPosition(point.X, point.Y);
+                    GD.Print($"Native pack withdrawal L{origin}: manual move to ({point.X},{point.Y}), visible-stop retry={fallback}.");
+                    Input.ParseInputEvent(new InputEventMouseMotion { Position = position, GlobalPosition = position });
+                    var sequence = main.ObservedLastQueuedSequence;
+                    Input.ParseInputEvent(new InputEventMouseButton {
+                        ButtonIndex = MouseButton.Left, Position = position, GlobalPosition = position, Pressed = true, CtrlPressed = true,
+                    });
+                    try { await Frame(); }
+                    finally {
+                        Input.ParseInputEvent(new InputEventMouseButton {
+                            ButtonIndex = MouseButton.Left, Position = position, GlobalPosition = position, Pressed = false, CtrlPressed = true,
+                        });
+                    }
+                    await Frame();
+                    return sequence;
+                }, Frame);
+            if (expected is null) return; // The old walk stopped or its stair transition completed during cancellation.
+            var receipt = await WaitForNativeDeepCombatAsync(main, "Native pack withdrawal receipt", expected.Value, reached: _ => true);
+            if (receipt is not null && Devilution.Client.Protocol.AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt)) {
+                await WaitForNativeDeepCombatAsync(main, "Withdraw from the native pack toward cleared ground");
+                return;
+            }
+            if (main.ObservedSnapshot!.Players.Single().LevelId != origin) return;
+            Require(receipt is { Status: CommandStatus.Rejected, RejectReason: CommandRejectReason.NotAllowed or CommandRejectReason.InvalidTarget or CommandRejectReason.TooLate },
+                $"Native pack withdrawal: {receipt?.Status}/{receipt?.RejectReason}.");
+            GD.Print($"Native pack withdrawal refused ({receipt!.RejectReason}); retry {rejection + 1}/3 from the fresh reserved tile.");
+            guard = null;
         }
-        await Frame();
-        Require(main.ObservedQueuedCommandMatchesIntent(sequence + 1)
-                && main.ObservedLastQueuedIntent == Command.IntentOneofCase.MoveRequested,
-            "Pack withdrawal did not queue ordinary movement.");
-        var receipt = await WaitForNativeDeepCombatAsync(main, "Withdraw from the native pack toward cleared ground", sequence + 1);
-        Require(receipt is not null && Devilution.Client.Protocol.AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt),
-            $"Native pack withdrawal: {receipt?.Status}/{receipt?.RejectReason}.");
+        throw new InvalidOperationException($"Native pack withdrawal stayed rejected after 3 attempts; {ObserveNativeCommandBoundary(main).Describe()}.");
     }
 }

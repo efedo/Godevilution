@@ -128,6 +128,37 @@ public sealed class AuthoritativeHellRoutingTests
         Assert.DoesNotContain(candidate.Simulation.WorldState.World!.WarpTargets, w => w.TargetLevelId > depth);
     }
 
+    [Fact] [Trait("Category", "Slow")]
+    public void AConsumedBlockedDirectionNearL12StairsNeedsAFreshWalkOntoTheExactTrigger()
+    {
+        var activation = HellRoutingTestFixture.Activate();
+        var (runtime, player) = AuthoritativeCavesRoutingTests.Start(activation, 0);
+        var simulation = activation.Simulation;
+        for (uint level = 0; level < 12; level++) AuthoritativeCavesRoutingTests.Use(simulation, player, level, level + 1);
+        var exit = simulation.WorldState.World!.WarpTargets.Single(row => row.SourceLevelId == 12 && row.TargetLevelId == 13);
+        var commands = AuthoritativeCavesRoutingTests.Commands(simulation);
+        var adjacent = new[] { (X: 0, Y: 1), (X: 1, Y: 0), (X: 0, Y: -1), (X: -1, Y: 0) }
+            .Select(delta => (X: exit.TriggerX + delta.X, Y: exit.TriggerY + delta.Y))
+            .First(cell => simulation.WorldState.IsWalkable(12, cell.X, cell.Y));
+        player.CurrentAction = null; player.NativeWalkPath = null; player.CombatMode = DiabloPlayerCombatMode.Stand;
+        player.PositionX = adjacent.X; player.PositionY = adjacent.Y;
+        Assert.False(commands.ExecuteLevelTrigger(player, 1, [player]).Succeeded);
+        Assert.Equal(12U, player.LevelId); // Native triggers.cpp CheckTriggers compares exact tiles, not adjacency.
+        var walk = new DiabloMoveToIntent(exit.TriggerX, exit.TriggerY, FollowPath: true);
+        Assert.True(simulation.Execute(player, walk, 1, [player]).Succeeded);
+        runtime.Write("stair-blocker", p => {
+            p.EntityId = 0x70000002; p.LevelId = 12; p.PositionX = exit.TriggerX; p.PositionY = exit.TriggerY;
+        });
+        var blocker = runtime.Read("stair-blocker", p => p);
+        simulation.AdvanceTick(2, [player, blocker]);
+        // Native CheckNewPath shifts the direction even when StartWalk/PlrDirOK refuses its occupied tile.
+        Assert.Null(player.NativeWalkPath); Assert.Null(player.CurrentAction);
+        Assert.Equal((adjacent.X, adjacent.Y, 12U), (player.PositionX, player.PositionY, player.LevelId));
+        Assert.True(simulation.Execute(player, walk, 3, [player]).Succeeded);
+        for (ulong tick = 4; tick < 40 && player.LevelId == 12; tick++) simulation.AdvanceTick(tick, [player]);
+        Assert.Equal(13U, player.LevelId);
+    }
+
     private static (DiabloSimulation, AuthoritativeSimulationRuntime<AuthoritativePlayerState, DiabloGameplayEvent>, AuthoritativePlayerState) Restore(
         DiabloSimulation simulation, AuthoritativeSimulationRuntime<AuthoritativePlayerState, DiabloGameplayEvent> runtime, uint classId)
     {

@@ -497,7 +497,12 @@ public partial class SessionAcceptance
                     GD.Print($"Native Warrior travel to L{destination} interrupted on L{main.ObservedSnapshot!.Players.Single().LevelId} "
                         + $"({failure.Message}); clearing and retrying; "
                         + DescribeNativeWarriorSurroundings(main));
-                    await StopNativeTravelAsync(main);
+                    var interruptedPlayer = main.ObservedSnapshot!.Players.Single();
+                    if (NativeCavesCombatRecovery.SupportsLevel(interruptedPlayer.LevelId)
+                        && NativePackWithdrawal.NeedsServerStop(interruptedPlayer))
+                        await CancelNativeCavesRouteAsync(main, guard: null);
+                    else
+                        await StopNativeTravelAsync(main);
                     // Repeated hits can hold the Warrior out of Stand; the retry's clearing fights them.
                     if (NativeCavesCombatRecovery.SupportsLevel(main.ObservedSnapshot!.Players.Single().LevelId))
                         await WaitForNativeDeepCombatAsync(main, "Native deep-floor travel action boundary");

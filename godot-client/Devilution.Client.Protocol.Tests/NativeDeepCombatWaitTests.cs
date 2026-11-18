@@ -87,6 +87,35 @@ public sealed class NativeDeepCombatWaitTests
     }
 
     [Fact]
+    public async Task RecordedL12BoundaryThatSettlesOnTheDeadlineIsAccepted()
+    {
+        var state = State() with { LastQueuedSequence = 182, Receipt = new() {
+            ClientSequence = 182, AppliedTick = 17463, Status = CommandStatus.Accepted,
+        } };
+        state.Snapshot!.Tick = 17832;
+        state.Player!.LevelId = 12; state.Player.PositionX = 63; state.Player.PositionY = 60;
+        state.Player.Life = 12249; state.Player.LifeMaximum = 15488;
+        await NativeDeepCombatWait.WaitAsync(() => state, () => throw new Exception("Already settled"),
+            () => throw new Exception("No healing needed"), _ => false, _ => true, "L12 boundary");
+        state.Player.NativeWalkPathPending = true;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => NativeDeepCombatWait.WaitAsync(() => state,
+            () => throw new Exception("Expired walking boundary"), () => Task.CompletedTask, _ => false,
+            _ => true, "L12 unfinished walk"));
+        Assert.Contains("timed out", error.Message);
+    }
+
+    [Fact]
+    public async Task MovingTheDeadlineCheckAfterReadinessCannotCreateAnUnlimitedHealingWait()
+    {
+        var state = State(); state.Player!.Life = 6400;
+        var heals = 0;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => NativeDeepCombatWait.WaitAsync(() => state,
+            () => Task.CompletedTask, () => { heals++; return Task.CompletedTask; }, _ => true,
+            _ => true, "expired healing"));
+        Assert.Contains("timed out", error.Message); Assert.Equal(0, heals);
+    }
+
+    [Fact]
     public async Task UnchangedRecoveryCannotSpinOrWaitForeverAndDeathIsImmediate()
     {
         var state = State(); state.Player!.Life = 6400; state.Player.CombatMode = PlayerCombatMode.GotHit;

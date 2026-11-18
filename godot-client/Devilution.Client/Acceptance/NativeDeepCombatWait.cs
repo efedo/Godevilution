@@ -20,11 +20,12 @@ internal static class NativeDeepCombatWait
                 && state.Receipt is { } receipt && admitted.Tick >= receipt.AppliedTick
                 && AuthoritativeCommandOutcome.IsForIntent(receipt, state.ReceiptIntentSequence, expectedIntent))
                 actionReceipt = receipt.Clone();
-            if (expired(state))
-                throw new InvalidOperationException($"{context} timed out; expectedIntent={expectedIntent}; {state.Describe()}.");
             if ((expectedIntent == 0 || actionReceipt is not null) && state.CommandsAdmitted) {
                 onAdmitted?.Invoke();
                 if (state.Player is { } player && healingDue(player) && lastHealingAttempt != state.Snapshot!.Tick) {
+                    // Readiness may win a deadline tie; starting another heal may not extend an expired wait.
+                    if (expired(state))
+                        throw new InvalidOperationException($"{context} timed out; expectedIntent={expectedIntent}; {state.Describe()}.");
                     lastHealingAttempt = state.Snapshot.Tick;
                     await heal();
                     afterHealing?.Invoke();
@@ -34,6 +35,8 @@ internal static class NativeDeepCombatWait
                 }
                 if (reached?.Invoke(state.Snapshot!) ?? state.PlayerSettled) return actionReceipt;
             }
+            if (expired(state))
+                throw new InvalidOperationException($"{context} timed out; expectedIntent={expectedIntent}; {state.Describe()}.");
             await nextFrame();
         }
     }
