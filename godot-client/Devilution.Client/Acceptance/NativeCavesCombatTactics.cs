@@ -197,9 +197,10 @@ internal sealed record NativeCavesPackEncounter(uint Level, uint[] Entities, (in
 /** A blocked exit needs a hole in its adjacent pack, not another identical stair click. No chasing while fleeing. */
 internal static class NativeCavesExitDefense
 {
-    internal static uint? Target(Snapshot snapshot, PlayerSnapshot player, bool routeBlocked)
+    internal static uint? Target(Snapshot snapshot, PlayerSnapshot player, bool routeBlocked, bool fleeing = true)
     {
-        if (!routeBlocked || !NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) return null;
+        if (!routeBlocked || player.LevelId == 0 || NativeDungeonFamilies.At(player.LevelId) is not { Available: true }
+            || !fleeing && NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) return null;
         return snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden
                 && monster.LevelId == player.LevelId
                 && Math.Max(Math.Abs(monster.PositionX - player.PositionX), Math.Abs(monster.PositionY - player.PositionY)) <= 1
@@ -207,6 +208,39 @@ internal static class NativeCavesExitDefense
             .OrderBy(monster => monster.HitPointsQ6).ThenBy(monster => monster.EntityId)
             .Select(monster => (uint?)monster.EntityId).FirstOrDefault();
     }
+
+    /** Stop the long shallow return walk before the no-potion retreat rule lets a pursuer box the hero in. */
+    internal static bool InterruptShallowTravel(Snapshot snapshot, PlayerSnapshot player, int supply)
+        => supply == 0 && player.Life > 0 && (long)player.Life * 5 < (long)player.LifeMaximum * 3
+            && !NativeCavesCombatRecovery.SupportsLevel(player.LevelId)
+            && Target(snapshot, player, routeBlocked: true, fleeing: false) is not null;
+
+    /** Stay in real combat while weak shallow pursuers refill the gap; do not pay another route-menu cycle after every kill. */
+    internal static async Task<bool> ClearAsync(Func<Snapshot> observe, bool routeBlocked, bool fleeing,
+        Func<uint, int, Task<int>> fight)
+    {
+        var engaged = false;
+        for (var remaining = 8; remaining > 0;) {
+            var snapshot = observe();
+            var player = snapshot.Players.Single();
+            if (player.Life <= 0) throw new InvalidOperationException($"Native exit defense: the character died on L{player.LevelId} at tick {snapshot.Tick}.");
+            if (Target(snapshot, player, routeBlocked, fleeing) is not { } target) return engaged;
+            var attacks = await fight(target, remaining);
+            engaged = true;
+            // Preserve the deep retreat's existing single attempt and cumulative potion watchdog.
+            if (attacks <= 0 || NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) return true;
+            remaining -= attacks;
+        }
+        return engaged;
+    }
+
+    /** A blocked shallow exit must fight an adjacent attacker even without potions; repeating the retreat cannot create a path. */
+    internal static bool MustRetreat(PlayerSnapshot player, int adjacent, int supply, int reserve, bool adjacentOnly)
+        => !(adjacentOnly && !NativeCavesCombatRecovery.SupportsLevel(player.LevelId))
+            && (adjacent >= 1 && (long)player.Life * 5 < (long)player.LifeMaximum * 3 && supply <= reserve
+                || adjacent >= 3 && (long)player.Life * 10 < (long)player.LifeMaximum * 7
+                    && (!NativeCavesCombatRecovery.SupportsLevel(player.LevelId) || supply <= reserve));
+
 }
 
 /** At most two resupply trips without new damage or a kill; health lows survive Town returns. */

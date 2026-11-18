@@ -68,10 +68,10 @@ public partial class SessionAcceptance
     }
 
     /** Cancel the server-owned long walk with ordinary manual input, not only the client route UI. */
-    private async Task CancelNativeCavesRouteAsync(Main main, NativeCavesTravelGuard? guard)
+    private async Task CancelNativeCavesRouteAsync(Main main, NativeCavesTravelGuard? guard, bool stopShallowWalk = false)
     {
         var player = main.ObservedSnapshot!.Players.Single();
-        if (!NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) {
+        if (!stopShallowWalk && !NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) {
             await StopNativeTravelAsync(main);
             return;
         }

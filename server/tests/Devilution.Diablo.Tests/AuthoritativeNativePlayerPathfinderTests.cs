@@ -91,6 +91,22 @@ public sealed class AuthoritativeNativePlayerPathfinderTests
         Assert.Empty(Find(8, 8, 9, 8, 0));
     }
 
+    [Fact]
+    public void OccupiedExitsOfTheRecordedShallowBoxRefuseTheNativePathUntilABlockerDies()
+    {
+        // Synthetic corridor: the L1 hero's northern/eastern exits are solid and three monsters close the other exits.
+        static bool Walkable(int x, int y) => x is >= 59 and <= 65 && y is >= 45 and <= 49
+            || x is >= 59 and <= 78 && y == 49 || x is >= 73 and <= 78 && y is >= 44 and <= 49;
+        var monsters = new HashSet<(int X, int Y)> { (64, 45), (64, 46), (65, 46) };
+        int[] Path() => AuthoritativeNativePlayerPathfinder.FindPath(65, 45, 76, 44, 24,
+            (x, y) => Walkable(x, y) && !monsters.Contains((x, y)),
+            (x, y, nx, ny) => x == nx || y == ny || Walkable(nx, y) && Walkable(x, ny));
+        Assert.Empty(Path());
+        // Native player pathing can leave through the freed southwest tile: corner checks use solidity, not neighbouring actors.
+        monsters.Remove((64, 46));
+        Assert.NotEmpty(Path());
+    }
+
     private static int[] Find(int x, int y, int tx, int ty, int maximumLength = 24)
         => AuthoritativeNativePlayerPathfinder.FindPath(x, y, tx, ty, maximumLength,
             (_, _) => true, (_, _, _, _) => true);
