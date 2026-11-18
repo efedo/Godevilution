@@ -7,6 +7,7 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed class NativeDeepCombatWaitTests
 {
     [Theory]
+    [InlineData(PlayerCombatMode.Spell)]
     [InlineData(PlayerCombatMode.Attack)]
     [InlineData(PlayerCombatMode.GotHit)]
     [InlineData(PlayerCombatMode.WalkNorthwards)]
@@ -15,7 +16,7 @@ public sealed class NativeDeepCombatWaitTests
         var state = State();
         var player = state.Player!;
         player.CombatMode = mode;
-        player.CurrentAction = new() { Kind = PlayerActionKind.Attack };
+        player.CurrentAction = new() { Kind = mode == PlayerCombatMode.Spell ? PlayerActionKind.Cast : PlayerActionKind.Attack };
         var frames = 0; var heals = 0; ulong healedAt = 0;
         var receipt = await NativeDeepCombatWait.WaitAsync(() => state, () => {
             state.Snapshot!.Tick = frames++ == 0 ? 7996UL : 8040UL;

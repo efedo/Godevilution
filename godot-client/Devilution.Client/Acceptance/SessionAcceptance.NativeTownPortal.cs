@@ -1,0 +1,128 @@
+using Devilution.Client.Protocol;
+using Devilution.Protocol.V1;
+using Godot;
+
+namespace Devilution.Client.Acceptance;
+
+public partial class SessionAcceptance
+{
+    private async Task BuyNativeTownPortalScrollsAsync(Main main)
+    {
+        if (NativeWarriorDeepestFloor < 9 || NativeTownPortalRetreat.Scrolls(main.ObservedSnapshot!.Players.Single()) >= NativeTownPortalRetreat.DesiredScrolls) return;
+        await ApproachDeclaredDestination(main, "towner:6", distanceBoundedApproachDeadline: true);
+        var sections = (TabContainer)main.FindChild("HudSections", true, false);
+        if (main.ObservedSnapshot!.ActiveStore?.StoreId != AuthoritativeWitchStore.StoreId) {
+            var opening = main.ObservedLastQueuedSequence;
+            await ClickControl(main, sections, 2, "OpenAdria");
+            await WaitForNativeCommandAppliedAsync(main, opening, "Open Adria's native Witch stock");
+        }
+        var before = NativeTownPortalRetreat.Scrolls(main.ObservedSnapshot!.Players.Single());
+        for (var attempt = 0; attempt < NativeTownPortalRetreat.DesiredScrolls * 2; attempt++) {
+            var scene = main.ObservedSnapshot!; var player = scene.Players.Single();
+            if (NativeTownPortalRetreat.Scrolls(player) >= NativeTownPortalRetreat.DesiredScrolls) break;
+            Require(scene.ActiveStore?.StoreId == AuthoritativeWitchStore.StoreId, "Adria's native shop closed before buying escape scrolls.");
+            var rows = scene.ActiveStore!.Items.OrderBy(item => item.StoreSlot).ToArray();
+            var index = NativeTownPortalRetreat.Offer(rows, player.Gold);
+            if (index < 0 || player.Belt.Count >= 8 && !InventoryLayout.Build(player.Inventory, player.InventoryGrid).Occupants.Any(cell => cell < 0)) break;
+            var offer = rows[index]; var count = NativeTownPortalRetreat.Scrolls(player); var gold = player.Gold;
+            await ClickListItem(sections, 2, (ItemList)main.FindChild("StoreItems", true, false), index);
+            var purchase = (Button)main.FindChild("BuySelected", true, false);
+            await Until(() => !purchase.Disabled, "Adria's quoted Town Portal offer did not become purchasable.", 5);
+            var sequence = main.ObservedLastQueuedSequence;
+            await ClickControl(main, sections, 2, "BuySelected"); // Main/transport bind the selected offer; never construct an unquoted purchase.
+            await WaitForNativeCommandBoundaryAsync(main, "Buy Adria's Town Portal scroll");
+            var receipt = main.ObservedCommandResult!;
+            Require(main.ObservedReceiptMatchesIntent(receipt, sequence + 1), "Adria's purchase did not acknowledge its quoted buy intent.");
+            if (receipt is { Status: CommandStatus.Rejected, RejectReason: CommandRejectReason.TooLate }) continue;
+            Require(AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt), $"Buy Adria's Town Portal scroll: {receipt.Status}/{receipt.RejectReason}.");
+            var after = main.ObservedSnapshot!.Players.Single();
+            Require(NativeTownPortalRetreat.Scrolls(after) == count + 1 && after.Gold == gold - offer.Price,
+                "Adria's Town Portal purchase did not add one native scroll and debit its exact quote.");
+        }
+        var closing = main.ObservedLastQueuedSequence;
+        await ClickControl(main, sections, 2, "CloseStore");
+        await WaitForNativeCommandAppliedAsync(main, closing, "Close Adria's Witch shop");
+        var final = main.ObservedSnapshot!.Players.Single();
+        GD.Print($"Native Warrior Town Portal supplies: scrolls={before}->{NativeTownPortalRetreat.Scrolls(final)}; Gold={final.Gold}.");
+    }
+
+    private async Task CastNativeEscapePortalAsync(Main main)
+    {
+        await CheckNativeJourneySafetyAsync(main);
+        if (NativePackWithdrawal.NeedsServerStop(main.ObservedSnapshot!.Players.Single())) await CancelNativeCavesRouteAsync(main, null);
+        var scene = main.ObservedSnapshot!; var player = scene.Players.Single();
+        var index = NativeTownPortalRetreat.SourceIndex(scene);
+        if (index < 0) return;
+        var sections = (TabContainer)main.FindChild("HudSections", true, false);
+        await ClickListItem(sections, 0, (ItemList)main.FindChild("SpellSources", true, false), index);
+        Require(main.ObservedSpellSourceArmed, "The real Town Portal scroll control did not arm a spell.");
+        try {
+            scene = main.ObservedSnapshot!; player = scene.Players.Single();
+            var target = NativeTownPortalRetreat.CastTarget(scene);
+            var previousPortal = NativeTownPortalRetreat.OwnedPortal(scene, player.LevelId)?.PortalId;
+            var sequence = main.ObservedLastQueuedSequence;
+            GD.Print($"Native L{player.LevelId} escape: casting a Town Portal scroll at ({target.X},{target.Y}); life={player.Life}; potions={NativeHealingSupply(player)}.");
+            await ClickWorld(main, target.X, target.Y, MouseButton.Right);
+            if (main.ObservedLastQueuedSequence == sequence) return;
+            Require(main.ObservedLastQueuedIntent == Command.IntentOneofCase.CastRequested, "The Town Portal click did not queue a real cast.");
+            var receipt = await WaitForNativeDeepCombatAsync(main, "Native Town Portal casting", sequence + 1,
+                reached: snapshot => NativeTownPortalRetreat.OwnedPortal(snapshot, player.LevelId) is { } emitted && emitted.PortalId != previousPortal || Settled(main));
+            Require(receipt is not null && (AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt)
+                || receipt.RejectReason is CommandRejectReason.NotAllowed or CommandRejectReason.InvalidTarget or CommandRejectReason.TooLate),
+                $"Native Town Portal cast: {receipt?.Status}/{receipt?.RejectReason}.");
+        } finally {
+            if (main.ObservedSpellSourceArmed) await PressAcceptanceKey(Key.Escape);
+        }
+    }
+
+    private async Task EnterNativeEscapePortalAsync(Main main, PortalSnapshot portal)
+    {
+        await CheckNativeJourneySafetyAsync(main);
+        if (main.ObservedSpellSourceArmed) await PressAcceptanceKey(Key.Escape);
+        if (NativePackWithdrawal.NeedsServerStop(main.ObservedSnapshot!.Players.Single())) await CancelNativeCavesRouteAsync(main, null);
+        await WaitForNativeDeepCombatAsync(main, "Native Town Portal entry action boundary");
+        if (main.ObservedSnapshot!.Players.Single().LevelId == 0) {
+            await ApproachDeclaredDestination(main, $"portal:{portal.PortalId}", distanceBoundedApproachDeadline: true);
+            await WaitForNativeDeepCombatAsync(main, "Native Town Portal return arrival");
+            return;
+        }
+        for (var attempt = 0; attempt < 12; attempt++) {
+            await CheckNativeJourneySafetyAsync(main);
+            var player = main.ObservedSnapshot!.Players.Single();
+            if (player.LevelId == 0) { await WaitForNativeDeepCombatAsync(main, "Native Town Portal Town arrival"); return; }
+            var sequence = main.ObservedLastQueuedSequence;
+            if (player.PositionX == portal.SourcePositionX && player.PositionY == portal.SourcePositionY)
+                await ClickWorld(main, portal.SourcePositionX, portal.SourcePositionY);
+            else
+                await Click(main.ObservedTileScreenPosition(portal.SourcePositionX, portal.SourcePositionY), walk: true);
+            if (main.ObservedLastQueuedSequence == sequence) { await Frame(); continue; }
+            Require(main.ObservedLastQueuedIntent is Command.IntentOneofCase.MoveRequested or Command.IntentOneofCase.UsePortalRequested,
+                "Walking into the Town Portal queued an unrelated action.");
+            var receipt = await WaitForNativeDeepCombatAsync(main, "Step into native escape portal", sequence + 1,
+                reached: snapshot => snapshot.Players.Single().LevelId == 0 || Settled(main));
+            if (main.ObservedSnapshot!.Players.Single().LevelId == 0) continue;
+            if (receipt is { Status: CommandStatus.Rejected } || attempt > 0)
+                await NativeCavesExitDefense.ClearAsync(() => main.ObservedSnapshot!, true, true,
+                    () => CheckNativeJourneySafetyAsync(main, adjacentOnly: true), async (target, attacks) => {
+                        var (_, used) = await AttackNativeWarriorTargetAsync(main, player.LevelId, target, attacks, adjacentOnly: true); return used;
+                    });
+        }
+        throw new InvalidOperationException($"Native Town Portal {portal.PortalId} could not be entered after 12 checked approaches.");
+    }
+
+    private async Task<bool> RestockViaNativeTownPortalAsync(Main main)
+    {
+        using var escape = nativeCavesCombatRecovery.BeginEscape(true);
+        var returned = await NativeTownPortalRetreat.RoundTripAsync(() => main.ObservedSnapshot!, () => CheckNativeJourneySafetyAsync(main),
+            () => CastNativeEscapePortalAsync(main), portal => EnterNativeEscapePortalAsync(main, portal), () => VisitNativeWarriorTownAsync(main));
+        if (!returned) GD.Print("Native Town Portal escape unavailable: no scroll or casting remained impossible after bounded native attempts; walking instead.");
+        return returned;
+    }
+
+    private async Task<bool> EscapeViaNativeTownPortalAsync(Main main)
+    {
+        using var escape = nativeCavesCombatRecovery.BeginEscape(true);
+        return await NativeTownPortalRetreat.EscapeAsync(() => main.ObservedSnapshot!, () => CheckNativeJourneySafetyAsync(main),
+            () => CastNativeEscapePortalAsync(main), portal => EnterNativeEscapePortalAsync(main, portal)) is not null;
+    }
+}

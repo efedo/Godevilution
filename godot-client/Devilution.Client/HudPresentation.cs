@@ -43,7 +43,7 @@ public partial class HudPresentation : CanvasLayer
     private readonly List<string> spellSourceKeys = [];
     private readonly List<PlayerItemReference> oilTargetReferences = [];
     private readonly Button openSmith = new() { Name = "OpenSmith", Text = "Open Smith" };
-    private readonly Button openAdria = new() { Text = "Open Adria" };
+    private readonly Button openAdria = new() { Name = "OpenAdria", Text = "Open Adria" };
     private readonly Button openPepin = new() { Name = "OpenHealer4", Text = "Open Pepin" };
     private readonly Button closeStore = new() { Name = "CloseStore", Text = "Close store" };
     private readonly Button openStash = new() { Name = "OpenStash", Text = "Open stash" };

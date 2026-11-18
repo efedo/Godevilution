@@ -83,9 +83,9 @@ public sealed partial class DiabloCombatCommandProcessor
                     player,
                     ResolveCast(
                         player,
-                        action.CastIntent
+                        NativeScrollSourceAtEffect(player, action.CastIntent
                             ?? throw new InvalidOperationException(
-                                "A timed cast action has no cast intent."),
+                                "A timed cast action has no cast intent.")),
                         appliedTick: tick,
                         players: players),
                     events);

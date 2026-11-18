@@ -339,7 +339,7 @@ internal sealed class NativeCavesCombatRecovery
     }
 
     internal async Task RestockAsync(uint level, Func<uint, bool, Task> travel, Func<Task> restock,
-        Func<Task<IReadOnlyList<uint>>>? escapeToTown = null)
+        Func<Task<IReadOnlyList<uint>>>? escapeToTown = null, Func<Task<bool>>? portalRestock = null)
     {
         if (!SupportsLevel(level)) throw new ArgumentOutOfRangeException(nameof(level));
         var warpDepth = NativeDungeonFamilies.At(level)!.FirstDepth;
@@ -347,6 +347,7 @@ internal sealed class NativeCavesCombatRecovery
         if (count >= 2)
             throw new InvalidOperationException($"Native L{level} clearing made no progress after two retreat/restock trips.");
         retreats[level] = count + 1;
+        if (portalRestock is not null && await portalRestock()) { Restocked(); return; }
         IReadOnlyList<uint> returnLevels;
         if (escapeToTown is not null) {
             returnLevels = await escapeToTown();

@@ -132,11 +132,11 @@ public partial class SessionAcceptance
                     : (long)afterKill.Life * 2 < afterKill.LifeMaximum
                         || NativeHealingSupply(afterKill) < (depth >= NativeWarriorTownWarpDepth
                             ? NativeWarriorCatacombsPotionRestock : NativeWarriorPotionRestock))) {
-                    if (NativeHellTravelPolicy.Applies(depth)) {
+                    if (NativeCavesCombatRecovery.SupportsLevel(depth)) {
                         await nativeCavesCombatRecovery.RestockAsync(depth,
                             (level, escaping) => TravelNativeWarriorAsync(main, directory, level, escaping),
                             () => VisitNativeWarriorTownAsync(main),
-                            () => RetreatNativeWarriorToTownAsync(main, directory));
+                            () => RetreatNativeWarriorToTownAsync(main, directory), () => RestockViaNativeTownPortalAsync(main));
                         continue;
                     }
                     // Back up to the Town healer and potion stock, then down again; the retained floors keep their state.
@@ -156,8 +156,13 @@ public partial class SessionAcceptance
                 "No visited floor offered a nearby reachable native theme object with a demonstrable effect. " + string.Join("; ", nativeThemeObjectApproaches));
             // From L5 and below, the way home is L5's warp-up, which opens the Town warp (batch 2.2c).
             var stairsUpTo = target >= NativeWarriorTownWarpDepth ? (int)NativeDepthResumeEvidence.ReturnWarpDepth(target) : 0;
-            for (var destination = (int)target - 1; destination >= stairsUpTo; destination--)
-                await TravelNativeWarriorAsync(main, directory, (uint)destination, flee: NativeHellTravelPolicy.Applies(target));
+            if (NativeCavesCombatRecovery.SupportsLevel(target) && await EscapeViaNativeTownPortalAsync(main)) {
+                await VisitNativeWarriorTownAsync(main);
+                await TravelNativeWarriorAsync(main, directory, (uint)stairsUpTo, flee: true);
+            } else {
+                for (var destination = (int)target - 1; destination >= stairsUpTo; destination--)
+                    await TravelNativeWarriorAsync(main, directory, (uint)destination, flee: NativeHellTravelPolicy.Applies(target));
+            }
             // Count actual draws on arrival and while operating visible objects along the route.
             Require(target < NativeWarriorTownWarpDepth || nativeWarriorCatacombsDoorDraws + nativeWarriorCatacombsOperatedObjectDraws
                     + draws.Where(draw => draw.LevelId >= NativeWarriorTownWarpDepth).Sum(draw => draw.NativeObjects) > 0,
@@ -231,10 +236,12 @@ public partial class SessionAcceptance
             VerifyNativeWarriorRetention(main, expected);
             await VerifyNativeThemeObjectReuseAsync(main, expected.ThemeObject);
         }
-        for (var destination = (int)target - 1; destination >= 0; destination--) {
-            await TravelNativeWarriorAsync(main, directory, (uint)destination, flee: hellTransit);
-            VerifyNativeWarriorRetention(main, expected);
-        }
+        if (!NativeCavesCombatRecovery.SupportsLevel(target) || !await EscapeViaNativeTownPortalAsync(main)) {
+            for (var destination = (int)target - 1; destination >= 0; destination--) {
+                await TravelNativeWarriorAsync(main, directory, (uint)destination, flee: hellTransit);
+                VerifyNativeWarriorRetention(main, expected);
+            }
+        } else VerifyNativeWarriorRetention(main, expected);
         if (target >= NativeWarriorTownWarpDepth) {
             await TravelNativeWarriorAsync(main, directory, NativeDepthResumeEvidence.ReturnWarpDepth(target), flee: hellTransit);
             await TravelNativeWarriorAsync(main, directory, 0, flee: hellTransit);
@@ -368,6 +375,7 @@ public partial class SessionAcceptance
         if (NativeWarriorDeepestFloor >= 9)
             NativeCavesHealingStock.RequireDepartureSupply(supplyAfter, restocked.Gold, NativeWarriorDeepestFloor);
         nativeCavesCombatRecovery.Restocked(supplyAfter);
+        await BuyNativeTownPortalScrollsAsync(main);
     }
 
     /** The played-character facts a per-floor test hero reproduces. */
@@ -503,7 +511,7 @@ public partial class SessionAcceptance
                 await nativeCavesCombatRecovery.RestockAsync(regroupLevel,
                     (level, escaping) => TravelNativeWarriorAsync(main, directory, level, escaping),
                     () => VisitNativeWarriorTownAsync(main),
-                    () => RetreatNativeWarriorToTownAsync(main, directory));
+                    () => RetreatNativeWarriorToTownAsync(main, directory), () => RestockViaNativeTownPortalAsync(main));
             }
         }
         throw new InvalidOperationException($"The Warrior could not reach level {destination} within {NativeWarriorTravelAttempts} attempts.");
@@ -870,13 +878,13 @@ public partial class SessionAcceptance
                     return new(levelId, string.Empty, monster, experienceBefore, player.Experience, attacks);
             } catch (NativeWarriorRetreatException retreat) when (retreats < NativeWarriorRetreats) {
                 retreats++;
-                if (NativeHellTravelPolicy.Applies(levelId)) {
-                    GD.Print($"Native Hell L{levelId}: {retreat.Message}; regrouping with escape supplies.");
+                if (NativeCavesCombatRecovery.SupportsLevel(levelId)) {
+                    GD.Print($"Native deep floor L{levelId}: {retreat.Message}; regrouping with escape supplies.");
                     await CancelNativeCavesRouteAsync(main, guard: null);
                     await nativeCavesCombatRecovery.RestockAsync(levelId,
                         (level, escaping) => TravelNativeWarriorAsync(main, directory, level, escaping),
                         () => VisitNativeWarriorTownAsync(main),
-                    () => RetreatNativeWarriorToTownAsync(main, directory));
+                    () => RetreatNativeWarriorToTownAsync(main, directory), () => RestockViaNativeTownPortalAsync(main));
                     continue;
                 }
                 GD.Print($"Native Warrior retreating from L{levelId} ({retreat.Message})");

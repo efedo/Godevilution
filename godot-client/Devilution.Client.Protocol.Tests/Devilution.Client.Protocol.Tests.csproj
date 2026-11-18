@@ -98,6 +98,7 @@
     <Compile Include="../Devilution.Client/HudViewportLayout.cs" Link="Presentation/HudViewportLayout.cs" />
     <Compile Include="../Devilution.Client/HudPresentation.Belt.cs" Link="Presentation/HudPresentation.Belt.cs" />
     <Compile Include="../Devilution.Client/Acceptance/AcceptanceControlLayout.cs" Link="Acceptance/AcceptanceControlLayout.cs" />
+    <Compile Include="../Devilution.Client/Acceptance/NativeTownPortalRetreat.cs" Link="Acceptance/NativeTownPortalRetreat.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeJourneySafety.cs" Link="Acceptance/NativeJourneySafety.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeHealingBeltRefill.cs" Link="Acceptance/NativeHealingBeltRefill.cs" />
     <Compile Include="../Devilution.Client/Acceptance/AcceptanceControlClick.cs"

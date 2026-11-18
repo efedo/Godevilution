@@ -367,14 +367,11 @@ public sealed partial class DiabloWorldCommandProcessor
             0,
             searchRadius,
             (candidateX, candidateY) =>
-                world.IsWalkable(player.LevelId, candidateX, candidateY)
-                && !world.IsMissileBlocked(player.LevelId, candidateX, candidateY)
-                && !world.IsOccupied(
-                    player.LevelId,
-                    candidateX,
-                    candidateY,
-                    participants)
-                && !IsPortalEndpoint(player.LevelId, candidateX, candidateY));
+                useNativePlayerActionTiming ? world.CanPlaceNativeTownPortal(player.LevelId, candidateX, candidateY, participants)
+                : world.IsWalkable(player.LevelId, candidateX, candidateY)
+                    && !world.IsMissileBlocked(player.LevelId, candidateX, candidateY)
+                    && !world.IsOccupied(player.LevelId, candidateX, candidateY, participants)
+                    && !IsPortalEndpoint(player.LevelId, candidateX, candidateY));
 
         if (!applyEffects)
             return DiabloWorldIntentResult.Accepted;
@@ -1014,18 +1011,15 @@ public sealed partial class DiabloWorldCommandProcessor
         var destinationPositionY = useSourceEndpoint
             ? portal.DestinationPositionY
             : portal.SourcePositionY;
-        if (!world.IsWalkable(
-                destinationLevelId,
-                destinationPositionX,
-                destinationPositionY)) {
-            return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
-        }
-        if (world.IsOccupied(
-                destinationLevelId,
-                destinationPositionX,
-                destinationPositionY,
-                players,
-                player.EntityId)) {
+        var nativePortal = useNativePlayerActionTiming && portal.OwnerEntityId != 0 && portal.Bidirectional
+            && world.OwnsNativePopulationLevel(portal.SourceLevelId);
+        if (nativePortal) {
+            if (useDestinationEndpoint && portal.OwnerEntityId != player.EntityId) { destinationPositionX++; destinationPositionY++; }
+            var arrival = NativePortalArrival(destinationLevelId, destinationPositionX, destinationPositionY, players.ToArray());
+            if (arrival is null) return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
+            destinationPositionX = arrival.Value.X; destinationPositionY = arrival.Value.Y;
+        } else if (!world.IsWalkable(destinationLevelId, destinationPositionX, destinationPositionY)
+            || world.IsOccupied(destinationLevelId, destinationPositionX, destinationPositionY, players, player.EntityId)) {
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         }
         if (useNativePlayerActionTiming

@@ -1,0 +1,90 @@
+using Devilution.Client.Protocol;
+using Devilution.Protocol.V1;
+
+namespace Devilution.Client.Acceptance;
+
+/** The native scroll, cast, enter, restock and owner-return route; gameplay remains in the normal controls. */
+internal static class NativeTownPortalRetreat
+{
+    internal const uint SpellId = 39;
+    internal const int DesiredScrolls = 5;
+    internal const int CastAttempts = 6;
+    internal static bool IsScroll(ItemStateSnapshot state) => !state.Deleted && state.SpellId == SpellId
+        && state.SpellSourceKind == ItemSpellSourceKind.ConsumableItem;
+    internal static int Scrolls(PlayerSnapshot player) => player.Inventory.Count(item => IsScroll(item.State))
+        + player.Belt.Count(item => IsScroll(item.State));
+    internal static int Offer(IReadOnlyList<StoreItemSnapshot> rows, uint gold)
+    {
+        for (var i = 0; i < rows.Count; i++) if (IsScroll(rows[i].State) && rows[i].Price <= gold) return i;
+        return -1;
+    }
+    internal static PortalSnapshot? OwnedPortal(Snapshot snapshot, uint level)
+        => snapshot.Portals.FirstOrDefault(portal => portal.OwnerEntityId == snapshot.Players[0].EntityId
+            && portal.Bidirectional && portal.RemainingTicks > 0 && portal.SourceLevelId == level && portal.DestinationLevelId == 0);
+    internal static int SourceIndex(Snapshot snapshot)
+    {
+        var sources = AuthoritativeSpellSourceSelector.GetSources(snapshot);
+        for (var i = 0; i < sources.Count; i++)
+            if (sources[i].SpellId == SpellId && sources[i].Kind == CastSourceKind.ConsumableItem) return i;
+        return -1;
+    }
+
+    /** Prefer an empty adjacent cast tile; when boxed in, native AddTownPortal can search around our own tile. */
+    internal static (int X, int Y) CastTarget(Snapshot scene)
+    {
+        var player = scene.Players.Single();
+        var geometry = scene.LevelGeometry.Single(value => value.LevelId == player.LevelId);
+        foreach (var step in new[] { (0, -1), (-1, 0), (1, 0), (0, 1), (-1, -1), (1, -1), (1, 1), (-1, 1) }) {
+            var x = player.PositionX + step.Item1; var y = player.PositionY + step.Item2;
+            if (x < 0 || y < 0 || x >= geometry.Width || y >= geometry.Height
+                || geometry.BlockedCells.Contains(y * geometry.Width + x) || geometry.MissileBlockedCells.Contains(y * geometry.Width + x)
+                || scene.Monsters.Any(monster => monster.Alive && (monster.LevelId == 0 || monster.LevelId == player.LevelId) && monster.PositionX == x && monster.PositionY == y)
+                || scene.Objects.Any(value => (value.LevelId == 0 || value.LevelId == player.LevelId) && value.PositionX == x && value.PositionY == y)) continue;
+            return (x, y);
+        }
+        return (player.PositionX, player.PositionY);
+    }
+
+    internal static async Task<PortalSnapshot?> EscapeAsync(Func<Snapshot> observe, Func<Task> safety,
+        Func<Task> cast, Func<PortalSnapshot, Task> enter)
+    {
+        var level = observe().Players.Single().LevelId;
+        if (!NativeCavesCombatRecovery.SupportsLevel(level)) return null;
+        for (var attempt = 0; attempt <= CastAttempts; attempt++) {
+            await safety();
+            var scene = observe();
+            if (scene.Players.Single().LevelId != level) throw new InvalidOperationException("Town Portal escape left its source floor before entering its portal.");
+            var scrolls = Scrolls(scene.Players.Single());
+            if (OwnedPortal(scene, level) is { } portal && (scrolls == 0
+                || Math.Max(Math.Abs((long)portal.SourcePositionX - scene.Players.Single().PositionX),
+                    Math.Abs((long)portal.SourcePositionY - scene.Players.Single().PositionY)) <= 5)) {
+                var retained = portal.Clone();
+                await enter(retained);
+                if (observe().Players.Single().LevelId != 0 || !observe().Portals.Any(value => value.PortalId == retained.PortalId
+                    && value.OwnerEntityId == retained.OwnerEntityId && value.SourceLevelId == level
+                    && value.DestinationLevelId == 0 && value.Bidirectional && value.RemainingTicks > 0))
+                    throw new InvalidOperationException("Town Portal escape did not retain its owned return endpoint in Town.");
+                return retained;
+            }
+            if (attempt == CastAttempts || scrolls == 0) return null;
+            await cast(); // A hit-interrupted cast retains the scroll; re-read both source and portal on the next pass.
+        }
+        return null;
+    }
+
+    internal static async Task<bool> RoundTripAsync(Func<Snapshot> observe, Func<Task> safety, Func<Task> cast,
+        Func<PortalSnapshot, Task> enter, Func<Task> restock)
+    {
+        var portal = await EscapeAsync(observe, safety, cast, enter);
+        if (portal is null) return false;
+        await safety(); await restock(); await safety();
+        var current = observe().Portals.SingleOrDefault(value => value.PortalId == portal.PortalId);
+        if (current is null || current.OwnerEntityId != portal.OwnerEntityId || current.SourceLevelId != portal.SourceLevelId)
+            throw new InvalidOperationException("Town restock lost the exact owned Town Portal return.");
+        await enter(current);
+        var after = observe();
+        if (after.Players.Single().LevelId != portal.SourceLevelId || after.Portals.Any(value => value.PortalId == portal.PortalId))
+            throw new InvalidOperationException("Town Portal owner return did not resume its source floor and close the portal.");
+        await safety(); return true;
+    }
+}
