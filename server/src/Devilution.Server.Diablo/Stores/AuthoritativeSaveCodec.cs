@@ -60,7 +60,7 @@ public sealed class AuthoritativeSaveCodec
         DiabloProtocolMapper.ClearLiveObjectPresentation(protocolSnapshot);
         // Quotes are derived from restored stock; do not change frozen save projections.
         if (protocolSnapshot.ActiveStore is { } store)
-            foreach (var item in store.Items) item.OfferId = string.Empty;
+            foreach (var item in store.Items) item.ClearOfferId();
         var snapshotBase64 = Convert.ToBase64String(protocolSnapshot.ToByteArray());
         if (snapshot.CathedralDoors is not null) {
             if (snapshot.CathedralDepthWorldIdentity is null)

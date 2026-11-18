@@ -797,8 +797,10 @@ public sealed class LiveAuthoritativeCohortPortalRestartTests : LiveAuthoritativ
         CancellationToken cancellationToken,
         uint? rejectionDiagnosticEntityId = null)
     {
-        if (command.PurchaseRequested is { } purchase && purchase.OfferId.Length == 0)
-            purchase.OfferId = model.Snapshot!.ActiveStore.Items.Single(item => item.StoreSlot == purchase.StoreSlot).OfferId;
+        if (command.PurchaseRequested is { HasOfferId: false } purchase) {
+            var quote = model.Snapshot!.ActiveStore.Items.Single(item => item.StoreSlot == purchase.StoreSlot);
+            if (quote.HasOfferId) purchase.OfferId = quote.OfferId;
+        }
         var sequence = client.Queue(command, client.SuggestedCommandTick(model.CurrentTick));
         var expectedSequence = participantReceipts.Count == 0
             ? 1UL

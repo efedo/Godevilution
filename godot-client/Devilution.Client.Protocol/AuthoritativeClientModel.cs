@@ -863,7 +863,7 @@ public sealed partial class AuthoritativeClientModel
         foreach (var item in store.Items) {
             if (!slots.Add(item.StoreSlot)
                 || item.Price > int.MaxValue
-                || item.OfferId.Length != 0 && !Devilution.Protocol.AuthoritativeStoreOfferIdentity.IsValid(item.OfferId)
+                || item.HasOfferId && !Devilution.Protocol.AuthoritativeStoreOfferIdentity.IsValid(item.OfferId)
                 || !HasValidItemIdentity(item.ItemSeed, item.State)) {
                 throw new InvalidDataException(
                     "The authoritative snapshot contains invalid active-store stock.");

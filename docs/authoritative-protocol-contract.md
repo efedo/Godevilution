@@ -226,10 +226,11 @@ idempotent, including when no store is open. The resulting snapshot carries no
 `active_store` and a player `active_store_id` of zero; clients must use that
 snapshot rather than clearing vendor state optimistically. Store open and close
 commands are non-critical for late-command scheduling, but all purchases and
-paid item services still require the matching authoritative active store. Purchases also
-copy the opaque `StoreItemSnapshot.offer_id` into `PurchaseRequested.offer_id`; a
-changed or missing quote is refused without charging. Clients wait for an outstanding
-reopen acknowledgement before queuing a purchase; older unbound replays are refused safely.
+paid item services still require the matching authoritative active store. Presence of
+`StoreItemSnapshot.offer_id` advertises quote support: clients copy the exact hydrated
+offer into optional `PurchaseRequested.offer_id`. Present empty/mismatched IDs are
+refused; absent IDs preserve legacy store/slot purchases with the opening-sequence
+guard, including older peers and replays. Both modes wait for reopen acknowledgement.
 
 Live Diablo snapshots may include `active_store.services`, an optional message
 with Repair, Recharge, Identify and mana-refill support from the existing server

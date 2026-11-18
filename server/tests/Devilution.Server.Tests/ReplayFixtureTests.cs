@@ -285,7 +285,6 @@ public sealed partial class ReplayFixtureTests
         var fixture = LoadFixture();
         var catalog = new StoreCatalog();
         catalog.AddStore(1, [new StoreItem(0, 42, 75)]);
-        fixture = StoreOfferTestCommands.BindFixture(fixture, catalog);
         var executor = new StoreSimulationExecutor(
             catalog,
             fixture.InitialState.Gold,
@@ -314,7 +313,6 @@ public sealed partial class ReplayFixtureTests
         var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var catalog = new StoreCatalog();
         catalog.AddStore(1, [new StoreItem(0, 42, 75, AuthoritativeItemState.Empty with { ItemType = 1, Value = 75, IdentifiedValue = 75, Durability = 1, MaxDurability = 1 })]);
-        fixture = StoreOfferTestCommands.BindFixture(fixture, catalog);
         var executor = new StoreSimulationExecutor(
             catalog,
             fixture.InitialState.Gold,
@@ -362,7 +360,6 @@ public sealed partial class ReplayFixtureTests
         };
         var inventoryGrid = Enumerable.Repeat(-1, 40).ToArray();
         inventoryGrid[checked((int)fixture.InitialState.GoldStackCell)] = 0;
-        fixture = StoreOfferTestCommands.BindFixture(fixture, catalog);
         var executor = new StoreSimulationExecutor(
             catalog,
             fixture.InitialState.Gold,

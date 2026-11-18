@@ -937,7 +937,8 @@ public sealed class StoreSimulationExecutor
             return new(CommandExecutionResult.Rejected(CommandRejectReason.NotAllowed));
         return ExecuteStoreIntent(player,
             new DiabloPurchaseIntent(command.PurchaseRequested.StoreId, command.PurchaseRequested.StoreSlot) {
-                ExpectedOfferId = command.PurchaseRequested.OfferId,
+                // Presence is explicit per-command negotiation; older clients use the sequence-guarded path.
+                ExpectedOfferId = command.PurchaseRequested.HasOfferId ? command.PurchaseRequested.OfferId : null,
             }, appliedTick);
     }
 

@@ -820,9 +820,9 @@ evolution rules.
 
 MonsterMagic native visuals 29–35 identify the seven content-owned missile families and remain optional for older clients.
 
-Store purchases copy `StoreItemSnapshot.offer_id` into `PurchaseRequested.offer_id`.
-The opaque ID covers the exact slot, seed, price and item state; a changed or missing
-quote is refused without charging. It is optional for decoding older traffic and
-excluded from gameplay hashes. Reopening a store does not authorize a different offer;
-clients wait for the reopen acknowledgement before queuing a purchase. Old unbound
-purchase replays are refused safely rather than selecting replacement stock.
+Presence of `StoreItemSnapshot.offer_id` advertises quote support; clients copy it
+into optional `PurchaseRequested.offer_id`. The opaque ID covers the exact slot,
+seed, price and hydrated item state. Present empty/mismatched quotes are refused;
+absent fields select the legacy store/slot path with its opening-sequence guard,
+including older peers and replays. Clients wait for reopen acknowledgement in both
+modes. Quotes remain outside save bytes and gameplay hashes.

@@ -6,11 +6,15 @@ namespace Devilution.Client.Protocol.Tests;
 
 public sealed class StoreOfferBindingTests
 {
-    [Fact]
-    public async Task ReopeningAnAlreadyOpenStorePreventsPurchaseUntilAcknowledged()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReopeningAnAlreadyOpenStorePreventsPurchaseUntilAcknowledged(bool quotes)
     {
         await using var client = Client(); var model = new AuthoritativeClientModel();
-        client.ApplyMessageToModel(model, new(Snapshot: View()));
+        var view = View();
+        if (!quotes) view.ActiveStore.Items.Single().ClearOfferId();
+        client.ApplyMessageToModel(model, new(Snapshot: view));
         Assert.True(client.CanPurchase);
         var open = client.QueueRealtime(new() { OpenStoreRequested = new() { StoreId = 3 } }, 1);
         var buy = new Command { PurchaseRequested = new() { StoreId = 3, StoreSlot = 0, OfferId = new string('a', 64) } };
@@ -38,13 +42,39 @@ public sealed class StoreOfferBindingTests
     }
 
     [Fact]
-    public async Task OlderSnapshotWithoutAnOfferIdCannotCauseAnUnboundPurchase()
+    public async Task OlderSnapshotWithoutAnOfferIdUsesTheLegacyPurchasePath()
     {
         await using var client = Client(); var model = new AuthoritativeClientModel();
-        var view = View(); view.ActiveStore.Items[0].OfferId = string.Empty;
+        var view = View(); view.ActiveStore.Items[0].ClearOfferId();
         client.ApplyMessageToModel(model, new(Snapshot: view));
-        Assert.False(client.CanPurchase);
-        Assert.Equal(0UL, client.QueueRealtime(new() { PurchaseRequested = new() { StoreId = 3, StoreSlot = 0 } }, 1));
+        Assert.True(client.CanPurchase);
+        var purchase = new Command { PurchaseRequested = new() { StoreId = 3, StoreSlot = 0 } };
+        Assert.NotEqual(0UL, client.QueueRealtime(purchase, 1));
+        Assert.False(purchase.PurchaseRequested.HasOfferId);
+        Assert.Equal(1, client.PendingCommandCount);
+    }
+
+    [Fact]
+    public async Task MissingQuoteInAModernStoreCannotDowngradeTheSelectedOffer()
+    {
+        await using var client = Client();
+        var model = new AuthoritativeClientModel();
+        var view = View();
+        view.ActiveStore.Items.Add(new StoreItemSnapshot { StoreSlot = 1, ItemSeed = 12, Price = 20, State = new() });
+        client.ApplyMessageToModel(model, new(Snapshot: view));
+        Assert.Equal(0UL, client.QueueRealtime(new() { PurchaseRequested = new() { StoreId = 3, StoreSlot = 1 } }, 1));
+        Assert.Equal(0, client.PendingCommandCount);
+    }
+
+    [Fact]
+    public async Task AnExplicitEmptyPurchaseQuoteIsNotTreatedAsALegacyRequest()
+    {
+        await using var client = Client();
+        var model = new AuthoritativeClientModel();
+        client.ApplyMessageToModel(model, new(Snapshot: View()));
+        Assert.Equal(0UL, client.QueueRealtime(new() { PurchaseRequested = new() {
+            StoreId = 3, StoreSlot = 0, OfferId = string.Empty,
+        } }, 1));
         Assert.Equal(0, client.PendingCommandCount);
     }
 

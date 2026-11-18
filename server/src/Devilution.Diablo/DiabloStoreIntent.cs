@@ -45,7 +45,7 @@ public sealed record DiabloSortInventoryIntent : DiabloStoreIntent;
 
 public sealed record DiabloPurchaseIntent(uint StoreId, uint StoreSlot) : DiabloStoreIntent
 {
-    /** Null preserves the trusted synchronous API; network requests always supply this, including legacy empty IDs. */
+    /** Null preserves trusted/legacy store-slot purchases; present values always require the exact published quote. */
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? ExpectedOfferId { get; init; }
 }

@@ -1489,7 +1489,6 @@ public sealed partial class BaseContentReplayTests
             File.ReadAllText(Path.Combine(contentRoot, "items.tsv")),
             cursorCatalog: cursorCatalog);
         var catalog = StoreCatalog.LoadTsv("stores.tsv", File.ReadAllText(Path.Combine(contentRoot, "stores.tsv")), items);
-        fixture = StoreOfferTestCommands.BindFixture(fixture, catalog);
         var executor = new StoreSimulationExecutor(
             catalog,
             fixture.InitialState.Gold,

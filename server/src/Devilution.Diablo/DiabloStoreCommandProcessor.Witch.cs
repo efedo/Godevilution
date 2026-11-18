@@ -42,7 +42,12 @@ public sealed partial class DiabloStoreCommandProcessor
     }
 
     internal IReadOnlyList<StoreItem> CaptureStoreItems(AuthoritativePlayerState player, uint storeId)
-        => catalog.GetItems(StockStoreId(storeId), player.EntityId).Select(item => AdjustWitchBook(player, storeId, item)).ToArray();
+        => catalog.GetItems(StockStoreId(storeId), player.EntityId).Select(item => {
+            item = AdjustWitchBook(player, storeId, item);
+            // Legacy stock must use the same hydrated state for publication, quote checks and placement.
+            var state = items?.ResolveAuthoredMetadata(item.State, item.ItemSeed) ?? item.State;
+            return ReferenceEquals(state, item.State) ? item : item with { State = state };
+        }).ToArray();
 
     /** Native stores.cpp WitchBookLevel and StartWitchBuy; buying does not require usable stats. */
     private StoreItem AdjustWitchBook(AuthoritativePlayerState player, uint storeId, StoreItem item)

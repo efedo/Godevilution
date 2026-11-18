@@ -324,8 +324,8 @@ message SortInventoryRequested {}
 message PurchaseRequested {
 	uint32 store_id = 1;
 	uint32 store_slot = 2;
-	// Copy the exact published offer. Empty legacy requests are refused safely.
-	string offer_id = 3;
+	// Presence selects quote binding; absent preserves legacy store/slot purchases.
+	optional string offer_id = 3;
 }
 
 message SellItemRequested {
@@ -710,8 +710,8 @@ message StoreItemSnapshot {
 	uint32 item_seed = 2;
 	uint32 price = 3;
 	ItemStateSnapshot state = 4;
-	// Opaque identity of this exact quote; presentation/admission only, outside gameplay hashing.
-	string offer_id = 5;
+	// Presence advertises quote support. Outside gameplay hashing; absent from older hosts.
+	optional string offer_id = 5;
 }
 
 message PlayerSnapshot {

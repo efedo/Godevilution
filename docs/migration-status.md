@@ -10,7 +10,7 @@ copies, per-run diaries or repeated verification transcripts here.
 
 ## Current delivery position and verification limits
 
-- 4.21: native Diablo Adria stock, Town-entry refresh and shop/recharge flow pass 360 native cases, live TCP publication, fresh-host/older-cohort restore and all four suites. Retained stock is optional; additive offer IDs bind purchases to the selected item and price, with stale/unbound requests refused safely. Normal-launch visual check pending.
+- 4.21: native Diablo Adria stock, Town-entry refresh and shop/recharge flow pass 360 native cases, live TCP publication, fresh-host/older-cohort restore and all four suites. Retained stock is optional; optional offer-ID presence binds hydrated purchases for capable peers; older peers retain sequence-guarded store/slot buying. Normal-launch visual check pending.
 
 The migration is incomplete. The C# authority, content, protocol and persistence
 infrastructure are substantial, while full native campaigns and the complete

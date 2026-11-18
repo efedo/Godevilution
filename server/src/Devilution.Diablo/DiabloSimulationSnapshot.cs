@@ -784,11 +784,7 @@ public sealed partial class DiabloSimulation
         var activeStore = player.ActiveStoreId is uint storeId
             ? new DiabloStoreState(
                 storeId,
-                storeCommands.CaptureStoreItems(player, storeId)
-                    .Select(item => item with {
-                        State = ResolveItemState(item.State, item.ItemSeed),
-                    })
-                    .ToArray()) {
+                storeCommands.CaptureStoreItems(player, storeId).ToArray()) {
                     Services = includeDoorPersistence
                         ? null
                         : storeCommands.CaptureStoreServices(player),

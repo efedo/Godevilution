@@ -198,11 +198,7 @@ public static class ReplayFixtureExecutor
                 "BuyItem" => new Command {
                     ClientSequence = fixtureCommand.ClientSequence,
                     RequestedTick = fixtureCommand.TargetTick,
-                    PurchaseRequested = new PurchaseRequested {
-                        StoreId = fixtureCommand.StoreId,
-                        StoreSlot = fixtureCommand.StoreSlot,
-                        OfferId = fixtureCommand.OfferId,
-                    },
+                    PurchaseRequested = ToPurchaseRequested(fixtureCommand),
                 },
                 "SellItem" => new Command {
                     ClientSequence = fixtureCommand.ClientSequence,
@@ -293,6 +289,14 @@ public static class ReplayFixtureExecutor
                 },
                 _ => throw new InvalidDataException($"Unsupported replay command '{fixtureCommand.Kind}'."),
             };
+    }
+
+    private static PurchaseRequested ToPurchaseRequested(ReplayFixtureCommand command)
+    {
+        var request = new PurchaseRequested { StoreId = command.StoreId, StoreSlot = command.StoreSlot };
+        // Older fixture payloads have no quote; preserve that absence through protobuf/replay.
+        if (!string.IsNullOrEmpty(command.OfferId)) request.OfferId = command.OfferId;
+        return request;
     }
 
     private static PlayerItemLocation ParseItemLocation(string value)

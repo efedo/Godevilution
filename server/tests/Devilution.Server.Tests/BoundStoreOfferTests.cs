@@ -65,7 +65,7 @@ public sealed class BoundStoreOfferTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void FrozenSlotOnlyReplayIsSafelyRefusedAndExplicitlyBoundCopyKeepsItsOriginalResult(bool bound)
+    public void FrozenSlotOnlyReplayAndExplicitlyBoundCopyKeepTheirOriginalResults(bool bound)
     {
         var catalog = new StoreCatalog();
         var offer = new StoreItem(0, 42, 75);
@@ -81,10 +81,10 @@ public sealed class BoundStoreOfferTests
             fixture.InitialState.Life, fixture.InitialState.Mana, startingRandomSeed: checked((uint)fixture.RngSeed));
         var replay = ReplayFixtureExecutor.Execute(fixture, executor, new AuthoritativeCommandServer(executor));
         Assert.Equal(CommandStatus.Accepted, replay.Results[0].Status);
-        Assert.Equal(bound ? CommandStatus.Accepted : CommandStatus.Rejected, replay.Results[1].Status);
-        Assert.Equal(bound ? default(CommandRejectReason) : CommandRejectReason.NotAllowed, replay.Results[1].RejectReason);
-        Assert.Equal(bound ? 25U : 100U, replay.FinalSnapshot.Players.Single().Gold);
-        Assert.Equal(bound ? 1 : 0, replay.FinalSnapshot.Players.Single().Inventory.Count);
+        Assert.Equal(CommandStatus.Accepted, replay.Results[1].Status);
+        Assert.Equal(CommandRejectReason.Unspecified, replay.Results[1].RejectReason);
+        Assert.Equal(25U, replay.FinalSnapshot.Players.Single().Gold);
+        Assert.Single(replay.FinalSnapshot.Players.Single().Inventory);
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public sealed class BoundStoreOfferTests
         model.Apply(new(Snapshot: wire));
         Assert.Equal(quoted.OfferId, model.Snapshot!.ActiveStore.Items.Single().OfferId);
         var hash = SnapshotStateHasher.Compute(wire);
-        quoted.OfferId = string.Empty;
+        quoted.ClearOfferId();
         Assert.Equal(hash, SnapshotStateHasher.Compute(wire));
         AuthoritativeSnapshotValidator.Validate(wire); // Old snapshots remain readable.
         new AuthoritativeClientModel().Apply(new(Snapshot: wire));
@@ -112,7 +112,7 @@ public sealed class BoundStoreOfferTests
     }
 
     [Fact]
-    public void LegacyUnboundPurchaseIsRefusedWithoutMutatingStockOrWallet()
+    public void LegacyUnboundPurchaseUsesThePreviousStoreSlotPath()
     {
         var catalog = new StoreCatalog(); catalog.AddStore(3, [new(0, 11, 20)]);
         var source = new StoreSimulationExecutor(catalog, 1000, startingLife: 100, startingLifeMaximum: 100);
@@ -121,7 +121,9 @@ public sealed class BoundStoreOfferTests
             OpenStoreRequested = new() { StoreId = 3 } }, 0).Status);
         var result = commands.Process("buyer", new() { ClientSequence = 2,
             PurchaseRequested = new() { StoreId = 3, StoreSlot = 0 } }, 0);
-        Assert.Equal(CommandStatus.Rejected, result.Status); Assert.Equal(CommandRejectReason.NotAllowed, result.RejectReason);
-        Assert.Equal(1000U, source.GetPlayerState("buyer").Gold); Assert.Single(catalog.GetItems(3));
+        Assert.Equal(CommandStatus.Accepted, result.Status);
+        Assert.Equal(980U, source.GetPlayerState("buyer").Gold);
+        Assert.Equal(11U, Assert.Single(source.GetPlayerState("buyer").Inventory).ItemSeed);
+        Assert.Empty(catalog.GetItems(3));
     }
 }
