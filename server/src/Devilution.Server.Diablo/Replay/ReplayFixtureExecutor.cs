@@ -201,6 +201,7 @@ public static class ReplayFixtureExecutor
                     PurchaseRequested = new PurchaseRequested {
                         StoreId = fixtureCommand.StoreId,
                         StoreSlot = fixtureCommand.StoreSlot,
+                        OfferId = fixtureCommand.OfferId,
                     },
                 },
                 "SellItem" => new Command {

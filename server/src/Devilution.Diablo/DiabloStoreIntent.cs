@@ -43,7 +43,12 @@ public sealed record DiabloSplitGoldIntent(
 /** Reorganizes carried inventory using the native deterministic placement order. */
 public sealed record DiabloSortInventoryIntent : DiabloStoreIntent;
 
-public sealed record DiabloPurchaseIntent(uint StoreId, uint StoreSlot) : DiabloStoreIntent;
+public sealed record DiabloPurchaseIntent(uint StoreId, uint StoreSlot) : DiabloStoreIntent
+{
+    /** Null preserves the trusted synchronous API; network requests always supply this, including legacy empty IDs. */
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExpectedOfferId { get; init; }
+}
 
 public sealed record DiabloSellItemIntent(
     DiabloPlayerItemReference? Item,

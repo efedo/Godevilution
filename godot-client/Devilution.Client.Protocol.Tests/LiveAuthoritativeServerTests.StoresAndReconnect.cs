@@ -73,7 +73,7 @@ public sealed class LiveAuthoritativeStoreDefinitionTests : LiveAuthoritativeTes
             model.Apply(message);
 
             var purchaseSequence = client.Queue(new Command {
-                PurchaseRequested = new PurchaseRequested { StoreId = storeId, StoreSlot = 0 },
+                PurchaseRequested = new PurchaseRequested { StoreId = storeId, StoreSlot = 0, OfferId = model.Snapshot!.ActiveStore.Items.Single(item => item.StoreSlot == 0).OfferId },
             }, client.SuggestedCommandTick(model.CurrentTick));
             await client.PollAsync(TestContext.Current.CancellationToken);
             var purchaseAcknowledgement = await WaitForAcknowledgementAsync(client, purchaseSequence);

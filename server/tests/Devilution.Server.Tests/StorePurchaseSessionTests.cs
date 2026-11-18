@@ -23,13 +23,14 @@ public sealed class StorePurchaseSessionTests
         source.InitializeParticipant(session, new AuthoritativeParticipantSelection(null) { EntityId = 1 });
         var commands = new AuthoritativeCommandServer(source);
         Command Open(ulong sequence) => new() { ClientSequence = sequence, OpenStoreRequested = new() { StoreId = 3 } };
-        Command Buy(ulong sequence) => new() { ClientSequence = sequence, PurchaseRequested = new() { StoreId = 3, StoreSlot = 0 } };
+        Command Buy(ulong sequence) => StoreOfferTestCommands.Purchase(source, session, sequence, 3, 0);
         Assert.Equal(CommandStatus.Accepted, commands.Process(session, Open(1), 0).Status);
-        Assert.Equal(CommandStatus.Accepted, commands.Process(session, Buy(2), 0).Status);
+        var originalPurchase = Buy(2);
+        Assert.Equal(CommandStatus.Accepted, commands.Process(session, originalPurchase, 0).Status);
         catalog.ReplaceStore(3, [new(0, 99, 120)]);
         Assert.Null(source.GetPlayerState(session).ActiveStoreId);
         // An already applied purchase keeps its receipt and cannot consume the replacement offer.
-        Assert.Equal(CommandStatus.Duplicate, commands.Process(session, Buy(2), 0).Status);
+        Assert.Equal(CommandStatus.Duplicate, commands.Process(session, originalPurchase, 0).Status);
         Assert.Equal(980U, source.GetPlayerState(session).Gold);
         Assert.Equal(99U, Assert.Single(catalog.GetItems(3)).ItemSeed);
         Assert.Equal(CommandRejectReason.NotAllowed, commands.Process(session, Buy(3), 0).RejectReason);
@@ -56,8 +57,9 @@ public sealed class StorePurchaseSessionTests
         Assert.Equal(CommandRejectReason.NotAllowed, delayed.RejectReason);
         Assert.Equal(980U, restored.GetPlayerState(session).Gold);
         Assert.Equal(11U, Assert.Single(restored.GetPlayerState(session).Inventory).ItemSeed);
-        Assert.Equal(CommandStatus.Accepted, resumed.Process(session, Buy(6), 0).Status);
-        Assert.Equal(CommandStatus.Duplicate, resumed.Process(session, Buy(6), 0).Status);
+        var freshPurchase = StoreOfferTestCommands.Purchase(restored, session, 6, 3, 0);
+        Assert.Equal(CommandStatus.Accepted, resumed.Process(session, freshPurchase, 0).Status);
+        Assert.Equal(CommandStatus.Duplicate, resumed.Process(session, freshPurchase, 0).Status);
         Assert.Equal(860U, restored.GetPlayerState(session).Gold);
         Assert.Equal(new uint[] { 11, 99 }, restored.GetPlayerState(session).Inventory.Select(item => item.ItemSeed));
     }

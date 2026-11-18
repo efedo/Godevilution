@@ -1258,9 +1258,15 @@ public partial class Main : Node2D
                 heldEntityAttack.Release();
             CancelTravel("Travel cancelled by another action.");
         }
+        if (command.PurchaseRequested is { OfferId.Length: 0 } purchase && model.Snapshot?.ActiveStore is { } store
+            && store.StoreId == purchase.StoreId) {
+            foreach (var offer in store.Items)
+                if (offer.StoreSlot == purchase.StoreSlot) { purchase.OfferId = offer.OfferId; break; }
+        }
         var sequence = !automaticInput && command.IntentCase == Command.IntentOneofCase.MoveRequested
             ? client!.QueueRealtimeMovement(command, model.CurrentTick)
             : client!.QueueRealtime(command, model.CurrentTick);
+        if (sequence == 0) return 0;
         ObservedLastQueuedSequence = sequence;
         ObservedLastQueuedIntentSequence = sequence;
         ObservedLastQueuedIntent = command.IntentCase;

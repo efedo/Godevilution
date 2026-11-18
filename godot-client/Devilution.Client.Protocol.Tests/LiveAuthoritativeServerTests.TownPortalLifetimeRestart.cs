@@ -115,6 +115,7 @@ public sealed class LiveAuthoritativePortalLifetimeRestartTests : LiveAuthoritat
                 PurchaseRequested = new PurchaseRequested {
                     StoreId = scrollStoreId,
                     StoreSlot = scrollStoreSlot,
+                    OfferId = listedScroll.OfferId,
                 },
             }, firstClient.SuggestedCommandTick(model.CurrentTick));
             await firstClient.PollAsync(cancellationToken);

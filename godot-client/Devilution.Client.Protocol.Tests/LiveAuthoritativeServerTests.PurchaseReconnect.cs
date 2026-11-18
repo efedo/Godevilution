@@ -79,7 +79,7 @@ public sealed class LiveAuthoritativePurchaseReconnectTests : LiveAuthoritativeT
         var initialGold = opened.Snapshot.Players.Single(player => player.EntityId == firstEntityId).Gold;
 
         var purchaseSequence = firstClient.Queue(new Command {
-            PurchaseRequested = new PurchaseRequested { StoreId = 1, StoreSlot = 0 },
+            PurchaseRequested = new PurchaseRequested { StoreId = 1, StoreSlot = 0, OfferId = firstModel.Snapshot!.ActiveStore.Items.Single(item => item.StoreSlot == 0).OfferId },
         }, firstClient.SuggestedCommandTick(firstModel.CurrentTick));
         await firstClient.PollAsync(TestContext.Current.CancellationToken);
         Assert.Equal(

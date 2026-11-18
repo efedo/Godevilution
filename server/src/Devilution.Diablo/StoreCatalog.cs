@@ -142,6 +142,9 @@ public sealed record AuthoritativeItemState(
 /** A deterministic item offered in one authoritative store slot. */
 public sealed record StoreItem(uint StoreSlot, uint ItemSeed, uint Price)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string OfferId => StoreOfferIdentity.Get(this);
+
     public AuthoritativeItemState State { get; init; } = AuthoritativeItemState.Empty;
 
     public StoreItem(uint storeSlot, uint itemSeed, uint price, AuthoritativeItemState state)

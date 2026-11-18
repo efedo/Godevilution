@@ -178,7 +178,8 @@ public sealed class ContentAndGameplayModuleTests
         var purchase = server.Process("player", new Command {
             ClientSequence = 2,
             RequestedTick = 1,
-            PurchaseRequested = new PurchaseRequested { StoreId = 1, StoreSlot = 0 },
+            PurchaseRequested = new PurchaseRequested { StoreId = 1, StoreSlot = 0,
+                OfferId = executor.CreateSnapshot("player", executor.GetPlayerState("player").EntityId, 0).ActiveStore.Items.Single(item => item.StoreSlot == 0).OfferId },
         }, currentTick: 1);
 
         Assert.Equal(CommandStatus.Accepted, purchase.Status);
@@ -230,7 +231,8 @@ public sealed class ContentAndGameplayModuleTests
         var result = server.Process("player", new Command {
             ClientSequence = 2,
             RequestedTick = 1,
-            PurchaseRequested = new PurchaseRequested { StoreId = 1, StoreSlot = 0 },
+            PurchaseRequested = new PurchaseRequested { StoreId = 1, StoreSlot = 0,
+                OfferId = executor.CreateSnapshot("player", executor.GetPlayerState("player").EntityId, 0).ActiveStore.Items.Single(item => item.StoreSlot == 0).OfferId },
         }, 1);
 
         Assert.Equal(CommandStatus.Rejected, result.Status);

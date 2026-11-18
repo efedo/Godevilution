@@ -565,6 +565,9 @@ public sealed record ReplayFixtureCommand(
     uint StoreId,
     uint StoreSlot)
 {
+    /** Exact selected offer; older slot-only purchase fixtures are refused safely. */
+    public string OfferId { get; init; } = string.Empty;
+
     /** Optional expected authoritative command result status. */
     public CommandStatus? ExpectedStatus { get; init; }
 

@@ -1004,7 +1004,7 @@ public partial class HudPresentation : CanvasLayer
 
     private void RefreshSelectedStorePurchaseAvailability()
     {
-        buySelected.Disabled = !currentClientConnected || activeStoreId == 0 || selectedStoreSlot is null;
+        buySelected.Disabled = !currentClientConnected || currentClient?.CanPurchase != true || activeStoreId == 0 || selectedStoreSlot is null;
     }
 
     private void ApplyOil()

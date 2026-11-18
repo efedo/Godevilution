@@ -46,7 +46,7 @@ public sealed class LiveAuthoritativeQueuedStoreReconnectTests : LiveAuthoritati
         var initialGold = opened.Snapshot.Players.Single().Gold;
 
         var purchaseSequence = client.Queue(new Command {
-            PurchaseRequested = new PurchaseRequested { StoreId = 1, StoreSlot = 0 },
+            PurchaseRequested = new PurchaseRequested { StoreId = 1, StoreSlot = 0, OfferId = model.Snapshot!.ActiveStore.Items.Single(item => item.StoreSlot == 0).OfferId },
         }, client.SuggestedCommandTick(model.CurrentTick));
         await client.ReconnectAsync(TestContext.Current.CancellationToken);
         await client.PollAsync(TestContext.Current.CancellationToken);

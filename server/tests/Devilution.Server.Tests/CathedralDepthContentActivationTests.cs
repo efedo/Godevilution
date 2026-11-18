@@ -492,6 +492,8 @@ public sealed class CathedralDepthContentActivationTests
             PurchaseRequested = new PurchaseRequested {
                 StoreId = smithStoreId,
                 StoreSlot = portalStock.RequiredUInt32("store_slot"),
+                OfferId = host.CreateSnapshot("player", host.GetPlayerState("player").EntityId,
+                    host.GetSessionStateTick("player")).ActiveStore.Items.Single(item => item.StoreSlot == portalStock.RequiredUInt32("store_slot")).OfferId,
             },
         });
         Assert.Equal(CommandStatus.Accepted, purchasedPortal.Status);

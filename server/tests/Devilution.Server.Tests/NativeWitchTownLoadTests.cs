@@ -90,7 +90,7 @@ public sealed class NativeWitchTownLoadTests
                     && personal.Items.Any(current => current.StoreSlot == old.StoreSlot && current.Price <= hero.Gold
                         && (current.ItemSeed, current.Price) != (old.ItemSeed, old.Price)));
                 var purchase = new Devilution.Protocol.V1.Command { ClientSequence = 1, RequestedTick = saved.Tick,
-                    PurchaseRequested = new() { StoreId = 2, StoreSlot = stale.StoreSlot } };
+                    PurchaseRequested = new() { StoreId = 2, StoreSlot = stale.StoreSlot, OfferId = stale.OfferId } };
                 var refused = commands.Process(session, purchase, saved.Tick);
                 Assert.Equal(Devilution.Protocol.V1.CommandStatus.Rejected, refused.Status);
                 Assert.Equal(Devilution.Protocol.V1.CommandRejectReason.NotAllowed, refused.RejectReason);
@@ -107,6 +107,13 @@ public sealed class NativeWitchTownLoadTests
                 var delayedReceipt = commands.Process(session, delayed, saved.Tick);
                 Assert.Equal(Devilution.Protocol.V1.CommandStatus.Rejected, delayedReceipt.Status);
                 Assert.Equal(Devilution.Protocol.V1.CommandRejectReason.NotAllowed, delayedReceipt.RejectReason);
+                // Replay can queue the new open before the stale buy: its later sequence must not retarget stock.
+                var queuedAfterReopen = purchase.Clone(); queuedAfterReopen.ClientSequence = 4;
+                var queuedReceipt = commands.Process(session, queuedAfterReopen, saved.Tick);
+                Assert.Equal(Devilution.Protocol.V1.CommandStatus.Rejected, queuedReceipt.Status);
+                Assert.Equal(Devilution.Protocol.V1.CommandRejectReason.NotAllowed, queuedReceipt.RejectReason);
+                Assert.Equal(afterRefusal.RandomState, codec.Deserialize(selected.CaptureCohortState().SerializedState).RandomState);
+                Assert.Equal(afterRefusal.Participants.Single().Player.Gold, codec.Deserialize(selected.CaptureCohortState().SerializedState).Participants.Single().Player.Gold);
                 var duplicate = commands.Process(session, purchase, saved.Tick);
                 Assert.Equal(Devilution.Protocol.V1.CommandStatus.Duplicate, duplicate.Status);
                 Assert.Equal(Devilution.Protocol.V1.CommandRejectReason.NotAllowed, duplicate.RejectReason);

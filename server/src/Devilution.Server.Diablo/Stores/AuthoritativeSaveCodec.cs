@@ -58,6 +58,9 @@ public sealed class AuthoritativeSaveCodec
         foreach (var corpse in protocolSnapshot.Corpses) corpse.Animation = null;
         DiabloProtocolMapper.ClearLiveMissilePresentation(protocolSnapshot);
         DiabloProtocolMapper.ClearLiveObjectPresentation(protocolSnapshot);
+        // Quotes are derived from restored stock; do not change frozen save projections.
+        if (protocolSnapshot.ActiveStore is { } store)
+            foreach (var item in store.Items) item.OfferId = string.Empty;
         var snapshotBase64 = Convert.ToBase64String(protocolSnapshot.ToByteArray());
         if (snapshot.CathedralDoors is not null) {
             if (snapshot.CathedralDepthWorldIdentity is null)

@@ -31,7 +31,7 @@ public sealed class NativeWitchStorePublicationTests
         Assert.Equal(new[] {25, 30, 27}, stock.Items.Take(3).Select(item => item.State.ItemIndex));
         Assert.True(stock.Services!.Recharge); Assert.True(stock.Services.RefillMana);
         var finite = stock.Items.First(item => item.StoreSlot >= 3);
-        Assert.True(source.Simulation.Execute(hero, new DiabloPurchaseIntent(2, finite.StoreSlot), 2).Succeeded);
+        Assert.True(source.Simulation.Execute(hero, new DiabloPurchaseIntent(2, finite.StoreSlot) { ExpectedOfferId = finite.OfferId }, 2).Succeeded);
         var staff = hero.Equipment.Single(item => item.Slot == DiabloCastSourceRules.LeftHandEquipmentSlot);
         hero.Equipment[hero.Equipment.IndexOf(staff)] = staff with { State = staff.State with { Charges = 0 } };
         var quote = source.Simulation.CapturePresentationSnapshot(hero, 2).ActiveStore!.Quotes!.Items
@@ -63,6 +63,12 @@ public sealed class NativeWitchStorePublicationTests
         client.Apply(new AuthoritativeClientMessage(Snapshot: Snapshot.Parser.ParseFrom(wire.ToByteArray())));
         Assert.DoesNotContain(client.Snapshot!.ActiveStore.Items, item => item.StoreSlot == finite.StoreSlot);
         Assert.Equal(hero.Gold, client.Snapshot.Players.Single().Gold);
+        var quoted = client.Snapshot.ActiveStore.Items.First(item => item.StoreSlot == 0);
+        var boundPurchase = new Command { ClientSequence = 1, PurchaseRequested = new() {
+            StoreId = 2, StoreSlot = 0, OfferId = quoted.OfferId,
+        } };
+        Assert.True(host.Execute(session, boundPurchase, state.Tick).Succeeded);
+        Assert.Equal(hero.Gold - quoted.Price, host.GetPlayerState(session).Gold);
     }
 
     [Theory]

@@ -498,6 +498,7 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(command);
         lock (pendingLock) {
+            if (!BindPurchase(command)) return 0;
             var tail = coalesceMovement ? pending.Values.MaxBy(entry => entry.Command.ClientSequence) : null;
             var replacement = tail is { CoalescedMovement: true, TransmissionStarted: false, EverTransmitted: false } ? tail : null;
             var sequence = replacement?.Command.ClientSequence ?? checked(++nextClientSequence);

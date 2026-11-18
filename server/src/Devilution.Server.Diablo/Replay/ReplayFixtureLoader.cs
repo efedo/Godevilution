@@ -1153,6 +1153,7 @@ public static class ReplayFixtureLoader
                 kind,
                 storeId,
                 storeSlot) {
+                OfferId = payload.ValueKind == JsonValueKind.Object ? OptionalString(payload, "offer_id") ?? string.Empty : string.Empty,
                 ExpectedStatus = ParseExpectedStatus(command),
                 ExpectedRejectReason = ParseExpectedRejectReason(command),
                 Player = OptionalString(command, "player") ?? string.Empty,

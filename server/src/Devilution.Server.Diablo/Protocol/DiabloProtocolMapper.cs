@@ -627,6 +627,7 @@ internal static partial class DiabloProtocolMapper
                     ItemSeed = item.ItemSeed,
                     Price = item.Price,
                     State = ToProtocolItemState(item.ItemSeed, item.State, spells, spellBooks, items),
+                    OfferId = item.OfferId,
                 });
             }
             if (source.ActiveStore.Services is { } services) {

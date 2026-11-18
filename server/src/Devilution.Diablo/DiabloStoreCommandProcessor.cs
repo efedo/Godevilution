@@ -443,6 +443,8 @@ public sealed partial class DiabloStoreCommandProcessor
         var item = CaptureStoreItems(player, intent.StoreId).FirstOrDefault(row => row.StoreSlot == intent.StoreSlot);
         if (item is null)
             return DiabloIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
+        if (intent.ExpectedOfferId is { } expected && (expected.Length != 64 || !string.Equals(expected, item.OfferId, StringComparison.Ordinal)))
+            return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         var rejection = rules.ValidatePurchase(item, player.Gold);
         if (rejection.HasValue)
             return DiabloIntentResult.Rejected(rejection.Value);

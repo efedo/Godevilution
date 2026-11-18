@@ -936,7 +936,9 @@ public sealed class StoreSimulationExecutor
         if (!player.IsStorePurchaseSequenceCurrent(command.ClientSequence))
             return new(CommandExecutionResult.Rejected(CommandRejectReason.NotAllowed));
         return ExecuteStoreIntent(player,
-            new DiabloPurchaseIntent(command.PurchaseRequested.StoreId, command.PurchaseRequested.StoreSlot), appliedTick);
+            new DiabloPurchaseIntent(command.PurchaseRequested.StoreId, command.PurchaseRequested.StoreSlot) {
+                ExpectedOfferId = command.PurchaseRequested.OfferId,
+            }, appliedTick);
     }
 
     private SimulationStepResult<CommandExecutionResult, DiabloGameplayEvent> ExecuteStoreIntent(

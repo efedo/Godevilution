@@ -460,6 +460,8 @@ public abstract class LiveAuthoritativeTestBase : IAsyncLifetime
         AuthoritativeClient client, AuthoritativeClientModel model, Command command)
     {
         for (var attempt = 0; ; attempt++) {
+            if (command.PurchaseRequested is { } purchase && purchase.OfferId.Length == 0)
+                purchase.OfferId = model.Snapshot!.ActiveStore.Items.Single(item => item.StoreSlot == purchase.StoreSlot).OfferId;
             var sequence = client.Queue(command, client.SuggestedCommandTick(model.CurrentTick));
             await client.PollAsync(TestContext.Current.CancellationToken);
             var result = await WaitForAcknowledgementAsync(client, sequence);
