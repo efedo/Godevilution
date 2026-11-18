@@ -12,23 +12,28 @@ internal sealed class NativeJourneySafety
         0 => 0, >= 13 => NativeHellTravelPolicy.EscapeReserve, >= 9 => 2, >= 5 => 6, _ => 2,
     };
 
-    internal Decision Observe(Snapshot snapshot, bool progressionFloor, bool escaping, int reserve = 0, uint? destination = null, bool adjacentOnly = false)
+    internal Decision Observe(Snapshot snapshot, bool progressionFloor, bool escaping, int reserve = 0, uint? destination = null,
+        bool adjacentOnly = false, bool warriorJourney = false)
     {
         var player = snapshot.Players.Single();
         if (player.Life <= 0)
             throw new InvalidOperationException($"Journey safety: the character died on L{player.LevelId} at tick {snapshot.Tick}.");
         attackChecked = true;
         var supply = NativeHealingBeltRefill.Supply(player);
+        var deepFloor = NativeCavesCombatRecovery.SupportsLevel(player.LevelId);
+        // General shallow checks keep healing on the way home; shallow fights pass their reserve explicitly inside recovery.
+        if (warriorJourney && deepFloor) reserve = Math.Max(reserve, WarriorReserve(player.LevelId));
         // A low-supply Caves arrival must resupply before entering Hell, while the Caves escape is still available.
         var hell = NativeHellTravelPolicy.Applies(player.LevelId) || destination.HasValue && NativeHellTravelPolicy.Applies(destination.Value);
         var protectedSupply = Math.Max(reserve, hell ? NativeHellTravelPolicy.EscapeReserve : 0);
-        var mustDefend = adjacentOnly && (escaping || !NativeCavesCombatRecovery.SupportsLevel(player.LevelId));
+        var mustDefend = adjacentOnly && (escaping || !deepFloor);
         if (!escaping && !mustDefend && protectedSupply > 0 && supply <= protectedSupply) {
             // Preserve shallow healthy fighting; its reserved potions belong to the walk out once hurt.
             return hell || (long)player.Life * 5 < (long)player.LifeMaximum * 3 ? Decision.Restock : Decision.Continue;
         }
         if (supply > 0 && NativeRouteHealingPolicy.ThresholdReachedInSnapshot(snapshot, progressionFloor)) return Decision.Heal;
-        if (escaping) return Decision.Continue; // An active escape must finish, not recursively request another Town trip.
+        if (escaping || !deepFloor && protectedSupply == 0) return Decision.Continue;
+        // An explicit combat reserve can request recovery; a general shallow potion check cannot abort its Town route.
         var adjacent = snapshot.Monsters.Count(monster => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden
             && Devilution.Client.Protocol.AuthoritativeLevelVisibility.IsVisible(monster.LevelId, player.LevelId)
             && Math.Max(Math.Abs((long)monster.PositionX - player.PositionX), Math.Abs((long)monster.PositionY - player.PositionY)) <= 1);

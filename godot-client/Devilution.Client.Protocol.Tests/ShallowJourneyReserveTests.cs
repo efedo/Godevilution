@@ -98,6 +98,68 @@ public sealed class ShallowJourneyReserveTests
         Assert.Equal(50UL, receipt!.ClientSequence); Assert.Equal(1, heals); Assert.Equal(15, NativeHealingBeltRefill.Supply(player));
     }
 
+    [Fact]
+    public async Task RecordedSixPotionTownReturnHealsBeforeContinuingItsDoorApproach()
+    {
+        var scene = Scene(5, 6, 6338, x: 63, y: 36); var player = scene.Players[0];
+        scene.Monsters.Clear();
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 151261200, NativeMonsterType = 27, Alive = true,
+            LevelId = 5, PositionX = 65, PositionY = 36, HitPoints = 22, HitPointsQ6 = 22 * 64 });
+        var state = new AcceptanceCommandBoundary.Observation(scene, new() { ClientSequence = 504, AppliedTick = 100,
+            Status = CommandStatus.Accepted }, 504, 0);
+        var safety = new NativeJourneySafety(); var decision = NativeJourneySafety.Decision.Continue;
+        var heals = 0; var frames = 0;
+        var receipt = await NativeDeepCombatWait.WaitAsync(() => state, () => {
+            frames++; scene.Tick++; return Task.CompletedTask;
+        }, () => {
+            Assert.Equal(6, NativeHealingBeltRefill.Supply(player));
+            heals++; player.Belt.RemoveAt(0); player.Life += 4500;
+            state = state with { LastQueuedSequence = 505, Receipt = new() {
+                ClientSequence = 505, AppliedTick = scene.Tick, Status = CommandStatus.Accepted,
+            } };
+            return Task.CompletedTask;
+        }, _ => decision == NativeJourneySafety.Decision.Heal, _ => frames > 3, "L5 Town-return door approach", 504,
+            consult: observed => {
+                decision = safety.Observe(observed.Snapshot!, false, false, destination: 0, warriorJourney: true);
+                Assert.NotEqual(NativeJourneySafety.Decision.Restock, decision);
+            });
+        Assert.Equal(1, heals); Assert.Equal(1, frames);
+        Assert.Equal(504UL, receipt!.ClientSequence); Assert.Equal(505UL, state.Receipt!.ClientSequence);
+        Assert.Equal(5, NativeHealingBeltRefill.Supply(player));
+        Assert.Equal(NativeJourneySafety.Decision.Continue, decision);
+    }
+
+    [Theory]
+    [InlineData(1U)] [InlineData(2U)] [InlineData(3U)] [InlineData(4U)]
+    [InlineData(5U)] [InlineData(6U)] [InlineData(7U)] [InlineData(8U)]
+    public void GeneralShallowWarriorChecksCanSpendTheirRemainingHealingPotions(uint level)
+    {
+        foreach (var supply in new[] { 1, 2, 6 }) {
+            var scene = Scene(level, supply, 6338); var safety = new NativeJourneySafety();
+            Assert.Equal(NativeJourneySafety.Decision.Heal,
+                safety.Observe(scene, false, false, destination: 0, warriorJourney: true));
+        }
+        // The general potion check must not raise an uncaught combat-reserve request while walking home.
+        var empty = Scene(level, 0, 6338);
+        Assert.Equal(NativeJourneySafety.Decision.Continue,
+            new NativeJourneySafety().Observe(empty, false, false, destination: 0, warriorJourney: true));
+        // An explicit fight reserve still reaches the existing bounded Town-restock handler.
+        var combat = Scene(level, NativeJourneySafety.WarriorReserve(level), 6338);
+        Assert.Equal(NativeJourneySafety.Decision.Restock, new NativeJourneySafety().Observe(combat, false, false,
+            reserve: NativeJourneySafety.WarriorReserve(level), warriorJourney: true));
+    }
+
+    [Theory]
+    [InlineData(9U, 2)] [InlineData(12U, 2)] [InlineData(13U, 4)] [InlineData(16U, 4)]
+    public void DeepWarriorChecksStillProtectTheirAutomaticEscapeReserve(uint level, int reserve)
+    {
+        var scene = Scene(level, reserve, 6338);
+        Assert.Equal(NativeJourneySafety.Decision.Restock,
+            new NativeJourneySafety().Observe(scene, false, false, warriorJourney: true));
+        Assert.Equal(NativeJourneySafety.Decision.Heal,
+            new NativeJourneySafety().Observe(scene, false, true, warriorJourney: true));
+    }
+
     private static ItemSnapshot Potion(ItemActionKind action, uint seed)
         => new() { ItemSeed = seed, State = new() { StableItemId = action == ItemActionKind.RestorePartialLife ? 2180U : 2181U, ItemActionKind = action } };
 
