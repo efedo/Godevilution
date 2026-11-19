@@ -19,7 +19,7 @@ public sealed class NativeThemeObjectAvailabilityTests
         var rows = new List<object>();
         for (uint seed = 0; seed < 100; seed++) {
             var fresh = AuthoritativeCatacombsFreshLevelGenerator.Generate(metadata, 5, seed, 0,
-                AuthoritativeCatacombsEntry.Main, new(11776, 640, 10, 8, new(75, 68), true), stableLevelSymbol: "catacombs5");
+                AuthoritativeCatacombsEntry.TownWarpDown, new(11776, 640, 10, 8, new(75, 68), true), stableLevelSymbol: "catacombs5");
             var (snapshot, geometry) = NativeShrineAvailabilityTests.CreateApproachSnapshot(fresh);
             var player = snapshot.Players.Single();
             var targets = snapshot.Objects.Where(value => NativeThemeObjectJourneyEvidence.CanDemonstrate(value, player))

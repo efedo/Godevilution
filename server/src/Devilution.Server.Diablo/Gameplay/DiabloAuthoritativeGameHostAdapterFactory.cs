@@ -170,6 +170,9 @@ public sealed class DiabloAuthoritativeGameHostAdapterFactory
             throw new NotSupportedException("A test participant is supported only on native-populated profiles.");
         var testStart = testParticipant?.ToTestStart(activatedContent.Simulation.Items
             ?? throw new InvalidDataException("A test participant requires the active item catalog."), activatedContent);
+        if (testParticipant is not null && (activatedContent.Simulation.WorldState.HasNativeTown
+            || testParticipant.TownWarpUnlocks != Devilution.Diablo.AuthoritativeTownWarpUnlocks.None))
+            activatedContent.Simulation.WorldState.RestoreNativeHeroTownWarpUnlocks(testParticipant.TownWarpUnlocks);
         return new StoreSimulationExecutor(
             activatedContent,
             (sessionId, requestedClassId) => {

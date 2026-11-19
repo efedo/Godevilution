@@ -6,6 +6,18 @@ internal static class NativeTownWarpJourney
     internal readonly record struct Observation(uint Level, bool TownWarpOpen, int X, int Y);
     internal sealed record Evidence(bool Opened, int ArrivalX, int ArrivalY, bool AlreadyOpenBefore, bool OpenedDuringLeg);
 
+    /** Enter only through an advertised Town route; no fallback through shallower sections. */
+    internal static async Task EnterSectionAsync(uint start, Func<Observation> observe, Func<uint, Task> travel)
+    {
+        if (start is not (1 or 5 or 9 or 13)) throw new ArgumentOutOfRangeException(nameof(start));
+        var before = observe();
+        if (before.Level != 0 || !before.TownWarpOpen)
+            throw new InvalidOperationException($"The section entry requires its available native Town entrance to L{start}; check the hero pTownWarps flags.");
+        await travel(start);
+        if (observe().Level != start)
+            throw new InvalidOperationException($"The native Town entrance did not enter the section at L{start}.");
+    }
+
     /** Portal travel does not set pTownWarps. Reach the warp-up floor before proving its real round trip. */
     internal static async Task ReachFloorAsync(uint depth, Func<Observation> observe, Func<uint, Task> travel,
         Func<Task> returnThroughPortal)

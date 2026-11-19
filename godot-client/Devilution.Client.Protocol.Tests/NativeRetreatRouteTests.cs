@@ -401,6 +401,19 @@ public sealed class NativeRetreatRouteTests
         Assert.Equal(0U, plan.Exit.TargetLevelId);
     }
 
+    [Theory] [InlineData(5U)] [InlineData(9U)] [InlineData(13U)]
+    public void ASectionRetreatNeverChoosesTheEarlierFamilyEvenWhenItsStairsAreCloser(uint start)
+    {
+        var scene = Scene(start);
+        Exit(scene, 1, start - 1, 3, 8);
+        Assert.Equal(start - 1, new NativeRetreatRoute().Choose(scene)!.Exit.TargetLevelId);
+        Assert.Null(new NativeRetreatRoute().Choose(scene, minimumLevel: start));
+        Exit(scene, 2, 0, 12, 8);
+        Assert.Equal(0U, new NativeRetreatRoute().Choose(scene, minimumLevel: start)!.Exit.TargetLevelId);
+        scene.LevelGeometry[0].WarpTriggers.RemoveAt(1);
+        Assert.Null(new NativeRetreatRoute().Choose(scene, minimumLevel: start));
+    }
+
     private static Snapshot Scene(uint level)
     {
         var scene = new Snapshot();

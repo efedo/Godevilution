@@ -18,7 +18,7 @@ public partial class SessionAcceptance
 
     private sealed record NativeWarriorDepthCheckpoint(string PlayerPayload, uint RandomState, ulong Sequence,
         string WorldHash, NativeWarriorFloor[] Floors, NativeCatacombsObjectCheckpoint? Objects = null, NativeShrineCheckpoint? Shrine = null,
-        NativeThemeObjectCheckpoint? ThemeObject = null, NativeTrappedSarcophagusCheckpoint? TrappedSarcophagus = null);
+        NativeThemeObjectCheckpoint? ThemeObject = null, NativeTrappedSarcophagusCheckpoint? TrappedSarcophagus = null, uint StartDepth = 1);
 
     private const int NativeWarriorAttacksPerFloor = 160;
     // L5-L8 melee families fight as native since batch 2.4a, so every floor records a kill.
@@ -37,7 +37,7 @@ public partial class SessionAcceptance
 
     private static uint NativeWarriorFirstFightFloor
         => uint.TryParse(System.Environment.GetEnvironmentVariable(FirstFightEnvironmentVariable), out var first)
-            && first >= 1 && first <= NativeWarriorDeepestFloor ? first : 1U;
+            && first >= 1 && first <= NativeWarriorDeepestFloor ? Math.Max(first, NativeWarriorFirstFloor) : NativeWarriorFirstFloor;
     private const int NativeWarriorGrindKillsPerFloor = 40;
     // Single ordinary steps toward the nearest reachable monster on a whole floor.
     private const int NativeWarriorSearchMoves = 200;
@@ -91,7 +91,12 @@ public partial class SessionAcceptance
         // A per-floor test descends to its target floor (default L4) with a test hero of matching strength.
         var target = uint.TryParse(System.Environment.GetEnvironmentVariable(TargetEnvironmentVariable), out var requested)
             && requested >= 1 && requested <= NativeWarriorDeepestFloor ? requested : 4U;
+        var start = NativeWarriorFirstFloor;
+        var section = NativeDepthJourneySection.NameForDepth(start);
+        NativeDepthJourneySection.Resolve(section, target, true, NativeWarriorFirstFightFloor, true,
+            NativeWarriorRequiresTrappedSarcophagus, NativeWarriorRequiresTrappedDoor, NativeWarriorRequiresShrine, NativeWarriorRequiresThemeObject);
         if (phase == "NativeDepthJourney" && System.Environment.GetEnvironmentVariable(GrindEnvironmentVariable) == "1") {
+            Require(start == 1, "The legacy Cathedral grind requires the Cathedral section.");
             await GrindNativeWarriorAsync(main, directory);
             return;
         }
@@ -106,14 +111,15 @@ public partial class SessionAcceptance
             var controls = await VerifyNativeWarriorControlsAsync(main, directory);
             await VisitNativeWarriorTownAsync(main);
             var floors = new List<NativeWarriorFloor>();
-            for (uint depth = 1; depth <= target; depth++) {
+            var sectionEntry = await EnterNativeWarriorSectionAsync(main, directory);
+            for (uint depth = start; depth <= target; depth++) {
                 await TravelNativeWarriorAsync(main, directory, depth);
                 draws.Add(await VerifyNativeWarriorFloorDrawAsync(main, directory, depth));
                 await TryNativeTrappedSarcophagusAsync(main);
                 await TryNativeThemeObjectAsync(main);
                 await TryNativeShrineAsync(main);
                 if (depth > NativeWarriorFoughtFloor || depth < NativeWarriorFirstFightFloor) {
-                    if (depth >= 5)
+                    if (depth is >= 5 and <= 8)
                         nativeCatacombsObjects = await TryNativeCatacombsObjectsAsync(main);
                     var entered = main.ObservedSnapshot!.Players.Single();
                     floors.Add(new(depth, string.Empty, 0, entered.Experience, entered.Experience, 0));
@@ -123,7 +129,7 @@ public partial class SessionAcceptance
                 var floor = await DefeatNativeWarriorFloorAsync(main, directory, depth);
                 await RequireNativeMonsterCorpseAfterKillAsync(main, depth, floor.MonsterEntityId);
                 floors.Add(floor);
-                if (depth >= 5)
+                if (depth is >= 5 and <= 8)
                     nativeCatacombsObjects = await TryNativeCatacombsObjectsAsync(main);
                 var afterKill = main.ObservedSnapshot!.Players.Single();
                 GD.Print($"Native Warrior L{depth} kill; XP={floor.ExperienceBefore}->{floor.ExperienceAfter}; life={afterKill.Life}");
@@ -140,20 +146,18 @@ public partial class SessionAcceptance
                         continue;
                     }
                     // Back up to the Town healer and potion stock, then down again; the retained floors keep their state.
-                    for (var up = (int)depth - 1; up >= 0; up--)
-                        await TravelNativeWarriorAsync(main, directory, (uint)up);
+                    await ReturnNativeWarriorSectionToTownAsync(main, directory);
                     await VisitNativeWarriorTownAsync(main);
-                    for (uint down = 1; down <= depth; down++)
-                        await TravelNativeWarriorAsync(main, directory, down);
+                    await ReturnNativeWarriorToSectionFloorAsync(main, directory, depth);
                     GD.Print($"Native Warrior healed in Town and returned to L{depth}");
                 }
             }
             NativeCatacombsChestStage.VerifyAvailability(target,
-                System.Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_CATACOMBS_SEED"), nativeCatacombsObjects?.ChestEntity > 0);
+                System.Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_CATACOMBS_SEED"), nativeCatacombsObjects?.ChestEntity > 0, start);
             Require(!NativeWarriorRequiresShrine || nativeShrine is not null,
-                "No visited floor offered a nearby reachable native shrine with a lasting effect. " + string.Join("; ", nativeShrineApproaches));
+                "No visited section floor offered a reachable native shrine with a lasting effect. " + string.Join("; ", nativeShrineApproaches));
             Require(!NativeWarriorRequiresThemeObject || nativeThemeObject is not null,
-                "No visited floor offered a nearby reachable native theme object with a demonstrable effect. " + string.Join("; ", nativeThemeObjectApproaches));
+                "No visited section floor offered a reachable native theme object with a demonstrable effect. " + string.Join("; ", nativeThemeObjectApproaches));
             // From L5 and below, the way home is L5's warp-up, which opens the Town warp (batch 2.2c).
             var stairsUpTo = target >= NativeWarriorTownWarpDepth ? (int)NativeDepthResumeEvidence.ReturnWarpDepth(target) : 0;
             if (NativeCavesCombatRecovery.SupportsLevel(target) && await EscapeViaNativeTownPortalAsync(main)) {
@@ -171,7 +175,7 @@ public partial class SessionAcceptance
                     await TravelNativeWarriorAsync(main, directory, (uint)destination, flee: NativeHellTravelPolicy.Applies(target));
             }
             // Count actual draws on arrival and while operating visible objects along the route.
-            Require(target < NativeWarriorTownWarpDepth || nativeWarriorCatacombsDoorDraws + nativeWarriorCatacombsOperatedObjectDraws
+            Require(!NativeDepthJourneySection.IncludesCatacombs(start, target) || nativeWarriorCatacombsDoorDraws + nativeWarriorCatacombsOperatedObjectDraws
                     + draws.Where(draw => draw.LevelId >= NativeWarriorTownWarpDepth).Sum(draw => draw.NativeObjects) > 0,
                 "No Catacombs object was drawn with native art on L5-L8.");
             var townWarp = target >= NativeWarriorTownWarpDepth ? await NativeWarriorTownWarpLegAsync(main, directory, NativeDepthResumeEvidence.ReturnWarpDepth(target)) : null;
@@ -186,14 +190,15 @@ public partial class SessionAcceptance
             var checkpoint = new NativeWarriorDepthCheckpoint(Convert.ToBase64String(player.ToByteArray()),
                 snapshot.RandomState, main.ObservedLastQueuedSequence, HashNativeProgressionWorld(snapshot),
                 floors.Select(floor => floor with { GeometryHash = HashProto(DepthGeometry(main, floor.LevelId)) }).ToArray(),
-                nativeCatacombsObjects, nativeShrine, nativeThemeObject, nativeTrappedSarcophagus);
+                nativeCatacombsObjects, nativeShrine, nativeThemeObject, nativeTrappedSarcophagus, start);
             VerifyNativeWarriorRetention(main, checkpoint);
             WriteEvidence(directory, "nativedepthjourney.json", new {
                 Passed = true, Mode = identity.GameMode.ToString(), ContentHash = identity.ContentManifestHash,
                 RulesetHash = identity.RulesetIdentityHash, EntityId = player.EntityId, ClassId = player.CharacterClassId,
                 LevelId = player.LevelId, X = player.PositionX, Y = player.PositionY,
                 Sequence = checkpoint.Sequence, Visible = NativeWarriorVisible, NativeDepthWarrior = checkpoint,
-                RequiredChest = NativeCatacombsChestStage.RequiresEvidence(System.Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_CATACOMBS_SEED")),
+                Section = section, StartDepth = start, TargetDepth = target, SectionEntry = sectionEntry,
+                RequiredChest = NativeDepthJourneySection.IncludesCatacombs(start, target) && NativeCatacombsChestStage.RequiresEvidence(System.Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_CATACOMBS_SEED")),
                 ChestPickedUp = checkpoint.Objects?.ChestEntity > 0,
                 ShrineApproaches = nativeShrineApproaches, RequiredShrine = NativeWarriorRequiresShrine,
                 ShrineOperated = checkpoint.Shrine is not null,
@@ -212,7 +217,7 @@ public partial class SessionAcceptance
                 NativeMonsterArt = (RequiresNativeMonsterArt || cavesArtObserved) ? nativeMonsterJourneyEvidence.Capture(NativeCavesArtEvidence.FirstMonsterEvidenceDepth(NativeWarriorFirstFightFloor, RequiresNativeMonsterArt), target) : null,
                 NativeFightCaptures = nativeFightCaptures?.Capture(),
             });
-            GD.Print($"Native Warrior Town/L1-L{target} checkpoint passed; sequence={checkpoint.Sequence}");
+            GD.Print($"Native Warrior {section} L{start}-L{target} checkpoint passed; sequence={checkpoint.Sequence}");
             return;
         }
 
@@ -220,7 +225,8 @@ public partial class SessionAcceptance
             "The four-floor resume requires its completed journey.");
         using var saved = JsonDocument.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(directory, "nativedepthjourney.json")));
         var expected = saved.RootElement.GetProperty("NativeDepthWarrior").Deserialize<NativeWarriorDepthCheckpoint>()!;
-        Require(expected.Floors.Length == target, "The resume targets a different floor than its journey.");
+        Require(expected.StartDepth == start, "The resume targets a different section than its journey.");
+        NativeDepthJourneySection.VerifyFloors(start, target, expected.Floors.Select(floor => floor.LevelId).ToArray());
         using (NativeWarriorStep("checks", "cold Town readiness"))
             await AwaitNativeTownerColdReadinessAsync(main);
         var initial = main.ObservedSnapshot!;
@@ -236,7 +242,8 @@ public partial class SessionAcceptance
             "The fresh host did not restore the open Town warp.");
         // Retention revisits and the way home are transit, not another clearing attempt.
         var hellTransit = NativeHellTravelPolicy.Applies(target);
-        for (uint depth = 1; depth <= target; depth++) {
+        await EnterNativeWarriorSectionAsync(main, directory);
+        for (uint depth = start; depth <= target; depth++) {
             await TravelNativeWarriorAsync(main, directory, depth, flee: hellTransit);
             Require(main.ObservedSnapshot!.Players.Single().LevelId == depth,
                 $"The retained native revisit did not publish L{depth}'s actual receiving view.");
@@ -244,10 +251,7 @@ public partial class SessionAcceptance
             await VerifyNativeThemeObjectReuseAsync(main, expected.ThemeObject);
         }
         if (!NativeCavesCombatRecovery.SupportsLevel(target) || !await EscapeViaNativeTownPortalAsync(main)) {
-            for (var destination = (int)target - 1; destination >= 0; destination--) {
-                await TravelNativeWarriorAsync(main, directory, (uint)destination, flee: hellTransit);
-                VerifyNativeWarriorRetention(main, expected);
-            }
+            await ReturnNativeWarriorSectionToTownAsync(main, directory, () => VerifyNativeWarriorRetention(main, expected), flee: hellTransit);
         } else VerifyNativeWarriorRetention(main, expected);
         if (target >= NativeWarriorTownWarpDepth) {
             await TravelNativeWarriorAsync(main, directory, NativeDepthResumeEvidence.ReturnWarpDepth(target), flee: hellTransit);
@@ -262,10 +266,11 @@ public partial class SessionAcceptance
             RulesetHash = identity.RulesetIdentityHash, EntityId = final.EntityId, ClassId = final.CharacterClassId,
             LevelId = final.LevelId, X = final.PositionX, Y = final.PositionY,
             Sequence = main.ObservedLastQueuedSequence, Visible = false, ExactColdBaseline = true, AllFloorsRetained = true,
+            Section = section, StartDepth = start, TargetDepth = target, RevisitedFloors = expected.Floors.Select(floor => floor.LevelId).ToArray(),
             TrappedSarcophagusRetained = expected.TrappedSarcophagus is not null,
             ThemeObjectRetained = expected.ThemeObject is not null, ThemeObjectReusableVerified = nativeThemeObjectReuseVerified,
         });
-        GD.Print("Native Warrior Town/L1-L4 fresh-host resume and retained revisit passed");
+        GD.Print($"Native Warrior {section} L{start}-L{target} fresh-host resume and retained revisit passed");
     }
 
     /** Proves the native family warp round trip even when bounded resupply already unlocked it. */
@@ -934,19 +939,9 @@ public partial class SessionAcceptance
                     continue;
                 }
                 GD.Print($"Native Warrior retreating from L{levelId} ({retreat.Message})");
-                try {
-                    await TravelNativeWarriorAsync(main, directory, levelId - 1, flee: true);
-                } catch (InvalidOperationException blocked) when (main.ObservedSnapshot!.Players.Single() is { Life: > 0 } alive
-                    && alive.LevelId == levelId) {
-                    // The pack holds the way up; stand and fight instead.
-                    GD.Print($"Native Warrior retreat from L{levelId} blocked ({blocked.Message[..Math.Min(blocked.Message.Length, 120)]})");
-                    continue;
-                }
-                for (var up = (int)levelId - 2; up >= 0; up--)
-                    await TravelNativeWarriorAsync(main, directory, (uint)up);
+                await ReturnNativeWarriorSectionToTownAsync(main, directory, flee: true);
                 await VisitNativeWarriorTownAsync(main);
-                for (uint down = 1; down <= levelId; down++)
-                    await TravelNativeWarriorAsync(main, directory, down);
+                await ReturnNativeWarriorToSectionFloorAsync(main, directory, levelId);
                 pursuit.ResumeAfterTown(departedForTown, main.ObservedSnapshot!.Tick);
                 continue;
             }
@@ -1076,8 +1071,8 @@ public partial class SessionAcceptance
     private static void VerifyNativeWarriorRetention(Main main, NativeWarriorDepthCheckpoint expected)
     {
         var snapshot = main.ObservedSnapshot!;
-        NativeCatacombsChestStage.VerifyAvailability((uint)expected.Floors.Length,
-            System.Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_CATACOMBS_SEED"), expected.Objects?.ChestEntity > 0);
+        NativeCatacombsChestStage.VerifyAvailability(expected.Floors.Last().LevelId,
+            System.Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_CATACOMBS_SEED"), expected.Objects?.ChestEntity > 0, expected.StartDepth);
         NativeDepthResumeEvidence.Verify(NativeWarriorRequiresShrine, expected.Shrine is not null,
             NativeWarriorRequiresTrappedDoor, expected.Objects?.DoorEntity ?? 0,
             expected.Objects?.DoorTrapSource ?? 0, expected.Objects?.DoorTrapTick ?? 0);
@@ -1093,9 +1088,10 @@ public partial class SessionAcceptance
         if (expected.Objects is not null)
             VerifyNativeCatacombsObjects(snapshot, expected.Objects);
         if (expected.Shrine is not null) VerifyNativeShrineRetention(snapshot, expected.Shrine);
-        Require(expected.Floors.Length >= 1 && expected.Floors.Length <= (int)NativeWarriorDeepestFloor
-            && expected.Floors.Select(floor => floor.LevelId).SequenceEqual(Enumerable.Range(1, expected.Floors.Length).Select(level => (uint)level)),
-            "The depth checkpoint omitted or reordered a floor.");
+        Require(expected.StartDepth == NativeWarriorFirstFloor && expected.Floors.Length > 0,
+            "The depth checkpoint belongs to a different section or omitted its floors.");
+        NativeDepthJourneySection.VerifyFloors(expected.StartDepth, expected.Floors.Last().LevelId,
+            expected.Floors.Select(floor => floor.LevelId).ToArray());
         foreach (var floor in expected.Floors) {
             Require(HashProto(DepthGeometry(main, floor.LevelId)) == floor.GeometryHash,
                 $"Retained native floor {floor.LevelId} changed its generated geometry or door state.");

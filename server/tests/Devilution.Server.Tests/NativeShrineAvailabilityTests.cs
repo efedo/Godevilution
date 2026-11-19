@@ -21,7 +21,7 @@ public sealed class NativeShrineAvailabilityTests
         for (uint seed = 0; seed < 100; seed++) {
             for (var depth = 5; depth <= 8; depth++) {
                 var fresh = AuthoritativeCatacombsFreshLevelGenerator.Generate(metadata, depth, seed, 0,
-                    AuthoritativeCatacombsEntry.Main, new(11776, 640, 10, 8, new(75, 68), true),
+                    depth == 5 ? AuthoritativeCatacombsEntry.TownWarpDown : AuthoritativeCatacombsEntry.Main, new(11776, 640, 10, 8, new(75, 68), true),
                     stableLevelSymbol: $"catacombs{depth}");
                 var (snapshot, geometry) = CreateApproachSnapshot(fresh);
                 var player = snapshot.Players[0];

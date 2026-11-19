@@ -5,14 +5,14 @@ param(
     [ValidateRange(1, 3600)] [int]$QuitAfterSeconds = 3600,
     [ValidateSet('Debug', 'Release')] [string]$ServerBuildConfiguration = 'Debug',
     [switch]$CommandTimingTrace,
-    # All-class profile only: the deepest floor this test reaches, and the played-character
-    # definition that starts it (tools/native-test-heroes); a fresh Warrior when omitted.
+    [ValidateSet('Cathedral', 'Catacombs', 'Caves', 'Hell')] [string]$Section,
+    # Legacy depth arguments still work; -Section supplies its own four-floor range and played hero.
+    # An omitted section is inferred from TargetDepth; legacy Cathedral runs may still start fresh.
     [ValidateRange(1, 16)] [int]$TargetDepth = 4,
-    # All-class profile only, for development runs: floors above this one are traversed without a
-    # kill. Acceptance evidence uses the default of 1 (a kill on every floor).
+    # Development runs may skip kills before this floor; the default is the section's first floor.
     [ValidateRange(1, 16)] [int]$FirstFightDepth = 1,
     [string]$TestParticipant,
-    # Opt in to the Caves/Hell chain; the ordinary journey remains limited to L8.
+    # Legacy opt-in to deep profile inputs; -Section Caves/Hell enables it automatically.
     [Alias('IncludeHell')] [switch]$IncludeCaves,
     # Optional C2 dungeon seed; omitted preserves the existing fixed seed 2588.
     [Nullable[System.UInt32]]$CatacombsSeed,
@@ -48,6 +48,33 @@ if (($allClass -and ($profileMetadata.formatVersion -ne 6 -or
     [string]::Join(',', [string[]]@($depthProfileMetadata.depthSeeds)) -cne '2588,2588,1,4294967295' -or
     @($depthProfileMetadata.levels).Count -ne 4 -or @($depthProfileMetadata.routes).Count -ne 8 -or @($depthProfileMetadata.doorMappings).Count -ne 4) {
     throw 'The supplied directory is not the explicit native Town/L1-L4 profile.'
+}
+
+# Pure derivation shared with the managed journey; callable by launcher regression tests without Godot.
+function Resolve-NativeDepthJourneySection([string]$Section, [uint32]$Target, [bool]$ExplicitTarget,
+    [uint32]$FirstFight, [bool]$ExplicitFirstFight, [bool]$Sarc, [bool]$Door, [bool]$Shrine, [bool]$Theme) {
+    if (-not ('Devilution.Client.Acceptance.NativeDepthJourneySection' -as [type])) {
+        Add-Type -Path (Join-Path $repositoryRoot 'godot-client/Devilution.Client/Acceptance/NativeDepthJourneySection.cs') -ErrorAction Stop
+    }
+    [Devilution.Client.Acceptance.NativeDepthJourneySection]::Resolve($Section, $Target, $ExplicitTarget,
+        $FirstFight, $ExplicitFirstFight, $Sarc, $Door, $Shrine, $Theme)
+}
+$sectionPlan = Resolve-NativeDepthJourneySection $Section $TargetDepth ($PSBoundParameters.ContainsKey('TargetDepth')) `
+    $FirstFightDepth ($PSBoundParameters.ContainsKey('FirstFightDepth')) ([bool]$RequireTrappedSarcophagus) `
+    ([bool]$RequireTrappedDoor) ([bool]$RequireShrine) ([bool]$RequireThemeObject)
+$Section = $sectionPlan.Name
+$StartDepth = $sectionPlan.StartDepth
+$TargetDepth = $sectionPlan.TargetDepth
+$FirstFightDepth = $sectionPlan.FirstFightDepth
+if ($sectionPlan.NeedsDeepProfile) { $IncludeCaves = $true }
+if (-not $allClass -and $StartDepth -ne 1) { throw 'Section warps require the all-class Town profile.' }
+
+function Assert-NativeDepthHeroWarpFlags($Hero, [uint32]$Required) {
+    # Older fixtures omit this optional field; strict-mode callers must still see native zero flags.
+    $flags = if ($null -ne $Hero.PSObject.Properties['townWarpUnlocks']) { [uint32]$Hero.townWarpUnlocks } else { [uint32]0 }
+    if ($flags -gt 7 -or ($flags -band $Required) -ne $Required) {
+        throw "The played hero needs valid saved native pTownWarps flags including bit $Required."
+    }
 }
 
 function Assert-NativeDepthJourneyDestination([bool]$AllClass, [bool]$IncludeCaves, [uint32]$TargetDepth, [uint32]$FirstFightDepth) {
@@ -91,7 +118,14 @@ if (-not $allClass -and ($TestParticipant -or $TargetDepth -ne 4 -or $Visible)) 
 }
 if ($allClass) {
     $arguments.CathedralNativeTownProfileDirectory = $profileRoot
-    if ($TestParticipant) { $arguments.TestParticipantPath = (Resolve-Path -LiteralPath $TestParticipant).ProviderPath }
+    if (-not $TestParticipant -and ($StartDepth -gt 1 -or $PSBoundParameters.ContainsKey('Section'))) {
+        $TestParticipant = Join-Path $PSScriptRoot ('native-test-heroes/' + $sectionPlan.HeroFile)
+    }
+    if ($TestParticipant) {
+        $arguments.TestParticipantPath = (Resolve-Path -LiteralPath $TestParticipant).ProviderPath
+        $hero = Get-Content -LiteralPath $arguments.TestParticipantPath -Raw | ConvertFrom-Json
+        Assert-NativeDepthHeroWarpFlags $hero $sectionPlan.RequiredTownWarp
+    }
 } else { $arguments.CathedralNativeDepthProgressionProfileDirectory = $profileRoot }
 $previousCatacombsSeed = $env:GODEVILUTION_NATIVE_CATACOMBS_SEED
 $previousRequiredDoor = $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_TRAPPED_DOOR
@@ -126,6 +160,7 @@ $previousRequiredMonsterArt = $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MONSTER_ART
 $previousCaves = $env:GODEVILUTION_NATIVE_DEPTH_CAVES
 $previousTarget = $env:GODEVILUTION_NATIVE_DEPTH_TARGET
 $previousFirstFight = $env:GODEVILUTION_NATIVE_DEPTH_FIRST_FIGHT
+$previousSection = $env:GODEVILUTION_NATIVE_DEPTH_SECTION
 try {
 $env:GODEVILUTION_NATIVE_MONSTER_PACK = $resolvedMonsterPack
 $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MONSTER_ART = '1'
@@ -137,6 +172,7 @@ $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MISSILE_ART = '1'
 $env:GODEVILUTION_NATIVE_DEPTH_CAVES = if ($IncludeCaves) { '1' } else { $null }
 $env:GODEVILUTION_NATIVE_DEPTH_TARGET = [string]$TargetDepth
 $env:GODEVILUTION_NATIVE_DEPTH_FIRST_FIGHT = [string]$FirstFightDepth
+$env:GODEVILUTION_NATIVE_DEPTH_SECTION = $Section
 $journeyPhase = if ($allClass) { 'NativeDepthJourney' } else { 'CathedralNativeDepthProgressionJourney' }
 $resumePhase = if ($allClass) { 'NativeDepthResume' } else { 'CathedralNativeDepthProgressionResume' }
 $contentManifestHash = [string]$profileMetadata.contentManifestHash
@@ -165,7 +201,7 @@ function Invoke-TimedLauncher([string]$directory, [string]$phase, [hashtable]$la
 
 # Validate object evidence without launching a client; also exercised directly by focused tests.
 function Assert-NativeDepthObjectEvidence($journey, [int]$TargetDepth, [bool]$HasExplicitCatacombsSeed,
-    [bool]$RequireTrappedDoor, [bool]$RequireShrine, [bool]$RequireThemeObject = $false, [bool]$RequireTrappedSarcophagus = $false) {
+    [bool]$RequireTrappedDoor, [bool]$RequireShrine, [bool]$RequireThemeObject = $false, [bool]$RequireTrappedSarcophagus = $false, [uint32]$StartDepth = 1) {
     # Compile the same scalar policy used by the managed journey and resume.
     if (-not ('Devilution.Client.Acceptance.NativeDepthResumeEvidence' -as [type])) {
         Add-Type -Path (Join-Path $repositoryRoot 'godot-client/Devilution.Client/Acceptance/NativeDepthResumeEvidence.cs') -ErrorAction Stop
@@ -175,7 +211,7 @@ function Assert-NativeDepthObjectEvidence($journey, [int]$TargetDepth, [bool]$Ha
     $requiresChest = [Devilution.Client.Acceptance.NativeDepthResumeEvidence]::RequiresChestEvidence($HasExplicitCatacombsSeed)
     $hasChest = $null -ne $objects -and $objects.ChestEntity -gt 0 -and $objects.DropEntity -gt 0
     $partialChest = $null -ne $objects -and ($objects.ChestEntity -gt 0 -or $objects.DropEntity -gt 0) -and -not $hasChest
-    if ($TargetDepth -ge 5 -and (($requiresChest -and -not $hasChest) -or $partialChest)) {
+    if ($StartDepth -le 8 -and $TargetDepth -ge 5 -and (($requiresChest -and -not $hasChest) -or $partialChest)) {
         throw 'The Catacombs journey lacks complete chest/pickup evidence.'
     }
     [Devilution.Client.Acceptance.NativeDepthResumeEvidence]::Verify($RequireShrine, ($null -ne $route.Shrine),
@@ -216,18 +252,25 @@ function Assert-NativeDepthObjectEvidence($journey, [int]$TargetDepth, [bool]$Ha
     }
 }
 
-Write-Output "Native Town/L1-L4 Journey session: $sessionDirectory"
+Write-Output "Native $Section L$StartDepth-L$TargetDepth Journey session: $sessionDirectory"
 $journeyArguments = $arguments.Clone()
 if ($Visible) { $journeyArguments.Headless = $false }
 Invoke-TimedLauncher $sessionDirectory $journeyPhase $journeyArguments
-if ($LASTEXITCODE -ne 0) { throw "Native Town/L1-L4 Journey failed with exit $LASTEXITCODE." }
+if ($LASTEXITCODE -ne 0) { throw "Native $Section L$StartDepth-L$TargetDepth Journey failed with exit $LASTEXITCODE." }
 $journeyPath = Join-Path $sessionDirectory ($journeyPhase.ToLowerInvariant() + '.json')
 $journey = Get-Content -LiteralPath $journeyPath -Raw -ErrorAction Stop | ConvertFrom-Json
 if ($allClass) {
-    # The default profile's Warrior journey: one ordinary kill per floor and the retained Town checkpoint.
+    # Entry and retained floors belong to this section, including after the fresh-host resume.
+    [Devilution.Client.Acceptance.NativeDepthJourneySection]::VerifyFloors([uint32]$StartDepth, [uint32]$TargetDepth,
+        [uint32[]]@($journey.NativeDepthWarrior.Floors | ForEach-Object { $_.LevelId }))
+    if ($journey.StartDepth -ne $StartDepth -or $journey.Section -cne $Section -or
+        $journey.SectionEntry.From -ne 0 -or $journey.SectionEntry.Target -ne $StartDepth -or
+        $journey.SectionEntry.EntranceAvailable -ne $true -or $journey.SectionEntry.Sequence -le 0) {
+        throw 'The journey did not enter its own section through the available native Town entrance.'
+    }
     $route = $journey.NativeDepthWarrior
     if ($journey.Passed -ne $true -or $journey.LevelId -ne 0 -or $journey.ClassId -ne 0 -or $null -eq $route -or
-        [string]::Join(',', [string[]]@($route.Floors | ForEach-Object { $_.LevelId })) -cne [string]::Join(',', 1..$TargetDepth) -or
+        [string]::Join(',', [string[]]@($route.Floors | ForEach-Object { $_.LevelId })) -cne [string]::Join(',', $StartDepth..$TargetDepth) -or
         $route.Sequence -ne $journey.Sequence -or [string]$route.PlayerPayload -notmatch '^[A-Za-z0-9+/]+={0,2}$' -or
         [string]$route.WorldHash -cnotmatch '^[0-9A-Fa-f]{64}$' -or
         @($route.Floors | Where-Object { [string]$_.GeometryHash -cnotmatch '^[0-9A-Fa-f]{64}$' -or ($_.LevelId -ge $FirstFightDepth -and (
@@ -241,14 +284,14 @@ if ($allClass) {
     Assert-NativeSpriteEvidence $journey.NativeItemArt 'item'
     Assert-NativeSpriteEvidence $journey.NativeMissileArt 'missile' $journey.NativeMissileArtExpectedLevels
     if ($Visible) { Assert-NativeDepthFightCaptures $journey $FirstFightDepth $TargetDepth $sessionDirectory }
-    Assert-NativeDepthObjectEvidence $journey $TargetDepth ($null -ne $env:GODEVILUTION_NATIVE_CATACOMBS_SEED) ([bool]$RequireTrappedDoor) ([bool]$RequireShrine) ([bool]$RequireThemeObject) ([bool]$RequireTrappedSarcophagus)
+    Assert-NativeDepthObjectEvidence $journey $TargetDepth ($null -ne $env:GODEVILUTION_NATIVE_CATACOMBS_SEED) ([bool]$RequireTrappedDoor) ([bool]$RequireShrine) ([bool]$RequireThemeObject) ([bool]$RequireTrappedSarcophagus) $StartDepth
     # Deep runs return through L13 (Hell), L9 (Caves) or L5 (Catacombs) and unlock that Town shortcut.
     [Devilution.Client.Acceptance.NativeDepthResumeEvidence]::VerifyReturnWarp([uint32]$TargetDepth,
         ($journey.TownWarp.Opened -eq $true), [int]$journey.TownWarp.ArrivalX, [int]$journey.TownWarp.ArrivalY)
     # Town, each floor on first entry, and Town again, each drawn with native scene layers;
     # L5-L8 with the Catacombs family and the native player (batch 2.3).
     $draws = @($journey.NativeDraws)
-    if ([string]::Join(',', [string[]]@($draws | ForEach-Object { $_.LevelId })) -cne [string]::Join(',', @(0) + @(1..$TargetDepth) + @(0)) -or
+    if ([string]::Join(',', [string[]]@($draws | ForEach-Object { $_.LevelId })) -cne [string]::Join(',', @(0) + @($StartDepth..$TargetDepth) + @(0)) -or
         @($draws | Where-Object { $_.FloorDraws -le 0 -or $_.ContentDraws -le 0 -or $_.ActorDraws -le 0 }).Count -ne 0 -or
         @($draws | Where-Object { $_.LevelId -ge 5 -and ($_.Location -cne [Devilution.Client.Acceptance.NativeDepthResumeEvidence]::ExpectedSceneLocation([uint32]$_.LevelId) -or $_.NativePlayer -ne $true) }).Count -ne 0 -or
         $journey.Visible -ne [bool]$Visible -or
@@ -346,15 +389,18 @@ if ($allClass) {
 $resumeDirectory = Join-Path $profileRoot ('sessions/depth-progression-resume-' + [guid]::NewGuid().ToString('N'))
 Copy-Item -LiteralPath $sessionDirectory -Destination $resumeDirectory -Recurse -ErrorAction Stop
 $arguments.SessionDirectory = $resumeDirectory
-Write-Output "Native Town/L1-L4 Resume session: $resumeDirectory"
+Write-Output "Native $Section L$StartDepth-L$TargetDepth Resume session: $resumeDirectory"
 Invoke-TimedLauncher $resumeDirectory $resumePhase $arguments
-if ($LASTEXITCODE -ne 0) { throw "Native Town/L1-L4 Resume failed with exit $LASTEXITCODE." }
+if ($LASTEXITCODE -ne 0) { throw "Native $Section L$StartDepth-L$TargetDepth Resume failed with exit $LASTEXITCODE." }
 $resume = Get-Content -LiteralPath (Join-Path $resumeDirectory ($resumePhase.ToLowerInvariant() + '.json')) -Raw -ErrorAction Stop | ConvertFrom-Json
 if ($allClass) {
     if ($resume.Passed -ne $true -or $resume.LevelId -ne 0 -or $resume.ClassId -ne 0 -or
-        $resume.ExactColdBaseline -ne $true -or $resume.AllFloorsRetained -ne $true) {
+        $resume.ExactColdBaseline -ne $true -or $resume.AllFloorsRetained -ne $true -or
+        $resume.StartDepth -ne $StartDepth -or $resume.TargetDepth -ne $TargetDepth -or $resume.Section -cne $Section) {
         throw 'The fresh-host Resume did not prove the exact cold baseline and four retained floors.'
     }
+    [Devilution.Client.Acceptance.NativeDepthJourneySection]::VerifyFloors([uint32]$StartDepth, [uint32]$TargetDepth,
+        [uint32[]]@($resume.RevisitedFloors))
     if ($RequireTrappedSarcophagus -and $resume.TrappedSarcophagusRetained -ne $true) {
         throw 'The fresh-host Resume did not retain the opened sarcophagus and disarmed wall-trap firing state.'
     }
@@ -423,7 +469,7 @@ foreach ($process in @($journeyProcess, $resumeProcess)) {
     }
 }
 $summary = if ($allClass) { "Warrior kill on each of L$FirstFightDepth-L$TargetDepth, native draws through L$TargetDepth, Town resume." } else { 'L1 gear/earned Gold, L2-L4 combat, Town resume.' }
-Write-Output "Native Town/L1-L4 Journey and fresh-host retention passed: $summary"
+Write-Output "Native $Section L$StartDepth-L$TargetDepth Journey and fresh-host retention passed: $summary"
 } finally {
     $env:GODEVILUTION_NATIVE_MISSILE_PACK = $previousMissilePack
     $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MISSILE_ART = $previousRequiredMissileArt
@@ -443,4 +489,5 @@ Write-Output "Native Town/L1-L4 Journey and fresh-host retention passed: $summar
     $env:GODEVILUTION_NATIVE_DEPTH_CAVES = $previousCaves
     $env:GODEVILUTION_NATIVE_DEPTH_TARGET = $previousTarget
     $env:GODEVILUTION_NATIVE_DEPTH_FIRST_FIGHT = $previousFirstFight
+    $env:GODEVILUTION_NATIVE_DEPTH_SECTION = $previousSection
 }

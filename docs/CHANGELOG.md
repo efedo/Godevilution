@@ -5,6 +5,11 @@ acceptance gates are tracked in [working status](migration-status.md); verificat
 is summarized in [test history](test-history.md). Protocol and architecture
 contracts stay in their existing guides.
 
+## 2026-11-19
+
+- Depth journeys select Cathedral, Catacombs, Caves or Hell, enter through native saved-hero Town
+  entrances and check only that section's combat, draws and fresh-host retained floors.
+
 ## 2026-11-18
 
 - Caves and Hell lines (2.8a–f): combat parity fixes, bot healing, potion reserves and

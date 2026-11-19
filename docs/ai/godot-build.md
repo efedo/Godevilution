@@ -55,22 +55,29 @@ to draw both players; `-Windowed` shows the clients and saves each one's
 tools/native-test-heroes/warrior-l8.json` (headless) instead sends two such
 Warriors through the clvl 8 Town warp to meet and resume on L5.
 
-The all-class profile's four-floor proof is a Warrior journey by ordinary melee:
-`tools/test-godot-native-depth-progression.ps1 -ProfileDirectory <profile>
--TargetDepth 1..8 [-TestParticipant tools/native-test-heroes/warrior-l<n>.json]`
-runs `NativeDepthJourney` (one XP kill per floor down to the target, Town healer
-between floors, return to Town) and the fresh-host `NativeDepthResume` (exact
-cold baseline, every floor retained). Every floor must draw its native scene and
-player; L5–L8 must use the Catacombs family and object catalog, with at least one
-native Catacombs object seen. `-FirstFightDepth <n>` (development runs only) traverses
-the floors above L<n> without a kill; acceptance evidence keeps the default of 1. At `-TargetDepth` 5 or deeper
-the Journey climbs back to L5, opens its doors to the warp-up, returns to Town at (49,22),
-takes the opened Town warp to L5 and back, and the resume requires the warp still open. Each floor test starts from a played
-hero: a new Warrior for L1, `warrior-l2`..`warrior-l4` and `warrior-l8` for deeper floors. The
-heroes' `basis` notes record how their level, attributes and gear were chosen.
-`--test-participant <file>` (launcher `-TestParticipantPath`, automated native
-acceptance only) replaces the class start's level, experience, attributes,
-Gold and named equipment/belt slots; life and mana follow the native formulas.
+The all-class depth proof is section-scoped. Run
+`tools/test-godot-native-depth-progression.ps1 -ProfileDirectory <profile> -Section <name> -TickRateHz 200`.
+The launcher selects these played heroes automatically (override with `-TestParticipant`):
+
+| Section | Floors / default first fight | Hero | Saved `pTownWarps` bits |
+| --- | --- | --- | --- |
+| Cathedral | L1–L4 / L1 | `tools/native-test-heroes/warrior-l4.json` | 0 |
+| Catacombs | L5–L8 / L5 | `tools/native-test-heroes/warrior-l8.json` | 1 |
+| Caves | L9–L12 / L9 | `tools/native-test-heroes/warrior-l12.json` | 3 |
+| Hell | L13–L16 / L13 | `tools/native-test-heroes/warrior-l16.json` | 7 |
+
+Each run starts in Town, selects its real stairs/warp through the route UI, kills on its own
+floors and returns through that section's Town entrance. `NativeDepthResume` checks the exact
+cold baseline and revisits those same floors. Hero `townWarpUnlocks` is optional (default 0) and maps
+to native single-player `pTownWarps` (Catacombs 1, Caves 2, Hell 4), restored into the existing Town checkpoint owner;
+no teleport or progression unlock command is used. Caves/Hell select their profile inputs automatically.
+Legacy `-TargetDepth`/`-FirstFightDepth` options still work: the target selects the section,
+and a shallower fight start is clamped to its first floor. `-TargetDepth` can shorten the section;
+legacy Cathedral calls without a section/hero keep the fresh Warrior start.
+Use `-Section Cathedral -RequireTrappedSarcophagus` for the default L4 sarcophagus;
+`-Section Catacombs -CatacombsSeed 0 -RequireTrappedDoor`, seed 98 with `-RequireShrine`,
+or seed 8 with `-RequireThemeObject` for the required Catacombs checks. Cross-section checks fail early.
+`--test-participant` remains automated acceptance only; hero life/mana follow native class formulas.
 Every Journey also requires native scene and player draws in Town and on each
 floor (native residents in Town when the resident pack is set), and drives the
 Hero (attributes, class skill), Items (weapon to the inventory and back) and

@@ -9,9 +9,9 @@ internal static class NativeCatacombsChestStage
     internal static bool RequiresEvidence(string? explicitCatacombsSeed)
         => NativeDepthResumeEvidence.RequiresChestEvidence(explicitCatacombsSeed is not null);
 
-    internal static void VerifyAvailability(uint deepestLevel, string? explicitCatacombsSeed, bool hasChest)
+    internal static void VerifyAvailability(uint deepestLevel, string? explicitCatacombsSeed, bool hasChest, uint startDepth = 1)
     {
-        if (deepestLevel >= 5 && RequiresEvidence(explicitCatacombsSeed) && !hasChest)
+        if (startDepth <= 8 && deepestLevel >= 5 && RequiresEvidence(explicitCatacombsSeed) && !hasChest)
             throw new InvalidOperationException("No visited Catacombs floor offered a reachable chest with a drop to pick up.");
     }
 

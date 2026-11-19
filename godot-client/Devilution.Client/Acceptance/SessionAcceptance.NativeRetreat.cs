@@ -114,12 +114,12 @@ public partial class SessionAcceptance
             var snapshot = main.ObservedSnapshot!; var player = snapshot.Players.Single();
             if (player.LevelId == 0) { levels.Reverse(); return levels; }
             levels.Add(player.LevelId);
-            var choice = route.Choose(snapshot);
+            var choice = route.Choose(snapshot, minimumLevel: NativeWarriorFirstFloor);
             // A fully boxed hero must finish the weakest blocker before choosing a reachable exit.
             if (choice is null && await NativeCavesExitDefense.ClearAsync(() => main.ObservedSnapshot!, true, true, () => CheckNativeJourneySafetyAsync(main, adjacentOnly: true), async (target, attacks) => {
                 var (_, used) = await AttackNativeWarriorTargetAsync(main, player.LevelId, target, attacks, adjacentOnly: true);
                 return used;
-            })) choice = route.Choose(main.ObservedSnapshot!);
+            })) choice = route.Choose(main.ObservedSnapshot!, minimumLevel: NativeWarriorFirstFloor);
             Require(choice is not null, $"Native Town retreat has no reachable warp or up stairs on L{player.LevelId}.");
             GD.Print($"Native Town retreat L{player.LevelId}->L{choice!.Exit.TargetLevelId}: "
                 + $"{choice.Path.Count} walk steps, known-pack cost {choice.ThreatCost}.");

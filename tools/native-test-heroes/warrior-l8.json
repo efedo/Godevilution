@@ -1,5 +1,6 @@
 {
-  "basis": "Native Warrior entering L8, from native Diablo progression on top of warrior-l4: clvl 18 at its XP threshold (a full L5-L7 clear), 5 points per level into Strength/Vitality, ordinary Catacombs plate bought or found by L7, a belt of healing potions and Gold from selling L4-L7 finds. clvl 13 in breast plate ran out of potions against L6-L8 packs.",
+  "basis": "Native Warrior entering L8, from native Diablo progression on top of warrior-l4: clvl 18 at its XP threshold (a full L5-L7 clear), 5 points per level into Strength/Vitality, ordinary Catacombs plate bought or found by L7, a belt of healing potions and Gold from selling L4-L7 finds. clvl 13 in breast plate ran out of potions against L6-L8 packs. Previously visited Catacombs Town warp saved as pTownWarps=1.",
+  "townWarpUnlocks": 1,
   "classSymbol": "warrior",
   "characterLevel": 18,
   "experience": 571190,
