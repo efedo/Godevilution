@@ -13,7 +13,8 @@ copies, per-run diaries or repeated verification transcripts here.
 - A1 supplies private indexed art and fonts for the HUD, menus and screens. A2 draws native HUD panels,
   cursors, loot labels and the Town/L1-L16 automap. Per-viewer discovery survives a cold resume. Screen/menu flows and live visual checks remain open.
 
-- B1 imports and validates native audio in setup schema 16. Clip IDs are case-sensitive `sfx/<SfxID>` (symbol from `effects.tsv`),
+- B1 imports and validates native audio. Schema 17 binds the published pack ID and checks required clips.
+  Effects refill independently of rendering. Clip IDs are case-sensitive `sfx/<SfxID>` (symbol from `effects.tsv`),
   `monster/<zero-based monstdat row>/<attack|hit|death|special>/<1|2>`, and `music/<intro|town|cathedral|catacombs|caves|hell|nest|crypt>`.
   Dialogue resolves `TEXT_*` to its SfxID through `textdat.tsv`. B2/B3 pass the already chosen variant.
 - B4 selects music from the menu or admitted level, preserves playback across same-family floors and focus mute,

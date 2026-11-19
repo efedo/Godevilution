@@ -30,7 +30,7 @@ public sealed record NativeSetupState(
     string MonsterPack = "",
     string ItemPack = "",
     string MissilePack = "",
-    string CavesMetadataFingerprint = "", string HellMetadataFingerprint = "", string UiPack = "", string AudioPack = "");
+    string CavesMetadataFingerprint = "", string HellMetadataFingerprint = "", string UiPack = "", string AudioPack = "", string AudioPackId = "");
 
 /**
  * Builds the all-class native profile (Town, Cathedral, and the Catacombs inputs) and
@@ -89,14 +89,15 @@ public static partial class NativeSetupBuilder
             return null;
         string[] packs = [state.PlayerPack, state.ScenePack, state.TownerPack, state.ObjectPack,
             state.MonsterPack, state.ItemPack, state.MissilePack, state.UiPack, state.AudioPack];
-        if (packs.Any(string.IsNullOrWhiteSpace)) return null;
+        if (packs.Any(string.IsNullOrWhiteSpace) || string.IsNullOrWhiteSpace(state.AudioPackId)) return null;
         try {
             if (string.IsNullOrEmpty(state.CavesMetadataFingerprint)
                 || CavesPopulationMetadataCompiler.LoadProfileDirectory(state.ProfileDirectory).Fingerprint != state.CavesMetadataFingerprint
                 || string.IsNullOrEmpty(state.HellMetadataFingerprint)
                 || HellPopulationMetadataCompiler.LoadProfileDirectory(state.ProfileDirectory).Fingerprint != state.HellMetadataFingerprint) return null;
-            for (var i = 0; i < packs.Length; i++)
-                ValidatePack(repositoryRoot, PackFolders[i].Folder, ResourceToFile(repositoryRoot, packs[i]));
+            for (var i = 0; i < packs.Length - 1; i++)
+                ValidateArtPack(repositoryRoot, PackFolders[i].Folder, ResourceToFile(repositoryRoot, packs[i]));
+            ValidateAudioPack(repositoryRoot, ResourceToFile(repositoryRoot, state.AudioPack), state.AudioPackId);
         } catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or OverflowException or JsonException or FormatException or InvalidOperationException or KeyNotFoundException) {
             return null;
         }
@@ -193,11 +194,12 @@ public static partial class NativeSetupBuilder
         var published = false;
         try {
             import(staging);
-            for (var i = 0; i < staging.Length; i++)
-                ValidatePack(repositoryRoot, PackFolders[i].Folder, Path.Combine(staging[i], PackFolders[i].Catalog));
+            for (var i = 0; i < staging.Length - 1; i++)
+                ValidateArtPack(repositoryRoot, PackFolders[i].Folder, Path.Combine(staging[i], PackFolders[i].Catalog));
+            var audioPackId = ValidateAudioPack(repositoryRoot, Path.Combine(staging[^1], PackFolders[^1].Catalog));
             using var artPublication = NativeSetupProfilePublication.LockFile(ArtPublicationLockPath(repositoryRoot));
             using var publication = NativeSetupProfilePublication.LockForReuse(setupRoot);
-            var state = createState(packs);
+            var state = createState(packs) with { AudioPackId = audioPackId };
             for (var i = 0; i < packs.Length; i++)
                 Directory.Move(staging[i], packs[i]);
             // Promotion can be interrupted here. Readers still see the previous generation.
@@ -217,14 +219,11 @@ public static partial class NativeSetupBuilder
         }
     }
 
-    private static void ValidatePack(string repositoryRoot, string folder, string catalogPath)
+    private static void ValidateArtPack(string repositoryRoot, string folder, string catalogPath)
     {
         switch (folder) {
         case "native-ui":
             ValidateUiPack(repositoryRoot, Path.GetDirectoryName(catalogPath)!, Path.GetFileName(catalogPath));
-            break;
-        case NativeAudioCatalogFormat.Folder:
-            ValidateAudioPack(catalogPath);
             break;
         default:
             NativeSetupWorldArtPreflight.Validate(folder, catalogPath);

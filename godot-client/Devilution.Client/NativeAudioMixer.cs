@@ -18,9 +18,7 @@ internal sealed partial class NativeAudioMixer : Node
     private readonly Vector2[] godotBlock = new Vector2[BlockFrames];
     private readonly NativeAudioStreamVoice speech = new();
     private readonly NativeAudioStreamVoice music = new();
-    private NativeAudioVoicePool voices = null!;
-    private Output effectOutput = null!, speechOutput = null!, musicOutput = null!;
-    private int mixRate;
+    private Output speechOutput = null!, musicOutput = null!;
     private int sfxBus, musicBus;
     private string? playingSpeech;
     private readonly NativeMusicTransition musicTransition = new();
@@ -63,9 +61,9 @@ internal sealed partial class NativeAudioMixer : Node
             SetProcess(true);
     }
 
-    private bool MusicMuted => Settings.MusicMuted || Settings.MusicVolume == NativeAudioSettings.MinVolume;
+    private bool MusicMuted => Settings.MusicOff;
     public bool WorldAudioQuiet => quietWorld;
-    private bool EffectsMuted => Settings.SfxMuted || Settings.SfxVolume == NativeAudioSettings.MinVolume;
+    public bool EffectsMuted => Settings.SfxOff;
 
     public void SetEffectVolumes(int walking, int autoEquip)
         => (walkingVolume, autoEquipVolume) = (walking, autoEquip);
@@ -113,7 +111,7 @@ internal sealed partial class NativeAudioMixer : Node
         => !quietWorld && Catalog?.TryGetDialogue(textId, out var clip) == true && PlayEffect(clip, tiles, singleVoice: false);
 
     public bool IsEffectPlaying(string id)
-        => playingSpeech == id && speechOutput.Active || voices.IsPlaying(id, EffectsPlayedThrough());
+        => playingSpeech == id && speechOutput.Active || IsSamplePlaying(id);
 
     public void StopSpeech()
     {
@@ -125,8 +123,7 @@ internal sealed partial class NativeAudioMixer : Node
     public void StopEffects()
     {
         StopSpeech();
-        effectOutput.Stop();
-        voices.Stop();
+        lock (effectGate) StopEffectOutputLocked();
     }
 
     /** Starts one independently streamed loop. Repeating the current request keeps playback position. */
@@ -161,13 +158,10 @@ internal sealed partial class NativeAudioMixer : Node
 
     public override void _Process(double delta)
     {
-        if (effectOutput.Active) {
-            if (voices.RetireAndHasAudio(EffectsPlayedThrough())) FeedEffects();
-            else effectOutput.Stop();
-        }
+        var effectsActive = RetireEffectOutput();
         if (speechOutput.Active && !FeedStream(speech, speechOutput, playingSpeech!)) StopSpeech();
         if (!MusicMuted && Catalog is { } catalog) UpdateMusic(delta, catalog);
-        if (!effectOutput.Active && !speechOutput.Active && !musicOutput.Active
+        if (!effectsActive && !speechOutput.Active && !musicOutput.Active
             && (MusicMuted || Catalog is null || musicTransition.Current == musicTransition.Target)) SetProcess(false);
     }
 
@@ -198,6 +192,7 @@ internal sealed partial class NativeAudioMixer : Node
 
     public override void _ExitTree()
     {
+        CloseEffectThread();
         // Godot stops the child outputs as they exit. Close files and release the decoded clips here.
         speech.Dispose();
         music.Dispose();
@@ -220,22 +215,13 @@ internal sealed partial class NativeAudioMixer : Node
         }
 
         try {
-            if (!voices.TryStart(clip, tiles is not null, singleVoice, System.Environment.TickCount64,
-                EffectsPlayedThrough(), position, GetSample, MathF.Pow(10, NativeAudioSettings.BusDecibels(volume) / 20))) return false;
-            if (effectOutput.Active || effectOutput.Begin(mixRate)) {
-                SetProcess(true);
-                return true;
-            }
-            voices.Stop();
-            Diagnostic = "Godot could not start the native effects output.";
-            return false;
+            return StartSample(clip, tiles is not null, singleVoice, position,
+                MathF.Pow(10, NativeAudioSettings.BusDecibels(volume) / 20));
         } catch (Exception error) when (IsAudioFileError(error)) {
             Diagnostic = $"Cannot play {clip.Id}: {error.Message}";
             return false;
         }
     }
-
-    private long EffectsPlayedThrough() => voices.NextFrame - effectOutput.BufferedFrames;
 
     private NativeWaveSample GetSample(NativeAudioClip clip)
     {
@@ -260,21 +246,6 @@ internal sealed partial class NativeAudioMixer : Node
         return false;
     }
 
-    private void FeedEffects()
-    {
-        var framesAvailable = Math.Min(effectOutput.FramesAvailable, (mixRate * 45 / 1000) - effectOutput.BufferedFrames);
-        while (framesAvailable > 0) {
-            var count = voices.Mix(block.AsSpan(0, Math.Min(framesAvailable, BlockFrames)));
-            if (count == 0) return;
-            if (!Submit(effectOutput, count)) {
-                StopEffects();
-                Diagnostic = "Godot refused native effect audio frames.";
-                return;
-            }
-            framesAvailable -= count;
-        }
-    }
-
     private bool FeedStream(NativeAudioStreamVoice voice, Output output, string id)
     {
         try {
@@ -296,9 +267,13 @@ internal sealed partial class NativeAudioMixer : Node
 
     private bool Submit(Output output, int count)
     {
-        for (var i = 0; i < count; i++)
-            godotBlock[i] = new Vector2(block[i].X, block[i].Y);
+        ConvertSampleFrames(block, godotBlock, count);
         return output.Push(godotBlock.AsSpan(0, count));
+    }
+
+    private static void ConvertSampleFrames(StereoFrame[] source, Vector2[] target, int count)
+    {
+        for (var i = 0; i < count; i++) target[i] = new Vector2(source[i].X, source[i].Y);
     }
 
     private void StopMusicOutput()
@@ -354,6 +329,7 @@ internal sealed partial class NativeAudioMixer : Node
     {
         private AudioStreamGeneratorPlayback? playback;
         private int capacity;
+        public int Capacity => capacity;
         public bool Active => playback is not null;
         public int FramesAvailable => playback?.GetFramesAvailable() ?? 0;
         public int BufferedFrames => capacity - FramesAvailable;
