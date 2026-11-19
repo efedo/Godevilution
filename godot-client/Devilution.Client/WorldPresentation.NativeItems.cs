@@ -31,6 +31,7 @@ public partial class WorldPresentation
         var native = resolved && nativeItemAssets.TryTexture(selection.Region.AtlasId, out _);
         if (native && nativeItemAssets.TryTexture(selection.Region.AtlasId, out var texture)) {
             var f = selection.Region;
+            DrawNativeLootOutline(item, texture, f, new Vector2(anchor.X + f.AnchorX, anchor.Y + f.AnchorY));
             RecordWorldDraw(NativeWorldDrawKind.Item, anchor, true, item.EntityId, new Rect2(anchor.X + f.AnchorX, anchor.Y + f.AnchorY, f.Width, f.Height));
             DrawTextureRectRegion(texture, new Rect2(anchor.X + f.AnchorX, anchor.Y + f.AnchorY, f.Width, f.Height), new Rect2(f.X, f.Y, f.Width, f.Height));
         }

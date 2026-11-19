@@ -10,8 +10,9 @@ copies, per-run diaries or repeated verification transcripts here.
 
 ## Current delivery position and verification limits
 
-- A1 UI art import uses setup schema 13 to publish a private indexed UI catalog for native panels, cursors,
-  menus, loading screens and bitmap fonts. HUD/menu/screen rendering still awaits its consumer batches.
+- A2 renders native HUD panels, cursor modes, item labels and the Town/L1-L16 automap from the private
+  UI catalog. Setup schema 14 adds map data. Automap discovery persists across visits in the current session.
+  Native screen/menu flows and live visual verification remain open.
 
 - 4.21 — Implemented: native Diablo Adria stock, prices, buy/sell and paid recharge; 360 native cases.
   Purchases bind hydrated offers when supported; legacy peers retain the opening-sequence guard.

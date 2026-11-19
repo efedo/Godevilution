@@ -48,6 +48,24 @@ public static class AuthoritativeNativeVisionVisibility
             (x, y) => Contains(geometry, x, y));
     }
 
+    /** Enumerates admitted native visibility using the caller's cached blocker index. */
+    public static void VisitVisibleCells(LevelGeometrySnapshot geometry, int viewerX, int viewerY,
+        int viewerLightRadius, IReadOnlySet<int> blockers, Action<int, int> visit)
+    {
+        if (!Contains(geometry, viewerX, viewerY)) return;
+        var radius = viewerLightRadius is >= 2 and <= 15 ? viewerLightRadius : 10;
+        bool InBounds(int x, int y) => Contains(geometry, x, y);
+        bool PassesLight(int x, int y) => InBounds(x, y) && !blockers.Contains(y * geometry.Width + x);
+        Func<int, int, bool> bounds = InBounds;
+        Func<int, int, bool> passesLight = PassesLight;
+        for (var y = Math.Max(0, viewerY - radius); y < Math.Min(geometry.Height, viewerY + radius + 1); y++) {
+            for (var x = Math.Max(0, viewerX - radius); x < Math.Min(geometry.Width, viewerX + radius + 1); x++) {
+                if (NativeVision.IsVisibleOnTargetRays(viewerX, viewerY, x, y, radius, passesLight, bounds))
+                    visit(x, y);
+            }
+        }
+    }
+
     private static bool Contains(LevelGeometrySnapshot geometry, int x, int y)
         => x >= 0 && y >= 0 && x < geometry.Width && y < geometry.Height;
 

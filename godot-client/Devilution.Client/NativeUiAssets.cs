@@ -5,11 +5,11 @@ using FileAccess = Godot.FileAccess;
 namespace Devilution.Client;
 
 /** Raw private UI pack loader. Menus and panels choose their logical palette when requesting a frame. */
-internal sealed class NativeUiAssets
+internal sealed partial class NativeUiAssets
 {
     public const string EnvironmentVariable = "GODEVILUTION_NATIVE_UI_PACK";
     private readonly NativeUiPack? pack;
-    private readonly Dictionary<(string Sheet, string Palette, string? Translation), ImageTexture> textures = [];
+    private readonly Dictionary<(string Sheet, string Palette, string? Translation, bool SkipZero), ImageTexture> textures = [];
     public NativeUiCatalog? Catalog => pack?.Catalog;
     public string? Diagnostic { get; private set; }
 
@@ -39,7 +39,7 @@ internal sealed class NativeUiAssets
 
     /** The returned texture can be drawn with Region; zero-width font glyphs have metrics only. */
     public bool TryGetFrame(string id, int frame, out Texture2D texture, out Rect2 region,
-        string? activePalette = null, string? translation = null)
+        string? activePalette = null, string? translation = null, bool skipIndexZero = false)
     {
         texture = null!;
         region = default;
@@ -48,10 +48,10 @@ internal sealed class NativeUiAssets
         var cell = sheet.Frames[frame];
         if (cell.Width == 0) return false;
         var palette = sheet.UsesActivePalette && activePalette is not null ? activePalette : sheet.Palette;
-        var key = (id, palette, translation);
+        var key = (id, palette, translation, skipIndexZero);
         if (!textures.TryGetValue(key, out var atlas)) {
             try {
-                var pixels = pack.LoadRgba(id, palette, translation);
+                var pixels = pack.LoadRgba(id, palette, translation, skipIndexZero);
                 using var image = Image.CreateFromData(sheet.Atlas.Width, sheet.Atlas.Height, false, Image.Format.Rgba8, pixels);
                 atlas = ImageTexture.CreateFromImage(image);
                 textures.Add(key, atlas);

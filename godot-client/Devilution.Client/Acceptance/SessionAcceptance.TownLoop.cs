@@ -542,7 +542,7 @@ public partial class SessionAcceptance
         Require(page >= 0 && page < sections.GetChildCount(), "The requested HUD tab does not exist.");
         var scroll = (ScrollContainer)sections.GetChild(page);
         Require(scroll.IsAncestorOf(control), $"{control.Name} does not belong to HUD tab {page}.");
-        if (sections.CurrentTab != page)
+        if (sections.CurrentTab != page || !sections.IsVisibleInTree())
             await SelectTab(sections, page);
         await WaitForHudControlLayoutAsync(control, scroll.GetGlobalRect, () => {
             // FollowFocus must not scroll back to an older selection after EnsureControlVisible.
