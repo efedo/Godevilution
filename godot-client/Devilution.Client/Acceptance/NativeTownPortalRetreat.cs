@@ -45,6 +45,27 @@ internal static class NativeTownPortalRetreat
         return (player.PositionX, player.PositionY);
     }
 
+    /** Drive an entry step through real controls; portal identity comes from the declared destination. */
+    internal static async Task RequestEntryAsync(Snapshot scene, PortalSnapshot portal,
+        Func<int, int, bool, Task> clickWorld, Func<string, Task> chooseDestination)
+    {
+        var player = scene.Players.Single();
+        var target = AuthoritativeWorldDestinationSelector.GetDestinations(scene)
+            .SingleOrDefault(value => value.IsPortal && value.Id == portal.PortalId)
+            ?? throw new InvalidOperationException($"The native escape portal {portal.PortalId} has no declared endpoint on L{player.LevelId}.");
+        var current = scene.Portals.Single(value => value.PortalId == portal.PortalId);
+        if (current.OwnerEntityId != portal.OwnerEntityId || current.SourceLevelId != portal.SourceLevelId
+            || current.DestinationLevelId != portal.DestinationLevelId || current.RemainingTicks == 0
+            || current.Bidirectional != portal.Bidirectional
+            || current.SourcePositionX != portal.SourcePositionX || current.SourcePositionY != portal.SourcePositionY
+            || current.DestinationPositionX != portal.DestinationPositionX || current.DestinationPositionY != portal.DestinationPositionY)
+            throw new InvalidOperationException($"The exact native escape portal {portal.PortalId} changed before entry.");
+        if (player.PositionX == target.X && player.PositionY == target.Y)
+            await chooseDestination(target.Key); // A floor item under the portal wins an ordinary world click.
+        else
+            await clickWorld(target.X, target.Y, true);
+    }
+
     internal static async Task<PortalSnapshot?> EscapeAsync(Func<Snapshot> observe, Func<Task> safety,
         Func<Task> cast, Func<PortalSnapshot, Task> enter)
     {

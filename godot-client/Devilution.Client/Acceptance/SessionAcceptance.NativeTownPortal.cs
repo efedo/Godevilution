@@ -91,13 +91,14 @@ public partial class SessionAcceptance
             var player = main.ObservedSnapshot!.Players.Single();
             if (player.LevelId == 0) { await WaitForNativeDeepCombatAsync(main, "Native Town Portal Town arrival"); return; }
             var sequence = main.ObservedLastQueuedSequence;
-            if (player.PositionX == portal.SourcePositionX && player.PositionY == portal.SourcePositionY)
-                await ClickWorld(main, portal.SourcePositionX, portal.SourcePositionY);
-            else
-                await Click(main.ObservedTileScreenPosition(portal.SourcePositionX, portal.SourcePositionY), walk: true);
+            await NativeTownPortalRetreat.RequestEntryAsync(main.ObservedSnapshot!, portal,
+                (x, y, walk) => Click(main.ObservedTileScreenPosition(x, y), walk: walk), async key => {
+                    await SelectDeclaredDestinationAsync(main, key);
+                    await ClickControl(main, (TabContainer)main.FindChild("HudSections", true, false), 4, "ApproachDestination");
+                });
             if (main.ObservedLastQueuedSequence == sequence) { await Frame(); continue; }
             Require(main.ObservedLastQueuedIntent is Command.IntentOneofCase.MoveRequested or Command.IntentOneofCase.UsePortalRequested,
-                "Walking into the Town Portal queued an unrelated action.");
+                $"Walking into Town Portal {portal.PortalId} queued an unrelated action: {main.ObservedLastQueuedIntent}, sequence {main.ObservedLastQueuedSequence}.");
             var receipt = await WaitForNativeDeepCombatAsync(main, "Step into native escape portal", sequence + 1,
                 reached: snapshot => snapshot.Players.Single().LevelId == 0 || Settled(main));
             if (main.ObservedSnapshot!.Players.Single().LevelId == 0) continue;

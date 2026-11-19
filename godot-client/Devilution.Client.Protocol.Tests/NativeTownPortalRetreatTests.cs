@@ -6,6 +6,66 @@ namespace Devilution.Client.Protocol.Tests;
 
 public sealed class NativeTownPortalRetreatTests
 {
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task PortalEntryChoosesTheExactDestinationInsteadOfPickingUpLootUnderIt(bool startOnPortal)
+    {
+        // 28aj Hell: move 541 reaches (50,23); a normal click there queues pickup
+        // 542 for 1073741849, while the owned L16 portal remains open underneath.
+        var scene = Scene(); var player = scene.Players[0]; player.LevelId = 16;
+        player.PositionX = 50; player.PositionY = startOnPortal ? 23 : 24;
+        var portal = Portal(); portal.PortalId = 536870912; portal.SourceLevelId = 16;
+        portal.SourcePositionX = 50; portal.SourcePositionY = 23; scene.Portals.Add(portal);
+        scene.WorldItems.Add(new WorldItemSnapshot { EntityId = 1073741849, LevelId = 16, PositionX = 50, PositionY = 23 });
+        var other = portal.Clone(); other.PortalId++; other.SourcePositionX++; scene.Portals.Add(other);
+        Command? queued = null; var movements = 0; var selections = 0;
+        Task WorldClick(int x, int y, bool walk) {
+            if (walk) {
+                movements++; player.PositionX = x; player.PositionY = y;
+                queued = new() { MoveRequested = new() { TargetCell = true, TargetX = x, TargetY = y } };
+            } else queued = new() { PickupWorldItemRequested = new() { ItemEntityId = scene.WorldItems[0].EntityId } };
+            return Task.CompletedTask;
+        }
+        Task SelectDestination(string key) {
+            selections++;
+            var target = AuthoritativeWorldDestinationSelector.GetDestinations(scene).Single(value => value.Key == key);
+            var travel = new AuthoritativeInteractionTravel();
+            travel.Start(scene, target.X, target.Y, target.CreateInteraction(), true);
+            queued = travel.Next(scene, null, true, 0,
+                AuthoritativeWorldDestinationSelector.IsPresent(scene, target.X, target.Y, target.CreateInteraction()),
+                AuthoritativeInteractionRange.IsAtPortalEndpoint(player, portal));
+            return Task.CompletedTask;
+        }
+        if (!startOnPortal) {
+            await NativeTownPortalRetreat.RequestEntryAsync(scene, portal, WorldClick, SelectDestination);
+            Assert.NotNull(queued!.MoveRequested); queued = null;
+        }
+        await NativeTownPortalRetreat.RequestEntryAsync(scene, portal, WorldClick, SelectDestination);
+        Assert.Equal(Command.IntentOneofCase.UsePortalRequested, queued!.IntentCase);
+        Assert.Equal(portal.PortalId, queued.UsePortalRequested.PortalId);
+        Assert.Equal(startOnPortal ? 0 : 1, movements); Assert.Equal(1, selections);
+        Assert.Single(scene.WorldItems); // The opening must not be proved by a pickup.
+    }
+
+    [Theory]
+    [InlineData("missing")] [InlineData("owner")] [InlineData("source")]
+    [InlineData("endpoint")] [InlineData("expired")]
+    public async Task EntryNeverSubstitutesAChangedPortalOrAnUnrelatedWorldClick(string change)
+    {
+        var scene = Scene(); var expected = Portal(); var current = expected.Clone(); scene.Portals.Add(current);
+        switch (change) {
+        case "missing": scene.Portals.Clear(); break;
+        case "owner": current.OwnerEntityId++; break;
+        case "source": current.SourceLevelId--; break;
+        case "endpoint": current.SourcePositionY++; break;
+        case "expired": current.RemainingTicks = 0; break;
+        }
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => NativeTownPortalRetreat.RequestEntryAsync(
+            scene, expected, (_, _, _) => throw new Exception("No world click may substitute for this portal"),
+            _ => throw new Exception("No other declared portal may be selected")));
+        Assert.Contains("portal", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void AdriaSelectionUsesTheNativeScrollIdentityRatherThanANameOrUnrelatedSpell()
     {

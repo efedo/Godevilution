@@ -451,7 +451,18 @@ public partial class SessionAcceptance
                         await EngageNativeCavesPackAsync(main, cavesEncounter);
                         cavesEncounter = null;
                     }
-                    await ClearNativeWarriorThreatsAsync(main, player.LevelId, adjacentOnly: NativeHellTravelPolicy.AdjacentOnlyBeforeTravel(player.LevelId, routeBlocked));
+                    uint? routeBlocker = null;
+                    if (routeBlocked && !NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) {
+                        var current = main.ObservedSnapshot!;
+                        var geometry = DepthGeometryFromSnapshot(current, player.LevelId);
+                        if (current.Players.Single().LevelId == player.LevelId
+                            && geometry.WarpTriggers.SingleOrDefault(item => item.Available && item.TargetLevelId == destination) is { } blockedRoute)
+                            routeBlocker = NativeObjectApproachPath.FirstRouteBlocker(current, geometry, blockedRoute.TriggerX, blockedRoute.TriggerY)?.EntityId;
+                        if (routeBlocker is { } entity)
+                            GD.Print($"Native L{player.LevelId} rejected route: clearing visible corridor blocker {entity} before retrying.");
+                    }
+                    await ClearNativeWarriorThreatsAsync(main, player.LevelId, preferredThreat: routeBlocker,
+                        adjacentOnly: NativeHellTravelPolicy.AdjacentOnlyBeforeTravel(player.LevelId, routeBlocked));
                 }
                 await UseNativeHealingPotionIfNeeded(main);
                 if (player.LevelId >= NativeWarriorTownWarpDepth)

@@ -1,4 +1,5 @@
 using Devilution.Client.Acceptance;
+using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
 using Xunit;
 
@@ -6,6 +7,83 @@ namespace Devilution.Client.Protocol.Tests;
 
 public sealed class NativeObjectApproachTests
 {
+    [Fact]
+    public void RejectedShallowRouteClearsItsVisibleCorridorBlockerBeyondTheLocalFourTileRadius()
+    {
+        // Synthetic corridor at the 28aj L6 coordinates: archers + chest seal row 60,
+        // while the Warrior at (74,68) repeatedly requests the L7 stairs at (66,29).
+        var player = new PlayerSnapshot { EntityId = 1, LevelId = 6, PositionX = 74, PositionY = 68, Life = 10773, LifeMaximum = 11776, LightRadius = 10 };
+        var snapshot = new Snapshot { Tick = 13654, Players = { player } };
+        var geometry = new LevelGeometrySnapshot { LevelId = 6, Width = 112, Height = 112,
+            StaticObjectBlockedCells = { 60 * 112 + 70 } };
+        for (var y = 0; y < 112; y++) for (var x = 0; x < 112; x++)
+            if (!(x is >= 69 and <= 75 && y is >= 30 and <= 69 || y == 29 && x is >= 66 and <= 75))
+                geometry.BlockedCells.Add(y * 112 + x);
+        snapshot.LevelGeometry.Add(geometry);
+        foreach (var x in new[] { 69, 71, 72, 73, 74, 75 })
+            snapshot.Monsters.Add(new MonsterSnapshot { EntityId = (uint)(151326695 + x), LevelId = 6,
+                Alive = true, PositionX = x, PositionY = 60, NativeAi = "GoatRanged", HitPoints = 22 });
+        snapshot.Monsters.Add(new MonsterSnapshot { EntityId = 151326750, LevelId = 6, Alive = true,
+            PositionX = 75, PositionY = 63, NativeAi = "GoatRanged", HitPoints = 24 });
+        var stairs = new ObjectSnapshot { LevelId = 6, PositionX = 66, PositionY = 29 };
+        Assert.DoesNotContain(snapshot.Monsters, monster => Math.Max(Math.Abs(monster.PositionX - player.PositionX), Math.Abs(monster.PositionY - player.PositionY)) <= 4);
+        Assert.Null(NativeObjectApproachPath.Find(snapshot, geometry, stairs));
+        Assert.NotNull(NativeObjectApproachPath.Find(snapshot, geometry, stairs, ignoreActors: true));
+        var terrain = geometry.BlockedCells.ToHashSet();
+        var objects = geometry.StaticObjectBlockedCells.ToHashSet();
+        bool Open(int x, int y) => (uint)x < geometry.Width && (uint)y < geometry.Height
+            && !terrain.Contains(y * geometry.Width + x) && !objects.Contains(y * geometry.Width + x);
+        bool Corner(int x, int y, int tx, int ty) => x == tx || y == ty
+            || !terrain.Contains(y * geometry.Width + tx) && !terrain.Contains(ty * geometry.Width + x);
+        int[] NativePath(bool includeActors) => NativeWalkPredictionPathfinder.FindPath(74, 68, 66, 29, 100,
+            (x, y) => Open(x, y) && (!includeActors || !snapshot.Monsters.Any(monster => monster.PositionX == x && monster.PositionY == y)), Corner);
+        // The shared native FindPath translation rejects the occupied corridor too;
+        // this is independent of the interaction settlement clock or the command ACK.
+        Assert.Empty(NativePath(true)); Assert.NotEmpty(NativePath(false));
+        var blocker = NativeObjectApproachPath.FirstRouteBlocker(snapshot, geometry, 66, 29);
+        Assert.NotNull(blocker); Assert.Equal(60, blocker.PositionY);
+        Assert.Equal(8, Math.Max(Math.Abs(blocker.PositionX - player.PositionX), Math.Abs(blocker.PositionY - player.PositionY)));
+        snapshot.Monsters.Remove(blocker);
+        Assert.NotEmpty(NativePath(true));
+        Assert.NotNull(NativeObjectApproachPath.Find(snapshot, geometry, stairs));
+        Assert.Null(NativeObjectApproachPath.FirstRouteBlocker(snapshot, geometry, 66, 29));
+    }
+
+    [Theory]
+    [InlineData("hidden")] [InlineData("minion")] [InlineData("off-level")]
+    [InlineData("dead")] [InlineData("terrain")] [InlineData("out-of-range")]
+    public void RouteRecoveryDoesNotInventAnEligibleThreat(string reason)
+    {
+        var player = new PlayerSnapshot { EntityId = 1, LevelId = 6, PositionX = 2, PositionY = 12, LightRadius = 15, Life = 64 };
+        var scene = new Snapshot { Players = { player } };
+        var geometry = new LevelGeometrySnapshot { LevelId = 6, Width = 5, Height = 16 };
+        for (var y = 0; y < 16; y++) for (var x = 0; x < 5; x++)
+            if (x != 2) geometry.BlockedCells.Add(y * 5 + x);
+        var monster = new MonsterSnapshot { EntityId = 10, LevelId = 6, PositionX = 2, PositionY = 5, Alive = true };
+        scene.Monsters.Add(monster);
+        switch (reason) {
+        case "hidden": monster.SneakHidden = true; break;
+        case "minion": monster.IsPlayerMinion = true; break;
+        case "off-level": monster.LevelId = 5; break;
+        case "dead": monster.Alive = false; break;
+        case "terrain": geometry.BlockedCells.Add(6 * 5 + 2); break;
+        case "out-of-range": monster.PositionY = 1; player.PositionY = 15; break;
+        }
+        Assert.Null(NativeObjectApproachPath.FirstRouteBlocker(scene, geometry, 2, 0));
+    }
+
+    [Fact]
+    public void RouteRecoveryIncludesAMonstersReservedFutureCell()
+    {
+        var scene = new Snapshot { Players = { new PlayerSnapshot { EntityId = 1, LevelId = 6, PositionX = 2, PositionY = 12, Life = 64, LightRadius = 10 } } };
+        var geometry = new LevelGeometrySnapshot { LevelId = 6, Width = 5, Height = 16 };
+        for (var y = 0; y < 16; y++) for (var x = 0; x < 5; x++)
+            if (x != 2 && (x != 3 || y != 5)) geometry.BlockedCells.Add(y * 5 + x);
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 10, LevelId = 6, Alive = true, PositionX = 3, PositionY = 5,
+            Moving = true, FuturePositionX = 2, FuturePositionY = 5 });
+        Assert.Equal(10U, NativeObjectApproachPath.FirstRouteBlocker(scene, geometry, 2, 0)!.EntityId);
+    }
+
     [Fact]
     public void DiagonalChestDropUsesNativePickupRangeWithoutAnotherWalkCommand()
     {

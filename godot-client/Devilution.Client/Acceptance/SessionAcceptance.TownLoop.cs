@@ -284,8 +284,8 @@ public partial class SessionAcceptance
         if (visible)
             await Capture(System.IO.Path.Combine(directory, "townloop-restored-equipment.png"));
         await RevealControl(sections, 3, (Control)main.FindChild("StashGrid", true, false));
-        Require(((GridContainer)main.FindChild("StashGrid", true, false)).GetChild<Button>(0).Text != "·"
-            && ((GridContainer)main.FindChild("StashGrid", true, false)).GetChild<Button>(5).Text != "·",
+        Require(((GridContainer)main.FindChild("StashGrid", true, false)).GetChild<Button>(0).Text != "Â·"
+            && ((GridContainer)main.FindChild("StashGrid", true, false)).GetChild<Button>(5).Text != "Â·",
             "Restored stash items did not reach the actual controls.");
         if (visible)
             await Capture(System.IO.Path.Combine(directory, "townloop-restored-stash.png"));
@@ -447,22 +447,30 @@ public partial class SessionAcceptance
         await Click(control.GetGlobalRect().GetCenter());
     }
 
-    /** Uses real destination controls; the ordinary server owns every approach step. */
-    private async Task ApproachDeclaredDestination(Main main, string key, bool verifyCancellation = false, bool distanceBoundedApproachDeadline = false)
+    /** Select the exact declared endpoint through the real UI, including portals covered by floor loot. */
+    private async Task<AuthoritativeWorldDestination> SelectDeclaredDestinationAsync(Main main, string key)
     {
         var targetList = AuthoritativeWorldDestinationSelector.GetDestinations(main.ObservedSnapshot);
         var index = targetList.ToList().FindIndex(destination => destination.Key == key);
         Require(index >= 0, $"The server did not declare destination {key}.");
         var target = targetList[index];
-        var initialPlayer = main.ObservedSnapshot!.Players.Single();
-        var deadlineSeconds = DestinationApproachDeadlineSeconds(initialPlayer.PositionX, initialPlayer.PositionY,
-            target.X, target.Y, distanceBoundedApproachDeadline);
         var sections = (TabContainer)main.FindChild("HudSections", true, false);
         var destinations = (OptionButton)main.FindChild("WorldDestinations", true, false);
         await RevealControl(sections, 4, destinations);
         Require(destinations.ItemCount == targetList.Count && destinations.GetItemText(index) == target.Label,
             "The actual destination selector does not match authoritative metadata.");
         await SelectRoute(main, destinations, index);
+        return target;
+    }
+
+    /** Uses real destination controls; the ordinary server owns every approach step. */
+    private async Task ApproachDeclaredDestination(Main main, string key, bool verifyCancellation = false, bool distanceBoundedApproachDeadline = false)
+    {
+        var initialPlayer = main.ObservedSnapshot!.Players.Single();
+        var target = await SelectDeclaredDestinationAsync(main, key);
+        var deadlineSeconds = DestinationApproachDeadlineSeconds(initialPlayer.PositionX, initialPlayer.PositionY,
+            target.X, target.Y, distanceBoundedApproachDeadline);
+        var sections = (TabContainer)main.FindChild("HudSections", true, false);
         var sequence = main.ObservedCommandResult?.ClientSequence ?? 0;
         await ClickControl(main, sections, 4, "ApproachDestination");
         if (verifyCancellation) {

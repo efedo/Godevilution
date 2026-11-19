@@ -1,4 +1,5 @@
 using Devilution.Protocol.V1;
+using Devilution.Client.Protocol;
 
 namespace Devilution.Client.Acceptance;
 
@@ -59,6 +60,30 @@ internal static class NativeObjectApproachPath
                 parents.Add(next, cell);
                 queue.Enqueue(next);
             }
+        }
+        return null;
+    }
+
+    /** After a rejected stair walk, clear the first visible actor sealing its route, beyond the local four-tile fight radius. */
+    internal static MonsterSnapshot? FirstRouteBlocker(Snapshot snapshot, LevelGeometrySnapshot geometry, int targetX, int targetY)
+    {
+        var player = snapshot.Players.Single();
+        var target = new ObjectSnapshot { LevelId = player.LevelId, PositionX = targetX, PositionY = targetY };
+        if (Find(snapshot, geometry, target) is not null) return null;
+        var path = Find(snapshot, geometry, target, ignoreActors: true);
+        if (path is null) return null; // Terrain or an unopened door, not an actor we should chase.
+        foreach (var cell in path) {
+            var blocker = snapshot.Monsters.Where(value => value.Alive && value.LevelId == player.LevelId
+                    && (value.PositionX == cell.X && value.PositionY == cell.Y
+                        || value.Moving && value.FuturePositionX == cell.X && value.FuturePositionY == cell.Y))
+                .OrderBy(value => value.EntityId).FirstOrDefault();
+            if (blocker is null) continue;
+            // Never use the off-screen rows in a level snapshot to pursue an unseen blocker,
+            // or chase through the first blocker to another monster farther down the route.
+            return !blocker.IsPlayerMinion && !blocker.SneakHidden
+                && Math.Max(Math.Abs((long)player.PositionX - blocker.PositionX), Math.Abs((long)player.PositionY - blocker.PositionY)) <= 10
+                && AuthoritativeMonsterPresentationVisibility.IsVisible(blocker, player.LevelId, geometry,
+                    player.PositionX, player.PositionY, player.LightRadius) ? blocker : null;
         }
         return null;
     }
