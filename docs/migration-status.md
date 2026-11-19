@@ -32,9 +32,10 @@ copies, per-run diaries or repeated verification transcripts here.
 - C3 uses A4's persisted startup movie options and native title, and replays the intro after 30 seconds
   of idle main-menu time. Help, Support and Credits use the existing native text and private UI art.
   Keyboard and gamepad bindings save through C1, with clear, conflict transfer and per-device defaults.
-  Language uses the public native gettext catalogs with English fallback. Added local options cover
+  Quick-spell assignments save per hero. Language displays native UTF-8 labels and uses the public gettext catalogs with English fallback. Added local options cover
   quick cast, zoom, palette cycling, FPS, mouse confinement, store icons, footsteps, pickup sound and audio output.
-  Optional focus pause uses the negotiated single-player capability. Remaining host rules are shown disabled.
+  Optional focus pause holds gameplay input through the Resume acknowledgement and retries refusals with a bound.
+  Remaining host rules are shown disabled.
 - B2 publishes transient scoped gameplay cues. B3 plays them at their admitted tick, spatializes
   world effects around the presented player, and stops speech on dismissal, scene change or recovery.
   Footsteps come from admitted walk frames. Native fountains play on operation and have no ambient loop.

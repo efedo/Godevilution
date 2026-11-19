@@ -40,11 +40,11 @@ public sealed class NativeMenuStartup
         if (intro is null) intro = playIntro();
     }
 
-    public bool TakeTitle(bool showTitle)
+    public bool TakeTitle(bool showTitle, Func<bool> canDrawTitle)
     {
         if (finished || intro?.IsCompletedSuccessfully != true) return false;
         finished = true;
-        return showTitle;
+        return showTitle && canDrawTitle();
     }
 }
 

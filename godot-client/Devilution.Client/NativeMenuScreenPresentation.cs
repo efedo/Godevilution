@@ -52,6 +52,10 @@ internal sealed partial class NativeMenuScreenPresentation : CanvasLayer
         Hide();
     }
 
+    internal bool CanDrawTitle()
+        => assets.Frame("ui_art/title", 0) is not null
+            && assets.Frame("ui_art/logo", 0, "ui_art/title.pcx") is not null;
+
     internal void Open(NativeMenuScreen page, string? currentBindings = null)
     {
         screen = page;

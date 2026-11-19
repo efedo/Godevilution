@@ -9,6 +9,17 @@ public readonly record struct AuthoritativeMonsterDialogueTarget(
 
 public static class AuthoritativeMonsterDialogueSelector
 {
+    /** Controller secondary interaction can select an adjacent quest monster as well as objects. */
+    public static (ClientPosition Tile, AuthoritativeMonsterDialogueTarget Dialogue)? SelectAdjacent(Snapshot snapshot, PlayerSnapshot player)
+    {
+        // The existing controller interaction search uses this same one-cell neighbourhood.
+        for (var y = player.PositionY - 1; y <= player.PositionY + 1; y++)
+        for (var x = player.PositionX - 1; x <= player.PositionX + 1; x++)
+            if (Select(snapshot, player.EntityId, x, y) is { } dialogue)
+                return (new ClientPosition(x, y), dialogue);
+        return null;
+    }
+
     public static AuthoritativeMonsterDialogueTarget? Select(
         Snapshot? snapshot,
         uint localPlayerEntityId,

@@ -85,7 +85,7 @@ public partial class Main
         var listener = player is null ? default : world?.NativeMapPlayerPosition(player)
             ?? new ClientPresentationPosition(player.PositionX, player.PositionY);
         var live = client?.IsConnected == true && !sessionTransition && !Audio.WorldAudioQuiet && !Audio.EffectsMuted;
-        worldAudio.Apply(model, listener, live, Audio);
+        worldAudio.Apply(model, listener, live, Audio, options.ItemPickupSound);
         feedback?.Apply(model, world, Audio, live);
     }
 
@@ -129,8 +129,8 @@ public partial class Main
         ResetNativeAudioForSession();
         if (NativeInterfaceAudio.CommandCue(command, model.Snapshot?.Players.FirstOrDefault()) is { } cue)
             inventoryCues.Register(sequence, cue.Id, cue.AutoEquip);
-        else if (options.ItemPickupSound && NativeInterfaceAudio.WorldPickupCue(command, model.Snapshot) is { } pickup)
-            inventoryCues.Register(sequence, pickup);
+        else if (NativeInterfaceAudio.WorldPickupFallback(command, model.Snapshot, model.HasAuthoritativeAudio) is { } pickup)
+            inventoryCues.Register(sequence, pickup, groundPickup: true);
         if (nativeScreens is not null) screenTravel.Queue(model.Snapshot, sequence, command);
         if (musicTravel.Queue(model.Snapshot, sequence, command)) UpdateNativeAudioScene();
     }
@@ -140,7 +140,7 @@ public partial class Main
         ResetNativeAudioForSession();
         musicTravel.Complete(receipt, retryPending);
         screenTravel.Complete(receipt, retryPending);
-        if (inventoryCues.Complete(receipt) is { } cue) Audio.PlayInterface(cue.Id, cue.AutoEquip);
+        if (inventoryCues.Complete(receipt, options.ItemPickupSound) is { } cue) Audio.PlayInterface(cue.Id, cue.AutoEquip);
     }
 
     partial void ObserveNativeAudioRetry(ulong previousSequence, ulong nextSequence)

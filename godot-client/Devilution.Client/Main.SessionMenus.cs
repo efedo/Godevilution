@@ -22,6 +22,7 @@ public partial class Main
     private string LocalDiscoveryDirectory => ProjectSettings.GlobalizePath("user://local-games");
     private readonly NativeMenuStartup menuStartup = new();
     private NativeMenuScreenPresentation? nativeMenuScreen;
+    private Func<bool>? titleArtworkAvailable;
     private bool NativeMenuScreenOpen => nativeMenuScreen?.Visible == true;
 
     private void InstallSessionMenus()
@@ -35,6 +36,7 @@ public partial class Main
         sessionMenus = new SessionMenuPresentation();
         AddChild(sessionMenus);
         nativeMenuScreen = new NativeMenuScreenPresentation();
+        titleArtworkAvailable = nativeMenuScreen.CanDrawTitle;
         AddChild(nativeMenuScreen);
         sessionMenus.CanAttract = () => nativeScreens is { HasMovies: true, BlocksGameplay: false }
             && !NativeMenuScreenOpen && !OptionsOpen && GetWindow().HasFocus();
@@ -70,7 +72,7 @@ public partial class Main
 
     private void UpdateNativeTitle()
     {
-        if (nativeMenuScreen is null || !menuStartup.TakeTitle(ShowNativeTitleSplash)) return;
+        if (nativeMenuScreen is null || !menuStartup.TakeTitle(ShowNativeTitleSplash, titleArtworkAvailable!)) return;
         nativeMenuScreen.Open(NativeMenuScreen.Title);
     }
 

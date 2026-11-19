@@ -41,8 +41,76 @@ public readonly record struct NativeOptionAvailability(GameMode Mode, bool Conne
 
 public enum NativeFocusPauseAction { None, Pause, Resume }
 
-public static class NativeFocusPause
+/** Reconcile focus-owned pause with the host acknowledgement, allowing bounded retries. */
+public sealed class NativeFocusPause
 {
+    private const int MaximumAttempts = 3;
+    private const double RetrySeconds = 0.25;
+    private bool? wantedPause;
+    private int attempts;
+    private double retryDelay;
+    private bool unconfirmedPause;
+    private NativeFocusPauseAction inFlight;
+
+    public bool OwnsPause { get; private set; }
+
+    public NativeFocusPauseAction Observe(double delta, bool enabled, bool focused, bool busy,
+        bool supported, bool paused, bool menuOwnsPause)
+    {
+        retryDelay = Math.Max(0, retryDelay - delta);
+        if (menuOwnsPause) {
+            OwnsPause = unconfirmedPause = false;
+            return NativeFocusPauseAction.None;
+        }
+        if (inFlight != NativeFocusPauseAction.None || !supported)
+            return NativeFocusPauseAction.None;
+        if (unconfirmedPause && !busy) {
+            OwnsPause = paused;
+            unconfirmedPause = false;
+        } else if (!paused) {
+            OwnsPause = false;
+        }
+
+        var want = enabled && !focused;
+        if (want != wantedPause) {
+            wantedPause = want;
+            attempts = 0;
+            retryDelay = 0;
+        }
+
+        var action = Decide(enabled, focused, busy: false, supported, paused, OwnsPause);
+        if (action == NativeFocusPauseAction.None) {
+            attempts = 0;
+            return action;
+        }
+        if (busy || attempts >= MaximumAttempts || retryDelay > 0)
+            return NativeFocusPauseAction.None;
+
+        attempts++;
+        return inFlight = action;
+    }
+
+    public void Complete(bool connected, bool accepted, bool paused, bool awaitingAcknowledgement)
+    {
+        if (inFlight == NativeFocusPauseAction.Pause) {
+            OwnsPause = connected && accepted && paused;
+            // A late ACK or reconnect hello can still confirm the outstanding Pause.
+            unconfirmedPause = !connected || awaitingAcknowledgement;
+        } else if (connected && !paused) {
+            OwnsPause = false;
+        }
+        inFlight = NativeFocusPauseAction.None;
+        retryDelay = RetrySeconds;
+    }
+
+    public void Reconnected(bool paused)
+    {
+        OwnsPause = paused && (OwnsPause || unconfirmedPause);
+        unconfirmedPause = false;
+        attempts = 0;
+        retryDelay = 0;
+    }
+
     public static NativeFocusPauseAction Decide(bool enabled, bool focused, bool busy, bool supported, bool paused, bool owned)
     {
         if (!supported || busy) return NativeFocusPauseAction.None;

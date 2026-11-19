@@ -5,7 +5,10 @@ public enum Key
     None, A = 'A', B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
     Key0 = '0', Key1, Key2, Key3, Key4, Key5, Key6, Key7, Key8, Key9,
     Up = 0x400000, Down, Left, Right, Tab, F1, F2, F3, F4, F5, F6, F7, F8, Alt, Enter, Space, Escape,
+    Kp0, Kp1, Kp2, Kp3, Kp4, Kp5, Kp6, Kp7, Kp8, Kp9,
 }
+
+public readonly record struct Vector2I(int X, int Y);
 
 public enum JoyButton
 {
@@ -21,6 +24,7 @@ public abstract class InputEvent { public int Device { get; init; } }
 public sealed class InputEventKey : InputEvent
 {
     public Key Keycode { get; init; }
+    public uint Unicode { get; init; }
     public bool Pressed { get; init; }
     public bool Echo { get; init; }
     public bool CtrlPressed { get; init; }

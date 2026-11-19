@@ -69,10 +69,10 @@ internal static class NativeInterfaceAudio
         }
     }
 
-    /** inventory.cpp AutoGetItem uses GrabItem; native gold already has a positional cue. */
-    public static string? WorldPickupCue(Command command, Snapshot? snapshot)
+    /** Peers without an audio stream can still play the legacy receipt-based pickup cue. */
+    public static string? WorldPickupFallback(Command command, Snapshot? snapshot, bool hasAuthoritativeAudio)
     {
-        if (command.PickupWorldItemRequested is not { } request || snapshot is null) return null;
+        if (hasAuthoritativeAudio || command.PickupWorldItemRequested is not { } request || snapshot is null) return null;
         var item = snapshot.WorldItems.FirstOrDefault(candidate => candidate.EntityId == request.ItemEntityId)?.State;
         // Placement recognizes the native gold cursor even in an older snapshot with no presentation kind.
         return item is not null && Placement(item) != Effect(NativeInterfaceCue.Gold)
@@ -102,25 +102,25 @@ internal static class NativeInterfaceAudio
 internal sealed class NativeInventoryCueReceipts
 {
     // As with the pending transport ledger, a session can only sustain a bounded number of unacknowledged commands.
-    private readonly Dictionary<ulong, (string Id, bool AutoEquip)> pending = [];
+    private readonly Dictionary<ulong, (string Id, bool AutoEquip, bool GroundPickup)> pending = [];
 
-    public void Register(ulong sequence, string cue, bool autoEquip = false)
+    public void Register(ulong sequence, string cue, bool autoEquip = false, bool groundPickup = false)
     {
         if (sequence == 0) return;
         if (pending.Count >= 256) pending.Remove(pending.Keys.Min());
-        pending[sequence] = (cue, autoEquip);
+        pending[sequence] = (cue, autoEquip, groundPickup);
     }
 
     public void Retry(ulong previous, ulong next)
     {
-        if (pending.Remove(previous, out var cue)) Register(next, cue.Id, cue.AutoEquip);
+        if (pending.Remove(previous, out var cue)) Register(next, cue.Id, cue.AutoEquip, cue.GroundPickup);
     }
 
-    public (string Id, bool AutoEquip)? Complete(CommandResult receipt)
+    public (string Id, bool AutoEquip)? Complete(CommandResult receipt, bool itemPickupSound = true)
     {
         if (receipt.Status == CommandStatus.Rejected && receipt.RejectReason == CommandRejectReason.TooLate) return null;
-        if (!pending.Remove(receipt.ClientSequence, out var cue)) return null;
-        return AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt) ? cue : null;
+        if (!pending.Remove(receipt.ClientSequence, out var cue) || cue.GroundPickup && !itemPickupSound) return null;
+        return AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt) ? (cue.Id, cue.AutoEquip) : null;
     }
 
     public void Clear() => pending.Clear();

@@ -51,6 +51,37 @@ public sealed class NativeWorldAudioPlaybackTests
         Assert.Equal<NativeSoundTiles?>(centered ? null : new(21, 19, 23, 20), played.Tiles);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NativePickupsUseOnlyTheAdmittedCueAndRespectTheCurrentPreference(bool enabled)
+    {
+        var model = new AuthoritativeClientModel();
+        var audio = ByteString.CopyFrom(new byte[16]);
+        model.Apply(new(Snapshot: new Snapshot {
+            Tick = 10,
+            Players = { new PlayerSnapshot { EntityId = Hero, LevelId = 5 } },
+            AudioBaseline = new() { StreamId = audio },
+        }));
+        Assert.True(model.HasAuthoritativeAudio);
+        var floor = new Snapshot { WorldItems = {
+            new WorldItemSnapshot { EntityId = 21, State = new() { NativeCursorGraphic = 32 } },
+        } };
+        Assert.Null(NativeInterfaceAudio.WorldPickupFallback(
+            new Command { PickupWorldItemRequested = new() { ItemEntityId = 21 } }, floor, model.HasAuthoritativeAudio));
+
+        // The host publishes GrabItem for both inventory and belt auto-placement.
+        model.Apply(new(Events: Batch(11, Cue("sfx/GrabItem", 11, 1, true))));
+        model.Apply(new(Events: Batch(12, Cue("sfx/GrabItem", 12, 2, true), Cue("sfx/ItemGold", 12, 3, true))));
+        SnapshotAt(model, 12);
+        var output = new Output();
+        var playback = new NativeWorldAudioPlayback();
+        playback.Apply(model, Listener, true, output, itemPickupSound: enabled);
+        playback.Apply(model, Listener, true, output, itemPickupSound: true);
+        Assert.Equal(enabled ? new[] { "sfx/GrabItem", "sfx/GrabItem", "sfx/ItemGold" } : ["sfx/ItemGold"],
+            output.Started.Select(cue => cue.Id));
+    }
+
     [Fact]
     public void PrivatePositionalEffectsRetainNativePanAndAttenuation()
     {
