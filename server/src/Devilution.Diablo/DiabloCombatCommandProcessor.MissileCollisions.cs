@@ -1334,6 +1334,9 @@ public sealed partial class DiabloCombatCommandProcessor
             return true;
         }
 
+        // Native Plr2PlrMHit plays ArghClang on a resisted hit or in startHit before its threshold.
+        if (UsesNativePlayerSoundRandom)
+            PlayNativePlayerHitSound(target);
         var damageResult = playerDamage.Apply(target, Math.Max(0, damageQ6));
         if (damageResult.IncomingDamageQ6 > 0) {
             events.Add(new DiabloDirectedGameplayEvent(
@@ -1355,7 +1358,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 PlayerDeathReason.Player);
         } else if (resistance == 0
             && ShouldStartHit(target, targetClass, damageQ6)) {
-            StartHit(target, targetClass, tick);
+            StartHit(target, targetClass, tick, playSound: false);
         }
         return true;
     }
@@ -1444,13 +1447,16 @@ public sealed partial class DiabloCombatCommandProcessor
         if (random.RandomIntLessThan(100) >= hitChance)
             return false;
 
-        // Devilution rolls Firebolt damage before the player block roll.
-        var damageQ6 = checked(
-            random.RandomIntBetween(projectile.Damage, projectile.Damage) * 32);
+        // The historical Firebolt path rolled damage before block. Native Plr2PlrMHit
+        // rolls block first, even when resistance will later bypass the block.
+        var damageQ6 = UsesNativePlayerSoundRandom
+            ? 0 : checked(random.RandomIntBetween(projectile.Damage, projectile.Damage) * 32);
         var canBlock = (target.CombatMode is DiabloPlayerCombatMode.Stand
                 or DiabloPlayerCombatMode.Attack)
             && CanBlock(target);
         var blockRoll = canBlock ? random.RandomIntLessThan(100) : 100;
+        if (UsesNativePlayerSoundRandom)
+            damageQ6 = checked(random.RandomIntBetween(projectile.Damage, projectile.Damage) * 32);
         var targetClass = GetPlayerClass(target);
         var blockChance = Math.Clamp(
             target.Attributes.Dexterity.Current
@@ -1478,6 +1484,9 @@ public sealed partial class DiabloCombatCommandProcessor
             stopsProjectile = true;
         }
 
+        // Native Plr2PlrMHit plays ArghClang on a resisted hit or in startHit before its threshold.
+        if (UsesNativePlayerSoundRandom)
+            PlayNativePlayerHitSound(target);
         var damageResult = playerDamage.Apply(target, Math.Max(0, damageQ6));
         if (damageResult.IncomingDamageQ6 > 0) {
             events.Add(new DiabloDirectedGameplayEvent(
@@ -1499,7 +1508,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 PlayerDeathReason.Player);
         } else if (resistance == 0
             && ShouldStartHit(target, targetClass, damageQ6)) {
-            StartHit(target, targetClass, tick);
+            StartHit(target, targetClass, tick, playSound: false);
         }
         return true;
     }
@@ -1606,6 +1615,9 @@ public sealed partial class DiabloCombatCommandProcessor
             return true;
         }
 
+        // Native Plr2PlrMHit plays ArghClang on a resisted hit or in startHit before its threshold.
+        if (UsesNativePlayerSoundRandom)
+            PlayNativePlayerHitSound(target);
         var damageResult = playerDamage.Apply(target, Math.Max(0, damageQ6));
         if (damageResult.IncomingDamageQ6 > 0) {
             events.Add(new DiabloDirectedGameplayEvent(
@@ -1627,7 +1639,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 PlayerDeathReason.Player);
         } else if (resistance == 0
             && ShouldStartHit(target, targetClass, damageQ6)) {
-            StartHit(target, targetClass, tick);
+            StartHit(target, targetClass, tick, playSound: false);
         }
         return true;
     }
@@ -1729,6 +1741,9 @@ public sealed partial class DiabloCombatCommandProcessor
         if (resistance > 0)
             damageQ6 -= damageQ6 * resistance / 100;
 
+        // Native Plr2PlrMHit plays ArghClang on a resisted hit or in startHit before its threshold.
+        if (UsesNativePlayerSoundRandom)
+            PlayNativePlayerHitSound(target);
         var damageResult = playerDamage.Apply(target, Math.Max(0, damageQ6));
         if (damageResult.IncomingDamageQ6 > 0) {
             events.Add(new DiabloDirectedGameplayEvent(
@@ -1750,7 +1765,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 PlayerDeathReason.Player);
         } else if (resistance == 0
             && ShouldStartHit(target, targetClass, damageQ6)) {
-            StartHit(target, targetClass, tick);
+            StartHit(target, targetClass, tick, playSound: false);
         }
         return true;
     }
@@ -1853,6 +1868,9 @@ public sealed partial class DiabloCombatCommandProcessor
             return true;
         }
 
+        // Native Plr2PlrMHit plays ArghClang on a resisted hit or in startHit before its threshold.
+        if (UsesNativePlayerSoundRandom)
+            PlayNativePlayerHitSound(target);
         var damageResult = playerDamage.Apply(target, Math.Max(0, damageQ6));
         if (damageResult.IncomingDamageQ6 > 0) {
             events.Add(new DiabloDirectedGameplayEvent(
@@ -1874,7 +1892,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 PlayerDeathReason.Player);
         } else if (lightningResistance == 0
             && ShouldStartHit(target, targetClass, damageQ6)) {
-            StartHit(target, targetClass, tick);
+            StartHit(target, targetClass, tick, playSound: false);
         }
         return true;
     }

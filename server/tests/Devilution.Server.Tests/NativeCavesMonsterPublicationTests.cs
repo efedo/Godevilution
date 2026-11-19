@@ -16,7 +16,7 @@ namespace Devilution.Server.Tests;
 /** Real owners on an installed synthetic floor; native L9-L12 AI depth/rates are compared by the separate archive-free lanes. */
 public sealed class NativeCavesMonsterPublicationTests
 {
-    public static IEnumerable<object[]> Families => new[] { 76, 77, 78, 79, 85, 86, 87, 88, 89, 90, 91, 92, 101, 102, 103, 104 }
+    public static IEnumerable<object[]> Families => new[] { 64, 76, 77, 78, 79, 85, 86, 87, 88, 89, 90, 91, 92, 101, 102, 103, 104 }
         .Select(type => new object[] { type, null! }).Concat(new[] {
             new object[] { 44, 47 },
         });
@@ -27,7 +27,8 @@ public sealed class NativeCavesMonsterPublicationTests
     public void EveryTickPublishesAndAdmitsWhileEachNewMissileAndHeldCursorUsesTheRealCohortRestoreConstructors(int type, int? uniqueId)
     {
         var f = new NativeMonsterAnimationFixture(nativeType: type, combatStats: true, nativeUniqueId: uniqueId);
-        f.Player.PositionX = uniqueId is not null ? 50 : type is >= 89 and <= 92 ? 42 : 45; f.Player.PositionY = 40;
+        f.Player.PositionX = type == 64 ? 55 : uniqueId is not null ? 50 : type is >= 89 and <= 92 ? 42 : 45;
+        f.Player.PositionY = 40;
         f.Player.BaseLifeMaximum = 128000; f.Player.RecalculateEquipmentResources(); f.Player.Life = 128000;
         var model = new AuthoritativeClientModel();
         var checkpointed = new HashSet<(AuthoritativeNativeMonsterMissileKind, AuthoritativeProjectilePhase)>();

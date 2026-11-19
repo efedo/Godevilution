@@ -343,14 +343,17 @@ public sealed partial record DiabloCohortState(
                     throw new InvalidDataException("Native combat cohorts require imported attack animation timing.");
                 // Special attacks and Sneak fades run on the Special graphic.
                 if (target.Monster.NativeMeleeCursor is { } cursor
-                    && (cursor.Healing && (target.Monster.NativeAi != "Gargoyle" || cursor.HitRecovery || cursor.UsesSpecialAttack
+                    && (cursor.SpecialStand && (target.Monster.NativeAi != "Fallen" || cursor.HitRecovery
+                            || cursor.UsesSpecialAttack || cursor.Fade != AuthoritativeNativeFade.None
+                            || cursor.RangedMissile is not null || cursor.Healing)
+                        || cursor.Healing && (target.Monster.NativeAi != "Gargoyle" || cursor.HitRecovery || cursor.UsesSpecialAttack
                             || cursor.Fade != AuthoritativeNativeFade.None || cursor.RangedMissile is not null || cursor.SpecialHoldTicks != 0
                             || target.Monster.NativeAiVars is null || target.Monster.NativeAiVars.Var1 > target.Monster.MaxHitPointsQ6 / 16)
                         || cursor.FrameIndex < 0 || cursor.FrameIndex >= (cursor.HitRecovery ? native.NativeHitRecoveryFrameCount
-                            : cursor.UsesSpecialAttack || cursor.Fade != AuthoritativeNativeFade.None || cursor.Healing ? native.NativeSpecialAttackFrameCount
+                            : cursor.UsesSpecialGraphic ? native.NativeSpecialAttackFrameCount
                             : native.NativeAttackFrameCount)
                         || cursor.TickCounter < 0 || cursor.TickCounter >= Math.Max(1, cursor.HitRecovery ? native.NativeHitRecoveryTicksPerFrame
-                            : cursor.UsesSpecialAttack || cursor.Fade != AuthoritativeNativeFade.None || cursor.Healing ? native.NativeSpecialAttackTicksPerFrame
+                            : cursor.UsesSpecialGraphic ? native.NativeSpecialAttackTicksPerFrame
                             : native.NativeAttackTicksPerFrame)
                         || target.Monster.HitPointsQ6 <= 0 || target.Monster.Moving))
                     throw new InvalidDataException("A native melee cursor is outside its owned animation.");

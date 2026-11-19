@@ -53,10 +53,10 @@ public sealed partial class DiabloCombatCommandProcessor
             var released = step.Action;
             if (AuthoritativeNativeRangedAction.IsSupportedOrdinaryController(monster, missile)) {
                 CreateNativeArrowProjectile(monster, target, released, missile);
-                PreviewMonsterSound(monster, "attack");
+                PlayNativeMonsterEffect(monster, "attack");
             } else if (AuthoritativeNativeRangedAction.IsSupportedSpecialController(monster, missile)) {
                 CreateNativeCatacombsMappedRangedProjectile(monster, released, missile);
-                PreviewMonsterSound(monster, "special");
+                PlayNativeMonsterEffect(monster, "special");
             } else {
                 throw new InvalidDataException("A pending Catacombs ranged action no longer matches a supported controller.");
             }

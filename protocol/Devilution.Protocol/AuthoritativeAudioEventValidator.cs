@@ -8,6 +8,12 @@ public static class AuthoritativeAudioEventValidator
 {
     public const int MaximumBatchSize = 256;
 
+    public static void ValidateBaseline(Snapshot snapshot)
+    {
+        if (snapshot.AudioBaseline is { } baseline && (baseline.StreamId.Length != 16 || snapshot.StateUnchanged))
+            throw new InvalidDataException("The native audio baseline is invalid.");
+    }
+
     public static void Validate(EventBatch batch, uint recipientEntityId = 0)
     {
         if (batch.AudioEvents.Count == 0) {

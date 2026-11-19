@@ -107,7 +107,7 @@ public sealed partial class DiabloCombatCommandProcessor
 			throw new InvalidDataException("Native hit recovery cannot retain a special attack cursor.");
 		// Fades use the Special graphic. FadeOut runs it backwards from the last
 		// frame to frame 0; counting forwards gives the same completion tick.
-		var special = cursor.UsesSpecialAttack || cursor.Fade != AuthoritativeNativeFade.None;
+		var special = cursor.UsesSpecialGraphic;
 		var frameCount = cursor.HitRecovery
 			? initialization.NativeHitRecoveryFrameCount
 			: special
@@ -143,7 +143,7 @@ public sealed partial class DiabloCombatCommandProcessor
 			? initialization.SpecialAttackEffectFrame
 			: initialization.AttackEffectFrame;
 		// MonsterRangedSpecialAttack also requires the frame's first tick.
-		var effectFrame = !cursor.HitRecovery && cursor.Fade == AuthoritativeNativeFade.None
+		var effectFrame = !cursor.HitRecovery && !cursor.SpecialStand && cursor.Fade == AuthoritativeNativeFade.None
 			&& cursor.FrameIndex == effectFrameIndex - 1
 			&& !(cursor.RangedMissile is not null && cursor.UsesSpecialAttack && cursor.TickCounter != 0);
 		// monsters.cpp MonsterRangedSpecialAttack holds Mega's effect frame using var2/MFLAG_ALLOW_SPECIAL.

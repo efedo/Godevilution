@@ -202,6 +202,8 @@ public sealed partial class AuthoritativeClientModel
     public void Apply(AuthoritativeClientMessage message)
     {
         var wireSnapshot = message.Snapshot;
+        if (wireSnapshot is not null)
+            AuthoritativeAudioEventValidator.ValidateBaseline(wireSnapshot);
         if (wireSnapshot is { StateUnchanged: true }) {
             if (message.LevelScopedIdleReferences != cachedLevelScopedIdleReferences
                 || message.LevelScopedSnapshots != cachedLevelScopedSnapshots)
@@ -343,8 +345,10 @@ public sealed partial class AuthoritativeClientModel
                 // Keep an owned copy so callers cannot mutate validated state
                 // through a reused transport buffer after admission.
                 if (Snapshot is null || acceptNextSnapshotAsNewEpoch)
-                    audioEpochTick = ownedSnapshot!.Tick;
-                Snapshot = ownedSnapshot!;
+                    EstablishAudioBaseline(ownedSnapshot!);
+                // The watermark belongs to the connection, not the exposed gameplay state.
+                ownedSnapshot!.AudioBaseline = null;
+                Snapshot = ownedSnapshot;
                 AcceptedSnapshotRevision = checked(AcceptedSnapshotRevision + 1);
                 AcceptedSnapshotContentRevision = checked(AcceptedSnapshotContentRevision + 1);
                 acceptNextSnapshotAsNewEpoch = false;

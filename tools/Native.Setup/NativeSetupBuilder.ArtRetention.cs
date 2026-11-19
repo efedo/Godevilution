@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Devilution.Client.PresentationAssets;
 
 namespace Godevilution.Tools.Setup;
@@ -9,6 +10,72 @@ public static partial class NativeSetupBuilder
 {
     private static string ArtMarkerDirectory(string repositoryRoot)
         => Path.Combine(ClientAssetsDirectory(repositoryRoot), "native-scenes", ".native-art-current");
+
+    // Importers build their own sibling of Setup's staging directory before that directory exists.
+    private static readonly Regex ArtStagingName = new(
+        @"^(?:\.(?<generation>setup-[0-9a-f]{16}(?:-[0-9a-f]{32})?)|\.\.(?<generation>setup-[0-9a-f]{16}(?:-[0-9a-f]{32})?)\.staging-[0-9a-f]{32})$",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    private static string ArtBuildDirectory(string repositoryRoot)
+        => Path.Combine(ClientAssetsDirectory(repositoryRoot), "native-scenes", ".native-art-builds");
+
+    internal static FileStream LeaseArtBuild(string repositoryRoot, string generation)
+    {
+        if (!NativeArtLease.IsGeneration(generation))
+            throw new ArgumentException("Invalid native art generation.", nameof(generation));
+        var root = Directory.CreateDirectory(ArtBuildDirectory(repositoryRoot)).FullName;
+        using var publication = NativeSetupProfilePublication.LockFile(ArtPublicationLockPath(repositoryRoot));
+        RemoveAbandonedArtBuilds(repositoryRoot);
+        // Establish the lease before any importer creates a scratch path. A crashed process
+        // releases the handle even if it could not remove its lease file.
+        return new FileStream(Path.Combine(root, generation + ".lease"), FileMode.CreateNew,
+            FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.DeleteOnClose);
+    }
+
+    private static void RemoveAbandonedArtBuilds(string repositoryRoot)
+    {
+        var root = ArtBuildDirectory(repositoryRoot);
+        var scratches = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pack in PackFolders) {
+            var parent = Path.Combine(ClientAssetsDirectory(repositoryRoot), pack.Folder);
+            if (!Directory.Exists(parent) || (File.GetAttributes(parent) & FileAttributes.ReparsePoint) != 0)
+                continue;
+            foreach (var path in Directory.EnumerateDirectories(parent, ".*setup-*")) {
+                var match = ArtStagingName.Match(Path.GetFileName(path));
+                if (!match.Success) continue;
+                var generation = match.Groups["generation"].Value;
+                if (!scratches.TryGetValue(generation, out var paths))
+                    scratches.Add(generation, paths = []);
+                paths.Add(path);
+            }
+        }
+        if (Directory.Exists(root)) {
+            foreach (var lease in Directory.EnumerateFiles(root, "*.lease")) {
+                var generation = Path.GetFileNameWithoutExtension(lease);
+                if (NativeArtLease.IsGeneration(generation))
+                    scratches.TryAdd(generation, []);
+            }
+        }
+        foreach (var (generation, paths) in scratches) {
+            var lease = Path.Combine(root, generation + ".lease");
+            try {
+                try {
+                    using var probe = File.Open(lease, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                } catch (FileNotFoundException) {
+                    // Scratch left by a previous setup or an importer whose lease disappeared on exit.
+                } catch (DirectoryNotFoundException) {
+                    // Scratch predating build leases.
+                }
+                foreach (var path in paths) {
+                    if (Directory.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0)
+                        Directory.Delete(path, recursive: true);
+                }
+                File.Delete(lease);
+            } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) {
+                // A concurrent build owns this generation or its files are temporarily busy.
+            }
+        }
+    }
 
     // Index marker paths, not generation names, so interruption before the marker switch still protects
     // the previous generation. Independent setup roots use the same immutable packs and publication lock.
@@ -28,6 +95,7 @@ public static partial class NativeSetupBuilder
 
     private static void RemoveUnreferencedArt(string repositoryRoot)
     {
+        RemoveAbandonedArtBuilds(repositoryRoot);
         var retained = new HashSet<string>(StringComparer.Ordinal);
         var defaultMarker = Path.Combine(repositoryRoot, ".local", "godot", "native", StateFileName);
         try {

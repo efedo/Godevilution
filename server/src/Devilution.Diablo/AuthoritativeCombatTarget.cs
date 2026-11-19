@@ -15,6 +15,13 @@ public sealed record AuthoritativeNativeMeleeCursor(int FrameIndex, int TickCoun
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool UsesSpecialAttack { get; init; }
 
+    /** Native Fallen SpecialStand retains its frame through a checkpoint. */
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SpecialStand { get; init; }
+
+    [JsonIgnore]
+    internal bool UsesSpecialGraphic => UsesSpecialAttack || Fade != AuthoritativeNativeFade.None || Healing || SpecialStand;
+
     /** L5-L8 Sneak FadeIn/FadeOut on the Special graphic; frames always count towards completion. */
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public AuthoritativeNativeFade Fade { get; init; }
@@ -514,7 +521,7 @@ public sealed partial class AuthoritativeCombatTarget
                 || state.GoalVar2 < 0 || state.GoalVar2 > (NativeAi == "Snake" ? 7 : 1)
                 || state.GoalVar3 is not (0 or 1 or 4)
                 || state.GoalVar3 != 0 && NativeAi != "Mega"
-                || state.Charging && NativeAi != "Snake"
+                || state.Charging && NativeAi is not ("Snake" or "Rhino")
                 || state.PathCount is < 0 or > byte.MaxValue
                 || state.LastSeenEnemy is { } last && ((uint)last.X >= 112 || (uint)last.Y >= 112)))
             throw new InvalidDataException("Native ranged AI state is outside the source AI's ranges.");
@@ -556,7 +563,7 @@ public sealed partial class AuthoritativeCombatTarget
 
         var initialization = NativeInitialization
             ?? throw new InvalidDataException("A native melee cursor requires native monster initialization.");
-        var special = cursor.UsesSpecialAttack || cursor.Fade != AuthoritativeNativeFade.None || cursor.Healing;
+        var special = cursor.UsesSpecialGraphic;
         var frameCount = cursor.HitRecovery
             ? initialization.NativeHitRecoveryFrameCount
             : special ? initialization.NativeSpecialAttackFrameCount
@@ -567,6 +574,8 @@ public sealed partial class AuthoritativeCombatTarget
             : initialization.NativeAttackTicksPerFrame;
         var effectiveTicksPerFrame = Math.Max(1, ticksPerFrame);
         if (HitPointsQ6 <= 0
+            || cursor.SpecialStand && (NativeAi != "Fallen" || cursor.HitRecovery || cursor.UsesSpecialAttack
+                || cursor.Fade != AuthoritativeNativeFade.None || cursor.RangedMissile is not null || cursor.Healing)
             || cursor.Healing && (NativeAi != "Gargoyle" || cursor.HitRecovery || cursor.UsesSpecialAttack
                 || cursor.Fade != AuthoritativeNativeFade.None || cursor.RangedMissile is not null || cursor.SpecialHoldTicks != 0
                 || NativeAiVars is null || NativeAiVars.Var1 > MaxHitPointsQ6 / 16)

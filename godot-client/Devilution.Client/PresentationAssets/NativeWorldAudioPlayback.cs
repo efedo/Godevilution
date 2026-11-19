@@ -49,7 +49,7 @@ internal sealed class NativeWorldAudioPlayback
             if (cue.Tick > snapshot.Tick)
                 break;
             var dismissed = nextEvent++ < dismissedSpeechBefore;
-            if (!IsAddressedTo(cue, player) || !admitted.CanPlayEventAudio(cue.Tick)
+            if (!IsAddressedTo(cue, player)
                 || output.FindWorldClip(cue.SoundId) is not { } clip
                 || dismissed && cue.Scope == AudioRecipientScope.Participant && (clip.Flags & NativeSoundFlags.Stream) != 0)
                 continue;

@@ -582,6 +582,13 @@ message Snapshot {
 	bool state_unchanged = 29;
 	// Negotiated level views retain global cohort presence without off-level actor state.
 	repeated PlayerRosterEntry player_roster = 30;
+	// Initial snapshot only. Cues through this sequence already belong to the baseline.
+	AudioEventWatermark audio_baseline = 31;
+}
+
+message AudioEventWatermark {
+	bytes stream_id = 1;
+	uint64 through_sequence = 2;
 }
 
 message PlayerRosterEntry {

@@ -92,6 +92,8 @@ public sealed class NativeClassSelectingGameHostAdapter : IAuthoritativeFloorEnt
     public Snapshot CreateSnapshot(string sessionId, uint entityId, ulong tick)
         => Selected.CreateSnapshot(sessionId, entityId, tick);
 
+    public AudioEventWatermark CaptureAudioWatermark() => Selected.CaptureAudioWatermark();
+
     public EventBatch? DrainEvents(string sessionId, uint entityId, ulong tick)
         => Selected.DrainEvents(sessionId, entityId, tick);
 
@@ -122,18 +124,29 @@ public sealed class NativeClassSelectingGameHostAdapter : IAuthoritativeFloorEnt
      * an empty cohort is restored into every open run.
      */
     public IAuthoritativePreparedCohortRestore PrepareCohortRestore(AuthoritativeModuleCohortState state)
+        => PrepareCohortRestoreCore(state, replayVersion: null);
+
+    public IAuthoritativePreparedCohortRestore PrepareCohortRestoreForReplay(
+        AuthoritativeModuleCohortState state, uint replayVersion)
+        => PrepareCohortRestoreCore(state, replayVersion);
+
+    private IAuthoritativePreparedCohortRestore PrepareCohortRestoreCore(
+        AuthoritativeModuleCohortState state, uint? replayVersion)
     {
+        IAuthoritativePreparedCohortRestore Prepare(StoreSimulationExecutor run) => replayVersion is { } version
+            ? run.PrepareCohortRestoreForReplay(state, version) : run.PrepareCohortRestore(state);
+
         ArgumentNullException.ThrowIfNull(state);
         lock (selectionLock) {
             if (selected is { } current)
                 return new PreparedRestore(this, new Dictionary<uint, IAuthoritativePreparedCohortRestore> {
-                    [SelectedClassId!.Value] = current.PrepareCohortRestore(state),
+                    [SelectedClassId!.Value] = Prepare(current),
                 });
             var prepared = new Dictionary<uint, IAuthoritativePreparedCohortRestore>();
             var failures = new List<Exception>();
             foreach (var (classId, run) in runs) {
                 try {
-                    prepared.Add(classId, run.PrepareCohortRestore(state));
+                    prepared.Add(classId, Prepare(run));
                 } catch (Exception failure) when (failure is InvalidDataException or NotSupportedException or InvalidOperationException) {
                     failures.Add(failure);
                 }

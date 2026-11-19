@@ -342,7 +342,22 @@ public sealed class NativeSetupTests : IDisposable
                 paths[0], paths[1], paths[2], paths[3], paths[4], paths[5], paths[6], UiPack: paths[7], AudioPack: paths[8]);
         }
 
+        var otherBuild = "setup-" + new string('c', 16) + "-" + new string('d', 32);
+        var art = NativeSetupBuilder.ClientAssetsDirectory(repository);
+        var building = Path.Combine(art, "native-scenes", "." + otherBuild);
+        var importing = Path.Combine(art, "native-audio", ".." + otherBuild + ".staging-" + new string('e', 32));
+        using (NativeSetupBuilder.LeaseArtBuild(repository, otherBuild)) {
+            Directory.CreateDirectory(building);
+            Directory.CreateDirectory(importing);
+            _ = NativeSetupBuilder.PublishArtPacks(setup, repository, fingerprint, Import, State);
+            Assert.True(Directory.Exists(building));
+            Assert.True(Directory.Exists(importing));
+        }
+
+        // A killed importer can leave both the outer staging path and its nested publication sibling.
         var live = NativeSetupBuilder.PublishArtPacks(setup, repository, fingerprint, Import, State);
+        Assert.False(Directory.Exists(building));
+        Assert.False(Directory.Exists(importing));
         var audioId = NativeAudioPack.Open(NativeSetupBuilder.ResourceToFile(repository, live.AudioPack)).Catalog.Data.PackId;
         Assert.Equal(audioId, live.AudioPackId);
         using (var currentState = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(setup, NativeSetupBuilder.StateFileName))))

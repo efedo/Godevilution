@@ -585,13 +585,16 @@ public sealed partial class DiabloCombatCommandProcessor
             100,
             rhinoTuning.Value.ChanceBase
                 + (rhinoTuning.Value.IntelligenceScale * monster.Intelligence));
-        if (actionRoll >= chargeChance
-            || !world.HasAiLineOfSight(
-                monster.LevelId,
-                monster.PositionX,
-                monster.PositionY,
-                player.PositionX,
-                player.PositionY))
+        var nativeCharge = !ReplayLegacySoundRandom && monster.NativeInitialization is {
+            IsDungeonMonster: true, Binding.NativeTypeId: >= 64 and <= 67,
+        };
+        var targetX = player.FuturePositionX;
+        var targetY = player.FuturePositionY;
+        var clearLane = nativeCharge
+            ? DeterministicGridLineTraversal.HasNativeLineClear(monster.PositionX, monster.PositionY, targetX, targetY,
+                (x, y) => (x == targetX && y == targetY) || NativeChargeTileAvailable(monster, x, y, players))
+            : world.HasAiLineOfSight(monster.LevelId, monster.PositionX, monster.PositionY, player.PositionX, player.PositionY);
+        if (actionRoll >= chargeChance || !clearLane)
             return TryAdvanceRhinoMovementFallback(
                 monster,
                 player,
@@ -599,6 +602,21 @@ public sealed partial class DiabloCombatCommandProcessor
                 attackSeed,
                 distance,
                 usesNativeAiStream);
+
+        if (nativeCharge) {
+            // monsters.cpp RhinoAi draws the variant only after AddMissile succeeds. Collision
+            // and its draws belong to the later ProcessRhino update, not charge admission.
+            var memory = monster.NativeAiVars?.LastSeenEnemy;
+            monster.RestoreDirection(GetDirection(monster.PositionX, monster.PositionY,
+                memory?.X ?? targetX, memory?.Y ?? targetY));
+            // Rhino shares the native Snake's compatibility wire spell identity.
+            var spellId = monsterMissiles?.TryGet("Snake", out var snake) == true
+                ? snake.SpellId : spells.Definitions.First(definition => definition.NativeSpellId == 1 || definition.SpellId == 1).SpellId;
+            AddNativeMonsterCharge(monster, player, targetX, targetY, spellId);
+            PlayNativeMonsterEffect(monster, "special");
+            monster.RestoreNativeAiVars((monster.NativeAiVars ?? InitialNativeAiVars) with { Charging = true });
+            return true;
+        }
 
         var destination = FindRhinoChargeDestination(monster, player, players);
         if (!destination.HasValue)
@@ -610,9 +628,6 @@ public sealed partial class DiabloCombatCommandProcessor
                 distance,
                 usesNativeAiStream);
 
-        // Native RhinoAi plays the special clip at the charge origin when the type has it.
-        if (monster.NativeInitialization?.Binding.NativeTypeId is >= 64 and <= 67)
-            PreviewMonsterSound(monster, "special");
         monster.ApplyKnockback(destination.Value.X, destination.Value.Y);
         world.BeginNativeMonsterPresentation(monster, NativeMonsterPresentationAction.Charge, tick);
         var damageQ6 = usesNativeAiStream

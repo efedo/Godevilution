@@ -209,6 +209,7 @@ public static partial class NativeSetupBuilder
         var statePath = Path.Combine(setupRoot, StateFileName);
         var pending = statePath + "." + generation + ".tmp";
         var published = false;
+        using var buildLease = LeaseArtBuild(repositoryRoot, generation);
         try {
             import(staging);
             for (var i = 0; i < staging.Length - 1; i++)

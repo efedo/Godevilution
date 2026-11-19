@@ -17,6 +17,7 @@ public sealed partial class AuthoritativeClientModel
     private ByteString audioStream = ByteString.Empty;
     private bool audioStreamMayChange = true;
     private ulong audioEpochTick;
+    private bool hasAudioWatermark;
     private ulong lastAudioSequence;
 
     /** Ordered, bounded transient audio for the presentation layer. */
@@ -39,6 +40,20 @@ public sealed partial class AuthoritativeClientModel
             ? new(batch.Tick, batch.AudioEvents[0].Sequence, batch.AudioEvents[^1].Sequence)
             : new(batch.Tick, 0, 0);
 
+    private void EstablishAudioBaseline(Snapshot snapshot)
+    {
+        audioEpochTick = snapshot.Tick;
+        hasAudioWatermark = snapshot.AudioBaseline is not null;
+        if (snapshot.AudioBaseline is not { } baseline)
+            return;
+
+        lastAudioSequence = audioStream == baseline.StreamId
+            ? Math.Max(lastAudioSequence, baseline.ThroughSequence)
+            : baseline.ThroughSequence;
+        audioStream = baseline.StreamId;
+        audioStreamMayChange = false;
+    }
+
     private void AdmitAudio(EventBatch batch)
     {
         if (Snapshot is null || acceptNextSnapshotAsNewEpoch || batch.AudioEvents.Count == 0)
@@ -47,7 +62,8 @@ public sealed partial class AuthoritativeClientModel
             return;
 
         foreach (var cue in batch.AudioEvents) {
-            if (cue.Tick <= audioEpochTick)
+            // Older hosts only identify the boundary by tick.
+            if (!hasAudioWatermark && cue.Tick <= audioEpochTick)
                 continue;
             if (batch.AudioStreamId != audioStream) {
                 audioStream = batch.AudioStreamId;

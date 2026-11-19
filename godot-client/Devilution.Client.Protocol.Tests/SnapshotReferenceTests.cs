@@ -84,6 +84,36 @@ public sealed class SnapshotReferenceTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void AudioBaselineSurvivesLevelProjectionAndDoesNotBecomePartOfAnIdleReference()
+    {
+        var source = TownSnapshot();
+        source.AudioBaseline = new AudioEventWatermark {
+            StreamId = ByteString.CopyFrom(new byte[16]),
+            ThroughSequence = 8,
+        };
+        var cache = new AuthoritativeSnapshotGeometryCache(
+            levelScopedIdleReferences: true, levelScopedSnapshots: true);
+        var first = RoundTrip(cache.Project(source));
+        Assert.Equal(source.AudioBaseline, first.AudioBaseline);
+        var model = new AuthoritativeClientModel();
+        model.Apply(new(Snapshot: first) { LevelScopedSnapshots = true, LevelScopedIdleReferences = true });
+        Assert.Null(model.Snapshot!.AudioBaseline);
+
+        source.AudioBaseline = null;
+        source.Tick++;
+        var idle = RoundTrip(cache.Project(source));
+        Assert.True(idle.StateUnchanged);
+        var conflicting = idle.Clone();
+        conflicting.AudioBaseline = first.AudioBaseline;
+        Assert.Throws<InvalidDataException>(() => model.Apply(new(Snapshot: conflicting) {
+            LevelScopedSnapshots = true, LevelScopedIdleReferences = true,
+        }));
+        model.Apply(new(Snapshot: idle) { LevelScopedSnapshots = true, LevelScopedIdleReferences = true });
+        Assert.Equal(source.Tick, model.Snapshot!.Tick);
+        Assert.Null(model.Snapshot.AudioBaseline);
+    }
+
+    [Fact]
     public void IdleReferencesPublishCompleteOwnedStateAndPreserveAdmissionCounters()
     {
         var source = TownSnapshot();

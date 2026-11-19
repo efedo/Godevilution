@@ -101,16 +101,15 @@ public sealed class AuthoritativeNativeCatacombsRangedNativeOracleTests
             Assert.Equal(N(tick, "missileCountBefore") + (step.Release ? 1 : 0), N(tick, "missileCountAfter"));
             if (step.Release) released++;
 
-            // The qualified source draws shared damage RNG at Acid/Magma release.
-            // Ordinary arrows do not draw here; terminal AI redispatch may draw
-            // unrelated RNG after the ranged mode completes, so that boundary is
-            // intentionally outside this per-action assertion.
+            // Cast/creation draws precede the native playEffect variant on release.
+            // Terminal AI redispatch can draw after the ranged mode completes.
             if (!step.Completed && step.Release && identity.Special) {
                 var expectedRandom = new DeterministicLegacyRandom(beforeRandom);
                 if (identity.Behavior == AuthoritativeProjectileBehavior.Acid)
                     _ = expectedRandom.AdvanceRndSeed(); // PlaySfxLoc(SpellAcid) precedes AddAcid.
                 var expectedDamage = expectedRandom.RandomIntBetween(
                     N(before, "minDamage"), N(before, "maxDamage"));
+                _ = expectedRandom.GenerateRnd(2); // A successful special missile invokes playEffect.
                 Assert.Equal(expectedRandom.State, afterRandom);
                 var projectileCountBefore = N(tick, "missileCountBefore");
                 var projectiles = tick.GetProperty("missiles").EnumerateArray().ToArray();
@@ -118,7 +117,10 @@ public sealed class AuthoritativeNativeCatacombsRangedNativeOracleTests
                 var releasedProjectile = Assert.Single(projectiles.Skip(projectileCountBefore));
                 Assert.Equal(expectedDamage, N(releasedProjectile, "damage"));
             } else if (!step.Completed) {
-                Assert.Equal(beforeRandom, afterRandom);
+                var expectedRandom = new DeterministicLegacyRandom(beforeRandom);
+                if (step.Release)
+                    _ = expectedRandom.GenerateRnd(2); // MonsterRangedAttack plays after releasing the arrow.
+                Assert.Equal(expectedRandom.State, afterRandom);
             }
 
             var after = tick.GetProperty("actor");

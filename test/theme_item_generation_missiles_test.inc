@@ -551,7 +551,9 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsRangedReleases)
 			stream << ']';
 		};
 		auto prepareActor = [&](int depth, _monster_id nativeType, const UniqueMonsterData *unique) -> Monster * {
-			return PrepareCatacombsActor(depth, nativeType, unique);
+			auto *actor = PrepareCatacombsActor(depth, nativeType, unique);
+			MyPlayer->pLvlLoad = 0;
+			return actor;
 		};
 		auto specialSeed = [&](const Monster &actor) {
 			const int shift = actor.ai == MonsterAIID::Acid ? 1 : 0;

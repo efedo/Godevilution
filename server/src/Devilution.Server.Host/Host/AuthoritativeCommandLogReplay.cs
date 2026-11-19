@@ -83,7 +83,11 @@ public static class AuthoritativeCommandLogReplay
             throw new InvalidDataException($"Checkpoint {start.Generation} has no participants to restore.");
         var expectedBytes = File.ReadAllBytes(Path.Combine(directory, to.record.Checkpoint.FileName));
         var expected = AuthoritativeCohortStore.DeserializeDocument(expectedBytes);
-        Restore(start, adapter, commandServer);
+        var replayVersion = records.FirstOrDefault(record => record.KindCase == CommandLogRecord.KindOneofCase.Header)
+            ?.Header.ReplayVersion ?? 0;
+        if (replayVersion > HostCommandLog.CurrentReplayVersion)
+            throw new InvalidDataException($"Unsupported command log replay version {replayVersion}.");
+        Restore(start, adapter, commandServer, replayVersion);
 
         var applied = 0;
         AuthoritativeCommandLogReplayResult Result(string message, bool matches = false) => new(matches, start.Generation, expected.Generation, applied, message);
@@ -133,15 +137,16 @@ public static class AuthoritativeCommandLogReplay
     private static void Restore(
         AuthoritativeCohortDocument document,
         IAuthoritativeGameCohortAdapter adapter,
-        AuthoritativeCommandServer commandServer)
+        AuthoritativeCommandServer commandServer,
+        uint replayVersion)
     {
-        using var prepared = adapter.PrepareCohortRestore(new AuthoritativeModuleCohortState(
+        using var prepared = adapter.PrepareCohortRestoreForReplay(new AuthoritativeModuleCohortState(
             document.Identity.ModuleId,
             document.Identity.ModuleFormatVersion,
             document.Tick,
             Array.AsReadOnly(document.Participants.Select(participant =>
                 new AuthoritativeModuleCohortParticipant(participant.SessionId, participant.EntityId)).ToArray()),
-            document.SerializedModuleState));
+            document.SerializedModuleState), replayVersion);
         commandServer.InitializeCohortState(new AuthoritativeCommandCohortState(
             document.Tick,
             document.NextServerReceiptSequence,

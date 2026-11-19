@@ -6,4 +6,7 @@ namespace Devilution.Server.Commands;
 public interface IAuthoritativeEventProvider
 {
     EventBatch? DrainEvents(string sessionId, uint entityId, ulong tick);
+
+    /** Captured with the initial snapshot under the same authority lock. */
+    AudioEventWatermark? CaptureAudioWatermark() => null;
 }

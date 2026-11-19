@@ -136,7 +136,7 @@ public sealed class NativeMonsterCosmeticCursorTests
     }
 
     [Fact]
-    public void TheRealRhinoChargeKeepsItsInstantMoveDamageAndRngWhileUsingTheVisibleSpecialSheet()
+    public void LegacyRhinoChargeReplaysItsInstantMoveDamageAndRng()
     {
         var fixture = new NativeMonsterAnimationFixture(nativeType: 64, combatStats: true);
         fixture.Player.PositionX = 45; fixture.Player.PositionY = 45;
@@ -146,22 +146,21 @@ public sealed class NativeMonsterCosmeticCursorTests
             expected = new DeterministicLegacyRandom(++seed);
         } while ((expected.RandomIntLessThan(100) >= 43 || expected.RandomIntLessThan(4) != 0) && seed < 10000);
         Assert.True(seed < 10000);
-        var soundVariant = new DeterministicLegacyRandom(expected.State).GenerateRnd(2) + 1;
         var damage = expected.RandomIntBetween(fixture.Target.MinDamageSpecial * 64, fixture.Target.MaxDamageSpecial * 64);
         var beforeLife = fixture.Player.Life;
         var random = new DeterministicLegacyRandom(seed);
         var events = new List<DiabloDirectedGameplayEvent>();
         fixture.Simulation.WorldState.EnableNativeAudio();
         using var audio = fixture.Simulation.WorldState.NativeAudio!.Begin(10, [fixture.Player]);
-        Assert.True(Invoke(Processor(fixture, random), "TryAdvanceRhinoCharge", fixture.Target,
+        var processor = Processor(fixture, random);
+        processor.ReplayLegacySoundRandom = true;
+        Assert.True(Invoke(processor, "TryAdvanceRhinoCharge", fixture.Target,
             fixture.Player, 10UL, new[] { fixture.Player }, events, 5));
         Assert.Equal((44, 44), (fixture.Target.PositionX, fixture.Target.PositionY));
         Assert.False(fixture.Target.IsMoving);
         Assert.Equal(beforeLife - damage, fixture.Player.Life);
         Assert.Equal(expected.State, random.State);
-        var cue = Assert.Single(fixture.Simulation.WorldState.DrainNativeAudio(fixture.Player.EntityId));
-        Assert.Equal($"monster/64/special/{soundVariant}", cue.SoundId);
-        Assert.Equal((40, 40), (cue.X, cue.Y));
+        Assert.Empty(fixture.Simulation.WorldState.DrainNativeAudio(fixture.Player.EntityId));
         Assert.Equal(6, fixture.Target.NativePresentationCursor!.FrameCount);
         Assert.Equal(AuthoritativeMonsterGraphic.Special, Assert.Single(fixture.Capture(10).Monsters).Animation!.Graphic);
     }

@@ -44,5 +44,6 @@ public sealed partial class Snapshot
         stateRevision_ = other.stateRevision_;
         stateUnchanged_ = other.stateUnchanged_;
         playerRoster_ = cloneBody ? other.playerRoster_.Clone() : other.playerRoster_;
+        audioBaseline_ = cloneBody ? other.audioBaseline_?.Clone() : other.audioBaseline_;
     }
 }

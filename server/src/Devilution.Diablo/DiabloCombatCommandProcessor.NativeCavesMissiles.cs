@@ -112,9 +112,17 @@ public sealed partial class DiabloCombatCommandProcessor
         var monster = context.Target;
         if (!TryGetMonsterMissile(monster, out var mapping) || mapping.MissileId != "Rhino")
             throw new InvalidDataException("A native Snake lost its Rhino missile mapping.");
-        var velocity = CalculateVelocity(monster.PositionX, monster.PositionY, context.EnemyX, context.EnemyY, 18);
-        var projectile = new AuthoritativeProjectile(AllocateProjectileEntityId(), monster.EntityId, context.Enemy.EntityId,
-            mapping.SpellId, monster.LevelId, monster.PositionX, monster.PositionY, context.EnemyX, context.EnemyY,
+        AddNativeMonsterCharge(monster, context.Enemy, context.EnemyX, context.EnemyY, mapping.SpellId);
+        world.PlayNativeMonsterSound(monster, "attack", random.GenerateRnd(2));
+        context.Vars = context.Vars with { Charging = true };
+    }
+
+    private void AddNativeMonsterCharge(AuthoritativeCombatTarget monster, AuthoritativePlayerState enemy,
+        int destinationX, int destinationY, uint spellId)
+    {
+        var velocity = CalculateVelocity(monster.PositionX, monster.PositionY, destinationX, destinationY, 18);
+        var projectile = new AuthoritativeProjectile(AllocateProjectileEntityId(), monster.EntityId, enemy.EntityId,
+            spellId, monster.LevelId, monster.PositionX, monster.PositionY, destinationX, destinationY,
             0, AuthoritativeDamageType.Physical, 0, 256) {
             Behavior = AuthoritativeProjectileBehavior.SnakeCharge, NativeMissileId = "Rhino",
             Speed = 18, ImpactLifetime = 0, VelocityX = velocity.X, VelocityY = velocity.Y,
@@ -122,8 +130,6 @@ public sealed partial class DiabloCombatCommandProcessor
             NativeMonsterMissile = AuthoritativeNativeMonsterMissileState.Create(AuthoritativeNativeMonsterMissileKind.Rhino, monster),
         };
         world.AddGameplayProjectile(projectile.EntityId, projectile);
-        world.PlayNativeMonsterSound(monster, "attack", random.GenerateRnd(2));
-        context.Vars = context.Vars with { Charging = true };
     }
 
     private bool NativeChargeTileAvailable(AuthoritativeCombatTarget monster, int x, int y,
@@ -157,8 +163,8 @@ public sealed partial class DiabloCombatCommandProcessor
         return true;
     }
 
-    /** missiles.cpp ProcessRhino and monsters.cpp MissToMonst: two-step lookahead, then one-step motion. */
-    private void AdvanceNativeSnakeCharge(ulong tick, AuthoritativeProjectile projectile,
+    /** missiles.cpp ProcessRhino and monsters.cpp MissToMonst. Only Snakes use the two-step probe. */
+    private void AdvanceNativeMonsterCharge(ulong tick, AuthoritativeProjectile projectile,
         IReadOnlyList<AuthoritativePlayerState> players, ICollection<DiabloDirectedGameplayEvent> events)
     {
         if (!world.CombatTargets.TryGetValue(projectile.SourceEntityId, out var monster)
@@ -170,8 +176,9 @@ public sealed partial class DiabloCombatCommandProcessor
             world.Projectiles.Remove(projectile.EntityId); return;
         }
         var previous = CalculateMissileTile(projectile.StartX, projectile.StartY, projectile.TraveledX, projectile.TraveledY);
-        var lookahead = CalculateMissileTile(projectile.StartX, projectile.StartY,
-            unchecked(projectile.TraveledX + 2 * projectile.VelocityX), unchecked(projectile.TraveledY + 2 * projectile.VelocityY));
+        var snake = monster.NativeAi == "Snake";
+        var lookahead = snake ? CalculateMissileTile(projectile.StartX, projectile.StartY,
+            unchecked(projectile.TraveledX + 2 * projectile.VelocityX), unchecked(projectile.TraveledY + 2 * projectile.VelocityY)) : default;
         projectile.TraveledX = unchecked(projectile.TraveledX + projectile.VelocityX);
         projectile.TraveledY = unchecked(projectile.TraveledY + projectile.VelocityY);
         var next = CalculateMissileTile(projectile.StartX, projectile.StartY, projectile.TraveledX, projectile.TraveledY);
@@ -179,8 +186,8 @@ public sealed partial class DiabloCombatCommandProcessor
         var native = monster.NativeInitialization!;
         var frame = 6 + projectile.PathTicks / Math.Max(1, native.NativeAttackTicksPerFrame);
         if (!NativeChargeTileAvailable(monster, next.X, next.Y, players)
-            || !NativeChargeTileAvailable(monster, lookahead.X, lookahead.Y, players)
-            || frame >= native.NativeAttackFrameCount - 1) {
+            || snake && (!NativeChargeTileAvailable(monster, lookahead.X, lookahead.Y, players)
+                || frame >= native.NativeAttackFrameCount - 1)) {
             monster.ApplyKnockback(previous.X, previous.Y);
             monster.RestoreDirection(projectile.OriginalDirection);
             monster.RestoreNativeAiVars(monster.NativeAiVars with { Charging = false });
@@ -190,10 +197,18 @@ public sealed partial class DiabloCombatCommandProcessor
             // Native's collision position is the one-step position, even when only the two-step lookahead was blocked.
             var victim = players.FirstOrDefault(player => player.LevelId == monster.LevelId && player.Life >= 64
                 && player.PositionX == next.X && player.PositionY == next.Y);
-            if (victim is not null && !IsPlayerProtectedByFlash(victim) && !IsPlayerEtherealized(victim))
+            if (victim is not null && !IsPlayerProtectedByFlash(victim) && !IsPlayerEtherealized(victim)) {
                 ResolveMonsterMeleeEffect(monster, victim, players, tick, events, victim.ArmorClass,
                     unchecked((uint)tick ^ monster.EntityId ^ victim.EntityId), usesSpecialAttack: true, attackToHitOverride: 500,
                     nativeChargeDamage: true);
+                if (!snake && victim.CombatMode != DiabloPlayerCombatMode.Death) {
+                    if (victim.CombatMode != DiabloPlayerCombatMode.GotHit) {
+                        PlayNativePlayerHitSound(victim);
+                        StartHit(victim, GetPlayerClass(victim), tick, playSound: false);
+                    }
+                    ApplyRhinoChargeKnockback(monster, victim, players);
+                }
+            }
             world.Projectiles.Remove(projectile.EntityId);
             return;
         }

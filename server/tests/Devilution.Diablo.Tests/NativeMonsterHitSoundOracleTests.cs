@@ -8,7 +8,7 @@ namespace Devilution.Diablo.Tests;
 /** Original native hit entry points compared with real commands and missile processing on real floor owners. */
 public sealed class NativeMonsterHitSoundOracleTests
 {
-    private static readonly string[] Names = ["melee-soft", "melee-hard", "melee-zero", "melee-petrified", "melee-miss", "melee-crown", "melee-negative", "melee-wake", "blink-soft", "blink-hard", "blink-petrified", "spell-soft", "spell-resist", "spell-immune", "spell-petrified", "spell-miss", "spell-zero", "holy-soft", "holy-petrified", "bone-soft", "bone-petrified", "spell-wake", "bone-wake", "arrow-soft", "arrow-no-critical", "golem-spell", "golem-resist", "trap-soft", "trap-resist", "trap-zero", "trap-immune", "trap-petrified", "golem-trap", "golem-trap-resist", "thorns", "thorns-negative", "reflect-blocked", "unblocked-zero", "reflect-raw-negative", "reflect-raw-negative-gethit", "jester-life3", "jester-life5", "jester-life5-death", "jester-mana3", "jester-mana5", "jester-both-highest", "melee-zero-leech", "blink-hard-knockback", "blink-arrow-knockback", "arrow-origin-knockback", "blink-petrified-knockback", "reflect-unblocked-fraction", "reflect-unblocked-thorns", "element-fire-after-physical-hit-misses", "element-fire-after-physical-miss-hits", "element-fire-admission-misses", "element-lightning-admission-misses", "element-both", "element-fire-resist", "element-fire-immune", "element-lightning-resist", "element-knockback", "melee-diagonal-clear", "melee-diagonal-blocked", "arrow-diagonal-clear", "arrow-diagonal-blocked", "skeleton-fractional-death"];
+    private static readonly string[] Names = ["melee-soft", "melee-hard", "melee-zero", "melee-petrified", "melee-miss", "swing-hit", "swing-miss", "melee-crown", "melee-negative", "melee-wake", "blink-soft", "blink-hard", "blink-petrified", "spell-soft", "spell-resist", "spell-immune", "spell-petrified", "spell-miss", "spell-zero", "holy-soft", "holy-petrified", "bone-soft", "bone-petrified", "spell-wake", "bone-wake", "arrow-soft", "arrow-no-critical", "golem-spell", "golem-resist", "trap-soft", "trap-resist", "trap-zero", "trap-immune", "trap-petrified", "golem-trap", "golem-trap-resist", "thorns", "thorns-negative", "reflect-blocked", "unblocked-zero", "reflect-raw-negative", "reflect-raw-negative-gethit", "jester-life3", "jester-life5", "jester-life5-death", "jester-mana3", "jester-mana5", "jester-both-highest", "melee-zero-leech", "blink-hard-knockback", "blink-arrow-knockback", "arrow-origin-knockback", "blink-petrified-knockback", "reflect-unblocked-fraction", "reflect-unblocked-thorns", "element-fire-after-physical-hit-misses", "element-fire-after-physical-miss-hits", "element-fire-admission-misses", "element-lightning-admission-misses", "element-both", "element-fire-resist", "element-fire-immune", "element-lightning-resist", "element-knockback", "melee-diagonal-clear", "melee-diagonal-blocked", "arrow-diagonal-clear", "arrow-diagonal-blocked", "skeleton-fractional-death"];
     public static TheoryData<string> Cases => new(Names);
     private static readonly Lazy<JsonDocument> Corpus = new(() => {
         var root = Environment.GetEnvironmentVariable("GODEVILUTION_MONSTER_HIT_SOUND_ORACLE_DIRECTORY")
@@ -25,8 +25,11 @@ public sealed class NativeMonsterHitSoundOracleTests
     public void EveryNativeHitSourceHasTheSameRngAndOutcome(string name)
     {
         var row = Corpus.Value.RootElement.GetProperty("cases").EnumerateArray().Single(x => x.GetProperty("name").GetString() == name);
+        Action<uint[]>? matchTicks = row.TryGetProperty("randomTicks", out var ticks)
+            ? values => Assert.Equal(ticks.EnumerateArray().Select(tick => tick.GetUInt32()), values) : null;
         var actual = Run(name, row.GetProperty("source").GetString()!, row.GetProperty("type").GetInt32(),
-            row.GetProperty("damage").GetInt32(), row.GetProperty("seed").GetUInt32(), row.GetProperty("flags").GetInt32());
+            row.GetProperty("damage").GetInt32(), row.GetProperty("seed").GetUInt32(), row.GetProperty("flags").GetInt32(),
+            observeTicks: matchTicks);
         Assert.True(row.GetProperty("random").GetUInt32() == actual.Random,
             $"{name}: native RNG={row.GetProperty("random")}, managed={actual.Random}; hp={actual.MonsterLife}; tile=({actual.X},{actual.Y})");
         Assert.Equal(row.GetProperty("monsterLife").GetInt32(), actual.MonsterLife);
@@ -38,6 +41,18 @@ public sealed class NativeMonsterHitSoundOracleTests
         Assert.Equal(row.GetProperty("playerLifeBase").GetInt32(), actual.PlayerLife);
         Assert.Equal(row.GetProperty("playerManaBase").GetInt32(), actual.PlayerMana);
         Assert.Equal((row.GetProperty("x").GetInt32(), row.GetProperty("y").GetInt32()), (actual.X, actual.Y));
+    }
+
+    [Fact(Explicit = true)]
+    public void NativePlayerFireboltVoiceAndRecoveryMatchTheirNativeBoundary()
+    {
+        foreach (var row in Corpus.Value.RootElement.GetProperty("playerFirebolts").EnumerateArray()) {
+            var damage = row.GetProperty("damage").GetInt32();
+            var resistance = row.GetProperty("resistance").GetInt32();
+            var expected = (row.GetProperty("random").GetUInt32(), row.GetProperty("recovery").GetBoolean());
+            Assert.Equal(expected, NativeGameplayAudioTests.RunFirebolt(damage, resistance, audible: false));
+            Assert.Equal(expected, NativeGameplayAudioTests.RunFirebolt(damage, resistance, audible: true));
+        }
     }
 
     /** Synthetic native observations keep the production-path regression runnable without a capture. */
@@ -120,6 +135,19 @@ public sealed class NativeMonsterHitSoundOracleTests
     }
 
     [Theory]
+    [InlineData("swing-hit", 1)]
+    [InlineData("swing-miss", 0)]
+    public void SwingConsumesItsVariantOnTheFrameBeforeTheHitRoll(string name, int flags)
+    {
+        uint[] trace = [];
+        var plain = Run(name, "melee", 0, 1, 0, flags, observeTicks: ticks => trace = ticks);
+        Assert.Equal(new uint[] { 0, 1 }, trace[..2]);
+        Assert.Equal(name == "swing-miss", plain.MonsterLife == 6400);
+        var audible = Run(name, "melee", 0, 1, 0, flags, cues => Assert.Contains(cues, cue => cue.SoundId == "sfx/Swing"));
+        Assert.Equal(plain, audible);
+    }
+
+    [Theory]
     [InlineData(false, 1U, 6336)] [InlineData(true, 0U, 4288)]
     public void AuthoredHolyBoltAndPetrifiedBoneSpiritKeepTheirCompatibilityStream(bool petrified, uint expectedRandom, int expectedLife)
     {
@@ -168,8 +196,9 @@ public sealed class NativeMonsterHitSoundOracleTests
     }
 
     internal static Observation Run(string name, string source, int type, int damage, uint seed, int flags,
-        Action<DiabloNativeAudioCue[]>? captureAudio = null)
+        Action<DiabloNativeAudioCue[]>? captureAudio = null, Action<uint[]>? observeTicks = null)
     {
+        var timed = name.StartsWith("swing-", StringComparison.Ordinal);
         var f = new NativeMonsterAnimationFixture(5, nativeType: type == 109 ? 0 : type, combatStats: true, exactNativeStats: true,
             nativeSolidCells: (flags & 16777216) != 0 ? [40 * 112 + 41] : null);
         if (captureAudio is not null)
@@ -188,7 +217,7 @@ public sealed class NativeMonsterHitSoundOracleTests
                 Binding = native.Binding with { NativeTypeId = 109 },
             }, 17, 29);
         }
-        target.ArmorClass = name == "melee-miss" ? 100 : 0;
+        target.ArmorClass = name is "melee-miss" or "swing-miss" ? 100 : 0;
         target.IsPetrified = (flags & 1) != 0;
         target.FireResistance = target.LightningResistance = (flags & 4) != 0 ? 100 : (flags & 2) != 0 ? 75 : 0;
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
@@ -204,6 +233,7 @@ public sealed class NativeMonsterHitSoundOracleTests
         player.Equipment.Add(new(4, 1, AuthoritativeItemState.Empty with {
             ItemType = (flags & 128) != 0 ? 3 : 1, ItemClass = 1,
             MinDamage = Math.Max(damage, 1), MaxDamage = Math.Max(damage, 1), StatFlag = true,
+            Durability = timed ? 255 : 0, MaxDurability = timed ? 255 : 0,
             PlusDamage = (flags & 8) != 0 ? -100 : 0, Magical = 1, Identified = true,
             Flags = ((flags & 131072) != 0 ? AuthoritativeEquipmentAttackEffectRules.KnockbackFlag : 0)
                 | ((flags & 262144) != 0 ? AuthoritativeEquipmentElementalDamageRules.FireDamageFlag : 0)
@@ -231,11 +261,23 @@ public sealed class NativeMonsterHitSoundOracleTests
         var random = new DeterministicLegacyRandom(seed);
         var rules = AuthoritativeCombatRules.LoadTsv("combat.tsv", CatacombsAiNativeOracle.ReadShipped("combat.tsv"), 0);
         if ((flags & 512) != 0) rules = new(10, 1, 100, gameVariant: DiabloGameVariant.Hellfire);
+        var animations = timed ? AuthoritativePlayerAnimationCatalog.LoadTsv("class_animations.tsv",
+            CatacombsAiNativeOracle.ReadShipped("class_animations.tsv"), f.NativeWorld.Classes) : null;
         var processor = new DiabloCombatCommandProcessor(f.Simulation.WorldState, f.NativeWorld.Spells, rules, random,
-            playerClasses: f.NativeWorld.Classes);
+            playerClasses: f.NativeWorld.Classes, playerAnimations: animations, useNativePlayerActionTiming: timed);
         if (source == "melee") {
             var result = processor.Execute(player, new DiabloAttackIntent(target.EntityId), 1, [player]);
             Assert.True(result.Succeeded, result.Failure?.ToString());
+            if (timed) {
+                if (!target.IsPetrified) DiabloCombatCommandProcessor.BeginNativeHitRecovery(target);
+                var effect = Assert.IsType<AuthoritativePlayerActionState>(player.CurrentAction).EffectTick;
+                var ticks = new uint[3];
+                for (var index = 0; index < ticks.Length; index++) {
+                    processor.AdvanceTick(effect - 2 + (ulong)index, [player]);
+                    ticks[index] = random.State;
+                }
+                observeTicks?.Invoke(ticks);
+            }
             if ((flags & 4194304) != 0) {
                 Assert.Equal(61, player.Life);
                 Assert.NotEqual(DiabloPlayerCombatMode.Death, player.CombatMode);

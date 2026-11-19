@@ -25,6 +25,10 @@ public static class ReplayFixtureExecutor
         ArgumentNullException.ThrowIfNull(executor);
         ArgumentNullException.ThrowIfNull(commandServer);
 
+        // Format 1 is shared with the native checkpoint fixtures recorded without sound draws.
+        if (fixture.FormatVersion == 1)
+            executor.UseLegacySoundRandomForReplay();
+
         var sessionId = fixture.InitialState.Player;
         if (fixture.InitialState.SecondaryPlayer is { } secondary) {
             if (string.Equals(sessionId, secondary.Player, StringComparison.Ordinal)

@@ -100,6 +100,7 @@ public static class AuthoritativeSnapshotValidator
     public static void Validate(Snapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        AuthoritativeAudioEventValidator.ValidateBaseline(snapshot);
         ValidateSessionMetadata(snapshot);
         ValidatePlayerNames(snapshot);
         ValidatePlayerPoolCapacity(snapshot);

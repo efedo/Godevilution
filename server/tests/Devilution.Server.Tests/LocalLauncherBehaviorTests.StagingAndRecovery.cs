@@ -109,7 +109,9 @@ public sealed partial class LocalLauncherBehaviorTests
                 [IO.File]::WriteAllText((Join-Path $audio "$unused/waves/clip.wav"), 'changed retired sound')
                 $copy = Join-Path $work 'art-stage'
                 $publicationLock = [IO.File]::Open((Join-Path $scenes '.native-art-publication.lock'), 'CreateNew', 'ReadWrite', 'None')
-                $pendingImport = [IO.File]::Open((Join-Path $scenes ".$selected/unfinished.png"), 'CreateNew', 'ReadWrite', 'None')
+                $scratch = Join-Path $audio ("..$selected.staging-" + [guid]::NewGuid().ToString('N'))
+                New-Item -ItemType Directory -Path $scratch | Out-Null
+                $pendingImport = [IO.File]::Open((Join-Path $scratch 'unfinished.wav'), 'CreateNew', 'ReadWrite', 'None')
                 try {
                     if ($originalHash -ne (Get-ProjectTreeHash $source)) { throw 'Unpublished art changed the stage hash.' }
                     Copy-IsolatedProjectTree $source $copy
@@ -120,6 +122,7 @@ public sealed partial class LocalLauncherBehaviorTests
                 if (-not (Test-Path (Join-Path $copy "assets/native-scenes/$selected/$catalogName"))) { throw 'Selected pack not staged.' }
                 if (Test-Path (Join-Path $copy "assets/native-scenes/$unused")) { throw 'Unselected pack was staged.' }
                 if (Test-Path (Join-Path $copy "assets/native-scenes/.$selected")) { throw 'In-progress pack was staged.' }
+                if (Test-Path (Join-Path $copy ('assets/native-audio/' + (Split-Path $scratch -Leaf)))) { throw 'Importer scratch was staged.' }
                 if (Test-Path (Join-Path $copy "assets/native-audio/$unused")) { throw 'Retired audio pack was staged.' }
                 if ([Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $copy "assets/native-audio/$selected/waves/clip.wav"))) -cne 'UklGRg==') {
                     throw 'Staging lost the selected sound bytes.'
