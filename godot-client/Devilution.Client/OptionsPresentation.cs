@@ -15,7 +15,6 @@ internal sealed partial class OptionsPresentation : CanvasLayer
 
     internal event Action<ClientOptions>? Changed;
     internal event Action<uint>? SpeedRequested;
-    internal event Action<string, bool>? EffectPreviewRequested;
 
     public override void _Ready()
     {
@@ -37,9 +36,9 @@ internal sealed partial class OptionsPresentation : CanvasLayer
         scroll.AddChild(rows);
 
         rows.AddChild(new Label { Text = "Options", HorizontalAlignment = HorizontalAlignment.Center });
-        AddVolume(rows, "Music volume", o => o.Audio.MusicVolume, (o, v) => o with { Audio = o.Audio with { MusicVolume = v } });
+        AddVolume(rows, "Music volume", o => o.Audio.MusicVolume, (o, v) => o with { Audio = o.Audio.AdjustMusicSlider(v) });
         AddFlag(rows, "Music off", o => o.Audio.MusicMuted, (o, v) => o with { Audio = o.Audio with { MusicMuted = v } });
-        AddVolume(rows, "Sound volume", o => o.Audio.SfxVolume, (o, v) => o with { Audio = o.Audio with { SfxVolume = v } });
+        AddVolume(rows, "Sound volume", o => o.Audio.SfxVolume, (o, v) => o with { Audio = o.Audio.AdjustSoundSlider(v) });
         AddFlag(rows, "Sound off", o => o.Audio.SfxMuted, (o, v) => o with { Audio = o.Audio with { SfxMuted = v } });
         AddSlider(rows, "Gamma", NativeBrightness.Minimum, NativeBrightness.Maximum, NativeBrightness.Step,
             o => o.Brightness, (o, v) => o with { Brightness = v });
@@ -61,10 +60,6 @@ internal sealed partial class OptionsPresentation : CanvasLayer
             o => (int)o.Scaling, (o, v) => o with { Scaling = (ClientScaling)v });
         AddFlag(rows, "VSync", o => o.VSync, (o, v) => o with { VSync = v });
         AddSlider(rows, "FPS limit (0 = unlimited)", 0, 360, 1, o => o.FrameLimit, (o, v) => o with { FrameLimit = v });
-        AddVolume(rows, "Walking volume", o => o.WalkingVolume, (o, v) => o with { WalkingVolume = v },
-            () => EffectPreviewRequested?.Invoke("sfx/Walk", false));
-        AddVolume(rows, "Auto-equip volume", o => o.AutoEquipVolume, (o, v) => o with { AutoEquipVolume = v },
-            () => EffectPreviewRequested?.Invoke("sfx/ItemSword", true));
         AddFlag(rows, "Mute audio when unfocused", o => o.MuteOnFocusLoss, (o, v) => o with { MuteOnFocusLoss = v });
         AddFlag(rows, "Floating item info", o => o.FloatingItemInfo, (o, v) => o with { FloatingItemInfo = v });
         AddFlag(rows, "Ground labels", o => o.GroundLabels, (o, v) => o with { GroundLabels = v });
@@ -110,11 +105,11 @@ internal sealed partial class OptionsPresentation : CanvasLayer
     }
 
     private void AddVolume(VBoxContainer rows, string label, Func<ClientOptions, int> get,
-        Func<ClientOptions, int, ClientOptions> set, Action? preview = null)
-        => AddSlider(rows, label, NativeAudioSettings.MinVolume, NativeAudioSettings.MaxVolume, 100, get, set, preview);
+        Func<ClientOptions, int, ClientOptions> set)
+        => AddSlider(rows, label, NativeAudioSettings.MinVolume, NativeAudioSettings.MaxVolume, 100, get, set);
 
     private void AddSlider(VBoxContainer rows, string label, int min, int max, int step,
-        Func<ClientOptions, int> get, Func<ClientOptions, int, ClientOptions> set, Action? preview = null)
+        Func<ClientOptions, int> get, Func<ClientOptions, int, ClientOptions> set)
     {
         var slider = new HSlider { MinValue = min, MaxValue = max, Step = step, CustomMinimumSize = new Vector2(145, 0) };
         var value = new Label { CustomMinimumSize = new Vector2(48, 0), HorizontalAlignment = HorizontalAlignment.Right };
@@ -122,18 +117,9 @@ internal sealed partial class OptionsPresentation : CanvasLayer
         controls.AddChild(slider);
         controls.AddChild(value);
         Row(rows, label, controls);
-        var dragging = false;
-        if (preview is not null) {
-            slider.DragStarted += () => dragging = true;
-            slider.DragEnded += changed => {
-                dragging = false;
-                if (changed) preview();
-            };
-        }
         slider.ValueChanged += number => {
             Changed?.Invoke(set(options, (int)number));
             Update(options);
-            if (!dragging) preview?.Invoke();
         };
         reflect.Add(Update);
         void Update(ClientOptions current)

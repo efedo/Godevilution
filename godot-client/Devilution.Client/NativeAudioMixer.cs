@@ -23,6 +23,8 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
     private string? playingSpeech;
     private readonly NativeMusicTransition musicTransition = new();
     private string? playingMusic;
+    private int? admittedMusicLevel;
+    private bool musicFailed;
     private bool focusMuted, quietWorld, movieActive;
     private int walkingVolume, autoEquipVolume;
     private NativeAudioPack? pack;
@@ -57,8 +59,10 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
             StopMusicOutput();
             musicTransition.Silence();
         }
-        if (!MusicMuted && musicWasMuted && musicTransition.Target is not null)
+        if (!MusicMuted && musicWasMuted && musicTransition.Target is not null) {
+            musicFailed = false;
             SetProcess(true);
+        }
     }
 
     private bool MusicMuted => Settings.MusicOff;
@@ -78,9 +82,15 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
             quietWorld = scene.QuietWorld;
             if (quietWorld) StopEffects();
         }
+        var levelChanged = admittedMusicLevel != scene.Level;
+        // Native LoadGameLevelStopMusic cuts different-family music before loading.
+        // For moves without a prior visible destination, cut as soon as the new level is admitted.
+        if (scene.Movie || scene.CrossFamilyLoad
+            || (levelChanged && scene.Level is { } destination && NativeMusicScene.ChangesFamily(admittedMusicLevel, destination)))
+            StopMusic();
+        admittedMusicLevel = scene.Level;
         movieActive = scene.Movie;
-        if (movieActive) StopMusic();
-        else FadeMusicTo(scene.Track);
+        FadeMusicTo(scene.Track, retry: levelChanged);
     }
 
     /** Native PrivSoundInit's mask. The caller owns when to preload class or UI samples. */
@@ -138,34 +148,47 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
         }
         if (Catalog?.TryGetClip(NativeSoundId.Music(track), out var clip) != true) return false;
         musicTransition.StartImmediately(track);
+        musicFailed = false;
         if (MusicMuted) {
             musicTransition.Silence();
             return true;
         }
-        return BeginMusic(clip);
+        if (BeginMusic(clip)) return true;
+        FailMusic();
+        return false;
     }
 
     public void StopMusic()
     {
         musicTransition.Request(null);
         musicTransition.Silence();
+        musicFailed = false;
         StopMusicOutput();
     }
 
-    private void FadeMusicTo(NativeMusicTrack? track)
+    private void FadeMusicTo(NativeMusicTrack? track, bool retry)
     {
-        if (musicTransition.Target == track) return;
+        if (musicTransition.Target == track && !(retry && musicFailed)) return;
         musicTransition.Request(track);
+        musicFailed = false;
         if (!MusicMuted && Catalog is not null) SetProcess(true);
+    }
+
+    private void FailMusic()
+    {
+        // A failed outgoing stream must not prevent a different, already-requested track from starting.
+        musicFailed = musicTransition.Current == musicTransition.Target;
+        musicTransition.Silence();
+        StopMusicOutput();
     }
 
     public override void _Process(double delta)
     {
         var effectsActive = RetireEffectOutput();
         if (speechOutput.Active && !FeedStream(speech, speechOutput, playingSpeech!)) StopSpeech();
-        if (!MusicMuted && Catalog is { } catalog) UpdateMusic(delta, catalog);
+        if (!MusicMuted && !musicFailed && Catalog is { } catalog) UpdateMusic(delta, catalog);
         if (!effectsActive && !speechOutput.Active && !musicOutput.Active
-            && (MusicMuted || Catalog is null || musicTransition.Current == musicTransition.Target)) SetProcess(false);
+            && (MusicMuted || musicFailed || Catalog is null || musicTransition.Current == musicTransition.Target)) SetProcess(false);
     }
 
     private void UpdateMusic(double delta, NativeAudioCatalog catalog)
@@ -175,13 +198,20 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
         musicTransition.Advance(delta);
         if (previous != musicTransition.Current) {
             StopMusicOutput();
-            if (musicTransition.Current is { } track && catalog.TryGetClip(NativeSoundId.Music(track), out var clip))
-                BeginMusic(clip);
+            if (musicTransition.Current is { } track) {
+                var id = NativeSoundId.Music(track);
+                if (!catalog.TryGetClip(id, out var clip)) {
+                    Diagnostic = $"Native music track {id} is unavailable.";
+                    FailMusic();
+                } else if (!BeginMusic(clip)) {
+                    FailMusic();
+                }
+            }
         }
         if (musicOutput.Active) {
             if (previous != musicTransition.Current || previousGain != musicTransition.Gain)
                 musicOutput.SetGain(musicTransition.Gain);
-            if (!FeedStream(music, musicOutput, playingMusic!)) StopMusicOutput();
+            if (!FeedStream(music, musicOutput, playingMusic!)) FailMusic();
         }
     }
 

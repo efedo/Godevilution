@@ -10,9 +10,10 @@ public partial class Main
     internal NativeAudioMixer Audio { get; private set; } = null!;
     private readonly NativeInventoryCueReceipts inventoryCues = new();
     private readonly NativeWorldAudioPlayback worldAudio = new();
+    private readonly NativeMusicTravel musicTravel = new();
     private NativeMusicScene? musicScene;
     private bool movieActive, gameplayPaused, audioFocused;
-    private long inventoryCueGeneration;
+    private long nativeAudioGeneration;
 
     private void InstallNativeAudio()
     {
@@ -59,10 +60,14 @@ public partial class Main
 
     private void UpdateNativeAudioScene()
     {
-        var level = model.Snapshot?.Players is { Count: > 0 } players ? (int?)players[0].LevelId : null;
+        ResetNativeAudioForSession();
+        var snapshot = model.Snapshot;
+        var level = snapshot?.Players is { Count: > 0 } players ? (int?)players[0].LevelId : null;
+        var destination = musicTravel.Destination(snapshot, !sessionTransition && client?.IsConnected == true);
         if (level is null || sessionTransition) gameplayPaused = false;
         var next = new NativeMusicScene(level, client?.ServerGameMode ?? GameMode.Unspecified,
-            sessionTransition, gameplayPaused || GetTree().Paused, movieActive, audioFocused, options.MuteOnFocusLoss);
+            sessionTransition, gameplayPaused || GetTree().Paused, movieActive, audioFocused, options.MuteOnFocusLoss,
+            destination);
         if (musicScene == next) return;
         if (next.QuietWorld && musicScene?.QuietWorld != true) feedback?.StopLegacySounds();
         musicScene = next;
@@ -106,29 +111,33 @@ public partial class Main
 
     private void PlayInterfaceCue(NativeInterfaceCue cue) => Audio.PlayInterface(NativeInterfaceAudio.Effect(cue));
 
-    private void ResetInventoryCuesForSession()
+    private void ResetNativeAudioForSession()
     {
-        if (inventoryCueGeneration == sessionGeneration) return;
-        inventoryCueGeneration = sessionGeneration;
+        if (nativeAudioGeneration == sessionGeneration) return;
+        nativeAudioGeneration = sessionGeneration;
         inventoryCues.Clear();
+        musicTravel.Clear();
     }
 
-    private void RegisterInventoryCue(ulong sequence, Command command)
+    private void RegisterNativeAudio(ulong sequence, Command command)
     {
-        ResetInventoryCuesForSession();
+        ResetNativeAudioForSession();
         if (NativeInterfaceAudio.CommandCue(command, model.Snapshot?.Players.FirstOrDefault()) is { } cue)
             inventoryCues.Register(sequence, cue.Id, cue.AutoEquip);
+        if (musicTravel.Queue(model.Snapshot, sequence, command)) UpdateNativeAudioScene();
     }
 
-    partial void ObserveNativeInterfaceReceipt(CommandResult receipt)
+    partial void ObserveNativeAudioReceipt(CommandResult receipt, bool retryPending)
     {
-        ResetInventoryCuesForSession();
+        ResetNativeAudioForSession();
+        musicTravel.Complete(receipt, retryPending);
         if (inventoryCues.Complete(receipt) is { } cue) Audio.PlayInterface(cue.Id, cue.AutoEquip);
     }
 
-    partial void ObserveNativeInterfaceRetry(ulong previousSequence, ulong nextSequence)
+    partial void ObserveNativeAudioRetry(ulong previousSequence, ulong nextSequence)
     {
-        ResetInventoryCuesForSession();
+        ResetNativeAudioForSession();
         inventoryCues.Retry(previousSequence, nextSequence);
+        musicTravel.Retry(previousSequence, nextSequence);
     }
 }

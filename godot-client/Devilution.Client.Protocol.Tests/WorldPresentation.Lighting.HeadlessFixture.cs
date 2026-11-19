@@ -67,7 +67,7 @@ namespace Godot
         public void Update(Image image) => Updates++;
         public void Dispose() { }
     }
-    public partial class CanvasItem
+    public partial class CanvasItem : Node
     {
         public Vector2 LightCell { get; private set; }
         public Vector2 LightPosition { get; private set; }

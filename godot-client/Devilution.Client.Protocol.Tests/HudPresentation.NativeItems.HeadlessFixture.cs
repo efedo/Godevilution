@@ -4,12 +4,11 @@ using Devilution.Protocol.V1;
 namespace Godot
 {
     public partial class CanvasItem { public enum TextureFilterEnum { Nearest } }
-    public class Control : CanvasItem { public enum MouseFilterEnum { Ignore } }
+    public partial class Control : CanvasItem { public enum MouseFilterEnum { Ignore, Stop } }
     public sealed class TextureRect : Control
     {
         public enum ExpandModeEnum { IgnoreSize }
         public enum StretchModeEnum { Keep }
-        public MouseFilterEnum MouseFilter { get; set; }
         public int ZIndex { get; set; }
         public ExpandModeEnum ExpandMode { get; set; }
         public StretchModeEnum StretchMode { get; set; }
@@ -19,7 +18,13 @@ namespace Godot
         public Vector2 Position { get; set; }
     }
     public sealed class Texture2D(int width, int height) { public Vector2 GetSize() => new(width, height); }
-    public sealed class Button { public void AddChild(TextureRect icon) { } }
+    public sealed class Button : Control
+    {
+        public string Text { get; set; } = "";
+        public event Action? Pressed;
+        public void Press() => Pressed?.Invoke();
+        public void GrabFocus() { }
+    }
     public static class Input
     {
         public enum MouseModeEnum { Visible, Hidden, Captured }
@@ -43,6 +48,8 @@ namespace Devilution.Client
     }
     public partial class HudPresentation : Godot.HudNodeFixture
     {
+        private readonly Godot.Control nativePanel = new();
+        private readonly Godot.Control nativeLootCanvas = new();
         private void AddChild(Godot.TextureRect child) { }
         internal void BindHeadlessNativeIcons(NativeSpriteCatalog? catalog, string? hash, uint level)
         {

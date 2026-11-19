@@ -1,0 +1,31 @@
+using Devilution.Client.PresentationAssets;
+using Devilution.Client.Protocol;
+
+namespace Devilution.Client;
+
+public partial class HudPresentation
+{
+    private NativeHudPreferences infoOptions;
+    internal event Action<bool>? GroundLabelsChanged;
+
+    internal void ApplyInformationOptions(ClientOptions options)
+    {
+        var preferences = new NativeHudPreferences(options.FloatingItemInfo, options.GroundLabels, options.MonsterType,
+            options.EnemyHealthBar, options.ResourceValues, options.ExperienceBar);
+        if (preferences == infoOptions) return;
+        infoOptions = preferences;
+        nativePanel?.QueueRedraw();
+        nativeLootCanvas?.QueueRedraw();
+    }
+
+    internal bool GroundLabelsVisible(bool altPressed, bool shiftPressed)
+        => infoOptions.LabelsVisible(altPressed && !shiftPressed);
+
+    // ToggleItemLabelHighlight changes the saved preference. Alt alone is the momentary override.
+    internal bool TryToggleGroundLabels(bool shiftPressed)
+    {
+        if (!shiftPressed) return false;
+        GroundLabelsChanged?.Invoke(!infoOptions.GroundLabels);
+        return true;
+    }
+}

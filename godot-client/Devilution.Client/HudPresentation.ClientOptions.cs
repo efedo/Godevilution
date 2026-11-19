@@ -10,7 +10,6 @@ public partial class HudPresentation
     internal event Action<bool, bool>? AccessibilityChanged;
     internal bool OptionsOpen { get; set; }
 
-    private NativeHudPreferences infoOptions;
     private (string Name, string Detail, float? Fraction, Vector2? ItemAnchor)? hoverInformation;
 
     internal void SetAccessibility(bool highContrast, bool showDiagnostics)
@@ -20,16 +19,6 @@ public partial class HudPresentation
         diagnostics.Visible = showDiagnostics;
         ApplyAccessibility();
         nativePanel?.QueueRedraw();
-    }
-
-    internal void ApplyInformationOptions(ClientOptions options)
-    {
-        var preferences = new NativeHudPreferences(options.FloatingItemInfo, options.GroundLabels, options.MonsterType,
-            options.EnemyHealthBar, options.ResourceValues, options.ExperienceBar);
-        if (preferences == infoOptions) return;
-        infoOptions = preferences;
-        nativePanel?.QueueRedraw();
-        nativeLootCanvas?.QueueRedraw();
     }
 
     private void UpdateHoverInformation(WorldPresentation world, bool ownsPointer, Vector2 mouse)

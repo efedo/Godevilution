@@ -13,19 +13,27 @@ public readonly record struct NativeAudioSettings(int MusicVolume, int SfxVolume
     public bool MusicOff => MusicMuted || MusicVolume <= MinVolume;
     public bool SfxOff => SfxMuted || SfxVolume <= MinVolume;
 
+    // GamemenuMusicVolume/GamemenuSoundVolume enable playback when a slider rises above VOLUME_MIN.
+    public NativeAudioSettings AdjustMusicSlider(int volume)
+        => this with { MusicVolume = ClampVolume(volume), MusicMuted = volume <= MinVolume && MusicMuted };
+
+    public NativeAudioSettings AdjustSoundSlider(int volume)
+        => this with { SfxVolume = ClampVolume(volume), SfxMuted = volume <= MinVolume && SfxMuted };
+
     public NativeAudioSettings Normalize()
         => this with { MusicVolume = ClampVolume(MusicVolume), SfxVolume = ClampVolume(SfxVolume) };
 
     public static NativeAudioSettings Load(IClientSettingsStore store)
         => new NativeAudioSettings(Read(store, "music_volume"), Read(store, "sfx_volume"), Read(store, "music_muted") == 1, Read(store, "sfx_muted") == 1).Normalize();
 
-    public void Save(IClientSettingsStore store)
+    public void Save(IClientSettingsStore store, NativeAudioSettings? previous = null)
     {
         var settings = Normalize();
-        store.SetInt(Section, "music_volume", settings.MusicVolume);
-        store.SetInt(Section, "sfx_volume", settings.SfxVolume);
-        store.SetInt(Section, "music_muted", settings.MusicMuted ? 1 : 0);
-        store.SetInt(Section, "sfx_muted", settings.SfxMuted ? 1 : 0);
+        var before = previous?.Normalize();
+        if (settings.MusicVolume != before?.MusicVolume) store.SetInt(Section, "music_volume", settings.MusicVolume);
+        if (settings.SfxVolume != before?.SfxVolume) store.SetInt(Section, "sfx_volume", settings.SfxVolume);
+        if (settings.MusicMuted != before?.MusicMuted) store.SetInt(Section, "music_muted", settings.MusicMuted ? 1 : 0);
+        if (settings.SfxMuted != before?.SfxMuted) store.SetInt(Section, "sfx_muted", settings.SfxMuted ? 1 : 0);
     }
 
     // SoundSample::VolumeLogToLinear remaps the user slider to [-10000, 0] before applying pow(10, level/3321.9281).

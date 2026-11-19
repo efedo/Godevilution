@@ -112,6 +112,9 @@
              Link="Acceptance/NativeCatacombsRequiredDoor.cs" />
     <Compile Include="../Devilution.Client/Acceptance/AcceptanceTickBudget.cs"
              Link="Acceptance/AcceptanceTickBudget.cs" />
+    <Compile Include="../Devilution.Client/NativeAudioMixer*.cs" Link="Presentation/%(Filename)%(Extension)" />
+    <Compile Include="../Devilution.Client/HudPresentation.GroundLabelInput.cs" Link="Presentation/HudPresentation.GroundLabelInput.cs" />
+    <Compile Include="../Devilution.Client/OptionsPresentation.cs" Link="Presentation/OptionsPresentation.cs" />
     <Compile Include="../Devilution.Client/PresentationAssets/Native*.cs"
              Link="PresentationAssets/%(Filename)%(Extension)" />
     <Compile Include="../../tools/Native.PlayerArt/*.cs"

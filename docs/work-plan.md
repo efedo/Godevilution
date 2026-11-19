@@ -221,12 +221,12 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
   Launches stage selected packs, and setup reclaims art once all current markers and leases release it.
 - B2 publishes scoped native cues with the chosen variant. B3 plays live, admitted cues and footsteps
   through the native mixer and stops speech on dismissal or scene change. Audible verification remains.
-- B4 binds streamed music to the title and admitted dungeon family, keeps playback through same-family
-  transitions and focus mutes, and uses native samples for interface actions. A4 can yield the music
-  channel during movies.
-- C1 adds the temporary game-menu Options screen and migrates settings in place. Gamma uses the
-  existing brightness value, and speed uses negotiated single-player control. The host cannot yet
-  change pause, run-in-Town, friendly-fire, quest or pickup rules through this menu.
+- B4 binds streamed music to the title and admitted dungeon family, stops before known cross-family loads
+  and retries failed streams on floor admission. Same-family playback, focus mute and native interface cues are supported.
+  A4 can yield the music channel during movies.
+- C1 adds the temporary game-menu Options screen, migrates staged preferences once and merges edits from shared clients.
+  Gamma uses the existing brightness value, and speed uses negotiated single-player control.
+  Pause, run-in-Town, friendly-fire, quest and pickup rules await host support.
 - Remaining UI work includes quest and store flows, belt and spellbook details, live HUD and automap
   parity, screens and native menus.
 - Move the acceptance harness out of the shipped client assembly or behind a
