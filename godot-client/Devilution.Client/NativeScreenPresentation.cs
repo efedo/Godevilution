@@ -132,6 +132,8 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
     {
         loading.Advance(delta);
         UpdateMovie(delta);
+        // Startup and attract movies cover the front end; cutscenes and death stay over the world.
+        Layer = IsPlayingMovie ? 101 : 30;
         var active = BlocksGameplay || death;
         if (active || rendering) RenderScreens(GetViewport().GetVisibleRect().Size);
         rendering = active;

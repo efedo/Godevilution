@@ -9,6 +9,14 @@ public partial class Main
     private ClientOptions options = new();
     private ClientOptions savedOptions = new();
     private OptionsPresentation? optionsPanel;
+    private ClientBindingsPresentation? bindingsPanel;
+    private Translation? clientTranslation;
+    private Label? fpsLabel;
+    private int displayedFps = -1;
+    private bool BindingsOpen => bindingsPanel?.Visible == true;
+    private AuthoritativeClient? focusPauseOwner;
+    private long? focusPauseEpoch;
+    private bool? pendingFocusState;
     private bool persistentOptions;
     private double optionsSaveDelay;
 
@@ -30,11 +38,15 @@ public partial class Main
     {
         optionsPanel = new OptionsPresentation();
         AddChild(optionsPanel);
+        optionsPanel.BindingsRequested += OpenBindingsPanel;
         optionsPanel.Changed += SetClientOptions;
         optionsPanel.SpeedRequested += SetOptionsGameSpeed;
         optionsPanel.VisibilityChanged += () => {
             presentation.OptionsOpen = OptionsOpen;
-            if (!OptionsOpen) RestoreMenuAfterOptions();
+            if (!OptionsOpen) {
+                bindingsPanel?.Close();
+                RestoreMenuAfterOptions();
+            }
         };
         presentation.OptionsRequested += () => {
             if (sessionMenus is not null && client?.IsConnected == true) OpenGameMenu(optionsFirst: true);
@@ -50,12 +62,22 @@ public partial class Main
 
     private bool OptionsOpen => optionsPanel?.Visible == true;
 
+    private void OpenBindingsPanel()
+    {
+        if (bindingsPanel is null) {
+            bindingsPanel = new ClientBindingsPresentation();
+            AddChild(bindingsPanel);
+            bindingsPanel.Changed += bindings => SetClientOptions(options with { Bindings = bindings });
+        }
+        bindingsPanel.Open(options.Bindings);
+    }
+
     private void OpenOptionsPanel()
     {
         heldMouseWalk = false;
         heldEntityAttack.Release();
         CancelTravel("Travel cancelled by the options menu.");
-        optionsPanel!.Open(options, CurrentSpeedOption());
+        optionsPanel!.Open(options, CurrentSpeedOption(), CurrentNativeOptionAvailability(), AudioServer.GetOutputDeviceList());
     }
 
     private void SetClientOptions(ClientOptions value)
@@ -71,6 +93,10 @@ public partial class Main
 
     private void ApplyLocalOptions(ClientOptions? before)
     {
+        if (options.Bindings != before?.Bindings) clientBindings.Apply(options.Bindings);
+        if (options.Language != before?.Language && persistentOptions) ApplyClientLanguage();
+        if (world is not null) world.NativeColorCycling = options.ColorCycling;
+        if (options.ShowFps != before?.ShowFps) SetFpsVisible(options.ShowFps);
         if (options.Brightness != before?.Brightness) {
             screenBrightness.SetBrightness(options.Brightness);
             hud?.SetBrightness(options.Brightness);
@@ -88,8 +114,9 @@ public partial class Main
         hud?.ApplyInformationOptions(options);
         if (Audio is not null) {
             if (options.Audio != before?.Audio) Audio.SetSettings(options.Audio);
-            if (options.WalkingVolume != before?.WalkingVolume || options.AutoEquipVolume != before?.AutoEquipVolume)
-                Audio.SetEffectVolumes(options.WalkingVolume, options.AutoEquipVolume);
+            if (options.WalkingVolume != before?.WalkingVolume || options.WalkingSound != before?.WalkingSound
+                || options.AutoEquipVolume != before?.AutoEquipVolume)
+                ApplyEffectVolumes();
             if (options.MuteOnFocusLoss != before?.MuteOnFocusLoss) UpdateNativeAudioScene();
         }
         if (persistentOptions) ApplyDisplayOptions(before);
@@ -98,6 +125,10 @@ public partial class Main
     private void ApplyDisplayOptions(ClientOptions? before)
     {
         var window = GetWindow();
+        if (options.AudioDevice != before?.AudioDevice && (before is not null || options.AudioDevice.Length > 0)) {
+            var outputs = AudioServer.GetOutputDeviceList();
+            AudioServer.OutputDevice = outputs.Contains(options.AudioDevice, StringComparer.Ordinal) ? options.AudioDevice : "Default";
+        }
         if (options.Fullscreen != before?.Fullscreen && (before is not null || options.Fullscreen))
             window.Mode = options.Fullscreen ? Window.ModeEnum.Fullscreen : Window.ModeEnum.Windowed;
         if (!options.Fullscreen && (options.ResolutionWidth != before?.ResolutionWidth || before?.Fullscreen == true)
@@ -121,9 +152,24 @@ public partial class Main
 
     private void UpdateOptions(double delta)
     {
+        UpdateNativeTitle();
+        if (persistentOptions) {
+            UpdateWindowInput();
+            UpdateFocusPause();
+        }
+        if (fpsLabel?.Visible == true) {
+            var fps = (int)Engine.GetFramesPerSecond();
+            if (displayedFps != fps) {
+                displayedFps = fps;
+                fpsLabel.Text = $"{fps} FPS";
+            }
+        }
         if (OptionsOpen) {
             if (sessionTransition || characterSetup?.Visible == true) optionsPanel!.Hide();
-            else optionsPanel!.ObserveSpeed(CurrentSpeedOption());
+            else {
+                optionsPanel!.ObserveSpeed(CurrentSpeedOption());
+                optionsPanel.ObserveOptions(CurrentNativeOptionAvailability());
+            }
         }
         if (optionsSaveDelay <= 0) return;
         optionsSaveDelay -= delta;
@@ -165,6 +211,100 @@ public partial class Main
         } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
             GD.PushWarning($"Client options could not save settings: {error.Message}");
         }
+    }
+
+    private void ApplyClientLanguage()
+    {
+        if (clientTranslation is not null) {
+            TranslationServer.RemoveTranslation(clientTranslation);
+            clientTranslation.Dispose();
+            clientTranslation = null;
+        }
+        if (options.Language != "en") {
+            clientTranslation = new Translation { Locale = options.Language };
+            foreach (var (source, translated) in NativeClientLanguage.Load(options.Language))
+                clientTranslation.AddMessage(source, translated);
+            TranslationServer.AddTranslation(clientTranslation);
+        }
+        // Use the neutral setting for missing messages, regardless of the OS language.
+        TranslationServer.SetLocale(options.Language);
+    }
+
+    private void ApplyWorldZoom()
+    {
+        if (world is null) return;
+        var transform = NativeWorldZoom.Resolve(options.Zoom, worldFrame.Size.X, worldFrame.Size.Y);
+        var offset = new Vector2(transform.OffsetX, transform.OffsetY);
+        var scale = new Vector2(transform.Scale, transform.Scale);
+        if (world.Position != offset) world.Position = offset;
+        if (world.Scale != scale) world.Scale = scale;
+    }
+
+    private void SetFpsVisible(bool visible)
+    {
+        if (fpsLabel is null && visible) {
+            var layer = new CanvasLayer { Layer = 31 };
+            AddChild(layer);
+            fpsLabel = new Label { Position = new(8, 4), MouseFilter = Control.MouseFilterEnum.Ignore };
+            layer.AddChild(fpsLabel);
+        }
+        if (fpsLabel is not null) fpsLabel.Visible = visible;
+    }
+
+    private void UpdateWindowInput()
+    {
+        var confine = options.GrabInput && audioFocused && !NativeScreensBlockGameplay;
+        var current = Input.MouseMode;
+        var next = current switch {
+            Input.MouseModeEnum.Visible when confine => Input.MouseModeEnum.Confined,
+            Input.MouseModeEnum.Hidden when confine => Input.MouseModeEnum.ConfinedHidden,
+            Input.MouseModeEnum.Confined when !confine => Input.MouseModeEnum.Visible,
+            Input.MouseModeEnum.ConfinedHidden when !confine => Input.MouseModeEnum.Hidden,
+            _ => current,
+        };
+        if (next != current) Input.MouseMode = next;
+    }
+
+    private NativeOptionAvailability CurrentNativeOptionAvailability()
+        => new(client?.ServerGameMode ?? Devilution.Protocol.V1.GameMode.Unspecified,
+            client?.IsConnected == true, client?.CanPauseSession == true);
+
+    private void UpdateFocusPause()
+    {
+        var active = client;
+        if (active is null || !active.IsConnected || sessionTransition) {
+            focusPauseOwner = null;
+            pendingFocusState = null;
+            return;
+        }
+        var epoch = active.InitialConnectionObservation?.AttemptEpoch;
+        if (focusPauseEpoch != epoch) {
+            focusPauseEpoch = epoch;
+            focusPauseOwner = null;
+            pendingFocusState = null;
+        }
+        var owned = ReferenceEquals(focusPauseOwner, active);
+        if (menuFlow.InGameMenu && owned) {
+            // Closing the menu now owns resuming this pause.
+            focusPauseOwner = null;
+            owned = false;
+        }
+        var focus = audioFocused;
+        var focusedOrDisabled = focus || !options.PauseOnFocusLoss;
+        if (pendingFocusState == focusedOrDisabled) return;
+        var action = NativeFocusPause.Decide(options.PauseOnFocusLoss, focus,
+            menuBusy || menuFlow.InGameMenu || active.SessionMenuRequestPending || NativeScreensBlockGameplay,
+            CurrentNativeOptionAvailability().CanPauseOnFocusLoss, active.SessionPaused, owned);
+        if (action == NativeFocusPauseAction.None) {
+            pendingFocusState = null;
+            return;
+        }
+        pendingFocusState = focusedOrDisabled;
+        RunMenuOperation(async () => {
+            await ApplyMenuOperationAsync(action == NativeFocusPauseAction.Pause
+                ? Devilution.Protocol.V1.SessionMenuOperation.Pause : Devilution.Protocol.V1.SessionMenuOperation.Resume);
+            focusPauseOwner = action == NativeFocusPauseAction.Pause ? active : null;
+        });
     }
 
     private void ApplyBrightness(int brightness) => SetClientOptions(options with { Brightness = brightness });

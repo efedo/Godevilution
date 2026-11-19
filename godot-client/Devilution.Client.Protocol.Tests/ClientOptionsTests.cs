@@ -146,5 +146,8 @@ public sealed class ClientOptionsTests
         public Dictionary<(string Section, string Key), int> Values { get; } = [];
         public bool TryGetInt(string section, string key, out int value) => Values.TryGetValue((section, key), out value);
         public void SetInt(string section, string key, int value) => Values[(section, key)] = value;
+        public Dictionary<(string Section, string Key), string> Strings { get; } = [];
+        public bool TryGetString(string section, string key, out string value) => Strings.TryGetValue((section, key), out value!);
+        public void SetString(string section, string key, string value) => Strings[(section, key)] = value;
     }
 }

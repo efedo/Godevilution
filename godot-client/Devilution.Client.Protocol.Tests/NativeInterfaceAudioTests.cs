@@ -61,6 +61,24 @@ public sealed class NativeInterfaceAudioTests
             new Command { SplitGoldRequested = new SplitGoldRequested() }, player));
     }
 
+    [Fact]
+    public void OptionalWorldPickupSoundUsesNativeGrabOnlyAfterAdmissionAndLeavesGoldToTheHost()
+    {
+        var snapshot = new Snapshot();
+        snapshot.WorldItems.Add(new WorldItemSnapshot { EntityId = 23, State = new() { NativeCursorGraphic = 32 } });
+        snapshot.WorldItems.Add(new WorldItemSnapshot { EntityId = 24, State = new() { NativeCursorGraphic = 4 } });
+        var command = new Command { PickupWorldItemRequested = new() { ItemEntityId = 23 } };
+        var cue = NativeInterfaceAudio.WorldPickupCue(command, snapshot);
+        Assert.Equal("sfx/GrabItem", cue);
+        var receipts = new NativeInventoryCueReceipts();
+        receipts.Register(1, cue!);
+        Assert.Null(receipts.Complete(new CommandResult { ClientSequence = 1, Status = CommandStatus.Rejected }));
+        receipts.Register(2, cue!);
+        Assert.Equal((cue, false), receipts.Complete(new CommandResult { ClientSequence = 2, Status = CommandStatus.Accepted }));
+        command.PickupWorldItemRequested.ItemEntityId = 24;
+        Assert.Null(NativeInterfaceAudio.WorldPickupCue(command, snapshot));
+    }
+
     [Theory]
     [InlineData(CommandStatus.Rejected, CommandRejectReason.InvalidTarget, true)]
     [InlineData(CommandStatus.Rejected, CommandRejectReason.TooLate, false)]

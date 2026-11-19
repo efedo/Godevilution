@@ -21,13 +21,14 @@ namespace Godot
     public sealed class Button : Control
     {
         public string Text { get; set; } = "";
+        public bool Disabled { get; set; }
         public event Action? Pressed;
         public void Press() => Pressed?.Invoke();
         public void GrabFocus() { }
     }
-    public static class Input
+    public static partial class Input
     {
-        public enum MouseModeEnum { Visible, Hidden, Captured }
+        public enum MouseModeEnum { Visible, Hidden, Captured, Confined, ConfinedHidden }
         public static MouseModeEnum MouseMode { get; set; }
     }
     public class HudNodeFixture { public virtual void _ExitTree() { } }

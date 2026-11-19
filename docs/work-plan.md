@@ -225,12 +225,14 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
 - B4 binds streamed music to the title and admitted dungeon family, stops before known cross-family loads
   and retries failed streams on floor admission. Same-family playback, focus mute and native interface cues are supported.
 - A4 adds private schema-18 Smacker conversion, native loading art and progress, palette fades, death/restart and ending screens.
-  C2 can await the intro or an individual movie. Windowed playback evidence follows menu integration.
+  C3 wires startup movies, title and 30-second attract playback to the front end. Windowed playback evidence remains open.
 - C1 adds the temporary game-menu Options screen, migrates staged preferences once and merges edits from shared clients.
   Gamma uses the existing brightness value, and speed uses negotiated single-player control.
   Walking volume controls B3 footsteps. Run-in-Town, friendly-fire, quest and pickup rules await host support.
 - C2 adds the temporary title/menu flow, hero roster, local hosting and direct join, and authority-paused single-player
-  Save and Load. Native menu artwork, movies and live Godot menu checks remain queued.
+  Save and Load. C3 adds native Help, Support and Credits, persistent keyboard/gamepad bindings,
+  language selection from the public catalogs and additional local settings. Unsupported rules display
+  their host requirement. Full menu styling and live Godot checks remain open.
 - Remaining UI work includes quest and store flows, belt and spellbook details, live HUD and automap
   parity and native menus.
 - Move the acceptance harness out of the shipped client assembly or behind a

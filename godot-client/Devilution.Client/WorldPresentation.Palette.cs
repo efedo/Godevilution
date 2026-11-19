@@ -120,6 +120,7 @@ public partial class WorldPresentation
         => nativePaletteActive && nativePaletteLevel.HasValue ? nativePalettePath : null;
     private ShaderMaterial? nativePaletteMaterial;
     private int nativePalettePhase = -1;
+    internal bool NativeColorCycling { get; set; } = true;
 
     private void RefreshNativePalette(ShaderMaterial material, uint level, ulong completedTick, bool nativeScene)
     {
@@ -153,7 +154,7 @@ public partial class WorldPresentation
                 nativePaletteBlend = ImageTexture.CreateFromImage(blend);
             }
         }
-        var phase = nativePaletteCycle.Advance(level, location, completedTick);
+        var phase = nativePaletteCycle.Advance(level, location, completedTick, NativeColorCycling);
         if (!ReferenceEquals(nativePaletteMaterial, material) || nativePaletteActive != (nativePaletteLookup is not null)) {
             nativePaletteMaterial = material;
             nativePaletteActive = nativePaletteLookup is not null;

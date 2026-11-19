@@ -123,26 +123,38 @@ public partial class HudPresentation
         => before is not null && after is not null && before.LevelId == after.LevelId && before.PositionX == after.PositionX
             && before.PositionY == after.PositionY && before.FacingDirection == after.FacingDirection;
 
-    internal bool HandleNativeHudKey(InputEventKey key)
+    internal bool DismissNativeHud()
     {
-        if (!HasNativeHud || !Visible || key.CtrlPressed || key.MetaPressed) return false;
-        if (key.Keycode == Key.Escape) {
-            if (NativeOwnedItemTargeting) ClearSelectedItem();
-            else if (nativeGoldSplit?.Visible == true) CloseNativeGoldSplit();
-            else if (nativeDialogue?.Visible == true) nativeDialogue.Hide();
-            else if (nativeTalkOpen) { ActivateNativePanelButton(6); return true; }
-            else if (nativeMap.Open) { nativeMap.Close(); nativeMapCanvas!.Hide(); }
-            else if (sidePanel!.Visible) CloseNativeSidePanel();
-            else if (nativeLeftPanel!.Visible) { nativeLeftPanel.Hide(); layoutDirty = true; }
-            else return false;
-            InterfaceCue?.Invoke(NativeInterfaceCue.Back);
-            return true;
-        }
-        if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return false;
+        if (!HasNativeHud || !Visible) return false;
+        if (NativeOwnedItemTargeting) ClearSelectedItem();
+        else if (nativeGoldSplit?.Visible == true) CloseNativeGoldSplit();
+        else if (nativeDialogue?.Visible == true) nativeDialogue.Hide();
+        else if (nativeTalkOpen) { ActivateNativePanelButton(6); return true; }
+        else if (nativeMap.Open) { nativeMap.Close(); nativeMapCanvas!.Hide(); }
+        else if (sidePanel!.Visible) CloseNativeSidePanel();
+        else if (nativeLeftPanel!.Visible) { nativeLeftPanel.Hide(); layoutDirty = true; }
+        else return false;
+        InterfaceCue?.Invoke(NativeInterfaceCue.Back);
+        return true;
+    }
+
+    internal void ClosePanelsForHelp()
+    {
+        if (!HasNativeHud) return;
+        TryDismissNativeDialogue();
+        if (sidePanel!.Visible) HideNativeSidePanel();
+        if (nativeLeftPanel!.Visible) { nativeLeftPanel.Hide(); layoutDirty = true; }
+    }
+
+    internal bool NativeSpellSelectionOpen => HasNativeHud && nativeSpellbook?.IsVisibleInTree() == true;
+
+    internal bool HandleBoundHudAction(ClientAction action, bool shift)
+    {
+        if (!HasNativeHud || !Visible || GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return false;
         if (nativeMap.Open && nativeMapPlayer is { } player) {
-            var delta = key.Keycode switch {
-                Key.Up => new MapPoint(-1, -1), Key.Down => new MapPoint(1, 1),
-                Key.Left => new MapPoint(-1, 1), Key.Right => new MapPoint(1, -1), _ => default,
+            var delta = action switch {
+                ClientAction.StepUp => new MapPoint(-1, -1), ClientAction.StepDown => new MapPoint(1, 1),
+                ClientAction.StepLeft => new MapPoint(-1, 1), ClientAction.StepRight => new MapPoint(1, -1), _ => default,
             };
             if (delta != default) {
                 nativeMap.Move(delta, player.PositionX, player.PositionY);
@@ -150,14 +162,23 @@ public partial class HudPresentation
                 return true;
             }
         }
-        switch (key.Keycode) {
-        case Key.Tab: ToggleNativeAutomap(); return true;
-        case Key.C: ActivateNativePanelButton(0); return true;
-        case Key.I: ActivateNativePanelButton(4); return true;
-        case Key.B: ActivateNativePanelButton(5); return true;
-        case Key.L: ActivateNativePanelButton(1); return true;
-        case Key.Enter: ActivateNativePanelButton(6); return true;
-        case Key.Alt: return TryToggleGroundLabels(key.ShiftPressed);
+        switch (action) {
+        case ClientAction.Automap: ToggleNativeAutomap(); return true;
+        case ClientAction.Character: ActivateNativePanelButton(0); return true;
+        case ClientAction.Inventory: ActivateNativePanelButton(4); return true;
+        case ClientAction.Spellbook: ActivateNativePanelButton(5); return true;
+        case ClientAction.Speedbook:
+            // Cancel an open panel first, as the native padmapper does with its shared button.
+            if (!DismissNativeHud()) ActivateNativePanelButton(5);
+            return true;
+        case ClientAction.QuestLog: ActivateNativePanelButton(1); return true;
+        case ClientAction.Chat: ActivateNativePanelButton(6); return true;
+        case ClientAction.GroundLabels: return TryToggleGroundLabels(shift);
+        case ClientAction.HidePanels:
+            if (nativeMap.Open) { nativeMap.Close(); nativeMapCanvas!.Hide(); }
+            if (sidePanel!.Visible) CloseNativeSidePanel();
+            if (nativeLeftPanel!.Visible) { nativeLeftPanel.Hide(); layoutDirty = true; }
+            return true;
         default: return false;
         }
     }

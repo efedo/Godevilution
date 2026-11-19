@@ -26,10 +26,9 @@ public partial class Main
         nativeScreens = new NativeScreenPresentation { Name = "NativeScreens" };
         nativeScreens.Configure(Audio, SetNativeMovieAudioActive, () => RequestTownRestart());
         AddChild(nativeScreens);
-        _ = PlayIntro();
     }
 
-    /** C2's title can await the same one-shot startup playlist the ordinary launch starts. */
+    /** One startup playlist per launch; attract playback is independent of Intro Once. */
     internal Task PlayIntro()
     {
         if (nativeScreens is not { HasMovies: true } screens) return Task.CompletedTask;

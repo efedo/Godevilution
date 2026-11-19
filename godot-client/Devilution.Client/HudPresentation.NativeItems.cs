@@ -75,10 +75,13 @@ public partial class HudPresentation
 
     private void SetSoftwarePointer(bool softwareVisible)
     {
-        if (softwareVisible && Input.MouseMode == Input.MouseModeEnum.Visible) {
-            Input.MouseMode = Input.MouseModeEnum.Hidden; hidItemPointer = true;
+        var mode = Input.MouseMode;
+        if (softwareVisible && mode is Input.MouseModeEnum.Visible or Input.MouseModeEnum.Confined) {
+            Input.MouseMode = mode == Input.MouseModeEnum.Confined ? Input.MouseModeEnum.ConfinedHidden : Input.MouseModeEnum.Hidden;
+            hidItemPointer = true;
         } else if (!softwareVisible && hidItemPointer) {
-            if (Input.MouseMode == Input.MouseModeEnum.Hidden) Input.MouseMode = Input.MouseModeEnum.Visible;
+            if (mode == Input.MouseModeEnum.Hidden) Input.MouseMode = Input.MouseModeEnum.Visible;
+            if (mode == Input.MouseModeEnum.ConfinedHidden) Input.MouseMode = Input.MouseModeEnum.Confined;
             hidItemPointer = false;
         }
     }

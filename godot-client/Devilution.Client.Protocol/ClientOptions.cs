@@ -36,11 +36,24 @@ public sealed record ClientOptions
     public bool EnemyHealthBar { get; init; }
     public bool ResourceValues { get; init; }
     public bool ExperienceBar { get; init; }
+    public ClientBindings Bindings { get; init; } = ClientBindings.Default;
+    public string Language { get; init; } = "en";
+    public bool QuickCast { get; init; }
+    public bool Zoom { get; init; }
+    public bool ColorCycling { get; init; } = true;
+    public bool ShowFps { get; init; }
+    public bool GrabInput { get; init; }
+    public bool PauseOnFocusLoss { get; init; }
+    public bool ShowStoreItemGraphics { get; init; } = true;
+    public bool WalkingSound { get; init; } = true;
+    public bool ItemPickupSound { get; init; }
+    public string AudioDevice { get; init; } = "";
 
     public int ResolutionHeight => ResolutionWidth switch { 960 => 600, 1280 => 720, 1600 => 900, 1920 => 1080, _ => 0 };
 
     public ClientOptions Normalize() => this with {
         Audio = Audio.Normalize(),
+        Language = NativeClientLanguage.Resolve(Language),
         Intro = Enum.IsDefined(Intro) ? Intro : ClientIntro.Once,
         Splash = Enum.IsDefined(Splash) ? Splash : ClientSplash.LogoAndTitle,
         Brightness = NativeBrightness.Normalize(Brightness),
@@ -80,6 +93,18 @@ public sealed record ClientOptions
             EnemyHealthBar = Flag("interface", "enemy_health_bar"),
             ResourceValues = Flag("interface", "resource_values"),
             ExperienceBar = Flag("interface", "experience_bar"),
+            Bindings = ClientBindings.Load(store),
+            Language = store.TryGetString("language", "code", out var language) ? language : "en",
+            QuickCast = Flag("gameplay", "quick_cast"),
+            Zoom = Flag("graphics", "zoom"),
+            ColorCycling = Flag("graphics", "color_cycling", true),
+            ShowFps = Flag("graphics", "show_fps"),
+            GrabInput = Flag("gameplay", "grab_input"),
+            PauseOnFocusLoss = Flag("gameplay", "pause_on_focus_loss"),
+            ShowStoreItemGraphics = Flag("interface", "store_item_graphics", true),
+            WalkingSound = Flag("audio", "walking_sound", true),
+            ItemPickupSound = Flag("audio", "item_pickup_sound"),
+            AudioDevice = store.TryGetString("audio", "device", out var device) ? device : "",
         }.Normalize();
     }
 
@@ -121,6 +146,18 @@ public sealed record ClientOptions
         Flag("interface", "enemy_health_bar", value.EnemyHealthBar, before?.EnemyHealthBar);
         Flag("interface", "resource_values", value.ResourceValues, before?.ResourceValues);
         Flag("interface", "experience_bar", value.ExperienceBar, before?.ExperienceBar);
+        value.Bindings.Save(store, before?.Bindings);
+        if (value.Language != before?.Language) store.SetString("language", "code", value.Language);
+        Flag("gameplay", "quick_cast", value.QuickCast, before?.QuickCast);
+        Flag("graphics", "zoom", value.Zoom, before?.Zoom);
+        Flag("graphics", "color_cycling", value.ColorCycling, before?.ColorCycling);
+        Flag("graphics", "show_fps", value.ShowFps, before?.ShowFps);
+        Flag("gameplay", "grab_input", value.GrabInput, before?.GrabInput);
+        Flag("gameplay", "pause_on_focus_loss", value.PauseOnFocusLoss, before?.PauseOnFocusLoss);
+        Flag("interface", "store_item_graphics", value.ShowStoreItemGraphics, before?.ShowStoreItemGraphics);
+        Flag("audio", "walking_sound", value.WalkingSound, before?.WalkingSound);
+        Flag("audio", "item_pickup_sound", value.ItemPickupSound, before?.ItemPickupSound);
+        if (value.AudioDevice != before?.AudioDevice) store.SetString("audio", "device", value.AudioDevice);
         store.SetInt(VersionSection, VersionKey, Version);
         return true;
     }

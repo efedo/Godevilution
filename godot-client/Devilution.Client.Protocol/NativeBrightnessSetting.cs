@@ -5,6 +5,12 @@ public interface IClientSettingsStore
 {
     bool TryGetInt(string section, string key, out int value);
     void SetInt(string section, string key, int value);
+    bool TryGetString(string section, string key, out string value)
+    {
+        value = "";
+        return false;
+    }
+    void SetString(string section, string key, string value) { }
 }
 
 /** The persisted brightness option: graphics/brightness in user://settings.cfg. */

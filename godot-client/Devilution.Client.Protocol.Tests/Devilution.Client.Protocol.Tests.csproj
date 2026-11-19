@@ -16,6 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../Devilution.Client/GodotClientBindings.cs" Link="Input/GodotClientBindings.cs" />
     <Compile Include="../Devilution.Client/Acceptance/TownCaptureSequence.cs" Link="Acceptance/TownCaptureSequence.cs" />
     <Compile Include="../Devilution.Client/Acceptance/TownCaptureRun.cs" Link="Acceptance/TownCaptureRun.cs" />
     <Compile Include="../Devilution.Client/Acceptance/TownCaptureRoute.cs" Link="Acceptance/TownCaptureRoute.cs" />

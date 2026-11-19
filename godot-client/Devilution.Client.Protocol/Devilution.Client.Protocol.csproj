@@ -14,6 +14,12 @@
     <EmbeddedResource Include="../../assets/txtdata/items/itemdat.tsv" LogicalName="Devilution.Client.Protocol.NativePlayerItems.tsv" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../legacy-native/ui/help.cpp" LogicalName="NativeMenu.Help" />
+    <EmbeddedResource Include="../../legacy-native/ui/menu/credits_lines.cpp" LogicalName="NativeMenu.Credits" />
+    <EmbeddedResource Include="../../legacy-native/ui/menu/support_lines.cpp" LogicalName="NativeMenu.Support" />
+    <EmbeddedResource Include="../../Translations/*.po" LogicalName="NativeLocale.%(Filename)" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="../../server/src/Devilution.Diablo/NativeObjectCollision.cs" Link="NativeObjectCollision.cs" />
     <Compile Include="../../server/src/Devilution.Diablo/NativeMissileGraphics.cs" Link="NativeMissileGraphics.cs" />
     <!-- Share native path ordering for visual prediction without a simulation dependency. -->

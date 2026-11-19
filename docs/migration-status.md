@@ -28,6 +28,12 @@ copies, per-run diaries or repeated verification transcripts here.
   authoritative cohort and viewer map. Load starts a fresh host from that save, and New Game retains the saved hero.
   Local roster multiplayer uses per-host progression. The native Town profile offers Normal only.
   The direct-connect form retains existing session bookmarks.
+- C3 uses A4's persisted startup movie options and native title, and replays the intro after 30 seconds
+  of idle main-menu time. Help, Support and Credits use the existing native text and private UI art.
+  Keyboard and gamepad bindings save through C1, with clear, conflict transfer and per-device defaults.
+  Language uses the public native gettext catalogs with English fallback. Added local options cover
+  quick cast, zoom, palette cycling, FPS, mouse confinement, store icons, footsteps, pickup sound and audio output.
+  Optional focus pause uses the negotiated single-player capability. Remaining host rules are shown disabled.
 - B2 publishes transient scoped gameplay cues. B3 plays them at their admitted tick, spatializes
   world effects around the presented player, and stops speech on dismissal, scene change or recovery.
   Footsteps come from admitted walk frames. Native fountains play on operation and have no ambient loop.
@@ -37,7 +43,7 @@ copies, per-run diaries or repeated verification transcripts here.
   Existing saves resume under live rules.
 - A4 publishes eight private movies as compressed indexed frames plus streamed PCM, under setup schema 18.
   Native loading screens follow admitted travel. Death uses the pause palette and the existing restart command.
-  The title flow can await Main.PlayIntro or Main.PlayMovie. Intro Once is consumed after the Diablo movie.
+  The title flow awaits Main.PlayIntro. Intro Once is consumed after the Diablo movie.
 - Launches stage only the selected packs. Setup retains current and leased art generations.
   C1 uses `NativeAudioSettings` and `Main.ApplyAudioSettings` for the persisted native -1600 to 0 sliders and independent mutes.
 - Depth journeys select a section and enter its real Town stairs/warp using saved hero flags; fresh-host revisits cover that section's floors. Section-scoped Godot runs await the orchestrator.

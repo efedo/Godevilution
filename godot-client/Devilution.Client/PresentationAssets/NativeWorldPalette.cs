@@ -71,17 +71,20 @@ public static class NativeWorldPalette
 public sealed class NativeWorldPaletteCycle
 {
     private uint? level;
-    private ulong firstTick;
+    private uint phase;
     private ulong lastTick;
     public void Reset() => level = null;
 
-    public int Advance(uint nextLevel, NativeSceneLocation location, ulong tick)
+    public int Advance(uint nextLevel, NativeSceneLocation location, ulong tick, bool enabled = true)
     {
         if (level != nextLevel || tick < lastTick) {
             level = nextLevel;
-            firstTick = tick;
+            phase = 0;
+        } else if (enabled) {
+            var count = (uint)NativeWorldPalette.PhaseCount(location);
+            phase = (phase + (uint)((tick - lastTick) % count)) % count;
         }
         lastTick = tick;
-        return (int)((tick - firstTick) % (uint)NativeWorldPalette.PhaseCount(location));
+        return (int)phase;
     }
 }
