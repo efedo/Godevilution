@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../../protocol/Devilution.Protocol/NativeHeroNameRules.cs" Link="NativeHeroNameRules.cs" />
     <Compile Include="../../../protocol/Devilution.Protocol/NativeDungeonFamilies.cs" Link="NativeDungeonFamilies.cs" />
     <Compile Include="../../../protocol/Devilution.Protocol/LevelMembership.cs" Link="LevelMembership.cs" />
     <Compile Include="../../../protocol/Devilution.Protocol/NativeVision.cs" Link="NativeVision.cs" />

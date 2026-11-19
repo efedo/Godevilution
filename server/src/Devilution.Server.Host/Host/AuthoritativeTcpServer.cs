@@ -667,6 +667,11 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                 return;
             }
 
+            if (ValidateSessionMenuPeer(helloEnvelope.ClientHello) is { } menuRejection) {
+                close.Reject(menuRejection.Code, menuRejection.Detail);
+                await SendErrorAsync(stream, menuRejection.Code, menuRejection.Detail, cancellationToken);
+                return;
+            }
             if (ValidateGameSpeedPeer(helloEnvelope.ClientHello) is { } gameSpeedRejection) {
                 close.Reject(gameSpeedRejection.Code, gameSpeedRejection.Detail);
                 await EnvelopeCodec.WriteAsync(stream, new Envelope { Error = gameSpeedRejection }, cancellationToken);
@@ -727,6 +732,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                     admission.Hello.SupportsLevelScopedIdleReferences = admission.Hello.SupportsSnapshotReferences
                         && helloEnvelope.ClientHello.SupportsLevelScopedIdleReferences;
                     ApplyGameSpeedHello(admission.Hello, helloEnvelope.ClientHello);
+                    ApplySessionMenuHello(admission.Hello, helloEnvelope.ClientHello);
                     await EnvelopeCodec.WriteAsync(
                         stream,
                         new Envelope { ServerHello = admission.Hello! },
@@ -765,6 +771,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                     serverHello.SupportsLevelScopedIdleReferences = serverHello.SupportsSnapshotReferences
                         && helloEnvelope.ClientHello.SupportsLevelScopedIdleReferences;
                     ApplyGameSpeedHello(serverHello, helloEnvelope.ClientHello);
+                    ApplySessionMenuHello(serverHello, helloEnvelope.ClientHello);
 
                     await EnvelopeCodec.WriteAsync(stream, new Envelope { ServerHello = serverHello }, cancellationToken);
                     currentTick = commandServer.WithSynchronizedState(() => AdvanceCurrentTickCore());
@@ -796,6 +803,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                     currentTick,
                     connectionOrdinal,
                     close,
+                    helloEnvelope.ClientHello.SupportsSessionMenu,
                     cancellationToken);
                 return;
             }
@@ -1445,7 +1453,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                 StringComparison.Ordinal);
     }
 
-    private static string SessionIdForToken(string resumeToken)
+    internal static string SessionIdForToken(string resumeToken)
         => Convert.ToHexString(
                 SHA256.HashData(Encoding.UTF8.GetBytes(resumeToken)))
             .ToLowerInvariant();

@@ -205,7 +205,57 @@ public sealed class GameSpeedTests
         Assert.False(session.Hello.GameSpeedControllable);
     }
 
-    private static Envelope Hello(string token, bool supportsGameSpeed) => new() {
+    [Fact]
+    public async Task AuthorityFreezesUntilResumeAndResumesWhenTheOwnerDisconnects()
+    {
+        await using var host = Host.Start(AuthoritativeGameMode.SinglePlayer);
+        using var timeout = Timeout();
+        var token = timeout.Token;
+        await using (var session = await host.ConnectAsync("pause-owner", true, token, supportsMenu: true)) {
+            Assert.True(session.Hello.SupportsSessionPause);
+            host.Time.AdvanceMilliseconds(50);
+            var first = await session.RequestMenuAsync(1, SessionMenuOperation.Pause, token);
+            Assert.True(first.Accepted);
+            Assert.True(first.Paused);
+            host.Time.AdvanceMilliseconds(10_000);
+            Assert.Equal(first.EffectiveTick, host.Clock.CurrentTick);
+
+            var resume = await session.RequestMenuAsync(2, SessionMenuOperation.Resume, token);
+            Assert.True(resume.Accepted);
+            Assert.False(resume.Paused);
+            Assert.Equal(first.EffectiveTick, resume.EffectiveTick);
+            Assert.Equal(first.EffectiveTick, host.Clock.CurrentTick);
+            host.Time.AdvanceMilliseconds(50);
+            Assert.Equal(first.EffectiveTick + 1, host.Clock.CurrentTick);
+            Assert.True((await session.RequestMenuAsync(3, SessionMenuOperation.Pause, token)).Paused);
+        }
+        var pausedTick = host.Clock.CurrentTick;
+        // Host cleanup is asynchronous. Poll a controlled clock until the owner has been released.
+        while (host.Clock.CurrentTick == pausedTick) {
+            host.Time.AdvanceMilliseconds(50);
+            await Task.Delay(10, token);
+        }
+        await using var older = await host.ConnectAsync("pause-owner", false, token);
+        Assert.False(older.Hello.SupportsSessionPause);
+        Assert.False(older.Hello.SupportsSaveGame);
+        Assert.False((await older.RequestMenuAsync(1, SessionMenuOperation.Pause, token)).Accepted);
+    }
+
+    [Fact]
+    public async Task MultiplayerHostRefusesEvenAnExplicitWirePauseRequest()
+    {
+        await using var host = Host.Start(AuthoritativeGameMode.Multiplayer);
+        using var timeout = Timeout();
+        await using var session = await host.ConnectAsync("menu-multi", true, timeout.Token, supportsMenu: true);
+        Assert.False(session.Hello.SupportsSessionPause);
+        var refused = await session.RequestMenuAsync(1, SessionMenuOperation.Pause, timeout.Token);
+        Assert.False(refused.Accepted);
+        Assert.False(refused.Paused);
+        host.Time.AdvanceMilliseconds(50);
+        Assert.True(host.Clock.CurrentTick > refused.EffectiveTick);
+    }
+
+    private static Envelope Hello(string token, bool supportsGameSpeed, bool supportsMenu = false) => new() {
         ClientHello = new ClientHello {
             ClientBuildId = "client-build",
             ProtocolSchemaVersion = "0.1.0",
@@ -213,6 +263,7 @@ public sealed class GameSpeedTests
             ResumeToken = token,
             SupportsClockGatedCommands = true,
             SupportsGameSpeed = supportsGameSpeed,
+            SupportsSessionMenu = supportsMenu,
         },
     };
 
@@ -255,12 +306,13 @@ public sealed class GameSpeedTests
             return new Host { Server = server, Clock = clock, Time = time };
         }
 
-        public async Task<Session> ConnectAsync(string token, bool supportsGameSpeed, CancellationToken cancellationToken)
+        public async Task<Session> ConnectAsync(string token, bool supportsGameSpeed, CancellationToken cancellationToken,
+            bool supportsMenu = false)
         {
             var client = new TcpClient();
             await client.ConnectAsync(IPAddress.Loopback, Server.Port, cancellationToken);
             var stream = client.GetStream();
-            await EnvelopeCodec.WriteAsync(stream, Hello(token, supportsGameSpeed), cancellationToken);
+            await EnvelopeCodec.WriteAsync(stream, Hello(token, supportsGameSpeed, supportsMenu), cancellationToken);
             var hello = await EnvelopeCodec.ReadAsync(stream, cancellationToken);
             Assert.Equal(Envelope.PayloadOneofCase.ServerHello, hello!.PayloadCase);
             var snapshot = await EnvelopeCodec.ReadAsync(stream, cancellationToken);
@@ -274,6 +326,18 @@ public sealed class GameSpeedTests
     private sealed class Session(TcpClient client, NetworkStream stream, ServerHello hello) : IAsyncDisposable
     {
         public ServerHello Hello { get; } = hello;
+
+        public async Task<SessionMenuAck> RequestMenuAsync(ulong requestId, SessionMenuOperation operation, CancellationToken cancellationToken)
+        {
+            await EnvelopeCodec.WriteAsync(stream, new Envelope {
+                SessionMenuRequest = new SessionMenuRequest { RequestId = requestId, Operation = operation },
+            }, cancellationToken);
+            var response = await EnvelopeCodec.ReadAsync(stream, cancellationToken);
+            Assert.NotNull(response);
+            Assert.Equal(Envelope.PayloadOneofCase.SessionMenuAck, response.PayloadCase);
+            Assert.Equal(requestId, response.SessionMenuAck.RequestId);
+            return response.SessionMenuAck;
+        }
 
         public async Task<GameSpeedAck> RequestSpeedAsync(ulong requestId, uint multiplier, CancellationToken cancellationToken)
         {

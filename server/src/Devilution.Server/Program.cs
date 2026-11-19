@@ -100,9 +100,13 @@ internal static class Program
     {
         var startup = Stopwatch.StartNew();
         Console.WriteLine("Server startup: validating persistence.");
+        var menuHost = LocalMenuHostSettings.Read(options);
         // Lease precedes every seed/save-root write, including startup failures.
         using var cohortStore = options.UseCohortPersistence
             ? new AuthoritativeCohortStore(options.SaveRoot) : null;
+        var menuSave = menuHost?.Restore(cohortStore!);
+        if (menuHost is { Load: true } && menuSave is not null)
+            options = options with { Difficulty = menuSave.Difficulty };
         if (cohortStore is not null) {
             // Inspect the existing canonical and original seed before creating
             // any first-publication metadata. Missing-seed/corrupt-root
@@ -143,7 +147,7 @@ internal static class Program
         var worldSeedStore = cohortStore is null
             ? new AuthoritativeWorldSeedStore(options.SaveRoot)
             : cohortStore.CreateWorldSeedStore();
-        var clock = new RealtimeAuthoritativeClock(options.TickRateHz);
+        var clock = new RealtimeAuthoritativeClock(options.TickRateHz, timeProvider: null, startPaused: menuHost?.Owner is not null);
         var adapterPackageLoader = new AuthoritativeGameHostAdapterPackageLoader();
         var adapterPackages = options.GameHostAdapterPackageRoots
             .Select(adapterPackageLoader.LoadDirectory)
@@ -215,6 +219,13 @@ internal static class Program
         var activeRuleset = rulesetRuntime.Active;
         var modulePlan = activeRuleset.ModulePlan;
         var ruleset = activeRuleset.Identity;
+        AuthoritativeMenuHero? menuHero = null;
+        if (menuHost is { Load: false } && menuSave is { Document: var savedHero }) {
+            if (savedHero.Identity.ContentManifestHash != contentManifest.Sha256
+                || savedHero.Identity.RulesetIdentityHash != ruleset.CombinedSha256)
+                throw new InvalidDataException("The saved hero requires the original content and gameplay ruleset.");
+            menuHero = new(savedHero.Participants.Single().SessionId, savedHero.Identity.ModuleId, savedHero.SerializedModuleState);
+        }
         var gameAdapter = new LeasedAuthoritativeGameHostAdapter(rulesetRuntime);
         var commandServer = new AuthoritativeCommandServer(gameAdapter, CommandAdmissionPolicy.ForLiveHost(
             options.TickRateHz, () => clock.SpeedMultiplier)) {
@@ -251,6 +262,11 @@ internal static class Program
             UseClockGatedCommandScheduling = options.UseClockGatedCommandScheduling,
             DefaultGameSpeedMultiplier = options.GameSpeedMultiplier,
             CohortStore = cohortStore,
+            MenuSavePath = menuHost?.Slot,
+            MenuOwnerToken = menuHost?.Owner,
+            MenuDifficulty = options.Difficulty,
+            MenuHero = menuHero,
+            GamePassword = menuHost?.Password,
             CommandLog = commandLog,
             // Immediate scheduling keeps its per-mutation checkpoints.
             CohortCheckpointInterval = options.UseClockGatedCommandScheduling
@@ -310,7 +326,8 @@ internal static class Program
             LoadContentManifest,
             LoadModuleCandidates,
             cancellation.Cancel,
-            cancellation.Token);
+            cancellation.Token,
+            stopOnInputEnd: menuHost is not null);
         Exception? hostFailure = null;
         try {
             var stopped = Task.Delay(Timeout.InfiniteTimeSpan, cancellation.Token);
@@ -387,7 +404,8 @@ internal static class Program
         Func<ContentManifest> loadContentManifest,
         ModuleCandidateLoader loadModuleCandidates,
         Action requestShutdown,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool stopOnInputEnd = false)
     {
         while (!cancellationToken.IsCancellationRequested) {
             string? line;
@@ -396,8 +414,10 @@ internal static class Program
             } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
                 return;
             }
-            if (line is null)
+            if (line is null) {
+                if (stopOnInputEnd) requestShutdown();
                 return;
+            }
 
             switch (ServerOperatorCommand.Parse(line)) {
             case ServerOperatorCommandKind.Empty:

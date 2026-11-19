@@ -105,6 +105,8 @@ public partial class HudPresentation
         UpdateNativeGround(world, snapshot, menu || !Visible);
     }
 
+    internal void FlushNativeMapForSave() => SaveNativeDiscovery();
+
     partial void SaveNativeDiscovery()
     {
         try { nativeMap.Save(); }

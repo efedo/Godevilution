@@ -70,12 +70,15 @@ public partial class Main
                 new PendingConnectionError(candidate, generation, detail));
     }
 
-    private void BeginReturnToSessionMenu()
+    private void BeginReturnToSessionMenu() => _ = BeginTrackedSessionReturn();
+
+    private Task BeginTrackedSessionReturn(string? error = null)
     {
-        if (sessionTransition)
-            return;
-        returnCleanupOutcome = null;
-        returnCleanupTask = ReturnToSessionMenuAsync();
+        if (!sessionTransition) {
+            returnCleanupOutcome = null;
+            returnCleanupTask = ReturnToSessionMenuAsync(error);
+        }
+        return returnCleanupTask ?? Task.CompletedTask;
     }
 
     private async Task ReturnToSessionMenuAsync(string? admissionFailure = null)
@@ -296,14 +299,24 @@ public partial class Main
         }
 
         hud!.Visible = false;
-        characterSetup!.ShowSetup(defaults);
         var warning = SessionLifecyclePolicy.MenuWarningMessage(
             menuResumeInMemoryOnly, bookmarkError, cleanupWorkFailure);
         if (admissionFailure is not null)
-            characterSetup.ShowError(warning is null ? admissionFailure : $"{admissionFailure} {warning}");
-        else if (warning is not null)
-            characterSetup.ShowError(warning);
+            warning = warning is null ? admissionFailure : $"{admissionFailure} {warning}";
+        ShowSessionEntry(defaults, warning);
         sessionStatusOverride = null;
+    }
+
+    partial void PresentSessionEntry(ClientConnectionOptions defaults, string? message, ref bool handled);
+
+    private void ShowSessionEntry(ClientConnectionOptions defaults, string? message)
+    {
+        var handled = false;
+        PresentSessionEntry(defaults, message, ref handled);
+        if (!handled) {
+            characterSetup!.ShowSetup(defaults);
+            if (message is not null) characterSetup.ShowError(message);
+        }
     }
 
     private static async Task<Exception?> AwaitFailure(

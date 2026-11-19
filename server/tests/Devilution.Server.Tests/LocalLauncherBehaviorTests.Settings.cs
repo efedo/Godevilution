@@ -5,6 +5,41 @@ namespace Devilution.Server.Tests;
 public sealed partial class LocalLauncherBehaviorTests
 {
     [Fact]
+    public void SecondaryMenuLaunchDoesNotTakeTheExistingLegacySaveLease()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var script = BuildPowerShellHarness(["Open-LocalLauncherSession"], """
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('Godevilution-C2Test-' + [guid]::NewGuid().ToString('N'))
+            $original = Join-Path $root 'original'
+            [void][IO.Directory]::CreateDirectory($original)
+            try {
+                $first = Open-LocalLauncherSession $original $true
+                try {
+                    $second = Open-LocalLauncherSession $original $true
+                    try {
+                        if ($first.Directory -cne $original -or $second.Directory -notmatch 'original-menu-[0-9a-f]{32}$') {
+                            throw 'The second window did not isolate its legacy host.'
+                        }
+                        $refused = $false
+                        try {
+                            $unexpected = Open-LocalLauncherSession $original $false
+                            $unexpected.Lease.Dispose()
+                        } catch [IO.IOException] { $refused = $true }
+                        if (!$refused) { throw 'Non-menu launch unexpectedly took a second save directory.' }
+                    } finally { $second.Lease.Dispose() }
+                } finally { $first.Lease.Dispose() }
+                'PASS'
+            } finally {
+                $resolved = [IO.Path]::GetFullPath($root)
+                if ([IO.Path]::GetDirectoryName($resolved) -ne [IO.Path]::GetTempPath().TrimEnd('\') -or
+                    [IO.Path]::GetFileName($resolved) -notmatch '^Godevilution-C2Test-[a-f0-9]{32}$') { throw 'Unexpected cleanup path.' }
+                [IO.Directory]::Delete($resolved, $true)
+            }
+            """);
+        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void NormalChildMigratesLatestLegacySettingsOnceAndIsolatedChildLeavesThemAlone()
     {
         if (!OperatingSystem.IsWindows()) return;

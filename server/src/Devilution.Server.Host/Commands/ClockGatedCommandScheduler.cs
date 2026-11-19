@@ -889,6 +889,7 @@ public sealed class ClockGatedCommandScheduler : IDisposable
 /** Connection-owned failure fence for clock-gated admission lanes. */
 internal sealed class ClockGatedCommandLane
 {
+    internal bool SupportsSessionMenu { get; init; }
     private Exception? failure;
     private Task<CommandAck>? tail;
     private int transportClosed;

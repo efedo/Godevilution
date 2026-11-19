@@ -550,6 +550,14 @@ public sealed class StoreSimulationExecutor
                         "A participant entity binding must be nonzero.");
                 player.EntityId = entityId;
             }
+            if (selection.MenuHero is { } saved) {
+                if (saved.SessionId != sessionId || saved.ModuleId != CohortModuleId)
+                    throw new InvalidDataException("The saved hero belongs to a different session or game module.");
+                var participant = new DiabloCohortCodec().Deserialize(saved.SerializedModuleState).Participants
+                    .SingleOrDefault(candidate => candidate.SessionId == sessionId)
+                    ?? throw new InvalidDataException("The saved world does not contain the selected hero.");
+                state.Simulation.RestoreNewGameHero(player, participant.Player);
+            }
             AddParticipant(state, sessionId, player, selection.EntityId.HasValue);
             return 0;
         });

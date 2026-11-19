@@ -87,6 +87,13 @@ public sealed class AuthoritativeCohortStore : IDisposable
 
     public string CheckpointPath => Path.Combine(RootDirectory, CheckpointFileName);
 
+    internal void RequireFreshMenuWorld()
+    {
+        ThrowIfDisposed();
+        if (Directory.EnumerateFileSystemEntries(RootDirectory).Any(entry => Path.GetFileName(entry) != LeaseFileName))
+            throw new InvalidDataException("Load Game requires a fresh live-world directory.");
+    }
+
     /** Explicit host-only publication observer used by managed interruption fixtures. */
     internal Action<AuthoritativePublicationPhase, string>? PublicationObserver { get; set; }
 
@@ -794,7 +801,7 @@ public sealed class AuthoritativeCohortStore : IDisposable
         return ReadDocument(bytes);
     }
 
-    private static AuthoritativeCohortDocument ReadDocument(byte[] bytes)
+    internal static AuthoritativeCohortDocument ReadDocument(byte[] bytes)
     {
         var root = ReadRoot(bytes);
         if (root.IntegritySha256 is null || !IsSha256(root.IntegritySha256))

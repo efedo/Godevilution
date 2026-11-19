@@ -32,12 +32,13 @@ public partial class Main
         AddChild(optionsPanel);
         optionsPanel.Changed += SetClientOptions;
         optionsPanel.SpeedRequested += SetOptionsGameSpeed;
-        optionsPanel.VisibilityChanged += () => presentation.OptionsOpen = OptionsOpen;
+        optionsPanel.VisibilityChanged += () => {
+            presentation.OptionsOpen = OptionsOpen;
+            if (!OptionsOpen) RestoreMenuAfterOptions();
+        };
         presentation.OptionsRequested += () => {
-            heldMouseWalk = false;
-            heldEntityAttack.Release();
-            CancelTravel("Travel cancelled by the options menu.");
-            optionsPanel.Open(options, CurrentSpeedOption());
+            if (sessionMenus is not null && client?.IsConnected == true) OpenGameMenu(optionsFirst: true);
+            else OpenOptionsPanel();
         };
         presentation.GroundLabelsChanged += enabled => SetClientOptions(options with { GroundLabels = enabled });
         presentation.BrightnessChanged += ApplyBrightness;
@@ -48,6 +49,14 @@ public partial class Main
     }
 
     private bool OptionsOpen => optionsPanel?.Visible == true;
+
+    private void OpenOptionsPanel()
+    {
+        heldMouseWalk = false;
+        heldEntityAttack.Release();
+        CancelTravel("Travel cancelled by the options menu.");
+        optionsPanel!.Open(options, CurrentSpeedOption());
+    }
 
     private void SetClientOptions(ClientOptions value)
     {
