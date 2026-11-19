@@ -451,6 +451,7 @@ public partial class Main : Node2D
         try {
             ProcessFrame(delta);
             UpdateNativeAudioScene();
+            ApplyNativeWorldAudio();
             UpdateOptions(delta);
         } finally {
             var evidenceSceneEndTimestamp = frameEvidence is null
@@ -581,7 +582,6 @@ public partial class Main : Node2D
             hud?.SetStatus(sessionStatusOverride);
         hudMilliseconds += FrameCostElapsed(hudStarted);
         hudAllocated += FrameCostAllocationSince(hudAllocationStart);
-        feedback?.Apply(model, world, Audio);
     }
 
     private bool RequestTownRestart()
@@ -699,6 +699,12 @@ public partial class Main : Node2D
         if (@event is InputEventMouseButton mouse && mouse.Pressed && client?.IsConnected == true) {
             if (!IsWorldPointer(mouse.Position))
                 return;
+            // Native qtext consumes a world click before it can move or cast.
+            if ((mouse.ButtonIndex is MouseButton.Left or MouseButton.Right)
+                && hud?.TryDismissNativeDialogue() == true) {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
             if (hud?.HandleNativeMapWheel(mouse) == true) {
                 GetViewport().SetInputAsHandled();
                 return;

@@ -9,6 +9,7 @@ public partial class Main
 {
     internal NativeAudioMixer Audio { get; private set; } = null!;
     private readonly NativeInventoryCueReceipts inventoryCues = new();
+    private readonly NativeWorldAudioPlayback worldAudio = new();
     private NativeMusicScene? musicScene;
     private bool movieActive, gameplayPaused, audioFocused;
     private long inventoryCueGeneration;
@@ -27,11 +28,13 @@ public partial class Main
         GetViewport().GuiFocusChanged += OnInterfaceFocusChanged;
         GetTree().NodeAdded += BindInterfaceButton;
         BindExistingInterfaceButtons(hud);
+        if (hud is not null) hud.NativeDialogueDismissed += DismissNativeSpeech;
         UpdateNativeAudioScene();
     }
 
     private void UnbindNativeAudio()
     {
+        if (hud is not null) hud.NativeDialogueDismissed -= DismissNativeSpeech;
         GetTree().NodeAdded -= BindInterfaceButton;
         GetViewport().GuiFocusChanged -= OnInterfaceFocusChanged;
         GetWindow().FocusEntered -= OnAudioFocusEntered;
@@ -65,6 +68,18 @@ public partial class Main
         musicScene = next;
         Audio.SetScene(next);
     }
+
+    private void ApplyNativeWorldAudio()
+    {
+        var player = model.Snapshot is { Players.Count: > 0 } snapshot ? snapshot.Players[0] : null;
+        var listener = player is null ? default : world?.NativeMapPlayerPosition(player)
+            ?? new ClientPresentationPosition(player.PositionX, player.PositionY);
+        var live = client?.IsConnected == true && !sessionTransition && !Audio.WorldAudioQuiet && !Audio.EffectsMuted;
+        worldAudio.Apply(model, listener, live, Audio);
+        feedback?.Apply(model, world, Audio, live);
+    }
+
+    private void DismissNativeSpeech() => worldAudio.DismissSpeech(model, Audio);
 
     private void BindExistingInterfaceButtons(Node? node)
     {

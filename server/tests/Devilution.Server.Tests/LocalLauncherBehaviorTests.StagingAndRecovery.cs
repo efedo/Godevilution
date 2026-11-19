@@ -97,14 +97,33 @@ public sealed partial class LocalLauncherBehaviorTests
                 [IO.File]::WriteAllText((Join-Path $selectedPack $catalogName), 'selected')
                 [IO.File]::WriteAllText((Join-Path $unusedPack $catalogName), 'unused')
                 $env:GODEVILUTION_NATIVE_SCENE_PACK = "res://assets/native-scenes/$selected/$catalogName"
+                $audio = Join-Path $source 'assets/native-audio'
+                $audioCatalog = 'native-audio-catalog.json'
+                New-Item -ItemType Directory -Path (Join-Path $audio "$selected/waves"), (Join-Path $audio "$unused/waves") -Force | Out-Null
+                [IO.File]::WriteAllText((Join-Path $audio "$selected/$audioCatalog"), 'selected audio catalog')
+                [IO.File]::WriteAllBytes((Join-Path $audio "$selected/waves/clip.wav"), [byte[]]@(82,73,70,70))
+                [IO.File]::WriteAllText((Join-Path $audio "$unused/$audioCatalog"), 'retired audio catalog')
+                $env:GODEVILUTION_NATIVE_AUDIO_PACK = "res://assets/native-audio/$selected/$audioCatalog"
                 $originalHash = Get-ProjectTreeHash $source
                 [IO.File]::WriteAllText((Join-Path $unusedPack $catalogName), 'changed unused pack')
-                if ($originalHash -ne (Get-ProjectTreeHash $source)) { throw 'An unselected generation changed the stage hash.' }
+                [IO.File]::WriteAllText((Join-Path $audio "$unused/waves/clip.wav"), 'changed retired sound')
                 $copy = Join-Path $work 'art-stage'
                 $publicationLock = [IO.File]::Open((Join-Path $scenes '.native-art-publication.lock'), 'CreateNew', 'ReadWrite', 'None')
-                try { Copy-IsolatedProjectTree $source $copy } finally { $publicationLock.Dispose() }
+                $pendingImport = [IO.File]::Open((Join-Path $scenes ".$selected/unfinished.png"), 'CreateNew', 'ReadWrite', 'None')
+                try {
+                    if ($originalHash -ne (Get-ProjectTreeHash $source)) { throw 'Unpublished art changed the stage hash.' }
+                    Copy-IsolatedProjectTree $source $copy
+                } finally {
+                    $pendingImport.Dispose()
+                    $publicationLock.Dispose()
+                }
                 if (-not (Test-Path (Join-Path $copy "assets/native-scenes/$selected/$catalogName"))) { throw 'Selected pack not staged.' }
                 if (Test-Path (Join-Path $copy "assets/native-scenes/$unused")) { throw 'Unselected pack was staged.' }
+                if (Test-Path (Join-Path $copy "assets/native-scenes/.$selected")) { throw 'In-progress pack was staged.' }
+                if (Test-Path (Join-Path $copy "assets/native-audio/$unused")) { throw 'Retired audio pack was staged.' }
+                if ([Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $copy "assets/native-audio/$selected/waves/clip.wav"))) -cne 'UklGRg==') {
+                    throw 'Staging lost the selected sound bytes.'
+                }
                 if (Test-Path (Join-Path $copy 'assets/native-scenes/.native-art-publication.lock')) { throw 'Publication lock was staged.' }
 
                 [IO.File]::WriteAllText((Join-Path $source 'assets/native-scenes/terrain.png'), 'must still import')

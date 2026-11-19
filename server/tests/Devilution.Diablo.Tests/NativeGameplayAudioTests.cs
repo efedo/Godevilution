@@ -7,6 +7,44 @@ namespace Devilution.Diablo.Tests;
 public sealed class NativeGameplayAudioTests
 {
     [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void NativeWalkingEmitsOnlyTheTwoAdmittedFootsteps(uint level)
+    {
+        var fixture = new NativeShrineTestFixture(1, 0, nativeMovement: true);
+        var geometry = new AuthoritativeWorld();
+        geometry.AddLevel(new(level, 12, 12));
+        var simulation = DiabloSimulationFactory.Instance.Create(new(new StoreCatalog(), DiabloModule.Instance.Rules) {
+            World = geometry, PlayerClasses = fixture.Classes,
+            PlayerAnimations = fixture.Simulation.PlayerAnimations, UseNativePlayerActionTiming = true,
+        });
+        simulation.WorldState.EnableNativeAudio();
+        var hero = SolidObjectMovementTests.Player((int)level, 5, 5);
+        var other = SolidObjectMovementTests.Player((int)level, 9, 9);
+        other.EntityId = 2;
+        var players = new[] { hero, other };
+
+        // A refused move never starts a walk animation or emits a cue.
+        Assert.False(simulation.Execute(hero, new DiabloMoveIntent(0, 0), 1, players).Succeeded);
+        simulation.AdvanceTick(1, players);
+        Assert.Empty(simulation.WorldState.DrainNativeAudio(hero.EntityId));
+
+        Assert.True(simulation.Execute(hero, new DiabloMoveIntent(1, 0), 2, players).Succeeded);
+        var endTick = Assert.IsType<AuthoritativePlayerActionState>(hero.CurrentAction).EndTick;
+        var frames = (ulong)simulation.PlayerAnimations!.GetRequired(hero.CharacterClassId).WalkingFrames;
+        for (ulong tick = 2; tick <= endTick + 1; tick++)
+            simulation.AdvanceTick(tick, players);
+        var cues = simulation.WorldState.DrainNativeAudio(hero.EntityId);
+        Assert.Equal([endTick - frames + 1, endTick - frames + 5], cues.Select(cue => cue.Tick));
+        Assert.All(cues, cue => {
+            Assert.Equal("sfx/Walk", cue.SoundId);
+            Assert.Equal((level, 5, 5, hero.EntityId), (cue.LevelId, cue.X, cue.Y, cue.SourceId));
+        });
+        Assert.Equal(cues, simulation.WorldState.DrainNativeAudio(other.EntityId));
+        Assert.Equal(6, hero.PositionX);
+    }
+
+    [Theory]
     [InlineData(1, 48, "sfx/Sarcophagus")]
     [InlineData(1, 5, "sfx/ChestOpen")]
     [InlineData(5, 61, "sfx/ItemScroll")]

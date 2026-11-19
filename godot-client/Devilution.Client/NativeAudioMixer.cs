@@ -6,7 +6,7 @@ using StereoFrame = System.Numerics.Vector2;
 namespace Devilution.Client;
 
 /** Audio resource and mixer API for later authoritative events and client-local UI sounds. */
-internal sealed partial class NativeAudioMixer : Node
+internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
 {
     public const string EnvironmentVariable = "GODEVILUTION_NATIVE_AUDIO_PACK";
     public const string MusicBus = "Music";
@@ -97,6 +97,9 @@ internal sealed partial class NativeAudioMixer : Node
             }
         }
     }
+
+    public NativeAudioClip? FindWorldClip(string id)
+        => Catalog?.TryGetClip(id, out var clip) == true ? clip : null;
 
     /** No variant RNG runs in the mixer. The ID must name the selected native effect or monster clip. */
     public bool PlayEffect(string id, NativeSoundTiles? tiles = null, bool singleVoice = false)

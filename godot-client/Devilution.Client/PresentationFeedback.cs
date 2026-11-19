@@ -55,13 +55,12 @@ public partial class PresentationFeedback : Node
         if (commandRejected.Playing) commandRejected.Stop();
     }
 
-    internal void Apply(AuthoritativeClientModel model, WorldPresentation? world, NativeAudioMixer audio)
+    internal void Apply(AuthoritativeClientModel model, WorldPresentation? world, NativeAudioMixer audio, bool soundsEnabled)
     {
         if (world is { HelpersVisible: false } && floatingNumbers.Count != 0) {
             foreach (var floating in floatingNumbers) floating.Label.QueueFree();
             floatingNumbers.Clear();
         }
-        var soundsEnabled = !audio.WorldAudioQuiet && !audio.EffectsMuted;
         if (!soundsEnabled) StopLegacySounds();
         if (appliedEventSequence < model.RecentEventsStartSequence)
             appliedEventSequence = model.RecentEventsStartSequence;
@@ -69,24 +68,26 @@ public partial class PresentationFeedback : Node
             appliedEventSequence = model.RecentEventsEndSequence;
         var firstIndex = checked((int)(appliedEventSequence - model.RecentEventsStartSequence));
         for (var index = firstIndex; index < model.RecentEvents.Count; index++) {
+            var timing = model.RecentEventAudioAt(index);
+            if (soundsEnabled && model.Snapshot is { } snapshot && timing.Tick > snapshot.Tick)
+                break;
             var gameEvent = model.RecentEvents[index];
-            switch (gameEvent.EventCase) {
-                case GameEvent.EventOneofCase.Damage:
-                    if (soundsEnabled && damage.Stream is not null)
-                        damage.Play();
-                    break;
-                case GameEvent.EventOneofCase.Healing:
-                    if (soundsEnabled && healing.Stream is not null)
-                        healing.Play();
-                    break;
-            }
+            var legacySound = gameEvent.EventCase switch {
+                GameEvent.EventOneofCase.Damage => damage,
+                GameEvent.EventOneofCase.Healing => healing,
+                _ => null,
+            };
+            if (soundsEnabled && legacySound?.Stream is not null
+                && model.CanPlayEventAudio(timing.Tick)
+                && !NativeWorldAudioPlayback.UsesNativeFeedback(model, index, audio))
+                legacySound.Play();
             if (world is not null && world.HelpersVisible
                 && AuthoritativeCombatFeedbackMapper.Resolve(gameEvent) is { } feedback
                 && world.ScreenPositionForEntity(feedback.TargetEntityId) is { } position
                 && world.AllowHelperOverlay(HelperOverlayKind.FloatingCombatNumbers))
                 AddFloatingNumber(feedback, position);
+            appliedEventSequence++;
         }
-        appliedEventSequence = model.RecentEventsEndSequence;
 
         var result = model.LastCommandResult;
         if (result is null)

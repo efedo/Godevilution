@@ -361,12 +361,17 @@ public sealed partial class AuthoritativeClientModel
             AuthoritativeAudioEventValidator.Validate(events, Snapshot?.Players[0].EntityId ?? 0);
             AdmitAudio(events);
             if (!acceptNextSnapshotAsNewEpoch && events.Tick >= CurrentTick) {
-                recentEvents.AddRange(events.Events.Select(gameEvent => gameEvent.Clone()));
+                var audioTiming = AudioTiming(events);
+                foreach (var gameEvent in events.Events) {
+                    recentEvents.Add(gameEvent.Clone());
+                    recentEventAudio.Add(audioTiming);
+                }
                 recentEventsEndSequence = checked(
                     recentEventsEndSequence + (ulong)events.Events.Count);
                 var excess = recentEvents.Count - MaxRecentEvents;
                 if (excess > 0) {
                     recentEvents.RemoveRange(0, excess);
+                    recentEventAudio.RemoveRange(0, excess);
                     recentEventsStartSequence = checked(
                         recentEventsStartSequence + (ulong)excess);
                 }
@@ -414,6 +419,7 @@ public sealed partial class AuthoritativeClientModel
         if (recentEvents.Count == 0)
             return;
         recentEvents.Clear();
+        recentEventAudio.Clear();
         recentEventsStartSequence = recentEventsEndSequence;
     }
 
@@ -432,7 +438,9 @@ public sealed partial class AuthoritativeClientModel
     public void ResetTransientPresentation()
     {
         recentEvents.Clear();
+        recentEventAudio.Clear();
         recentAudioEvents.Clear();
+        AudioEpoch++;
         audioStreamMayChange = true;
         acceptNextSnapshotAsNewEpoch = true;
         ResetPrediction();

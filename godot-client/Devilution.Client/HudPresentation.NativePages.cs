@@ -9,6 +9,15 @@ public partial class HudPresentation
 {
     private Control? nativeCharacterSheet, nativeInventorySheet, nativeSpellbook, nativeQuestLog;
     private Control? nativeDialogue;
+    internal event Action? NativeDialogueDismissed;
+
+    internal bool TryDismissNativeDialogue()
+    {
+        if (nativeDialogue?.Visible != true)
+            return false;
+        nativeDialogue.Hide();
+        return true;
+    }
     private Label? nativeDialogueText, nativeQuestText;
     private readonly List<Button> nativeEquipmentButtons = [], nativeSpellRows = [];
     private readonly Button[] nativeSpellTabs = new Button[4];
@@ -275,6 +284,10 @@ public partial class HudPresentation
         nativeDialogue = new Control {
             Name = "NativeDialogue", Size = new Vector2(591, 303), Visible = false, ZIndex = 8,
             TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+        };
+        nativeDialogue.VisibilityChanged += () => {
+            if (!nativeDialogue.Visible)
+                NativeDialogueDismissed?.Invoke();
         };
         nativeDialogue.Draw += () => DrawNativeFrame(nativeDialogue, "data/textbox", 0, Vector2.Zero);
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };

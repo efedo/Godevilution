@@ -18,7 +18,7 @@ public sealed partial class DiabloCombatCommandProcessor
             return false;
 
         if (!action.EffectApplied && action.Kind == DiabloPlayerActionKind.Move
-            && useNativePlayerActionTiming && player.LevelId != rules.TownLevelId && world.NativeAudio is not null) {
+            && useNativePlayerActionTiming && world.NativeAudio is not null) {
             // Native DoWalk cues on animation frames zero and four. The managed initial
             // path step has one extra tick before frame zero compared with a continued path.
             var frames = (ulong)playerAnimations!.GetRequired(player.CharacterClassId).WalkingFrames;

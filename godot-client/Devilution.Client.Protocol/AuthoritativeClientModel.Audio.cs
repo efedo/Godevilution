@@ -4,9 +4,16 @@ using Google.Protobuf;
 
 namespace Devilution.Client.Protocol;
 
+/** The native cues shipped alongside an admitted legacy gameplay event. */
+public readonly record struct AuthoritativeEventAudioTiming(ulong Tick, ulong FirstSound, ulong LastSound)
+{
+    public bool Includes(ulong sound) => FirstSound != 0 && sound >= FirstSound && sound <= LastSound;
+}
+
 public sealed partial class AuthoritativeClientModel
 {
     private readonly List<AuthoritativeAudioEvent> recentAudioEvents = [];
+    private readonly List<AuthoritativeEventAudioTiming> recentEventAudio = [];
     private ByteString audioStream = ByteString.Empty;
     private bool audioStreamMayChange = true;
     private ulong audioEpochTick;
@@ -19,6 +26,18 @@ public sealed partial class AuthoritativeClientModel
     public ulong RecentAudioEventsEndSequence { get; private set; }
 
     public ulong RecentAudioEventsStartSequence => RecentAudioEventsEndSequence - (ulong)recentAudioEvents.Count;
+
+    public ulong AudioEpoch { get; private set; }
+
+    public AuthoritativeEventAudioTiming RecentEventAudioAt(int index) => recentEventAudio[index];
+
+    public bool CanPlayEventAudio(ulong tick)
+        => Snapshot is { } snapshot && !acceptNextSnapshotAsNewEpoch && tick > audioEpochTick && tick <= snapshot.Tick;
+
+    private AuthoritativeEventAudioTiming AudioTiming(EventBatch batch)
+        => batch.AudioEvents.Count != 0 && batch.AudioStreamId == audioStream
+            ? new(batch.Tick, batch.AudioEvents[0].Sequence, batch.AudioEvents[^1].Sequence)
+            : new(batch.Tick, 0, 0);
 
     private void AdmitAudio(EventBatch batch)
     {
