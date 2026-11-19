@@ -379,6 +379,7 @@ public sealed partial class AuthoritativeTcpServer
                     ? hello.RequestedCharacterClassId : null) {
                     CharacterName = hello.HasRequestedCharacterName ? hello.RequestedCharacterName : null,
                     EntityId = session.EntityId,
+                    MenuHero = IsMenuOwner(session.Id) ? MenuHero : null,
                 };
                 initializer.InitializeParticipant(session.Id, selection);
                 CommandLog?.RecordJoin(session.Id, session.EntityId, commandServer.CurrentTick, selection);
@@ -434,6 +435,7 @@ public sealed partial class AuthoritativeTcpServer
             serverHello.SupportsQueuedRangedAttacks = SupportsQueuedRangedAttacks;
             serverHello.HostInstanceId = HostInstanceId;
             ApplyGameSpeedHello(serverHello, hello);
+            ApplySessionMenuHello(serverHello, hello);
 
             var tick = commandServer.CurrentTick;
             var snapshot = snapshotProvider?.CreateSnapshot(session.Id, session.EntityId, tick);
@@ -443,6 +445,9 @@ public sealed partial class AuthoritativeTcpServer
                 AuthoritativeSnapshotValidator.Validate(snapshot);
             }
             PublishCohortCore(force: true);
+            // A local cold load publishes the exact saved tick first, even if
+            // profile activation or the UI kept the player off the wire.
+            StartLocalMenuClockAfterAdmission(session.Id);
             return new(session, serverHello, null, snapshot, tick);
         } catch (Exception failure) {
             FenceCohort(failure);

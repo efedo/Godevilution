@@ -19,6 +19,8 @@ message Envelope {
 		ClockProbeRequest clock_probe_request = 34;
 		GameSpeedRequest game_speed_request = 35;
 		GameSpeedAck game_speed_ack = 36;
+		SessionMenuRequest session_menu_request = 37;
+		SessionMenuAck session_menu_ack = 38;
 		ProtocolError error = 40;
 	}
 
@@ -73,6 +75,27 @@ message GameSpeedAck {
 	uint64 effective_tick = 5;
 }
 
+// Optional negotiated single-player menu operations outside gameplay command sequencing.
+enum SessionMenuOperation {
+	SESSION_MENU_OPERATION_UNSPECIFIED = 0;
+	SESSION_MENU_OPERATION_PAUSE = 1;
+	SESSION_MENU_OPERATION_RESUME = 2;
+	SESSION_MENU_OPERATION_SAVE_GAME = 3;
+}
+
+message SessionMenuRequest {
+	uint64 request_id = 1;
+	SessionMenuOperation operation = 2;
+}
+
+message SessionMenuAck {
+	uint64 request_id = 1;
+	bool accepted = 2;
+	bool paused = 3;
+	uint64 effective_tick = 4;
+	string detail = 5;
+}
+
 message ClientHello {
 	string client_build_id = 1;
 	string protocol_schema_version = 2;
@@ -96,6 +119,9 @@ message ClientHello {
 	bool supports_level_scoped_snapshots = 11;
 	// Understands ServerHello.game_speed_multiplier and GameSpeedRequest.
 	bool supports_game_speed = 12;
+	bool supports_session_menu = 13;
+	string game_password = 14;
+	GameMode expected_game_mode = 15;
 }
 
 message ServerHello {
@@ -132,6 +158,8 @@ message ServerHello {
 	uint32 game_speed_multiplier = 18;
 	// True when this session may send GameSpeedRequest (single-player sessions).
 	bool game_speed_controllable = 19;
+	bool supports_session_pause = 20;
+	bool supports_save_game = 21;
 }
 
 enum CommandSchedulingMode {

@@ -100,14 +100,15 @@ if (-not $AuthoredContent) {
 }
 
 $previous = @{}
-foreach ($variable in $packVariables.Values) { $previous[$variable] = [Environment]::GetEnvironmentVariable($variable) }
+foreach ($variable in @($packVariables.Values) + 'GODEVILUTION_INTERACTIVE_SESSION_MENU') { $previous[$variable] = [Environment]::GetEnvironmentVariable($variable) }
 try {
     foreach ($variable in $packs.Keys) { [Environment]::SetEnvironmentVariable($variable, $packs[$variable]) }
     $launchArguments.ClientBuildConfiguration = $ClientBuildConfiguration
+    $env:GODEVILUTION_INTERACTIVE_SESSION_MENU = '1'
     & $godotLauncher @launchArguments
     $exitCode = $LASTEXITCODE
 } finally {
     if ($null -ne $artLease) { $artLease.Dispose() }
-    foreach ($variable in $packVariables.Values) { [Environment]::SetEnvironmentVariable($variable, $previous[$variable]) }
+    foreach ($variable in $previous.Keys) { [Environment]::SetEnvironmentVariable($variable, $previous[$variable]) }
 }
 exit $exitCode

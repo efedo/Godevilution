@@ -15,6 +15,7 @@ public partial class CharacterSetupPresentation : CanvasLayer
 
     private readonly OptionButton classSelector = new() { Name = "CharacterClass" };
     private readonly OptionButton sessionModeSelector = new() { Name = "SessionMode" };
+    private readonly Button backButton = new() { Name = "BackToMainMenu", Text = "Back", Visible = false };
     private readonly Button connectButton = new() { Name = "Connect", Text = "Connect" };
     private readonly LineEdit hostField = new() {
         Name = "ServerHost",
@@ -48,6 +49,8 @@ public partial class CharacterSetupPresentation : CanvasLayer
     private string? classConfigurationError;
 
     public event Action<uint, string, string, int, string>? Submitted;
+    internal event Action? BackRequested;
+    internal bool ShowBack { set => backButton.Visible = value; }
 
     public override void _Ready()
     {
@@ -115,6 +118,8 @@ public partial class CharacterSetupPresentation : CanvasLayer
         nameField.TextSubmitted += _ => SubmitSelection();
         resumeTokenField.TextSubmitted += _ => SubmitSelection();
         layout.AddChild(connectButton);
+        backButton.Pressed += () => BackRequested?.Invoke();
+        layout.AddChild(backButton);
 
         validation.Modulate = new Color("ff9b9b");
         layout.AddChild(validation);

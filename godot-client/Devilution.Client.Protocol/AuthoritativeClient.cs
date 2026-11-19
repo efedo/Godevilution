@@ -250,6 +250,7 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
             commandSchedulingMode = CommandSchedulingMode.Unspecified;
             supportsClockOnlyProbes = false;
             ResetGameSpeedNegotiation();
+            ResetSessionMenuNegotiation();
             tcpClient = new TcpClient();
             var connectStartedAt = ElapsedMilliseconds;
             await tcpClient.ConnectAsync(options.Host, options.Port, cancellationToken);
@@ -284,6 +285,9 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
                 SupportsLevelScopedIdleReferences = options.UseSnapshotReferences && options.UseLevelScopedIdleReferences,
                 SupportsLevelScopedSnapshots = options.UseLevelScopedSnapshots,
                 SupportsGameSpeed = true,
+                SupportsSessionMenu = true,
+                GamePassword = options.GamePassword,
+                ExpectedGameMode = options.ExpectedGameMode,
             };
             if (options.RequestedCharacterClassId.HasValue) {
                 clientHello.RequestedCharacterClassId
@@ -308,7 +312,8 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
                 || (!identityRefreshForResumedSession
                     && !string.IsNullOrWhiteSpace(effectiveRulesetIdentityHash)
                     && hello.ServerHello.RulesetIdentityHash != effectiveRulesetIdentityHash)
-                || hello.ServerHello.GameMode is not (GameMode.SinglePlayer or GameMode.Multiplayer))
+                || hello.ServerHello.GameMode is not (GameMode.SinglePlayer or GameMode.Multiplayer)
+                || options.ExpectedGameMode != GameMode.Unspecified && hello.ServerHello.GameMode != options.ExpectedGameMode)
                 throw new InvalidDataException("The server returned an incompatible protocol, content, or ruleset identity.");
 
             if (hello.ServerHello.CommandSchedulingMode is not (
@@ -343,6 +348,7 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
             SessionToken = hello.ServerHello.SessionToken;
             BaseTickRateHz = hello.ServerHello.TickRateHz == 0 ? 20 : hello.ServerHello.TickRateHz;
             CaptureGameSpeedHello(hello.ServerHello);
+            CaptureSessionMenuHello(hello.ServerHello);
             ServerGameMode = hello.ServerHello.GameMode;
             commandSchedulingMode = hello.ServerHello.CommandSchedulingMode;
             supportsClockOnlyProbes = commandSchedulingMode == CommandSchedulingMode.ClockGated
@@ -1074,8 +1080,10 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
                         Stopwatch.GetTimestamp(), terminalFailure?.GetType().FullName, terminalFailure?.HResult));
                 } catch { }
             }
-            if (Volatile.Read(ref transportGeneration) == connectionGeneration)
+            if (Volatile.Read(ref transportGeneration) == connectionGeneration) {
                 Volatile.Write(ref transportConnected, 0);
+                ResetSessionMenuNegotiation();
+            }
         }
     }
 
@@ -1096,6 +1104,10 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
         }
         if (envelope.PayloadCase == Envelope.PayloadOneofCase.GameSpeedAck) {
             ObserveGameSpeedAck(envelope.GameSpeedAck);
+            return;
+        }
+        if (envelope.SessionMenuAck is { } menuAck) {
+            ObserveSessionMenuAck(menuAck);
             return;
         }
         if (envelope.Snapshot is { } referenced && (referenced.GeometryUnchanged || referenced.StateUnchanged) && !supportsSnapshotReferences)

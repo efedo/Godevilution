@@ -61,6 +61,7 @@ public sealed partial class AuthoritativeTcpServer
         ulong currentTick,
         int connectionOrdinal,
         ConnectionCloseContext close,
+        bool supportsSessionMenu,
         CancellationToken hostCancellationToken)
     {
         var scheduler = commandScheduler
@@ -69,7 +70,7 @@ public sealed partial class AuthoritativeTcpServer
             ?? throw new InvalidOperationException("Clock-gated response capacity is not initialized.");
         using var pipelineCancellation = CancellationTokenSource.CreateLinkedTokenSource(
             hostCancellationToken);
-        var lane = new ClockGatedCommandLane();
+        var lane = new ClockGatedCommandLane { SupportsSessionMenu = supportsSessionMenu };
         var snapshotReuse = SupportsCommitBoundaryCommandSnapshots
             && CohortStore is not null
             && snapshotProvider is not null
@@ -138,6 +139,7 @@ public sealed partial class AuthoritativeTcpServer
             ExceptionDispatchInfo.Capture(readFailure).Throw();
         } finally {
             ReleaseGameSpeedOwner(lane);
+            ReleaseSessionMenuOwner(lane);
             pipelineCancellation.Cancel();
             workChannel.Writer.TryComplete();
             while (workChannel.Reader.TryRead(out var abandoned)) {
@@ -206,6 +208,13 @@ public sealed partial class AuthoritativeTcpServer
                     : Stopwatch.GetTimestamp();
                 switch (envelope.PayloadCase) {
                 case Envelope.PayloadOneofCase.CommandBatch:
+                    if (Volatile.Read(ref sessionMenuOwner) is not null) {
+                        await EnqueueClockGatedErrorAsync(workWriter, responseBudget, ProtocolErrorCode.InvalidMessage,
+                            "Resume the single-player game before sending gameplay commands.",
+                            terminal: true, reserveResponseWeight: false, pipelineCancellation.Token);
+                        terminal = true;
+                        break;
+                    }
                     try {
                         AuthoritativeCommandBatchValidator.Validate(envelope.CommandBatch);
                         var work = await AdmitClockGatedBatch(
@@ -300,10 +309,11 @@ public sealed partial class AuthoritativeTcpServer
                     }
                     break;
                 case Envelope.PayloadOneofCase.GameSpeedRequest:
+                case Envelope.PayloadOneofCase.SessionMenuRequest:
                     try {
-                        var gameSpeedWork = ClockGatedResponseWork.GameSpeed(
-                            envelope.GameSpeedRequest,
-                            envelopeReadCompletedTimestamp);
+                        var gameSpeedWork = envelope.SessionMenuRequest is { } menu
+                            ? ClockGatedResponseWork.SessionMenu(menu, envelopeReadCompletedTimestamp)
+                            : ClockGatedResponseWork.GameSpeed(envelope.GameSpeedRequest, envelopeReadCompletedTimestamp);
                         if (!responseBudget.TryReserve(1)) {
                             await EnqueueClockGatedErrorAsync(
                                 workWriter,
@@ -322,6 +332,10 @@ public sealed partial class AuthoritativeTcpServer
                             responseBudget,
                             gameSpeedWork,
                             pipelineCancellation.Token);
+                        // Earlier gameplay drains before pause. Later commands must not be
+                        // scheduled behind a frozen clock before this operation takes effect.
+                        if (gameSpeedWork.SessionMenuWritten is { } written)
+                            await written.Task.WaitAsync(pipelineCancellation.Token);
                     } catch (OperationCanceledException)
                         when (pipelineCancellation.IsCancellationRequested) {
                         return;
@@ -677,6 +691,11 @@ public sealed partial class AuthoritativeTcpServer
                                 scheduler,
                                 pipelineCancellation.Token,
                                 currentTick);
+                            break;
+                        case ClockGatedResponseKind.SessionMenu:
+                            await WriteClockGatedSessionMenuAsync(stream, sessionId, entityId,
+                                work.SessionMenuRequest!, lane, pipelineCancellation.Token);
+                            work.SessionMenuWritten!.TrySetResult();
                             break;
                         case ClockGatedResponseKind.GameSpeed:
                             await WriteClockGatedGameSpeedAsync(
@@ -1391,6 +1410,7 @@ public sealed partial class AuthoritativeTcpServer
         Command,
         ClockProbe,
         GameSpeed,
+        SessionMenu,
         Snapshot,
         Error,
     }
@@ -1411,6 +1431,8 @@ public sealed partial class AuthoritativeTcpServer
         public long? EnvelopeReadCompletedTimestamp { get; private init; }
         public ProtocolError? Error { get; private init; }
         public GameSpeedRequest? GameSpeedRequest { get; private init; }
+        public SessionMenuRequest? SessionMenuRequest { get; private init; }
+        public TaskCompletionSource? SessionMenuWritten { get; private init; }
         public bool Terminal { get; private init; }
         public int ResponseWeight { get; private set; }
         public IReadOnlyList<long> AdmissionTraceOrdinals { get; private init; } = [];
@@ -1464,6 +1486,13 @@ public sealed partial class AuthoritativeTcpServer
             => new(ClockGatedResponseKind.GameSpeed) {
                 GameSpeedRequest = request,
                 EnvelopeReadCompletedTimestamp = envelopeReadCompletedTimestamp,
+            };
+
+        public static ClockGatedResponseWork SessionMenu(SessionMenuRequest request, long? received)
+            => new(ClockGatedResponseKind.SessionMenu) {
+                SessionMenuRequest = request,
+                SessionMenuWritten = new(TaskCreationOptions.RunContinuationsAsynchronously),
+                EnvelopeReadCompletedTimestamp = received,
             };
 
         public static ClockGatedResponseWork Snapshot(

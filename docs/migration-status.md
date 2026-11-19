@@ -23,7 +23,11 @@ copies, per-run diaries or repeated verification transcripts here.
 - C1 exposes audio, gamma, host-authorized single-player speed, display and HUD preferences in the game menu.
   Normal windowed launches migrate staged settings when no user file exists. Windowed clients merge individual edits
   into versioned `user://settings.cfg`, retaining legacy keys. Shift+Alt saves the Ground Labels preference.
-  Pause, run-in-Town, friendly-fire, quest and pickup rules await host support.
+  Walking volume controls B3 footsteps. Run-in-Town, friendly-fire, quest and pickup rules await host support.
+- C2 supplies temporary roster, difficulty, host/join and game menus. A local single-player Save Game captures the
+  authoritative cohort and viewer map. Load starts a fresh host from that save, and New Game retains the saved hero.
+  Local roster multiplayer uses per-host progression. The native Town profile offers Normal only.
+  The direct-connect form retains existing session bookmarks.
 - B2 publishes transient scoped gameplay cues. B3 plays them at their admitted tick, spatializes
   world effects around the presented player, and stops speech on dismissal, scene change or recovery.
   Footsteps come from admitted walk frames. Native fountains play on operation and have no ambient loop.

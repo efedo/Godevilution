@@ -60,6 +60,7 @@ internal sealed partial class OptionsPresentation : CanvasLayer
             o => (int)o.Scaling, (o, v) => o with { Scaling = (ClientScaling)v });
         AddFlag(rows, "VSync", o => o.VSync, (o, v) => o with { VSync = v });
         AddSlider(rows, "FPS limit (0 = unlimited)", 0, 360, 1, o => o.FrameLimit, (o, v) => o with { FrameLimit = v });
+        AddVolume(rows, "Walking volume", o => o.WalkingVolume, (o, v) => o with { WalkingVolume = v });
         AddFlag(rows, "Mute audio when unfocused", o => o.MuteOnFocusLoss, (o, v) => o with { MuteOnFocusLoss = v });
         AddFlag(rows, "Floating item info", o => o.FloatingItemInfo, (o, v) => o with { FloatingItemInfo = v });
         AddFlag(rows, "Ground labels", o => o.GroundLabels, (o, v) => o with { GroundLabels = v });

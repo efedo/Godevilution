@@ -7,7 +7,7 @@ namespace Devilution.Client;
 
 public partial class Main
 {
-    private (string Token, uint Entity)? nativeMapViewer;
+    private (string Token, uint Entity, string? LocalMap)? nativeMapViewer;
     private string? nativeMapFile;
 
     private void WireNativeHudCommands(HudPresentation presentation)
@@ -21,7 +21,7 @@ public partial class Main
     }
 
     internal bool IsWorldPointer(Vector2 point)
-        => !OptionsOpen && worldFrame.GetGlobalRect().HasPoint(point) && hud?.BlocksNativeWorldPointer(point) != true;
+        => !OptionsOpen && !SessionMenuBlocksGameInput && worldFrame.GetGlobalRect().HasPoint(point) && hud?.BlocksNativeWorldPointer(point) != true;
 
     private void QueueIdentify(PlayerItemReference item, ItemServiceSourceKind source, PlayerItemReference? scroll)
         => QueueIfConnected(new Command { IdentifyItemRequested = NativeIdentifyScroll.Request(item, source, scroll) });
@@ -47,18 +47,18 @@ public partial class Main
     {
         if (hud?.HasNativeHud != true) return;
         var snapshot = model.Snapshot;
-        var menu = characterSetup?.Visible == true || OptionsOpen;
+        var menu = characterSetup?.Visible == true || OptionsOpen || SessionMenuBlocksGameInput || sessionMenus?.Visible == true;
         var player = snapshot?.Players.FirstOrDefault();
         var busy = !menu && (client?.IsConnected != true || player?.CombatMode == PlayerCombatMode.NewLevel);
         var mode = NativePointerMode.Hand;
         if (spellSourceArmed && spell is not null)
             mode = NativeCursorSelection.ForSpell(spell.SpellId);
         var viewer = player is not null && client is { SessionToken.Length: > 0 } active
-            ? (active.SessionToken, player.EntityId) : ((string, uint)?)null;
+            ? (active.SessionToken, player.EntityId, ownedMenuHost?.AutomapPath) : ((string, uint, string?)?)null;
         if (viewer != nativeMapViewer) {
             nativeMapViewer = viewer;
             nativeMapFile = viewer is { } identity
-                ? NativeAutomapSave.PathForViewer(resumeTokenPath, ProjectSettings.GlobalizePath("user://automap"), identity.Item1, identity.Item2)
+                ? identity.Item3 ?? NativeAutomapSave.PathForViewer(resumeTokenPath, ProjectSettings.GlobalizePath("user://automap"), identity.Item1, identity.Item2)
                 : null;
         }
         hud.UpdateNativeWorld(snapshot, world, modelGeneration, nativeMapFile, menu, busy, mode);

@@ -71,8 +71,25 @@ public sealed class NativeAudioOptionsIntegrationTests : IDisposable
         var titles = Descendants(menu).OfType<Label>().Select(label => label.Text).ToList();
         Assert.Contains("Music volume", titles);
         Assert.Contains("Sound volume", titles);
-        Assert.DoesNotContain("Walking volume", titles);
+        Assert.Contains("Walking volume", titles);
         Assert.DoesNotContain("Auto-equip volume", titles);
+    }
+
+    [Fact]
+    public void WalkingSliderMutesAdmittedFootstepsWithoutMutingOtherEffects()
+    {
+        InstallPack();
+        var menu = OpenOptions();
+        menu.Changed += options => {
+            mixer.SetEffectVolumes(options.WalkingVolume, options.AutoEquipVolume);
+            menu.Reflect(options);
+        };
+        var tiles = new NativeSoundTiles(8, 8, 8, 8);
+        Slider(menu, "Walking volume").DragTo(NativeAudioSettings.MinVolume);
+        Assert.False(mixer.PlayEffect("sfx/Walk", tiles));
+        Assert.True(mixer.PlayDialogue("TEXT_SPEECH"));
+        Slider(menu, "Walking volume").DragTo(-700);
+        Assert.True(mixer.PlayEffect("sfx/Walk", tiles));
     }
 
     [Fact]
@@ -267,7 +284,7 @@ public sealed class NativeAudioOptionsIntegrationTests : IDisposable
             [new(hash, wav.Length, new(22050, 1, 8, 22050))],
             [new("music/town", NativeSoundFlags.Stream, hash), new("music/cathedral", NativeSoundFlags.Stream, hash),
                 new("music/catacombs", NativeSoundFlags.Stream, hash), new("music/caves", NativeSoundFlags.Stream, hash),
-                new("sfx/Speech", NativeSoundFlags.Stream, hash)],
+                new("sfx/Speech", NativeSoundFlags.Stream, hash), new("sfx/Walk", NativeSoundFlags.Misc, hash)],
             [new("TEXT_SPEECH", "sfx/Speech")]);
         data = data with { PackId = NativeAudioCatalogFormat.PackId(data) };
         File.WriteAllBytes(Path.Combine(root, NativeAudioCatalogFormat.FileName),

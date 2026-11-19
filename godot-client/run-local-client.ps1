@@ -39,6 +39,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+$interactiveSessionMenu = $env:GODEVILUTION_INTERACTIVE_SESSION_MENU -eq '1' -and
+    !$Headless -and !$AcceptancePhase -and !$Automated -and !$Multiplayer
+
 if ($AcceptancePhase -eq 'TownCapture' -and ($Headless -or $TickRateHz -ne 20 -or -not $Automated -or
     [string]::IsNullOrWhiteSpace($CathedralNativeTownProfileDirectory) -or
     [string]::IsNullOrWhiteSpace($env:GODEVILUTION_CLIENT_FRAME_CAPTURE) -or $env:GODEVILUTION_CLIENT_PERFORMANCE_OUTPUT)) {
@@ -331,7 +334,7 @@ $environmentNames = @('DEVILUTION_SERVER_HOST', 'DEVILUTION_SERVER_PORT', 'DEVIL
     'DEVILUTION_CHARACTER_NAME', 'DEVILUTION_RESUME_TOKEN', 'DEVILUTION_RESUME_TOKEN_PATH',
     'GODEVILUTION_ACCEPTANCE_PHASE', 'GODEVILUTION_ACCEPTANCE_DIRECTORY', 'GODEVILUTION_QUIT_AFTER_SECONDS',
     'GODEVILUTION_ACCEPTANCE_SESSION_MENU',
-    'GODEVILUTION_PERSISTENCE_MODE', 'GODEVILUTION_COMMAND_TIMING_TRACE',
+    'GODEVILUTION_PERSISTENCE_MODE', 'GODEVILUTION_COMMAND_TIMING_TRACE', 'GODEVILUTION_MENU_HOST_RECIPE',
     'GODEVILUTION_LOCAL_PLAYER', 'GODEVILUTION_PORTAL_PREVIEW', 'GODEVILUTION_LIFECYCLE_PREVIEW', 'GODEVILUTION_CATHEDRAL_PROFILE', 'GODEVILUTION_CATHEDRAL_DEPTH_PROFILE', 'GODEVILUTION_CATHEDRAL_DOOR_PROFILE', 'GODEVILUTION_CATHEDRAL_NATIVE_PROFILE', 'GODEVILUTION_CATHEDRAL_NATIVE_TOWN_PROFILE',
     'GODEVILUTION_PERFORMANCE_PARTICIPANTS', 'GODEVILUTION_PERFORMANCE_SHARED_DIRECTORY', 'GODEVILUTION_PERFORMANCE_RESUME_BASELINE_PATH',
     'GODEVILUTION_NATIVE_DEPTH_ENTRY_BASELINE', 'GODEVILUTION_CLIENT_ASSEMBLY_IMAGE_DIRECTORY',
@@ -985,6 +988,22 @@ function Get-OwnedTerminalExitCode($Process) {
     return $code
 }
 
+function Open-LocalLauncherSession([string]$Path, [bool]$AllowSecondary) {
+    $directory = $Path
+    try {
+        $lease = [IO.File]::Open((Join-Path $directory 'launcher.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+    } catch [IO.IOException] {
+        $code = $_.Exception.GetBaseException().HResult -band 0xffff
+        if (!$AllowSecondary -or $code -notin @(32, 33)) { throw }
+        # A second interactive window shares the roster but never writes the
+        # legacy save root already leased by the first window.
+        $directory = $Path + '-menu-' + [guid]::NewGuid().ToString('N')
+        [void][IO.Directory]::CreateDirectory($directory)
+        $lease = [IO.File]::Open((Join-Path $directory 'launcher.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+    }
+    [pscustomobject]@{ Directory = $directory; Lease = $lease }
+}
+
 function Import-LegacyGodotSettings {
     param([string]$AppData, [string]$LegacyCaptureParent)
 
@@ -1279,7 +1298,10 @@ try {
         throw 'Performance acceptance requires a fresh empty session directory.'
     }
     # One local writer per save directory; parallel tests use distinct directories.
-    $sessionLock = [System.IO.File]::Open((Join-Path $SessionDirectory 'launcher.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+    $menuStorageDirectory = Join-Path $SessionDirectory 'menu-worlds'
+    $launcherSession = Open-LocalLauncherSession $SessionDirectory ([bool]$InteractiveSessionMenu)
+    $sessionLock = $launcherSession.Lease
+    $SessionDirectory = $launcherSession.Directory
     if ($multiplayerRecovery) {
         $recoveryPrefix = $AcceptancePhase.ToLowerInvariant()
         foreach ($marker in @("$recoveryPrefix-server-stopped.json", "$recoveryPrefix-server-restarted.json",
@@ -1468,6 +1490,17 @@ try {
             foreach ($setting in @('GODEVILUTION_CLIENT_PERFORMANCE_WARMUP_SECONDS', 'GODEVILUTION_CLIENT_PERFORMANCE_DURATION_SECONDS', 'GODEVILUTION_CLIENT_PERFORMANCE_MAX_SAMPLES')) {
                 if (-not [string]::IsNullOrWhiteSpace($savedEnvironment[$setting])) { $clientEnvironment[$setting] = $savedEnvironment[$setting] }
             }
+        }
+        if ($InteractiveSessionMenu) {
+            # Only interactive launches may start a separate authoritative world from the roster.
+            $clientEnvironment['GODEVILUTION_MENU_HOST_RECIPE'] = ([ordered]@{
+                Executable = $serverExecutable
+                WorkingDirectory = $repositoryRoot
+                Arguments = '--protocol-version 0.2.0 --command-scheduling clock-gated --persistence-mode cohort --command-log false --starting-level 0 --tick-rate {0} {1}' -f $TickRateHz, $overlayArguments
+                StorageDirectory = $menuStorageDirectory
+                SupportsHigherDifficulties = !($cathedralNative -or $cathedralClassNative -or $cathedralNativeTown)
+                SupportsMultiplayer = !($cathedralNative -or $cathedralClassNative -or $cathedralNativeTown) -or $allClassNativeTown
+            } | ConvertTo-Json -Compress)
         }
         if ($PortalPreviewContent) { $clientEnvironment['GODEVILUTION_PORTAL_PREVIEW'] = '1' }
         if ($CommandTimingTrace) { $clientEnvironment['GODEVILUTION_COMMAND_TIMING_TRACE'] = '1' }

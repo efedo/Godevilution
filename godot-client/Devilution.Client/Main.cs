@@ -264,10 +264,11 @@ public partial class Main : Node2D
                     RequestedCharacterName = string.IsNullOrEmpty(resumeToken) ? name : null,
                 });
         };
-        hud.ReturnToSessionMenuRequested += BeginReturnToSessionMenu;
+        InstallSessionMenus();
+        hud.ReturnToSessionMenuRequested += OnHudSessionMenu;
         hud.OpenStoreRequested += storeId => QueueIfConnected(new Command { OpenStoreRequested = new OpenStoreRequested { StoreId = storeId } });
         hud.CloseStoreRequested += () => QueueIfConnected(new Command { CloseStoreRequested = new CloseStoreRequested() });
-        hud.RestartTownRequested += () => RequestTownRestart();
+        hud.RestartTownRequested += () => ConfirmTownRestart();
         hud.OpenStashRequested += () => QueueIfConnected(new Command { OpenStashRequested = new OpenStashRequested() });
         hud.CloseStashRequested += () => QueueIfConnected(new Command { CloseStashRequested = new CloseStashRequested() });
         hud.DepositStashGoldRequested += amount => QueueIfConnected(new Command {
@@ -379,9 +380,7 @@ public partial class Main : Node2D
                     bookmarkError = $"Could not read local resume bookmark: {exception.Message}";
                 }
             }
-            characterSetup.ShowSetup(defaults);
-            if (bookmarkError is not null)
-                characterSetup.ShowError(bookmarkError);
+            ShowSessionEntry(defaults, bookmarkError);
             hud.SetStatus("Choose a character to connect to the authoritative server.");
         }
     }
@@ -391,6 +390,8 @@ public partial class Main : Node2D
         if (client is not null || sessionTransition)
             return;
         characterSetup?.HideSetup();
+        menuFlow.CloseGameMenu();
+        sessionMenus?.Hide();
         if (hud is not null)
             hud.Visible = true;
         sessionStatusOverride = null;
@@ -405,7 +406,7 @@ public partial class Main : Node2D
         connectionLifetime = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         var generation = ++sessionGeneration;
         // An edited remote endpoint must not replace the local host's bookmark.
-        persistLocalSession = connectionOptions is not null
+        persistLocalSession = activeMenuHero is null && connectionOptions is not null
             && SessionLifecyclePolicy.ShouldPersistLocalBookmark(
                 connectionOptions, options, resumeTokenPath);
         var newClient = new AuthoritativeClient(options with { UseSnapshotReferences = true, UseLevelScopedIdleReferences = true, UseLevelScopedSnapshots = true }) {
@@ -490,11 +491,13 @@ public partial class Main : Node2D
             var activeGeneration = sessionGeneration;
             if (Interlocked.Exchange(ref pendingConnectionError, null) is { } connectionError
                 && ReferenceEquals(activeClient, connectionError.Client)
-                && SessionLifecyclePolicy.IsCurrentGeneration(activeGeneration, connectionError.Generation))
+                && SessionLifecyclePolicy.IsCurrentGeneration(activeGeneration, connectionError.Generation)) {
+                if (ReturnAfterMenuConnectFailure(connectionError.Detail)) return;
                 model.Apply(new AuthoritativeClientMessage(Error: new ProtocolError {
                     Code = ProtocolErrorCode.NotAuthenticated,
                     Detail = connectionError.Detail,
                 }));
+            }
 
             var admittedBatch = ApplyAuthoritativeBatch(activeClient, activeClient.DrainMessages());
             if (CompleteFailedAdmissionRecovery()) {
@@ -531,14 +534,17 @@ public partial class Main : Node2D
         }
 
         UpdateNativeAudioScene();
+        RestoreGameMenuPauseAfterReconnect();
         ReportGameSpeed();
-        DriveHeldEntityAttack();
-        TrySubmitPendingWorldInteraction();
-        UpdateHeldWalk(delta);
-        if (routeTravel.Next(model.Snapshot, model.LastCommandResult,
-                client?.IsConnected == true, client?.PendingCommandCount ?? 0) is { } routeStep) {
-            var sequence = Queue(routeStep, automaticInput: true);
-            routeTravel.Submitted(sequence, model.Snapshot!.Players.First());
+        if (!SessionMenuBlocksGameInput) {
+            DriveHeldEntityAttack();
+            TrySubmitPendingWorldInteraction();
+            UpdateHeldWalk(delta);
+            if (routeTravel.Next(model.Snapshot, model.LastCommandResult,
+                    client?.IsConnected == true, client?.PendingCommandCount ?? 0) is { } routeStep) {
+                var sequence = Queue(routeStep, automaticInput: true);
+                routeTravel.Submitted(sequence, model.Snapshot!.Players.First());
+            }
         }
         // Collect held/click input before dispatch and before this frame's visual prediction.
         if (client is { IsConnected: true } dispatchClient && pollTask is null
@@ -561,7 +567,7 @@ public partial class Main : Node2D
             model.Snapshot,
             acceptedSnapshotContentRevision: model.AcceptedSnapshotContentRevision,
             acceptedSnapshotRevision: model.AcceptedSnapshotRevision,
-            delta: delta,
+            delta: client?.SessionPaused == true ? 0 : delta,
             predicted: model.LocalMovementTarget,
             serverTickRateHz: client?.ServerTickRateHz ?? AuthoritativePresentationClock.DefaultTickRateHz,
             transportConnected: client?.IsConnected == true);
@@ -619,6 +625,13 @@ public partial class Main : Node2D
             GetViewport().SetInputAsHandled();
             return;
         }
+        if (SessionMenuBlocksGameInput || sessionMenus?.Visible == true) {
+            if (@event is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false }
+                && sessionMenus is { Visible: true, Confirming: false })
+                BackFromSessionMenu();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (@event is InputEventKey toggle && toggle.Pressed && !toggle.Echo) {
             if (toggle.Keycode == Key.F3) {
                 hud?.ToggleDiagnostics();
@@ -648,7 +661,7 @@ public partial class Main : Node2D
                 GetViewport().SetInputAsHandled();
                 return;
             }
-            if (key.Keycode == Key.Escape && RequestTownRestart()) {
+            if (key.Keycode == Key.Escape && ConfirmTownRestart()) {
                 GetViewport().SetInputAsHandled();
                 return;
             }
@@ -659,6 +672,11 @@ public partial class Main : Node2D
                 return;
             }
             if (hud?.HandleNativeHudKey(key) == true) {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (key.Keycode == Key.Escape && sessionMenus is not null) {
+                OpenGameMenu();
                 GetViewport().SetInputAsHandled();
                 return;
             }
@@ -1155,6 +1173,7 @@ public partial class Main : Node2D
     public override async void _ExitTree()
     {
         if (persistentOptions) FlushOptions(exiting: true);
+        if (sessionMenus is not null) GetWindow().CloseRequested -= ConfirmQuitGame;
         UnbindNativeAudio();
         nativeArtLease?.Dispose();
         var menuPublicationsAtExit = Interlocked.Read(ref sessionMenuPublicationCount);
@@ -1230,6 +1249,12 @@ public partial class Main : Node2D
             }
             cleanupCompleted = failureCount == 0;
         } finally {
+            try { await CloseOwnedMenuHostAsync(); }
+            catch (Exception error) when (IsMenuError(error)) {
+                cleanupCompleted = false;
+                failureCount++;
+                GD.PushWarning($"Could not stop the owned menu host. {error.Message}");
+            }
             lifetime.Dispose();
             var postExitPublicationAttemptCount = Math.Max(0,
                 Interlocked.Read(ref postExitMenuPublicationCount) - postExitPublicationAttemptsAtExit);
@@ -1315,7 +1340,7 @@ public partial class Main : Node2D
 
     private void QueueIfConnected(Command command)
     {
-        if (client?.IsConnected == true)
+        if (client?.IsConnected == true && !SessionMenuBlocksGameInput)
             Queue(command);
     }
 }

@@ -226,7 +226,9 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
   A4 can yield the music channel during movies.
 - C1 adds the temporary game-menu Options screen, migrates staged preferences once and merges edits from shared clients.
   Gamma uses the existing brightness value, and speed uses negotiated single-player control.
-  Pause, run-in-Town, friendly-fire, quest and pickup rules await host support.
+  Walking volume controls B3 footsteps. Run-in-Town, friendly-fire, quest and pickup rules await host support.
+- C2 adds the temporary title/menu flow, hero roster, local hosting and direct join, and authority-paused single-player
+  Save and Load. Native menu artwork, movies and live Godot menu checks remain queued.
 - Remaining UI work includes quest and store flows, belt and spellbook details, live HUD and automap
   parity, screens and native menus.
 - Move the acceptance harness out of the shipped client assembly or behind a

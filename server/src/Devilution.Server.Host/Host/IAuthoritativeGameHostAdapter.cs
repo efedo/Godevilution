@@ -52,6 +52,9 @@ public sealed record AuthoritativeParticipantSelection(uint? ArchetypeId)
 
     /** Optional game-facing character identity requested only for a new participant. */
     public string? CharacterName { get; init; }
+
+    /** Server-owned saved participant used only to bootstrap a new local world. */
+    public AuthoritativeMenuHero? MenuHero { get; init; }
 }
 
 /** Allows a game adapter to create per-session module state explicitly. */

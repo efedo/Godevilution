@@ -9,7 +9,7 @@ namespace Devilution.Server.Simulation;
  * A host that falls behind therefore runs slower instead of jumping to catch up.
  * A game-speed multiplier scales the paced rate only; the tick sequence is unchanged.
  */
-public sealed class RealtimeAuthoritativeClock : IAuthoritativeClock, IResumableAuthoritativeClock, IGameSpeedClock
+public sealed class RealtimeAuthoritativeClock : IAuthoritativeClock, IResumableAuthoritativeClock, IGameSpeedClock, IPausableAuthoritativeClock
 {
     /** One tick at the 20 Hz reference rate; timer jitter below this loses no game time. */
     public const double MaximumStepSeconds = 0.05;
@@ -21,6 +21,7 @@ public sealed class RealtimeAuthoritativeClock : IAuthoritativeClock, IResumable
     private uint speedMultiplier = 1;
     private long anchor;
     private ulong tick;
+    private bool paused;
 
     public RealtimeAuthoritativeClock(uint tickRateHz)
         : this(tickRateHz, TimeProvider.System)
@@ -28,12 +29,18 @@ public sealed class RealtimeAuthoritativeClock : IAuthoritativeClock, IResumable
     }
 
     public RealtimeAuthoritativeClock(uint tickRateHz, TimeProvider? timeProvider)
+        : this(tickRateHz, timeProvider, startPaused: false)
+    {
+    }
+
+    public RealtimeAuthoritativeClock(uint tickRateHz, TimeProvider? timeProvider, bool startPaused)
     {
         if (tickRateHz == 0)
             throw new ArgumentOutOfRangeException(nameof(tickRateHz));
         this.tickRateHz = tickRateHz;
         maximumStepTicks = MaximumStepTicks(tickRateHz);
         time = timeProvider ?? TimeProvider.System;
+        paused = startPaused;
         anchor = time.GetTimestamp();
     }
 
@@ -95,8 +102,21 @@ public sealed class RealtimeAuthoritativeClock : IAuthoritativeClock, IResumable
         }
     }
 
+    public ulong SetPaused(bool value)
+    {
+        lock (synchronization) {
+            if (paused == value) return CurrentTickCore();
+            var boundary = CurrentTickCore();
+            paused = value;
+            // Discard elapsed wall time and fractional ticks spent at the menu.
+            anchor = time.GetTimestamp();
+            return boundary;
+        }
+    }
+
     private ulong CurrentTickCore()
     {
+        if (paused) return tick;
         var now = time.GetTimestamp();
         var rate = PacedRate;
         var due = (ulong)(time.GetElapsedTime(anchor, now).TotalSeconds * rate);
