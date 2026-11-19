@@ -10,6 +10,7 @@ namespace Devilution.Client.PresentationAssets;
 public sealed class NativeUiCatalog
 {
     public NativeUiCatalogData Data { get; }
+    public bool HasHudMetadata => Data.Automaps is not null && Data.HudLabels is not null;
     private readonly FrozenDictionary<string, NativeUiSheet> sheets;
     private readonly FrozenDictionary<string, NativeUiPalette> palettes;
     private readonly FrozenDictionary<string, NativeUiTranslation> translations;
@@ -27,6 +28,10 @@ public sealed class NativeUiCatalog
     public bool TryGetSheet(string id, out NativeUiSheet sheet) => sheets.TryGetValue(id, out sheet!);
     public bool TryGetFont(int size, out NativeUiFontMetrics metrics) => fonts.TryGetValue(size, out metrics!);
     public NativeUiAutomapData? Automap(uint level) => Data.Automaps?.FirstOrDefault(map => map.Family == NativeAutomapTables.FamilyFor(level));
+    public NativeUiSpellInfo? SpellInfo(uint spellId)
+        => Data.HudLabels?.Spells is { } spells && spellId > 0 && spellId <= spells.Count
+            ? spells[(int)spellId - 1] : null;
+
     public uint? NextLevelExperience(uint level)
         => Data.HudLabels is { } labels && level > 0 && level < labels.NextLevelExperience.Count
             ? labels.NextLevelExperience[(int)level - 1] : null;
@@ -154,7 +159,11 @@ public sealed class NativeUiCatalog
                 || labels.NextLevelExperience.Zip(labels.NextLevelExperience.Skip(1)).Any(pair => pair.First >= pair.Second)
                 || labels.QuestTitles is not { Count: > 0 and <= 64 }
                 || labels.QuestTitles.Any(title => string.IsNullOrWhiteSpace(title) || title.Length > 128)
-                || !sources.Contains("txtdata/Experience.tsv") || !sources.Contains("txtdata/quests/questdat.tsv"))
+                || !sources.Contains("txtdata/Experience.tsv") || !sources.Contains("txtdata/quests/questdat.tsv")
+                || labels.Spells is { } spells && (!sources.Contains("txtdata/spells/spelldat.tsv")
+                    || spells.Count is < 1 or > 64
+                    || spells.Any(spell => spell.Mana is < 0 or > 255 || spell.ManaAdjustment is < 0 or > 255
+                        || spell.MinimumMana is < 0 or > 255)))
                 throw new InvalidDataException("Invalid native HUD label metadata.");
         }
         if (data.PackId != PackId(data))

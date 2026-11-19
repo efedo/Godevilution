@@ -18,6 +18,7 @@ public sealed class NativeSpritePackWriter : IDisposable
     private readonly Dictionary<string, NativeSpriteAtlas> hashes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, NativePlayerPalette> palettes = new(StringComparer.Ordinal);
     private long pixels;
+    private static readonly NativePlayerPalette White = NativePlayerPalette.Parse(Enumerable.Repeat((byte)255, 768).ToArray(), "outline mask");
     public NativeSpritePackWriter(string sourceRoot, string output, string kind, IReadOnlyList<NativeSpriteBinding> bindings, NativeArchiveSource? archive)
     {
         this.sourceRoot = sourceRoot; this.output = Path.GetFullPath(output); this.kind = kind; this.bindings = bindings; this.archive = archive;
@@ -39,7 +40,7 @@ public sealed class NativeSpritePackWriter : IDisposable
     public void Track(string path, ReadOnlySpan<byte> bytes) => sources[path] = new(path, NativeSpriteCatalogFormat.Sha256(bytes));
     public void Alias(string kind, int id, string targetKind, int targetId) => aliases.Add(new(kind, id, targetKind, targetId));
     public void Clip(string clipKind, int id, string location, IReadOnlyList<IReadOnlyList<NativeTownerCelFrame>> directions,
-        int[] delays, bool icon = false, string blend = "opaque", int? anchorX = null, byte[]? translation = null)
+        int[] delays, bool icon = false, string blend = "opaque", int? anchorX = null, byte[]? translation = null, bool outline = false)
     {
         if (!palettes.TryGetValue(location, out var palette)) {
             var path = location switch { "town" => "levels/towndata/town.pal", "cathedral" => "levels/l1data/l1_1.pal", "caves" => "levels/l3data/l3_1.pal", "hell" => "levels/l4data/l4_1.pal", _ => "levels/l2data/l2_1.pal" };
@@ -48,7 +49,7 @@ public sealed class NativeSpritePackWriter : IDisposable
         var regions = new List<NativeSpriteFrame>();
         for (var d = 0; d < directions.Count; d++) {
             var frames = directions[d]; var sheet = new NativeTownerCelSheet([frames]);
-            var png = NativeTownerArtPng.EncodeAtlas(sheet, palette, translation); var hash = NativeSpriteCatalogFormat.Sha256(png.Png);
+            var png = NativeTownerArtPng.EncodeAtlas(sheet, outline ? White : palette, translation); var hash = NativeSpriteCatalogFormat.Sha256(png.Png);
             if (!hashes.TryGetValue(hash, out var atlas)) {
                 pixels += (long)png.Width * png.Height;
                 if (pixels > 256L * 1024 * 1024 || atlases.Count >= 4096) throw new InvalidDataException("Sprite pack exceeds its pixel/count bound.");
@@ -59,7 +60,7 @@ public sealed class NativeSpritePackWriter : IDisposable
             for (var f = 0; f < frames.Count; f++) {
                 var raster = frames[f];
                 regions.Add(new(d, f, atlas.Id, cellWidth * f, png.Height - raster.Height, raster.Width, raster.Height,
-                    icon ? 0 : anchorX ?? -raster.Width / 2, icon ? 0 : 1 - raster.Height));
+                    icon ? 0 : anchorX ?? -raster.Width / 2, icon ? 0 : (outline ? 2 : 1) - raster.Height));
             }
         }
         clips.Add(new(clipKind, id, location, delays, blend, regions));

@@ -68,7 +68,7 @@ public partial class Main
         if (!heldMouseWalk || world is null)
             return;
         var cursor = PointerPosition(GetViewport());
-        if (!worldFrame.GetGlobalRect().HasPoint(cursor))
+        if (!IsWorldPointer(cursor))
             return;
         var target = world.ScreenToTile(cursor);
         if (target == lastHeldWalkTarget || (target.X == player.PositionX && target.Y == player.PositionY))

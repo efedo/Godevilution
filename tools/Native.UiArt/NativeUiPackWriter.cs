@@ -145,7 +145,7 @@ internal sealed class NativeUiPackWriter : IDisposable
             palettes.Values.ToArray(), translations, sheets, fonts, maps, labels);
         data = data with { PackId = PackId(data) };
         File.WriteAllBytes(Path.Combine(staging, FileName), JsonSerializer.SerializeToUtf8Bytes(data, Json));
-        NativeUiPack.OpenDirectory(staging).Preflight();
+        NativeUiPack.OpenDirectory(staging).Preflight(requireHud: true);
         Directory.Move(staging, output);
         return new(output, data.PackId, sheets.Count, palettes.Count, sheets.Count(sheet => sheet.Id.StartsWith("fonts/", StringComparison.Ordinal)));
     }

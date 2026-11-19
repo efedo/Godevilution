@@ -36,6 +36,7 @@ public static class NativeSetupFingerprint
         "godot-client/Devilution.Client/PresentationAssets/NativeObjectArtDefinitions.cs",
         "tools/Native.MonsterArt",
         "tools/Native.ItemArt",
+        "godot-client/Devilution.Client/PresentationAssets/NativeItemOutlineRaster.cs",
         "tools/Native.MissileArt",
         "tools/Native.UiArt",
         "tools/Native.Audio",

@@ -105,9 +105,8 @@ public sealed class NativeHudPresentationTests
     [Fact]
     public void ItemOutlineMarksOnlyTheFourEdgesWithNativeQualityColors()
     {
-        var outline = NativeItemHighlight.Outline([255, 255, 255, 255], 1, 1);
-        Assert.Equal(new byte[] { 0, 255, 0, 255, 0, 255, 0, 255, 0 },
-            Enumerable.Range(0, 9).Select(index => outline[4 * index + 3]));
+        var outline = NativeItemOutlineRaster.Mask([255], [255], 1, 1);
+        Assert.Equal(new byte[] { 0, 255, 0, 255, 0, 255, 0, 255, 0 }, outline);
         Assert.Equal(245, NativeItemHighlight.ColorIndex(new()));
         Assert.Equal(181, NativeItemHighlight.ColorIndex(new() { Magical = 1 }));
         Assert.Equal(197, NativeItemHighlight.ColorIndex(new() { Magical = 2 }));

@@ -16,7 +16,7 @@ public sealed class NativeItemArtTests
     public void ImportsEveryBaseDropAndNativeCursorInAllThreeFamiliesWithSafeRuntimeOnlyAtlases()
     {
         using var f = new ItemArtFixture(); var data = f.Import(); var catalog = Parse(data);
-        Assert.Equal(35 * 3 + 168 * 3, data.Clips.Count);
+        Assert.Equal(2 * 35 * 3 + 168 * 3, data.Clips.Count);
         Assert.True(File.Exists(Path.Combine(f.Output, ".gdignore")));
         Assert.Equal(0, new FileInfo(Path.Combine(f.Output, ".gdignore")).Length);
         foreach (var level in new uint[] { 0, 1, 4, 5, 8 }) {
@@ -26,6 +26,9 @@ public sealed class NativeItemArtTests
                 Assert.Equal(f.Lengths[drop], clip.Frames.Count);
                 Assert.All(clip.Frames, r => Assert.Equal((-48, 0), (r.AnchorX, r.AnchorY)));
                 Assert.Equal([1], clip.Delays);
+                Assert.True(catalog.TryGetClip("drop-outline", drop, ItemArtFixture.Hash, level, out var outline));
+                Assert.Equal(clip.Frames.Count, outline.Frames.Count);
+                Assert.All(outline.Frames, r => Assert.Equal((98, 3, -49, -1), (r.Width, r.Height, r.AnchorX, r.AnchorY)));
             }
             for (var cursor = 0; cursor < 168; cursor++) {
                 Assert.True(catalog.TryGetClip("icon", cursor, ItemArtFixture.Hash, level, out var icon));

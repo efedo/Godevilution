@@ -47,6 +47,8 @@ public sealed class NativeUiArtImporterTests : IDisposable
         Assert.Equal(2000U, pack.Catalog.NextLevelExperience(1));
         Assert.Null(pack.Catalog.NextLevelExperience(50));
         Assert.Equal("Sample quest", pack.Catalog.QuestTitle(3001));
+        Assert.Equal(new NativeUiSpellInfo(false, 6, 1, 3), pack.Catalog.SpellInfo(1));
+        Assert.True(pack.Catalog.SpellInfo(2)!.Value.TownAllowed);
         Assert.True(pack.Catalog.TryGetFont(12, out var metrics));
         Assert.Equal(new NativeUiFontMetrics(12, 12, 16, -3, 1), metrics);
         Assert.Equal(4, pack.Catalog.Glyph(12, 'A')!.Advance);
@@ -161,6 +163,8 @@ public sealed class NativeUiArtImporterTests : IDisposable
             + string.Join('\n', Enumerable.Range(1, 50).Select(i => $"{i}\t{i * 2000}"))));
         Source("txtdata/quests/questdat.tsv", System.Text.Encoding.UTF8.GetBytes("qdlvl\tqlstr\n1\tSample quest\n"));
 
+        Source("txtdata/spells/spelldat.tsv", System.Text.Encoding.UTF8.GetBytes(
+            "flags\tmanaCost\tmanaMultiplier\tminMana\nFire,Targeted\t6\t1\t3\nMagic,AllowedInTown\t5\t3\t1\n"));
         byte[] rgb = new byte[768];
         Source(TownPalette, rgb); Source(MenuPalette, rgb);
         for (var family = 1; family <= 4; family++)

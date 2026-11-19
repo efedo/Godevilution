@@ -69,6 +69,38 @@ public sealed class NativeAutomapViewTests
     }
 
     [Fact]
+    public void ColdResumeRestoresOrdinaryDiscoveryPerFloorAndOnlyForTheResumedViewer()
+    {
+        var directory = Directory.CreateTempSubdirectory("native-automap-").FullName;
+        try {
+            var bookmark = Path.Combine(directory, "session", "resume-token.txt");
+            string FileFor(uint viewer, string runtime) => NativeAutomapSave.PathForViewer(bookmark,
+                Path.Combine(directory, runtime, "automap"), "resume-token", viewer);
+            var tables = Tables(1);
+            var view = new NativeAutomapView();
+            view.Restore(FileFor(1, "first-run"));
+            view.Observe(Geometry(1), tables, Player(1, 20, 20), [Player(1, 20, 20)]);
+            view.Observe(Geometry(2), tables, Player(2, 30, 30), [Player(2, 30, 30)]);
+            view.Save();
+
+            var resumed = new NativeAutomapView();
+            resumed.Restore(FileFor(1, "second-run"));
+            resumed.Observe(Geometry(2), tables, Player(2, 76, 76), [Player(2, 76, 76)]);
+            Assert.Equal(NativeMapDiscovery.Self, resumed.Discovery(7, 7));
+            Assert.Equal(NativeMapDiscovery.None, resumed.Discovery(2, 2));
+            resumed.Observe(Geometry(1), tables, Player(1, 76, 76), [Player(1, 76, 76)]);
+            Assert.Equal(NativeMapDiscovery.Self, resumed.Discovery(2, 2));
+
+            resumed.Restore(FileFor(2, "second-run")); // Other viewer or an older save with no discovery file.
+            resumed.Observe(Geometry(1), tables, Player(1, 76, 76), [Player(1, 76, 76)]);
+            Assert.Equal(NativeMapDiscovery.None, resumed.Discovery(2, 2));
+            Assert.Equal(NativeMapDiscovery.Self, resumed.Discovery(30, 30));
+        } finally {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void ShrineAndPartyDiscoveryStayDistinctFromLocalVision()
     {
         var view = new NativeAutomapView();

@@ -11,10 +11,29 @@ internal readonly record struct MapPoint(int X, int Y)
 
 internal enum NativeMapDiscovery : byte { None, Old, Shrine, Party, Self }
 
-/** Session-local map discovery. Uses only admitted level geometry, positions and native vision. */
+/** Viewer discovery from admitted geometry, positions and native vision. */
 internal sealed class NativeAutomapView
 {
     private readonly Dictionary<uint, LevelView> levels = [];
+    private Dictionary<uint, NativeMapDiscovery[]> discovery = [];
+    private string? discoveryPath;
+    private bool dirty;
+
+    internal void Restore(string? path)
+    {
+        Reset();
+        discoveryPath = path;
+        if (path is not null) discovery = NativeAutomapSave.Read(path);
+    }
+
+    internal void Save()
+    {
+        if (!dirty || discoveryPath is null) return;
+        NativeAutomapSave.Write(discoveryPath, discovery);
+        dirty = false;
+    }
+
+    internal bool HasUnsavedDiscovery => dirty && discoveryPath is not null;
     private LevelView? active;
     internal bool Open { get; private set; }
     internal int Scale { get; private set; } = 50;
@@ -26,6 +45,9 @@ internal sealed class NativeAutomapView
     {
         active = null;
         levels.Clear();
+        discovery.Clear();
+        discoveryPath = null;
+        dirty = false;
         Pan = default;
         Open = false;
         Scale = 50;
@@ -67,12 +89,15 @@ internal sealed class NativeAutomapView
         }
 
         var level = self.LevelId;
-        if (!levels.TryGetValue(level, out var view)) levels.Add(level, view = new(level, map));
+        if (!levels.TryGetValue(level, out var view)) {
+            if (!discovery.TryGetValue(level, out var cells)) discovery.Add(level, cells = new NativeMapDiscovery[NativeAutomapTables.CellCount]);
+            levels.Add(level, view = new(level, map, cells));
+        }
         var changed = !ReferenceEquals(active, view);
         if (changed) Pan = default;
         active = view;
         changed |= view.UseGeometry(geometry);
-        if (self.FullyExploredLevelIds.Contains(level)) changed |= view.RevealFromShrine();
+        var discovered = self.FullyExploredLevelIds.Contains(level) && view.RevealFromShrine();
 
         foreach (var player in players) {
             if (player.LevelId != level || player.Life <= 0 || player.CombatMode == PlayerCombatMode.NewLevel)
@@ -80,21 +105,21 @@ internal sealed class NativeAutomapView
             var local = player.EntityId == self.EntityId;
             if (!local && player.HostileMode) continue;
             if (level == 0) continue; // Town starts with its drawn street map already known.
-            changed |= view.ObservePlayer(player, local ? NativeMapDiscovery.Self : NativeMapDiscovery.Party);
+            discovered |= view.ObservePlayer(player, local ? NativeMapDiscovery.Self : NativeMapDiscovery.Party);
         }
+        dirty |= level != 0 && discovered;
 
         Move(default, self.PositionX, self.PositionY);
-        return changed;
+        return changed || discovered;
     }
 
     internal NativeMapDiscovery Discovery(int x, int y) => active?.Discovery(x, y) ?? NativeMapDiscovery.None;
     internal NativeMapTile Tile(int x, int y) => active?.Tile(x, y) ?? default;
     internal NativeMapTile VisibleTile(int x, int y) => active?.VisibleTile(x, y) ?? default;
 
-    private sealed class LevelView(uint level, NativeUiAutomapData map)
+    private sealed class LevelView(uint level, NativeUiAutomapData map, NativeMapDiscovery[] discovered)
     {
         internal uint Level { get; } = level;
-        private readonly NativeMapDiscovery[] discovered = new NativeMapDiscovery[NativeAutomapTables.CellCount];
         private readonly Dictionary<uint, (int X, int Y, int Radius)> lastPlayerPositions = [];
         private LevelGeometrySnapshot? geometry;
         private HashSet<int> blockers = [];

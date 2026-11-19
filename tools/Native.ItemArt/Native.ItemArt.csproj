@@ -2,5 +2,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="../Native.TownerArt/Native.TownerArt.csproj" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Native.TownerArt/Native.TownerArt.csproj" />
+    <Compile Include="../../godot-client/Devilution.Client/PresentationAssets/NativeItemOutlineRaster.cs" Link="NativeItemOutlineRaster.cs" />
+  </ItemGroup>
 </Project>

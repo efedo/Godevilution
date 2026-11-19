@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Devilution.Client.PresentationAssets;
 using Godevilution.Tools.Setup;
 using Devilution.Tests;
 using Xunit;
@@ -195,6 +196,15 @@ public sealed class NativeSetupTests : IDisposable
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         File.WriteAllBytes(ui, catalog);
         Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        var uiData = NativeUiPack.OpenDirectory(uiDirectory).Catalog.Data;
+        foreach (var old in new[] { uiData with { Automaps = null }, uiData with { HudLabels = null },
+            uiData with { Automaps = null, HudLabels = null } }) {
+            var legacy = old with { PackId = NativeUiCatalogFormat.PackId(old) };
+            File.WriteAllBytes(ui, JsonSerializer.SerializeToUtf8Bytes(legacy, NativeUiCatalogFormat.Json));
+            NativeUiPack.OpenDirectory(uiDirectory).Preflight(); // The v1 reader still admits old packs.
+            Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        }
+        File.WriteAllBytes(ui, catalog);
         var uiAtlas = Path.Combine(uiDirectory, "atlases", "000.idx");
         var indices = File.ReadAllBytes(uiAtlas);
         File.Delete(uiAtlas);

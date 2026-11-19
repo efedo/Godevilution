@@ -32,7 +32,11 @@ public static class NativeItemArtCompiler
         for (var drop = 0; drop < 35; drop++) {
             var path = $"items/{names[drop]}.cel";
             var sheet = NativeTownerCelDecoder.Decode(pack.Read(path), 96, 1, lengths[drop]);
-            foreach (var family in families) pack.Clip("drop", drop, family, sheet.Directions, [1]);
+            var outlines = sheet.Directions[0].Select(Outline).ToArray();
+            foreach (var family in families) {
+                pack.Clip("drop", drop, family, sheet.Directions, [1]);
+                pack.Clip("drop-outline", drop, family, [outlines], [1], outline: true);
+            }
         }
         var icons = NativeTownerCelDecoder.DecodeList(pack.Read("data/inv/objcurs.cel"), widths);
         for (var cursor = 0; cursor < 168; cursor++) {
@@ -48,6 +52,12 @@ public static class NativeItemArtCompiler
             return Regex.Replace(match.Groups[1].Value, @"/\*.*?\*/|//[^\r\n]*", "", RegexOptions.Singleline);
         }
     }
+    private static NativeTownerCelFrame Outline(NativeTownerCelFrame frame)
+    {
+        var mask = NativeItemOutlineRaster.Mask(frame.Indices, frame.Opacity, frame.Width, frame.Height);
+        return new(frame.Width + 2, frame.Height + 2, new byte[mask.Length], mask);
+    }
+
     private static int[] Integers(string s) => s.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         .Select(Integer).ToArray();
     private static int Integer(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var result)

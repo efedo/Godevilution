@@ -22,8 +22,15 @@ public partial class SessionAcceptance
             foreach (var control in new[] { panel, header, world })
                 Require(!control.IsVisibleInTree() || viewport.Encloses(control.GetGlobalRect().Grow(-0.5f)),
                     $"{control.Name} {control.GetGlobalRect()} is clipped by {viewport}.");
-            Require((!panel.IsVisibleInTree() || !world.GetGlobalRect().Intersects(panel.GetGlobalRect()))
-                && !world.GetGlobalRect().Intersects(header.GetGlobalRect()), "HUD obscures the world input area.");
+            if (main.GetChildren().OfType<HudPresentation>().Single().HasNativeHud) {
+                Require(world.GetGlobalRect() == viewport, "The wide native HUD changed the world viewport.");
+                Require(!main.IsWorldPointer(header.GetGlobalRect().GetCenter())
+                    && (!panel.IsVisibleInTree() || !main.IsWorldPointer(panel.GetGlobalRect().GetCenter())),
+                    "An overlaid native panel allowed world input through it.");
+            } else {
+                Require((!panel.IsVisibleInTree() || !world.GetGlobalRect().Intersects(panel.GetGlobalRect()))
+                    && !world.GetGlobalRect().Intersects(header.GetGlobalRect()), "HUD obscures the world input area.");
+            }
             Require(world.Size.X >= 400 && world.Size.Y >= 200, "The usable world area became too small.");
             Require(main.ObservedPlayerScreenPosition is { } position && world.GetGlobalRect().HasPoint(position),
                 "The camera did not retain the player in the exposed world area after resize.");

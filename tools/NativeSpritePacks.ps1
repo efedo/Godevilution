@@ -1,12 +1,12 @@
 # Raw sprite catalogs use .gdignore; FileAccess reads the bytes from the staged project.
-function Resolve-NativeSpritePack([string]$RepositoryRoot, [string]$ContentHash, [ValidateSet('Item','Missile')][string]$Kind) {
+function Resolve-NativeSpritePack([string]$RepositoryRoot, [string]$ContentHash, [ValidateSet('Item','Missile','Ui')][string]$Kind) {
     $variable = 'GODEVILUTION_NATIVE_' + $Kind.ToUpperInvariant() + '_PACK'
     $pack = [Environment]::GetEnvironmentVariable($variable)
     if ([string]::IsNullOrWhiteSpace($pack)) {
         $statePath = Join-Path $RepositoryRoot '.local/godot/native/current.json'
         if (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) { throw "Native $Kind art requires native setup or $variable." }
         $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
-        if ($state.contentManifestHash -cne $ContentHash) { throw "Native $Kind setup does not match the journey profile." }
+        if ($Kind -ne 'Ui' -and $state.contentManifestHash -cne $ContentHash) { throw "Native $Kind setup does not match the journey profile." }
         $pack = [string]$state.($Kind.ToLowerInvariant() + 'Pack')
     }
     if ([string]::IsNullOrWhiteSpace($pack) -or -not $pack.StartsWith('res://assets/', [StringComparison]::Ordinal)) {
@@ -15,10 +15,25 @@ function Resolve-NativeSpritePack([string]$RepositoryRoot, [string]$ContentHash,
     foreach ($part in $pack.Substring(6).Split('/')) {
         if ($part -eq '' -or $part -in @('.', '..') -or $part.Contains([char]92) -or $part.Contains(':') -or $part -match '[\x00-\x1f]') { throw "Unsafe native $Kind catalog path." }
     }
-    if (-not (Test-Path -LiteralPath (Join-Path (Join-Path $RepositoryRoot 'godot-client/Devilution.Client') $pack.Substring(6)) -PathType Leaf)) {
+    $catalogPath = Join-Path (Join-Path $RepositoryRoot 'godot-client/Devilution.Client') $pack.Substring(6)
+    if (-not (Test-Path -LiteralPath $catalogPath -PathType Leaf)) {
         throw "Native $Kind catalog is missing: $pack"
     }
+    if ($Kind -eq 'Ui') {
+        $catalog = Get-Content -LiteralPath $catalogPath -Raw | ConvertFrom-Json
+        if ($null -eq $catalog -or $null -eq $catalog.PSObject.Properties['automaps'] -or @($catalog.automaps).Count -ne 5 -or
+            $null -eq $catalog.PSObject.Properties['hudLabels'] -or $null -eq $catalog.hudLabels) {
+            throw 'Rebuild native setup: the journey requires native AMP and HUD metadata.'
+        }
+    }
     return $pack
+}
+
+function Assert-NativeHudEvidence($Evidence) {
+    if ($null -eq $Evidence -or $Evidence.CharacterOpened -ne $true -or $Evidence.CharacterClosed -ne $true -or
+        $Evidence.MapOpened -ne $true -or $Evidence.MapClosed -ne $true -or $Evidence.MapDraws -lt 1) {
+        throw 'The depth journey did not exercise the native HUD and render automap tiles.'
+    }
 }
 function Assert-NativeSpriteEvidence($Rows, [string]$Kind, [uint32[]]$RequiredLevels = @()) {
     foreach ($level in $RequiredLevels) {

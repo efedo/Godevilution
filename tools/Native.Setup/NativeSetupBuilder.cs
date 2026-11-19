@@ -97,7 +97,7 @@ public static partial class NativeSetupBuilder
             var ui = ResourceToFile(repositoryRoot, state.UiPack);
             var uiDirectory = Path.GetDirectoryName(ui)!;
             if (!File.Exists(Path.Combine(uiDirectory, ".gdignore"))) return null;
-            NativeUiPack.OpenDirectory(uiDirectory, Path.GetFileName(ui)).Preflight();
+            NativeUiPack.OpenDirectory(uiDirectory, Path.GetFileName(ui)).Preflight(requireHud: true);
             PreflightAudioPack(repositoryRoot, state.AudioPack);
         } catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or OverflowException or JsonException or FormatException or InvalidOperationException) {
             return null;

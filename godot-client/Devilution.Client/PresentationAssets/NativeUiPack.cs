@@ -36,8 +36,13 @@ public sealed class NativeUiPack
         }, catalogName);
 
     /** Call before publishing a new pack or reusing a setup state. */
-    public void Preflight()
+    public void Preflight() => Preflight(requireHud: false);
+
+    /** Setup reuse requires the native HUD additions even when the viewer can still read A1. */
+    public void Preflight(bool requireHud)
     {
+        if (requireHud && !Catalog.HasHudMetadata)
+            throw new InvalidDataException("Native HUD requires AMP and HUD label metadata.");
         foreach (var sheet in Catalog.Data.Sheets) LoadIndices(sheet.Id);
     }
 
@@ -67,7 +72,8 @@ public sealed class NativeUiPack
         if (!Catalog.TryGetSheet(id, out var sheet)) throw new InvalidDataException($"Unknown native UI sheet '{id}'.");
         var paletteId = sheet.UsesActivePalette && activePalette is not null ? activePalette : sheet.Palette;
         var palette = Catalog.Palette(paletteId);
-        var translation = translationId is null ? default : Catalog.Translation(translationId);
+        var translation = translationId is null ? default : NativeUiSpellColor.Find(translationId);
+        if (translationId is not null && translation.IsEmpty) translation = Catalog.Translation(translationId);
         if (palette.IsEmpty || translationId is not null && translation.IsEmpty)
             throw new InvalidDataException($"Native UI sheet '{id}' has no requested palette '{paletteId}' or TRN '{translationId}'.");
         return Colorize(LoadIndices(id), palette.Span, translation.Span, skipIndexZero);

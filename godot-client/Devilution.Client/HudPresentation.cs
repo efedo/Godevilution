@@ -176,7 +176,7 @@ public partial class HudPresentation : CanvasLayer
                 CustomMinimumSize = new Vector2(28, 24),
                 FocusMode = Control.FocusModeEnum.None,
             };
-            button.Pressed += () => SubmitCombatBeltConsumable(slot);
+            button.Pressed += () => OnCombatBeltPressed(slot);
             combatBeltQuickUseButtons.Add(button);
         }
         BuildLayout();
@@ -315,7 +315,7 @@ public partial class HudPresentation : CanvasLayer
             return;
 
         var slot = checked((uint)(key.Unicode - '1'));
-        if (SubmitCombatBeltConsumable(slot))
+        if (HasNativeHud ? UseNativeBeltSlot(slot) : SubmitCombatBeltConsumable(slot))
             GetViewport().SetInputAsHandled();
     }
 
@@ -341,16 +341,20 @@ public partial class HudPresentation : CanvasLayer
     private void ApplyCombatBeltQuickUse(PlayerSnapshot? player, bool connected)
     {
         if (!quickBeltChanges.ShouldUpdate(combatBeltQuickUseRow.IsVisibleInTree(), (player?.Belt, connected,
-                sessionMenuTransition, UseConsumableRequested is not null, player?.Life > 0,
+                sessionMenuTransition, HasNativeHud || UseConsumableRequested is not null, player?.Life > 0,
                 player?.CombatMode ?? PlayerCombatMode.Stand))) return;
         for (var index = 0; index < combatBeltQuickUseButtons.Count; index++) {
             var button = combatBeltQuickUseButtons[index];
             var reference = AuthoritativeBeltConsumableSelector.Select(player, index);
-            button.Disabled = !connected || sessionMenuTransition || UseConsumableRequested is null
-                || player is not { Life: > 0 }
-                || player.CombatMode is PlayerCombatMode.NewLevel or PlayerCombatMode.Quit || reference is null;
-            NativeCellIcon(button, player?.Belt.FirstOrDefault(item => item.Slot == (uint)index)?.State);
-            if (reference is null)
+            button.Disabled = !connected || sessionMenuTransition || player is not { Life: > 0 }
+                || player.CombatMode is PlayerCombatMode.NewLevel or PlayerCombatMode.Quit
+                || !HasNativeHud && (UseConsumableRequested is null || reference is null);
+            var itemState = player?.Belt.FirstOrDefault(item => item.Slot == (uint)index)?.State;
+            NativeCellIcon(button, itemState);
+            if (HasNativeHud)
+                button.TooltipText = itemState is null ? $"Belt slot {index + 1}"
+                    : $"{ItemPresentationStyle.ResolveName(itemState)} (right click or {index + 1} to use)";
+            else if (reference is null)
                 button.TooltipText = $"No usable consumable in belt slot {index + 1}";
             else if (player!.Belt.FirstOrDefault(item => item.Slot == reference.Slot) is { } item)
                 button.TooltipText = $"Use {ItemPresentationStyle.ResolveName(item.State)} (belt slot {index + 1}; key {index + 1})";
@@ -403,7 +407,7 @@ public partial class HudPresentation : CanvasLayer
             spellSourceKeys.Clear();
             foreach (var source in sources) {
                 spellSources.AddItem(source.DisplayName, nativeUi?.Catalog is { } catalog
-                    ? NativeSpellIcon(catalog, "data/spelli2", source.SpellId) : null);
+                    ? NativeSpellIcon(catalog, "data/spelli2", source, spellbook: false) : null);
                 spellSourceKeys.Add(source.Key);
             }
         }
@@ -488,6 +492,7 @@ public partial class HudPresentation : CanvasLayer
         if (player is null || selectedEquipmentSlot is not { } equipmentSlot || !player.Equipment.Any(item => item.Slot == equipmentSlot))
             selectedEquipmentSlot = null;
         currentPlayer = player;
+        if (nativeIdentifyScroll is { } scroll && !scroll.IsCurrent(player)) ClearSelectedItem();
         selectedItemReference = ResolveSelectedItemReference(player);
         ApplyNativeHeldItem(player);
         ApplyNativeHudState(model.Snapshot, player, model.RecentEvents, model.RecentEventsEndSequence);
@@ -889,6 +894,12 @@ public partial class HudPresentation : CanvasLayer
 
         var occupant = inventoryLayout.Occupants[cellIndex];
         if (HasNativeHud && NativeInventoryToolActive && occupant < 0) return;
+        if (HasNativeHud && !NativeInventoryToolActive && currentPlayer is { HeldItem: null }
+            && selectedItemReference is { Location: PlayerItemLocation.Belt } beltItem) {
+            MoveItemRequested?.Invoke(beltItem, new PlayerItemReference { Location = PlayerItemLocation.Inventory, Slot = (uint)cellIndex });
+            ClearSelectedItem();
+            return;
+        }
         if (occupant >= 0) {
             if (HasNativeHud && currentPlayer is not null && occupant < currentPlayer.Inventory.Count
                 && currentPlayer.Inventory[occupant].State is { } toolTarget
@@ -1006,6 +1017,7 @@ public partial class HudPresentation : CanvasLayer
     private void ClearSelectedItem()
     {
         nativeOilAiming = false;
+        nativeIdentifyScroll = null;
         nativeHideHeldCursor = false;
         selectedInventoryIndex = -1;
         selectedBeltSlot = null;

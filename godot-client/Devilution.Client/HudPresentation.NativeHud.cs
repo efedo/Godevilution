@@ -14,9 +14,11 @@ public partial class HudPresentation
     private Texture2D? nativeSpellIcon;
     private bool nativeTalkOpen;
     private string nativeTalkText = "";
-    private uint nativeStoreId;
-    private bool nativeStashOpen;
+    private NativeHudService nativeService;
     private Vector2 nativeInventoryOrigin;
+    private NativeUiRect nativeMainRect;
+    private int? nativeDurabilityStart;
+    private object? nativeDurabilityEquipment;
     private (int Life, int LifeMax, int Mana, int ManaMax, bool Hostile)? nativeFlaskKey;
 
     internal bool HasNativeHud => nativePanel is not null;
@@ -148,8 +150,8 @@ public partial class HudPresentation
         case 1: ToggleNativeLeftSheet(nativeQuestLog!); break;
         case 2: ToggleNativeAutomap(); break;
         case 3:
-            sidePanel!.Visible = !sidePanel.Visible;
-            if (!sidePanel.Visible) CloseNativeGoldSplit();
+            if (sidePanel!.Visible) CloseNativeSidePanel();
+            else sidePanel.Show();
             layoutDirty = true;
             hudChanges.Invalidate();
             spellChanges.Invalidate();
@@ -168,13 +170,27 @@ public partial class HudPresentation
     {
         var spells = ReferenceEquals(board, nativeSpellbook);
         if (sidePanel!.Visible && sections.CurrentTab == page && spells == nativeShowSpells) {
-            sidePanel.Hide();
-            CloseNativeGoldSplit();
-            layoutDirty = true;
+            CloseNativeSidePanel();
         } else {
             nativeShowSpells = spells;
             OpenNativeHudPage(page, board);
         }
+    }
+
+    private void CloseNativeSidePanel()
+    {
+        switch (nativeService.CloseIntent) {
+        case Command.IntentOneofCase.CloseStoreRequested: CloseStoreRequested?.Invoke(); return;
+        case Command.IntentOneofCase.CloseStashRequested: CloseStashRequested?.Invoke(); return;
+        default: HideNativeSidePanel(); return;
+        }
+    }
+
+    private void HideNativeSidePanel()
+    {
+        sidePanel!.Hide();
+        CloseNativeGoldSplit();
+        layoutDirty = true;
     }
 
     private void OpenNativeHudPage(int page, Control? scrollTo = null)
@@ -202,8 +218,18 @@ public partial class HudPresentation
     {
         if (size.X <= 0 || size.Y <= 0) { layoutDirty = true; return; }
         var scale = Math.Min(1f, Math.Min(size.X / 640f, size.Y / 480f));
-        var geometry = NativeHudGeometry.Calculate((int)(size.X / scale), (int)(size.Y / scale));
+        var width = (int)(size.X / scale);
+        var height = (int)(size.Y / scale);
+        var geometry = NativeHudGeometry.Calculate(width, height);
+        nativeMainRect = geometry.Main;
         var main = ToRect(geometry.Main, scale);
+        var leftOpen = nativeLeftPanel!.Visible;
+        var rightOpen = sidePanel!.Visible;
+        var durabilityStart = NativeHudGeometry.DurabilityStart(geometry.Main, geometry.Left, geometry.Right, leftOpen, rightOpen);
+        if (nativeDurabilityStart != durabilityStart) {
+            nativeDurabilityStart = durabilityStart;
+            nativePanel!.QueueRedraw();
+        }
         nativeInventoryOrigin = ToRect(geometry.Right, scale).Position;
         nativePanel!.Position = main.Position;
         nativePanel.Scale = new Vector2(scale, scale);
@@ -211,30 +237,24 @@ public partial class HudPresentation
         statusPanel.Position = main.Position + new Vector2(NativeHudGeometry.Info.X, NativeHudGeometry.Info.Y) * scale;
         statusPanel.Scale = nativePanel.Scale;
         statusPanel.Size = new Vector2(NativeHudGeometry.Info.Width, NativeHudGeometry.Info.Height);
-        var worldTop = 0f;
-        var worldLeft = 0f;
-        var worldRight = size.X;
-        if (nativeLeftPanel!.Visible) {
+        if (leftOpen) {
             var left = ToRect(geometry.Left, scale);
             nativeLeftPanel.Position = left.Position;
             nativeLeftPanel.Scale = nativePanel.Scale;
-            worldLeft = left.End.X;
         }
-        if (sidePanel!.Visible) {
+        if (rightOpen) {
             var side = ToRect(geometry.Right, scale);
             var tabHeight = Math.Max(0, sections.GetTabBar().GetCombinedMinimumSize().Y + 4);
             sidePanel.Scale = nativePanel.Scale;
-            sidePanel.Size = new Vector2(320, Math.Max(1, main.Position.Y / scale - tabHeight));
-            var top = Math.Max(0f, (side.Position.Y - tabHeight * scale));
-            // Reserve the open panel's horizontal strip for input and expose a consistent world camera.
-            sidePanel.Position = new Vector2(Math.Min(side.Position.X, size.X - sidePanel.Size.X * scale), top);
-            sidePanel.Size = new Vector2(sidePanel.Size.X, Math.Max(1, (main.Position.Y - top) / scale));
-            worldRight = sidePanel.Position.X;
+            var top = Math.Max(0f, side.Position.Y - tabHeight * scale);
+            sidePanel.Position = new Vector2(Math.Min(side.Position.X, size.X - side.Size.X), top);
+            sidePanel.Size = new Vector2(NativeHudGeometry.SideWidth,
+                Math.Max(1, Math.Min(NativeHudGeometry.SideHeight + tabHeight, (main.Position.Y - top) / scale)));
         } else {
             sidePanel.Position = new Vector2(size.X, 0);
             sidePanel.Size = Vector2.Zero;
         }
-        PlayArea = new Rect2(worldLeft, worldTop, Math.Max(1, worldRight - worldLeft), Math.Max(1, main.Position.Y - 13 * scale));
+        PlayArea = ToRect(NativeHudGeometry.Viewport(width, height, leftOpen, rightOpen), scale);
         victory.Position = PlayArea.Position + new Vector2(0, 12);
         victory.Size = new Vector2(PlayArea.Size.X, 80);
         if (nativeMapCanvas is not null) nativeMapCanvas.Size = size;
@@ -252,6 +272,18 @@ public partial class HudPresentation
         nativeMapCanvas?.QueueRedraw();
     }
 
+    internal bool BlocksNativeWorldPointer(Vector2 position)
+    {
+        if (!HasNativeHud || !Visible) return false;
+        var scale = nativePanel!.Scale.X;
+        var native = position / scale;
+        return NativeHudGeometry.CoversFlaskDome(nativeMainRect, native.X, native.Y)
+            || Covers(nativePanel) || Covers(sidePanel) || Covers(nativeLeftPanel)
+            || Covers(nativeGoldSplit) || Covers(nativeDialogue);
+
+        bool Covers(Control? panel) => panel?.IsVisibleInTree() == true && panel.GetGlobalRect().HasPoint(position);
+    }
+
     private void ApplyNativeHudState(Snapshot? snapshot, PlayerSnapshot? player, IReadOnlyList<GameEvent> events, ulong eventEnd)
     {
         if (nativePanel is null) return;
@@ -264,17 +296,18 @@ public partial class HudPresentation
             nativeDialogue?.QueueRedraw();
             nativeGoldSplit?.QueueRedraw();
         }
-        if (player is not null && player.ActiveStoreId != 0 && nativeStoreId != player.ActiveStoreId) OpenNativeHudPage(2);
-        if (player?.StashOpen == true && !nativeStashOpen) OpenNativeHudPage(3);
-        nativeStoreId = player?.ActiveStoreId ?? 0;
-        nativeStashOpen = player?.StashOpen ?? false;
+        var service = new NativeHudService(player?.ActiveStoreId ?? 0, player?.StashOpen == true);
+        if (service != nativeService && service.Page is { } page) OpenNativeHudPage(page);
+        if (nativeService.DismissesPage(service, sections.CurrentTab)) HideNativeSidePanel();
+        nativeService = service;
 
         var flasks = (player?.Life ?? 0, player?.LifeMaximum ?? 0,
             player?.HasNativeMana == true ? player.NativeMana : player?.Mana ?? 0,
             player?.HasNativeManaMaximum == true ? player.NativeManaMaximum : player?.ManaMaximum ?? 0,
             player?.HostileMode == true);
-        if (nativeFlaskKey != flasks) {
+        if (nativeFlaskKey != flasks || !ReferenceEquals(nativeDurabilityEquipment, player?.Equipment)) {
             nativeFlaskKey = flasks;
+            nativeDurabilityEquipment = player?.Equipment;
             nativePanel.QueueRedraw();
         }
         ApplyNativeHudPages(snapshot, player, events, eventEnd);
@@ -322,8 +355,7 @@ public partial class HudPresentation
 
     private void DrawNativeDurability(CanvasItem canvas)
     {
-        if (currentPlayer is null) return;
-        var x = 592;
+        if (currentPlayer is null || nativeDurabilityStart is not { } x) return;
         foreach (var slot in new uint[] { 0, 6, 4, 5 }) {
             var state = currentPlayer.Equipment.FirstOrDefault(item => item.Slot == slot)?.State;
             if (state is null || state.MaxDurability <= 0 || state.Durability > 5) continue;
@@ -334,7 +366,7 @@ public partial class HudPresentation
             var redRows = height - goldRows;
             DrawNativePart(canvas, "items/duricons", icon, new(0, 0, 32, redRows), new Vector2(x, -17 - height));
             DrawNativePart(canvas, "items/duricons", icon + 8, new(0, redRows, 32, goldRows), new Vector2(x, -17 - goldRows));
-            x -= height + 8;
+            x -= 32 + 8;
         }
     }
 

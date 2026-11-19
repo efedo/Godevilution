@@ -237,6 +237,7 @@ public partial class SessionAcceptance : Node
         Require(initial.CharacterClassId == expectedClass && initial.CharacterName == expectedName, "Character creation identity did not reach the host.");
         Require(!setup.Visible, "Setup did not close after submission.");
         await VerifyPresentationPackAsync(main, directory, phase);
+        await VerifyNativeDepthHudAsync(main, directory, phase);
         var bookmarkReturnRejected = false;
         if (phase == "Create") {
             var warning = (Label)main.FindChild("SessionWarning", true, false);

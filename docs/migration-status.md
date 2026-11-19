@@ -16,7 +16,7 @@ copies, per-run diaries or repeated verification transcripts here.
   `NativeAudioSettings` and `Main.ApplyAudioSettings` for the persisted native -1600 to 0 sliders and independent mutes.
 
 - A2 renders native HUD panels, cursor modes, item labels and the Town/L1-L16 automap from the private
-  UI catalog. Setup schema 14 adds map data. Automap discovery persists across visits in the current session.
+  UI catalog. Setup schema 14 adds map data. Client-side, per-viewer discovery survives cold resume.
   Native screen/menu flows and live visual verification remain open.
 - Depth journeys select a section and enter its real Town stairs/warp using saved hero flags; fresh-host revisits cover that section's floors. Section-scoped Godot runs await the orchestrator.
 - 4.21 — Implemented: native Diablo Adria stock, prices, buy/sell and paid recharge; 360 native cases.

@@ -84,10 +84,12 @@ public partial class HudPresentation
     }
 
     partial void ReleaseNativeMenuCursor();
+    partial void SaveNativeDiscovery();
 
     public override void _ExitTree()
     {
         SetSoftwarePointer(false);
         ReleaseNativeMenuCursor();
+        SaveNativeDiscovery();
     }
 }

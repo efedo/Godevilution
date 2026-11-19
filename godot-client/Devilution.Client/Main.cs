@@ -302,17 +302,8 @@ public partial class Main : Node2D
         });
         hud.IdentifyItemRequested += item => {
             var source = ResolveItemServiceSource(PlayerAbilityKind.Identify);
-            var request = new IdentifyItemRequested {
-                InventoryIndex = item.Location == PlayerItemLocation.Inventory ? item.Slot : 0,
-                Item = item,
-                Source = source,
-            };
-            if (source == ItemServiceSourceKind.ConsumableItem) {
-                var sourceItem = ResolveIdentifyScrollReference();
-                if (sourceItem is not null)
-                    request.SourceItem = sourceItem;
-            }
-            QueueIfConnected(new Command { IdentifyItemRequested = request });
+            var scroll = source == ItemServiceSourceKind.ConsumableItem ? ResolveIdentifyScrollReference() : null;
+            QueueIdentify(item, source, scroll);
         };
         hud.ReadBookRequested += item => QueueIfConnected(new Command {
             ReadBookRequested = new ReadBookRequested {
@@ -632,7 +623,7 @@ public partial class Main : Node2D
                 return;
             }
             if (IsGameSpeedKey(toggle.Keycode, out var speedDirection)) {
-                AdjustGameSpeed(speedDirection);
+                if (hud?.TryZoomNativeAutomapKey(toggle, speedDirection) != true) AdjustGameSpeed(speedDirection);
                 GetViewport().SetInputAsHandled();
                 return;
             }
@@ -697,9 +688,14 @@ public partial class Main : Node2D
         }
 
         if (@event is InputEventMouseButton mouse && mouse.Pressed && client?.IsConnected == true) {
-            if (!worldFrame.GetGlobalRect().HasPoint(mouse.Position))
+            if (!IsWorldPointer(mouse.Position))
                 return;
             if (hud?.HandleNativeMapWheel(mouse) == true) {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if ((mouse.ButtonIndex is MouseButton.Left or MouseButton.Right) && hud?.NativeIdentifyAiming == true) {
+                hud.ClearItemSelection();
                 GetViewport().SetInputAsHandled();
                 return;
             }
@@ -765,7 +761,7 @@ public partial class Main : Node2D
                 GetViewport().SetInputAsHandled();
                 return;
             }
-            if (hud?.NativeOilAiming == true) {
+            if (hud?.NativeOwnedItemTargeting == true) {
                 GetViewport().SetInputAsHandled();
                 return;
             }
@@ -801,17 +797,12 @@ public partial class Main : Node2D
                 GetViewport().SetInputAsHandled();
                 return;
             }
-            if (!spellSourceArmed && hud?.NativeGroundTileAt(mouse.Position) is { } labelTile)
-                target = labelTile;
-            // A resident's upper body may cover another floor cell. Resolve its real
-            // sprite before the tile-based dialogue selectors, preserving drop/spell/Ctrl-walk input above.
-            if (!spellSourceArmed && world?.NativeTownerTileAt(mouse.Position) is { } residentTile
-                && (model.QuestTownerInteractionAt(residentTile.X, residentTile.Y) is not null
-                    || model.TownerGreetingAt(residentTile.X, residentTile.Y) is not null)) {
-                target = residentTile;
-                world.SetTargetPreview(target);
-            }
-            if (world?.WorldItemEntityIdAt(target) is { } itemEntityId) {
+            var click = NativeHudInput.WorldClick(!spellSourceArmed ? hud?.NativeGroundItemAt(mouse.Position) : null,
+                () => ResolveNativeWorldClickTile(mouse.Position, target),
+                tile => world?.WorldItemEntityIdAt(new Vector2I(tile.X, tile.Y)));
+            target = new Vector2I(click.Tile.X, click.Tile.Y);
+            world?.SetTargetPreview(target);
+            if (click.Pickup is { } itemEntityId) {
                 QueueInteractionAfterMove(target, new Command {
                     PickupWorldItemRequested = new PickupWorldItemRequested {
                         ItemEntityId = itemEntityId,
