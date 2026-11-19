@@ -57,6 +57,11 @@ void InitCursor();
 void FreeCursor();
 void ResetCursor();
 
+#ifdef BUILD_TESTING
+/** Supply archive-free item footprint sprites to inventory comparisons. */
+DVL_API_FOR_TEST OptionalOwnedClxSpriteList SwapInventoryCursorSpritesForTesting(OptionalOwnedClxSpriteList sprites);
+#endif
+
 struct Item;
 /**
  * @brief Use the item sprite as the cursor (or show the default hand cursor if the item isEmpty)

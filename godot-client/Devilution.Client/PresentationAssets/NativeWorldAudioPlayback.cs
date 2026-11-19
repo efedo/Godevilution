@@ -100,7 +100,7 @@ internal sealed class NativeWorldAudioPlayback
             if (feedback.Damage is { } damage && timing.Includes(cue.Sequence)
                 && IsDamageSound(cue, damage, output))
                 return true;
-            if (feedback.Healing is { } healing && IsHealingSound(cue, healing, timing, snapshot)
+            if (feedback.Healing is { } healing && IsHealingSound(cue, healing, timing, model)
                 && output.FindWorldClip(cue.SoundId) is not null)
                 return true;
         }
@@ -131,20 +131,14 @@ internal sealed class NativeWorldAudioPlayback
     }
 
     private static bool IsHealingSound(AuthoritativeAudioEvent cue, HealingEvent healing,
-        AuthoritativeEventAudioTiming timing, Snapshot snapshot)
+        AuthoritativeEventAudioTiming timing, AuthoritativeClientModel model)
     {
-        if (cue.SoundId is not ("sfx/CastHealing" or "sfx/SpellResurrect" or "sfx/ItemPotion"))
-            return false;
-        if (timing.Includes(cue.Sequence) && cue.SourceEntityId == healing.TargetEntityId)
-            return true;
-        // A native cast cue precedes its effect. The admitted action ties the cue to this heal.
-        foreach (var caster in snapshot.Players) {
-            if (caster.EntityId == cue.SourceEntityId && caster.CurrentAction is { Kind: PlayerActionKind.Cast } cast
-                && cast.StartedAtTick == cue.Tick && cast.EffectTick <= timing.Tick
-                && (cast.TargetEntityId == healing.TargetEntityId
-                    || cast.TargetEntityId == 0 && caster.EntityId == healing.TargetEntityId))
-                return true;
-        }
-        return false;
+        var localUse = timing.Includes(cue.Sequence) && cue.SourceEntityId == healing.TargetEntityId;
+        return cue.SoundId switch {
+            "sfx/ItemPotion" => localUse,
+            "sfx/CastHealing" or "sfx/SpellResurrect" => localUse
+                || model.IsEffectOfHealingCast(cue, healing.TargetEntityId, timing),
+            _ => false,
+        };
     }
 }

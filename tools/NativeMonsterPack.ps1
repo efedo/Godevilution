@@ -1,12 +1,14 @@
 # Resolve the fifth native setup pack without starting Godot or changing a session/profile.
-function Resolve-NativeMonsterPack([string]$RepositoryRoot, [string]$ContentHash) {
+function Resolve-NativeMonsterPack([string]$RepositoryRoot, [string]$ContentHash, $SetupState) {
     $pack = $env:GODEVILUTION_NATIVE_MONSTER_PACK
     if ([string]::IsNullOrWhiteSpace($pack)) {
-        $statePath = Join-Path $RepositoryRoot '.local/godot/native/current.json'
-        if (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) { throw 'Native monster art requires run-godot-client.ps1 -SetupOnly or GODEVILUTION_NATIVE_MONSTER_PACK.' }
-        $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
-        if ($state.contentManifestHash -cne $ContentHash) { throw 'Native monster setup does not match the journey profile; configure its native monster pack explicitly.' }
-        $pack = [string]$state.monsterPack
+        if ($null -eq $SetupState) {
+            $statePath = Join-Path $RepositoryRoot '.local/godot/native/current.json'
+            if (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) { throw 'Native monster art requires run-godot-client.ps1 -SetupOnly or GODEVILUTION_NATIVE_MONSTER_PACK.' }
+            $SetupState = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+        }
+        if ($SetupState.contentManifestHash -cne $ContentHash) { throw 'Native monster setup does not match the journey profile; configure its native monster pack explicitly.' }
+        $pack = [string]$SetupState.monsterPack
     }
     if ([string]::IsNullOrWhiteSpace($pack) -or -not $pack.StartsWith('res://assets/', [StringComparison]::Ordinal)) {
         throw 'A native monster catalog is required; rebuild the native setup with run-godot-client.ps1 -SetupOnly.'

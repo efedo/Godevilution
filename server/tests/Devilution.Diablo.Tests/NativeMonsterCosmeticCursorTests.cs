@@ -153,7 +153,7 @@ public sealed class NativeMonsterCosmeticCursorTests
         fixture.Simulation.WorldState.EnableNativeAudio();
         using var audio = fixture.Simulation.WorldState.NativeAudio!.Begin(10, [fixture.Player]);
         var processor = Processor(fixture, random);
-        processor.ReplayLegacySoundRandom = true;
+        processor.SoundRandomReplayVersion = 0;
         Assert.True(Invoke(processor, "TryAdvanceRhinoCharge", fixture.Target,
             fixture.Player, 10UL, new[] { fixture.Player }, events, 5));
         Assert.Equal((44, 44), (fixture.Target.PositionX, fixture.Target.PositionY));

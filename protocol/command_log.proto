@@ -28,7 +28,7 @@ message CommandLogHeader {
 	repeated string server_arguments = 1;
 	string working_directory = 2;
 	uint32 random_seed = 3;
-	// 0 (older recordings) preserves the pre-native-audio combat draw order.
+	// 0 predates native audio draws, 1 predates the second combat parity review, 2 uses current rules.
 	uint32 replay_version = 4;
 }
 

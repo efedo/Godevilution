@@ -199,6 +199,62 @@ public sealed class NativeWorldAudioPlaybackTests
         Assert.True(NativeWorldAudioPlayback.UsesNativeFeedback(model, 0, output));
     }
 
+    [Fact]
+    public void FirstGenericFeedbackAfterReconnectKeepsItsNextSequence()
+    {
+        var model = Joined();
+        GameEvent Heal() => new() { Healing = new() { TargetEntityId = Hero, AmountQ6 = 64 } };
+        model.Apply(new AuthoritativeClientMessage(Events: new EventBatch { Tick = 11, Events = { Heal(), Heal() } }));
+        var nextToPresent = model.RecentEventsEndSequence;
+        model.ResetTransientPresentation();
+        SnapshotAt(model, 20);
+        model.Apply(new AuthoritativeClientMessage(Events: new EventBatch { Tick = 21, Events = { Heal() } }));
+        SnapshotAt(model, 21);
+
+        var firstIndex = checked((int)(nextToPresent - model.RecentEventsStartSequence));
+        Assert.Equal(0, firstIndex);
+        Assert.Equal(21UL, model.RecentEventAudioAt(firstIndex).Tick);
+        Assert.True(model.CanPlayEventAudio(21));
+        Assert.False(NativeWorldAudioPlayback.UsesNativeFeedback(model, firstIndex, new Output()));
+    }
+
+    [Theory]
+    [InlineData(34u, 13UL)]
+    [InlineData(34u, 16UL)]
+    [InlineData(77u, 16UL)]
+    public void HealOtherMatchesAfterTheCasterHasReturnedToStand(uint spellId, ulong drainTick)
+    {
+        const uint caster = 8;
+        var model = Joined();
+        var output = new Output();
+        var cast = Cue("sfx/CastHealing", 11, 1, false);
+        cast.SourceEntityId = caster;
+        model.Apply(new AuthoritativeClientMessage(Events: Batch(11, cast)));
+        SnapshotAt(model, 11, other: new PlayerSnapshot {
+            EntityId = caster, LevelId = 5, PositionX = 21, PositionY = 19,
+            CombatMode = PlayerCombatMode.Spell, CombatModeEndTick = 14,
+            CurrentAction = new() {
+                Kind = PlayerActionKind.Cast, StartedAtTick = 11, EffectTick = 13, ReadyTick = 13, EndTick = 14,
+                TargetEntityId = Hero, Cast = new CastRequested { SpellId = spellId, TargetEntityId = Hero },
+            },
+        });
+        model.Apply(new AuthoritativeClientMessage(Events: new EventBatch { Tick = drainTick, Events = {
+            new GameEvent { Healing = new() { TargetEntityId = Hero, AmountQ6 = 64 } },
+            new GameEvent { Healing = new() { TargetEntityId = caster, AmountQ6 = 64 } },
+        } }));
+        model.Apply(new AuthoritativeClientMessage(Events: new EventBatch { Tick = drainTick + 1, Events = {
+            new GameEvent { Healing = new() { TargetEntityId = Hero, AmountQ6 = 64 } },
+        } }));
+        SnapshotAt(model, drainTick + 1, other: new PlayerSnapshot { EntityId = caster, LevelId = 5, PositionX = 21, PositionY = 19 });
+
+        Assert.Null(model.Snapshot!.Players[1].CurrentAction);
+        Assert.True(NativeWorldAudioPlayback.UsesNativeFeedback(model, 0, output));
+        Assert.False(NativeWorldAudioPlayback.UsesNativeFeedback(model, 1, output));
+        Assert.False(NativeWorldAudioPlayback.UsesNativeFeedback(model, 2, output));
+        output.Missing = cast.SoundId;
+        Assert.False(NativeWorldAudioPlayback.UsesNativeFeedback(model, 0, output));
+    }
+
     private static AuthoritativeClientModel Joined(uint level = 5)
     {
         var model = new AuthoritativeClientModel();
@@ -207,8 +263,9 @@ public sealed class NativeWorldAudioPlaybackTests
     }
 
     private static void SnapshotAt(AuthoritativeClientModel model, ulong tick, uint level = 5,
-        uint store = 0, PlayerActionSnapshot? action = null)
-        => model.Apply(new AuthoritativeClientMessage(Snapshot: new Snapshot {
+        uint store = 0, PlayerActionSnapshot? action = null, PlayerSnapshot? other = null)
+    {
+        var snapshot = new Snapshot {
             Tick = tick, ActiveStore = store == 0 ? null : new StoreSnapshot { StoreId = store },
             Players = { new PlayerSnapshot {
                 EntityId = Hero, LevelId = level, PositionX = 20, PositionY = 19,
@@ -216,7 +273,11 @@ public sealed class NativeWorldAudioPlaybackTests
                 CombatMode = action is null ? PlayerCombatMode.Stand : PlayerCombatMode.Spell,
                 CombatModeEndTick = action?.EndTick ?? 0,
             } },
-        }));
+        };
+        if (other is not null)
+            snapshot.Players.Add(other);
+        model.Apply(new AuthoritativeClientMessage(Snapshot: snapshot));
+    }
 
     private static AuthoritativeAudioEvent Cue(string id, ulong tick, ulong sequence, bool local) => new() {
         Tick = tick, Sequence = sequence, SoundId = id, LevelId = 5, SourceEntityId = Hero,

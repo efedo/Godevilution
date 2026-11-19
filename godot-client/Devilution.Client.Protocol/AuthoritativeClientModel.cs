@@ -349,6 +349,7 @@ public sealed partial class AuthoritativeClientModel
                 // The watermark belongs to the connection, not the exposed gameplay state.
                 ownedSnapshot!.AudioBaseline = null;
                 Snapshot = ownedSnapshot;
+                RememberSpellCasts(ownedSnapshot);
                 AcceptedSnapshotRevision = checked(AcceptedSnapshotRevision + 1);
                 AcceptedSnapshotContentRevision = checked(AcceptedSnapshotContentRevision + 1);
                 acceptNextSnapshotAsNewEpoch = false;
@@ -441,9 +442,10 @@ public sealed partial class AuthoritativeClientModel
      */
     public void ResetTransientPresentation()
     {
-        recentEvents.Clear();
-        recentEventAudio.Clear();
+        ClearRecentEvents();
         recentAudioEvents.Clear();
+        recentSpellCasts.Clear();
+        lastGameplayBatchTick = 0;
         AudioEpoch++;
         audioStreamMayChange = true;
         acceptNextSnapshotAsNewEpoch = true;

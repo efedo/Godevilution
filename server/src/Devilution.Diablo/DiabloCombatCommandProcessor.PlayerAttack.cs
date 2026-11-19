@@ -810,6 +810,13 @@ public sealed partial class DiabloCombatCommandProcessor
         ulong effectTick)
     {
         UpdateFacingToward(player, target.PositionX, target.PositionY);
+        if (UsesNativePlayerSoundRandom && UsesCurrentNativeSoundRules
+            && GetPlayerClass(player) is { } playerClass && HasNativePhysicalAttributes(player)) {
+            var nativeEvents = new List<DiabloGameplayEvent>();
+            var hit = ResolveNativePlayerMeleeHit(player, playerClass, target, players, effectTick, nativeEvents);
+            return FinishPlayerMeleeHit(player, target.EntityId, players, appliedTick, hit, nativeEvents);
+        }
+
         var targetProxy = CreatePlayerCombatTargetProxy(target);
         var damageQ6 = ResolvePlayerAttackDamageQ6(
             player,
@@ -882,17 +889,15 @@ public sealed partial class DiabloCombatCommandProcessor
                 ApplyPlayerAttackEffects(player, damageQ6, events);
         }
 
-        attackHit |= ResolveCleaveSideTargets(
-            player,
-            players,
-            appliedTick,
-            target.EntityId,
-            events);
-        if (attackHit) {
-            var hellfireRemoved = ApplyHellfireWeaponDecay(player);
-            if (!hellfireRemoved)
-                ApplyNativeWeaponDurabilityLoss(player, 30);
-        }
+        return FinishPlayerMeleeHit(player, target.EntityId, players, appliedTick, attackHit, events);
+    }
+
+    private DiabloCombatIntentResult FinishPlayerMeleeHit(AuthoritativePlayerState player, uint targetEntityId,
+        IReadOnlyList<AuthoritativePlayerState> players, ulong appliedTick, bool attackHit, List<DiabloGameplayEvent> events)
+    {
+        attackHit |= ResolveCleaveSideTargets(player, players, appliedTick, targetEntityId, events);
+        if (attackHit && !ApplyHellfireWeaponDecay(player))
+            _ = ApplyNativeWeaponDurabilityLoss(player, 30);
         return events.Count == 0
             ? DiabloCombatIntentResult.Accepted
             : new DiabloCombatIntentResult(true, null, events);

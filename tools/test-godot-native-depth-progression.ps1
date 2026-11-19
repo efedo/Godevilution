@@ -135,22 +135,10 @@ $previousRequiredThemeObject = $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_THEME_OBJE
 $previousDoorLevel = $env:GODEVILUTION_NATIVE_DEPTH_TRAPPED_DOOR_LEVEL
 $previousDoorX = $env:GODEVILUTION_NATIVE_DEPTH_TRAPPED_DOOR_X
 $previousDoorY = $env:GODEVILUTION_NATIVE_DEPTH_TRAPPED_DOOR_Y
-$env:GODEVILUTION_NATIVE_CATACOMBS_SEED = if ($PSBoundParameters.ContainsKey('CatacombsSeed')) { [string]$CatacombsSeed } else { $null }
-$env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_TRAPPED_DOOR = if ($RequireTrappedDoor) { '1' } else { $null }
-$env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_TRAPPED_SARCOPHAGUS = if ($RequireTrappedSarcophagus) { '1' } else { $null }
-$env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_SHRINE = if ($RequireShrine) { '1' } else { $null }
-$env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_THEME_OBJECT = if ($RequireThemeObject) { '1' } else { $null }
-# Acceptance-only destination, paired with the explicit seed; normal journeys have none.
-$env:GODEVILUTION_NATIVE_DEPTH_TRAPPED_DOOR_LEVEL = if ($RequireTrappedDoor) { '7' } else { $null }
-$env:GODEVILUTION_NATIVE_DEPTH_TRAPPED_DOOR_X = if ($RequireTrappedDoor) { '68' } else { $null }
-$env:GODEVILUTION_NATIVE_DEPTH_TRAPPED_DOOR_Y = if ($RequireTrappedDoor) { '74' } else { $null }
 # Native sprites are mandatory in this journey, including headless fights.
 . (Join-Path $PSScriptRoot 'NativeMonsterPack.ps1')
-$resolvedMonsterPack = Resolve-NativeMonsterPack $repositoryRoot ([string]$profileMetadata.contentManifestHash)
 . (Join-Path $PSScriptRoot 'NativeSpritePacks.ps1')
-$resolvedItemPack = Resolve-NativeSpritePack $repositoryRoot ([string]$profileMetadata.contentManifestHash) 'Item'
-$resolvedMissilePack = Resolve-NativeSpritePack $repositoryRoot ([string]$profileMetadata.contentManifestHash) 'Missile'
-$resolvedUiPack = Resolve-NativeSpritePack $repositoryRoot ([string]$profileMetadata.contentManifestHash) 'Ui'
+. (Join-Path $repositoryRoot 'godot-client/LocalClient.ProfileHelpers.ps1')
 $previousUiPack = $env:GODEVILUTION_NATIVE_UI_PACK
 $previousRequiredUi = $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_UI
 $previousMissilePack = $env:GODEVILUTION_NATIVE_MISSILE_PACK
@@ -164,7 +152,31 @@ $previousCaves = $env:GODEVILUTION_NATIVE_DEPTH_CAVES
 $previousTarget = $env:GODEVILUTION_NATIVE_DEPTH_TARGET
 $previousFirstFight = $env:GODEVILUTION_NATIVE_DEPTH_FIRST_FIGHT
 $previousSection = $env:GODEVILUTION_NATIVE_DEPTH_SECTION
+$setup = $null
 try {
+# Select setup defaults from one generation and hold its reader lease until
+# the Journey and Resume launcher runs have both staged their packs.
+$setupPath = Join-Path $repositoryRoot '.local/godot/native/current.json'
+if ((Test-Path -LiteralPath $setupPath -PathType Leaf) -or @(
+        $previousMonsterPack, $previousItemPack, $previousMissilePack, $previousUiPack |
+            Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -ne 0) {
+    $setup = Read-PublishedNativeSetup $repositoryRoot $setupPath
+}
+$setupState = if ($null -ne $setup) { $setup.State } else { $null }
+$contentManifestHash = [string]$profileMetadata.contentManifestHash
+$resolvedMonsterPack = Resolve-NativeMonsterPack $repositoryRoot $contentManifestHash $setupState
+$resolvedItemPack = Resolve-NativeSpritePack $repositoryRoot $contentManifestHash 'Item' $setupState
+$resolvedMissilePack = Resolve-NativeSpritePack $repositoryRoot $contentManifestHash 'Missile' $setupState
+$resolvedUiPack = Resolve-NativeSpritePack $repositoryRoot $contentManifestHash 'Ui' $setupState
+$env:GODEVILUTION_NATIVE_CATACOMBS_SEED = if ($PSBoundParameters.ContainsKey('CatacombsSeed')) { [string]$CatacombsSeed } else { $null }
+$env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_TRAPPED_DOOR = if ($RequireTrappedDoor) { '1' } else { $null }
+$env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_TRAPPED_SARCOPHAGUS = if ($RequireTrappedSarcophagus) { '1' } else { $null }
+$env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_SHRINE = if ($RequireShrine) { '1' } else { $null }
+$env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_THEME_OBJECT = if ($RequireThemeObject) { '1' } else { $null }
+# Acceptance-only destination, paired with the explicit seed; normal journeys have none.
+$env:GODEVILUTION_NATIVE_DEPTH_TRAPPED_DOOR_LEVEL = if ($RequireTrappedDoor) { '7' } else { $null }
+$env:GODEVILUTION_NATIVE_DEPTH_TRAPPED_DOOR_X = if ($RequireTrappedDoor) { '68' } else { $null }
+$env:GODEVILUTION_NATIVE_DEPTH_TRAPPED_DOOR_Y = if ($RequireTrappedDoor) { '74' } else { $null }
 $env:GODEVILUTION_NATIVE_UI_PACK = $resolvedUiPack
 $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_UI = '1'
 $env:GODEVILUTION_NATIVE_MONSTER_PACK = $resolvedMonsterPack
@@ -180,7 +192,6 @@ $env:GODEVILUTION_NATIVE_DEPTH_FIRST_FIGHT = [string]$FirstFightDepth
 $env:GODEVILUTION_NATIVE_DEPTH_SECTION = $Section
 $journeyPhase = if ($allClass) { 'NativeDepthJourney' } else { 'CathedralNativeDepthProgressionJourney' }
 $resumePhase = if ($allClass) { 'NativeDepthResume' } else { 'CathedralNativeDepthProgressionResume' }
-$contentManifestHash = [string]$profileMetadata.contentManifestHash
 if ($GodotExecutable) { $arguments.GodotExecutable = $GodotExecutable }
 if ($CommandTimingTrace) { $arguments.CommandTimingTrace = $true }
 
@@ -478,6 +489,7 @@ foreach ($process in @($journeyProcess, $resumeProcess)) {
 $summary = if ($allClass) { "Warrior kill on each of L$FirstFightDepth-L$TargetDepth, native draws through L$TargetDepth, Town resume." } else { 'L1 gear/earned Gold, L2-L4 combat, Town resume.' }
 Write-Output "Native $Section L$StartDepth-L$TargetDepth Journey and fresh-host retention passed: $summary"
 } finally {
+    if ($null -ne $setup) { $setup.Lease.Dispose() }
     $env:GODEVILUTION_NATIVE_UI_PACK = $previousUiPack
     $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_UI = $previousRequiredUi
     $env:GODEVILUTION_NATIVE_MISSILE_PACK = $previousMissilePack

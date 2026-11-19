@@ -1730,6 +1730,13 @@ bool PlayerHitMonsterForTesting(Player &player, Monster &monster)
 	return PlrHitMonst(player, monster);
 }
 
+#ifdef BUILD_TESTING
+bool PlayerHitPlayerForTesting(Player &player, Player &target)
+{
+	return PlrHitPlr(player, target);
+}
+#endif
+
 void Player::CalcScrolls()
 {
 	_pScrlSpells = 0;

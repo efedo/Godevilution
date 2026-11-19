@@ -891,11 +891,12 @@ public sealed partial class DiabloCombatCommandProcessor
     private void ApplyRhinoChargeKnockback(
         AuthoritativeCombatTarget monster,
         AuthoritativePlayerState player,
-        IReadOnlyList<AuthoritativePlayerState> players)
+        IReadOnlyList<AuthoritativePlayerState> players,
+        (int X, int Y)? origin = null)
     {
         var direction = (DiabloPlayerDirection)DeterministicGridDirections.Toward(
-            monster.PositionX,
-            monster.PositionY,
+            origin?.X ?? monster.PositionX,
+            origin?.Y ?? monster.PositionY,
             player.PositionX,
             player.PositionY);
         var displacement = DeterministicGridDirections.GetDisplacement(

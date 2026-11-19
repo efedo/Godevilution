@@ -122,14 +122,19 @@ public sealed partial class DiabloCombatCommandProcessor
                     }
                 }
             }
-            // MonsterAttack gives Storm a second strike on native frame 13, with -20 to-hit and +4 damage.
-            if (target.NativeInitialization?.Binding.NativeTypeId is >= 76 and <= 79
-                && cursor is { HitRecovery: false, RangedMissile: null, FrameIndex: 12 }) {
+            var nativeType = target.NativeInitialization?.Binding.NativeTypeId;
+            // MonsterAttack: Magma strikes again at frame index 8, Storm at index 12.
+            var magmaStrike = UsesCurrentNativeSoundRules && nativeType is >= 60 and <= 63
+                && cursor is { FrameIndex: 8, UsesSpecialAttack: false };
+            var stormStrike = nativeType is >= 76 and <= 79 && cursor.FrameIndex == 12;
+            if ((magmaStrike || stormStrike)
+                && cursor is { HitRecovery: false, RangedMissile: null }) {
                 if (enemy is not null && DeterministicGridMetrics.ChebyshevDistance(target.PositionX, target.PositionY, enemy.PositionX, enemy.PositionY) <= 1
                     && !IsPlayerProtectedByFlash(enemy) && !IsPlayerEtherealized(enemy))
                     ResolveMonsterMeleeEffect(target, enemy, players, tick, events, enemy.ArmorClass,
                         unchecked((uint)tick ^ target.EntityId ^ enemy.EntityId), false,
-                        attackToHitOverride: GetEffectiveMonsterToHit(target, false) - 20, damageAdjustment: 4);
+                        attackToHitOverride: GetEffectiveMonsterToHit(target, false) + (magmaStrike ? 10 : -20),
+                        damageAdjustment: magmaStrike ? -2 : 4);
                 world.PlayNativeMonsterSound(target, "attack", random.GenerateRnd(2));
             }
             if (!step.Completed || target.HitPointsQ6 <= 0)

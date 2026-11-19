@@ -12,9 +12,10 @@ namespace Devilution.Server.Tests;
 public sealed class NativeSoundCommandLogTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ReplayKeepsItsRecordedSwingDrawOrder(bool legacy)
+    [InlineData(0u)]
+    [InlineData(1u)]
+    [InlineData(2u)]
+    public void ReplayKeepsItsRecordedSwingDrawOrder(uint version)
     {
         var fixture = new NativeShrineTestFixture(1, 0, nativeMovement: true);
         const uint targetId = 17;
@@ -49,15 +50,15 @@ public sealed class NativeSoundCommandLogTests
                 var state = codec.Deserialize(afterSwing.SerializedModuleState);
                 Assert.Equal(1U, state.RandomState);
                 // The old host had not made any draws by this checkpoint. Its other state is identical.
-                log.RecordCheckpoint(legacy ? afterSwing with { SerializedModuleState = codec.Serialize(state with {
+                log.RecordCheckpoint(version == 0 ? afterSwing with { SerializedModuleState = codec.Serialize(state with {
                     RandomState = 0,
                 }) } : afterSwing);
             }
             var path = Path.Combine(directory, HostCommandLog.LogFileName);
             var records = CommandLogReader.ReadAll(path);
             Assert.Equal(HostCommandLog.CurrentReplayVersion, records[0].Header.ReplayVersion);
-            if (legacy) {
-                records[0].Header.ReplayVersion = 0;
+            if (version != HostCommandLog.CurrentReplayVersion) {
+                records[0].Header.ReplayVersion = version;
                 File.Delete(path);
                 using var appender = new CommandLogAppender(path);
                 foreach (var record in records) appender.Append(record);

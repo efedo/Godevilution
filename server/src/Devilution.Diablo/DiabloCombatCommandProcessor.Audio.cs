@@ -6,8 +6,10 @@ public sealed partial class DiabloCombatCommandProcessor
         => world.PlayNativeEffect(random.GenerateRnd(2) == 0 ? "SpellAcid" : "SpellAcid1",
             monster.LevelId, monster.PositionX, monster.PositionY, monster.EntityId);
 
-    // Command logs without a replay revision predate the remaining native sound draws.
-    internal bool ReplayLegacySoundRandom { get; set; }
+    // Replays select the recorded combat behaviour. Saves continue with the live rules.
+    internal uint? SoundRandomReplayVersion { get; set; }
+    private bool ReplayLegacySoundRandom => SoundRandomReplayVersion == 0;
+    private bool UsesCurrentNativeSoundRules => SoundRandomReplayVersion is not < 2;
 
     private bool UsesNativePlayerSoundRandom => useNativePlayerActionTiming && !ReplayLegacySoundRandom;
 

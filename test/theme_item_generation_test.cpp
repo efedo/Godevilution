@@ -22,6 +22,7 @@
 #include "application/headless_mode.hpp"
 #include "utils/endian/endian_write.hpp"
 #include "engine/assets.hpp"
+#include "engine/audio/effects.h"
 #include "engine/audio/sound.h"
 #include "engine/cursor.h"
 #include "engine/lighting.h"
