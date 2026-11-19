@@ -16,11 +16,9 @@ public partial class Main
 
     private Vector2 PointerPosition(Viewport viewport) => lastPointerPosition ?? viewport.GetMousePosition();
 
-    /** The screen-relative step for the WASD keys currently held, including the one just pressed. */
-    private static Vector2I HeldScreenWalkDirection(Key pressed = Key.None)
+    private Vector2I HeldScreenWalkDirection(ClientAction? pressed = null)
     {
-        bool Held(Key key) => key == pressed || Input.IsKeyPressed(key);
-        var (x, y) = ScreenDirectionMovement.Resolve(Held(Key.W), Held(Key.S), Held(Key.A), Held(Key.D));
+        var (x, y) = clientBindings.Walk(pressed);
         return new Vector2I(x, y);
     }
 
@@ -42,7 +40,8 @@ public partial class Main
         heldWalkCadence.Advance(delta);
         if (!Input.IsMouseButtonPressed(MouseButton.Left))
             heldMouseWalk = false;
-        if (NativeScreensBlockGameplay || OptionsOpen || client?.IsConnected != true
+        if (NativeScreensBlockGameplay || NativeMenuScreenOpen || OptionsOpen || SessionMenuBlocksGameInput
+            || client?.IsConnected != true || clientBindings.Held(ClientAction.StandGround)
             || model.Snapshot?.Players.FirstOrDefault() is not { Life: > 0, ActiveStoreId: 0 } player
             || GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit)
             return;

@@ -60,4 +60,16 @@ internal sealed class ConfigFileSettingsStore(ConfigFile file) : IClientSettings
     }
 
     public void SetInt(string section, string key, int value) => file.SetValue(section, key, value);
+
+    public bool TryGetString(string section, string key, out string value)
+    {
+        value = "";
+        if (!file.HasSectionKey(section, key)) return false;
+        var stored = file.GetValue(section, key);
+        if (stored.VariantType != Variant.Type.String) return false;
+        value = stored.AsString();
+        return true;
+    }
+
+    public void SetString(string section, string key, string value) => file.SetValue(section, key, value);
 }

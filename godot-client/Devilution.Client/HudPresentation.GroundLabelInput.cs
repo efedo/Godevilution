@@ -6,10 +6,15 @@ namespace Devilution.Client;
 public partial class HudPresentation
 {
     private NativeHudPreferences infoOptions;
+    private bool showStoreItemGraphics = true;
     internal event Action<bool>? GroundLabelsChanged;
 
     internal void ApplyInformationOptions(ClientOptions options)
     {
+        if (showStoreItemGraphics != options.ShowStoreItemGraphics) {
+            showStoreItemGraphics = options.ShowStoreItemGraphics;
+            storeChanges.Invalidate();
+        }
         var preferences = new NativeHudPreferences(options.FloatingItemInfo, options.GroundLabels, options.MonsterType,
             options.EnemyHealthBar, options.ResourceValues, options.ExperienceBar);
         if (preferences == infoOptions) return;

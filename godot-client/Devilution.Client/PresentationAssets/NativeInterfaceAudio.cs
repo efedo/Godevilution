@@ -69,6 +69,16 @@ internal static class NativeInterfaceAudio
         }
     }
 
+    /** inventory.cpp AutoGetItem uses GrabItem; native gold already has a positional cue. */
+    public static string? WorldPickupCue(Command command, Snapshot? snapshot)
+    {
+        if (command.PickupWorldItemRequested is not { } request || snapshot is null) return null;
+        var item = snapshot.WorldItems.FirstOrDefault(candidate => candidate.EntityId == request.ItemEntityId)?.State;
+        // Placement recognizes the native gold cursor even in an older snapshot with no presentation kind.
+        return item is not null && Placement(item) != Effect(NativeInterfaceCue.Gold)
+            ? Effect(NativeInterfaceCue.PickUp) : null;
+    }
+
     private static ItemStateSnapshot? InventoryAt(PlayerSnapshot? player, uint slot)
         => player is not null && slot < player.Inventory.Count ? player.Inventory[(int)slot].State : null;
 

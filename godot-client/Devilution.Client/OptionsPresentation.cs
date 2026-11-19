@@ -12,6 +12,12 @@ internal sealed partial class OptionsPresentation : CanvasLayer
     private readonly Button previousMenu = new() { Name = "PreviousMenu", Text = "Previous Menu" };
     private ClientOptions options = new();
     private ClientSpeedOption? observedSpeed;
+    private readonly CheckButton focusPause = new();
+    private readonly VBoxContainer hostSettings = new();
+    private readonly OptionButton audioDevice = new();
+    private string[] devices = [];
+    private NativeOptionAvailability? observedOptions;
+    internal event Action? BindingsRequested;
 
     internal event Action<ClientOptions>? Changed;
     internal event Action<uint>? SpeedRequested;
@@ -29,7 +35,7 @@ internal sealed partial class OptionsPresentation : CanvasLayer
         center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         var panel = new PanelContainer { CustomMinimumSize = new Vector2(510, 490) };
         center.AddChild(panel);
-        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
         panel.AddChild(scroll);
         var rows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         rows.AddThemeConstantOverride("separation", 8);
@@ -53,6 +59,10 @@ internal sealed partial class OptionsPresentation : CanvasLayer
         previousMenu.Pressed += Hide;
 
         rows.AddChild(new HSeparator());
+        var bindings = new Button { Text = "Keyboard and Gamepad" };
+        rows.AddChild(bindings);
+        bindings.Pressed += () => BindingsRequested?.Invoke();
+        AddLanguage(rows);
         AddChoice(rows, "Intro movie", [("Off", 0), ("Once", 1), ("On", 2)],
             o => (int)o.Intro, (o, v) => o with { Intro = (ClientIntro)v });
         AddChoice(rows, "Startup splash", [("None", 0), ("Title", 1), ("Logo and title", 2)],
@@ -64,7 +74,25 @@ internal sealed partial class OptionsPresentation : CanvasLayer
             o => (int)o.Scaling, (o, v) => o with { Scaling = (ClientScaling)v });
         AddFlag(rows, "VSync", o => o.VSync, (o, v) => o with { VSync = v });
         AddSlider(rows, "FPS limit (0 = unlimited)", 0, 360, 1, o => o.FrameLimit, (o, v) => o with { FrameLimit = v });
+        AddFlag(rows, "Zoom", o => o.Zoom, (o, v) => o with { Zoom = v });
+        AddFlag(rows, "Color Cycling", o => o.ColorCycling, (o, v) => o with { ColorCycling = v });
+        AddFlag(rows, "Show FPS", o => o.ShowFps, (o, v) => o with { ShowFps = v });
+        AddFlag(rows, "Grab Input", o => o.GrabInput, (o, v) => o with { GrabInput = v });
+        AddFlag(rows, "Quick Cast", o => o.QuickCast, (o, v) => o with { QuickCast = v });
+        Row(rows, "Pause Game When Window Loses Focus", focusPause);
+        focusPause.Toggled += value => {
+            if (observedOptions?.CanPauseOnFocusLoss == true)
+                Changed?.Invoke(options with { PauseOnFocusLoss = value });
+        };
+        reflect.Add(value => focusPause.SetPressedNoSignal(value.PauseOnFocusLoss));
+
+        AddFlag(rows, "Walking Sound", o => o.WalkingSound, (o, v) => o with { WalkingSound = v });
+        AddFlag(rows, "Item Pickup Sound", o => o.ItemPickupSound, (o, v) => o with { ItemPickupSound = v });
         AddVolume(rows, "Walking volume", o => o.WalkingVolume, (o, v) => o with { WalkingVolume = v });
+        Row(rows, "Audio Device", audioDevice);
+        audioDevice.ItemSelected += index => Changed?.Invoke(options with { AudioDevice = devices[(int)index] });
+        reflect.Add(value => audioDevice.Select(Math.Max(0, Array.IndexOf(devices, value.AudioDevice))));
+        AddFlag(rows, "Show Item Graphics in Stores", o => o.ShowStoreItemGraphics, (o, v) => o with { ShowStoreItemGraphics = v });
         AddFlag(rows, "Mute audio when unfocused", o => o.MuteOnFocusLoss, (o, v) => o with { MuteOnFocusLoss = v });
         AddFlag(rows, "Floating item info", o => o.FloatingItemInfo, (o, v) => o with { FloatingItemInfo = v });
         AddFlag(rows, "Ground labels", o => o.GroundLabels, (o, v) => o with { GroundLabels = v });
@@ -76,10 +104,40 @@ internal sealed partial class OptionsPresentation : CanvasLayer
         AddFlag(rows, "Smooth lighting", o => o.SmoothLighting, (o, v) => o with { SmoothLighting = v });
         AddFlag(rows, "Show helper overlays", o => o.HelperOverlays, (o, v) => o with { HelperOverlays = v });
         AddFlag(rows, "Diagnostics", o => o.Diagnostics, (o, v) => o with { Diagnostics = v });
+        rows.AddChild(new HSeparator());
+        rows.AddChild(new Label { Text = NativeOptionAvailability.HostUnavailableReason });
+        rows.AddChild(hostSettings);
     }
 
-    internal void Open(ClientOptions value, ClientSpeedOption capability)
+    private void AddLanguage(VBoxContainer rows)
     {
+        var values = new OptionButton();
+        var locales = NativeClientLanguage.Choices;
+        for (var index = 0; index < locales.Count; index++) {
+            var locale = locales[index];
+            values.AddItem(locale.Available ? locale.Name : locale.Name + " (translation unavailable)", index);
+            values.SetItemDisabled(index, !locale.Available);
+        }
+        Row(rows, "Language", values);
+        values.ItemSelected += index => {
+            var locale = locales[(int)index];
+            if (locale.Available) Changed?.Invoke(options with { Language = locale.Code });
+        };
+        reflect.Add(current => {
+            for (var index = 0; index < locales.Count; index++) {
+                if (locales[index].Code == current.Language) { values.Select(index); break; }
+            }
+        });
+    }
+
+    internal void Open(ClientOptions value, ClientSpeedOption capability,
+        NativeOptionAvailability availability = default, IEnumerable<string>? outputs = null)
+    {
+        devices = outputs is null ? [""] : ["", .. outputs.Where(device => device != "Default").Distinct(StringComparer.Ordinal)];
+        audioDevice.Clear();
+        for (var index = 0; index < devices.Length; index++)
+            audioDevice.AddItem(index == 0 ? "Default" : devices[index], index);
+        ObserveOptions(availability);
         Show();
         Reflect(value);
         ObserveSpeed(capability);
@@ -100,6 +158,23 @@ internal sealed partial class OptionsPresentation : CanvasLayer
         speed.Disabled = !capability.Editable;
         speed.TooltipText = capability.Editable ? "Authoritative single-player speed" : "Speed is controlled by the host";
         ReflectAppliedSpeed(capability.Applied);
+    }
+
+    internal void ObserveOptions(NativeOptionAvailability availability)
+    {
+        if (observedOptions == availability) return;
+        if (observedOptions?.Hellfire != availability.Hellfire) {
+            foreach (var child in hostSettings.GetChildren()) {
+                hostSettings.RemoveChild(child);
+                child.QueueFree();
+            }
+            foreach (var label in availability.HostSettings())
+                Row(hostSettings, label, new Button { Text = "Host controlled", Disabled = true,
+                    TooltipText = NativeOptionAvailability.HostUnavailableReason });
+        }
+        observedOptions = availability;
+        focusPause.Disabled = !availability.CanPauseOnFocusLoss;
+        focusPause.TooltipText = availability.PauseUnavailableReason ?? "Pause the authoritative session while unfocused.";
     }
 
     private void ReflectAppliedSpeed(uint applied)

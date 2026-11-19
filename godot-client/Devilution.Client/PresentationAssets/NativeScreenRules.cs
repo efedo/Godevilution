@@ -82,6 +82,9 @@ internal static class NativeMoviePrograms
         return steps.ToArray();
     }
 
+    // The mainmenu.cpp attract call is independent of the startup setting.
+    public static NativeMovieStep Attract { get; } = new(NativeMovie.Diablo1, UserCanClose: true);
+
     public static ClientIntro AfterMovie(ClientIntro intro, NativeMovie movie)
         => intro == ClientIntro.Once && movie == NativeMovie.Diablo1 ? ClientIntro.Off : intro;
 

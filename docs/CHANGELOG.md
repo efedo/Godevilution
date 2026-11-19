@@ -9,6 +9,7 @@ contracts stay in their existing guides.
 
 ## 2026-11-19
 
+- The front end plays the native intro, title and attract movie, opens Help, Support and Credits, and saves remapped keyboard/gamepad controls, language and additional local options.
 - Setup reclaims obsolete art generations after current markers and running client leases release them.
 - B2 publishes native gameplay sound cues to a transient client stream with unchanged checkpoints.
 - B3 plays admitted native world sounds, variants, footsteps and speech through the client mixer.

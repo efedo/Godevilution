@@ -562,6 +562,7 @@ public partial class Main : Node2D
         }
         var worldStarted = FrameCostTimestamp();
         var worldAllocationStart = FrameCostAllocation();
+        ApplyWorldZoom();
         world?.SetNativePlayerContentIdentity(AdmittedNativeContentManifestHash);
         world?.ApplyAccepted(
             model.Snapshot,
@@ -617,8 +618,9 @@ public partial class Main : Node2D
 
     private void HandleUnhandledInput(InputEvent @event)
     {
+        if (NativeMenuScreenOpen || NativeScreensBlockGameplay || BindingsOpen) return;
         if (OptionsOpen) {
-            if (@event is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false }) {
+            if (MenuBack(@event)) {
                 optionsPanel!.Hide();
                 PlayInterfaceCue(NativeInterfaceCue.Back);
             }
@@ -626,100 +628,14 @@ public partial class Main : Node2D
             return;
         }
         if (SessionMenuBlocksGameInput || sessionMenus?.Visible == true) {
-            if (@event is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false }
-                && sessionMenus is { Visible: true, Confirming: false })
+            if (MenuBack(@event) && sessionMenus is { Visible: true, Confirming: false })
                 BackFromSessionMenu();
             GetViewport().SetInputAsHandled();
             return;
         }
-        if (@event is InputEventKey toggle && toggle.Pressed && !toggle.Echo) {
-            if (toggle.Keycode == Key.F3) {
-                hud?.ToggleDiagnostics();
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            if (toggle.Keycode == Key.F4) {
-                hud?.ToggleHighContrast();
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            if (toggle.Keycode == Key.G) {
-                AdjustBrightness(toggle.ShiftPressed ? -1 : 1);
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            if (IsGameSpeedKey(toggle.Keycode, out var speedDirection)) {
-                if (hud?.TryZoomNativeAutomapKey(toggle, speedDirection) != true) AdjustGameSpeed(speedDirection);
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-        }
-
-        if (@event is InputEventKey key && key.Pressed && !key.Echo && client?.IsConnected == true) {
-            if (TryDismissQuestText(key)) {
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            if (key.Keycode == Key.Escape && (routeTravel.Active || interactionTravel.Active)) {
-                CancelTravel();
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            if (key.Keycode == Key.Escape && ConfirmTownRestart()) {
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            if (key.Keycode == Key.Escape && spellSourceArmed) {
-                spellSourceArmed = false;
-                hud?.SetStatus("Left click walks again; right click casts the readied spell.");
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            if (hud?.HandleNativeHudKey(key) == true) {
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            if (key.Keycode == Key.Escape && sessionMenus is not null) {
-                OpenGameMenu();
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            // Arrows step one grid axis; WASD walk screen-relative and keep walking while held.
-            var direction = key.Keycode switch {
-                Key.Up => Vector2I.Up,
-                Key.Down => Vector2I.Down,
-                Key.Left => Vector2I.Left,
-                Key.Right => Vector2I.Right,
-                Key.W or Key.A or Key.S or Key.D => HeldScreenWalkDirection(key.Keycode),
-                _ => Vector2I.Zero,
-            };
-            if (direction != Vector2I.Zero) {
-                if (key.Keycode is Key.W or Key.A or Key.S or Key.D && client?.SupportsTargetCellPathing == true
-                    && model.Snapshot?.Players.FirstOrDefault() is { } walker) {
-                    var reserved = AuthoritativePlayerPositionProjection.Resolve(walker);
-                    var target = new Vector2I(reserved.X + direction.X, reserved.Y + direction.Y);
-                    lastHeldWalkTarget = target;
-                    heldWalkCadence.Submitted(reserved);
-                    QueueMoveTo(target);
-                } else {
-                    Queue(new Command { MoveRequested = new MoveRequested { DirectionX = direction.X, DirectionY = direction.Y } }, direction);
-                }
-            }
-
-            if (key.Keycode == Key.O)
-                Queue(new Command { OpenStoreRequested = new OpenStoreRequested { StoreId = 1 } });
-            if (key.Keycode == Key.P)
-                Queue(new Command { PurchaseRequested = new PurchaseRequested { StoreId = 1, StoreSlot = 0 } });
-            if (key.Keycode == Key.M)
-                Queue(AuthoritativeWitchStore.OpenCommand());
-            if (key.Keycode == Key.R)
-                QueueIfConnected(new Command { RefillManaRequested = new RefillManaRequested() });
-            if (key.Keycode == Key.X)
-                DropHeldItemAtPlayer();
-            if (key.Keycode == Key.F)
-                RequestFriendlyModeToggle();
-            if (key.Keycode is Key.Q or Key.E)
-                CycleSpellSource(key.Keycode == Key.E ? 1 : -1);
+        if (HandleBoundInput(@event)) {
+            GetViewport().SetInputAsHandled();
+            return;
         }
 
         if (@event is InputEventMouseButton mouse && mouse.Pressed && client?.IsConnected == true) {
@@ -743,38 +659,13 @@ public partial class Main : Node2D
             world?.SetTargetPreview(target);
 
             if (mouse.ButtonIndex == MouseButton.Right) {
-                heldEntityAttack.Reset();
-                if (world?.CombatTargetEntityIdAt(target) is { } targetEntityId) {
-                    var activeClient = client!;
-                    var viewport = GetViewport();
-                    var capturedByGui = IsHeldEntityAttackGuiCaptured(viewport);
-                    var attackPlayer = model.Snapshot?.Players.FirstOrDefault();
-                    var canRepeat = activeClient.SupportsQueuedRangedAttacks
-                        && activeClient.PendingCommandCount == 0
-                        && !capturedByGui
-                        && attackPlayer is { Life: > 0, ActiveStoreId: 0, StashOpen: false };
-                    var beforeClick = model.Snapshot is { } currentSnapshot
-                        ? ObserveHeldEntityAttackState(activeClient, currentSnapshot) with { RightButtonHeld = true }
-                        : default;
-                    var sequence = Queue(new Command {
-                        AttackRequested = new AttackRequested {
-                            TargetEntityId = targetEntityId,
-                        },
-                    });
-                    if (canRepeat && beforeClick.PlayerEntityId != 0) {
-                        EnsureHeldEntityAttackFocusMonitor();
-                        heldEntityAttack.Begin(
-                            beforeClick.SessionGeneration,
-                            beforeClick.ConnectionAttemptEpoch,
-                            sequence,
-                            targetEntityId,
-                            beforeClick);
+                if (!BeginCombatTargetAttack(world?.CombatTargetEntityIdAt(target))) {
+                    if (CreateCastRequest(target) is { } readiedCast) {
+                        // Native right click casts the readied spell where no monster stands.
+                        Queue(new Command { CastRequested = readiedCast });
+                    } else {
+                        hud?.SetStatus("No authoritative combat target at that tile.");
                     }
-                } else if (CreateCastRequest(target) is { } readiedCast) {
-                    // Native right click casts the readied spell where no monster stands.
-                    Queue(new Command { CastRequested = readiedCast });
-                } else {
-                    hud?.SetStatus("No authoritative combat target at that tile.");
                 }
                 GetViewport().SetInputAsHandled();
                 return;
@@ -789,163 +680,168 @@ public partial class Main : Node2D
                 GetViewport().SetInputAsHandled();
                 return;
             }
-            var player = model.Snapshot?.Players.FirstOrDefault();
-            if (player?.HeldItem is not null) {
-                Queue(new Command {
-                    DropHeldItemRequested = new DropHeldItemRequested {
-                        TargetX = target.X,
-                        TargetY = target.Y,
-                    },
-                });
+            HandlePrimaryWorldClick(mouse.Position, target, walkOnEmpty: true);
+        }
+    }
+
+    private void HandlePrimaryWorldClick(Vector2 pointer, Vector2I target, bool walkOnEmpty)
+    {
+        var player = model.Snapshot?.Players.FirstOrDefault();
+        if (player?.HeldItem is not null) {
+            Queue(new Command {
+                DropHeldItemRequested = new DropHeldItemRequested {
+                    TargetX = target.X,
+                    TargetY = target.Y,
+                },
+            });
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (hud?.NativeOwnedItemTargeting == true) {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (player is not null
+            && hud?.SelectedItemReference is { } selectedItem
+            && AuthoritativeItemDropRules.IsCarriedItem(player, selectedItem)) {
+            Queue(new Command {
+                DropItemRequested = new DropItemRequested {
+                    Item = selectedItem.Clone(),
+                    TargetX = target.X,
+                    TargetY = target.Y,
+                },
+            });
+            hud.ClearItemSelection();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        var selectedSpellSource = AuthoritativeSpellSourceSelector.Select(
+            AuthoritativeSpellSourceSelector.GetSources(model.Snapshot),
+            selectedSpellSourceKey);
+        if (spellSourceArmed && selectedSpellSource?.TargetingKind == SpellTargetingKind.WorldEntity
+            && AuthoritativeTargetSelector.SelectWorldEntityTarget(
+                model.Snapshot,
+                player?.EntityId ?? 0,
+                target.X,
+                target.Y) is { } worldTargetEntityId) {
+            Queue(new Command {
+                CastRequested = CreateCastRequest(
+                    target,
+                    selectedSpellSource,
+                    worldTargetEntityId),
+            });
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        var click = NativeHudInput.WorldClick(!spellSourceArmed ? hud?.NativeGroundItemAt(pointer) : null,
+            () => ResolveNativeWorldClickTile(pointer, target),
+            tile => world?.WorldItemEntityIdAt(new Vector2I(tile.X, tile.Y)));
+        target = new Vector2I(click.Tile.X, click.Tile.Y);
+        world?.SetTargetPreview(target);
+        if (click.Pickup is { } itemEntityId) {
+            QueueInteractionAfterMove(target, new Command {
+                PickupWorldItemRequested = new PickupWorldItemRequested {
+                    ItemEntityId = itemEntityId,
+                },
+            });
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (world?.PortalEntityIdAt(target) is { } portalEntityId) {
+            var portal = model.Snapshot?.Portals.FirstOrDefault(
+                candidate => candidate.PortalId == portalEntityId);
+            if (portal is null) {
                 GetViewport().SetInputAsHandled();
                 return;
             }
-            if (hud?.NativeOwnedItemTargeting == true) {
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            if (player is not null
-                && hud?.SelectedItemReference is { } selectedItem
-                && AuthoritativeItemDropRules.IsCarriedItem(player, selectedItem)) {
-                Queue(new Command {
-                    DropItemRequested = new DropItemRequested {
-                        Item = selectedItem.Clone(),
-                        TargetX = target.X,
-                        TargetY = target.Y,
-                    },
-                });
-                hud.ClearItemSelection();
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            var selectedSpellSource = AuthoritativeSpellSourceSelector.Select(
-                AuthoritativeSpellSourceSelector.GetSources(model.Snapshot),
-                selectedSpellSourceKey);
-            if (spellSourceArmed && selectedSpellSource?.TargetingKind == SpellTargetingKind.WorldEntity
-                && AuthoritativeTargetSelector.SelectWorldEntityTarget(
-                    model.Snapshot,
-                    player?.EntityId ?? 0,
-                    target.X,
-                    target.Y) is { } worldTargetEntityId) {
-                Queue(new Command {
-                    CastRequested = CreateCastRequest(
-                        target,
-                        selectedSpellSource,
-                        worldTargetEntityId),
-                });
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            var click = NativeHudInput.WorldClick(!spellSourceArmed ? hud?.NativeGroundItemAt(mouse.Position) : null,
-                () => ResolveNativeWorldClickTile(mouse.Position, target),
-                tile => world?.WorldItemEntityIdAt(new Vector2I(tile.X, tile.Y)));
-            target = new Vector2I(click.Tile.X, click.Tile.Y);
-            world?.SetTargetPreview(target);
-            if (click.Pickup is { } itemEntityId) {
+            QueueInteractionAfterMove(target, new Command {
+                UsePortalRequested = new UsePortalRequested {
+                    PortalId = portalEntityId,
+                },
+            });
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (world?.ObjectEntityIdAt(target) is { } objectEntityId) {
+            var worldObject = model.Snapshot?.Objects.FirstOrDefault(
+                @object => @object.EntityId == objectEntityId);
+            var playerAbility = model.Snapshot?.Players.FirstOrDefault()?.AbilityKind;
+            if (worldObject?.TrapArmed == true && playerAbility != PlayerAbilityKind.TrapDisarm) {
+                hud?.SetStatus("This trap requires the Trap Disarm ability.");
+            } else if (worldObject?.TrapArmed == true) {
                 QueueInteractionAfterMove(target, new Command {
-                    PickupWorldItemRequested = new PickupWorldItemRequested {
-                        ItemEntityId = itemEntityId,
+                    DisarmTrapRequested = new DisarmTrapRequested {
+                        ObjectEntityId = objectEntityId,
                     },
                 });
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            if (world?.PortalEntityIdAt(target) is { } portalEntityId) {
-                var portal = model.Snapshot?.Portals.FirstOrDefault(
-                    candidate => candidate.PortalId == portalEntityId);
-                if (portal is null) {
-                    GetViewport().SetInputAsHandled();
-                    return;
-                }
-                QueueInteractionAfterMove(target, new Command {
-                    UsePortalRequested = new UsePortalRequested {
-                        PortalId = portalEntityId,
-                    },
-                });
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            if (world?.ObjectEntityIdAt(target) is { } objectEntityId) {
-                var worldObject = model.Snapshot?.Objects.FirstOrDefault(
-                    @object => @object.EntityId == objectEntityId);
-                var playerAbility = model.Snapshot?.Players.FirstOrDefault()?.AbilityKind;
-                if (worldObject?.TrapArmed == true && playerAbility != PlayerAbilityKind.TrapDisarm) {
-                    hud?.SetStatus("This trap requires the Trap Disarm ability.");
-                } else if (worldObject?.TrapArmed == true) {
-                    QueueInteractionAfterMove(target, new Command {
-                        DisarmTrapRequested = new DisarmTrapRequested {
-                            ObjectEntityId = objectEntityId,
-                        },
-                    });
-                } else {
-                    QueueInteractionAfterMove(target, new Command {
-                        OperateObjectRequested = new OperateObjectRequested {
-                            ObjectEntityId = objectEntityId,
-                        },
-                    });
-                }
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            if (AuthoritativeMonsterDialogueSelector.Select(
-                    model.Snapshot,
-                    player?.EntityId ?? 0,
-                    target.X,
-                    target.Y) is { } monsterDialogue) {
-                QueueInteractionAfterMove(target, new Command {
-                    TalkToQuestRequested = new TalkToQuestRequested {
-                        QuestId = monsterDialogue.QuestId,
-                        TargetEntityId = monsterDialogue.MonsterEntityId,
-                    },
-                });
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            if (model.QuestTownerInteractionAt(target.X, target.Y) is { } interaction) {
-                QueueInteractionAfterMove(target, new Command {
-                    TurnInQuestRequested = new TurnInQuestRequested {
-                        QuestId = interaction.QuestId,
-                        TownerId = checked((uint)interaction.TownerId),
-                    },
-                });
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            if (model.TownerGreetingAt(target.X, target.Y) is { } greeting) {
-                QueueInteractionAfterMove(target, new Command {
-                    TalkToTownerRequested = new TalkToTownerRequested {
-                        TownerId = checked((uint)greeting.TownerId),
-                    },
-                });
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            if (model.WarpTriggerAt(target.X, target.Y) is { } warp) {
-                if (!warp.Available) {
-                    hud?.SetStatus("That route is not currently available.");
-                } else {
-                    Queue(new Command {
-                        MoveRequested = new MoveRequested {
-                            TargetCell = true,
-                            TargetX = target.X,
-                            TargetY = target.Y,
-                        },
-                    });
-                }
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            var cast = spellSourceArmed ? CreateCastRequest(target) : null;
-            if (cast is not null) {
-                Queue(new Command { CastRequested = cast });
-            } else if (world?.CombatTargetEntityIdAt(target) is { } meleeTargetEntityId) {
-                // Native left click on a monster attacks it.
-                heldEntityAttack.Reset();
-                Queue(new Command { AttackRequested = new AttackRequested { TargetEntityId = meleeTargetEntityId } });
             } else {
-                QueueMoveTo(target);
-                BeginHeldMouseWalk(target);
+                QueueInteractionAfterMove(target, new Command {
+                    OperateObjectRequested = new OperateObjectRequested {
+                        ObjectEntityId = objectEntityId,
+                    },
+                });
             }
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (AuthoritativeMonsterDialogueSelector.Select(
+                model.Snapshot,
+                player?.EntityId ?? 0,
+                target.X,
+                target.Y) is { } monsterDialogue) {
+            QueueInteractionAfterMove(target, new Command {
+                TalkToQuestRequested = new TalkToQuestRequested {
+                    QuestId = monsterDialogue.QuestId,
+                    TargetEntityId = monsterDialogue.MonsterEntityId,
+                },
+            });
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (model.QuestTownerInteractionAt(target.X, target.Y) is { } interaction) {
+            QueueInteractionAfterMove(target, new Command {
+                TurnInQuestRequested = new TurnInQuestRequested {
+                    QuestId = interaction.QuestId,
+                    TownerId = checked((uint)interaction.TownerId),
+                },
+            });
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (model.TownerGreetingAt(target.X, target.Y) is { } greeting) {
+            QueueInteractionAfterMove(target, new Command {
+                TalkToTownerRequested = new TalkToTownerRequested {
+                    TownerId = checked((uint)greeting.TownerId),
+                },
+            });
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (model.WarpTriggerAt(target.X, target.Y) is { } warp) {
+            if (!warp.Available) {
+                hud?.SetStatus("That route is not currently available.");
+            } else {
+                Queue(new Command {
+                    MoveRequested = new MoveRequested {
+                        TargetCell = true,
+                        TargetX = target.X,
+                        TargetY = target.Y,
+                    },
+                });
+            }
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        var cast = spellSourceArmed ? CreateCastRequest(target) : null;
+        if (cast is not null) {
+            Queue(new Command { CastRequested = cast });
+        } else if (world?.CombatTargetEntityIdAt(target) is { } meleeTargetEntityId) {
+            // Native left click on a monster attacks it.
+            heldEntityAttack.Reset();
+            Queue(new Command { AttackRequested = new AttackRequested { TargetEntityId = meleeTargetEntityId } });
+        } else if (walkOnEmpty && !clientBindings.Held(ClientAction.StandGround)) {
+            QueueMoveTo(target);
+            BeginHeldMouseWalk(target);
         }
     }
 

@@ -1,3 +1,4 @@
+using Devilution.Client.Protocol;
 using Godot;
 
 namespace Devilution.Client;
@@ -10,9 +11,11 @@ internal sealed partial class SessionMenuPresentation : CanvasLayer
     private Label status = null!;
     private readonly ConfirmationDialog confirmation = new();
     private Action<bool>? confirmed;
+    private bool focusFirstButton;
     internal bool Confirming => confirmation.Visible;
     internal event Action? AttractRequested;
-    private double idleSeconds;
+    private readonly NativeMenuIdle idle = new();
+    internal Func<bool>? CanAttract { get; set; }
     internal bool AtMain { get; set; }
 
     public override void _Ready()
@@ -57,7 +60,8 @@ internal sealed partial class SessionMenuPresentation : CanvasLayer
         scroll.AddChild(rows);
         status = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         container.AddChild(status);
-        idleSeconds = 0;
+        idle.Reset();
+        focusFirstButton = true;
         Show();
     }
 
@@ -71,6 +75,10 @@ internal sealed partial class SessionMenuPresentation : CanvasLayer
         var button = new Button { Text = label, Disabled = !enabled, CustomMinimumSize = new Vector2(0, 32) };
         rows.AddChild(button);
         button.Pressed += action;
+        if (focusFirstButton && enabled) {
+            focusFirstButton = false;
+            button.GrabFocus();
+        }
         return button;
     }
 
@@ -107,17 +115,18 @@ internal sealed partial class SessionMenuPresentation : CanvasLayer
 
     public override void _Input(InputEvent input)
     {
-        if (Visible && input.IsPressed()) idleSeconds = 0;
+        // UiHandleEvents resets attract on releases, mouse motion/wheel and controller axes.
+        if (Visible && input is (InputEventMouseMotion or InputEventJoypadMotion
+            or InputEventKey { Pressed: false } or InputEventJoypadButton { Pressed: false }
+            or InputEventMouseButton { Pressed: false } or InputEventMouseButton {
+                ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown or MouseButton.WheelLeft or MouseButton.WheelRight,
+            }))
+            idle.Reset();
     }
 
     public override void _Process(double delta)
     {
-        // Mainmenu's 30-second attract timer; A4 owns whether a movie is available.
-        if (!Visible || !AtMain || Confirming || AttractRequested is null) return;
-        idleSeconds += delta;
-        if (idleSeconds >= 30) {
-            idleSeconds = 0;
-            AttractRequested.Invoke();
-        }
+        if (idle.Advance(delta, Visible && AtMain && !Confirming && CanAttract?.Invoke() == true))
+            AttractRequested?.Invoke();
     }
 }

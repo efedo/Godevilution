@@ -6,6 +6,9 @@ public class Node
     public List<Node> Children { get; } = [];
     public bool IsProcessing { get; private set; }
     public void AddChild(Node node) => Children.Add(node);
+    public IReadOnlyList<Node> GetChildren() => Children.ToArray();
+    public void RemoveChild(Node node) => Children.Remove(node);
+    public void QueueFree() { }
     public void SetProcess(bool active) => IsProcessing = active;
     public virtual void _Ready() { }
     public virtual void _Process(double delta) { }
@@ -44,6 +47,7 @@ public class ScrollContainer : Control
 {
     public enum ScrollMode { Disabled }
     public ScrollMode HorizontalScrollMode { get; set; }
+    public bool FollowFocus { get; set; }
 }
 
 public class Label : Control
@@ -73,6 +77,7 @@ public class HSlider : Control
 public class CheckButton : Control
 {
     public bool ButtonPressed { get; private set; }
+    public bool Disabled { get; set; }
     public event Action<bool>? Toggled;
     public void SetPressedNoSignal(bool enabled) => ButtonPressed = enabled;
     public void Toggle(bool enabled) {
@@ -89,6 +94,8 @@ public class OptionButton : Control
     public string Text { get; set; } = "";
     public event Action<long>? ItemSelected;
     public void AddItem(string text, int id) => ids.Add(id);
+    public void Clear() => ids.Clear();
+    public void SetItemDisabled(int index, bool disabled) { }
     public int GetItemId(int index) => ids[index];
     public int GetItemIndex(int id) => ids.IndexOf(id);
     public void Select(int index) { }

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json;
+using Devilution.Client.PresentationAssets;
 using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
 using Godot;
@@ -19,8 +20,9 @@ public partial class Main
     private long? pauseAttempt;
     private bool SessionMenuBlocksGameInput => menuBusy || menuFlow.BlocksGameInput;
     private string LocalDiscoveryDirectory => ProjectSettings.GlobalizePath("user://local-games");
-    internal event Action? NativeTitleRequested;
-    internal event Action? NativeAttractRequested;
+    private readonly NativeMenuStartup menuStartup = new();
+    private NativeMenuScreenPresentation? nativeMenuScreen;
+    private bool NativeMenuScreenOpen => nativeMenuScreen?.Visible == true;
 
     private void InstallSessionMenus()
     {
@@ -32,7 +34,14 @@ public partial class Main
         heroRoster = new LocalHeroRoster(rosterDirectory);
         sessionMenus = new SessionMenuPresentation();
         AddChild(sessionMenus);
-        sessionMenus.AttractRequested += () => NativeAttractRequested?.Invoke();
+        nativeMenuScreen = new NativeMenuScreenPresentation();
+        AddChild(nativeMenuScreen);
+        sessionMenus.CanAttract = () => nativeScreens is { HasMovies: true, BlocksGameplay: false }
+            && !NativeMenuScreenOpen && !OptionsOpen && GetWindow().HasFocus();
+        sessionMenus.AttractRequested += () => {
+            var movie = NativeMoviePrograms.Attract;
+            _ = PlayMovie(movie.Id, movie.UserCanClose);
+        };
         characterSetup!.BackRequested += () => {
             characterSetup.HideSetup();
             menuFlow.OpenMain();
@@ -41,7 +50,6 @@ public partial class Main
         characterSetup.ShowBack = true;
         GetTree().AutoAcceptQuit = false;
         GetWindow().CloseRequested += ConfirmQuitGame;
-        NativeTitleRequested?.Invoke();
     }
 
     partial void PresentSessionEntry(ClientConnectionOptions defaults, string? message, ref bool handled)
@@ -56,6 +64,14 @@ public partial class Main
         characterSetup!.HideSetup();
         menuFlow.OpenMain();
         RenderSessionMenu(message);
+        menuStartup.Start(PlayIntro);
+        UpdateNativeTitle();
+    }
+
+    private void UpdateNativeTitle()
+    {
+        if (nativeMenuScreen is null || !menuStartup.TakeTitle(ShowNativeTitleSplash)) return;
+        nativeMenuScreen.Open(NativeMenuScreen.Title);
     }
 
     private void RenderSessionMenu(string? message = null)
@@ -74,8 +90,8 @@ public partial class Main
                 view.AddButton("Single Player", () => ChooseMenuMode(GameMode.SinglePlayer));
                 view.AddButton("Multi Player", () => ChooseMenuMode(GameMode.Multiplayer));
                 view.AddButton("Settings", OpenMenuOptions);
-                view.AddButton("Support", () => view.SetStatus("Support will be available in a later update."));
-                view.AddButton("Show Credits", () => view.SetStatus("Credits will be available in a later update."));
+                view.AddButton("Support", () => nativeMenuScreen!.Open(NativeMenuScreen.Support));
+                view.AddButton("Show Credits", () => nativeMenuScreen!.Open(NativeMenuScreen.Credits));
                 if (menuFlow.DirectConnection?.ResumeToken.Length > 0)
                     view.AddButton("Resume Existing Session", OpenDirectConnect);
                 else
@@ -306,6 +322,31 @@ public partial class Main
             local?.HeldItem is null && !spellSourceArmed && hud?.NativeOwnedItemTargeting != true);
     }
 
+    private void ShowGameHelp()
+    {
+        if (nativeMenuScreen is null) return;
+        if (model.Snapshot?.ActiveStore is not null) {
+            hud?.SetStatus("No help available while in stores.");
+            return;
+        }
+        heldMouseWalk = false;
+        heldEntityAttack.Release();
+        CancelTravel("Travel cancelled by Help.");
+        hud?.ClosePanelsForHelp();
+        OpenNativeHelp();
+    }
+
+    private void OpenNativeHelp()
+    {
+        var bindings = string.Join("\n", ClientBindings.Actions.Select(row => (
+                row.Label, Key: options.Bindings.Get(ClientInputDevice.Keyboard, row.Action),
+                Button: options.Bindings.Get(ClientInputDevice.Gamepad, row.Action)))
+            .Where(row => row.Key.Bound || row.Button.Bound)
+            .Select(row => $"{Tr(row.Label)}   {row.Key}   {row.Button}".TrimEnd()));
+        nativeMenuScreen!.HelpToggleKey = input => clientBindings.IsKeyboardAction(input, ClientAction.Help);
+        nativeMenuScreen.Open(NativeMenuScreen.Help, bindings);
+    }
+
     private void OpenGameMenu(bool optionsFirst = false)
     {
         if (sessionMenus is null || client?.IsConnected != true) return;
@@ -339,6 +380,7 @@ public partial class Main
         var policy = CurrentSessionMenuAvailability();
         view.Begin("Game Menu");
         view.AddButton("Options", OpenMenuOptions, policy.Living);
+        view.AddButton("Help", OpenNativeHelp);
         if (policy.ShowPersistence) {
             view.AddButton("Save Game", () => RunMenuOperation(async () => {
                 hud?.FlushNativeMapForSave();

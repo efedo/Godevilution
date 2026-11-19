@@ -14,18 +14,40 @@ public partial class Main
     private long heldEntityAttackOwnerAttemptEpoch;
     private Window? heldEntityAttackFocusWindow;
     private bool heldEntityAttackExitHooked;
+    private bool heldBoundAttack;
+    private uint? heldPadAttackTarget;
+
+    private bool BeginCombatTargetAttack(uint? target, bool viaBinding = false, bool pad = false)
+    {
+        heldEntityAttack.Reset();
+        heldBoundAttack = viaBinding;
+        heldPadAttackTarget = pad ? target : null;
+        if (target is not { } id || client is not { } active) return false;
+        var canRepeat = active.SupportsQueuedRangedAttacks && active.PendingCommandCount == 0
+            && (pad || !IsHeldEntityAttackGuiCaptured(GetViewport()))
+            && model.Snapshot?.Players.FirstOrDefault() is { Life: > 0, ActiveStoreId: 0, StashOpen: false };
+        var before = model.Snapshot is { } snapshot
+            ? ObserveHeldEntityAttackState(active, snapshot) with { RightButtonHeld = true } : default;
+        var sequence = Queue(new Command { AttackRequested = new AttackRequested { TargetEntityId = id } });
+        if (canRepeat && before.PlayerEntityId != 0) {
+            EnsureHeldEntityAttackFocusMonitor();
+            heldEntityAttack.Begin(before.SessionGeneration, before.ConnectionAttemptEpoch, sequence, id, before);
+        }
+        return true;
+    }
 
     public override void _Input(InputEvent @event)
     {
         var inputStarted = FrameCostTimestamp();
         var inputAllocation = FrameCostAllocation();
         try {
+            clientBindings.ObserveRelease(@event);
             if (@event is InputEventMouse mouse)
                 lastPointerPosition = mouse.Position;
             if (@event is InputEventMouseButton {
                 ButtonIndex: MouseButton.Right,
                 Pressed: false,
-            })
+            } && !heldBoundAttack)
                 heldEntityAttack.Release();
             else if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
                 heldEntityAttack.Release();
@@ -71,7 +93,8 @@ public partial class Main
     {
         var activeClient = client;
         var snapshot = model.Snapshot;
-        if (NativeScreensBlockGameplay || activeClient?.IsConnected != true || snapshot is null) {
+        if (NativeScreensBlockGameplay || NativeMenuScreenOpen || OptionsOpen || SessionMenuBlocksGameInput
+            || activeClient?.IsConnected != true || snapshot is null) {
             heldEntityAttack.Reset();
             return;
         }
@@ -79,15 +102,15 @@ public partial class Main
         var player = snapshot.Players.FirstOrDefault();
         var viewport = GetViewport();
         if (player is null || player.Life <= 0 || player.ActiveStoreId != 0 || player.StashOpen
-            || IsHeldEntityAttackGuiCaptured(viewport)) {
+            || (heldPadAttackTarget is null && IsHeldEntityAttackGuiCaptured(viewport))) {
             heldEntityAttack.Release();
             return;
         }
 
         var mousePosition = PointerPosition(viewport);
-        var targetEntityId = IsWorldPointer(mousePosition)
-            ? world?.CombatTargetEntityIdAt(world.ScreenToTile(mousePosition))
-            : null;
+        var targetEntityId = heldPadAttackTarget is { } controllerTarget
+            ? LivePadAttackTarget(snapshot, controllerTarget)
+            : IsWorldPointer(mousePosition) ? world?.CombatTargetEntityIdAt(world.ScreenToTile(mousePosition)) : null;
         var observation = ObserveHeldEntityAttackState(activeClient, snapshot);
         if (!observation.RightButtonHeld)
             heldEntityAttack.Release();
@@ -99,6 +122,15 @@ public partial class Main
             AttackRequested = new AttackRequested { TargetEntityId = followUp.TargetEntityId },
         }, automaticInput: true);
         heldEntityAttack.RegisterQueued(followUp, sequence);
+    }
+
+    private uint? LivePadAttackTarget(Snapshot snapshot, uint entity)
+    {
+        foreach (var monster in snapshot.Monsters) {
+            if (monster.EntityId != entity || !monster.Alive) continue;
+            return world?.CombatTargetEntityIdAt(new(monster.PositionX, monster.PositionY)) == entity ? entity : null;
+        }
+        return null;
     }
 
     private HeldEntityAttackObservation ObserveHeldEntityAttackState(
@@ -113,7 +145,7 @@ public partial class Main
             attemptEpoch,
             activeClient.IsConnected,
             activeClient.SupportsQueuedRangedAttacks,
-            Input.IsMouseButtonPressed(MouseButton.Right),
+            heldBoundAttack ? clientBindings.Held(ClientAction.Attack) : Input.IsMouseButtonPressed(MouseButton.Right),
             activeClient.PendingCommandCount,
             player?.EntityId ?? 0,
             player?.Life ?? 0,

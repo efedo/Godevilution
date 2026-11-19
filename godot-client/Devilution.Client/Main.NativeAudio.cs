@@ -20,7 +20,7 @@ public partial class Main
         Audio = new NativeAudioMixer { Name = "NativeAudio", ProcessMode = ProcessModeEnum.Always };
         AddChild(Audio);
         Audio.SetSettings(options.Audio);
-        Audio.SetEffectVolumes(options.WalkingVolume, options.AutoEquipVolume);
+        ApplyEffectVolumes();
         if (Audio.Diagnostic is { } failure)
             GD.PushWarning($"Native audio pack unavailable: {failure}");
         audioFocused = GetWindow().HasFocus();
@@ -33,6 +33,9 @@ public partial class Main
         UpdateNativeAudioScene();
         InstallNativeScreens();
     }
+
+    private void ApplyEffectVolumes()
+        => Audio.SetEffectVolumes(options.WalkingSound ? options.WalkingVolume : NativeAudioSettings.MinVolume, options.AutoEquipVolume);
 
     private void UnbindNativeAudio()
     {
@@ -126,6 +129,8 @@ public partial class Main
         ResetNativeAudioForSession();
         if (NativeInterfaceAudio.CommandCue(command, model.Snapshot?.Players.FirstOrDefault()) is { } cue)
             inventoryCues.Register(sequence, cue.Id, cue.AutoEquip);
+        else if (options.ItemPickupSound && NativeInterfaceAudio.WorldPickupCue(command, model.Snapshot) is { } pickup)
+            inventoryCues.Register(sequence, pickup);
         if (nativeScreens is not null) screenTravel.Queue(model.Snapshot, sequence, command);
         if (musicTravel.Queue(model.Snapshot, sequence, command)) UpdateNativeAudioScene();
     }

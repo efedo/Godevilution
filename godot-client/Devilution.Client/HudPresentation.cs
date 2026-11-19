@@ -315,18 +315,9 @@ public partial class HudPresentation : CanvasLayer
         diagnostics.Visible = false;
     }
 
-    public override void _UnhandledKeyInput(InputEvent @event)
-    {
-        if (OptionsOpen || @event is not InputEventKey { Pressed: true, Echo: false } key
-            || key.CtrlPressed || key.AltPressed || key.ShiftPressed || key.MetaPressed
-            || GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit
-            || key.Unicode < (uint)'1' || key.Unicode > (uint)'8')
-            return;
-
-        var slot = checked((uint)(key.Unicode - '1'));
-        if (HasNativeHud ? UseNativeBeltSlot(slot) : SubmitCombatBeltConsumable(slot))
-            GetViewport().SetInputAsHandled();
-    }
+    internal bool UseBoundBeltSlot(uint slot)
+        => !OptionsOpen && GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit)
+            && (HasNativeHud ? UseNativeBeltSlot(slot) : SubmitCombatBeltConsumable(slot));
 
     private bool SubmitCombatBeltConsumable(uint slot)
     {
@@ -684,7 +675,7 @@ public partial class HudPresentation : CanvasLayer
             return;
         foreach (var item in activeStore.Items.OrderBy(item => item.StoreSlot)) {
             storeSlots.Add(item.StoreSlot);
-            storeItems.AddItem(FormatStoreItem(item), NativeIcon(item.State));
+            storeItems.AddItem(FormatStoreItem(item), showStoreItemGraphics ? NativeIcon(item.State) : null);
         }
         if (selectedStoreSlot is { } slot) {
             var selectedIndex = storeSlots.IndexOf(slot);

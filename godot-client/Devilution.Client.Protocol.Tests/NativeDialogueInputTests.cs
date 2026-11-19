@@ -53,15 +53,3 @@ namespace Devilution.Client
     }
 }
 
-namespace Godot
-{
-    public enum Key { Escape }
-    public enum MouseButton { Left, Right }
-    public class InputEvent { public bool Pressed { get; init; } }
-    public sealed class InputEventKey : InputEvent
-    {
-        public Key Keycode { get; init; }
-        public bool Echo { get; init; }
-    }
-    public sealed class InputEventMouseButton : InputEvent { public MouseButton ButtonIndex { get; init; } }
-}
