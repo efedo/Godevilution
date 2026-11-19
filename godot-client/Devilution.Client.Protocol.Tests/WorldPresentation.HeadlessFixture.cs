@@ -1,4 +1,5 @@
 using Devilution.Client.Protocol;
+using Devilution.Client.PresentationAssets;
 using Devilution.Protocol.V1;
 
 namespace Devilution.Client;
@@ -54,7 +55,7 @@ public partial class WorldPresentation
         => retainedActors[(x, y)].OrderBy(actor => actor, Comparer<NativeSceneActorCommand>.Create(NativeSceneActorCommand.Compare)).Select(actor => actor.EntityId).ToArray();
 
     internal void AddRetainedStaticTestActor(uint id, int x, int y)
-        => AddNativeSceneActorCommand(retainedActors, x, y, 2, id, 0, 0, () => { });
+        => AddNativeSceneActorCommand(retainedActors, x, y, NativeSceneActorPhase.Item, id, () => { });
 
     internal void AddRetainedRemoteTestActor(uint id, bool monster, Godot.Vector2 renderedAnchor, int x = 52, int y = 50)
     {

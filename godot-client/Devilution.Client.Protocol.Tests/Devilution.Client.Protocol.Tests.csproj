@@ -39,6 +39,7 @@
     <Compile Include="../Devilution.Client/WorldPresentation.CavesLighting.cs" Link="Presentation/WorldPresentation.CavesLighting.cs" />
     <Compile Include="../Devilution.Client/WorldPresentation.Lighting.cs"
              Link="Presentation/WorldPresentation.Lighting.cs" />
+    <Compile Include="../Devilution.Client/WorldPresentation.Palette.cs" Link="Presentation/WorldPresentation.Palette.cs" />
     <Compile Include="../Devilution.Client/WorldPresentation.ActorLighting.cs"
              Link="Presentation/WorldPresentation.ActorLighting.cs" />
     <Compile Include="../Devilution.Client/Main.Travel.cs" Link="Presentation/Main.Travel.cs" />

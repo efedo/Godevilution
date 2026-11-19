@@ -214,7 +214,9 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
 
 - Remaining panels and flows: quests, the full store set, belt, spellbook
   details, automap, death and game-over, main menu and options.
-- Effects, lighting, palette cycling and wall transparency; audio.
+- A3 completes indexed world palettes and lighting, Caves/Hell cycling, native vision-driven wall
+  masks and foreground order, and stone corpses. GPU frame comparison awaits the art/audio/menu pass.
+- Effects and audio remain queued.
 - Move the acceptance harness out of the shipped client assembly or behind a
   build flag; stop adding a root launcher per scenario.
 

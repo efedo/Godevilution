@@ -398,7 +398,8 @@ public sealed partial class DiabloCombatCommandProcessor
             target.LevelId,
             target.PositionX,
             target.PositionY, world.CaptureNativeCorpseArt(target, deathDirection),
-            target.NativeDeathPresentation ?? world.CreateNativeMonsterDeathPresentation(target, presentationTick, false));
+            target.IsPetrified ? null : target.NativeDeathPresentation
+                ?? world.CreateNativeMonsterDeathPresentation(target, presentationTick, false));
     }
 
     private bool TryAdvanceSneakAi(

@@ -52,13 +52,15 @@ internal sealed class NativeUiPackWriter : IDisposable
         return (id, bytes);
     }
 
-    public IEnumerable<string> LocalFonts()
+    public IEnumerable<string> LocalFonts() => LocalFonts(options.AssetsDirectory);
+
+    internal static IEnumerable<string> LocalFonts(string assetsDirectory)
     {
-        var directory = Path.Combine(options.AssetsDirectory, "fonts");
+        var directory = Path.Combine(assetsDirectory, "fonts");
         if (!Directory.Exists(directory)) yield break;
         foreach (var path in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
             if (Path.GetExtension(path) is ".clx" or ".pcx")
-                yield return Path.GetRelativePath(options.AssetsDirectory, path).Replace('\\', '/');
+                yield return Path.GetRelativePath(assetsDirectory, path).Replace('\\', '/');
     }
 
     private string LocalPath(string path) => Path.Combine(options.AssetsDirectory, NativeArchiveSource.ToArchiveName(path).Replace('\\', '/'));
@@ -144,7 +146,9 @@ internal sealed class NativeUiPackWriter : IDisposable
             palettes.Values.ToArray(), translations, sheets, fonts);
         data = data with { PackId = PackId(data) };
         File.WriteAllBytes(Path.Combine(staging, FileName), JsonSerializer.SerializeToUtf8Bytes(data, Json));
-        NativeUiPack.OpenDirectory(staging).Preflight();
+        var pack = NativeUiPack.OpenDirectory(staging);
+        NativeUiArtCompiler.ValidateInventory(pack.Catalog, options.AssetsDirectory);
+        pack.Preflight();
         Directory.Move(staging, output);
         return new(output, data.PackId, sheets.Count, palettes.Count, sheets.Count(sheet => sheet.Id.StartsWith("fonts/", StringComparison.Ordinal)));
     }

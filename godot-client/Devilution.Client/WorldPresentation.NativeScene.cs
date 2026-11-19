@@ -37,9 +37,9 @@ internal sealed record NativeSceneDrawingObservation(
 
 public partial class WorldPresentation
 {
-    private const string NativeSceneDrawOrder = "floors-global;cells-by-(x+y,x,y):content,entities,specials";
+    private const string NativeSceneDrawOrderSummary = "floors-global;cells-with-east-lookahead:content,native-entity-phases,specials";
     private const string NativeSceneScopeLimitations =
-        "Actor and wall ordering is approximate; native pre/post object, item, and missile phases and wall lookahead are not reproduced. Lighting uses native tile levels with RGBA luminance modulation; palette cycling and Cathedral wall transparency blending remain open.";
+        "Transparent wall pixels use RGBA alpha blending. Older non-indexed packs use luminance shading.";
     private const int NativeSceneCellOrderCacheCapacity = 16;
     private static readonly Dictionary<(int Width, int Height), IReadOnlyList<(int X, int Y)>> NativeSceneCellOrderCache = [];
     private static readonly Queue<(int Width, int Height)> NativeSceneCellOrderCacheOrder = [];
@@ -133,7 +133,7 @@ public partial class WorldPresentation
                 null,
                 null,
                 null,
-                NativeSceneDrawOrder,
+                NativeSceneDrawOrderSummary,
                 NativeSceneScopeLimitations,
                 nativeSceneDiagnostic ?? pack.Diagnostic);
     }
@@ -180,8 +180,7 @@ public partial class WorldPresentation
             && rectangle.Position.Y < viewportSize.Y
             && rectangle.End.Y > 0;
 
-    private Dictionary<(int X, int Y), List<NativeSceneActorCommand>> BuildNativeSceneActorCommands(
-        NativeSceneViewport sceneViewport)
+    private Dictionary<(int X, int Y), List<NativeSceneActorCommand>> BuildNativeSceneActorCommands()
     {
         var commands = new Dictionary<(int X, int Y), List<NativeSceneActorCommand>>();
         var localPlayer = snapshot!.Players[0];
@@ -218,67 +217,36 @@ public partial class WorldPresentation
                 commands,
                 @object.PositionX,
                 @object.PositionY,
-                3,
+                NativeSceneDrawOrder.Object(@object),
                 @object.EntityId,
-                sceneViewport,
-                () => DrawObject(@object), NativeActorLighting.Object(@object.NativeObjectId));
+                () => DrawObject(@object), lighting: NativeActorLighting.Object(@object.NativeObjectId));
         }
         foreach (var corpse in visibleCorpses) {
             AddNativeSceneActorCommand(
                 commands,
                 corpse.PositionX,
                 corpse.PositionY,
-                4,
+                NativeSceneActorPhase.Corpse,
                 corpse.EntityId,
-                sceneViewport,
-                () => DrawCorpse(corpse), NativeActorLighting.Corpse(corpse));
+                () => DrawCorpse(corpse), lighting: NativeActorLighting.Corpse(corpse));
         }
         foreach (var portal in visiblePortals) {
-            if (AuthoritativePortalPresentation.Resolve(
-                    portal,
-                    levelId,
-                    geometry,
-                    viewerX,
-                    viewerY,
-                    lightRadius) is not { } endpoint)
-                continue;
+            if (AuthoritativePortalPresentation.Resolve(portal, levelId) is not { } endpoint) continue;
             AddNativeSceneActorCommand(
                 commands,
                 endpoint.X,
                 endpoint.Y,
-                5,
+                NativeSceneActorPhase.Missile,
                 portal.PortalId,
-                sceneViewport,
-                () => DrawPortal(portal, levelId, geometry, viewerX, viewerY, lightRadius), new NativeActorLighting(true));
+                () => DrawPortal(portal, levelId, null, viewerX, viewerY, lightRadius), lighting: new NativeActorLighting(true));
         }
         foreach (var projectile in visibleProjectiles) {
             AddNativeProjectileActor(commands, projectile, () => DrawProjectile(projectile));
         }
-        AddNativeTownerCommands(commands, sceneViewport);
+        AddNativeTownerCommands(commands);
         foreach (var actors in commands.Values)
             actors.Sort(NativeSceneActorCommand.Compare);
         return commands;
-    }
-
-    private void AddNativeSceneActorCommand(
-        Dictionary<(int X, int Y), List<NativeSceneActorCommand>> commands,
-        int x,
-        int y,
-        int priority,
-        uint entityId,
-        NativeSceneViewport sceneViewport,
-        Action draw, NativeActorLighting lighting = default)
-    {
-        var anchor = sceneViewport.CellBottomAnchor(x, y);
-        AddNativeSceneActorCommand(
-            commands,
-            x,
-            y,
-            priority,
-            entityId,
-            (float)anchor.X,
-            (float)anchor.Y,
-            draw, lighting: lighting);
     }
 
     private void DrawNativeTargetPreview(NativeSceneViewport sceneViewport)
@@ -386,7 +354,7 @@ public partial class WorldPresentation
                 FirstContentRect,
                 FirstSpecialRect,
                 FirstActorAnchor,
-                NativeSceneDrawOrder,
+                NativeSceneDrawOrderSummary,
                 NativeSceneScopeLimitations,
                 diagnostic);
     }

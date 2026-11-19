@@ -301,7 +301,7 @@ public partial class WorldPresentation : Node2D
                 && AuthoritativePortalPresentation.Resolve(
                     portal,
                     localPlayer.LevelId,
-                    localGeometry,
+                    nativeSceneFamily is null ? localGeometry : null,
                     localPlayer.PositionX,
                     localPlayer.PositionY,
                     localLightRadius) is { } endpoint) {

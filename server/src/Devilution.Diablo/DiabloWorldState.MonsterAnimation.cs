@@ -111,7 +111,9 @@ public sealed partial class DiabloWorldState
 
     internal DiabloCorpseNativeArt? CaptureNativeCorpseArt(AuthoritativeCombatTarget target, int? deathDirection = null)
         => target.NativeInitialization is { } native ? new((uint)native.Binding.NativeTypeId,
-            native.Binding.NativeUniqueId == 255 ? null : (uint)native.Binding.NativeUniqueId, deathDirection ?? target.Direction) : null;
+            native.Binding.NativeUniqueId == 255 ? null : (uint)native.Binding.NativeUniqueId, deathDirection ?? target.Direction) {
+                StoneShatter = target.IsPetrified,
+            } : null;
 
     private static DiabloMonsterAnimationState Animation(AuthoritativeMonsterGraphic graphic, int frame, int tick, int count, int rate,
         bool reverse = false, bool held = false)

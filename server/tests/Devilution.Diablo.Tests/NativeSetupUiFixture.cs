@@ -2,29 +2,44 @@ using System.IO.Compression;
 using System.Text.Json;
 using Devilution.Client.PresentationAssets;
 using Godevilution.Tools.Setup;
+using Devilution.Tools.NativeUiArt;
 
 namespace Devilution.Diablo.Tests;
 
-/** A synthetic one-pixel sidecar for tests of setup-state reuse and publication. */
+/** Small synthetic rasters for setup-state reuse and publication. */
 internal static class NativeSetupUiFixture
 {
-    public static string Write(string repository)
+    public static string Write(string repository, bool complete = true, string? directory = null)
     {
-        var directory = Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), "native-ui", "setup-fixture");
+        directory ??= Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), "native-ui", "setup-fixture");
         Directory.CreateDirectory(Path.Combine(directory, "atlases"));
         File.WriteAllText(Path.Combine(directory, ".gdignore"), string.Empty);
-        const string atlas = "atlases/000.idx";
         using var encoded = new MemoryStream();
         using (var stream = new ZLibStream(encoded, CompressionLevel.Fastest, leaveOpen: true))
             stream.Write([0, 255]);
         var bytes = encoded.ToArray();
-        File.WriteAllBytes(Path.Combine(directory, atlas), bytes);
         const string palette = NativeUiCatalogFormat.TownPalette;
         var rgb = new byte[768];
+        var palettes = NativeUiArtCompiler.RequiredPalettes().Select(id => new NativeUiPalette(id, rgb)).ToArray();
+        var fonts = complete ? NativeUiArtCompiler.FontMetrics : [];
+        NativeUiTranslation[] translations = [
+            ..NativeUiArtCompiler.FontTranslations.Select(name => new NativeUiTranslation($"fonts/{name}.trn", new byte[256])),
+            new("plrgfx/infra.trn", new byte[256]),
+        ];
+        (string Id, int Frames)[] inventory = complete
+            ? [..NativeUiArtCompiler.RequiredSheets(), ("ui_art/but_sml", 15), ..fonts.Select(metrics => ($"fonts/{metrics.Size}-00", 256))]
+            : [("test", 1)];
+        var hash = NativeSpriteCatalogFormat.Sha256(bytes);
+        var sheets = inventory.Select((sheet, index) => {
+            var atlas = $"atlases/{index:D3}.idx";
+            File.WriteAllBytes(Path.Combine(directory, atlas), bytes);
+            return new NativeUiSheet(sheet.Id, "test.cel", palette, true, new(atlas, 1, 1, bytes.Length, hash),
+                Enumerable.Repeat(new NativeUiFrame(0, 0, 1, 1), sheet.Frames).ToArray());
+        }).ToArray();
         var data = new NativeUiCatalogData(NativeUiCatalogFormat.SchemaVersion, "",
-            [new(palette, NativeSpriteCatalogFormat.Sha256(rgb)), new("test.cel", NativeSpriteCatalogFormat.Sha256(bytes))],
-            [new(palette, rgb)], [], [new("test", "test.cel", palette, true,
-                new(atlas, 1, 1, bytes.Length, NativeSpriteCatalogFormat.Sha256(bytes)), [new(0, 0, 1, 1)])], []);
+            [..palettes.Select(value => new NativeSpriteSource(value.Id, NativeSpriteCatalogFormat.Sha256(value.Rgb))), new("test.cel", hash),
+                ..translations.Select(trn => new NativeSpriteSource(trn.Id, NativeSpriteCatalogFormat.Sha256(trn.Indices)))],
+            palettes, translations, sheets, fonts);
         data = data with { PackId = NativeUiCatalogFormat.PackId(data) };
         File.WriteAllBytes(Path.Combine(directory, NativeUiCatalogFormat.FileName),
             JsonSerializer.SerializeToUtf8Bytes(data, NativeUiCatalogFormat.Json));

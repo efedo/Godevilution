@@ -25,6 +25,8 @@ public partial class WorldPresentation
     private LevelLayout? retainedLevel;
     private NativeSceneFamily? retainedFamily;
     private int[] retainedRanks = [];
+    private bool[] retainedEastLookahead = [];
+    private int retainedEastLimit;
     private ulong retainedGeneration;
     private long terrainSubmissions;
     private long nativeDrawTicks, nativeDrawAllocated;
@@ -69,6 +71,12 @@ public partial class WorldPresentation
             var order = GetCachedNativeSceneCellOrder(currentLevel.Width, currentLevel.Height);
             retainedRanks = new int[checked(currentLevel.Width * currentLevel.Height)];
             for (var i = 0; i < order.Count; i++) retainedRanks[order[i].Y * currentLevel.Width + order[i].X] = i;
+            retainedEastLookahead = new bool[retainedRanks.Length];
+            var wall = new Func<int, int, bool>(IsNativeRenderWall);
+            var solid = new Func<int, int, bool>(IsNativeRenderSolid);
+            foreach (var (x, y) in order)
+                retainedEastLookahead[y * currentLevel.Width + x] = NativeSceneDrawOrder.DrawEastFirst(
+                    x, y, currentLevel.Width, wall, solid);
             retainedSpecials.Clear();
             if (currentLevel.NativeSpecialLayer.Count != 0)
                 foreach (var cell in order)
@@ -76,13 +84,20 @@ public partial class WorldPresentation
                             currentLevel.NativeSpecialLayer, cell.X, cell.Y, out var special, out _, out _))
                         retainedSpecials[cell] = special;
         }
+        var nextEastLimit = NativeSceneDrawOrder.EastLookaheadLimit(view.OriginX, view.ViewportWidth);
+        if (retainedEastLimit != nextEastLimit || refresh.HasFlag(NativeSceneRefresh.Geometry)) {
+            retainedEastLimit = nextEastLimit;
+            if (ReorderRetainedContent() && refresh == NativeSceneRefresh.None)
+                retainedVisibleCells.Sort(static (left, right) => left.ContentRank.CompareTo(right.ContentRank));
+        }
         if (refresh.HasFlag(NativeSceneRefresh.Actors)) {
-            retainedActors = BuildNativeSceneActorCommands(view);
+            retainedActors = BuildNativeSceneActorCommands();
             BindRetainedActorPositions();
         }
         if (RefreshRetainedActorPositions(view)) refresh |= NativeSceneRefresh.Actors;
         if (refresh != NativeSceneRefresh.None) UpdateRetainedCells(family, view);
         foreach (var cell in retainedVisibleCells) {
+            RefreshRetainedTransparency(cell);
             if (cell.ActorCanvas is null) continue;
             cell.ActorCanvas.SetRetainedPosition(-translation);
             var visible = false;
@@ -107,7 +122,8 @@ public partial class WorldPresentation
             var piece = currentLevel.NativePieceLayer[key.Y * currentLevel.Width + key.X];
             retainedSpecials.TryGetValue(key, out var special);
             if (!retainedCells.TryGetValue(key, out var cell)) {
-                cell = new RetainedCell(key.X, key.Y, retainedRanks[key.Y * currentLevel.Width + key.X], retainedReferenceView);
+                var index = key.Y * currentLevel.Width + key.X;
+                cell = new RetainedCell(key.X, key.Y, retainedRanks[index], RetainedContentRank(key.X, key.Y, retainedRanks[index]), retainedReferenceView);
                 retainedCells.Add(key, cell);
             }
             cell.Used = retainedGeneration;
@@ -118,7 +134,7 @@ public partial class WorldPresentation
             if (changed || cell.DrawPiece != drawPiece) {
                 cell.DrawPiece = drawPiece;
                 if (cell.Floors.Count != 0) GetRetainedFloor(cell).Canvas.QueueRedraw();
-                cell.ContentCanvas?.QueueRedraw();
+                QueueRetainedContent(cell);
             }
             cell.DrawSpecial = drawSpecial;
             EnsureRetainedActors(cell);
@@ -132,14 +148,14 @@ public partial class WorldPresentation
             old.DrawPiece = false; old.DrawSpecial = false;
             if (old.ContentCanvas is { } node) node.Visible = false;
         }
-        retainedVisibleCells.Sort(static (left, right) => left.Rank.CompareTo(right.Rank));
+        retainedVisibleCells.Sort(static (left, right) => left.ContentRank.CompareTo(right.ContentRank));
         // Bound retained canvas objects while crossing a floor; only off-screen entries are retired.
         if (retainedCells.Count > 2048)
             foreach (var old in retainedCells.Values.Where(value => value.Used != retainedGeneration).OrderBy(value => value.Used)
                          .Take(retainedCells.Count - 2048).ToArray()) {
                 if (old.ContentCanvas is { } node) {
                     retainedContentLayer!.RemoveChild(node); node.QueueFree();
-                    retainedContentOrder.Remove(old.Rank);
+                    retainedContentOrder.Remove(old.ContentRank);
                 }
                 if (retainedFloors.TryGetValue(old.Rank / FloorChunkCells, out var chunk)) chunk.Cells.Remove(old);
                 retainedCells.Remove((old.X, old.Y));
@@ -159,14 +175,15 @@ public partial class WorldPresentation
             chunk.Canvas.QueueRedraw();
         }
         if (cell.Content.Count != 0 || cell.Specials.Count != 0) EnsureRetainedContent(cell);
-        cell.ContentCanvas?.QueueRedraw(); cell.SpecialCanvas?.QueueRedraw();
+        cell.Blended = null;
+        QueueRetainedContent(cell); cell.SpecialCanvas?.QueueRedraw();
     }
 
     private void BindRetainedRasters(NativeSceneFamily family, IReadOnlyList<NativeSceneRasterDraw> plan, List<RetainedRaster> commands, NativeSceneRasterLayer layer)
     {
-        foreach (var (raster, bounds) in plan) {
+        foreach (var (raster, bounds, mask) in plan) {
             if (nativeSceneAssets.TryGetTexture(family, raster, out var texture, out var path, out var error) && texture is not null)
-                commands.Add(new(texture, new((float)bounds.X, (float)bounds.Y, bounds.Width, bounds.Height), new(raster.X, raster.Y, raster.Width, raster.Height), path, layer));
+                commands.Add(new(texture, new((float)bounds.X, (float)bounds.Y, bounds.Width, bounds.Height), new(raster.X, raster.Y, raster.Width, raster.Height), path, layer, mask));
             else nativeSceneDiagnostic = error;
         }
     }
@@ -187,11 +204,23 @@ public partial class WorldPresentation
     private void EnsureRetainedContent(RetainedCell cell)
     {
         if (cell.ContentCanvas is null) {
-            cell.ContentCanvas = NewRetainedCanvas(() => { if (cell.DrawPiece) DrawRetainedRasters(cell.Content); });
+            cell.ContentCanvas = NewRetainedCanvas(() => { if (cell.DrawPiece) DrawRetainedRasters(cell.Content, NativeWallMask.Solid); });
             SetRetainedLightCell(cell.ContentCanvas, cell.X, cell.Y);
-            retainedContentOrder.Add(cell.Rank, cell.ContentCanvas);
+            retainedContentOrder.Add(cell.ContentRank, cell.ContentCanvas);
             retainedContentLayer!.AddChild(cell.ContentCanvas);
-            retainedContentLayer.MoveChild(cell.ContentCanvas, retainedContentOrder.IndexOfKey(cell.Rank));
+            retainedContentLayer.MoveChild(cell.ContentCanvas, retainedContentOrder.IndexOfKey(cell.ContentRank));
+        }
+        foreach (var raster in cell.Content) {
+            if (raster.Mask == NativeWallMask.Solid) continue;
+            cell.WallCanvases ??= new RetainedSceneCanvas?[3];
+            var index = (int)raster.Mask - 1;
+            if (cell.WallCanvases[index] is not null) continue;
+            var mask = raster.Mask;
+            var child = NewRetainedCanvas(() => { if (cell.DrawPiece) DrawRetainedRasters(cell.Content, mask); });
+            SetRetainedLightCell(child, cell.X, cell.Y);
+            cell.WallCanvases[index] = child;
+            cell.ContentCanvas.AddChild(child);
+            cell.ContentCanvas.MoveChild(child, 0);
         }
         if (cell.Specials.Count != 0 && cell.SpecialCanvas is null) {
             cell.SpecialCanvas = NewRetainedCanvas(() => DrawRetainedRasters(cell.Specials));
@@ -211,8 +240,9 @@ public partial class WorldPresentation
         if (cell.ActorCanvas is null) {
             cell.ActorCanvas = NewRetainedCanvas(() => { });
             cell.ContentCanvas!.AddChild(cell.ActorCanvas);
-            // Per cell: parent content, then actors, then specials; the next cell follows in tree order.
-            cell.ContentCanvas.MoveChild(cell.ActorCanvas, 0);
+            // Base and wall canvases precede actors. Specials always come last.
+            if (cell.SpecialCanvas is not null)
+                cell.ContentCanvas.MoveChild(cell.ActorCanvas, cell.SpecialCanvas.GetIndex());
         }
         while (cell.ActorSlots.Count < actors.Count) {
             var slot = new RetainedActorSlot(this, cell.X, cell.Y);
@@ -225,9 +255,10 @@ public partial class WorldPresentation
     private bool ActorDrawable(NativeSceneActorCommand actor) => ActorVisible(actor)
         && ResolveActorShade(actor, lightingWasTown ? (byte)0 : dungeonLight?.At(actor.Cell.X, actor.Cell.Y) ?? 0).Visible;
     private RetainedSceneCanvas NewRetainedCanvas(Action action) => new() {OwnerView = this, DrawAction = action, UseParentMaterial = true};
-    private void DrawRetainedRasters(List<RetainedRaster> rasters)
+    private void DrawRetainedRasters(List<RetainedRaster> rasters, NativeWallMask? mask = null)
     {
         foreach (var raster in rasters) {
+            if (mask is not null && raster.Mask != mask) continue;
             drawingCanvas!.DrawTextureRectRegion(raster.Texture, raster.Destination, raster.Source, Colors.White);
             terrainSubmissions++;
         }
@@ -279,18 +310,21 @@ public partial class WorldPresentation
         }
     }
 
-    private sealed class RetainedCell(int x, int y, int rank, NativeSceneViewport referenceView)
+    private sealed class RetainedCell(int x, int y, int rank, int contentRank, NativeSceneViewport referenceView)
     {
         internal readonly int X = x, Y = y, Rank = rank;
         internal readonly NativeSceneRetainedCell Plan = new(referenceView, x, y);
+        internal int ContentRank = contentRank;
+        internal bool? Blended;
         internal bool DrawPiece, DrawSpecial;
+        internal RetainedSceneCanvas?[]? WallCanvases;
         internal ulong Used;
         internal readonly List<RetainedRaster> Floors = [], Content = [], Specials = [];
         internal RetainedSceneCanvas? ContentCanvas, ActorCanvas, SpecialCanvas;
         internal readonly List<RetainedActorSlot> ActorSlots = [];
     }
     private sealed record RetainedFloorChunk(RetainedSceneCanvas Canvas, List<RetainedCell> Cells);
-    private readonly record struct RetainedRaster(Texture2D Texture, Rect2 Destination, Rect2 Source, string? Path, NativeSceneRasterLayer Layer);
+    private readonly record struct RetainedRaster(Texture2D Texture, Rect2 Destination, Rect2 Source, string? Path, NativeSceneRasterLayer Layer, NativeWallMask Mask);
 
     // Existing actor drawing stays in one place; only its destination canvas changes.
     private new void DrawTextureRectRegion(Texture2D texture, Rect2 destination, Rect2 source, Color? color = null, bool transpose = false, bool clipUv = true)

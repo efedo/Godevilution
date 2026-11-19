@@ -10,4 +10,7 @@
     <Compile Include="../../godot-client/Devilution.Client/PresentationAssets/NativeUi*.cs" Link="%(Filename)%(Extension)" />
     <ProjectReference Include="../Native.TownerArt/Native.TownerArt.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Devilution.Diablo.Tests" />
+  </ItemGroup>
 </Project>

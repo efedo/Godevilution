@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using Devilution.Client.PresentationAssets;
 
 namespace Devilution.Tools.NativeSceneArt;
 
@@ -37,6 +38,7 @@ internal static class NativeSceneArtPng
         if (rawLength > MaximumPngBytes)
             throw new InvalidDataException("Generated scene PNG exceeds its raw image data limit.");
         var rgba = new byte[rawLength];
+        var indices = new byte[checked((int)(width * height))];
         for (var y = 0; y < height; y++)
             rgba[y * stride] = 0;
 
@@ -55,6 +57,7 @@ internal static class NativeSceneArtPng
                         continue;
                     var colorIndex = checked((paletteOffset + cell.Indices[sourcePixel]) * 3);
                     var targetPixel = targetRow + sourceX * 4;
+                    indices[(cellY + sourceY) * width + cellX + sourceX] = cell.Indices[sourcePixel];
                     rgba[targetPixel] = paletteRgb[colorIndex];
                     rgba[targetPixel + 1] = paletteRgb[colorIndex + 1];
                     rgba[targetPixel + 2] = paletteRgb[colorIndex + 2];
@@ -81,6 +84,7 @@ internal static class NativeSceneArtPng
         header[12] = 0;
         WriteChunk(png, "IHDR"u8, header);
         WriteChunk(png, "IDAT"u8, compressed.GetBuffer().AsSpan(0, checked((int)compressed.Length)));
+        WriteChunk(png, NativeWorldAtlasIndices.ChunkName, NativeWorldAtlasIndices.Encode(indices));
         WriteChunk(png, "IEND"u8, ReadOnlySpan<byte>.Empty);
         if (png.Length > MaximumPngBytes)
             throw new InvalidDataException("Generated scene PNG exceeds its output size limit.");

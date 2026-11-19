@@ -27,6 +27,18 @@ public static class NativeMissilePresentation
             frame = graphic == (int)NativeMissileGraphic.Arrow ? NativeMissileGraphics.Direction16(p.StartX, p.StartY, p.TargetX, p.TargetY)
                 : (int)(age / Math.Max(1, data.Delays[direction]) % data.Lengths[direction]);
         }
+        return TryResolveGraphic(catalog, hash, level, graphic, direction, frame, out selection, nativeUniqueType);
+    }
+
+    /** InitCorpses uses StoneCurseShatter frame 11 (zero-based), regardless of monster type. */
+    public static bool TryResolveStoneCorpse(NativeSpriteCatalog? catalog, string? hash, uint level, out NativeSpriteSelection selection)
+        => TryResolveGraphic(catalog, hash, level, (int)NativeMissileGraphic.StoneCurseShatter, 0, 11, out selection);
+
+    private static bool TryResolveGraphic(NativeSpriteCatalog? catalog, string? hash, uint level, int graphic,
+        int direction, int frame, out NativeSpriteSelection selection, uint? nativeUniqueType = null)
+    {
+        selection = default;
+        if (catalog is null) return false;
         if (!NativeMissileGraphics.TryGet(graphic, out var definition) || direction < 0 || direction >= definition.Groups || nativeUniqueType > 99) return false;
         var kind = nativeUniqueType.HasValue ? "missile-unique" : "missile";
         var id = nativeUniqueType.HasValue ? checked(((int)nativeUniqueType.Value + 1) * 64 + graphic) : graphic;

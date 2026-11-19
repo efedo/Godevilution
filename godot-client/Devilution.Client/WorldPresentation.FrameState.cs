@@ -1,4 +1,5 @@
 using Devilution.Client.Protocol;
+using Devilution.Client.PresentationAssets;
 using Devilution.Protocol.V1;
 using Google.Protobuf.Collections;
 
@@ -11,7 +12,7 @@ public partial class WorldPresentation
         System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE"),
         System.Environment.GetEnvironmentVariable("GODEVILUTION_PRESENTATION_HISTORY"));
     private ulong? appliedPresentationRevision;
-    private bool snapshotDataChanged;
+    private bool snapshotDataChanged, nativePresentationMembers;
     private readonly HashSet<uint> activePresentationEntities = [];
     private PlayerSnapshot[] visiblePlayers = [];
     private MonsterSnapshot[] visibleMonsters = [];
@@ -25,22 +26,44 @@ public partial class WorldPresentation
 
     private void RefreshPresentationMembers(PlayerSnapshot? player, LevelGeometrySnapshot? geometry, int radius)
     {
-        // Snapshot vision authorizes visibility; fractional viewport culling happens in the retained scene.
-        if (!snapshotDataChanged || snapshot is null) return;
-        var level = player?.LevelId ?? 0;
-        visiblePlayers = snapshot.Players.Where(value => value.EntityId == player?.EntityId || player is not null
-            && AuthoritativeNativeVisionVisibility.IsVisible(value.LevelId, value.PositionX, value.PositionY,
-                level, geometry, player.PositionX, player.PositionY, radius)).ToArray();
-        visibleMonsters = snapshot.Monsters.Where(value => player is not null && AuthoritativeMonsterPresentationVisibility.IsDrawable(
-            value, level, geometry, player.PositionX, player.PositionY, radius)).ToArray();
-        visibleItems = snapshot.WorldItems.Where(value => player is not null && AuthoritativeWorldItemPresentationVisibility.IsVisible(
-            value, level, geometry, player.PositionX, player.PositionY, radius)).ToArray();
-        visibleObjects = snapshot.Objects.Where(value => player is not null && AuthoritativeObjectPresentationVisibility.IsVisible(
-            value, level, geometry, player.PositionX, player.PositionY, radius)).ToArray();
-        visibleCorpses = snapshot.Corpses.Where(value => player is not null && AuthoritativeCorpsePresentationVisibility.IsVisible(
-            value, level, geometry, player.PositionX, player.PositionY, radius)).ToArray();
-        visiblePortals = snapshot.Portals.Where(value => player is not null && AuthoritativePortalPresentation.Resolve(
-            value, level, geometry, player.PositionX, player.PositionY, radius) is not null).ToArray();
-        visibleProjectiles = snapshot.Projectiles.Where(value => AuthoritativeEntityPositionProjection.IsVisibleOnActiveLevel(value.LevelId, level)).ToArray();
+        if (snapshot is null || player is null) return;
+        var level = player.LevelId;
+        var native = nativeSceneFamily is not null && level != 0;
+        if (!snapshotDataChanged && native == nativePresentationMembers) return;
+        nativePresentationMembers = native;
+        nativeVisibility.Update(native ? geometry : null, snapshot.Players, level, player.EntityId);
+        var infra = native && NativeActorLighting.ViewerInfravision(player);
+        var ordinaryVision = native ? null : geometry;
+
+        // DrawDungeon shades objects, items and corpses by dLight without the actors' Lit gate.
+        visiblePlayers = snapshot.Players.Where(value => value.EntityId == player.EntityId
+            || AuthoritativeNativeVisionVisibility.IsVisible(value.LevelId, value.PositionX, value.PositionY,
+                level, ordinaryVision, player.PositionX, player.PositionY, radius)
+            && (!native || infra || nativeVisibility.IsLit(value.PositionX, value.PositionY))).ToArray();
+        visibleMonsters = snapshot.Monsters.Where(MonsterDrawable).ToArray();
+        visibleItems = snapshot.WorldItems.Where(value => AuthoritativeWorldItemPresentationVisibility.IsVisible(
+            value, level, ordinaryVision, player.PositionX, player.PositionY, radius)).ToArray();
+        visibleObjects = snapshot.Objects.Where(value => AuthoritativeObjectPresentationVisibility.IsVisible(
+            value, level, ordinaryVision, player.PositionX, player.PositionY, radius)).ToArray();
+        visibleCorpses = snapshot.Corpses.Where(value => AuthoritativeCorpsePresentationVisibility.IsVisible(
+            value, level, ordinaryVision, player.PositionX, player.PositionY, radius)
+            && (!native || !value.NativeStoneShatter || !NativeMonsterPresentation.HasStoneShatter(value.EntityId, snapshot.Projectiles))).ToArray();
+        visiblePortals = snapshot.Portals.Where(value => AuthoritativePortalPresentation.Resolve(
+            value, level, ordinaryVision, player.PositionX, player.PositionY, radius) is not null).ToArray();
+        visibleProjectiles = snapshot.Projectiles.Where(value =>
+            AuthoritativeEntityPositionProjection.IsVisibleOnActiveLevel(value.LevelId, level)
+            && ProjectilePresentationStyle.Resolve(value) != Devilution.Client.Protocol.ProjectilePresentationKind.Hidden).ToArray();
+
+        bool MonsterDrawable(MonsterSnapshot value)
+        {
+            if (!native) return AuthoritativeMonsterPresentationVisibility.IsDrawable(value, level,
+                geometry, player.PositionX, player.PositionY, radius);
+            if (NativeMonsterPresentation.IsStoneCorpse(value))
+                return AuthoritativeLevelVisibility.IsVisible(value.LevelId, level)
+                    && !NativeMonsterPresentation.HasStoneShatter(value.EntityId, snapshot.Projectiles);
+            return AuthoritativeMonsterPresentationVisibility.IsDrawable(value, level)
+                && (nativeVisibility.IsLit(value.PositionX, value.PositionY)
+                    || infra && (NativeRenderSol(value.PositionX, value.PositionY) & 5) == 0);
+        }
     }
 }

@@ -553,7 +553,8 @@ public sealed partial class DiabloCohortCodec
             || type == typeof(AuthoritativeNativeMonsterMissileState) && name == nameof(AuthoritativeNativeMonsterMissileState.SourceNativeTypeId);
 
     private static bool IsOptionalNativeCorpseField(Type type, string name)
-        => type == typeof(DiabloCorpseState) && name == nameof(DiabloCorpseState.NativeArt);
+        => type == typeof(DiabloCorpseState) && name == nameof(DiabloCorpseState.NativeArt)
+            || type == typeof(DiabloCorpseNativeArt) && name == nameof(DiabloCorpseNativeArt.StoneShatter);
 
     private static bool IsOptionalNativeShrineField(Type type, string name)
         => type == typeof(DiabloObjectState) && name == nameof(DiabloObjectState.NativeRandomSeed)
@@ -731,7 +732,8 @@ public sealed partial class DiabloCohortCodec
             var getter = (Func<T, TProperty>)getterMethod.CreateDelegate(typeof(Func<T, TProperty>));
             var propertyName = JsonEncodedText.Encode(field.Name);
             var omitDefault = IsOptionalNativeCavesField(typeof(T), field.Name)
-                || IsOptionalStoreField(typeof(T), field.Name);
+                || IsOptionalStoreField(typeof(T), field.Name)
+                || IsOptionalNativeCorpseField(typeof(T), field.Name);
             return (writer, value, options) => {
                 if (omitDefault && EqualityComparer<TProperty>.Default.Equals(getter(value), default!)) return;
                 writer.WritePropertyName(propertyName);
@@ -752,7 +754,7 @@ public sealed partial class DiabloCohortCodec
                         : IsOptionalNativeWalkPathField(typeof(T), field.Name, schema) ? null
                         : IsOptionalNativeQueuedRangedAttackField(typeof(T), field.Name, schema) ? null
                         : IsOptionalNativeShrineField(typeof(T), field.Name) ? null
-                        : IsOptionalNativeCorpseField(typeof(T), field.Name) ? null
+                        : IsOptionalNativeCorpseField(typeof(T), field.Name) ? field.PropertyType == typeof(bool) ? false : null
                         : IsOptionalStoreField(typeof(T), field.Name) ? null
                         : IsOptionalNativeCavesField(typeof(T), field.Name) ? Activator.CreateInstance(field.PropertyType)
                         : IsOptionalCatacombsActorField(typeof(T), field.Name, schema)

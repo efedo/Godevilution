@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using Devilution.Client.PresentationAssets;
 using System.Security.Cryptography;
 
 namespace Devilution.Tools.NativePlayerArt;
@@ -55,6 +56,7 @@ public static class NativePlayerArtPng
         if (rawLength > MaximumPngBytes)
             throw new InvalidDataException("Generated PNG exceeds its raw image data limit.");
         var rgba = new byte[rawLength];
+        var indices = new byte[checked((int)(atlasPixels))];
         for (var y = 0; y < atlasHeight; y++) {
             var rowStart = y * scanlineBytes;
             rgba[rowStart] = 0;
@@ -81,6 +83,7 @@ public static class NativePlayerArtPng
                         paletteIndex = classTranslation.Value.Span[paletteIndex];
                     var paletteOffset = paletteIndex * NativePlayerPalette.BytesPerColor;
                     var targetPixel = targetStart + x * 4;
+                    indices[y * atlasWidth + frameIndex * frameWidth + x] = paletteIndex;
                     rgba[targetPixel] = palette.Rgb[paletteOffset];
                     rgba[targetPixel + 1] = palette.Rgb[paletteOffset + 1];
                     rgba[targetPixel + 2] = palette.Rgb[paletteOffset + 2];
@@ -107,6 +110,7 @@ public static class NativePlayerArtPng
         ihdr[12] = 0;
         WriteChunk(png, "IHDR"u8, ihdr);
         WriteChunk(png, "IDAT"u8, compressed.GetBuffer().AsSpan(0, checked((int)compressed.Length)));
+        WriteChunk(png, NativeWorldAtlasIndices.ChunkName, NativeWorldAtlasIndices.Encode(indices));
         WriteChunk(png, "IEND"u8, ReadOnlySpan<byte>.Empty);
         if (png.Length > MaximumPngBytes)
             throw new InvalidDataException("Generated PNG exceeds its output limit.");

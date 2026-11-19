@@ -11,6 +11,7 @@ public partial class WorldPresentation
         internal readonly RetainedSceneCanvas Canvas;
         internal NativeSceneActorCommand? Actor;
         private bool? unlit;
+        private bool infrared;
         private int? bias;
         private Vector2? lightPosition;
         private bool smoothActor;
@@ -21,9 +22,15 @@ public partial class WorldPresentation
             this.owner = owner;
             Canvas = owner.NewRetainedCanvas(Draw);
             SetRetainedLightCell(Canvas, x, y);
+            Canvas.SetInstanceShaderParameter(SpriteLightParameter, true);
         }
 
-        private void Draw() => Actor?.Draw();
+        private void Draw()
+        {
+            owner.drawingInfraredActor = infrared && owner.nativePaletteActive;
+            try { Actor?.Draw(); }
+            finally { owner.drawingInfraredActor = false; }
+        }
 
         internal bool Refresh(byte light)
         {
@@ -31,6 +38,7 @@ public partial class WorldPresentation
             Canvas.Visible = Actor is not null && ActorVisible(Actor) && shade.Visible;
             if (!Canvas.Visible) return false;
             if (unlit != shade.FullBright) { Canvas.SetInstanceShaderParameter(UnlitParameter, shade.FullBright); unlit = shade.FullBright; }
+            if (infrared != shade.Infrared) { Canvas.SetInstanceShaderParameter(InfravisionParameter, shade.Infrared); infrared = shade.Infrared; }
             if (bias != shade.Bias) { Canvas.SetInstanceShaderParameter(LightBiasParameter, shade.Bias); bias = shade.Bias; }
             if (owner.SmoothLighting && Actor is { } moving) {
                 if (!smoothActor) { Canvas.SetInstanceShaderParameter(LightActorParameter, true); smoothActor = true; }

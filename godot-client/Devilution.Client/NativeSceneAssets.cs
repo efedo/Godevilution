@@ -196,7 +196,7 @@ internal sealed class NativeSceneAssets
             } else if (file.GetLength() is <= 0 or > NativeSceneCatalog.MaximumAtlasFileBytes) {
                 loadError = $"Native scene atlas '{normalizedPath}' exceeds the bounded file size.";
             } else {
-                var bytes = file.GetBuffer(checked((long)file.GetLength())).ToArray();
+                var bytes = file.GetBuffer(checked((long)file.GetLength()));
                 var digest = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
                 if (!string.Equals(digest, atlas.Sha256, StringComparison.Ordinal)) {
                     loadError = $"Native scene atlas '{normalizedPath}' does not match its declared SHA-256 hash.";
@@ -217,6 +217,8 @@ internal sealed class NativeSceneAssets
                         || (long)loaded.GetWidth() * loaded.GetHeight() > NativeSceneCatalog.MaximumAtlasPixels) {
                         loaded = null;
                         loadError = $"Native scene atlas '{normalizedPath}' dimensions do not match its bounded declaration.";
+                    } else if (family.Location != NativeSceneLocation.Town) {
+                        loaded = NativeWorldAtlasTexture.Bind(loaded, bytes);
                     }
                 }
             }

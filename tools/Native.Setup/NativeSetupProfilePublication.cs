@@ -30,6 +30,11 @@ public static class NativeSetupProfilePublication
         Directory.CreateDirectory(setupRoot);
         using var handle = Lock(setupRoot, fault);
         RecoverLocked(setupRoot, null);
+        return PublishLocked(setupRoot, builtProfile, fault);
+    }
+
+    internal static string PublishLocked(string setupRoot, string builtProfile, Action<string>? fault = null)
+    {
         using var document = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(builtProfile, NativeSetupBuilder.TownProfileFileName)));
         var hash = document.RootElement.GetProperty("contentManifestHash").GetString();
         if (hash is not { Length: 64 } || hash.Any(c => !char.IsAsciiHexDigit(c))) throw new InvalidDataException("Invalid compiled profile content hash.");
