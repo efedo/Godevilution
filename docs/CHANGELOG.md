@@ -5,6 +5,8 @@ acceptance gates are tracked in [working status](migration-status.md); verificat
 is summarized in [test history](test-history.md). Protocol and architecture
 contracts stay in their existing guides.
 
+- Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
+
 ## 2026-11-19
 
 - Setup reclaims obsolete art generations after current markers and running client leases release them.

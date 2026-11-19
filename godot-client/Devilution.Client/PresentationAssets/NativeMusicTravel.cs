@@ -74,7 +74,7 @@ internal sealed class NativeMusicTravel
 
     public void Clear() => pending = null;
 
-    private static uint? StairDestination(Snapshot snapshot, uint level, int x, int y)
+    internal static uint? StairDestination(Snapshot snapshot, uint level, int x, int y)
     {
         // Native ProcessTownPortal precedes CheckTriggers on a shared tile. It requires explicit portal use here.
         foreach (var portal in snapshot.Portals)

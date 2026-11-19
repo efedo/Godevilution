@@ -523,3 +523,4 @@ Testing/
 
 # Private WAVs and native audio catalogs.
 /godot-client/Devilution.Client/assets/native-audio/
+/godot-client/Devilution.Client/assets/native-movies/

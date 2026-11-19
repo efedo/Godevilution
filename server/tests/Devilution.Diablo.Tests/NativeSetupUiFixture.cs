@@ -26,6 +26,7 @@ internal static class NativeSetupUiFixture
         NativeUiTranslation[] translations = [
             ..NativeUiArtCompiler.FontTranslations.Select(name => new NativeUiTranslation($"fonts/{name}.trn", new byte[256])),
             new("plrgfx/infra.trn", new byte[256]),
+            new("gendata/pause.trn", new byte[256]),
         ];
         if (missing == "infravision") translations = translations.Where(value => value.Id != "plrgfx/infra.trn").ToArray();
         (string Id, int Frames)[] inventory = complete

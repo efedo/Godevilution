@@ -9,6 +9,7 @@ public enum NativePlayerPresentationTimingSource
     AuthoritativeActionInterval,
     FirstFrameOnly,
     Unresolved,
+    SettledDeath,
 }
 
 /** Native-compatible player art selection projected from authoritative snapshots. */
@@ -314,6 +315,10 @@ public static class NativePlayerPresentation
                 clip.EffectiveAnimationFrames - 1);
             return (frame, NativePlayerPresentationTimingSource.AuthoritativeActionInterval, null);
         }
+
+        // players.cpp DoDeath holds the final frame after the timed death action.
+        if (graphic == NativePlayerGraphic.Death && AuthoritativeDeathRecoveryRules.CanRequestTownRestart(player))
+            return (clip.EffectiveAnimationFrames - 1, NativePlayerPresentationTimingSource.SettledDeath, null);
 
         if (graphic is NativePlayerGraphic.TownStand or NativePlayerGraphic.TownWalk
             or NativePlayerGraphic.Stand or NativePlayerGraphic.Walk) {

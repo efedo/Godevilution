@@ -71,7 +71,7 @@ public partial class Main
     {
         var activeClient = client;
         var snapshot = model.Snapshot;
-        if (activeClient?.IsConnected != true || snapshot is null) {
+        if (NativeScreensBlockGameplay || activeClient?.IsConnected != true || snapshot is null) {
             heldEntityAttack.Reset();
             return;
         }

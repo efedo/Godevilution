@@ -6,8 +6,22 @@ namespace Devilution.Client;
 public partial class WorldPresentation
 {
     private const string NativeIndexedOutputShader = "shader_type canvas_item;\n" + NativeIndexDecodeShader + "\n" + """
+        uniform sampler2D native_death_translation : filter_nearest, repeat_disable;
+        uniform bool native_death_red = false;
+        uniform bool native_death_hell = false;
+
+        float native_red_index(float encoded) {
+            int index = native_byte(encoded);
+            return native_death_hell && index < 32
+                ? encoded : texelFetch(native_death_translation, ivec2(index, 0), 0).r;
+        }
+
         void fragment() {
             vec4 encoded = texture(TEXTURE, UV);
+            if (native_death_red && encoded.a > 0.75) {
+                encoded.r = native_red_index(encoded.r);
+                encoded.g = native_red_index(encoded.g);
+            }
             COLOR = vec4(encoded.a == 0.0 ? vec3(9.0, 9.0, 20.0) / 255.0 : native_decode(encoded), 1.0);
         }
         """;
@@ -20,6 +34,29 @@ public partial class WorldPresentation
     private int indexedWorldPhase = -1;
     private Vector2I indexedWorldSize;
     private BackBufferCopy? indexedPreviewCopy;
+    private ImageTexture? indexedDeathTranslation;
+    private bool indexedDeathRed, indexedDeathHell;
+
+    // RedBack applies the pause TRN to the composed world indices, after lighting and blending.
+    internal bool SetNativeDeathPalette(bool enabled, bool hell, ReadOnlyMemory<byte> translation)
+    {
+        if (indexedWorldResolve is null) return false;
+        var active = enabled && nativePaletteActive && translation.Length == 256;
+        if (active && indexedDeathTranslation is null) {
+            using var image = Image.CreateFromData(256, 1, false, Image.Format.R8, translation.ToArray());
+            indexedDeathTranslation = ImageTexture.CreateFromImage(image);
+            indexedWorldResolve.SetShaderParameter("native_death_translation", indexedDeathTranslation);
+        }
+        if (indexedDeathRed != active) {
+            indexedDeathRed = active;
+            indexedWorldResolve.SetShaderParameter("native_death_red", active);
+        }
+        if (active && indexedDeathHell != hell) {
+            indexedDeathHell = hell;
+            indexedWorldResolve.SetShaderParameter("native_death_hell", hell);
+        }
+        return active;
+    }
     private (BackBufferCopy Copy, Rect2? Bounds)? indexedPreviewBinding;
 
     // Keep the retained scene unchanged. The viewport carries its index buffer separately

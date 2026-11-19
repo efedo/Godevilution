@@ -601,10 +601,10 @@ function Test-IncludeIsolatedProjectEntry([string]$Root, [IO.FileSystemInfo]$Ent
     if ($Entry -isnot [IO.DirectoryInfo] -or $Entry.Name -notlike '*setup-*') { return $true }
 
     $relative = Get-ProjectRelativePath $Root $Entry.FullName
-    if ($relative -match '^assets/native-(players|scenes|towners|objects|monsters|items|missiles|ui|audio)/\.\.?setup-[0-9a-f]{16}(-[0-9a-f]{32})?(\.staging-[0-9a-f]{32})?$') {
+    if ($relative -match '^assets/native-(players|scenes|towners|objects|monsters|items|missiles|ui|audio|movies)/\.\.?setup-[0-9a-f]{16}(-[0-9a-f]{32})?(\.staging-[0-9a-f]{32})?$') {
         return $false
     }
-    if ($relative -notmatch '^assets/native-(?<kind>players|scenes|towners|objects|monsters|items|missiles|ui|audio)/setup-[0-9a-f]{16}(-[0-9a-f]{32})?$') {
+    if ($relative -notmatch '^assets/native-(?<kind>players|scenes|towners|objects|monsters|items|missiles|ui|audio|movies)/setup-[0-9a-f]{16}(-[0-9a-f]{32})?$') {
         return $true
     }
     $kind = $Matches.kind.TrimEnd('s').ToUpperInvariant()

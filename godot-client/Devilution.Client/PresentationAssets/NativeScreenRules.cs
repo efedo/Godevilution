@@ -1,0 +1,203 @@
+using Devilution.Client.Protocol;
+using Devilution.Protocol.V1;
+
+namespace Devilution.Client.PresentationAssets;
+
+internal enum NativeLoadKind { Start, Next, Previous, TownWarp, TownWarpUp, RestartTown, Portal, SetLevel, ReturnFromSet }
+internal readonly record struct NativeLoadRoute(NativeLoadKind Kind, uint Source, uint Destination)
+{
+    // AuthoritativeSetLevelMapCatalog runtime IDs use two variants per native set-level ID.
+    private const uint SetLevelBase = 0x80000000;
+    internal static int SetLevelId(uint level) => level >= SetLevelBase && level <= SetLevelBase + 17
+        ? (int)((level - SetLevelBase) / 2) : 0;
+
+    public static NativeLoadRoute ForStairs(uint source, uint destination)
+    {
+        var kind = SetLevelId(destination) != 0 ? NativeLoadKind.SetLevel
+            : SetLevelId(source) != 0 ? NativeLoadKind.ReturnFromSet
+            : source == 0 && destination > 1 ? NativeLoadKind.TownWarp
+            : destination == 0 && source > 1 ? NativeLoadKind.TownWarpUp
+            : destination > source ? NativeLoadKind.Next : NativeLoadKind.Previous;
+        return new(kind, source, destination);
+    }
+
+    public static NativeLoadRoute Start => new(NativeLoadKind.Start, 0, 0);
+}
+
+internal readonly record struct NativeCutscene(string Art, int BarY, int BarPaletteIndex)
+{
+    public const int BarX = 53, BarHeight = 22, MaxProgress = 534, ProgressStep = 23;
+    public string Sheet => "gendata/" + Art;
+
+    // load_screens.cpp PickCutscene and LoadCutsceneBackground.
+    public static NativeCutscene Select(NativeLoadRoute route)
+    {
+        var set = NativeLoadRoute.SetLevelId(route.Kind == NativeLoadKind.SetLevel ? route.Destination : route.Source);
+        return route.Kind switch {
+            NativeLoadKind.Start => Bottom("cutstart"),
+            NativeLoadKind.RestartTown => Bottom("cuttt"),
+            NativeLoadKind.Portal => Bottom("cutportl"),
+            NativeLoadKind.SetLevel or NativeLoadKind.ReturnFromSet => set switch {
+                2 => Top("cut2", 254), // Chamber of Bone
+                5 => Bottom("cutportr"), // Vile Betrayer
+                >= 6 when route.Kind == NativeLoadKind.ReturnFromSet => Bottom("cuttt"),
+                7 or 8 => Bottom("cut4"), // Arena Hell and Circle of Life
+                _ => Top("cutl1d", 138),
+            },
+            NativeLoadKind.Next when route.Destination == 1 => Bottom("cuttt"),
+            NativeLoadKind.Next when route.Destination == 16 => Bottom("cutgate"),
+            _ => route.Destination switch {
+                0 => Bottom("cuttt"),
+                <= 4 => Top("cutl1d", 138),
+                <= 8 => Top("cut2", 254),
+                <= 12 => Bottom("cut3"),
+                <= 16 => Bottom("cut4"),
+                _ => Top("cutl1d", 138),
+            },
+        };
+    }
+
+    private static NativeCutscene Bottom(string id) => new(id, 421, 43);
+    private static NativeCutscene Top(string id, int index) => new(id, 37, index);
+}
+
+internal enum NativeMovieInput { KeyDown, EscapeDown, MouseUp, ControllerButton, Other }
+
+internal readonly record struct NativeMovieStep(NativeMovie Id, bool UserCanClose = false, bool Loop = false)
+{
+    // movie.cpp: most movies require Escape. Skippable movies also accept keydown and button release.
+    public bool CanSkip(NativeMovieInput input)
+        => input == NativeMovieInput.EscapeDown
+            || UserCanClose && input is NativeMovieInput.KeyDown or NativeMovieInput.MouseUp or NativeMovieInput.ControllerButton;
+}
+
+internal static class NativeMoviePrograms
+{
+    // DiabloSplash: the logo belongs to Splash, and Once is consumed after a played/skipped Diablo intro.
+    public static NativeMovieStep[] Intro(ClientOptions options)
+    {
+        var steps = new List<NativeMovieStep>(2);
+        if (options.Splash == ClientSplash.LogoAndTitle) steps.Add(new(NativeMovie.Logo, UserCanClose: true));
+        if (options.Intro != ClientIntro.Off) steps.Add(new(NativeMovie.Diablo1, UserCanClose: true));
+        return steps.ToArray();
+    }
+
+    public static ClientIntro AfterMovie(ClientIntro intro, NativeMovie movie)
+        => intro == ClientIntro.Once && movie == NativeMovie.Diablo1 ? ClientIntro.Off : intro;
+
+    // monsters.cpp DoEnding chooses a class movie, the ending, then the skippable credits loop.
+    public static NativeMovieStep[] Ending(uint characterClass) => [
+        new(characterClass switch { 0 or 5 => NativeMovie.Diabvic2, 2 or 3 => NativeMovie.Diabvic1, _ => NativeMovie.Diabvic3 }),
+        new(NativeMovie.Diabend),
+        new(NativeMovie.Loopdend, UserCanClose: true, Loop: true),
+    ];
+}
+
+internal enum NativeLoadPhase { Idle, SceneOut, CutsceneIn, Wait, CutsceneOut, SceneIn }
+
+internal sealed class NativeLoadFade
+{
+    // palette.cpp PaletteFadeIn/Out at speed 8: floor(8 * 3 * elapsedMs / 50), clamped at 256.
+    public const double FadeSeconds = 0.534;
+    public static int Light(double seconds) => Math.Clamp((int)(Math.Clamp(seconds, 0, FadeSeconds) * 1000) * 24 / 50, 0, 256);
+
+    private double elapsed;
+    private bool complete;
+    public NativeLoadPhase Phase { get; private set; }
+    public NativeCutscene Cutscene { get; private set; }
+    public bool ShowsArt => Phase is NativeLoadPhase.CutsceneIn or NativeLoadPhase.Wait or NativeLoadPhase.CutsceneOut;
+    public int Progress { get; private set; }
+    public float Darkness => Phase switch {
+        NativeLoadPhase.SceneOut or NativeLoadPhase.CutsceneOut => Light(elapsed) / 256f,
+        NativeLoadPhase.SceneIn or NativeLoadPhase.CutsceneIn => 1 - Light(elapsed) / 256f,
+        _ => 0,
+    };
+
+    public void Start(NativeLoadRoute route, bool alreadyAdmitted)
+    {
+        Cutscene = NativeCutscene.Select(route);
+        complete = alreadyAdmitted;
+        Progress = complete ? NativeCutscene.MaxProgress : NativeCutscene.ProgressStep;
+        SetPhase(alreadyAdmitted ? NativeLoadPhase.CutsceneIn : NativeLoadPhase.SceneOut);
+    }
+
+    public void Acknowledge()
+    {
+        if (!complete) Progress = 4 * NativeCutscene.ProgressStep;
+    }
+
+    public void Admit()
+    {
+        complete = true;
+        Progress = NativeCutscene.MaxProgress;
+    }
+
+    public void Cancel()
+    {
+        if (complete || Phase == NativeLoadPhase.Idle) return;
+        complete = true;
+        if (Phase == NativeLoadPhase.SceneOut) {
+            var faded = elapsed;
+            SetPhase(NativeLoadPhase.SceneIn);
+            elapsed = Math.Max(0, FadeSeconds - faded);
+        }
+    }
+
+    public void Advance(double seconds)
+    {
+        if (Phase == NativeLoadPhase.Idle) return;
+        elapsed = Math.Min(FadeSeconds, elapsed + Math.Max(0, seconds));
+        if (Phase == NativeLoadPhase.Wait) {
+            if (complete) SetPhase(NativeLoadPhase.CutsceneOut);
+            return;
+        }
+        if (Light(elapsed) != 256) return;
+        SetPhase(Phase switch {
+            NativeLoadPhase.SceneOut => NativeLoadPhase.CutsceneIn,
+            NativeLoadPhase.CutsceneIn => NativeLoadPhase.Wait,
+            NativeLoadPhase.CutsceneOut => NativeLoadPhase.SceneIn,
+            NativeLoadPhase.SceneIn => NativeLoadPhase.Idle,
+            _ => Phase,
+        });
+    }
+
+    private void SetPhase(NativeLoadPhase phase) => (Phase, elapsed) = (phase, 0);
+}
+
+internal readonly record struct NativeScreenCues(bool Death, bool QuestMovie, bool Ending);
+
+internal sealed class NativeScreenOutcomes
+{
+    private const uint LazarusQuest = 3016;
+    private const ulong DiabloDeathUpdates = 140; // monsters.cpp MonsterDeath's Diablo branch.
+    private bool initialized, sawVictory, sawLazarusMovie;
+    private ulong? victoryTick, lastDeathFrame;
+
+    public NativeScreenCues Observe(Snapshot? snapshot, GameMode mode)
+    {
+        if (snapshot?.Players.FirstOrDefault() is not { } player) return default;
+        var lazarus = mode == GameMode.SinglePlayer && NativeLoadRoute.SetLevelId(player.LevelId) == 5
+            && snapshot.Quests.Any(quest => quest.QuestId == LazarusQuest && quest.Variable1 == 5 && !quest.Unavailable);
+        var questMovie = initialized && lazarus && !sawLazarusMovie;
+        if (lazarus) sawLazarusMovie = true;
+        if (snapshot.VictoryTriggered && !sawVictory) {
+            sawVictory = true;
+            if (initialized) victoryTick = snapshot.Tick;
+        }
+        initialized = true;
+        var ending = victoryTick is { } won && snapshot.Tick >= won && snapshot.Tick - won >= DiabloDeathUpdates;
+        if (ending) victoryTick = null;
+        if (player is { Life: 0, CurrentAction: { Kind: PlayerActionKind.Death, EndTick: > 0 } animation })
+            lastDeathFrame = animation.EndTick - 1; // The native death frames are two updates each.
+        else if (player.Life > 0)
+            lastDeathFrame = null;
+        // players.cpp DoDeath raises MyPlayerIsDead on tick 30 of the last frame.
+        var death = AuthoritativeDeathRecoveryRules.CanRequestTownRestart(player)
+            && (lastDeathFrame is not { } frame || snapshot.Tick >= frame && snapshot.Tick - frame >= 30);
+        return new(death, questMovie, ending);
+    }
+
+    // control_panel.cpp RedBack leaves the cycling Hell colors alone.
+    public static byte DeathIndex(int index, bool hell, ReadOnlySpan<byte> pause)
+        => hell && index < 32 ? (byte)index : pause[index];
+}

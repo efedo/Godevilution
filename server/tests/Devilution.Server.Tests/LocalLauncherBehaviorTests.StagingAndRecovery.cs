@@ -104,6 +104,12 @@ public sealed partial class LocalLauncherBehaviorTests
                 [IO.File]::WriteAllBytes((Join-Path $audio "$selected/waves/clip.wav"), [byte[]]@(82,73,70,70))
                 [IO.File]::WriteAllText((Join-Path $audio "$unused/$audioCatalog"), 'retired audio catalog')
                 $env:GODEVILUTION_NATIVE_AUDIO_PACK = "res://assets/native-audio/$selected/$audioCatalog"
+                $movies = Join-Path $source 'assets/native-movies'
+                New-Item -ItemType Directory -Path (Join-Path $movies $selected), (Join-Path $movies $unused) -Force | Out-Null
+                [IO.File]::WriteAllText((Join-Path $movies "$selected/native-movie-catalog.json"), 'selected movies')
+                [IO.File]::WriteAllBytes((Join-Path $movies "$selected/logo.nvm"), [byte[]]@(71,68,86,77))
+                [IO.File]::WriteAllText((Join-Path $movies "$unused/logo.nvm"), 'retired movie')
+                $env:GODEVILUTION_NATIVE_MOVIE_PACK = "res://assets/native-movies/$selected/native-movie-catalog.json"
                 $originalHash = Get-ProjectTreeHash $source
                 [IO.File]::WriteAllText((Join-Path $unusedPack $catalogName), 'changed unused pack')
                 [IO.File]::WriteAllText((Join-Path $audio "$unused/waves/clip.wav"), 'changed retired sound')
@@ -126,6 +132,10 @@ public sealed partial class LocalLauncherBehaviorTests
                 if (Test-Path (Join-Path $copy "assets/native-audio/$unused")) { throw 'Retired audio pack was staged.' }
                 if ([Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $copy "assets/native-audio/$selected/waves/clip.wav"))) -cne 'UklGRg==') {
                     throw 'Staging lost the selected sound bytes.'
+                }
+                if (Test-Path (Join-Path $copy "assets/native-movies/$unused")) { throw 'Retired movie pack was staged.' }
+                if ([Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $copy "assets/native-movies/$selected/logo.nvm"))) -cne 'R0RWTQ==') {
+                    throw 'Staging lost the selected movie bytes.'
                 }
                 if (Test-Path (Join-Path $copy 'assets/native-scenes/.native-art-publication.lock')) { throw 'Publication lock was staged.' }
 

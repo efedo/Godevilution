@@ -11,7 +11,7 @@ namespace Godevilution.Tools.Setup;
  */
 public static class NativeSetupFingerprint
 {
-    public const int SchemaVersion = 17; // Validated audio inventory and published audio pack identity.
+    public const int SchemaVersion = 18; // Private Smacker video and embedded PCM movie pack.
 
     /** Repository-relative inputs; directories are hashed recursively without bin/obj. */
     public static IReadOnlyList<string> InputPaths { get; } = [
@@ -55,6 +55,7 @@ public static class NativeSetupFingerprint
         "godot-client/Devilution.Client/PresentationAssets/NativeUiCatalog.cs",
         "godot-client/Devilution.Client/PresentationAssets/NativeUiPack.cs",
         "godot-client/Devilution.Client/PresentationAssets/NativeUiAutomapData.cs",
+        "godot-client/Devilution.Client/PresentationAssets/NativeMoviePack.cs",
         "tools/Native.Setup",
     ];
 
