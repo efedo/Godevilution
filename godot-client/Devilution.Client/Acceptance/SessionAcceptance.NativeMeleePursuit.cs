@@ -51,17 +51,22 @@ public partial class SessionAcceptance
                 var decision = PlanNativeMeleePursuit(main, snapshot, player, pursuit);
                 (int X, int Y)? exploration = null;
                 if (decision is null) {
-                    if (pursuit.LastSearchExhausted) throw new NativeMeleeChaseBudgetException("All reachable native melee targets exhausted their bounded chases.");
-                    if (nativePath) exploration = pursuit.Explore(snapshot, player, DepthGeometry(main, levelId),
+                    exploration = pursuit.ExploreAfterSearch(snapshot, player, DepthGeometry(main, levelId),
                         cell => area.HasPoint(main.ObservedTileScreenPosition(cell.X, cell.Y)));
                     if (exploration is null)
                         throw new InvalidOperationException($"Native L{levelId} directed exploration exhausted reachable frontiers or visible waypoints "
                             + $"at ({player.PositionX},{player.PositionY}); {pursuit.ExplorationProgress}.");
                 }
-                if (decision is { Attack: true }) return decision.Target;
+                if (decision is { Attack: true }) {
+                    if (nativePath && !await NativeMeleePursuit.PrepareAttackAsync(player, main.ObservedPendingCommandCount,
+                        () => CancelNativeCavesRouteAsync(main, null),
+                        async () => { await WaitForNativeDeepCombatAsync(main, "Native melee attack preparation"); })) continue;
+                    return decision.Target;
+                }
                 if (decision is not null && chaseMoves >= maximumMoves)
                     throw new NativeMeleeChaseBudgetException($"Native melee pursuit exceeded {maximumMoves} chase commands.");
                 await WithdrawIfUnsafe(snapshot, attackAvailable: false);
+                var explorationOrigin = exploration is null ? ((int X, int Y)?)null : (player.PositionX, player.PositionY);
                 bool AttackOrWalkBoundary(Snapshot current)
                 {
                     var now = current.Players.Single();
@@ -71,7 +76,8 @@ public partial class SessionAcceptance
                         && pursuit.AcceptsAttackBoundary(target.EntityId)
                         && NativeDistance(now.PositionX, now.PositionY, target.PositionX, target.PositionY) <= 1
                         && AuthoritativeTargetSelector.SelectCombatTarget(current, now.EntityId, target.PositionX, target.PositionY) == target.EntityId);
-                    return AuthoritativePlayerSettlement.IsSettled(now, main.ObservedPendingCommandCount) || attackAvailable || Withdraw(current, attackAvailable);
+                    return NativeMeleePursuit.WalkBoundary(now, main.ObservedPendingCommandCount, attackAvailable,
+                        Withdraw(current, attackAvailable), explorationOrigin);
                 }
                 if (player.CurrentAction is { Kind: PlayerActionKind.Move }) {
                     await WaitForNativeDeepCombatAsync(main, "Native melee pursuit walk or attack boundary", reached: AttackOrWalkBoundary, afterHealing: CheckHealingBudget);

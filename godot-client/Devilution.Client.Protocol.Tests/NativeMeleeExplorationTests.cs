@@ -8,6 +8,122 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed class NativeMeleeExplorationTests
 {
     [Theory]
+    [InlineData(20U)] [InlineData(200U)]
+    public async Task RecordedExplorationWaitDoesNotAttackFromItsOldTileWhileTheAdmittedWalkContinues(uint rate)
+    {
+        // 28am sequences 598/602/606 all reached (50,30); the old wait returned at (50,24)
+        // and queued a stale attack which arrived after the six-tile walk had completed.
+        var scene = Scene(16, 80, 64, 50, 24); var player = scene.Players[0]; scene.Tick = 54031;
+        player.CombatMode = PlayerCombatMode.WalkNorthwards;
+        player.CurrentAction = new() { Kind = PlayerActionKind.Move }; player.NativeWalkPathPending = true;
+        var target = Monster(151982178, 16, 51, 23); target.NativeAi = "Counselor"; scene.Monsters.Add(target);
+        var state = new AcceptanceCommandBoundary.Observation(scene,
+            new() { ClientSequence = 598, AppliedTick = scene.Tick, Status = CommandStatus.Accepted }, 598, 0);
+        var frames = 0; var heals = 0;
+        var receipt = await NativeDeepCombatWait.WaitAsync(() => state, () => {
+            frames++; scene.Tick += Math.Max(1U, rate / 25);
+            player.PositionY = Math.Min(30, player.PositionY + 1);
+            target.SneakHidden = true;
+            if (player.PositionY == 27) player.Life = 7000;
+            if (player.PositionY == 30) {
+                player.CombatMode = PlayerCombatMode.Stand; player.CurrentAction = null; player.NativeWalkPathPending = false;
+            }
+            return Task.CompletedTask;
+        }, () => {
+            heals++; player.Life = player.LifeMaximum;
+            state = state with { LastQueuedSequence = 599, Receipt = new() {
+                ClientSequence = 599, AppliedTick = scene.Tick, Status = CommandStatus.Accepted } };
+            return Task.CompletedTask;
+        }, value => value.Life < 8000, _ => frames > 10, "recorded L16 exploration", 598,
+            reached: current => NativeMeleePursuit.WalkBoundary(player, 0,
+                AuthoritativeTargetSelector.SelectCombatTarget(current, 1, target.PositionX, target.PositionY) == target.EntityId,
+                withdraw: false, explorationOrigin: (50, 24)));
+        Assert.Equal(30, player.PositionY); Assert.Equal(6, frames); Assert.Equal(1, heals);
+        Assert.Equal(598UL, receipt!.ClientSequence); // Healing cannot replace the walk's receipt.
+    }
+
+    [Theory]
+    [InlineData(false, true, false, false)] [InlineData(true, true, false, true)]
+    [InlineData(false, false, true, true)] [InlineData(false, false, false, false)]
+    public void ExplorationCanInterruptAfterRealMovementOrForEscapeButNotForAnAttackAtItsStartingTile(
+        bool moved, bool attack, bool withdraw, bool reached)
+    {
+        var player = new PlayerSnapshot { PositionX = 50, PositionY = moved ? 25 : 24,
+            CombatMode = PlayerCombatMode.WalkNorthwards, CurrentAction = new() { Kind = PlayerActionKind.Move }, NativeWalkPathPending = true };
+        Assert.Equal(reached, NativeMeleePursuit.WalkBoundary(player, 0, attack, withdraw, (50, 24)));
+        Assert.True(NativeMeleePursuit.WalkBoundary(player, 0, true, false, null)); // Ordinary pursuit still intercepts.
+        player.CombatMode = PlayerCombatMode.Stand; player.CurrentAction = null; player.NativeWalkPathPending = false;
+        Assert.True(NativeMeleePursuit.WalkBoundary(player, 0, false, false, (50, 24)));
+        Assert.False(NativeMeleePursuit.WalkBoundary(player, 1, false, false, (50, 24)));
+    }
+
+    [Theory]
+    [InlineData(true)] [InlineData(false)]
+    public async Task AWalkInterceptionSettlesAndReplansBeforeReturningAnAttackTarget(bool walking)
+    {
+        var player = new PlayerSnapshot { Life = 15488, NativeWalkPathPending = walking,
+            CombatMode = walking ? PlayerCombatMode.WalkNorthwards : PlayerCombatMode.GotHit,
+            CurrentAction = walking ? new() { Kind = PlayerActionKind.Move } : null };
+        var stopped = 0; var settled = 0;
+        Assert.False(await NativeMeleePursuit.PrepareAttackAsync(player, 0, () => {
+            stopped++; return Task.CompletedTask;
+        }, () => {
+            settled++; player.CurrentAction = null; player.NativeWalkPathPending = false; player.CombatMode = PlayerCombatMode.Stand;
+            player.PositionY = 30; return Task.CompletedTask;
+        })); // Its target at the old origin must be selected again from the admitted stopped position.
+        Assert.Equal(walking ? 1 : 0, stopped); Assert.Equal(1, settled);
+        Assert.True(await NativeMeleePursuit.PrepareAttackAsync(player, 0,
+            () => throw new InvalidOperationException("already stopped"), () => throw new InvalidOperationException("already settled")));
+    }
+
+    [Theory]
+    [InlineData(9U)] [InlineData(16U)]
+    public void AnExpiredCasterDoesNotSuppressOtherFrontiersOrReceiveAnotherChaseBudget(uint level)
+    {
+        var scene = Scene(level, 80, 64, 50, 30); var geometry = scene.LevelGeometry[0];
+        var caster = Monster(151982178, level, 45, 30); caster.NativeAi = "Counselor";
+        scene.Monsters.Add(caster); var pursuit = new NativeMeleePursuit(200);
+        Assert.Equal(caster.EntityId, Choose(pursuit, scene)!.Target.EntityId);
+        scene.Tick += 6000;
+        Assert.Null(Choose(pursuit, scene)); Assert.True(pursuit.LastSearchExhausted);
+        var fresh = Monster(20, level, 65, 44); scene.Monsters.Add(fresh);
+        geometry.WarpTriggers.Add(new WarpTriggerSnapshot { Available = true, TargetLevelId = level + 1, TriggerX = 72, TriggerY = 50 });
+        NativeMeleePursuit.Decision? target = null;
+        for (var moves = 0; moves < NativeMeleePursuit.MaximumExplorationSteps; moves++) {
+            var step = pursuit.ExploreAfterSearch(scene, scene.Players[0], geometry);
+            Assert.NotNull(step); Move(scene, step.Value); pursuit.ExploredStep(scene.Players[0]);
+            if ((target = Choose(pursuit, scene)) is not null) break;
+        }
+        Assert.Equal(fresh.EntityId, target?.Target.EntityId);
+        fresh.Alive = false; scene.Players[0].PositionX = 50; scene.Players[0].PositionY = 30;
+        Assert.Null(Choose(pursuit, scene)); Assert.True(pursuit.LastSearchExhausted);
+    }
+
+    [Fact]
+    public void AVisibleButUnreachableExpiredMonsterIsNotReportedAsAnExhaustedReachableTarget()
+    {
+        var scene = Scene(16, 24, 24, 5, 5); var caster = Monster(10, 16, 10, 5);
+        caster.NativeAi = "Counselor"; scene.Monsters.Add(caster); var pursuit = new NativeMeleePursuit(200);
+        Assert.NotNull(Choose(pursuit, scene)); scene.Tick += 6000;
+        scene.LevelGeometry[0].BlockedCells.Add(Enumerable.Range(0, 24).Select(y => y * 24 + 7));
+        Assert.True(AuthoritativeMonsterPresentationVisibility.IsVisible(caster, 16, scene.LevelGeometry[0], 5, 5, 10));
+        Assert.Null(Choose(pursuit, scene)); Assert.False(pursuit.LastSearchExhausted);
+    }
+
+    [Fact]
+    public void AnExhaustedChaseStillFailsWhenTheSeenChamberHasNoOtherFrontier()
+    {
+        var scene = Scene(16, 14, 14, 5, 5); var geometry = scene.LevelGeometry[0];
+        for (var y = 0; y < 14; y++) for (var x = 0; x < 14; x++)
+            if (y != 5 || x is < 4 or > 7) geometry.BlockedCells.Add(y * 14 + x);
+        scene.Monsters.Add(Monster(10, 16, 7, 5)); var pursuit = new NativeMeleePursuit(200);
+        Assert.NotNull(Choose(pursuit, scene)); scene.Tick += 6000;
+        Assert.Null(Choose(pursuit, scene)); Assert.True(pursuit.LastSearchExhausted);
+        var error = Assert.Throws<NativeMeleeChaseBudgetException>(() => pursuit.ExploreAfterSearch(scene, scene.Players[0], geometry));
+        Assert.Contains("exhausted their bounded chases", error.Message);
+    }
+
+    [Theory]
     [InlineData(9U)] [InlineData(13U)]
     public void EmptyArrivalVisionExploresUntilAReachableNativeMonsterIsVisible(uint level)
     {

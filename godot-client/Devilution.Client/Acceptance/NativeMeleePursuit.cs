@@ -87,14 +87,14 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
             // an open-ground Succubus, even while it pauses to shoot or is the preferred target.
             if (IsOpenGroundCaster(monster, player, geometry)) continue;
             var (dx, dy, retreating) = Observe(monster, player, snapshot.Tick);
-            if (chases.TryGetValue(monster.EntityId, out var chase)
-                && (chase.Steps >= MaximumChaseSteps + (retreating ? 0 : chase.InitialDistance)
-                    || snapshot.Tick >= chase.Started && snapshot.Tick - chase.Started >= maximumChaseTicks
-                        + (retreating ? 0UL : (ulong)chase.InitialDistance * Math.Max(1U, tickRate) / 2))) { LastSearchExhausted = true; continue; }
             var future = Future(monster);
             var goals = Steps.Select(offset => (X: future.X + offset.X, Y: future.Y + offset.Y))
                 .Where(cell => reached.TryGetValue(cell, out var entry) && entry.Distance > 0).OrderBy(cell => reached[cell].Distance).ThenBy(cell => cell.Y).ThenBy(cell => cell.X).ToArray();
             if (goals.Length == 0) continue;
+            if (chases.TryGetValue(monster.EntityId, out var chase)
+                && (chase.Steps >= MaximumChaseSteps + (retreating ? 0 : chase.InitialDistance)
+                    || snapshot.Tick >= chase.Started && snapshot.Tick - chase.Started >= maximumChaseTicks
+                        + (retreating ? 0UL : (ulong)chase.InitialDistance * Math.Max(1U, tickRate) / 2))) { LastSearchExhausted = true; continue; }
             var nearest = goals[0];
             var cornered = (retreating || IsHellCaster(monster, player)) && !Steps.Any(offset => open(future.X + offset.X, future.Y + offset.Y)
                 && Distance(player.PositionX, player.PositionY, future.X + offset.X, future.Y + offset.Y)
@@ -169,6 +169,31 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
             for (var x = Math.Max(0, player.PositionX - radius); x < Math.Min(geometry.Width, player.PositionX + radius + 1); x++)
                 if (AuthoritativeNativeVisionVisibility.IsVisible(player.LevelId, x, y, player.LevelId,
                     geometry, player.PositionX, player.PositionY, radius)) { explored.Add((x, y)); surveyed.Add((x, y)); }
+    }
+
+    /** Search failure is terminal only after the bounded map search has no useful frontier left. */
+    internal (int X, int Y)? ExploreAfterSearch(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry,
+        Func<(int X, int Y), bool>? visible = null)
+    {
+        var exploration = Explore(snapshot, player, geometry, visible);
+        if (exploration is null && LastSearchExhausted)
+            throw new NativeMeleeChaseBudgetException("All reachable native melee targets exhausted their bounded chases and no other frontier remains.");
+        return exploration;
+    }
+
+    /** A newly admitted walk at its origin has not completed its exploratory waypoint. */
+    internal static bool WalkBoundary(PlayerSnapshot player, int pending, bool attackAvailable, bool withdraw,
+        (int X, int Y)? explorationOrigin)
+        => AuthoritativePlayerSettlement.IsSettled(player, pending) || withdraw
+            || attackAvailable && (explorationOrigin is null || explorationOrigin.Value != (player.PositionX, player.PositionY));
+
+    /** Stop a server-owned walk and replan from its settled position before targeting an adjacent monster. */
+    internal static async Task<bool> PrepareAttackAsync(PlayerSnapshot player, int pending, Func<Task> stopWalk, Func<Task> settle)
+    {
+        if (AuthoritativePlayerSettlement.IsSettled(player, pending)) return true;
+        if (NativePackWithdrawal.NeedsServerStop(player)) await stopWalk();
+        await settle();
+        return false; // Target identity, position and visibility must be selected again after settlement.
     }
 
     /** Persist a real route toward the known down stairs or a useful frontier; a newly seen goal is not a reason to turn back. */
