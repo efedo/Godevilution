@@ -25,7 +25,9 @@ public readonly record struct NativeActorLighting(bool FullBright = false, int B
         => new(value.IsUnique || value.HasNativeUniqueType || value.Petrified, Infravision: infravision, UnlitTile: unlit);
 
     /** DrawDungeon: unique corpse translations bypass shading; all corpses are omitted at level 15. */
-    public static NativeActorLighting Corpse(CorpseSnapshot value) => new(value.HasNativeUniqueType && !value.NativeStoneShatter, HideInDarkness: true);
+    public static NativeActorLighting Corpse(CorpseSnapshot value)
+        => value.NativeShatter is not null ? new(FullBright: true)
+            : new(value.HasNativeUniqueType && !value.NativeStoneShatter, HideInDarkness: true);
 
     /** DrawObject / objdat.tsv ObjectDataFlags::Light; these are the only vanilla unshaded rows. */
     public static NativeActorLighting Object(uint type) => new(type is 0 or 3 or 8 or 10 or >= 15 and <= 19 or 26 or >= 44 and <= 47 or 91, HideInDarkness: true);

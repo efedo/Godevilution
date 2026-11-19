@@ -345,14 +345,17 @@ public sealed class StoreSimulationExecutor
                     participant => participant.State.EntityId == entityId)));
     }
 
-    public AuthoritativeModuleCohortState CaptureCohortState()
-    {
-        return WithActiveState(state => {
+    public AuthoritativeModuleCohortState CaptureCohortState() => CaptureCohortStateCore(null);
+
+    public AuthoritativeModuleCohortState CaptureCohortStateForReplay(string recordedModuleState)
+        => CaptureCohortStateCore(recordedModuleState);
+
+    private AuthoritativeModuleCohortState CaptureCohortStateCore(string? recordedModuleState)
+        => WithActiveState(state => {
             RequireCohortCapability(state);
             return CreateModuleCohortState(
-                state.Simulation.CaptureCohortState(state.Runtime));
+                state.Simulation.CaptureCohortState(state.Runtime), recordedModuleState);
         });
-    }
 
     /** Only the graph is captured here; the encoder owns no live simulation references. */
     public Func<AuthoritativeModuleCohortState> CaptureCohortForDeferredEncoding()
@@ -432,14 +435,16 @@ public sealed class StoreSimulationExecutor
     }
 
     private static AuthoritativeModuleCohortState CreateModuleCohortState(
-        DiabloCohortState state)
+        DiabloCohortState state, string? recordedModuleState = null)
     {
         var participants = Array.AsReadOnly(state.Participants
             .Select(participant => new AuthoritativeModuleCohortParticipant(
                 participant.SessionId,
                 participant.EntityId))
             .ToArray());
-        var serializedState = new DiabloCohortCodec().Serialize(state);
+        var codec = new DiabloCohortCodec();
+        var serializedState = recordedModuleState is null ? codec.Serialize(state)
+            : codec.SerializeForReplay(state, recordedModuleState);
         return new AuthoritativeModuleCohortState(
             CohortModuleIdentity,
             DiabloCohortState.CurrentFormatVersion,

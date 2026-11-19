@@ -186,7 +186,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     continue;
                 }
                 if (projectile.Behavior == AuthoritativeProjectileBehavior.StoneCurse) {
-                    AdvanceStoneCurse(projectile);
+                    AdvanceStoneCurse(projectile, tick);
                     continue;
                 }
                 if (projectile.Behavior == AuthoritativeProjectileBehavior.MonsterArrow) {
@@ -1099,11 +1099,14 @@ public sealed partial class DiabloCombatCommandProcessor
             world.Projectiles.Remove(projectile.EntityId);
     }
 
-    private void AdvanceStoneCurse(AuthoritativeProjectile projectile)
+    private void AdvanceStoneCurse(AuthoritativeProjectile projectile, ulong tick)
     {
         projectile.RemainingTicks--;
         if (!world.CombatTargets.TryGetValue(projectile.TargetEntityId, out var target)
             || !target.IsPetrified) {
+            if (target is null && world.Corpses.TryGetValue(projectile.TargetEntityId, out var corpse)
+                && corpse.LevelId == projectile.LevelId)
+                corpse.StartStoneShatter(tick);
             world.Projectiles.Remove(projectile.EntityId);
             return;
         }

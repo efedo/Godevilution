@@ -31,8 +31,8 @@ public static class NativeMissilePresentation
     }
 
     /** InitCorpses uses StoneCurseShatter frame 11 (zero-based), regardless of monster type. */
-    public static bool TryResolveStoneCorpse(NativeSpriteCatalog? catalog, string? hash, uint level, out NativeSpriteSelection selection)
-        => TryResolveGraphic(catalog, hash, level, (int)NativeMissileGraphic.StoneCurseShatter, 0, 11, out selection);
+    public static bool TryResolveStoneCorpse(NativeSpriteCatalog? catalog, string? hash, uint level, out NativeSpriteSelection selection, int frame = 11)
+        => TryResolveGraphic(catalog, hash, level, (int)NativeMissileGraphic.StoneCurseShatter, 0, frame, out selection);
 
     private static bool TryResolveGraphic(NativeSpriteCatalog? catalog, string? hash, uint level, int graphic,
         int direction, int frame, out NativeSpriteSelection selection, uint? nativeUniqueType = null)

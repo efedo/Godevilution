@@ -16,6 +16,8 @@ contracts stay in their existing guides.
 - Setup schema 15 combines A2's AMP tables and HUD labels with A3's indexed world art and TRNs.
   A3 applies native shading and dungeon color cycling.
   Native vision enables wall masks, foreground follows native ordering, and petrified corpses draw shatter art.
+- A3 review fixes keep published art readable, fingerprint infravision overrides, replay older cohorts,
+  and match native shatter timing, palette rolls, cycling and indexed wall blending.
 
 ## 2026-11-18
 

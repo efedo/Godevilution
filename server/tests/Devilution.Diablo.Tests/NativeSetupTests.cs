@@ -251,8 +251,10 @@ public sealed class NativeSetupTests : IDisposable
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
     }
 
-    [Fact]
-    public void InterruptedSameFingerprintPackRepairKeepsThePreviousPublication()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InterruptedRepairAndLaterPublicationsKeepReferencedArt(bool differentSetupRoot)
     {
         var repository = FakeRepository();
         var setup = Directory.CreateDirectory(Path.Combine(root, "setup")).FullName;
@@ -300,12 +302,42 @@ public sealed class NativeSetupTests : IDisposable
         Assert.All(livePaths, path => Assert.True(File.Exists(path)));
         foreach (var folder in folders)
             Assert.Single(Directory.EnumerateDirectories(Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), folder)));
-        var repaired = NativeSetupBuilder.PublishArtPacks(setup, repository, fingerprint, Import, State);
+        var destination = differentSetupRoot
+            ? Directory.CreateDirectory(Path.Combine(root, "other-setup")).FullName : setup;
+        var repaired = NativeSetupBuilder.PublishArtPacks(destination, repository, fingerprint, Import, State, () => {
+            var path = NativeSetupBuilder.ArtPublicationLockPath(repository);
+            Assert.True(File.Exists(path));
+            Assert.Throws<IOException>(() => { using var competing = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None); });
+        });
         Assert.NotEqual(live.UiPack, repaired.UiPack);
-        Assert.Equal(repaired, JsonSerializer.Deserialize<NativeSetupState>(File.ReadAllBytes(current),
+        var replacement = Path.Combine(destination, NativeSetupBuilder.StateFileName);
+        Assert.Equal(repaired, JsonSerializer.Deserialize<NativeSetupState>(File.ReadAllBytes(replacement),
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(NativeSetupBuilder.ResourceToFile(repository, repaired.UiPack))!, "atlases", "000.idx")));
-        Assert.All(livePaths, path => Assert.False(File.Exists(path)));
+        Assert.All(livePaths, path => Assert.True(File.Exists(path)));
+        // A client using the original catalog must still load an atlas it never opened before.
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(livePaths[3])!, NativeSetupWorldArtFixture.AtlasPath)));
+        if (differentSetupRoot) Assert.Equal(original, File.ReadAllBytes(current));
+    }
+
+    [Fact]
+    public void EditingTheLocalInfravisionOverrideInvalidatesSetup()
+    {
+        var repository = FakeRepository();
+        var archive = Path.Combine(root, "DIABDAT.MPQ");
+        File.WriteAllBytes(archive, [1]);
+        var before = NativeSetupFingerprint.Compute(repository, archive);
+        var path = Path.Combine(repository, "assets", "plrgfx", "infra.trn");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var translation = new byte[256];
+        File.WriteAllBytes(path, translation);
+        var added = NativeSetupFingerprint.Compute(repository, archive);
+        Assert.NotEqual(before, added);
+        translation[42] = 7;
+        File.WriteAllBytes(path, translation);
+        Assert.NotEqual(added, NativeSetupFingerprint.Compute(repository, archive));
+        File.Delete(path);
+        Assert.Equal(before, NativeSetupFingerprint.Compute(repository, archive));
     }
 
     private string FakeRepository()

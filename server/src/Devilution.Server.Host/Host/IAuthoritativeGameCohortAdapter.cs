@@ -39,6 +39,9 @@ public interface IAuthoritativeGameCohortAdapter
 
     AuthoritativeModuleCohortState CaptureCohortState();
 
+    /** Captures the running graph in the comparison checkpoint's module encoding, if supported. */
+    AuthoritativeModuleCohortState CaptureCohortStateForReplay(string recordedModuleState) => CaptureCohortState();
+
     IAuthoritativePreparedCohortRestore PrepareCohortRestore(
         AuthoritativeModuleCohortState state);
 

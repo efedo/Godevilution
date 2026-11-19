@@ -76,6 +76,12 @@ public sealed class LeasedAuthoritativeGameHostAdapter
         return WithAdapter(adapter => RequireCohortAdapter(adapter).CaptureCohortState());
     }
 
+    public AuthoritativeModuleCohortState CaptureCohortStateForReplay(string recordedModuleState)
+    {
+        ThrowIfDisposed();
+        return WithAdapter(adapter => RequireCohortAdapter(adapter).CaptureCohortStateForReplay(recordedModuleState));
+    }
+
     public Func<AuthoritativeModuleCohortState> CaptureCohortForDeferredEncoding()
     {
         ThrowIfDisposed();

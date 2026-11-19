@@ -92,9 +92,10 @@ public static class NativeSetupFingerprint
             }
         }
         // Reflect is separately licensed Hellfire art; an optional asset overlay must invalidate setup when added/changed.
-        const string reflect = "assets/missiles/reflect.cl2";
-        var reflectPath = Path.Combine(repositoryRoot, reflect);
-        if (File.Exists(reflectPath)) files.Add((reflect, reflectPath));
+        foreach (var relative in new[] { "assets/missiles/reflect.cl2", "assets/plrgfx/infra.trn" }) {
+            var path = Path.Combine(root, relative);
+            if (File.Exists(path)) files.Add((relative, path));
+        }
         return files.DistinctBy(file => file.Item1, StringComparer.Ordinal).OrderBy(file => file.Item1, StringComparer.Ordinal);
     }
 

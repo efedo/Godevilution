@@ -8,32 +8,42 @@ public partial class WorldPresentation
 {
     private readonly NativeSceneVisibility nativeVisibility = new();
     private static readonly StringName WallMaskParameter = "native_wall_mask";
-    private const string NativeTransparencyShader = """
-        instance uniform int native_wall_mask = 0;
-        void native_blend_wall(inout vec4 color) {
-            if (native_wall_mask == 0) { return; }
-            if (native_wall_mask == 1) { color.a *= 0.5; return; }
-            vec2 bottom = native_light_origin + vec2((native_light_cell.x - native_light_cell.y) * 32.0,
-                (native_light_cell.x + native_light_cell.y) * 16.0 + 15.0);
-            vec2 pixel = native_canvas_position - bottom;
-            float row = floor(1.0 - pixel.y);
-            float column = floor(pixel.x);
-            if (native_wall_mask == 2 ? column + 32.0 < 2.0 * row - 32.0 : column >= 64.0 - 2.0 * row) {
-                color.a *= 0.5;
-            }
-        }
-        """;
-
     private void RefreshRetainedTransparency(RetainedCell cell)
     {
         if (cell.WallCanvases is null && cell.SpecialCanvas is null) return;
         var blend = nativeVisibility.IsTransparent(cell.X, cell.Y);
-        if (cell.Blended == blend) return;
+        var indexed = blend && indexedWorldRoot is not null;
+        if (cell.Blended == blend && cell.IndexedBlend == indexed) return;
         cell.Blended = blend;
+        cell.IndexedBlend = indexed;
+        var copyMode = indexed ? BackBufferCopy.CopyModeEnum.Rect : BackBufferCopy.CopyModeEnum.Disabled;
+        if (cell.SpecialCopy is { } specialCopy) specialCopy.CopyMode = copyMode;
+        if (cell.WallCopies is { } copies)
+            foreach (var copy in copies)
+                if (copy is not null) copy.CopyMode = copyMode;
         if (cell.SpecialCanvas is { } special) special.SetInstanceShaderParameter(WallMaskParameter, blend ? 1 : 0);
         if (cell.WallCanvases is { } walls)
             for (var i = 0; i < walls.Length; i++)
                 walls[i]?.SetInstanceShaderParameter(WallMaskParameter, blend ? i + 1 : 0);
+    }
+
+    private static void RefitWallCopies(RetainedCell cell)
+    {
+        if (cell.WallCopies is { } copies)
+            for (var i = 0; i < copies.Length; i++)
+                if (copies[i] is { } copy)
+                    copy.Rect = CopyBounds(cell.Content, (NativeWallMask)(i + 1));
+        if (cell.SpecialCopy is { } special) special.Rect = CopyBounds(cell.Specials);
+    }
+
+    private static Rect2 CopyBounds(List<RetainedRaster> rasters, NativeWallMask? mask = null)
+    {
+        Rect2? bounds = null;
+        foreach (var raster in rasters) {
+            if (mask is not null && mask != raster.Mask) continue;
+            bounds = bounds?.Merge(raster.Destination) ?? raster.Destination;
+        }
+        return bounds?.Grow(1) ?? default;
     }
 
     private static void QueueRetainedContent(RetainedCell cell)

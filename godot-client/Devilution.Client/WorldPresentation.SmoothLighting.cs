@@ -84,8 +84,7 @@ public partial class WorldPresentation
                 }
                 level = clamp(smooth_light(point) + float(native_light_bias), 0.0, 15.0);
             }
-            COLOR.rgb = native_palette_color(COLOR.rgb, texture(SPECULAR_SHININESS_TEXTURE, UV).rg, level);
-            native_blend_wall(COLOR);
+            COLOR = native_shade(COLOR, texture(SPECULAR_SHININESS_TEXTURE, UV).rg, level, native_wall_blends(), SCREEN_UV);
         }
         """;
 

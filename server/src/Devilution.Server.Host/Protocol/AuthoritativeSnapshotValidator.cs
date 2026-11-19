@@ -898,6 +898,7 @@ public static class AuthoritativeSnapshotValidator
                 || level.NativeMegaTileLayer.Any(value => value > byte.MaxValue)
                 || level.NativePieceLayer.Any(value => value > NativeMaximumDunPieceId)
                 || level.NativeMonsterLayer.Any(value => value > NativeMaximumDunMonsterLayerId)
+                || level.HasNativePaletteVariant && (level.LevelId is < 1 or > 16 || level.NativePaletteVariant is < 1 or > 4)
                 || level.NativeMegaTileLayer.Count != 0
                     && (coarseWidth > NativeMaximumMegaWidth
                         || coarseHeight > NativeMaximumMegaHeight))
@@ -1068,7 +1069,8 @@ public static class AuthoritativeSnapshotValidator
                 !IsValidProjectilePosition(projectile, projectile.PositionX, projectile.PositionY)
                 || !IsValidProjectilePosition(projectile, projectile.TargetX, projectile.TargetY))
             || snapshot.Corpses.Any(corpse =>
-                !IsInBounds(corpse.LevelId, corpse.PositionX, corpse.PositionY))
+                !IsInBounds(corpse.LevelId, corpse.PositionX, corpse.PositionY)
+                || corpse.NativeShatter is { } shatter && !IsInBounds(corpse.LevelId, shatter.PositionX, shatter.PositionY))
             || snapshot.Portals.Any(portal =>
                 !IsInBounds(
                     portal.SourceLevelId,

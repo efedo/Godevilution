@@ -1,6 +1,8 @@
 using System.Text.Json.Nodes;
 using Devilution.Diablo;
 using Devilution.Protocol.V1;
+using Devilution.Server.Commands;
+using Devilution.Server.Host;
 using Devilution.Server.Protocol;
 using Devilution.Server.Snapshots;
 using Devilution.Server.Stores;
@@ -114,6 +116,150 @@ public sealed class NativeMonsterCorpsePersistenceTests
         Assert.Throws<InvalidDataException>(() => AuthoritativeSnapshotValidator.Validate(wire));
         wire.StateSha256 = "";
         Assert.Throws<InvalidDataException>(() => DiabloProtocolMapper.FromProtocolSnapshot(wire));
+    }
+
+    [Fact]
+    public void RealStoneCurseAndLethalAttackPresentElevenShatterTicksBeforeStoneCorpse()
+    {
+        var fixture = new NativeMonsterAnimationFixture(level: 1);
+        var simulation = fixture.Simulation;
+        var target = fixture.Target;
+        var hero = DiabloPlayerTemplate.CreateDefault(0, 6400, 6400, 1).CreatePlayer();
+        hero.EntityId = 7; hero.PositionX = 40; hero.PositionY = 41;
+        hero.MemorizedSpells.Add(new(8, 1));
+        target.BeginMovement(41, 40);
+        Assert.True(simulation.Execute(hero, new DiabloCastIntent(8, target.EntityId, 41, 40), 1, [hero]).Succeeded);
+        Assert.True(target.IsPetrified);
+        Assert.Contains(simulation.WorldState.Projectiles.Values, value => value.Behavior == AuthoritativeProjectileBehavior.StoneCurse);
+
+        target.RestoreHitPointsQ6(1, 6400);
+        ulong tick = 2;
+        for (; tick <= 64; tick++) {
+            _ = simulation.Execute(hero, new DiabloAttackIntent(target.EntityId), tick, [hero]);
+            _ = simulation.AdvanceTick(tick, [hero]);
+            if (target.HitPointsQ6 == 0) break;
+        }
+        Assert.DoesNotContain(target.EntityId, simulation.WorldState.CombatTargets.Keys);
+        Assert.Equal(0, target.HitPointsQ6);
+
+        for (uint frame = 1; frame <= 11; frame++, tick++) {
+            var corpse = Capture(tick);
+            Assert.True(corpse.NativeStoneShatter);
+            var cursor = Assert.IsType<StoneShatterSnapshot>(corpse.NativeShatter);
+            Assert.Equal((frame, 41, 40), (cursor.Frame, cursor.PositionX, cursor.PositionY));
+            Assert.Equal((40, 40), (corpse.PositionX, corpse.PositionY));
+            _ = simulation.AdvanceTick(tick + 1, [hero]);
+        }
+        Assert.True(Capture(tick).NativeStoneShatter);
+        Assert.Null(Capture(tick).NativeShatter);
+        Assert.DoesNotContain(simulation.WorldState.Projectiles.Values, value => value.Behavior == AuthoritativeProjectileBehavior.StoneCurse);
+
+        CorpseSnapshot Capture(ulong at)
+        {
+            var snapshot = DiabloProtocolMapper.ToProtocolSnapshot(simulation.CapturePresentationSnapshot(hero, at));
+            AuthoritativeSnapshotValidator.Validate(snapshot);
+            var decoded = Snapshot.Parser.ParseFrom(snapshot.ToByteArray());
+            var corpse = Assert.Single(decoded.Corpses);
+            var oldPeer = decoded.Clone();
+            oldPeer.Corpses[0].NativeShatter = null;
+            Assert.Equal(SnapshotStateHasher.Compute(oldPeer), SnapshotStateHasher.Compute(decoded));
+            return corpse;
+        }
+    }
+
+    [Theory]
+    [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)]
+    public void GeneratedFloorPublishesTheNativePaletteRollWithoutAdvancingGameplay(int depth)
+    {
+        var fixture = new NativeShrineTestFixture(depth, 0);
+        var hero = DiabloPlayerTemplate.CreateDefault(0, 6400, 6400, (uint)depth).CreatePlayer();
+        hero.EntityId = 7; hero.PositionX = 40; hero.PositionY = 41;
+        var before = fixture.Simulation.CapturePresentationSnapshot(hero, 0);
+        var coarse = AuthoritativeCathedralDepthGenerator.Generate(depth, 2588, AuthoritativeCathedralEntry.Main);
+        // LoadRndLvlPal runs after Freeupstairs, which does not draw RNG.
+        var roll = (uint)new Devilution.Engine.DeterministicLegacyRandom(coarse.FinalRandomState).RandomIntBetween(1, 4);
+        var snapshot = DiabloProtocolMapper.ToProtocolSnapshot(before, levelGeometry: fixture.World.CapturePresentationLevelGeometry());
+        AuthoritativeSnapshotValidator.Validate(snapshot);
+        var wire = Snapshot.Parser.ParseFrom(snapshot.ToByteArray());
+        var geometry = Assert.Single(wire.LevelGeometry);
+        Assert.True(geometry.HasNativePaletteVariant);
+        Assert.Equal(roll, geometry.NativePaletteVariant);
+        geometry.ClearNativePaletteVariant();
+        Assert.Equal(SnapshotStateHasher.Compute(snapshot), SnapshotStateHasher.Compute(wire));
+        Assert.Equal(before.RandomState, fixture.Simulation.CapturePresentationSnapshot(hero, 0).RandomState);
+    }
+
+    [Theory]
+    [InlineData(true)] [InlineData(false)]
+    public void CommandLogReplaysPetrifiedKillInItsRecordedCheckpointFormat(bool preA3)
+    {
+        var fixture = new NativeMonsterAnimationFixture(level: 1);
+        StoreSimulationExecutor CreateExecutor(AuthoritativeCombatTarget? target = null)
+            => new(new StoreCatalog(), 0, startingLife: 6400, startingMana: 6400, startingLevelId: 1,
+                startingPositionX: 40, startingPositionY: 41, worldWidth: 112, worldHeight: 112,
+                startingCombatTargets: target is null ? [] : [target], startingSpells: fixture.NativeWorld.Spells,
+                startingMemorizedSpells: [new(8, 1)], startingCombatRules: new AuthoritativeCombatRules(10, 1, 100),
+                simulationFactory: new NativeReplayFixtureFactory());
+
+        const uint hero = 1;
+        var session = new string('a', 64);
+        var target = fixture.Target;
+        target.RestoreHitPointsQ6(1, 6400);
+        var module = CreateExecutor(target);
+        module.InitializeParticipant(session, new AuthoritativeParticipantSelection(null) { EntityId = hero });
+        var commands = new AuthoritativeCommandServer(module);
+        var identity = new AuthoritativeCohortIdentity(module.CohortModuleId, module.CohortFormatVersion, "0.2.0",
+            new string('b', 64), new string('c', 64), 20, AuthoritativeGameMode.SinglePlayer);
+        AuthoritativeCohortDocument Checkpoint(ulong generation) => AuthoritativeTcpServer.ComposeCohortDocument(
+            generation, identity, module.CaptureCohortState(), commands.CaptureCohortState(), 2, [new(session, hero)]);
+        var directory = Directory.CreateTempSubdirectory("stone-replay-").FullName;
+        try {
+            using (var log = new HostCommandLog(directory, [], 0)) {
+                log.RecordCheckpoint(Checkpoint(1));
+                var cast = new Command { ClientSequence = 1, RequestedTick = 1, CastRequested = new() {
+                    SpellId = 8, Source = CastSourceKind.MemorizedSpell, TargetEntityId = target.EntityId, TargetX = 40, TargetY = 40,
+                } };
+                var result = commands.Process(session, cast, 1);
+                log.RecordCommand(session, cast, 1, result);
+                Assert.Equal(CommandStatus.Accepted, result.Status);
+                Assert.True(target.IsPetrified);
+                for (ulong tick = 2; tick < 64 && target.HitPointsQ6 > 0; tick++) {
+                    var hit = new Command { ClientSequence = tick, RequestedTick = tick, AttackRequested = new() {
+                        TargetEntityId = target.EntityId,
+                    } };
+                    log.RecordCommand(session, hit, tick, commands.Process(session, hit, tick));
+                }
+                Assert.Equal(0, target.HitPointsQ6);
+                commands.AdvanceTo(64);
+                var end = Checkpoint(2);
+                const string shatter = ",\"StoneShatter\":true";
+                Assert.Contains(shatter, end.SerializedModuleState);
+                if (preA3) end = end with { SerializedModuleState = end.SerializedModuleState.Replace(shatter, "", StringComparison.Ordinal) };
+                log.RecordCheckpoint(end);
+            }
+            var restored = CreateExecutor();
+            var replay = AuthoritativeCommandLogReplay.Run(directory, null, null, restored, restored, new(restored));
+            Assert.True(replay.Matches, replay.Message);
+            Assert.Contains("\"StoneShatter\":true", restored.CaptureCohortState().SerializedState);
+        } finally {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private sealed class NativeReplayFixtureFactory : IDiabloCohortSimulationFactory
+    {
+        private static DiabloSimulationOptions Configure(DiabloSimulationOptions options)
+            => new(options.StoreCatalog, options.StoreRules) {
+                NativeMonsterMetadataFingerprint = NativeMonsterAnimationFixture.Fingerprint,
+                CombatTargets = options.CombatTargets, Spells = options.Spells, CombatRules = options.CombatRules,
+                FallbackWidth = options.FallbackWidth, FallbackHeight = options.FallbackHeight,
+            };
+
+        public DiabloSimulation Create(DiabloSimulationOptions options)
+            => DiabloSimulationFactory.Instance.Create(Configure(options));
+
+        public DiabloCohortCandidate CreateCohortCandidate(DiabloSimulationOptions options, DiabloCohortState state)
+            => DiabloSimulationFactory.Instance.CreateCohortCandidate(Configure(options), state);
     }
 
     private static DiabloSimulationOptions Options(DiabloCorpseNativeArt? art)

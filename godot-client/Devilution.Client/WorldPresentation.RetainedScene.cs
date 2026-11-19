@@ -40,6 +40,7 @@ public partial class WorldPresentation
         if (nativeSceneFamily is not { } family || nativeSceneViewport is not { } view || snapshot is null) {
             if (retainedRoot is not null) retainedRoot.Visible = false;
             retainedInvalidation.Invalidate();
+            DisableIndexedWorld();
             return false;
         }
         if (retainedRoot is null || retainedFamily != family || retainedLevel?.Id != currentLevel.Id
@@ -53,11 +54,14 @@ public partial class WorldPresentation
             retainedFloorLayer = new Node2D {UseParentMaterial = true}; retainedRoot.AddChild(retainedFloorLayer);
             retainedPreview = NewRetainedCanvas(() => DrawNativeTargetPreview(nativeSceneViewport!.Value)); retainedRoot.AddChild(retainedPreview);
             retainedPreview.SetInstanceShaderParameter(UnlitParameter, true);
+            retainedPreview.SetInstanceShaderParameter(RgbaOverlayParameter, true);
+            indexedPreviewCopy = CopyBefore(retainedPreview);
             retainedContentLayer = new Node2D {UseParentMaterial = true}; retainedRoot.AddChild(retainedContentLayer);
             retainedInvalidation.Invalidate();
             QueueRedraw();
         }
         retainedRoot.Visible = true;
+        BindIndexedWorld(retainedRoot);
         var refresh = retainedInvalidation.Update(currentLevel, currentLevel.Id, view, lastAcceptedSnapshotRevision,
             snapshot.Players[0].LightRadius);
         if (snapshotDataChanged) refresh |= NativeSceneRefresh.Actors;
@@ -65,6 +69,7 @@ public partial class WorldPresentation
         // Static commands keep their reference coordinates. Canvas transforms scroll them without _Draw.
         retainedRoot.SetRetainedPosition(translation);
         retainedPreview!.SetRetainedPosition(-translation);
+        RefreshPreviewCopy();
         if (refresh.HasFlag(NativeSceneRefresh.Viewport)) { retainedPreview.QueueRedraw(); QueueRedraw(); }
         if (refresh.HasFlag(NativeSceneRefresh.Geometry)) {
             retainedLevel = currentLevel;
@@ -176,6 +181,7 @@ public partial class WorldPresentation
         }
         if (cell.Content.Count != 0 || cell.Specials.Count != 0) EnsureRetainedContent(cell);
         cell.Blended = null;
+        RefitWallCopies(cell);
         QueueRetainedContent(cell); cell.SpecialCanvas?.QueueRedraw();
     }
 
@@ -213,6 +219,7 @@ public partial class WorldPresentation
         foreach (var raster in cell.Content) {
             if (raster.Mask == NativeWallMask.Solid) continue;
             cell.WallCanvases ??= new RetainedSceneCanvas?[3];
+            cell.WallCopies ??= new BackBufferCopy?[3];
             var index = (int)raster.Mask - 1;
             if (cell.WallCanvases[index] is not null) continue;
             var mask = raster.Mask;
@@ -221,11 +228,13 @@ public partial class WorldPresentation
             cell.WallCanvases[index] = child;
             cell.ContentCanvas.AddChild(child);
             cell.ContentCanvas.MoveChild(child, 0);
+            cell.WallCopies[index] = CopyBefore(child);
         }
         if (cell.Specials.Count != 0 && cell.SpecialCanvas is null) {
             cell.SpecialCanvas = NewRetainedCanvas(() => DrawRetainedRasters(cell.Specials));
-            SetRetainedLightCell(cell.SpecialCanvas, cell.X, cell.Y);
+            SetRetainedSpecialLighting(cell.SpecialCanvas, cell.X, cell.Y);
             cell.ContentCanvas.AddChild(cell.SpecialCanvas);
+            cell.SpecialCopy = CopyBefore(cell.SpecialCanvas);
         }
     }
 
@@ -318,6 +327,9 @@ public partial class WorldPresentation
         internal bool? Blended;
         internal bool DrawPiece, DrawSpecial;
         internal RetainedSceneCanvas?[]? WallCanvases;
+        internal BackBufferCopy?[]? WallCopies;
+        internal BackBufferCopy? SpecialCopy;
+        internal bool IndexedBlend;
         internal ulong Used;
         internal readonly List<RetainedRaster> Floors = [], Content = [], Specials = [];
         internal RetainedSceneCanvas? ContentCanvas, ActorCanvas, SpecialCanvas;

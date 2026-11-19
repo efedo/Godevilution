@@ -195,6 +195,7 @@ public static class NativeSetupBuilder
             for (var i = 0; i < staging.Length - 1; i++)
                 NativeSetupWorldArtPreflight.Validate(PackFolders[i].Folder, Path.Combine(staging[i], PackFolders[i].Catalog));
             ValidateUiPack(repositoryRoot, staging[^1], NativeUiCatalogFormat.FileName);
+            using var artPublication = NativeSetupProfilePublication.LockFile(ArtPublicationLockPath(repositoryRoot));
             using var publication = NativeSetupProfilePublication.LockForReuse(setupRoot);
             var state = createState(packs);
             for (var i = 0; i < packs.Length; i++)
@@ -207,7 +208,7 @@ public static class NativeSetupBuilder
             }
             File.Move(pending, statePath, overwrite: true);
             published = true;
-            RemoveOtherBuilds(setupRoot, repositoryRoot, generation, state.ProfileDirectory);
+            RemoveOtherProfiles(setupRoot, state.ProfileDirectory);
             return state;
         } finally {
             File.Delete(pending);
@@ -246,8 +247,12 @@ public static class NativeSetupBuilder
             Table(AuthoritativeNativeDunGeometryCatalog.TilePropertiesTablePath), seeds));
     }
 
-    /** Removes earlier build folders, art packs, and profiles that hold no saves. */
-    private static void RemoveOtherBuilds(string setupRoot, string repositoryRoot, string currentGeneration, string currentProfile)
+    // All setup roots use the same art lock, stored in an ignored private pack directory.
+    internal static string ArtPublicationLockPath(string repositoryRoot)
+        => Path.Combine(ClientAssetsDirectory(repositoryRoot), "native-scenes", ".native-art-publication.lock");
+
+    /** Keep immutable art generations. A client can resolve their paths lazily after current.json moves on. */
+    private static void RemoveOtherProfiles(string setupRoot, string currentProfile)
     {
         foreach (var directory in Directory.EnumerateDirectories(setupRoot, BuildPrefix + "*"))
             Directory.Delete(directory, recursive: true);
@@ -256,14 +261,6 @@ public static class NativeSetupBuilder
                 && !(Directory.Exists(Path.Combine(directory, "sessions"))
                     && Directory.EnumerateFileSystemEntries(Path.Combine(directory, "sessions")).Any()))
                 Directory.Delete(directory, recursive: true);
-        foreach (var (folder, _) in PackFolders) {
-            var parent = Path.Combine(ClientAssetsDirectory(repositoryRoot), folder);
-            if (!Directory.Exists(parent))
-                continue;
-            foreach (var directory in Directory.EnumerateDirectories(parent, PackPrefix + "*"))
-                if (Path.GetFileName(directory) != currentGeneration)
-                    Directory.Delete(directory, recursive: true);
-        }
     }
 
     public static string FileToResource(string repositoryRoot, string packDirectory, string catalog)

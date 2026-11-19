@@ -141,7 +141,7 @@ public partial class WorldPresentation
     private bool DrawNativeSceneWorld()
     {
         if (nativeSceneFamily is null || nativeSceneViewport is null) return false;
-        DrawRect(new Rect2(Vector2.Zero, GetViewportRect().Size), new Color("090914"));
+        if (indexedWorldRoot is null) DrawRect(new Rect2(Vector2.Zero, GetViewportRect().Size), new Color("090914"));
         return true;
     }
 
@@ -224,9 +224,9 @@ public partial class WorldPresentation
         foreach (var corpse in visibleCorpses) {
             AddNativeSceneActorCommand(
                 commands,
-                corpse.PositionX,
-                corpse.PositionY,
-                NativeSceneActorPhase.Corpse,
+                corpse.NativeShatter?.PositionX ?? corpse.PositionX,
+                corpse.NativeShatter?.PositionY ?? corpse.PositionY,
+                NativeSceneDrawOrder.Corpse(corpse),
                 corpse.EntityId,
                 () => DrawCorpse(corpse), lighting: NativeActorLighting.Corpse(corpse));
         }

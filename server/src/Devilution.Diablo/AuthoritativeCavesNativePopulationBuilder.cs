@@ -81,7 +81,8 @@ internal static class AuthoritativeCavesNativePopulationBuilder
         var catalog = AuthoritativeCatacombsDoorCatalog.LoadCaves(metadata);
         var owner = new AuthoritativeNativePopulationBindings(AuthoritativeNativePopulationFamily.Caves, depth,
             state, monsters.SharedRuntime, objects, backing, metadata.Population.Monsters.Select(m => m.PopulationDefinition).ToArray(),
-            profile, catacombsDoorCatalogFingerprint: catalog.Fingerprint);
+            profile, catacombsDoorCatalogFingerprint: catalog.Fingerprint,
+            postGenerationRandomState: fresh.Geometry.GenerationResult.FinalRandomState);
         var generationFingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new {
             Policy = "native-caves-l9-l12-population-v1", depth, character.ClassId, metadata.Fingerprint,
             Geometry = geometryFingerprint, MonsterMetadata = fingerprint, DoorCatalog = catalog.Fingerprint,

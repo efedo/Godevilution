@@ -628,6 +628,8 @@ message LevelGeometrySnapshot {
 	repeated int32 static_object_blocked_cells = 13;
 	// Raw native special bytes after authoritative composition; optional full fine-grid layer.
 	repeated uint32 native_special_layer = 14;
+	// LoadRndLvlPal's 1-4 roll from a copy of the post-generation RNG state. Presentation only.
+	optional uint32 native_palette_variant = 15;
 }
 
 message WarpTriggerSnapshot {
@@ -658,6 +660,14 @@ message CorpseSnapshot {
 	MonsterAnimationSnapshot animation = 8;
 	// Last StoneCurseShatter frame instead of Death art. Presentation only.
 	bool native_stone_shatter = 9;
+	// Live StoneCurseShatter sprite. Absent for the settled corpse and old peers.
+	StoneShatterSnapshot native_shatter = 10;
+}
+
+message StoneShatterSnapshot {
+	uint32 frame = 1;
+	int32 position_x = 2;
+	int32 position_y = 3;
 }
 
 message PortalSnapshot {

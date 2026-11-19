@@ -83,11 +83,14 @@ public static class NativeSetupProfilePublication
     }
 
     private static FileStream Lock(string root, Action<string>? fault = null)
+        => LockFile(Path.Combine(root, ".profile-publication.lock"), fault);
+
+    internal static FileStream LockFile(string path, Action<string>? fault = null)
     {
         var wait = Stopwatch.StartNew();
         while (true) {
-            try { return new(Path.Combine(root, ".profile-publication.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (IOException) when (File.Exists(Path.Combine(root, ".profile-publication.lock")) && wait.Elapsed < TimeSpan.FromSeconds(30)) {
+            try { return new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) when (File.Exists(path) && wait.Elapsed < TimeSpan.FromSeconds(30)) {
                 fault?.Invoke("WaitingForLock");
                 Thread.Sleep(25);
             }

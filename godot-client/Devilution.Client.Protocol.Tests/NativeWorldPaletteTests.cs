@@ -47,16 +47,16 @@ public sealed class NativeWorldPaletteTests
     }
 
     [Fact]
-    public void CycleAdvancesOncePerPresentedTickAndStopsAtEpochBoundaries()
+    public void CycleAdvancesOncePerCompletedTickAndStopsAtEpochBoundaries()
     {
         var clock = new NativeWorldPaletteCycle();
-        Assert.Equal(0, clock.Advance(9, NativeSceneLocation.Caves, 800.9));
-        Assert.Equal(0, clock.Advance(9, NativeSceneLocation.Caves, 800.99));
-        Assert.Equal(1, clock.Advance(9, NativeSceneLocation.Caves, 801.01));
-        Assert.Equal(30, clock.Advance(9, NativeSceneLocation.Caves, 830.4));
+        Assert.Equal(0, clock.Advance(9, NativeSceneLocation.Caves, 800));
+        Assert.Equal(0, clock.Advance(9, NativeSceneLocation.Caves, 800));
+        Assert.Equal(1, clock.Advance(9, NativeSceneLocation.Caves, 801));
+        Assert.Equal(30, clock.Advance(9, NativeSceneLocation.Caves, 830));
         Assert.Equal(0, clock.Advance(9, NativeSceneLocation.Caves, 831));
         Assert.Equal(0, clock.Advance(13, NativeSceneLocation.Hell, 832));
-        Assert.Equal(2, clock.Advance(13, NativeSceneLocation.Hell, 834.2));
+        Assert.Equal(2, clock.Advance(13, NativeSceneLocation.Hell, 834));
         Assert.Equal(0, clock.Advance(13, NativeSceneLocation.Hell, 800));
         clock.Reset();
         Assert.Equal(0, clock.Advance(13, NativeSceneLocation.Hell, 1500));
@@ -77,6 +77,24 @@ public sealed class NativeWorldPaletteTests
     }
 
     [Fact]
+    public void ExtrapolatingFramesDuringAHostStallDoesNotCycleThePalette()
+    {
+        var state = new Snapshot { Tick = 800, Players = { new PlayerSnapshot {
+            EntityId = 7, LevelId = 9, PositionX = 20, PositionY = 20, Life = 6400, LightRadius = 10,
+        } } };
+        var view = NativeSceneViewport.Create(808, 520, 48, 48, 20, 20);
+        var world = new WorldPresentation();
+        world.ProvideTestPalettes(Catalog());
+        world.BeginLightTest(state);
+        world.AdvanceLightTest(view, tick: 800.2);
+        world.AdvanceLightTest(view, tick: 830.2);
+        Assert.Equal(0, world.PaletteBinding.Phase);
+        state.Tick = 801;
+        world.AdvanceLightTest(view, tick: 830.3);
+        Assert.Equal(1, world.PaletteBinding.Phase);
+    }
+
+    [Fact]
     public void RetainedMaterialsSharePalettePhaseAcrossSmoothToggleAndCutItOnLevelChange()
     {
         var world = new WorldPresentation();
@@ -87,23 +105,25 @@ public sealed class NativeWorldPaletteTests
         world.ProvideTestPalettes(Catalog());
         world.BeginLightTest(state);
         world.AdvanceLightTest(view, tick: 800.5);
-        Assert.Equal((true, 0, 31 * 18 * 768), world.PaletteBinding);
+        Assert.Equal((true, 0, 31 * 18 * 1024), world.PaletteBinding);
         var selected = NativeWorldPalette.Path(NativeSceneLocation.Caves, NativeWorldPalette.SelectVariant(9, []));
         Assert.Equal(selected, world.ActiveNativeDungeonPalette);
+        state.Tick = 803;
         world.AdvanceLightTest(view, tick: 803.25);
         Assert.Equal(3, world.PaletteBinding.Phase);
         world.SetSmoothLighting(true);
         world.AdvanceLightTest(view, tick: 803.5);
-        Assert.Equal((true, 3, 31 * 18 * 768), world.PaletteBinding);
+        Assert.Equal((true, 3, 31 * 18 * 1024), world.PaletteBinding);
         world.AdvanceLightTest(null, tick: 803.75);
         Assert.False(world.PaletteBinding.Active);
         Assert.Null(world.ActiveNativeDungeonPalette);
+        state.Tick = 804;
         world.AdvanceLightTest(view, tick: 804.25);
-        Assert.Equal((true, 4, 31 * 18 * 768), world.PaletteBinding);
+        Assert.Equal((true, 4, 31 * 18 * 1024), world.PaletteBinding);
         Assert.Equal(selected, world.ActiveNativeDungeonPalette);
         world.SwitchLightTestLevel(13);
         world.AdvanceLightTest(view, tick: 810.25);
-        Assert.Equal((true, 0, 31 * 18 * 768), world.PaletteBinding);
+        Assert.Equal((true, 0, 31 * 18 * 1024), world.PaletteBinding);
         world.SwitchLightTestLevel(0);
         world.AdvanceLightTest(view, tick: 813);
         Assert.False(world.HasLightTestMaterial);
@@ -123,18 +143,65 @@ public sealed class NativeWorldPaletteTests
         world.SetSmoothLighting(true);
         world.AdvanceLightTest(view, tick: 800);
         var texture = world.PaletteTexture;
-        var tick = 800;
-        Action<int> advance = _ => world.AdvanceLightTest(view, tick: ++tick);
+        Action<int> advance = _ => world.AdvanceLightTest(view, tick: ++state.Tick);
         HotPathAllocation.Warm(advance);
         Assert.Equal(0, HotPathAllocation.Measure(advance, 1000).Bytes);
         Assert.Same(texture, world.PaletteTexture);
-        Assert.Equal((tick - 800) % 31, world.PaletteBinding.Phase);
+        Assert.Equal((int)((state.Tick - 800) % 31), world.PaletteBinding.Phase);
     }
 
-    private static NativeUiCatalog Catalog()
+    [Fact]
+    public void LitHellSpecialRendersRawPalettePixelWhileTerrainCycles()
+    {
+        var world = new WorldPresentation();
+        var state = new Snapshot { Tick = 800, Players = { new PlayerSnapshot {
+            EntityId = 7, LevelId = 13, PositionX = 20, PositionY = 20, Life = 6400, LightRadius = 10,
+        } } };
+        var view = NativeSceneViewport.Create(808, 520, 48, 48, 20, 20);
+        world.ProvideTestPalettes(Catalog());
+        world.BeginLightTest(state, paletteVariant: 4);
+        world.AdvanceLightTest(view);
+        Assert.Equal("levels/l4data/l4_4.pal", world.ActiveNativeDungeonPalette);
+        state.Tick++;
+        world.AdvanceLightTest(view);
+        Assert.Equal(((byte)15, (byte)0, (byte)0), world.RenderLightTestPixel(15, 0, special: true));
+        Assert.Equal(((byte)16, (byte)0, (byte)0), world.RenderLightTestPixel(15, 0, special: false));
+        Assert.Equal(world.RenderLightTestPixel(15, 7, special: false), world.RenderLightTestPixel(15, 7, special: true));
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public void TransparentCavesWallRendersTheIndexedPixelThroughBothShaders(bool smooth)
     {
         var rgb = new byte[768];
-        for (var i = 0; i < 256; i++) rgb[i * 3] = (byte)i;
+        rgb[1 * 3] = 40; rgb[1 * 3 + 1] = 30; rgb[1 * 3 + 2] = 90;
+        rgb[2 * 3] = 240; rgb[2 * 3 + 1] = 200; rgb[2 * 3 + 2] = 30;
+        rgb[3 * 3] = 70;
+        rgb[4 * 3] = 140; rgb[4 * 3 + 1] = 115; rgb[4 * 3 + 2] = 60; // Exact average is a skipped cycle index.
+        rgb[99 * 3] = 139; rgb[99 * 3 + 1] = 114; rgb[99 * 3 + 2] = 60;
+        var world = new WorldPresentation();
+        var state = new Snapshot { Tick = 800, Players = { new PlayerSnapshot {
+            EntityId = 7, LevelId = 9, PositionX = 20, PositionY = 20, Life = 6400, LightRadius = 10,
+        } } };
+        var view = NativeSceneViewport.Create(808, 520, 48, 48, 20, 20);
+        world.ProvideTestPalettes(Catalog(rgb));
+        world.BeginLightTest(state);
+        world.SetSmoothLighting(smooth);
+        world.AdvanceLightTest(view);
+        state.Tick++;
+        world.AdvanceLightTest(view);
+        // Caves rotates both lookup axes. Virtual destination 31 uses source palette index 1.
+        Assert.Equal(((byte)139, (byte)114, (byte)60), world.RenderLightTestPixel(1, 0, special: true, destination: 31));
+        // The native diagonal entry is its input index. Rotation of both axes and the palette still applies.
+        Assert.Equal(((byte)70, (byte)0, (byte)0), world.RenderLightTestPixel(1, 0, special: true, destination: 1));
+    }
+
+    private static NativeUiCatalog Catalog(byte[]? rgb = null)
+    {
+        if (rgb is null) {
+            rgb = new byte[768];
+            for (var i = 0; i < 256; i++) rgb[i * 3] = (byte)i;
+        }
         var palettes = new[] { NativeSceneLocation.Caves, NativeSceneLocation.Hell }
             .SelectMany(location => Enumerable.Range(1, 4).Select(variant => new NativeUiPalette(NativeWorldPalette.Path(location, variant), rgb)))
             .ToArray();

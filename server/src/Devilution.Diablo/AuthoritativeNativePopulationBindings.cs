@@ -31,7 +31,8 @@ internal sealed partial class AuthoritativeNativePopulationBindings
         AuthoritativeCathedralItemRuntimeProfile? itemProfile,
         AuthoritativeCathedralNativePopulationPolicy? cathedralPolicy = null,
         string? catacombsDoorCatalogFingerprint = null,
-        AuthoritativeNativeDungeonObjectPolicy? objectPolicy = null)
+        AuthoritativeNativeDungeonObjectPolicy? objectPolicy = null,
+        uint? postGenerationRandomState = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(monsters);
@@ -51,6 +52,9 @@ internal sealed partial class AuthoritativeNativePopulationBindings
             throw new InvalidDataException("Native door catalog identity must match its explicit population family.");
         CatacombsDoorCatalogFingerprint = catacombsDoorCatalogFingerprint;
         Family = family;
+        // palette.cpp LoadRndLvlPal draws after CreateDungeon and Freeupstairs, before population.
+        NativePaletteVariant = postGenerationRandomState is uint seed
+            ? (uint)new AuthoritativeLegacyRandom(seed).RandomIntBetween(1, 4) : null;
         CathedralPolicy = cathedralPolicy;
         Depth = depth;
         InitialSpecialStandActors = Array.AsReadOnly(monsters.InitialSpecialStandActors.ToArray());
@@ -156,6 +160,7 @@ internal sealed partial class AuthoritativeNativePopulationBindings
     }
 
     internal AuthoritativeNativePopulationFamily Family { get; }
+    internal uint? NativePaletteVariant { get; }
     internal bool UsesExtendedMonsterState => Family != AuthoritativeNativePopulationFamily.Cathedral
         && AuthoritativeNativeDungeonFamilyContext.HasPopulation(ItemFamilyContext.Descriptor);
     internal string? CatacombsDoorCatalogFingerprint { get; }

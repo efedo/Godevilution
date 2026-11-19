@@ -44,8 +44,7 @@ public partial class WorldPresentation
                 }
                 level = clamp(level + float(native_light_bias), 0.0, 15.0);
             }
-            COLOR.rgb = native_palette_color(COLOR.rgb, texture(SPECULAR_SHININESS_TEXTURE, UV).rg, level);
-            native_blend_wall(COLOR);
+            COLOR = native_shade(COLOR, texture(SPECULAR_SHININESS_TEXTURE, UV).rg, level, native_wall_blends(), SCREEN_UV);
         }
         """;
     private static readonly StringName LightmapParameter = "native_lightmap", LightSizeParameter = "native_light_size",
@@ -67,7 +66,10 @@ public partial class WorldPresentation
     private void RefreshDungeonLighting(PlayerSnapshot? player, double tick)
     {
         if (snapshot is null || player is null || !NativeDungeonArtScope.Contains(player.LevelId) || currentLevel.Width <= 0 || currentLevel.Height <= 0) {
-            if (!lightingWasTown) Material = null;
+            if (!lightingWasTown) {
+                Material = null;
+                DisableIndexedWorld();
+            }
             if (!lightingWasTown) ResetNativePaletteEpoch();
             lightingWasTown = true; lightPlayerPose = null;
             return;
@@ -121,13 +123,23 @@ public partial class WorldPresentation
         }
         lightingWasTown = false;
         var isometric = nativeSceneViewport is not null;
-        RefreshNativePalette(material, player.LevelId, tick, isometric);
+        RefreshNativePalette(material, player.LevelId, snapshot.Tick, isometric);
         var screenOrigin = nativeSceneViewport is { } view ? new Vector2((float)view.OriginX, (float)view.OriginY) : new Vector2(OriginX, OriginY);
-        var origin = new Vector2(GlobalPosition.X + screenOrigin.X, GlobalPosition.Y + screenOrigin.Y);
+        var worldOffset = nativePaletteActive ? default : GlobalPosition;
+        var origin = new Vector2(worldOffset.X + screenOrigin.X, worldOffset.Y + screenOrigin.Y);
         if (origin != lastLightOrigin) { material.SetShaderParameter(LightOriginParameter, origin); lastLightOrigin = origin; }
         if (lastLightIsometric != isometric) { material.SetShaderParameter(IsometricParameter, isometric); lastLightIsometric = isometric; }
     }
 
+    partial void DisableIndexedWorld();
+
     private static void SetRetainedLightCell(CanvasItem canvas, int x, int y)
         => canvas.SetInstanceShaderParameter(LightCellParameter, new Vector2(x, y));
+
+    private static void SetRetainedSpecialLighting(CanvasItem canvas, int x, int y)
+    {
+        SetRetainedLightCell(canvas, x, y);
+        // world_renderer.cpp DrawDungeon uses ClxDrawLight for dSpecial, including raw index at light 0.
+        canvas.SetInstanceShaderParameter(SpriteLightParameter, true);
+    }
 }

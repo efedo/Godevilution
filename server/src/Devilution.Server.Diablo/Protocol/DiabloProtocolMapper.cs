@@ -583,6 +583,8 @@ internal static partial class DiabloProtocolMapper
             }
             if (corpse.Animation is { } deathAnimation)
                 projectedCorpse.Animation = ToNativeMonsterAnimation(deathAnimation);
+            if (corpse.NativeShatter is { } shatter)
+                projectedCorpse.NativeShatter = new() { Frame = shatter.Frame, PositionX = shatter.PositionX, PositionY = shatter.PositionY };
             AuthoritativeMonsterPresentationValidator.Validate(projectedCorpse);
             snapshot.Corpses.Add(projectedCorpse);
         }
@@ -602,6 +604,7 @@ internal static partial class DiabloProtocolMapper
             geometry.NativeVisionBlockedCells.Add(level.NativeVisionBlockedCells);
             geometry.NativeMonsterLayer.Add(level.NativeMonsterLayer.Select(value => (uint)value));
             geometry.NativeSpecialLayer.Add(level.NativeSpecialLayer.Select(value => (uint)value));
+            if (level.NativePaletteVariant is { } variant) geometry.NativePaletteVariant = variant;
             foreach (var warp in projectedWarpTargets
                          .Where(warp => warp.SourceLevelId == level.LevelId)
                          .OrderBy(warp => warp.WarpId)) {

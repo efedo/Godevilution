@@ -96,7 +96,8 @@ internal sealed class AuthoritativeCatacombsNativePopulationPolicy
             metadata.Population.Monsters.Select(value => value.PopulationDefinition).ToArray(),
             itemProfile,
             cathedralPolicy: null,
-            catacombsDoorCatalogFingerprint: DoorCatalogFingerprint);
+            catacombsDoorCatalogFingerprint: DoorCatalogFingerprint,
+            postGenerationRandomState: fresh.Geometry.GenerationResult.FinalRandomState);
 
         var rawIdentity = JsonSerializer.SerializeToNode(InitialState)!.AsObject();
         rawIdentity["UniqueItemFlags"] = JsonSerializer.SerializeToNode(InitialState.UniqueItemFlags.Order().ToArray());

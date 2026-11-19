@@ -31,16 +31,17 @@ public partial class WorldPresentation
     }
     private bool TryDrawNativeMonsterCorpse(CorpseSnapshot state, Vector2 anchor)
     {
-        if (state.NativeStoneShatter) return TryDrawNativeStoneCorpse(state.EntityId, anchor);
+        if (state.NativeStoneShatter) return TryDrawNativeStoneCorpse(state.EntityId, anchor,
+            state.NativeShatter is { } shatter ? (int)shatter.Frame : 11);
         var success = NativeMonsterPresentation.TryResolveCorpse(nativeMonsterAssets.Catalog, state, nativeMonsterBinding?.Hash,
             currentLevel.Id, snapshot!.Tick, nativePlayerPresentationTick ?? snapshot.Tick, out var selection, out var diagnostic);
         return DrawNativeMonsterSelection(success, selection, anchor, state.EntityId, state.HasNativeMonsterType ? state.NativeMonsterType : null,
             state.HasNativeUniqueType ? state.NativeUniqueType : null, corpse: true, petrified: false, diagnostic);
     }
-    private bool TryDrawNativeStoneCorpse(uint entity, Vector2 anchor)
+    private bool TryDrawNativeStoneCorpse(uint entity, Vector2 anchor, int frame = 11)
     {
         var resolved = NativeMissilePresentation.TryResolveStoneCorpse(nativeMissileAssets.Catalog,
-            nativeMissileAssets.Hash, currentLevel.Id, out var selection);
+            nativeMissileAssets.Hash, currentLevel.Id, out var selection, frame);
         return DrawNativeOverlay(resolved, selection, anchor, NativeWorldDrawKind.Corpse, entity);
     }
     private bool DrawNativeMonsterSelection(bool resolved, NativeMonsterSelection selection, Vector2 anchor, uint entity,

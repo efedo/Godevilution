@@ -47,14 +47,33 @@ public sealed partial class DiabloCohortCodec
     private static readonly JsonSerializerOptions NativeTownProgressionOptions = CreateOptions(CodecSchema.NativeTownProgression);
     private static readonly JsonSerializerOptions NativeCatacombsProgressionOptions = CreateOptions(CodecSchema.NativeCatacombsProgression);
 
-    public string Serialize(DiabloCohortState state)
+    public string Serialize(DiabloCohortState state) => Serialize(state, compactGeometry: true);
+
+    internal string SerializeForReplay(DiabloCohortState state, string recordedModuleState)
+    {
+        using var document = JsonDocument.Parse(recordedModuleState);
+        var recorded = document.RootElement;
+        _ = SelectDeserializationSchema(recorded, out var recordedVersion);
+        // A3 added an optional art bit without changing the cohort format number. Its presence
+        // in a recorded corpse identifies the extended encoding. Keep gameplay fields exact.
+        if (state.Corpses.Any(corpse => corpse.NativeArt?.StoneShatter == true)
+            && (!recorded.TryGetProperty(nameof(DiabloCohortState.Corpses), out var corpses)
+                || !corpses.EnumerateArray().Any(corpse => corpse.TryGetProperty(nameof(DiabloCorpseState.NativeArt), out var art)
+                    && art.ValueKind == JsonValueKind.Object && art.TryGetProperty(nameof(DiabloCorpseNativeArt.StoneShatter), out _)))) {
+            state = state with { Corpses = state.Corpses.Select(corpse => corpse.NativeArt?.StoneShatter == true
+                ? corpse with { NativeArt = corpse.NativeArt with { StoneShatter = false } } : corpse).ToArray() };
+        }
+        return Serialize(state, compactGeometry: recordedVersion != NativeCatacombsProgressionFormatVersion);
+    }
+
+    private static string Serialize(DiabloCohortState state, bool compactGeometry)
     {
         ArgumentNullException.ThrowIfNull(state);
         var schema = SelectSerializationSchema(state);
         try {
             ValidateGraph(state, typeof(DiabloCohortState), new HashSet<object>(ReferenceEqualityComparer.Instance), schema);
             state.ValidateShape();
-            var encoded = schema == CodecSchema.NativeCatacombsProgression
+            var encoded = compactGeometry && schema == CodecSchema.NativeCatacombsProgression
                 && TryCompactGeometry(state, out var compact) ? compact : state;
             return JsonSerializer.Serialize(encoded, GetOptions(schema));
         } catch (Exception exception) when (IsEncodingFailure(exception)) {
@@ -171,7 +190,8 @@ public sealed partial class DiabloCohortCodec
                 && !(key.Type == typeof(DiabloMonsterState) && property.Name is nameof(DiabloMonsterState.NativeMonsterType)
                     or nameof(DiabloMonsterState.NativeUniqueType) or nameof(DiabloMonsterState.Animation))
                 && !(key.Type == typeof(DiabloObjectState) && property.Name == nameof(DiabloObjectState.NativeAnimation))
-                && !(key.Type == typeof(DiabloCorpseState) && property.Name == nameof(DiabloCorpseState.Animation))
+                && !(key.Type == typeof(DiabloCorpseState) && property.Name is nameof(DiabloCorpseState.Animation)
+                    or nameof(DiabloCorpseState.NativeShatter))
                 && !(key.Type == typeof(DiabloProjectileState) && property.Name is nameof(DiabloProjectileState.NativeAnimation) or nameof(DiabloProjectileState.NativeDrawFlag))
                 && (property.SetMethod is not null
                     || key.Type.GetConstructors().Any(constructor => constructor.GetParameters().Any(parameter =>

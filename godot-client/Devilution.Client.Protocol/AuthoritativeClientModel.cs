@@ -1388,7 +1388,9 @@ public sealed partial class AuthoritativeClientModel
             || snapshot.Corpses.Any(corpse =>
                 !IsInBounds(corpse.LevelId, corpse.PositionX, corpse.PositionY)
                 || corpse.NativeStoneShatter && (!corpse.HasNativeMonsterType || corpse.NativeMonsterType > 137
-                    || !corpse.HasDirection || corpse.Direction is < 0 or > 7 || corpse.Animation is not null))
+                    || !corpse.HasDirection || corpse.Direction is < 0 or > 7 || corpse.Animation is not null)
+                || corpse.NativeShatter is { } shatter && (!corpse.NativeStoneShatter || shatter.Frame > 11
+                    || !IsInBounds(corpse.LevelId, shatter.PositionX, shatter.PositionY)))
             || snapshot.Portals.Any(portal =>
                 !IsInBounds(
                     portal.SourceLevelId,
@@ -1467,6 +1469,7 @@ public sealed partial class AuthoritativeClientModel
                 || level.NativePieceLayer.Any(value => value > NativeMaximumDunPieceId)
                 || level.NativeMonsterLayer.Any(value => value > NativeMaximumDunMonsterLayerId)
                 || level.NativeSpecialLayer.Any(value => value > byte.MaxValue)
+                || level.HasNativePaletteVariant && (level.LevelId is < 1 or > 16 || level.NativePaletteVariant is < 1 or > 4)
                 || (level.Width == 0 || level.Height == 0)
                     && (level.StaticObjectBlockedCells.Count != 0
                         || level.NativeSpecialLayer.Count != 0)

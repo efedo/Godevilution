@@ -79,6 +79,19 @@ public sealed class NativeActorLightingTests
     }
 
     [Fact]
+    public void ShatterIsAnUnlitForegroundMissileUntilItSettlesAsAStoneCorpse()
+    {
+        var corpse = new CorpseSnapshot { NativeStoneShatter = true, NativeShatter = new() { Frame = 1 } };
+        Assert.Equal(NativeSceneActorPhase.Missile, NativeSceneDrawOrder.Corpse(corpse));
+        var active = NativeActorLighting.Corpse(corpse).Resolve(15);
+        Assert.True(active.FullBright && active.Visible);
+
+        corpse.NativeShatter = null;
+        Assert.Equal(NativeSceneActorPhase.Corpse, NativeSceneDrawOrder.Corpse(corpse));
+        Assert.False(NativeActorLighting.Corpse(corpse).Resolve(15).Visible);
+    }
+
+    [Fact]
     public void RealItemAndMissileCommandsUseTheInheritedShaderExactlyOnceWithNativeKindRules()
     {
         var scene = Scene(); scene.Monsters.Add(new MonsterSnapshot { EntityId = 90, NativeUniqueType = 0 });

@@ -393,13 +393,19 @@ public sealed partial class DiabloCombatCommandProcessor
         world.CompleteNativeBarrelActorDeath(target.EntityId);
         if (!world.CombatTargets.Remove(target.EntityId))
             throw new InvalidOperationException("A validated native corpse target disappeared before replacement.");
+        var art = world.CaptureNativeCorpseArt(target, deathDirection);
+        var shatter = art?.StoneShatter == true ? world.Projectiles.Values.FirstOrDefault(projectile =>
+            projectile.Behavior == AuthoritativeProjectileBehavior.StoneCurse
+            && projectile.TargetEntityId == target.EntityId && projectile.LevelId == target.LevelId) : null;
         world.Corpses[target.EntityId] = new AuthoritativeCorpse(
             target.EntityId,
             target.LevelId,
             target.PositionX,
-            target.PositionY, world.CaptureNativeCorpseArt(target, deathDirection),
+            target.PositionY, art,
             target.IsPetrified ? null : target.NativeDeathPresentation
-                ?? world.CreateNativeMonsterDeathPresentation(target, presentationTick, false));
+                ?? world.CreateNativeMonsterDeathPresentation(target, presentationTick, false)) {
+            StoneShatterTile = shatter is null ? null : (shatter.PositionX, shatter.PositionY),
+        };
     }
 
     private bool TryAdvanceSneakAi(

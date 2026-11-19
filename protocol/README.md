@@ -605,11 +605,10 @@ Windows toolchain command.
   current tile, while a petrified walker is hittable at either tile. Nondefault
   movement or petrification uses the tagged
   `godevilution-monster-occupancy-v1` hash extension.
-- Optional `MonsterSnapshot` fields 101-103 and `CorpseSnapshot` fields 5-9
-  carry native art identity, direction and action animation. Corpse field 9
-  selects the final Stone Curse shatter frame. Presentation fields are
-  excluded from canonical gameplay hashing. Older snapshots without art
-  identity keep the legacy marker.
+- Optional monster fields 101-103 and corpse fields 5-10 carry native art and animation.
+  Corpse field 9 selects stone art. Field 10 carries the live missile frame and tile until it settles.
+  Level geometry field 15 carries the native palette roll. The live cursor and palette roll
+  stay out of saves. All are excluded from gameplay hashes, and older peers can omit them.
 - Optional `ObjectSnapshot.native_animation` field 51 carries the native object animation cursor (`_oAnimFrame`, `_oAnimCnt`, `_oAnimDelay`, `_oAnimLen`) for animated objects. It is presentation-only: excluded from canonical hashes, state identity and save bytes; older hosts omit it.
 - Optional `ProjectileSnapshot.native_animation` field 58 carries the server's
   presentation-only native missile graphic, direction and animation cursor

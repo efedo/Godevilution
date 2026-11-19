@@ -23,6 +23,10 @@ public static class NativeSceneDrawOrder
     public static NativeSceneActorPhase Player(PlayerSnapshot value)
         => value.Life > 0 ? NativeSceneActorPhase.Player : NativeSceneActorPhase.DeadPlayer;
 
+    // ProcessStoneCurse draws the live cursor in DrawDungeon's foreground missile phase.
+    public static NativeSceneActorPhase Corpse(CorpseSnapshot value)
+        => value.NativeShatter is null ? NativeSceneActorPhase.Corpse : NativeSceneActorPhase.Missile;
+
     // Vanilla ordinary generated/dropped items use !_iPostDraw. The elevated Magic Rock,
     // quest rewards and expansion items using _iPostDraw are outside the routed profile.
     public static NativeSceneActorPhase Item(bool postDraw)

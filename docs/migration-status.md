@@ -185,8 +185,8 @@ Passing a scoped test or adding a schema version does not close a milestone.
   persistent WeaponExplosion, omitted/empty offer IDs and profiling 27–35 s restores (180 s allowance).
 - Setup schema 15 combines A2 AMP tables and HUD labels with A3 indexed world art and TRNs.
   A3 applies native light tables and Caves/Hell cycling.
-  Palette variants are seeded from the generated layout. Wall masks follow native vision and draw
-  order with RGBA blending. Stone corpses use their terminal shatter frame. Rendered comparisons remain open.
+  Native palette variants use a copy of post-generation RNG and cycles use completed ticks. Wall masks
+  blend retained indices, and petrified kills play 11 shatter ticks. GPU comparisons remain open.
 
 ## Shelved work
 

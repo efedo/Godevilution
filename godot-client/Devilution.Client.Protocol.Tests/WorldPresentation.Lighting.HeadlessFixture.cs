@@ -25,11 +25,14 @@ namespace Godot
         public float Blend { get; private set; } = 1;
         public bool IndexedPalette { get; private set; }
         public ImageTexture? PaletteLookup { get; private set; }
+        public ImageTexture? BlendLookup { get; private set; }
+        public bool CycleBlend { get; private set; }
         public int PalettePhase { get; private set; }
         public int BlendAssignments { get; private set; }
         public void SetShaderParameter(StringName name, ImageTexture value) {
             Texture = value;
             if (name.Text == "native_palette_lookup") PaletteLookup = value;
+            if (name.Text == "native_blend_lookup") BlendLookup = value;
             if (name.Text == "native_lightmap") CurrentMap = value;
             if (name.Text == "native_light_previous") PreviousMap = value;
             if (name.Text == "native_light_walls") WallsMap = value;
@@ -41,11 +44,15 @@ namespace Godot
             if (name.Text == "native_light_origin") { Origin = value; OriginAssignments++; }
         }
         public void SetShaderParameter(StringName name, int value) { if (name.Text == "native_palette_phase") PalettePhase = value; }
-        public void SetShaderParameter(StringName name, bool value) { if (name.Text == "native_indexed_palette") IndexedPalette = value; }
+        public void SetShaderParameter(StringName name, bool value)
+        {
+            if (name.Text == "native_indexed_palette") IndexedPalette = value;
+            if (name.Text == "native_cycle_blend") CycleBlend = value;
+        }
     }
     public sealed class Image : IDisposable
     {
-        public enum Format { R8, Rf, Rgb8 }
+        public enum Format { R8, Rf, Rgb8, Rgba8 }
         public int SetDataCount { get; private set; }
         public byte[] InitialData { get; private set; } = [];
         public static Image CreateFromData(int width, int height, bool mipmaps, Format format, byte[] data) => new() { InitialData = (byte[])data.Clone() };
@@ -67,6 +74,7 @@ namespace Godot
         public bool Visible { get; set; } = true; // CanvasItem/Control startup visibility matches Godot.
         public bool Unlit { get; private set; }
         public bool LightActor { get; private set; }
+        public bool NativeSprite { get; private set; }
         public int Bias { get; private set; }
         public int UniformAssignments { get; private set; }
         public void SetInstanceShaderParameter(StringName name, Vector2 value) {
@@ -76,6 +84,7 @@ namespace Godot
         public void SetInstanceShaderParameter(StringName name, bool value) {
             if (name.Text == "native_light_actor") LightActor = value;
             else if (name.Text == "native_unlit") Unlit = value;
+            else if (name.Text == "native_sprite") { NativeSprite = value; return; }
             else if (name.Text != "native_infravision") return;
             UniformAssignments++;
         }
@@ -94,14 +103,13 @@ namespace Devilution.Client
 
     public partial class WorldPresentation
     {
-        private sealed record HeadlessLightLevel(uint Id, int Width, int Height, IReadOnlySet<int> Blocked) { internal IReadOnlyList<uint> NativePieceLayer { get; init; } = []; internal IReadOnlyList<uint> NativeMegaTileLayer => NativePieceLayer; }
+        private sealed record HeadlessLightLevel(uint Id, int Width, int Height, IReadOnlySet<int> Blocked) { internal IReadOnlyList<uint> NativePieceLayer { get; init; } = []; internal IReadOnlyList<uint> NativeMegaTileLayer => NativePieceLayer; internal int? NativePaletteVariant { get; init; } }
         internal void ProvideTestPalettes(NativeUiCatalog catalog) => nativePaletteAssets = new() { Catalog = catalog };
         internal ImageTexture? PaletteTexture => Material?.PaletteLookup;
         internal (bool Active, int Phase, int Lookups) PaletteBinding => (Material!.IndexedPalette, Material.PalettePhase, Material.PaletteLookup?.InitialData.Length ?? 0);
         private HeadlessLightLevel currentLevel = new(0, 48, 48, new HashSet<int>());
         private AuthoritativeWorldViewport viewport;
         private const int TileSize = 32;
-        private const string NativeTransparencyShader = "";
         private readonly NativeSceneVisibility nativeVisibility = new();
         private float OriginX => (float)viewport.OriginX;
         private float OriginY => (float)viewport.OriginY;
@@ -158,11 +166,13 @@ namespace Devilution.Client
             return (slot.Canvas.Unlit, slot.Canvas.Bias, slot.Canvas.Visible, slot.Canvas.UniformAssignments, lightTestDraws[id]);
         }
 
-        internal void BeginLightTest(Snapshot state, int width = 48, int height = 48, IReadOnlyList<uint>? pieces = null)
+        internal void BeginLightTest(Snapshot state, int width = 48, int height = 48, IReadOnlyList<uint>? pieces = null, int? paletteVariant = null)
         {
             ResetSmoothLightingEpoch();
             snapshot = state;
-            currentLevel = new(state.Players[0].LevelId, width, height, new HashSet<int>()) { NativePieceLayer = pieces ?? [] };
+            currentLevel = new(state.Players[0].LevelId, width, height, new HashSet<int>()) {
+                NativePieceLayer = pieces ?? [], NativePaletteVariant = paletteVariant,
+            };
             viewport = AuthoritativeWorldViewport.Create(808, 520, width, height, 15, 15);
         }
 
@@ -213,6 +223,31 @@ namespace Devilution.Client
         internal byte LightTestLevelAt(int x, int y) => dungeonLight!.At(x, y);
         internal ReadOnlySpan<byte> LightTestPixels => dungeonLightPixels;
         internal ReadOnlySpan<byte> LightTestLuminance => Material!.LuminanceMap!.InitialData;
+
+        // One opaque texel through the actual lookup textures and production canvas binding.
+        internal (byte R, byte G, byte B) RenderLightTestPixel(byte source, int light, bool special, byte? destination = null)
+        {
+            var material = Material!;
+            var canvas = new CanvasItem();
+            if (special) SetRetainedSpecialLighting(canvas, 20, 20);
+            else SetRetainedLightCell(canvas, 20, 20);
+            var row = light == 0 && canvas.NativeSprite ? NativeWorldPalette.FullBrightRow : light;
+            var phase = material.PalettePhase;
+            var pixels = material.PaletteLookup!.InitialData;
+            var offset = ((phase * NativeWorldPalette.RowsPerPhase + row) * 256 + source) * 4;
+            if (destination is { } behind) {
+                var fullBright = (phase * NativeWorldPalette.RowsPerPhase + NativeWorldPalette.FullBrightRow) * 256 * 4;
+                if (material.BlendLookup is not { } blend || !material.Shader!.Code.Contains("#define NATIVE_INDEXED_SURFACE", StringComparison.Ordinal)) {
+                    var background = fullBright + behind * 4;
+                    return ((byte)((pixels[offset] + pixels[background]) / 2), (byte)((pixels[offset + 1] + pixels[background + 1]) / 2),
+                        (byte)((pixels[offset + 2] + pixels[background + 2]) / 2));
+                }
+                var family = material.CycleBlend ? NativeSceneLocation.Caves : NativeSceneLocation.Cathedral;
+                var result = NativeWallPaletteBlend.Resolve(blend.InitialData, family, pixels[offset + 3], behind, phase);
+                offset = fullBright + result * 4;
+            }
+            return (pixels[offset], pixels[offset + 1], pixels[offset + 2]);
+        }
         internal static Vector2 LightTestCell(int x, int y)
         {
             var canvas = new CanvasItem();

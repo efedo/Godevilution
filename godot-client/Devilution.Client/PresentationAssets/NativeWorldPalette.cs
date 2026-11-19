@@ -17,8 +17,7 @@ public static class NativeWorldPalette
         => location == NativeSceneLocation.Town ? NativeUiCatalogFormat.TownPalette
             : string.Create(CultureInfo.InvariantCulture, $"levels/l{(int)location}data/l{(int)location}_{variant}.pal");
 
-    /** LoadRndLvlPal picks one of four palettes after generation; presentation derives its own
-     * seed from generated megatiles so selecting a palette cannot advance authoritative RNG. */
+    /** Stable visual fallback for older peers that do not publish the generation's palette roll. */
     public static int SelectVariant(uint level, IReadOnlyList<uint> generatedTiles)
     {
         var seed = unchecked((2166136261u ^ level) * 16777619);
@@ -30,6 +29,9 @@ public static class NativeWorldPalette
     /** Hell rotates light-table inputs; Caves rotates palette entries after translation. */
     public static byte ResolveIndex(NativeSceneLocation location, int row, byte index, int phase,
         ReadOnlySpan<byte> infravision = default)
+        => DisplayIndex(location, FramebufferIndex(location, row, index, phase, infravision), phase);
+
+    private static byte FramebufferIndex(NativeSceneLocation location, int row, byte index, int phase, ReadOnlySpan<byte> infravision)
     {
         if (row < FullBrightRow && location != NativeSceneLocation.Town) {
             var hell = location == NativeSceneLocation.Hell;
@@ -37,19 +39,25 @@ public static class NativeWorldPalette
         } else if (row == InfravisionRow && infravision.Length == 256) {
             index = infravision[index];
         }
-        return location == NativeSceneLocation.Caves ? Rotate(index, phase) : index;
+        return index;
     }
+
+    public static byte DisplayIndex(NativeSceneLocation location, byte index, int phase)
+        => location == NativeSceneLocation.Caves ? Rotate(index, phase) : index;
 
     public static byte[] BuildLookup(NativeSceneLocation location, ReadOnlySpan<byte> rgb, ReadOnlySpan<byte> infra)
     {
         if (rgb.Length != 768) throw new ArgumentException("A native palette contains 256 RGB triples.", nameof(rgb));
         var phases = PhaseCount(location);
-        var pixels = new byte[phases * RowsPerPhase * 768];
+        var pixels = new byte[phases * RowsPerPhase * 1024];
         for (var phase = 0; phase < phases; phase++)
             for (var row = 0; row < RowsPerPhase; row++)
                 for (var index = 0; index < 256; index++) {
-                    var translated = ResolveIndex(location, row, (byte)index, phase, infra);
-                    rgb.Slice(translated * 3, 3).CopyTo(pixels.AsSpan((phase * RowsPerPhase + row) * 768 + index * 3));
+                    var framebuffer = FramebufferIndex(location, row, (byte)index, phase, infra);
+                    var translated = DisplayIndex(location, framebuffer, phase);
+                    var destination = pixels.AsSpan(((phase * RowsPerPhase + row) * 256 + index) * 4, 4);
+                    rgb.Slice(translated * 3, 3).CopyTo(destination);
+                    destination[3] = framebuffer;
                 }
         return pixels;
     }
@@ -59,22 +67,21 @@ public static class NativeWorldPalette
 
 }
 
-/** Colours advance on the presentation game clock, restarting when a level is loaded. */
+/** diablo.cpp: cycles after completed game updates, and starts over on a level load. */
 public sealed class NativeWorldPaletteCycle
 {
     private uint? level;
-    private double firstTick;
-    private double lastTick;
+    private ulong firstTick;
+    private ulong lastTick;
     public void Reset() => level = null;
 
-    public int Advance(uint nextLevel, NativeSceneLocation location, double tick)
+    public int Advance(uint nextLevel, NativeSceneLocation location, ulong tick)
     {
-        tick = Math.Floor(tick);
         if (level != nextLevel || tick < lastTick) {
             level = nextLevel;
             firstTick = tick;
         }
         lastTick = tick;
-        return (int)((tick - firstTick) % NativeWorldPalette.PhaseCount(location));
+        return (int)((tick - firstTick) % (uint)NativeWorldPalette.PhaseCount(location));
     }
 }

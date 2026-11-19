@@ -302,7 +302,13 @@ public sealed record DiabloCorpseState(
 
     [JsonIgnore]
     public DiabloMonsterAnimationState? Animation { get; init; }
+
+    [JsonIgnore]
+    public DiabloStoneShatterState? NativeShatter { get; init; }
 }
+
+/** A live Stone Curse missile cursor carried by the corpse's presentation only. */
+public readonly record struct DiabloStoneShatterState(uint Frame, int PositionX, int PositionY);
 
 
 /** Immutable protocol-neutral world-object projection. */
@@ -1095,7 +1101,10 @@ public sealed partial class DiabloSimulation
                     corpse.EntityId,
                     corpse.LevelId,
                     corpse.PositionX,
-                    corpse.PositionY) { NativeArt = corpse.NativeArt, Animation = corpse.DeathPresentation?.Capture(tick) })
+                    corpse.PositionY) {
+                    NativeArt = corpse.NativeArt, Animation = corpse.DeathPresentation?.Capture(tick),
+                    NativeShatter = corpse.CaptureStoneShatter(tick),
+                })
                 .ToArray(),
             VictoryTriggered = WorldState.VictoryTriggered,
             Difficulty = this.Difficulty,

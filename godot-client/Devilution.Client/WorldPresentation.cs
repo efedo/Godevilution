@@ -409,6 +409,7 @@ public partial class WorldPresentation : Node2D
     {
         if (targetPreview == target) return;
         targetPreview = target;
+        RefreshPreviewCopy();
         if (retainedPreview is not null && retainedRoot?.Visible == true) retainedPreview.QueueRedraw();
         else QueueRedraw();
     }
@@ -1152,7 +1153,8 @@ public partial class WorldPresentation : Node2D
 
     private void DrawCorpse(CorpseSnapshot corpse)
     {
-        var center = PositionFor(corpse.EntityId, corpse.PositionX, corpse.PositionY);
+        var center = corpse.NativeShatter is { } shatter ? ToScreen(shatter.PositionX, shatter.PositionY)
+            : PositionFor(corpse.EntityId, corpse.PositionX, corpse.PositionY);
         var nativeCorpse = TryDrawNativeMonsterCorpse(corpse, center);
         if (!nativeCorpse) RecordWorldDraw(NativeWorldDrawKind.Corpse, center, false, corpse.EntityId, new Rect2(center - new Vector2(12, 12), new Vector2(24, 24)));
         if (nativeCorpse) return;

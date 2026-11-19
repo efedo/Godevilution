@@ -84,7 +84,7 @@ public sealed partial class AuthoritativeCathedralNativePopulationPolicy
         Bindings = new AuthoritativeNativePopulationBindings(AuthoritativeNativePopulationFamily.Cathedral,
             request.Depth, state, monsters, objects, backingLevel,
             request.Metadata.Population.Monsters.Select(monster => monster.PopulationDefinition).ToArray(),
-            itemProfile, this);
+            itemProfile, this, postGenerationRandomState: coarse.FinalRandomState);
         Reservations = Bindings.Reservations;
         var itemBindingFingerprint = Bindings.ItemBindingFingerprint;
         var liveNativeAis = Bindings.LiveNativeAis;

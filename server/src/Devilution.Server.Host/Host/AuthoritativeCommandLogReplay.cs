@@ -112,7 +112,7 @@ public static class AuthoritativeCommandLogReplay
         var document = AuthoritativeTcpServer.ComposeCohortDocument(
             expected.Generation,
             expected.Identity,
-            adapter.CaptureCohortState(),
+            adapter.CaptureCohortStateForReplay(expected.SerializedModuleState),
             commandServer.CaptureCohortState(),
             expected.NextEntityId,
             expected.Participants.Select(participant =>

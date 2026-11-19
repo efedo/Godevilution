@@ -111,6 +111,8 @@ public sealed class NativeClassSelectingGameHostAdapter : IAuthoritativeFloorEnt
             : runs.Values.Any(run => run.IsEntityIdOccupied(entityId));
 
     public AuthoritativeModuleCohortState CaptureCohortState() => Current.CaptureCohortState();
+    public AuthoritativeModuleCohortState CaptureCohortStateForReplay(string recordedModuleState)
+        => Current.CaptureCohortStateForReplay(recordedModuleState);
 
     public Func<AuthoritativeModuleCohortState> CaptureCohortForDeferredEncoding()
         => Current.CaptureCohortForDeferredEncoding();
