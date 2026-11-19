@@ -88,6 +88,8 @@ public sealed class NativeWorldPaletteTests
         world.BeginLightTest(state);
         world.AdvanceLightTest(view, tick: 800.5);
         Assert.Equal((true, 0, 31 * 18 * 768), world.PaletteBinding);
+        var selected = NativeWorldPalette.Path(NativeSceneLocation.Caves, NativeWorldPalette.SelectVariant(9, []));
+        Assert.Equal(selected, world.ActiveNativeDungeonPalette);
         world.AdvanceLightTest(view, tick: 803.25);
         Assert.Equal(3, world.PaletteBinding.Phase);
         world.SetSmoothLighting(true);
@@ -95,14 +97,17 @@ public sealed class NativeWorldPaletteTests
         Assert.Equal((true, 3, 31 * 18 * 768), world.PaletteBinding);
         world.AdvanceLightTest(null, tick: 803.75);
         Assert.False(world.PaletteBinding.Active);
+        Assert.Null(world.ActiveNativeDungeonPalette);
         world.AdvanceLightTest(view, tick: 804.25);
         Assert.Equal((true, 4, 31 * 18 * 768), world.PaletteBinding);
+        Assert.Equal(selected, world.ActiveNativeDungeonPalette);
         world.SwitchLightTestLevel(13);
         world.AdvanceLightTest(view, tick: 810.25);
         Assert.Equal((true, 0, 31 * 18 * 768), world.PaletteBinding);
         world.SwitchLightTestLevel(0);
         world.AdvanceLightTest(view, tick: 813);
         Assert.False(world.HasLightTestMaterial);
+        Assert.Null(world.ActiveNativeDungeonPalette);
     }
 
     [Fact]

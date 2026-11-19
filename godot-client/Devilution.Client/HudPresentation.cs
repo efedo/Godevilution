@@ -1,4 +1,5 @@
 using Devilution.Client.Protocol;
+using Devilution.Client.PresentationAssets;
 using Devilution.Protocol.V1;
 using Godot;
 
@@ -182,19 +183,20 @@ public partial class HudPresentation : CanvasLayer
 
         for (var index = 0; index < InventoryColumns * VisibleInventoryRows; index++) {
             var cell = new Button {
-                CustomMinimumSize = new Vector2(32, 32),
+                CustomMinimumSize = HasNativeHud ? new Vector2(29, 29) : new Vector2(32, 32),
                 ClipText = true, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-                Text = "·",
+                Text = HasNativeHud ? "" : "·", Flat = HasNativeHud,
             };
             var cellIndex = index;
             cell.Pressed += () => SelectOrMoveInventoryItem(cellIndex);
+            if (HasNativeHud) cell.GuiInput += input => HandleNativeInventoryPointer(cellIndex, input);
             inventoryCells.Add(cell);
             inventoryGrid.AddChild(cell);
         }
 
         for (var index = 0; index < StashLayout.CellCount; index++) {
             var cell = new Button {
-                CustomMinimumSize = new Vector2(32, 32),
+                CustomMinimumSize = HasNativeHud ? new Vector2(29, 29) : new Vector2(32, 32),
                 ClipText = true, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
                 Text = "·",
             };
@@ -238,30 +240,7 @@ public partial class HudPresentation : CanvasLayer
             var equipmentSlot = equipmentIndex >= 0 && equipmentIndex < equipmentSlots.Count
                 ? equipmentSlots[equipmentIndex]
                 : (uint?)null;
-            if (equipmentSlot is not { } slot || currentPlayer is null)
-                return;
-            if (selectedInventoryIndex >= 0 && selectedInventoryIndex < currentPlayer.Inventory.Count) {
-                MoveItemRequested?.Invoke(
-                    new PlayerItemReference {
-                        Location = PlayerItemLocation.Inventory,
-                        Slot = checked((uint)selectedInventoryIndex),
-                        StableItemId = currentPlayer.Inventory[selectedInventoryIndex].State?.StableItemId ?? 0,
-                    },
-                    new PlayerItemReference {
-                        Location = PlayerItemLocation.Equipment,
-                        Slot = slot,
-                    });
-                selectedInventoryIndex = -1;
-                selectedItemReference = null;
-                RefreshSelectedConsumableAvailability();
-                return;
-            }
-            selectedEquipmentSlot = slot;
-            selectedBeltSlot = null;
-            selectedInventoryIndex = -1;
-            ClearSelectedStashItem();
-            selectedItemReference = ResolveSelectedItemReference(currentPlayer);
-            RefreshSelectedConsumableAvailability();
+            if (equipmentSlot is { } slot) SelectEquipmentSlot(slot);
         };
         openSmith.Pressed += () => OpenStoreRequested?.Invoke(1);
         openAdria.Pressed += () => OpenStoreRequested?.Invoke(AuthoritativeWitchStore.StoreId);
@@ -384,6 +363,7 @@ public partial class HudPresentation : CanvasLayer
         lastStatusText = value;
         layoutDirty = true;
         status.Text = value;
+        if (HasNativeHud) status.TooltipText = value;
     }
 
     /** Prevents repeated return requests while the previous connection is being disposed. */
@@ -402,6 +382,7 @@ public partial class HudPresentation : CanvasLayer
         string? selectedSourceKey)
     {
         if (!spellChanges.ShouldUpdate(true, (sources, selectedSourceKey, spellSources.IsVisibleInTree()))) return;
+        ObserveNativeSpellSources(sources, selectedSourceKey);
         selectedSpellText = sources.FirstOrDefault(value => value.Key == selectedSourceKey)?.DisplayName ?? "none";
         if (!spellSources.IsVisibleInTree()) return;
         var rebuild = spellSourceKeys.Count != sources.Count;
@@ -421,7 +402,8 @@ public partial class HudPresentation : CanvasLayer
             spellSources.Clear();
             spellSourceKeys.Clear();
             foreach (var source in sources) {
-                spellSources.AddItem(source.DisplayName);
+                spellSources.AddItem(source.DisplayName, nativeUi?.Catalog is { } catalog
+                    ? NativeSpellIcon(catalog, "data/spelli2", source.SpellId) : null);
                 spellSourceKeys.Add(source.Key);
             }
         }
@@ -459,11 +441,11 @@ public partial class HudPresentation : CanvasLayer
     private void ShowBrightnessCaption(int brightness)
         => brightnessCaption.Text = $"Brightness {brightness} (G / Shift+G)";
 
-    public void Apply(AuthoritativeClientModel model, AuthoritativeClient? client, Task? connectionTask)
+    public void Apply(AuthoritativeClientModel model, AuthoritativeClient? client, Task? connectionTask, string? worldPalette = null)
     {
         UpdateHudClock();
         UpdateNativeHeldPosition();
-        if (!NeedsHudApply(model, client, connectionTask)) return;
+        if (!NeedsHudApply(model, client, connectionTask, worldPalette)) return;
         currentClientConnected = client?.IsConnected == true;
         currentClient = client;
         if (client is { IsConnected: false } && model.Snapshot is not null)
@@ -508,6 +490,7 @@ public partial class HudPresentation : CanvasLayer
         currentPlayer = player;
         selectedItemReference = ResolveSelectedItemReference(player);
         ApplyNativeHeldItem(player);
+        ApplyNativeHudState(model.Snapshot, player, model.RecentEvents, model.RecentEventsEndSequence, worldPalette);
         RefreshSelectedConsumableAvailability();
         ApplyPlayerLabels(player);
         state.Text = player is null
@@ -756,7 +739,7 @@ public partial class HudPresentation : CanvasLayer
             var occupant = inventoryLayout.Occupants[cellIndex];
             var anchor = occupant >= 0 && occupant < inventoryLayout.Anchors.Count ? inventoryLayout.Anchors[occupant] : -1;
             var cell = inventoryCells[cellIndex];
-            cell.Text = occupant < 0 ? "·" : anchor == cellIndex
+            cell.Text = HasNativeHud ? "" : occupant < 0 ? "·" : anchor == cellIndex
                 ? selectedInventoryIndex == occupant ? $"[{occupant + 1}]" : $"{occupant + 1}"
                 : "·";
             cell.TooltipText = occupant >= 0 && player is not null && occupant < player.Inventory.Count
@@ -861,6 +844,34 @@ public partial class HudPresentation : CanvasLayer
         oilTargets.Select(selectedIndex, false);
     }
 
+    private void SelectEquipmentSlot(uint slot)
+    {
+        if (currentPlayer is null) return;
+        if (HasNativeHud && currentPlayer.Equipment.FirstOrDefault(item => item.Slot == slot)?.State is { } toolTarget
+            && ApplyNativeItemTarget(new PlayerItemReference {
+                Location = PlayerItemLocation.Equipment, Slot = slot, StableItemId = toolTarget.StableItemId,
+            })) return;
+        if (HasNativeHud && NativeInventoryToolActive) return;
+        if (selectedInventoryIndex >= 0 && selectedInventoryIndex < currentPlayer.Inventory.Count) {
+            MoveItemRequested?.Invoke(
+                new PlayerItemReference {
+                    Location = PlayerItemLocation.Inventory,
+                    Slot = checked((uint)selectedInventoryIndex),
+                    StableItemId = currentPlayer.Inventory[selectedInventoryIndex].State?.StableItemId ?? 0,
+                },
+                new PlayerItemReference { Location = PlayerItemLocation.Equipment, Slot = slot });
+            selectedInventoryIndex = -1;
+            selectedItemReference = null;
+        } else {
+            selectedEquipmentSlot = slot;
+            selectedBeltSlot = null;
+            selectedInventoryIndex = -1;
+            ClearSelectedStashItem();
+            selectedItemReference = ResolveSelectedItemReference(currentPlayer);
+        }
+        RefreshSelectedConsumableAvailability();
+    }
+
     private void SelectOrMoveInventoryItem(int cellIndex)
     {
         if (selectedStashItemIndex >= 0 && currentPlayer is not null) {
@@ -877,7 +888,13 @@ public partial class HudPresentation : CanvasLayer
         }
 
         var occupant = inventoryLayout.Occupants[cellIndex];
+        if (HasNativeHud && NativeInventoryToolActive && occupant < 0) return;
         if (occupant >= 0) {
+            if (HasNativeHud && currentPlayer is not null && occupant < currentPlayer.Inventory.Count
+                && currentPlayer.Inventory[occupant].State is { } toolTarget
+                && ApplyNativeItemTarget(new PlayerItemReference {
+                    Location = PlayerItemLocation.Inventory, Slot = (uint)occupant, StableItemId = toolTarget.StableItemId,
+                })) return;
             selectedInventoryIndex = occupant;
             selectedEquipmentSlot = null;
             selectedBeltSlot = null;
@@ -988,6 +1005,8 @@ public partial class HudPresentation : CanvasLayer
 
     private void ClearSelectedItem()
     {
+        nativeOilAiming = false;
+        nativeHideHeldCursor = false;
         selectedInventoryIndex = -1;
         selectedBeltSlot = null;
         selectedEquipmentSlot = null;
@@ -1155,6 +1174,11 @@ public partial class HudPresentation : CanvasLayer
     {
         if (appliedHighContrast == highContrastToggle.ButtonPressed) return;
         appliedHighContrast = highContrastToggle.ButtonPressed;
+        if (HasNativeHud) {
+            ApplyNativeUiTheme();
+            nativePanel!.QueueRedraw();
+            nativeMapCanvas?.QueueRedraw();
+        }
         var color = highContrastToggle.ButtonPressed ? Colors.White : new Color("d5d5e5");
         var muted = highContrastToggle.ButtonPressed ? Colors.White : new Color("b2b2c5");
         foreach (var control in new Control[] { status, state, statusEffects, victory, inventory, store, dialog, commandFeedback, diagnostics, brightnessCaption, smoothLightingToggle }) {

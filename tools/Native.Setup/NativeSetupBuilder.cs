@@ -84,10 +84,11 @@ public static class NativeSetupBuilder
             || string.IsNullOrEmpty(state.ProfileDirectory)
             || !File.Exists(Path.Combine(state.ProfileDirectory, TownProfileFileName))
             || new[] { "content", "native_cathedral_population", "native_cathedral_runtime", "native_town_geometry", "native_catacombs_population" }
-                .Any(name => !File.Exists(Path.Combine(state.ProfileDirectory, name, "content-pack.json")))
-            || new[] { state.PlayerPack, state.ScenePack, state.TownerPack, state.ObjectPack, state.MonsterPack, state.ItemPack, state.MissilePack, state.UiPack }
-                .Any(pack => string.IsNullOrWhiteSpace(pack) || !File.Exists(ResourceToFile(repositoryRoot, pack))))
+                .Any(name => !File.Exists(Path.Combine(state.ProfileDirectory, name, "content-pack.json"))))
             return null;
+        string[] packs = [state.PlayerPack, state.ScenePack, state.TownerPack, state.ObjectPack,
+            state.MonsterPack, state.ItemPack, state.MissilePack, state.UiPack];
+        if (packs.Any(string.IsNullOrWhiteSpace)) return null;
         try {
             if (string.IsNullOrEmpty(state.CavesMetadataFingerprint)
                 || CavesPopulationMetadataCompiler.LoadProfileDirectory(state.ProfileDirectory).Fingerprint != state.CavesMetadataFingerprint
@@ -95,12 +96,11 @@ public static class NativeSetupBuilder
                 || HellPopulationMetadataCompiler.LoadProfileDirectory(state.ProfileDirectory).Fingerprint != state.HellMetadataFingerprint) return null;
             var ui = ResourceToFile(repositoryRoot, state.UiPack);
             ValidateUiPack(repositoryRoot, Path.GetDirectoryName(ui)!, Path.GetFileName(ui));
-        } catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or OverflowException or JsonException or FormatException or InvalidOperationException) {
+            for (var i = 0; i < packs.Length - 1; i++)
+                NativeSetupWorldArtPreflight.Validate(PackFolders[i].Folder, ResourceToFile(repositoryRoot, packs[i]));
+        } catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or OverflowException or JsonException or FormatException or InvalidOperationException or KeyNotFoundException) {
             return null;
         }
-        // The all-class setup always publishes both palette catalogs in the same pack.
-        var objectDirectory = Path.GetDirectoryName(ResourceToFile(repositoryRoot, state.ObjectPack))!;
-        if (!File.Exists(Path.Combine(objectDirectory, NativeObjectArtCompiler.CatacombsCatalogFileName))) return null;
         return state;
     }
 
@@ -192,9 +192,8 @@ public static class NativeSetupBuilder
         var published = false;
         try {
             import(staging);
-            for (var i = 0; i < staging.Length; i++)
-                if (!File.Exists(Path.Combine(staging[i], PackFolders[i].Catalog)))
-                    throw new InvalidDataException($"Native setup did not build the {PackFolders[i].Folder} catalog.");
+            for (var i = 0; i < staging.Length - 1; i++)
+                NativeSetupWorldArtPreflight.Validate(PackFolders[i].Folder, Path.Combine(staging[i], PackFolders[i].Catalog));
             ValidateUiPack(repositoryRoot, staging[^1], NativeUiCatalogFormat.FileName);
             using var publication = NativeSetupProfilePublication.LockForReuse(setupRoot);
             var state = createState(packs);

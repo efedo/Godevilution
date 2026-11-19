@@ -42,6 +42,11 @@ public sealed class NativeUiArtImporterTests : IDisposable
         Assert.Equal("gendata/cut2.pal", cut.Palette);
         Assert.False(cut.UsesActivePalette);
 
+        Assert.Equal(NativeAutomapTables.CellCount, pack.Catalog.Automap(0)!.TownTiles!.Length);
+        Assert.Equal((byte)NativeMapType.FenceHorizontal, pack.Catalog.Automap(8)!.Definitions[42 * 2]);
+        Assert.Equal(2000U, pack.Catalog.NextLevelExperience(1));
+        Assert.Null(pack.Catalog.NextLevelExperience(50));
+        Assert.Equal("Sample quest", pack.Catalog.QuestTitle(3001));
         Assert.True(pack.Catalog.TryGetFont(12, out var metrics));
         Assert.Equal(new NativeUiFontMetrics(12, 12, 16, -3, 1), metrics);
         Assert.Equal(4, pack.Catalog.Glyph(12, 'A')!.Advance);
@@ -105,6 +110,7 @@ public sealed class NativeUiArtImporterTests : IDisposable
         pack.Preflight();
 
         Assert.True(result.Sheets >= 100 && result.FontPages >= 50);
+        Assert.Equal(5, pack.Catalog.Data.Automaps!.Count);
         Assert.True(pack.Catalog.TryGetSheet("ctrlpan/panel8", out var panel));
         Assert.Equal(new NativeUiFrame(0, 0, 640, 144), Assert.Single(panel.Frames));
         Assert.True(pack.Catalog.TryGetSheet("data/inv/objcurs", out var cursors));
@@ -158,6 +164,16 @@ public sealed class NativeUiArtImporterTests : IDisposable
             NativeUiTestImages.List(Enumerable.Repeat(CelFrame(width), count).ToArray()));
         void Pcx(string path, int height, byte color, byte[]? palette = null) => Source("ui_art/" + path + ".pcx",
             NativeUiTestImages.Pcx(1, height, 1, Enumerable.Repeat<byte>(0xc1, height).SelectMany(value => new[] { value, color }).ToArray(), palette));
+
+        var townMap = new byte[4 + NativeAutomapTables.CellCount * 2];
+        townMap[0] = townMap[2] = 40;
+        Source(NativeAutomapTables.TownLayoutPath, townMap);
+        for (var family = 0; family <= 4; family++)
+            Source(NativeAutomapTables.AmpPath(family), new byte[192 * 2]);
+
+        Source("txtdata/Experience.tsv", System.Text.Encoding.UTF8.GetBytes("Level\tExperience\n"
+            + string.Join('\n', Enumerable.Range(1, 50).Select(i => $"{i}\t{i * 2000}"))));
+        Source("txtdata/quests/questdat.tsv", System.Text.Encoding.UTF8.GetBytes("qdlvl\tqlstr\n1\tSample quest\n"));
 
         byte[] rgb = new byte[768];
         Source(TownPalette, rgb); Source(MenuPalette, rgb);

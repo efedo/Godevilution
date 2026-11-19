@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
 
@@ -23,26 +24,63 @@ public static class NativeWorldAtlasIndices
 
     public static byte[]? Decode(byte[] png, int width, int height)
     {
-        if (width <= 0 || height <= 0 || (long)width * height > MaximumPixels) return null;
-        ReadOnlySpan<byte> bytes = png;
-        if (!bytes.StartsWith(Signature)) return null;
-        for (var offset = 8; offset <= bytes.Length - 12;) {
-            var length = BinaryPrimitives.ReadUInt32BigEndian(bytes[offset..]);
-            if (length > bytes.Length - offset - 12) return null;
-            var name = bytes.Slice(offset + 4, 4);
-            if (name.SequenceEqual("IEND"u8)) break;
-            if (name.SequenceEqual(ChunkName)) {
-                try {
-                    using var stream = new ZLibStream(new MemoryStream(png, offset + 8, (int)length), CompressionMode.Decompress);
-                    var result = new byte[width * height];
-                    stream.ReadExactly(result);
-                    return stream.ReadByte() == -1 ? result : null;
-                } catch (Exception exception) when (exception is InvalidDataException or EndOfStreamException) {
-                    return null;
-                }
-            }
-            offset += (int)length + 12;
+        try {
+            using var image = new MemoryStream(png, writable: false);
+            var size = LocateIndexPlane(image, width, height);
+            if (size <= 0) return null;
+            using var data = new ZLibStream(new MemoryStream(png, (int)image.Position, size), CompressionMode.Decompress);
+            var result = new byte[width * height];
+            data.ReadExactly(result);
+            return data.ReadByte() == -1 ? result : null;
+        } catch (Exception exception) when (exception is InvalidDataException or EndOfStreamException) {
+            return null;
         }
-        return null;
+    }
+
+    /** Check the private index plane without reading the diffuse PNG data or allocating a decoded atlas. */
+    public static bool HasValidIndexPlane(Stream png, int width, int height)
+    {
+        try {
+            var size = LocateIndexPlane(png, width, height);
+            if (size <= 0) return false;
+            var buffer = ArrayPool<byte>.Shared.Rent(size);
+            try {
+                png.ReadExactly(buffer.AsSpan(0, size));
+                using var data = new ZLibStream(new MemoryStream(buffer, 0, size), CompressionMode.Decompress);
+                Span<byte> pixels = stackalloc byte[8192];
+                var remaining = width * height;
+                while (remaining != 0) {
+                    var count = Math.Min(pixels.Length, remaining);
+                    data.ReadExactly(pixels[..count]);
+                    remaining -= count;
+                }
+                return data.ReadByte() == -1;
+            } finally {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+        } catch (Exception exception) when (exception is InvalidDataException or EndOfStreamException) {
+            return false;
+        }
+    }
+
+    private static int LocateIndexPlane(Stream png, int width, int height)
+    {
+        if (width <= 0 || height <= 0 || (long)width * height > MaximumPixels) return -1;
+        Span<byte> header = stackalloc byte[24];
+        png.ReadExactly(header);
+        if (!header[..8].SequenceEqual(Signature) || BinaryPrimitives.ReadUInt32BigEndian(header[8..]) != 13
+            || !header[12..16].SequenceEqual("IHDR"u8) || BinaryPrimitives.ReadUInt32BigEndian(header[16..]) != width
+            || BinaryPrimitives.ReadUInt32BigEndian(header[20..]) != height) return -1;
+        png.Position += 9; // Rest of IHDR and its checksum.
+        var chunk = header[..8];
+        while (png.Position <= png.Length - 12) {
+            png.ReadExactly(chunk);
+            var length = BinaryPrimitives.ReadUInt32BigEndian(chunk);
+            if (length > png.Length - png.Position - 4 || chunk[4..].SequenceEqual("IEND"u8)) return -1;
+            if (chunk[4..].SequenceEqual(ChunkName))
+                return length <= (long)width * height + 65536 ? (int)length : -1; // zlib overhead.
+            png.Position += length + 4;
+        }
+        return -1;
     }
 }

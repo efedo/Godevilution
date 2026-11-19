@@ -18,9 +18,13 @@ public sealed record NativeUiGlyph(NativeUiSheet Sheet, NativeUiFrame Frame)
     public int Advance => Frame.Width;
 }
 
+public sealed record NativeUiHudLabels(IReadOnlyList<uint> NextLevelExperience, IReadOnlyList<string> QuestTitles);
+
 public sealed record NativeUiCatalogData(int SchemaVersion, string PackId, IReadOnlyList<NativeSpriteSource> Sources,
     IReadOnlyList<NativeUiPalette> Palettes, IReadOnlyList<NativeUiTranslation> Translations,
-    IReadOnlyList<NativeUiSheet> Sheets, IReadOnlyList<NativeUiFontMetrics> Fonts);
+    IReadOnlyList<NativeUiSheet> Sheets, IReadOnlyList<NativeUiFontMetrics> Fonts,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<NativeUiAutomapData>? Automaps = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NativeUiHudLabels? HudLabels = null);
 
 public static class NativeUiCatalogFormat
 {

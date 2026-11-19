@@ -10,8 +10,9 @@ copies, per-run diaries or repeated verification transcripts here.
 
 ## Current delivery position and verification limits
 
-- A1 UI art import publishes a private indexed UI catalog for native panels, cursors,
-  menus, loading screens and bitmap fonts. HUD/menu/screen rendering still awaits its consumer batches.
+- A1 supplies private indexed art and fonts for the HUD, menus and screens. A2 draws native HUD panels,
+  cursors, loot labels and the Town/L1-L16 automap. Partial map discovery lasts across visits in the
+  current session. Screen/menu flows and live visual checks remain open.
 - Depth journeys select a section and enter its real Town stairs/warp using saved hero flags; fresh-host revisits cover that section's floors. Section-scoped Godot runs await the orchestrator.
 - 4.21 — Implemented: native Diablo Adria stock, prices, buy/sell and paid recharge; 360 native cases.
   Purchases bind hydrated offers when supported; legacy peers retain the opening-sequence guard.
@@ -182,7 +183,8 @@ Passing a scoped test or adding a schema version does not close a milestone.
   by Town Portal; shallow travel heals and continues at its reserve. Reserve/pursuit policies belong to the bot.
 - Open parity/robustness work is tracked in inventory 2.10, 4.19, 12.7 and 12.9: Crown life steal,
   persistent WeaponExplosion, omitted/empty offer IDs and profiling 27–35 s restores (180 s allowance).
-- A3 setup schema 14 preserves world indices and applies native light tables and Caves/Hell cycling.
+- Setup schema 15 combines A2 AMP tables and HUD labels with A3 indexed world art and TRNs.
+  A3 applies native light tables and Caves/Hell cycling.
   Palette variants are seeded from the generated layout. Wall masks follow native vision and draw
   order with RGBA blending. Stone corpses use their terminal shatter frame. Rendered comparisons remain open.
 

@@ -20,9 +20,9 @@ public partial class SessionAcceptance
                 await Frame();
             var viewport = GetViewport().GetVisibleRect();
             foreach (var control in new[] { panel, header, world })
-                Require(viewport.Encloses(control.GetGlobalRect().Grow(-0.5f)),
+                Require(!control.IsVisibleInTree() || viewport.Encloses(control.GetGlobalRect().Grow(-0.5f)),
                     $"{control.Name} {control.GetGlobalRect()} is clipped by {viewport}.");
-            Require(!world.GetGlobalRect().Intersects(panel.GetGlobalRect())
+            Require((!panel.IsVisibleInTree() || !world.GetGlobalRect().Intersects(panel.GetGlobalRect()))
                 && !world.GetGlobalRect().Intersects(header.GetGlobalRect()), "HUD obscures the world input area.");
             Require(world.Size.X >= 400 && world.Size.Y >= 200, "The usable world area became too small.");
             Require(main.ObservedPlayerScreenPosition is { } position && world.GetGlobalRect().HasPoint(position),
@@ -120,6 +120,12 @@ public partial class SessionAcceptance
     private async Task SelectTab(TabContainer sections, int index)
     {
         Require(index >= 0 && index < sections.GetTabCount(), $"HUD tab {index} does not exist.");
+        if (!sections.IsVisibleInTree() && sections.HasMeta("native_menu_button")
+            && sections.GetMeta("native_menu_button").AsGodotObject() is Button menu) {
+            await WaitForHudControlLayoutAsync(menu, () => GetViewport().GetVisibleRect(), () => { },
+                "Open native HUD menu", requireEnabled: true);
+            await Click(() => menu.GetGlobalRect().GetCenter());
+        }
         var bar = sections.GetTabBar();
         var deadline = System.Diagnostics.Stopwatch.StartNew();
         int Page() {

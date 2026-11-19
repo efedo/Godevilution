@@ -160,9 +160,7 @@ public sealed class NativeSetupPublicationCrashTests : IDisposable
         var target = NativeSetupProfilePublication.Publish(root, Built("initial", "old"));
         var catalogs = Enumerable.Range(0, 7).Select(i => {
             var path = Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(root), "pack-" + i, "catalog.json");
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, "{}");
-            // Object pack (index 3) publishes its Catacombs sibling catalog, as TryReuse requires.
-            if (i == 3) File.WriteAllText(Path.Combine(Path.GetDirectoryName(path)!, Devilution.Tools.NativeObjectArt.NativeObjectArtCompiler.CatacombsCatalogFileName), "{}");
+            NativeSetupWorldArtFixture.Write(Path.GetDirectoryName(path)!, i);
             return NativeSetupBuilder.FileToResource(root, Path.GetDirectoryName(path)!, "catalog.json");
         }).ToArray();
         var state = new NativeSetupState(NativeSetupFingerprint.SchemaVersion, new string('a', 64), "DIABDAT.MPQ", target, new string('b', 64),

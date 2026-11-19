@@ -9,7 +9,8 @@ namespace Devilution.Diablo.Tests;
 /** Small synthetic rasters for setup-state reuse and publication. */
 internal static class NativeSetupUiFixture
 {
-    public static string Write(string repository, bool complete = true, string? directory = null)
+    public static string Write(string repository, bool complete = true, string? directory = null,
+        string? missing = null)
     {
         directory ??= Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), "native-ui", "setup-fixture");
         Directory.CreateDirectory(Path.Combine(directory, "atlases"));
@@ -26,6 +27,7 @@ internal static class NativeSetupUiFixture
             ..NativeUiArtCompiler.FontTranslations.Select(name => new NativeUiTranslation($"fonts/{name}.trn", new byte[256])),
             new("plrgfx/infra.trn", new byte[256]),
         ];
+        if (missing == "infravision") translations = translations.Where(value => value.Id != "plrgfx/infra.trn").ToArray();
         (string Id, int Frames)[] inventory = complete
             ? [..NativeUiArtCompiler.RequiredSheets(), ("ui_art/but_sml", 15), ..fonts.Select(metrics => ($"fonts/{metrics.Size}-00", 256))]
             : [("test", 1)];
@@ -36,10 +38,16 @@ internal static class NativeSetupUiFixture
             return new NativeUiSheet(sheet.Id, "test.cel", palette, true, new(atlas, 1, 1, bytes.Length, hash),
                 Enumerable.Repeat(new NativeUiFrame(0, 0, 1, 1), sheet.Frames).ToArray());
         }).ToArray();
+        NativeUiAutomapData[] maps = Enumerable.Range(0, 5)
+            .Select(family => new NativeUiAutomapData(family, NativeAutomapTables.AmpPath(family),
+                new byte[NativeAutomapTables.DefinitionBytes], family == 0 ? new byte[NativeAutomapTables.CellCount] : null)).ToArray();
+        var labels = new NativeUiHudLabels(Enumerable.Range(1, 50).Select(level => (uint)level * 1000).ToArray(), ["Quest"]);
         var data = new NativeUiCatalogData(NativeUiCatalogFormat.SchemaVersion, "",
             [..palettes.Select(value => new NativeSpriteSource(value.Id, NativeSpriteCatalogFormat.Sha256(value.Rgb))), new("test.cel", hash),
-                ..translations.Select(trn => new NativeSpriteSource(trn.Id, NativeSpriteCatalogFormat.Sha256(trn.Indices)))],
-            palettes, translations, sheets, fonts);
+                ..translations.Select(trn => new NativeSpriteSource(trn.Id, NativeSpriteCatalogFormat.Sha256(trn.Indices))),
+                ..maps.Select(map => new NativeSpriteSource(map.Source, hash)), new(NativeAutomapTables.TownLayoutPath, hash),
+                new("txtdata/Experience.tsv", hash), new("txtdata/quests/questdat.tsv", hash)],
+            palettes, translations, sheets, fonts, missing == "AMP" ? null : maps, missing == "HUD" ? null : labels);
         data = data with { PackId = NativeUiCatalogFormat.PackId(data) };
         File.WriteAllBytes(Path.Combine(directory, NativeUiCatalogFormat.FileName),
             JsonSerializer.SerializeToUtf8Bytes(data, NativeUiCatalogFormat.Json));

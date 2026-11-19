@@ -11,7 +11,7 @@ namespace Godevilution.Tools.Setup;
  */
 public static class NativeSetupFingerprint
 {
-    public const int SchemaVersion = 14; // A3: preserve native indices in private world atlases.
+    public const int SchemaVersion = 15; // Native AMP and HUD labels, plus indexed world atlases and TRNs.
 
     /** Repository-relative inputs; directories are hashed recursively without bin/obj. */
     public static IReadOnlyList<string> InputPaths { get; } = [
@@ -48,6 +48,7 @@ public static class NativeSetupFingerprint
         "godot-client/Devilution.Client/PresentationAssets/NativeUiCatalogData.cs",
         "godot-client/Devilution.Client/PresentationAssets/NativeUiCatalog.cs",
         "godot-client/Devilution.Client/PresentationAssets/NativeUiPack.cs",
+        "godot-client/Devilution.Client/PresentationAssets/NativeUiAutomapData.cs",
         "tools/Native.Setup",
     ];
 

@@ -12,6 +12,8 @@ public partial class HudPresentation
     private ItemStateSnapshot? heldNativeState;
     private bool heldNativeNeedsRefresh = true;
     private bool hidItemPointer;
+    private bool nativePointerManaged;
+    private bool nativeHideHeldCursor;
     internal string? NativeItemIconFailure { get; private set; }
     private (string? Hash, uint Level)? nativeItemIconBinding;
     private void BindNativeItemIcons(string? hash, uint level)
@@ -64,19 +66,28 @@ public partial class HudPresentation
         var item = NativeItemPresentation.HeldIconState(player, selectedItemReference);
         if (heldNativeNeedsRefresh || !ReferenceEquals(heldNativeState, item)) {
             heldNativeNeedsRefresh = false; heldNativeState = item; heldNativeIcon.Texture = NativeIcon(item);
-            heldNativeIcon.Visible = heldNativeIcon.Texture is not null;
             if (heldNativeIcon.Texture is { } texture) heldNativeIcon.Size = texture.GetSize();
         }
-        if (heldNativeIcon.Visible && Input.MouseMode == Input.MouseModeEnum.Visible) {
+        heldNativeIcon.Visible = heldNativeIcon.Texture is not null && !nativeHideHeldCursor;
+        if (!nativePointerManaged) SetSoftwarePointer(heldNativeIcon.Visible);
+        UpdateNativeHeldPosition();
+    }
+
+    private void SetSoftwarePointer(bool softwareVisible)
+    {
+        if (softwareVisible && Input.MouseMode == Input.MouseModeEnum.Visible) {
             Input.MouseMode = Input.MouseModeEnum.Hidden; hidItemPointer = true;
-        } else if (!heldNativeIcon.Visible && hidItemPointer) {
+        } else if (!softwareVisible && hidItemPointer) {
             if (Input.MouseMode == Input.MouseModeEnum.Hidden) Input.MouseMode = Input.MouseModeEnum.Visible;
             hidItemPointer = false;
         }
-        UpdateNativeHeldPosition();
     }
+
+    partial void ReleaseNativeMenuCursor();
+
     public override void _ExitTree()
     {
-        if (hidItemPointer && Input.MouseMode == Input.MouseModeEnum.Hidden) Input.MouseMode = Input.MouseModeEnum.Visible;
+        SetSoftwarePointer(false);
+        ReleaseNativeMenuCursor();
     }
 }

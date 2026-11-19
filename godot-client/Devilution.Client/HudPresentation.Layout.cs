@@ -141,6 +141,7 @@ public partial class HudPresentation
         interactions.AddChild(dialog);
         interactions.AddChild(diagnosticsToggle);
         interactions.AddChild(diagnostics);
+        InstallNativeHud();
         UpdateLayout();
     }
 
@@ -196,6 +197,7 @@ public partial class HudPresentation
         if (sidePanel is null || !NeedsLayout())
             return;
         var size = GetViewport().GetVisibleRect().Size;
+        if (HasNativeHud) { UpdateNativeHudLayout(size); return; }
         var sideWidth = Mathf.Clamp(size.X * 0.34f, 400, 480);
         sidePanel.Size = new Vector2(sideWidth, Math.Max(1, size.Y - 24));
         sidePanel.Position = new Vector2(HudViewportLayout.SidePanelX(size.X, sidePanel.Size.X), 12);

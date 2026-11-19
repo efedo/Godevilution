@@ -45,6 +45,9 @@ public partial class WorldPresentation
     private NativeUiAssets? nativePaletteAssets;
     private ImageTexture? nativePaletteLookup;
     private uint? nativePaletteLevel;
+    private string? nativePalettePath;
+    internal string? ActiveNativeDungeonPalette
+        => nativePaletteActive && nativePaletteLevel.HasValue ? nativePalettePath : null;
     private ShaderMaterial? nativePaletteMaterial;
     private int nativePalettePhase = -1;
 
@@ -65,7 +68,8 @@ public partial class WorldPresentation
             nativePaletteLookup = null;
             var catalog = (nativePaletteAssets ??= new()).Catalog;
             var variant = NativeWorldPalette.SelectVariant(level, currentLevel.NativeMegaTileLayer);
-            if (catalog is not null && catalog.Palette(NativeWorldPalette.Path(location, variant)) is { IsEmpty: false } palette
+            nativePalettePath = NativeWorldPalette.Path(location, variant);
+            if (catalog is not null && catalog.Palette(nativePalettePath) is { IsEmpty: false } palette
                 && catalog.Translation(NativeWorldPalette.InfraTranslation) is { Length: 256 } infra) {
                 var pixels = NativeWorldPalette.BuildLookup(location, palette.Span, infra.Span);
                 using var image = Image.CreateFromData(256, pixels.Length / 768, false, Image.Format.Rgb8, pixels);

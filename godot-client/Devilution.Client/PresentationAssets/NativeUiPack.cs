@@ -62,7 +62,7 @@ public sealed class NativeUiPack
         return indices;
     }
 
-    public byte[] LoadRgba(string id, string? activePalette = null, string? translationId = null)
+    public byte[] LoadRgba(string id, string? activePalette = null, string? translationId = null, bool skipIndexZero = false)
     {
         if (!Catalog.TryGetSheet(id, out var sheet)) throw new InvalidDataException($"Unknown native UI sheet '{id}'.");
         var paletteId = sheet.UsesActivePalette && activePalette is not null ? activePalette : sheet.Palette;
@@ -70,11 +70,12 @@ public sealed class NativeUiPack
         var translation = translationId is null ? default : Catalog.Translation(translationId);
         if (palette.IsEmpty || translationId is not null && translation.IsEmpty)
             throw new InvalidDataException($"Native UI sheet '{id}' has no requested palette '{paletteId}' or TRN '{translationId}'.");
-        return Colorize(LoadIndices(id), palette.Span, translation.Span);
+        return Colorize(LoadIndices(id), palette.Span, translation.Span, skipIndexZero);
     }
 
     /** Applies a native font TRN, then maps opaque indices through the chosen palette. */
-    public static byte[] Colorize(ReadOnlySpan<byte> indices, ReadOnlySpan<byte> palette, ReadOnlySpan<byte> translation = default)
+    public static byte[] Colorize(ReadOnlySpan<byte> indices, ReadOnlySpan<byte> palette, ReadOnlySpan<byte> translation = default,
+        bool skipIndexZero = false)
     {
         if (indices.Length % 2 != 0 || indices.Length > MaximumAtlasPixels * 2 || palette.Length != 768
             || (!translation.IsEmpty && translation.Length != 256))
@@ -82,7 +83,7 @@ public sealed class NativeUiPack
         var rgba = new byte[checked(indices.Length * 2)];
         for (int i = 0, pixel = 0; i < indices.Length; i += 2, pixel += 4) {
             var index = indices[i];
-            if (indices[i + 1] == 0) continue;
+            if (indices[i + 1] == 0 || skipIndexZero && index == 0) continue;
             var color = (translation.IsEmpty ? index : translation[index]) * 3;
             palette.Slice(color, 3).CopyTo(rgba.AsSpan(pixel, 3));
             rgba[pixel + 3] = indices[i + 1];

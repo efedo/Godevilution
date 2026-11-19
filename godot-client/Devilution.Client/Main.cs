@@ -243,6 +243,7 @@ public partial class Main : Node2D
         worldFrame.AddChild(world);
         hud = new HudPresentation();
         AddChild(hud);
+        WireNativeHudCommands(hud);
         AddChild(screenBrightness);
         LoadBrightness();
         LoadHelperOverlays();
@@ -580,8 +581,9 @@ public partial class Main : Node2D
             selectedSpellSourceKey);
         selectedSpellSourceKey = selectedSpell?.Key;
         hud?.SetSpellSources(spellSources, selectedSpellSourceKey);
-        hud?.Apply(model, client, connectionTask);
+        hud?.Apply(model, client, connectionTask, world?.ActiveNativeDungeonPalette);
         hud?.SetSessionWarning(localSessionWarning);
+        UpdateNativeHudFrame(selectedSpell);
         if (sessionStatusOverride is not null)
             hud?.SetStatus(sessionStatusOverride);
         hudMilliseconds += FrameCostElapsed(hudStarted);
@@ -651,6 +653,10 @@ public partial class Main : Node2D
                 GetViewport().SetInputAsHandled();
                 return;
             }
+            if (hud?.HandleNativeHudKey(key) == true) {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
             // Arrows step one grid axis; WASD walk screen-relative and keep walking while held.
             var direction = key.Keycode switch {
                 Key.Up => Vector2I.Up,
@@ -683,16 +689,8 @@ public partial class Main : Node2D
                 QueueIfConnected(new Command { RefillManaRequested = new RefillManaRequested() });
             if (key.Keycode == Key.X)
                 DropHeldItemAtPlayer();
-            if (key.Keycode == Key.F) {
-                var player = model.Snapshot?.Players.FirstOrDefault();
-                if (player is not null) {
-                    Queue(new Command {
-                        SetFriendlyModeRequested = new SetFriendlyModeRequested {
-                            FriendlyMode = player.HostileMode,
-                        },
-                    });
-                }
-            }
+            if (key.Keycode == Key.F)
+                RequestFriendlyModeToggle();
             if (key.Keycode is Key.Q or Key.E)
                 CycleSpellSource(key.Keycode == Key.E ? 1 : -1);
         }
@@ -700,6 +698,10 @@ public partial class Main : Node2D
         if (@event is InputEventMouseButton mouse && mouse.Pressed && client?.IsConnected == true) {
             if (!worldFrame.GetGlobalRect().HasPoint(mouse.Position))
                 return;
+            if (hud?.HandleNativeMapWheel(mouse) == true) {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
             CancelTravel("Travel cancelled by manual input.");
             var target = world?.ScreenToTile(mouse.Position) ?? Vector2I.Zero;
             world?.SetTargetPreview(target);
@@ -762,6 +764,10 @@ public partial class Main : Node2D
                 GetViewport().SetInputAsHandled();
                 return;
             }
+            if (hud?.NativeOilAiming == true) {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
             if (player is not null
                 && hud?.SelectedItemReference is { } selectedItem
                 && AuthoritativeItemDropRules.IsCarriedItem(player, selectedItem)) {
@@ -794,6 +800,8 @@ public partial class Main : Node2D
                 GetViewport().SetInputAsHandled();
                 return;
             }
+            if (!spellSourceArmed && hud?.NativeGroundTileAt(mouse.Position) is { } labelTile)
+                target = labelTile;
             // A resident's upper body may cover another floor cell. Resolve its real
             // sprite before the tile-based dialogue selectors, preserving drop/spell/Ctrl-walk input above.
             if (!spellSourceArmed && world?.NativeTownerTileAt(mouse.Position) is { } residentTile

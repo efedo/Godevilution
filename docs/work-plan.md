@@ -209,14 +209,12 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
 
 ### Phase 3: Complete client
 
-- A1 UI art import is implemented. Setup publishes an indexed UI pack with palettes and
-  font metrics for the HUD, screen and menu batches. A2 HUD and A4/C screen binding remain open.
-
-- Remaining panels and flows: quests, the full store set, belt, spellbook
-  details, automap, death and game-over, main menu and options.
-- A3 completes indexed world palettes and lighting, Caves/Hell cycling, native vision-driven wall
-  masks and foreground order, and stone corpses. GPU frame comparison awaits the art/audio/menu pass.
-- Effects and audio remain queued.
+- A1 publishes an indexed UI pack with palettes and font metrics.
+- A2 uses the pack for the native HUD and automap, with AMP tables and HUD labels.
+- A3 uses indexed world palettes and lighting, Caves/Hell cycling, vision-driven wall masks, native
+  foreground order and stone corpses. Setup schema 15 combines A2 and A3. GPU comparison awaits the
+  art/audio/menu pass.
+- Remaining work includes quest and store flows, live HUD and automap parity, screens, menus and audio.
 - Move the acceptance harness out of the shipped client assembly or behind a
   build flag; stop adding a root launcher per scenario.
 
