@@ -191,3 +191,41 @@ internal sealed class NativeRetreatRoute
         throw new InvalidOperationException($"Native retreat exceeded 1024 settled steps on L{origin} to L{destination}.");
     }
 }
+
+/** Portal detours preserve the exact floor and mandatory warp walk instead of spending every reserved potion in transit. */
+internal sealed class NativeRetreatSupplies(NativeCavesCombatBudget budget, NativeCavesCombatRecovery recovery)
+{
+    private bool active;
+    private bool unavailable;
+
+    internal bool Due(Snapshot snapshot)
+    {
+        var player = snapshot.Players.Single();
+        if (active || unavailable || player.Life <= 0 || !NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) return false;
+        var supply = NativeHealingBeltRefill.Supply(player);
+        budget.Exhausted(snapshot, supply);
+        return (supply <= NativeJourneySafety.WarriorReserve(player.LevelId)
+                || budget.Spent >= NativeCavesCombatBudget.PotionsWithoutProgress - 1)
+            && (NativeTownPortalRetreat.Scrolls(player) > 0 || NativeTownPortalRetreat.OwnedPortal(snapshot, player.LevelId) is not null);
+    }
+
+    internal async Task<bool> CheckAsync(Func<Snapshot> observe, Func<Task<bool>> portalRestock)
+    {
+        var before = observe();
+        if (!Due(before)) return false;
+        var player = before.Players.Single();
+        var level = player.LevelId;
+        var supply = NativeHealingBeltRefill.Supply(player);
+        active = true;
+        try {
+            if (!await recovery.TryPortalRestockAsync(level, portalRestock)) { unavailable = true; return false; }
+            var after = observe().Players.Single();
+            var replenished = NativeHealingBeltRefill.Supply(after);
+            if (after.Life <= 0 || after.LevelId != level || replenished <= supply
+                || replenished <= NativeJourneySafety.WarriorReserve(level))
+                throw new InvalidOperationException($"Native L{level} retreat portal restock did not return to its floor with replenished healing supplies.");
+            budget.Restocked(replenished); // Only an actual bounded Town round trip refunds the walking stock.
+            return true;
+        } finally { active = false; }
+    }
+}

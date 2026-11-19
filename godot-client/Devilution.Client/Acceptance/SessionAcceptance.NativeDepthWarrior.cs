@@ -470,6 +470,10 @@ public partial class SessionAcceptance
                 await WaitForNativeDeepCombatAsync(main, "Native travel action boundary");
                 if (main.ObservedSnapshot!.Players.Single().LevelId != player.LevelId)
                     continue; // Clearing finished an interrupted walk onto a trigger.
+                if (routeBlocked && !flee && !NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) {
+                    await ApproachRejectedNativeWarriorRouteAsync(main, destination);
+                    if (main.ObservedSnapshot!.Players.Single().LevelId != player.LevelId) continue;
+                }
                 // Journey and resume run in separate processes, so the phase keeps their route evidence apart.
                 var routeDirectory = System.IO.Path.Combine(directory, "native-warrior-routes",
                     System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE") ?? "phase",
@@ -537,6 +541,27 @@ public partial class SessionAcceptance
     }
 
     /** Already-stopped travel is stopped; reveal and hover can also finish a prior cancellation. */
+    /** A far unseen actor can seal a stair throat; approach with visible waypoints before retrying its full native path. */
+    private async Task ApproachRejectedNativeWarriorRouteAsync(Main main, uint destination)
+    {
+        var snapshot = main.ObservedSnapshot!;
+        var player = snapshot.Players.Single();
+        var geometry = DepthGeometryFromSnapshot(snapshot, player.LevelId);
+        var route = geometry.WarpTriggers.SingleOrDefault(value => value.Available && value.TargetLevelId == destination);
+        if (route is null || NativeObjectApproachPath.RouteWaypoint(snapshot, geometry, route.TriggerX, route.TriggerY,
+                (x, y) => IsRenderedWorldTileVisible(main, x, y)) is not { } waypoint) return;
+        GD.Print($"Native L{player.LevelId} rejected route: revealing the stair approach via ({waypoint.X},{waypoint.Y}) before retrying L{destination}.");
+        var sequence = main.ObservedLastQueuedSequence;
+        await Click(main.ObservedTileScreenPosition(waypoint.X, waypoint.Y), walk: true);
+        await Until(() => main.ObservedLastQueuedSequence > sequence, "Native stair approach did not queue its ordinary walk.", 5);
+        Require(main.ObservedQueuedCommandMatchesIntent(sequence + 1) && main.ObservedLastQueuedIntent == Command.IntentOneofCase.MoveRequested,
+            "Native stair approach queued an unrelated action.");
+        var receipt = await WaitForNativeDeepCombatAsync(main, "Native rejected-route approach", sequence + 1);
+        Require(receipt is not null && (Devilution.Client.Protocol.AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt)
+            || receipt.Status == CommandStatus.Rejected && receipt.RejectReason is CommandRejectReason.NotAllowed or CommandRejectReason.InvalidTarget or CommandRejectReason.TooLate),
+            $"Native stair approach failed: {receipt?.Status}/{receipt?.RejectReason}.");
+    }
+
     private async Task StopNativeTravelAsync(Main main)
     {
         var control = (Button)main.FindChild("CancelTravel", true, false);

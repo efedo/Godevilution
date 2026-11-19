@@ -328,7 +328,7 @@ internal sealed class NativeCavesCombatRecovery
     {
         var level = player.LevelId;
         if (!clearing.TryGetValue(level, out var budget))
-            clearing[level] = budget = new(snapshot, supply, () => retreats.Remove(level));
+            clearing[level] = budget = new(snapshot, supply, () => Progressed(level));
         return budget;
     }
 
@@ -337,15 +337,31 @@ internal sealed class NativeCavesCombatRecovery
         foreach (var budget in clearing.Values) budget.Restocked(supply);
     }
 
-    internal async Task RestockAsync(uint level, Func<uint, bool, Task> travel, Func<Task> restock,
-        Func<Task<IReadOnlyList<uint>>>? escapeToTown = null, Func<Task<bool>>? portalRestock = null)
+    internal void Progressed(uint level) => retreats.Remove(level);
+
+    private void RecordRetreat(uint level)
     {
         if (!SupportsLevel(level)) throw new ArgumentOutOfRangeException(nameof(level));
-        var warpDepth = NativeDungeonFamilies.At(level)!.FirstDepth;
         var count = retreats.GetValueOrDefault(level);
         if (count >= 2)
             throw new InvalidOperationException($"Native L{level} clearing made no progress after two retreat/restock trips.");
         retreats[level] = count + 1;
+    }
+
+    /** Transit may resupply without abandoning its required warp destination or recursively starting a walking retreat. */
+    internal async Task<bool> TryPortalRestockAsync(uint level, Func<Task<bool>> portalRestock)
+    {
+        RecordRetreat(level);
+        if (!await portalRestock()) return false;
+        Restocked();
+        return true;
+    }
+
+    internal async Task RestockAsync(uint level, Func<uint, bool, Task> travel, Func<Task> restock,
+        Func<Task<IReadOnlyList<uint>>>? escapeToTown = null, Func<Task<bool>>? portalRestock = null)
+    {
+        RecordRetreat(level);
+        var warpDepth = NativeDungeonFamilies.At(level)!.FirstDepth;
         if (portalRestock is not null && await portalRestock()) { Restocked(); return; }
         IReadOnlyList<uint> returnLevels;
         if (escapeToTown is not null) {

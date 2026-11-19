@@ -7,6 +7,151 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed class NativeRetreatRouteTests
 {
     [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task ALongWarpRetreatRestocksThroughItsPortalBeforeTheReserveOrNoDamageBudgetIsSpent(bool reserve)
+    {
+        var scene = PortalRetreatScene(); var player = scene.Players[0];
+        var budget = new NativeCavesCombatBudget(scene, 16);
+        var recovery = new NativeCavesCombatRecovery(); var supplies = new NativeRetreatSupplies(budget, recovery);
+        var remaining = reserve ? 4 : 14;
+        SetHealingSupply(player, remaining);
+        // Full life is the post-potion snapshot, not a reason to keep walking under fire.
+        Assert.True(supplies.Due(scene));
+        var enterCalls = 0; var shops = 0;
+        var result = await supplies.CheckAsync(() => scene, () => NativeTownPortalRetreat.RoundTripAsync(() => scene,
+            () => Task.CompletedTask, () => {
+                scene.Portals.Add(new PortalSnapshot { PortalId = 536870912, OwnerEntityId = 1,
+                    SourceLevelId = 13, SourcePositionX = 27, SourcePositionY = 49, DestinationLevelId = 0,
+                    DestinationPositionX = 57, DestinationPositionY = 40, Bidirectional = true, RemainingTicks = 1 });
+                return Task.CompletedTask;
+            }, portal => {
+                Assert.Equal(536870912U, portal.PortalId); enterCalls++;
+                player.LevelId = player.LevelId == 0 ? 13U : 0U;
+                if (player.LevelId == 13) scene.Portals.Clear();
+                return Task.CompletedTask;
+            }, () => { shops++; SetHealingSupply(player, 16); return Task.CompletedTask; }));
+        Assert.True(result); Assert.Equal(2, enterCalls); Assert.Equal(1, shops);
+        Assert.Equal(13U, player.LevelId); Assert.Empty(scene.Portals);
+        Assert.All(scene.Monsters, monster => Assert.Equal(80, monster.HitPoints));
+        Assert.Equal(0, budget.Spent); Assert.False(supplies.Due(scene));
+        // A portal detour does not prove the native Town-warp endpoint. The walk resumes on L13.
+        var warp = new NativeTownWarpJourney.Observation(player.LevelId, false, player.PositionX, player.PositionY);
+        var proof = await NativeTownWarpJourney.RunAsync(13, () => warp, destination => {
+            warp = new(destination, true, destination == 0 ? 41 : 27, destination == 0 ? 81 : 49);
+            return Task.CompletedTask;
+        });
+        Assert.True(proof.OpenedDuringLeg);
+    }
+
+    [Fact]
+    public async Task PortalResuppliesKeepTheCumulativeTwoTripNoDamageGuard()
+    {
+        var scene = PortalRetreatScene(); var player = scene.Players[0];
+        var budget = new NativeCavesCombatBudget(scene, 16); var recovery = new NativeCavesCombatRecovery();
+        var supplies = new NativeRetreatSupplies(budget, recovery); var trips = 0;
+        Task<bool> Restock() { trips++; SetHealingSupply(player, 16); return Task.FromResult(true); }
+        for (var attempt = 0; attempt < 2; attempt++) {
+            SetHealingSupply(player, 14);
+            Assert.True(await supplies.CheckAsync(() => scene, Restock));
+        }
+        SetHealingSupply(player, 14);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => supplies.CheckAsync(() => scene, Restock));
+        Assert.Contains("no progress after two retreat/restock trips", error.Message);
+        Assert.Equal(2, trips);
+        Assert.All(scene.Monsters, monster => Assert.Equal(80, monster.HitPoints));
+    }
+
+    [Fact]
+    public async Task AnImpossiblePortalFallsBackOnceWithoutRefundingTheOldPotionGuard()
+    {
+        var scene = PortalRetreatScene(); var player = scene.Players[0];
+        var budget = new NativeCavesCombatBudget(scene, 16);
+        var supplies = new NativeRetreatSupplies(budget, new NativeCavesCombatRecovery()); var tries = 0;
+        SetHealingSupply(player, 14);
+        Task<bool> Impossible() { tries++; return Task.FromResult(false); }
+        Assert.False(await supplies.CheckAsync(() => scene, Impossible));
+        Assert.False(await supplies.CheckAsync(() => scene, Impossible));
+        Assert.Equal(1, tries); Assert.Equal(2, budget.Spent);
+        SetHealingSupply(player, 13);
+        Assert.True(budget.Exhausted(scene, 13));
+    }
+
+    [Theory]
+    [InlineData("wrong-floor")] [InlineData("no-potions")]
+    public async Task AReportedPortalRestockMustActuallyReturnWithReplenishedSupplies(string failure)
+    {
+        var scene = PortalRetreatScene(); var player = scene.Players[0];
+        var supplies = new NativeRetreatSupplies(new NativeCavesCombatBudget(scene, 16), new NativeCavesCombatRecovery());
+        SetHealingSupply(player, 4);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => supplies.CheckAsync(() => scene, () => {
+            if (failure == "wrong-floor") { player.LevelId = 0; SetHealingSupply(player, 16); }
+            return Task.FromResult(true);
+        }));
+        Assert.Contains("return to its floor with replenished healing supplies", error.Message);
+    }
+
+    [Fact]
+    public void HealthyShallowTravelAndDeepTravelWithSuppliesDoNotStartPortalRestockLoops()
+    {
+        var scene = PortalRetreatScene(); var player = scene.Players[0];
+        var supplies = new NativeRetreatSupplies(new NativeCavesCombatBudget(scene, 16), new NativeCavesCombatRecovery());
+        Assert.False(supplies.Due(scene)); // TP scrolls are present, but no healing has been spent.
+        player.LevelId = 6; SetHealingSupply(player, 2);
+        Assert.False(supplies.Due(scene));
+        player.LevelId = 13; player.Inventory.Clear(); // Neither a scroll nor a return portal exists.
+        Assert.False(supplies.Due(scene));
+    }
+
+    [Fact]
+    public async Task ReachingTheReserveDuringAnActiveWalkInterruptsBeforeAnotherStepAndPreservesItsReceipt()
+    {
+        var scene = PortalRetreatScene(); var player = scene.Players[0];
+        SetHealingSupply(player, 5); player.Life = 7200;
+        player.CombatMode = PlayerCombatMode.WalkSouthwards;
+        player.NativeWalkPathPending = true; player.CurrentAction = new PlayerActionSnapshot { Kind = PlayerActionKind.Move };
+        var budget = new NativeCavesCombatBudget(scene, 5);
+        var supplies = new NativeRetreatSupplies(budget, new NativeCavesCombatRecovery());
+        var receipt = new CommandResult { ClientSequence = 10, AppliedTick = 100, Status = CommandStatus.Accepted };
+        scene.Tick = 100;
+        var boundary = new AcceptanceCommandBoundary.Observation(scene, receipt, 10, 0) { ReceiptIntentSequence = 10 };
+        var healCalls = 0;
+        var moveReceipt = await NativeDeepCombatWait.WaitAsync(() => boundary,
+            () => throw new Exception("The reserve must interrupt before another walk frame"), () => {
+                healCalls++; SetHealingSupply(player, 4); player.Life = 15488;
+                return Task.CompletedTask;
+            }, _ => true, _ => false, "Retreat walk", expectedIntent: 10,
+            interrupt: snapshot => supplies.Due(snapshot));
+        Assert.Equal(receipt, moveReceipt); Assert.Equal(1, healCalls);
+        Assert.True(player.NativeWalkPathPending); // The real portal driver cancels this path before its cast.
+        Assert.True(await supplies.CheckAsync(() => scene, () => {
+            player.NativeWalkPathPending = false; player.CombatMode = PlayerCombatMode.Stand; player.CurrentAction = null;
+            SetHealingSupply(player, 16); return Task.FromResult(true);
+        }));
+        Assert.Equal(0, budget.Spent);
+    }
+
+    private static Snapshot PortalRetreatScene()
+    {
+        var player = new PlayerSnapshot { EntityId = 1, LevelId = 13, PositionX = 27, PositionY = 49, Life = 15488, LifeMaximum = 15488 };
+        player.Inventory.Add(new ItemSnapshot { ItemSeed = 99, State = new ItemStateSnapshot { StableItemId = 2127,
+            SpellId = 39, SpellSourceKind = ItemSpellSourceKind.ConsumableItem } });
+        SetHealingSupply(player, 16);
+        var scene = new Snapshot { Players = { player } };
+        foreach (var point in new[] { (25, 44), (26, 43), (27, 43) })
+            scene.Monsters.Add(new MonsterSnapshot { EntityId = (uint)(point.Item2 * 112 + point.Item1), LevelId = 13,
+                PositionX = point.Item1, PositionY = point.Item2, Alive = true, NativeMonsterType = 102, NativeAi = "Succubus", HitPoints = 80 });
+        return scene;
+    }
+
+    private static void SetHealingSupply(PlayerSnapshot player, int count)
+    {
+        for (var index = player.Inventory.Count - 1; index >= 0; index--)
+            if (player.Inventory[index].State.ItemActionKind == ItemActionKind.RestoreFullLife) player.Inventory.RemoveAt(index);
+        for (var index = 0; index < count; index++) player.Inventory.Add(new ItemSnapshot { ItemSeed = (uint)(100 + index),
+            State = new ItemStateSnapshot { StableItemId = 2181, ItemActionKind = ItemActionKind.RestoreFullLife } });
+    }
+
+    [Theory]
     [InlineData(9U)] [InlineData(13U)]
     public void ASafeFamilyTownWarpIsPreferredToWalkingBackThroughEveryFloor(uint level)
     {

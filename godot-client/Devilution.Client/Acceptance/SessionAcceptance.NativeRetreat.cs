@@ -12,7 +12,8 @@ public partial class SessionAcceptance
         using var escape = nativeCavesCombatRecovery.BeginEscape(true);
         var initial = main.ObservedSnapshot!;
         var origin = initial.Players.Single().LevelId;
-        var budget = new NativeCavesCombatBudget(initial, NativeHealingSupply(initial.Players.Single()));
+        var budget = new NativeCavesCombatBudget(initial, NativeHealingSupply(initial.Players.Single()), () => nativeCavesCombatRecovery.Progressed(origin));
+        var supplies = new NativeRetreatSupplies(budget, nativeCavesCombatRecovery);
         if (!NativeHellTravelPolicy.Applies(origin)) await OpenNativeWarriorCatacombsDoorsAsync(main, destination);
         GD.Print($"Native retreat L{origin}->L{destination}: taking short walk steps away from known packs.");
         var route = new NativeRetreatRoute();
@@ -27,11 +28,25 @@ public partial class SessionAcceptance
             return combatNeeded = route.NeedsDefense(snapshot, destination);
         }
         uint? defending = null;
+        async Task<bool> Resupply()
+        {
+            if (!supplies.Due(main.ObservedSnapshot!)) return false;
+            GD.Print($"Native L{origin} walking escape: taking a Town Portal restock detour before the healing reserve or no-progress budget is spent; "
+                + DescribeNativeWarriorSurroundings(main));
+            var restored = await supplies.CheckAsync(() => main.ObservedSnapshot!, () => RestockViaNativeTownPortalAsync(main));
+            combatTick = null;
+            if (restored) defending = null;
+            return restored;
+        }
+        bool Interrupt(Snapshot snapshot) => supplies.Due(snapshot) || NeedsCombat(snapshot);
         async Task<bool> ClearBlocker()
         {
             if (NativePackWithdrawal.NeedsServerStop(main.ObservedSnapshot!.Players.Single()))
                 await CancelNativeCavesRouteAsync(main, guard: null);
-            var fought = await NativeCavesExitDefense.ClearAsync(() => main.ObservedSnapshot!, true, true, () => CheckNativeJourneySafetyAsync(main, adjacentOnly: true), async (target, attacks) => {
+            var fought = await NativeCavesExitDefense.ClearAsync(() => main.ObservedSnapshot!, true, true, async () => {
+                await Resupply();
+                await CheckNativeJourneySafetyAsync(main, adjacentOnly: true);
+            }, async (target, attacks) => {
                 if (defending != target)
                     GD.Print($"Native L{origin} exit blocked: focusing adjacent monster {target} until it dies or leaves the gap.");
                 defending = target;
@@ -40,7 +55,8 @@ public partial class SessionAcceptance
                 return used;
             });
             combatTick = null;
-            RequireBudget(); // Only actual monster damage/death refunds the cumulative walking expenditure.
+            await Resupply();
+            RequireBudget(); // Resupply is bounded too; an unavailable portal still keeps the original guard.
             return fought;
         }
         void RequireBudget()
@@ -52,10 +68,11 @@ public partial class SessionAcceptance
         }
         void CheckBudget()
         {
-            if (!NeedsCombat(main.ObservedSnapshot!)) RequireBudget();
+            if (!supplies.Due(main.ObservedSnapshot!) && !NeedsCombat(main.ObservedSnapshot!)) RequireBudget();
         }
         await route.WalkAsync(() => main.ObservedSnapshot!, async () => {
-            await WaitForNativeDeepCombatAsync(main, "Native retreat action boundary", afterHealing: CheckBudget, interrupt: NeedsCombat);
+            await WaitForNativeDeepCombatAsync(main, "Native retreat action boundary", afterHealing: CheckBudget, interrupt: Interrupt);
+            await Resupply();
             if (NeedsCombat(main.ObservedSnapshot!)) await ClearBlocker();
             CheckBudget();
         }, async step => {
@@ -68,8 +85,9 @@ public partial class SessionAcceptance
                 && main.ObservedLastQueuedIntent == Command.IntentOneofCase.MoveRequested,
                 "Native retreat click queued a non-movement command.");
             var receipt = await WaitForNativeDeepCombatAsync(main, "Native retreat walk step", sequence + 1,
-                reached: snapshot => Settled(main) || NativeRetreatRoute.NeedsReplan(snapshot, step, before), afterHealing: CheckBudget, interrupt: NeedsCombat);
+                reached: snapshot => Settled(main) || NativeRetreatRoute.NeedsReplan(snapshot, step, before), afterHealing: CheckBudget, interrupt: Interrupt);
             Require(receipt is not null, "Native retreat walk has no admitted receipt.");
+            await Resupply();
             if (!AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt!)) {
                 Require(receipt!.Status == CommandStatus.Rejected
                     && receipt.RejectReason is CommandRejectReason.NotAllowed or CommandRejectReason.InvalidTarget or CommandRejectReason.TooLate,

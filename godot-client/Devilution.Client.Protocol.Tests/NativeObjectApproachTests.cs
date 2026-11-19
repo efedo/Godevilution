@@ -8,6 +8,51 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed class NativeObjectApproachTests
 {
     [Fact]
+    public void AHiddenStairBlockerIsRevealedByShortRealWalkWaypointsBeforeItIsSelectedForCombat()
+    {
+        // 28ak L1 resume: the unseen Skeleton at (49,49) seals the stair throat.
+        // Full movement to (49,48) is correctly refused, with no monster near (67,49).
+        var player = new PlayerSnapshot { EntityId = 1, LevelId = 1, PositionX = 67, PositionY = 49, Life = 10880, LightRadius = 10 };
+        var scene = new Snapshot { Players = { player } };
+        var geometry = new LevelGeometrySnapshot { LevelId = 1, Width = 112, Height = 112 };
+        for (var y = 0; y < 112; y++) for (var x = 0; x < 112; x++)
+            if (!(y == 49 && x is >= 49 and <= 67 || y == 48 && x == 49)) geometry.BlockedCells.Add(y * 112 + x);
+        geometry.NativeVisionBlockedCells.Add(geometry.BlockedCells);
+        scene.LevelGeometry.Add(geometry);
+        var blocker = new MonsterSnapshot { EntityId = 150999096, LevelId = 1, PositionX = 49, PositionY = 49,
+            Alive = true, HitPoints = 2, NativeAi = "SkeletonMelee" };
+        scene.Monsters.Add(blocker);
+        var terrain = geometry.BlockedCells.ToHashSet();
+        bool Open(int x, int y) => (uint)x < 112 && (uint)y < 112 && !terrain.Contains(y * 112 + x)
+            && (!blocker.Alive || (x, y) != (blocker.PositionX, blocker.PositionY));
+        int[] NativePath(int x, int y) => NativeWalkPredictionPathfinder.FindPath(player.PositionX, player.PositionY, x, y, 100, Open,
+            (fx, fy, tx, ty) => fx == tx || fy == ty || !terrain.Contains(fy * 112 + tx) && !terrain.Contains(ty * 112 + fx));
+        Assert.Empty(NativePath(49, 48));
+        Assert.Null(NativeObjectApproachPath.FirstRouteBlocker(scene, geometry, 49, 48));
+        Assert.False(AuthoritativeMonsterPresentationVisibility.IsVisible(blocker, 1, geometry, 67, 49, 10));
+        var first = NativeObjectApproachPath.RouteWaypoint(scene, geometry, 49, 48);
+        Assert.NotNull(first); Assert.Equal((61, 49), first.Value);
+        blocker.PositionX = 50;
+        Assert.Equal(first, NativeObjectApproachPath.RouteWaypoint(scene, geometry, 49, 48)); // An unseen row is not a navigation hint.
+        blocker.PositionX = 49;
+        Assert.Equal((64, 49), NativeObjectApproachPath.RouteWaypoint(scene, geometry, 49, 48, (x, _) => x >= 64));
+        Assert.Null(NativeObjectApproachPath.RouteWaypoint(scene, geometry, 49, 48, (_, _) => false));
+        geometry.StaticObjectBlockedCells.Add(49 * 112 + 63);
+        Assert.Null(NativeObjectApproachPath.RouteWaypoint(scene, geometry, 49, 48)); // Static blockers are never erased to force progress.
+        geometry.StaticObjectBlockedCells.Clear();
+        Assert.NotEmpty(NativePath(first.Value.X, first.Value.Y)); // Same ordinary native walk the server admits.
+        (player.PositionX, player.PositionY) = first.Value;
+        var next = NativeObjectApproachPath.RouteWaypoint(scene, geometry, 49, 48);
+        Assert.NotNull(next); Assert.NotEmpty(NativePath(next.Value.X, next.Value.Y));
+        (player.PositionX, player.PositionY) = next.Value;
+        Assert.Equal(blocker.EntityId, NativeObjectApproachPath.FirstRouteBlocker(scene, geometry, 49, 48)!.EntityId);
+        blocker.Alive = false;
+        Assert.NotEmpty(NativePath(49, 48)); // The final route still has to reach the actual stair trigger.
+        (player.PositionX, player.PositionY) = (49, 49);
+        Assert.Null(NativeObjectApproachPath.RouteWaypoint(scene, geometry, 49, 48)); // Arrival remains the real Travel command's proof.
+    }
+
+    [Fact]
     public void RejectedShallowRouteClearsItsVisibleCorridorBlockerBeyondTheLocalFourTileRadius()
     {
         // Synthetic corridor at the 28aj L6 coordinates: archers + chest seal row 60,

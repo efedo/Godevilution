@@ -16,7 +16,7 @@ internal static class NativeObjectApproachPath
     internal static List<(int X, int Y)>? Find(
         Snapshot snapshot,
         LevelGeometrySnapshot geometry,
-        ObjectSnapshot chest, bool pickup = false, bool allowClosedDoors = false, bool ignoreActors = false)
+        ObjectSnapshot chest, bool pickup = false, bool allowClosedDoors = false, bool ignoreActors = false, bool visibleActorsOnly = false)
     {
         var player = snapshot.Players.Single();
         var blocked = geometry.BlockedCells.Concat(geometry.StaticObjectBlockedCells).ToHashSet();
@@ -28,7 +28,9 @@ internal static class NativeObjectApproachPath
             if (allowClosedDoors) blocked.Remove(cell);
             else blocked.Add(cell);
         }
-        foreach (var monster in snapshot.Monsters.Where(value => !ignoreActors && value.LevelId == player.LevelId && value.Alive)) {
+        foreach (var monster in snapshot.Monsters.Where(value => !ignoreActors && value.LevelId == player.LevelId && value.Alive
+                && (!visibleActorsOnly || AuthoritativeMonsterPresentationVisibility.IsVisible(value, player.LevelId, geometry,
+                    player.PositionX, player.PositionY, player.LightRadius)))) {
             blocked.Add(monster.PositionY * geometry.Width + monster.PositionX);
             if (monster.Moving)
                 blocked.Add(monster.FuturePositionY * geometry.Width + monster.FuturePositionX);
@@ -62,6 +64,24 @@ internal static class NativeObjectApproachPath
             }
         }
         return null;
+    }
+
+    /** Reveal a distant stair approach with short ordinary walks, without consulting unseen monster rows. */
+    internal static (int X, int Y)? RouteWaypoint(Snapshot snapshot, LevelGeometrySnapshot geometry,
+        int targetX, int targetY, Func<int, int, bool>? visible = null)
+    {
+        var player = snapshot.Players.Single();
+        var path = Find(snapshot, geometry, new ObjectSnapshot { LevelId = player.LevelId, PositionX = targetX, PositionY = targetY },
+            visibleActorsOnly: true);
+        if (path is null) return null;
+        (int X, int Y)? waypoint = null;
+        foreach (var cell in path.Take(6)) {
+            if (visible?.Invoke(cell.X, cell.Y) == false
+                || !AuthoritativeNativeVisionVisibility.IsVisible(player.LevelId, cell.X, cell.Y, player.LevelId, geometry,
+                    player.PositionX, player.PositionY, player.LightRadius)) break;
+            waypoint = cell;
+        }
+        return waypoint;
     }
 
     /** After a rejected stair walk, clear the first visible actor sealing its route, beyond the local four-tile fight radius. */
