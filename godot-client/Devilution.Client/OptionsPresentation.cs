@@ -53,6 +53,10 @@ internal sealed partial class OptionsPresentation : CanvasLayer
         previousMenu.Pressed += Hide;
 
         rows.AddChild(new HSeparator());
+        AddChoice(rows, "Intro movie", [("Off", 0), ("Once", 1), ("On", 2)],
+            o => (int)o.Intro, (o, v) => o with { Intro = (ClientIntro)v });
+        AddChoice(rows, "Startup splash", [("None", 0), ("Title", 1), ("Logo and title", 2)],
+            o => (int)o.Splash, (o, v) => o with { Splash = (ClientSplash)v });
         AddFlag(rows, "Fullscreen", o => o.Fullscreen, (o, v) => o with { Fullscreen = v });
         AddChoice(rows, "Window resolution", [("Default", 0), ("960 x 600", 960), ("1280 x 720", 1280), ("1600 x 900", 1600), ("1920 x 1080", 1920)],
             o => o.ResolutionWidth, (o, v) => o with { ResolutionWidth = v });

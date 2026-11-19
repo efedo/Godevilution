@@ -42,7 +42,7 @@ public partial class Main
         heldWalkCadence.Advance(delta);
         if (!Input.IsMouseButtonPressed(MouseButton.Left))
             heldMouseWalk = false;
-        if (OptionsOpen || client?.IsConnected != true
+        if (NativeScreensBlockGameplay || OptionsOpen || client?.IsConnected != true
             || model.Snapshot?.Players.FirstOrDefault() is not { Life: > 0, ActiveStoreId: 0 } player
             || GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit)
             return;

@@ -19,6 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Devilution.Diablo.Tests" />
+    <Compile Include="../../godot-client/Devilution.Client/PresentationAssets/NativeMoviePack.cs" Link="NativeMoviePack.cs" />
     <Compile Include="../../godot-client/Devilution.Client/PresentationAssets/NativeArtLease.cs" Link="NativeArtLease.cs" />
   </ItemGroup>
 </Project>

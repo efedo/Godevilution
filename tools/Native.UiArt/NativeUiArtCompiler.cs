@@ -26,6 +26,7 @@ public static partial class NativeUiArtCompiler
         using var pack = new NativeUiPackWriter(options);
         foreach (var palette in RequiredPalettes()) pack.Palette(palette);
         pack.Translation("plrgfx/infra.trn");
+        pack.Translation("gendata/pause.trn");
         ImportPanels(pack);
         ImportMenus(pack);
         ImportLoading(pack);
@@ -197,6 +198,8 @@ public static partial class NativeUiArtCompiler
                 throw new InvalidDataException($"Missing required native palette '{palette}'.");
         if (catalog.Translation("plrgfx/infra.trn").IsEmpty)
             throw new InvalidDataException("Missing native infravision translation.");
+        if (catalog.Translation("gendata/pause.trn").Length != 256)
+            throw new InvalidDataException("Missing native death palette translation.");
         foreach (var (id, minimumFrames) in RequiredSheets())
             RequireSheet(id, minimumFrames);
         // button.cpp uses a two-frame CLX overlay or the original fifteen-frame PCX strip.

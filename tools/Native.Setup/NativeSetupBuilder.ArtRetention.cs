@@ -147,7 +147,7 @@ public static partial class NativeSetupBuilder
             var state = JsonSerializer.Deserialize<NativeSetupState>(File.ReadAllText(marker), Json);
             if (state is not null) {
                 foreach (var pack in new[] { state.PlayerPack, state.ScenePack, state.TownerPack, state.ObjectPack,
-                    state.MonsterPack, state.ItemPack, state.MissilePack, state.UiPack, state.AudioPack }) {
+                    state.MonsterPack, state.ItemPack, state.MissilePack, state.UiPack, state.AudioPack, state.MoviePack }) {
                     var name = Path.GetFileName(Path.GetDirectoryName(pack));
                     if (NativeArtLease.IsGeneration(name))
                         retained.Add(name!);

@@ -42,6 +42,7 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
         effectOutput = CreateOutput("Effects", SoundEffectsBus);
         speechOutput = CreateOutput("Speech", SoundEffectsBus);
         musicOutput = CreateOutput("Music", MusicBus);
+        InstallMovieOutput();
         pack = LoadPack();
         SetSettings(Settings);
         SetProcess(false);
@@ -54,6 +55,7 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
         Settings = settings.Normalize();
         ApplyBus(sfxBus, Settings.SfxVolume, EffectsMuted);
         ApplyBus(musicBus, Settings.MusicVolume, MusicMuted || focusMuted);
+        RefreshMovieVolume();
         if (EffectsMuted && !effectsWereMuted) StopEffects();
         if (MusicMuted && !musicWasMuted) {
             StopMusicOutput();
@@ -77,6 +79,7 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
         if (focusMuted != scene.FocusMuted) {
             focusMuted = scene.FocusMuted;
             AudioServer.SetBusMute(musicBus, MusicMuted || focusMuted);
+            RefreshMovieVolume();
         }
         if (quietWorld != scene.QuietWorld) {
             quietWorld = scene.QuietWorld;
@@ -185,9 +188,10 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
     public override void _Process(double delta)
     {
         var effectsActive = RetireEffectOutput();
+        UpdateMovieStream();
         if (speechOutput.Active && !FeedStream(speech, speechOutput, playingSpeech!)) StopSpeech();
         if (!MusicMuted && !musicFailed && Catalog is { } catalog) UpdateMusic(delta, catalog);
-        if (!effectsActive && !speechOutput.Active && !musicOutput.Active
+        if (!effectsActive && !speechOutput.Active && !musicOutput.Active && !movieOutput.Active
             && (MusicMuted || musicFailed || Catalog is null || musicTransition.Current == musicTransition.Target)) SetProcess(false);
     }
 
@@ -229,6 +233,7 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
         // Godot stops the child outputs as they exit. Close files and release the decoded clips here.
         speech.Dispose();
         music.Dispose();
+        movie.Dispose();
         samples.Clear();
     }
 

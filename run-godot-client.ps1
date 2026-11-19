@@ -23,6 +23,7 @@ $packVariables = [ordered]@{
     missilePack = 'GODEVILUTION_NATIVE_MISSILE_PACK'
     uiPack = 'GODEVILUTION_NATIVE_UI_PACK'
     audioPack = 'GODEVILUTION_NATIVE_AUDIO_PACK'
+    moviePack = 'GODEVILUTION_NATIVE_MOVIE_PACK'
 }
 
 if (-not (Test-Path -LiteralPath $godotLauncher -PathType Leaf)) {

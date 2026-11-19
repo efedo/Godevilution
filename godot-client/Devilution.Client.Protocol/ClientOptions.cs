@@ -4,6 +4,8 @@ using Devilution.Protocol.V1;
 namespace Devilution.Client.Protocol;
 
 public enum ClientScaling { Responsive, Fit, Integer }
+public enum ClientIntro { Off, Once, On }
+public enum ClientSplash { None, Title, LogoAndTitle }
 
 /** Settings belong to the client account. Server capabilities are supplied separately by the live connection. */
 public sealed record ClientOptions
@@ -12,6 +14,8 @@ public sealed record ClientOptions
     public const string VersionKey = "version";
     public const int Version = 1;
     public NativeAudioSettings Audio { get; init; } = NativeAudioSettings.Default;
+    public ClientIntro Intro { get; init; } = ClientIntro.Once;
+    public ClientSplash Splash { get; init; } = ClientSplash.LogoAndTitle;
     public int Brightness { get; init; } = NativeBrightnessSetting.Default;
     public uint GameSpeed { get; init; } = GameSpeedLimits.Minimum;
     public bool SmoothLighting { get; init; } = SmoothLightingSetting.Default;
@@ -37,6 +41,8 @@ public sealed record ClientOptions
 
     public ClientOptions Normalize() => this with {
         Audio = Audio.Normalize(),
+        Intro = Enum.IsDefined(Intro) ? Intro : ClientIntro.Once,
+        Splash = Enum.IsDefined(Splash) ? Splash : ClientSplash.LogoAndTitle,
         Brightness = NativeBrightness.Normalize(Brightness),
         GameSpeed = GameSpeedLimits.NearestStep(Math.Clamp(GameSpeed, GameSpeedLimits.Minimum, GameSpeedLimits.Maximum)),
         ResolutionWidth = ResolutionHeight != 0 ? ResolutionWidth : 0,
@@ -52,6 +58,8 @@ public sealed record ClientOptions
         bool Flag(string section, string key, bool fallback = false) => Read(section, key, fallback ? 1 : 0) != 0;
         return new ClientOptions {
             Audio = NativeAudioSettings.Load(store),
+            Intro = (ClientIntro)Read("startup", "diablo_intro", (int)ClientIntro.Once),
+            Splash = (ClientSplash)Read("startup", "splash", (int)ClientSplash.LogoAndTitle),
             Brightness = NativeBrightnessSetting.Load(store),
             GameSpeed = (uint)Math.Max(1, Read("gameplay", "game_speed", 1)),
             SmoothLighting = SmoothLightingSetting.Load(store),
@@ -91,6 +99,8 @@ public sealed record ClientOptions
             if (current != prior) store.SetInt(section, key, current ? 1 : 0);
         }
         value.Audio.Save(store, before?.Audio);
+        Int("startup", "diablo_intro", (int)value.Intro, (int?)before?.Intro);
+        Int("startup", "splash", (int)value.Splash, (int?)before?.Splash);
         if (value.Brightness != before?.Brightness) NativeBrightnessSetting.Save(store, value.Brightness);
         if (value.SmoothLighting != before?.SmoothLighting) SmoothLightingSetting.Save(store, value.SmoothLighting);
         if (value.HelperOverlays != before?.HelperOverlays) HelperOverlaySetting.Save(store, value.HelperOverlays);

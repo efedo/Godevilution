@@ -182,6 +182,7 @@ public sealed class NativeUiArtImporterTests : IDisposable
         byte[] rgb = new byte[768];
         Source(TownPalette, rgb); Source(MenuPalette, rgb);
         Source("plrgfx/infra.trn", new byte[256]);
+        Source("gendata/pause.trn", new byte[256]);
         for (var family = 1; family <= 4; family++)
             for (var variant = 1; variant <= 4; variant++) Source($"levels/l{family}data/l{family}_{variant}.pal", rgb);
 

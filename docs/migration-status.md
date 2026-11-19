@@ -31,6 +31,9 @@ copies, per-run diaries or repeated verification transcripts here.
   and `monsters.cpp:4575–4585`. Live combat consumes them at the native frames even with audio disabled.
   Unversioned command logs and format-1 replay fixtures retain their recorded RNG order.
   Existing saves resume under live rules.
+- A4 publishes eight private movies as compressed indexed frames plus streamed PCM, under setup schema 18.
+  Native loading screens follow admitted travel. Death uses the pause palette and the existing restart command.
+  The title flow can await Main.PlayIntro or Main.PlayMovie. Intro Once is consumed after the Diablo movie.
 - Launches stage only the selected packs. Setup retains current and leased art generations.
   C1 uses `NativeAudioSettings` and `Main.ApplyAudioSettings` for the persisted native -1600 to 0 sliders and independent mutes.
 - Depth journeys select a section and enter its real Town stairs/warp using saved hero flags; fresh-host revisits cover that section's floors. Section-scoped Godot runs await the orchestrator.

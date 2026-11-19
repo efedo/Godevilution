@@ -26,7 +26,8 @@ public sealed class ClientOptionsTests
             ResolutionWidth = 1600, Scaling = ClientScaling.Integer, VSync = false, FrameLimit = 120,
             GroundLabels = true, FloatingItemInfo = true, MonsterType = true, EnemyHealthBar = true,
             ResourceValues = true, ExperienceBar = true, WalkingVolume = -600, AutoEquipVolume = -200,
-            MuteOnFocusLoss = false, HighContrast = true, Diagnostics = true };
+            MuteOnFocusLoss = false, HighContrast = true, Diagnostics = true,
+            Intro = ClientIntro.On, Splash = ClientSplash.Title };
         Assert.True(changed.Save(old));
         Assert.Equal(changed, ClientOptions.Load(old));
         Assert.Equal(changed.Brightness, NativeBrightnessSetting.Load(old));

@@ -231,7 +231,16 @@ public sealed class NativePlayerPresentationTests
         Assert.Equal<NativePlayerGraphic?>(NativePlayerGraphic.Death, selection.Graphic);
         Assert.Equal(NativePlayerWeapon.Unarmed, selection.Weapon);
 
+        player.CombatMode = PlayerCombatMode.Death;
+        player.CurrentAction = null;
+        Assert.True(NativePlayerPresentation.TryResolve(player, catalog, NativePlayerLocation.Town, 60, out selection));
+        Assert.Equal(NativePlayerPresentationTimingSource.SettledDeath, selection.TimingSource);
+        Assert.Equal(3, selection.FrameIndex);
+
         player.Life = 64;
+        player.CombatMode = PlayerCombatMode.Spell;
+        player.CurrentAction = new PlayerActionSnapshot { Kind = PlayerActionKind.Cast, StartedAtTick = 10, EndTick = 20,
+            Cast = new CastRequested { SpellId = 3 } };
         player.Equipment.Add(Equipped(4, 5, statFlag: true));
         Assert.True(NativePlayerPresentation.TryResolve(player, catalog, NativePlayerLocation.Town, 14, out selection));
         Assert.Equal(NativePlayerWeapon.UnarmedShield, selection.Weapon);

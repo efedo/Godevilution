@@ -30,7 +30,8 @@ public sealed record NativeSetupState(
     string MonsterPack = "",
     string ItemPack = "",
     string MissilePack = "",
-    string CavesMetadataFingerprint = "", string HellMetadataFingerprint = "", string UiPack = "", string AudioPack = "", string AudioPackId = "");
+    string CavesMetadataFingerprint = "", string HellMetadataFingerprint = "", string UiPack = "", string AudioPack = "", string AudioPackId = "",
+    string MoviePack = "", string MoviePackId = "");
 
 /**
  * Builds the all-class native profile (Town, Cathedral, and the Catacombs inputs) and
@@ -61,7 +62,11 @@ public static partial class NativeSetupBuilder
         ("native-missiles", NativeMissileArtCompiler.CatalogFileName),
         ("native-ui", NativeUiCatalogFormat.FileName),
         (NativeAudioCatalogFormat.Folder, NativeAudioCatalogFormat.FileName),
+        (NativeMovieCatalogFormat.Folder, NativeMovieCatalogFormat.FileName),
     ];
+
+    private const int AudioPackIndex = 8;
+    private const int MoviePackIndex = 9;
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -105,16 +110,18 @@ public static partial class NativeSetupBuilder
                 .Any(name => !File.Exists(Path.Combine(state.ProfileDirectory, name, "content-pack.json"))))
             return null;
         string[] packs = [state.PlayerPack, state.ScenePack, state.TownerPack, state.ObjectPack,
-            state.MonsterPack, state.ItemPack, state.MissilePack, state.UiPack, state.AudioPack];
-        if (packs.Any(string.IsNullOrWhiteSpace) || string.IsNullOrWhiteSpace(state.AudioPackId)) return null;
+            state.MonsterPack, state.ItemPack, state.MissilePack, state.UiPack, state.AudioPack, state.MoviePack];
+        if (packs.Any(string.IsNullOrWhiteSpace) || string.IsNullOrWhiteSpace(state.AudioPackId)
+            || string.IsNullOrWhiteSpace(state.MoviePackId)) return null;
         try {
             if (string.IsNullOrEmpty(state.CavesMetadataFingerprint)
                 || CavesPopulationMetadataCompiler.LoadProfileDirectory(state.ProfileDirectory).Fingerprint != state.CavesMetadataFingerprint
                 || string.IsNullOrEmpty(state.HellMetadataFingerprint)
                 || HellPopulationMetadataCompiler.LoadProfileDirectory(state.ProfileDirectory).Fingerprint != state.HellMetadataFingerprint) return null;
-            for (var i = 0; i < packs.Length - 1; i++)
+            for (var i = 0; i < AudioPackIndex; i++)
                 ValidateArtPack(repositoryRoot, PackFolders[i].Folder, ResourceToFile(repositoryRoot, packs[i]));
             ValidateAudioPack(repositoryRoot, ResourceToFile(repositoryRoot, state.AudioPack), state.AudioPackId);
+            ValidateMoviePack(ResourceToFile(repositoryRoot, state.MoviePack), state.MoviePackId);
         } catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or OverflowException or JsonException or FormatException or InvalidOperationException or KeyNotFoundException) {
             return null;
         }
@@ -177,7 +184,9 @@ public static partial class NativeSetupBuilder
                     statusArchive is null ? null : new NativeArchiveSource(statusArchive)));
                 log.WriteLine($"Imported native UI art: {ui.Sheets} sheets, {ui.Palettes} palettes, {ui.FontPages} font pages.");
 
-                BuildAudioPack(repositoryRoot, packs[8], archivePath, source, townProfiles, log);
+                BuildAudioPack(repositoryRoot, packs[AudioPackIndex], archivePath, source, townProfiles, log);
+                var movies = NativeMovieCompiler.Build(packs[MoviePackIndex], new NativeArchiveSource(archive));
+                log.WriteLine($"Converted {movies.Movies.Count} native movies and {movies.Movies.Count(movie => movie.Audio is not null)} PCM tracks.");
             }, packs => {
                 var profileDirectory = PublishProfile(setupRoot, townDirectory);
                 using var profile = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(profileDirectory, TownProfileFileName)));
@@ -191,7 +200,8 @@ public static partial class NativeSetupBuilder
                     FileToResource(repositoryRoot, packs[5], PackFolders[5].Catalog),
                     FileToResource(repositoryRoot, packs[6], PackFolders[6].Catalog), caves.Fingerprint, hell.Fingerprint,
                     FileToResource(repositoryRoot, packs[7], PackFolders[7].Catalog),
-                    FileToResource(repositoryRoot, packs[8], PackFolders[8].Catalog));
+                    FileToResource(repositoryRoot, packs[AudioPackIndex], PackFolders[AudioPackIndex].Catalog),
+                    MoviePack: FileToResource(repositoryRoot, packs[MoviePackIndex], PackFolders[MoviePackIndex].Catalog));
             });
         } finally {
             if (Directory.Exists(staging))
@@ -212,12 +222,13 @@ public static partial class NativeSetupBuilder
         using var buildLease = LeaseArtBuild(repositoryRoot, generation);
         try {
             import(staging);
-            for (var i = 0; i < staging.Length - 1; i++)
+            for (var i = 0; i < AudioPackIndex; i++)
                 ValidateArtPack(repositoryRoot, PackFolders[i].Folder, Path.Combine(staging[i], PackFolders[i].Catalog));
-            var audioPackId = ValidateAudioPack(repositoryRoot, Path.Combine(staging[^1], PackFolders[^1].Catalog));
+            var audioPackId = ValidateAudioPack(repositoryRoot, Path.Combine(staging[AudioPackIndex], PackFolders[AudioPackIndex].Catalog));
+            var moviePackId = ValidateMoviePack(Path.Combine(staging[MoviePackIndex], PackFolders[MoviePackIndex].Catalog));
             using var artPublication = NativeSetupProfilePublication.LockFile(ArtPublicationLockPath(repositoryRoot));
             using var publication = NativeSetupProfilePublication.LockForReuse(setupRoot);
-            var state = createState(packs) with { AudioPackId = audioPackId };
+            var state = createState(packs) with { AudioPackId = audioPackId, MoviePackId = moviePackId };
             for (var i = 0; i < packs.Length; i++)
                 Directory.Move(staging[i], packs[i]);
             // Promotion can be interrupted here. Readers still see the previous generation.
@@ -265,6 +276,15 @@ public static partial class NativeSetupBuilder
         => NativeSetupProfilePublication.PublishLocked(Path.GetFullPath(setupRoot), builtProfile);
 
     /** The --native-cathedral-depth-progression path of Cathedral.Playtest, starting every base-game class. */
+    private static string ValidateMoviePack(string catalog, string? expected = null)
+    {
+        var pack = NativeMoviePack.Open(catalog);
+        if (expected is not null && pack.Data.PackId != expected)
+            throw new InvalidDataException("Native movie pack identity disagrees with current.json.");
+        pack.Preflight();
+        return pack.Data.PackId;
+    }
+
     private static void CompileClassProfile(string repositoryRoot, NativeSourceExportLayout sources, string metadataDirectory,
         string outputDirectory)
     {

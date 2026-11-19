@@ -65,6 +65,38 @@ public sealed class NativeAudioOptionsIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void MoviePcmStreamsThroughTheMixerWhileMusicYieldsAndRespectsFocusAndSoundMute()
+    {
+        var (wave, _) = InstallPack();
+        var town = Scene(0);
+        mixer.SetScene(town);
+        Tick();
+        Assert.True(Music.Playing);
+        var movie = town with { Movie = true };
+        mixer.SetScene(movie);
+        Assert.False(Music.Playing);
+        Assert.True(mixer.StartMovieStream(NativeWaveReader.Open(File.OpenRead(wave)), loop: true));
+        var output = mixer.Children.OfType<AudioStreamPlayer>().Single(player => player.Name == "MovieAudio");
+        Tick();
+        Assert.True(output.Playing);
+        var bus = AudioServer.GetBusIndex(output.Bus);
+        Assert.False(AudioServer.IsBusMute(bus));
+        mixer.SetScene(movie with { Focused = false });
+        Assert.True(AudioServer.IsBusMute(bus));
+        Assert.True(output.Playing);
+        mixer.SetScene(movie);
+        Assert.False(AudioServer.IsBusMute(bus));
+        mixer.SetSettings(mixer.Settings with { SfxMuted = true });
+        Assert.True(AudioServer.IsBusMute(bus));
+        Assert.True(output.Playing);
+        mixer.StopMovieStream();
+        mixer.SetScene(town);
+        Tick();
+        Assert.False(output.Playing);
+        Assert.True(Music.Playing);
+    }
+
+    [Fact]
     public void OptionsOnlyShowsVolumesWithGameplayBindings()
     {
         var menu = OpenOptions();

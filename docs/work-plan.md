@@ -224,12 +224,13 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
   combat RNG and added an initial audio sequence watermark. Audible verification remains.
 - B4 binds streamed music to the title and admitted dungeon family, stops before known cross-family loads
   and retries failed streams on floor admission. Same-family playback, focus mute and native interface cues are supported.
-  A4 can yield the music channel during movies.
+- A4 adds private schema-18 Smacker conversion, native loading art and progress, palette fades, death/restart and ending screens.
+  C2 can await the intro or an individual movie. Windowed playback evidence follows menu integration.
 - C1 adds the temporary game-menu Options screen, migrates staged preferences once and merges edits from shared clients.
   Gamma uses the existing brightness value, and speed uses negotiated single-player control.
   Pause, run-in-Town, friendly-fire, quest and pickup rules await host support.
 - Remaining UI work includes quest and store flows, belt and spellbook details, live HUD and automap
-  parity, screens and native menus.
+  parity and native menus.
 - Move the acceptance harness out of the shipped client assembly or behind a
   build flag; stop adding a root launcher per scenario.
 
