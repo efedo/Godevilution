@@ -444,7 +444,7 @@ public partial class SessionAcceptance
         var control = (Button)main.FindChild(name, true, false);
         await RevealControl(sections, page, control);
         Require(!control.Disabled, $"{name} is disabled.");
-        await Click(control.GetGlobalRect().GetCenter());
+        await Click(() => control.GetGlobalRect().GetCenter());
     }
 
     /** Select the exact declared endpoint through the real UI, including portals covered by floor loot. */
@@ -528,13 +528,13 @@ public partial class SessionAcceptance
         var control = ((GridContainer)main.FindChild(name, true, false)).GetChild<Button>(cell);
         await RevealControl(sections, page, control);
         Require(!control.Disabled, $"{name} cell {cell} is disabled.");
-        await Click(control.GetGlobalRect().GetCenter());
+        await Click(() => control.GetGlobalRect().GetCenter());
     }
 
     private async Task ClickListItem(TabContainer sections, int page, ItemList list, int index)
     {
         await RevealControl(sections, page, list);
-        await Click(list.GetGlobalRect().Position + list.GetItemRect(index).GetCenter());
+        await Click(() => list.GetGlobalRect().Position + list.GetItemRect(index).GetCenter());
     }
 
     private async Task RevealControl(TabContainer sections, int page, Control control)
@@ -544,17 +544,27 @@ public partial class SessionAcceptance
         Require(scroll.IsAncestorOf(control), $"{control.Name} does not belong to HUD tab {page}.");
         if (sections.CurrentTab != page)
             await SelectTab(sections, page);
-        var deadline = System.Diagnostics.Stopwatch.StartNew();
-        static AcceptanceControlLayout.Bounds Bounds(Rect2 rect) => new(rect.Position.X, rect.Position.Y, rect.Size.X, rect.Size.Y);
-        await AcceptanceControlLayout.WaitAsync(() => {
-            if (timingObservedMain is { } main)
-                AcceptanceCommandBoundary.RequireAlive(ObserveNativeCommandBoundary(main), $"Reveal {control.Name} on HUD tab {page}");
-            return new(control.IsVisibleInTree(), Bounds(control.GetGlobalRect()), Bounds(scroll.GetGlobalRect()), Bounds(GetViewport().GetVisibleRect()));
-        }, () => {
+        await WaitForHudControlLayoutAsync(control, scroll.GetGlobalRect, () => {
             // FollowFocus must not scroll back to an older selection after EnsureControlVisible.
             if (control.FocusMode != Control.FocusModeEnum.None) control.GrabFocus();
             scroll.EnsureControlVisible(control);
-        }, Frame, () => deadline.Elapsed >= TimeSpan.FromSeconds(3), $"Reveal {control.Name} on HUD tab {page}");
+        }, $"Reveal {control.Name} on HUD tab {page}");
+    }
+
+    private static AcceptanceControlLayout.Bounds ControlBounds(Rect2 rect)
+        => new(rect.Position.X, rect.Position.Y, rect.Size.X, rect.Size.Y);
+
+    /** NewLevel and deferred HUD admission may temporarily disable an otherwise valid potion control. */
+    private async Task WaitForHudControlLayoutAsync(Control control, Func<Rect2> clip, Action reveal, string context,
+        bool requireEnabled = false)
+    {
+        var deadline = System.Diagnostics.Stopwatch.StartNew();
+        await AcceptanceControlLayout.WaitAsync(() => {
+            if (timingObservedMain is { } main)
+                AcceptanceCommandBoundary.RequireAlive(ObserveNativeCommandBoundary(main), context);
+            return new(control.IsVisibleInTree(), ControlBounds(control.GetGlobalRect()), ControlBounds(clip()),
+                ControlBounds(GetViewport().GetVisibleRect()), !requireEnabled || control is not BaseButton button || !button.Disabled);
+        }, reveal, Frame, () => deadline.Elapsed >= TimeSpan.FromSeconds(3), context);
     }
 
     private async Task SelectRoute(Main main, OptionButton routes, int index)

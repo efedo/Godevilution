@@ -1,4 +1,5 @@
 using Devilution.Client.Acceptance;
+using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
 using Xunit;
 
@@ -6,6 +7,61 @@ namespace Devilution.Client.Protocol.Tests;
 
 public sealed class NativeTownPortalRetreatTests
 {
+    [Theory]
+    [InlineData(false, 12U)] [InlineData(true, 12U)] [InlineData(true, 0U)]
+    public void NativePortalCastAvoidsBothOccupiedMonsterCellsIncludingItsMovingDestination(bool moving, uint level)
+    {
+        var scene = Scene(); var player = scene.Players[0]; player.LevelId = 12; player.PositionX = 67; player.PositionY = 19;
+        scene.LevelGeometry.Add(new LevelGeometrySnapshot { LevelId = 12, Width = 112, Height = 112 });
+        // The synthetic entrance leaves south (67,20) as the first clear adjacent cast tile.
+        scene.LevelGeometry[0].BlockedCells.Add(new[] { 18 * 112 + 67, 19 * 112 + 66, 19 * 112 + 68 });
+        var monster = new MonsterSnapshot { EntityId = 151719956, LevelId = level, Alive = true,
+            PositionX = 67, PositionY = 21, Moving = moving, FuturePositionX = 67, FuturePositionY = 20 };
+        scene.Monsters.Add(monster);
+        var target = NativeTownPortalRetreat.CastTarget(scene);
+        Assert.Equal(!moving, target == (67, 20));
+        Assert.Null(AuthoritativeTargetSelector.SelectCombatTarget(scene, player.EntityId, target.X, target.Y));
+    }
+
+    [Fact]
+    public void RemotePlayersCannotTurnTheReadiedPortalIntoARightClickAttack()
+    {
+        var scene = Scene(); var player = scene.Players[0]; player.LevelId = 12; player.PositionX = 67; player.PositionY = 19;
+        scene.LevelGeometry.Add(new LevelGeometrySnapshot { LevelId = 12, Width = 112, Height = 112 });
+        // The synthetic entrance leaves south (67,20) as the first clear adjacent cast tile.
+        scene.LevelGeometry[0].BlockedCells.Add(new[] { 18 * 112 + 67, 19 * 112 + 66, 19 * 112 + 68 });
+        scene.Players.Add(new PlayerSnapshot { EntityId = 2, LevelId = 12, Life = 64, PositionX = 67, PositionY = 21,
+            CurrentAction = new() { Kind = PlayerActionKind.Move, DirectionY = -1 } });
+        var target = NativeTownPortalRetreat.CastTarget(scene);
+        Assert.NotEqual((67, 20), target);
+        Assert.Null(AuthoritativeTargetSelector.SelectCombatTarget(scene, player.EntityId, target.X, target.Y));
+    }
+
+    [Fact]
+    public async Task AMonsterEnteringTheCastTileDuringPreparationIsReplannedBeforeTheActualPress()
+    {
+        var scene = Scene(); var player = scene.Players[0]; player.LevelId = 12; player.PositionX = 67; player.PositionY = 19;
+        scene.LevelGeometry.Add(new LevelGeometrySnapshot { LevelId = 12, Width = 112, Height = 112 });
+        // The synthetic entrance leaves south (67,20) as the first clear adjacent cast tile.
+        scene.LevelGeometry[0].BlockedCells.Add(new[] { 18 * 112 + 67, 19 * 112 + 66, 19 * 112 + 68 });
+        var monster = new MonsterSnapshot { EntityId = 151719956, LevelId = 12, Alive = true, PositionX = 68, PositionY = 21 };
+        scene.Monsters.Add(monster); Command? queued = null;
+        Assert.Equal((67, 20), NativeTownPortalRetreat.CastTarget(scene));
+        var target = await NativeTownPortalRetreat.PressCastAsync(() => scene, () => {
+            scene.Tick++; monster.PositionX = 67; monster.PositionY = 20;
+            return Task.CompletedTask;
+        }, (x, y) => {
+            // Main's normal right-click routing attacks an occupied tile before consulting the readied spell.
+            queued = AuthoritativeTargetSelector.SelectCombatTarget(scene, player.EntityId, x, y) is { } actor
+                ? new() { AttackRequested = new() { TargetEntityId = actor } }
+                : new() { CastRequested = new() { SpellId = NativeTownPortalRetreat.SpellId, Source = CastSourceKind.ConsumableItem, TargetX = x, TargetY = y } };
+        });
+        Assert.NotEqual((67, 20), target);
+        Assert.Equal(Command.IntentOneofCase.CastRequested, queued!.IntentCase);
+        Assert.Equal(39U, queued.CastRequested.SpellId); Assert.Equal(CastSourceKind.ConsumableItem, queued.CastRequested.Source);
+        Assert.Equal(1, NativeTownPortalRetreat.Scrolls(player)); // Only the server may consume the scroll.
+    }
+
     [Theory]
     [InlineData(false)] [InlineData(true)]
     public async Task PortalEntryChoosesTheExactDestinationInsteadOfPickingUpLootUnderIt(bool startOnPortal)

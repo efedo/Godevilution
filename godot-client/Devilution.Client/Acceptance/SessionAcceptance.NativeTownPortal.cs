@@ -50,6 +50,7 @@ public partial class SessionAcceptance
     {
         await CheckNativeJourneySafetyAsync(main);
         if (NativePackWithdrawal.NeedsServerStop(main.ObservedSnapshot!.Players.Single())) await CancelNativeCavesRouteAsync(main, null);
+        await WaitForNativeCommandBoundaryAsync(main, "Native Town Portal before selecting its scroll", settlePlayer: false);
         var scene = main.ObservedSnapshot!; var player = scene.Players.Single();
         var index = NativeTownPortalRetreat.SourceIndex(scene);
         if (index < 0) return;
@@ -58,13 +59,19 @@ public partial class SessionAcceptance
         Require(main.ObservedSpellSourceArmed, "The real Town Portal scroll control did not arm a spell.");
         try {
             scene = main.ObservedSnapshot!; player = scene.Players.Single();
-            var target = NativeTownPortalRetreat.CastTarget(scene);
             var previousPortal = NativeTownPortalRetreat.OwnedPortal(scene, player.LevelId)?.PortalId;
             var sequence = main.ObservedLastQueuedSequence;
-            GD.Print($"Native L{player.LevelId} escape: casting a Town Portal scroll at ({target.X},{target.Y}); life={player.Life}; potions={NativeHealingSupply(player)}.");
-            await ClickWorld(main, target.X, target.Y, MouseButton.Right);
+            var target = await NativeTownPortalRetreat.PressCastAsync(() => main.ObservedSnapshot!, Frame, (x, y) => {
+                var current = main.ObservedSnapshot!.Players.Single();
+                Require(current.LevelId == player.LevelId && main.ObservedSpellSourceArmed,
+                    "The Town Portal preparation lost its floor or readied scroll.");
+                GD.Print($"Native L{current.LevelId} escape: casting a Town Portal scroll at ({x},{y}); life={current.Life}; potions={NativeHealingSupply(current)}.");
+                PressWorldClick(main, x, y, MouseButton.Right);
+            });
+            await Frame(); await Frame();
             if (main.ObservedLastQueuedSequence == sequence) return;
-            Require(main.ObservedLastQueuedIntent == Command.IntentOneofCase.CastRequested, "The Town Portal click did not queue a real cast.");
+            Require(main.ObservedLastQueuedIntent == Command.IntentOneofCase.CastRequested,
+                $"The Town Portal click at ({target.X},{target.Y}) queued {main.ObservedLastQueuedIntent} instead of a real cast; sequence={main.ObservedLastQueuedSequence}, tick={main.ObservedSnapshot!.Tick}.");
             var receipt = await WaitForNativeDeepCombatAsync(main, "Native Town Portal casting", sequence + 1,
                 reached: snapshot => NativeTownPortalRetreat.OwnedPortal(snapshot, player.LevelId) is { } emitted && emitted.PortalId != previousPortal || Settled(main));
             Require(receipt is not null && (AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt)

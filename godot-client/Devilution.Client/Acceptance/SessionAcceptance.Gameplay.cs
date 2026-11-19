@@ -203,6 +203,14 @@ public partial class SessionAcceptance
     private async Task ClickWorld(Main main, int x, int y, MouseButton button = MouseButton.Left)
     {
         await RequireNativeMonsterArtBeforeClickAsync(main, x, y);
+        PressWorldClick(main, x, y, button);
+        await Frame();
+        await Frame();
+    }
+
+    /** Synchronous input dispatch lets an escape cast choose a fresh empty tile after its preparation frame. */
+    private void PressWorldClick(Main main, int x, int y, MouseButton button)
+    {
         if (nativeWarriorTiming is not null && (button == MouseButton.Right
             || AuthoritativeTargetSelector.SelectCombatTarget(main.ObservedSnapshot!, main.ObservedSnapshot!.Players.Single().EntityId, x, y) is not null))
             nativeJourneySafety.RequireAttackCheck();
@@ -219,8 +227,6 @@ public partial class SessionAcceptance
             ButtonIndex = button, Position = point, GlobalPosition = point, Pressed = false,
         });
         Input.FlushBufferedEvents();
-        await Frame();
-        await Frame();
     }
 
     private static bool Settled(Main main)

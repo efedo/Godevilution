@@ -32,17 +32,29 @@ internal static class NativeTownPortalRetreat
     /** Prefer an empty adjacent cast tile; when boxed in, native AddTownPortal can search around our own tile. */
     internal static (int X, int Y) CastTarget(Snapshot scene)
     {
-        var player = scene.Players.Single();
+        var player = scene.Players[0];
         var geometry = scene.LevelGeometry.Single(value => value.LevelId == player.LevelId);
         foreach (var step in new[] { (0, -1), (-1, 0), (1, 0), (0, 1), (-1, -1), (1, -1), (1, 1), (-1, 1) }) {
             var x = player.PositionX + step.Item1; var y = player.PositionY + step.Item2;
             if (x < 0 || y < 0 || x >= geometry.Width || y >= geometry.Height
                 || geometry.BlockedCells.Contains(y * geometry.Width + x) || geometry.MissileBlockedCells.Contains(y * geometry.Width + x)
-                || scene.Monsters.Any(monster => monster.Alive && (monster.LevelId == 0 || monster.LevelId == player.LevelId) && monster.PositionX == x && monster.PositionY == y)
+                || scene.Monsters.Any(monster => monster.Alive && (monster.LevelId == 0 || monster.LevelId == player.LevelId) && AuthoritativeMonsterPositionProjection.IsAt(monster, x, y))
+                || scene.Players.Any(other => other.EntityId != player.EntityId && other.Life > 0
+                    && (other.LevelId == 0 || other.LevelId == player.LevelId)
+                    && (other.PositionX == x && other.PositionY == y || AuthoritativePlayerPositionProjection.Resolve(other) is var reserved && reserved.X == x && reserved.Y == y))
                 || scene.Objects.Any(value => (value.LevelId == 0 || value.LevelId == player.LevelId) && value.PositionX == x && value.PositionY == y)) continue;
             return (x, y);
         }
         return (player.PositionX, player.PositionY);
+    }
+
+    /** Resolve the ordinary world cast against the snapshot present at actual input dispatch. */
+    internal static async Task<(int X, int Y)> PressCastAsync(Func<Snapshot> observe, Func<Task> prepare, Action<int, int> press)
+    {
+        await prepare();
+        var target = CastTarget(observe());
+        press(target.X, target.Y); // No await may separate this choice from the real mouse press.
+        return target;
     }
 
     /** Drive an entry step through real controls; portal identity comes from the declared destination. */

@@ -119,19 +119,39 @@ public partial class SessionAcceptance
 
     private async Task SelectTab(TabContainer sections, int index)
     {
+        Require(index >= 0 && index < sections.GetTabCount(), $"HUD tab {index} does not exist.");
         var bar = sections.GetTabBar();
-        await Click(bar.GetGlobalRect().Position + bar.GetTabRect(index).GetCenter());
-        await Frame();
-        Require(sections.CurrentTab == index, $"The real tab control did not select {index}.");
+        var deadline = System.Diagnostics.Stopwatch.StartNew();
+        int Page() {
+            if (timingObservedMain is { } main)
+                AcceptanceCommandBoundary.RequireAlive(ObserveNativeCommandBoundary(main), $"Select HUD tab {index}");
+            return sections.CurrentTab;
+        }
+        await AcceptanceControlLayout.SelectPageAsync(Page, index, async () => {
+            await AcceptanceControlLayout.WaitAsync(() => {
+                Page();
+                var tab = bar.GetTabRect(index); tab.Position += bar.GetGlobalRect().Position;
+                return new(bar.IsVisibleInTree(), ControlBounds(tab), ControlBounds(bar.GetGlobalRect()), ControlBounds(GetViewport().GetVisibleRect()));
+            }, () => { }, Frame, () => deadline.Elapsed >= TimeSpan.FromSeconds(3), $"HUD tab {index}");
+            await Click(() => bar.GetGlobalRect().Position + bar.GetTabRect(index).GetCenter());
+        }, Frame, () => deadline.Elapsed >= TimeSpan.FromSeconds(3), $"Select HUD tab {index}");
     }
 
-    private async Task Click(Vector2 position, bool walk = false, MouseButton button = MouseButton.Left, Action? validate = null)
+    private Task Click(Vector2 position, bool walk = false, MouseButton button = MouseButton.Left, Action? validate = null)
+        => Click(() => position, walk, button, validate);
+
+    /** Controls can move during hover as native HUD text and tab minimum sizes are applied. */
+    private async Task Click(Func<Vector2> locate, bool walk = false, MouseButton button = MouseButton.Left, Action? validate = null)
     {
+        var position = locate();
         Require(GetViewport().GetVisibleRect().HasPoint(position), $"Acceptance tried to click {position} outside viewport {GetViewport().GetVisibleRect()}.");
         validate?.Invoke();
         Input.ParseInputEvent(new InputEventMouseMotion { Position = position, GlobalPosition = position });
         await Frame();
         validate?.Invoke();
+        position = locate();
+        Require(GetViewport().GetVisibleRect().HasPoint(position), $"Acceptance control moved to {position} outside viewport {GetViewport().GetVisibleRect()}.");
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = position, GlobalPosition = position });
         Input.ParseInputEvent(new InputEventMouseButton {
             ButtonIndex = button, Position = position, GlobalPosition = position, Pressed = true, CtrlPressed = walk,
         });

@@ -159,8 +159,15 @@ public partial class SessionAcceptance
             if (beltPotion is null) main.GetChildren().OfType<HudPresentation>().Single().ClearItemSelection();
             return;
         }
-        Require(useButton.Visible && !useButton.Disabled,
-            $"The ordinary consumable control was unavailable; life={player.Life}/{player.LifeMaximum}.");
+        await WaitForHudControlLayoutAsync(useButton, () => GetViewport().GetVisibleRect(), () => { },
+            $"Native healing {useButton.Name} readiness", requireEnabled: true);
+        player = main.ObservedSnapshot!.Players.Single();
+        if (!NativeHealingThresholdReached(main)) {
+            if (beltPotion is null) main.GetChildren().OfType<HudPresentation>().Single().ClearItemSelection();
+            return;
+        }
+        Require(useButton.IsVisibleInTree() && !useButton.Disabled,
+            $"The ordinary consumable control was unavailable; life={player.Life}/{player.LifeMaximum}, mode={player.CombatMode}.");
         var beforeLife = player.Life;
         var beforeTick = main.ObservedSnapshot!.Tick;
         var beforeAction = player.CurrentAction?.Kind;
@@ -172,12 +179,12 @@ public partial class SessionAcceptance
             && IsNativeWalkAction(player);
         var sequence = NativeProgressionCommandCursor(main);
         var expectedSequence = checked(sequence + 1);
-        await Click(useButton.GetGlobalRect().GetCenter());
+        await Click(() => useButton.GetGlobalRect().GetCenter());
         // A press can be lost while the HUD rebuilds under heavy combat; press again only if nothing queued.
         for (var retry = 0; retry < 3 && main.ObservedLastQueuedSequence == sequence && main.ObservedPendingCommandCount == 0; retry++) {
             await Frame();
             if (main.ObservedLastQueuedSequence == sequence && useButton.Visible && !useButton.Disabled)
-                await Click(useButton.GetGlobalRect().GetCenter());
+                await Click(() => useButton.GetGlobalRect().GetCenter());
         }
         Require(main.ObservedQueuedCommandMatchesIntent(expectedSequence)
             && (main.ObservedPendingCommandCount > 0

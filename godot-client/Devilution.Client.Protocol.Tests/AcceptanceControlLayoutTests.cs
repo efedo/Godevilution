@@ -1,4 +1,6 @@
 using Devilution.Client.Acceptance;
+using Devilution.Client.Protocol;
+using Devilution.Protocol.V1;
 using Xunit;
 using Bounds = Devilution.Client.Acceptance.AcceptanceControlLayout.Bounds;
 using Observation = Devilution.Client.Acceptance.AcceptanceControlLayout.Observation;
@@ -7,6 +9,83 @@ namespace Devilution.Client.Protocol.Tests;
 
 public sealed class AcceptanceControlLayoutTests
 {
+    [Fact]
+    public async Task PortalArrivalWaitsForNativeNewLevelAndTheFollowingHudRefreshBeforeQuickUse()
+    {
+        // 28an: UsePortal 701 succeeded at 65333; the Town arrival had 9840 life.
+        // Native NewLevel disables the belt. The same enabled button is usable after arrival/HUD admission.
+        var scene = new Snapshot { Tick = 65333 };
+        var player = new PlayerSnapshot { EntityId = 1, LevelId = 0, Life = 9840, LifeMaximum = 15488, CombatMode = PlayerCombatMode.NewLevel };
+        player.Belt.Add(new BeltItemSnapshot { Slot = 2, ItemSeed = 1338310702,
+            State = new ItemStateSnapshot { StableItemId = 2181, ItemActionKind = ItemActionKind.RestoreFullLife } });
+        scene.Players.Add(player);
+        var boundary = new AcceptanceCommandBoundary.Observation(scene,
+            new() { ClientSequence = 701, AppliedTick = 65333, Status = CommandStatus.Accepted }, 701, 0);
+        var viewport = new Bounds(0, 0, 1280, 720); var frames = 0; var hudEnabled = false;
+        await AcceptanceControlLayout.WaitAsync(() => {
+            AcceptanceCommandBoundary.RequireAlive(boundary, "QuickUseBelt3");
+            return new(true, new(20, 80, 28, 24), viewport, viewport, Enabled: hudEnabled);
+        }, () => { }, () => {
+            frames++; scene.Tick++;
+            if (frames == 2) player.CombatMode = PlayerCombatMode.Stand;
+            if (frames == 4) hudEnabled = AuthoritativeBeltConsumableSelector.Select(player, 2) is not null;
+            return Task.CompletedTask;
+        }, () => frames > 6, "QuickUseBelt3 after Town Portal");
+        Assert.Equal(5, frames); Assert.True(hudEnabled);
+        var item = AuthoritativeBeltConsumableSelector.Select(player, 2);
+        Assert.Equal(2181U, item!.StableItemId); Assert.Equal(2U, item.Slot);
+        Assert.Equal(701UL, boundary.LastQueuedSequence); // Waiting never substitutes a direct command for a real click.
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task DisabledHealingControlsRemainBoundedAndDeathFailsWhileWaiting(bool died)
+    {
+        var scene = new Snapshot { Tick = 65333, Players = { new PlayerSnapshot { EntityId = 1, LevelId = 0, Life = 9840 } } };
+        var boundary = new AcceptanceCommandBoundary.Observation(scene, null, 0, 0);
+        var viewport = new Bounds(0, 0, 1280, 720); var frames = 0;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptanceControlLayout.WaitAsync(() => {
+            AcceptanceCommandBoundary.RequireAlive(boundary, "QuickUseBelt3");
+            return new(true, new(20, 80, 28, 24), viewport, viewport, Enabled: false);
+        }, () => { }, () => { if (++frames == 2 && died) scene.Players[0].Life = 0; return Task.CompletedTask; },
+            () => frames >= 4, "QuickUseBelt3"));
+        Assert.Contains("QuickUseBelt3", error.Message);
+        Assert.Contains(died ? "character died" : "Enabled = False", error.Message);
+        Assert.Equal(died ? 2 : 4, frames);
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task TabSelectionWaitsForTheObservedPageUnderDelayedOrMisplacedInput(bool misplaced)
+    {
+        var page = 0; var frames = 0; var clicks = 0;
+        await AcceptanceControlLayout.SelectPageAsync(() => page, 4, () => {
+            if (++clicks == 1 && misplaced) page = 1; // The tab bar moved during the previous hover.
+            return Task.CompletedTask;
+        }, () => { if (++frames == 9) page = 4; return Task.CompletedTask; }, () => frames > 12, "Select Routes");
+        Assert.Equal(4, page); Assert.InRange(frames, 10, 12); Assert.InRange(clicks, 1, 3);
+    }
+
+    [Fact]
+    public async Task MissingTabInputHasThreeRealClickAttemptsAndAnActualPageDiagnostic()
+    {
+        var frames = 0; var clicks = 0;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptanceControlLayout.SelectPageAsync(() => 1, 4,
+            () => { clicks++; return Task.CompletedTask; }, () => { frames++; return Task.CompletedTask; },
+            () => frames >= 6, "Select Routes"));
+        Assert.Equal(3, clicks); Assert.Equal(6, frames);
+        Assert.Contains("Select Routes", error.Message); Assert.Contains("current=1", error.Message);
+    }
+
+    [Fact]
+    public async Task AnAlreadySelectedTabOnlyWaitsForItsStablePageAndDoesNotClickAgain()
+    {
+        var frames = 0;
+        await AcceptanceControlLayout.SelectPageAsync(() => 4, 4, () => throw new Exception("Do not reselect"),
+            () => { frames++; return Task.CompletedTask; }, () => frames > 2, "Select Routes");
+        Assert.Equal(1, frames);
+    }
+
     [Fact]
     public async Task InventoryWaitsForStableLayoutInsideTheViewportNotJustItsTab()
     {
