@@ -100,6 +100,17 @@ public sealed class NativeSetupTests : IDisposable
         File.WriteAllText(Path.Combine(overlayFolder, "optional.clx"), "synthetic UI overlay");
         Assert.NotEqual(beforeOverlay, NativeSetupFingerprint.Compute(repository, archive));
 
+        var beforeAudio = NativeSetupFingerprint.Compute(repository, archive);
+        File.WriteAllText(Path.Combine(repository, "tools", "Native.Audio", "Importer.cs"), "// changed audio decoder");
+        Assert.NotEqual(beforeAudio, NativeSetupFingerprint.Compute(repository, archive));
+        var beforeTracks = NativeSetupFingerprint.Compute(repository, archive);
+        var tracks = Path.Combine(root, "hellfire", "hfmusic.mpq");
+        File.WriteAllText(tracks, "synthetic soundtrack archive identity");
+        Assert.NotEqual(beforeTracks, NativeSetupFingerprint.Compute(repository, archive));
+        var beforeTrackChange = NativeSetupFingerprint.Compute(repository, archive);
+        File.AppendAllText(tracks, "changed");
+        Assert.NotEqual(beforeTrackChange, NativeSetupFingerprint.Compute(repository, archive));
+
         var beforePalette = NativeSetupFingerprint.Compute(repository, archive);
         var palette = Path.Combine(repository, "assets", "levels", "l1data", "l1_1.pal");
         Directory.CreateDirectory(Path.GetDirectoryName(palette)!);
@@ -136,7 +147,7 @@ public sealed class NativeSetupTests : IDisposable
         Assert.Equal("res://assets/native-players/setup-0123456789abcdef/catalog.json", packs[0]);
         var fingerprint = new string('a', 64);
         var state = new NativeSetupState(NativeSetupFingerprint.SchemaVersion, fingerprint, "DIABDAT.MPQ",
-            profile, new string('b', 64), packs[0], packs[1], packs[2], packs[3], packs[4], packs[5], packs[6], CavesMetadataTestFixture.Metadata.Fingerprint, HellMetadataTestFixture.Metadata.Fingerprint, NativeSetupUiFixture.Write(repository));
+            profile, new string('b', 64), packs[0], packs[1], packs[2], packs[3], packs[4], packs[5], packs[6], CavesMetadataTestFixture.Metadata.Fingerprint, HellMetadataTestFixture.Metadata.Fingerprint, NativeSetupUiFixture.Write(repository), NativeSetupAudioFixture.Write(repository));
         var statePath = Path.Combine(setup, NativeSetupBuilder.StateFileName);
 
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
@@ -193,6 +204,24 @@ public sealed class NativeSetupTests : IDisposable
         File.WriteAllBytes(uiAtlas, indices);
         Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
 
+        File.WriteAllText(statePath, JsonSerializer.Serialize(state with { AudioPack = "" }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.WriteAllText(statePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        var audio = NativeSetupBuilder.ResourceToFile(repository, state.AudioPack);
+        var audioDirectory = Path.GetDirectoryName(audio)!;
+        var wave = Directory.GetFiles(Path.Combine(audioDirectory, "waves")).Single();
+        var waveBytes = File.ReadAllBytes(wave);
+        File.Delete(wave);
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.WriteAllBytes(wave, waveBytes);
+        Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        var damaged = (byte[])waveBytes.Clone();
+        damaged[^2] ^= 1;
+        File.WriteAllBytes(wave, damaged);
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.WriteAllBytes(wave, waveBytes);
+        Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+
         var hellRoot = Path.Combine(profile, AuthoritativeHellPopulationMetadata.ProfileSidecarDirectory);
         var hellPath = Path.Combine(hellRoot, AuthoritativeHellPopulationMetadata.ProfileSidecarDirectory, AuthoritativeHellPopulationMetadata.SetPiecesTableName);
         var hellText = File.ReadAllText(hellPath); File.Delete(hellPath);
@@ -228,7 +257,7 @@ public sealed class NativeSetupTests : IDisposable
         var repository = Path.Combine(root, "repository");
         foreach (var input in NativeSetupFingerprint.InputPaths) {
             var path = Path.Combine(repository, input);
-            if (Path.GetExtension(input) is ".txt" or ".dun" or ".cs" or ".cpp") {
+            if (Path.GetExtension(input) is ".txt" or ".tsv" or ".dun" or ".cs" or ".cpp") {
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.WriteAllText(path, input);
             } else {

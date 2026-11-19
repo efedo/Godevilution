@@ -10,6 +10,11 @@ copies, per-run diaries or repeated verification transcripts here.
 
 ## Current delivery position and verification limits
 
+- B1 imports and validates native audio. Clip IDs are case-sensitive `sfx/<SfxID>` (symbol from `effects.tsv`),
+  `monster/<zero-based monstdat row>/<attack|hit|death|special>/<1|2>`, and `music/<intro|town|cathedral|catacombs|caves|hell|nest|crypt>`.
+  Dialogue resolves `TEXT_*` to its SfxID through `textdat.tsv`. B2/B3 pass the already chosen variant. C1 can use
+  `NativeAudioSettings` and `Main.ApplyAudioSettings` for the persisted native -1600 to 0 sliders and independent mutes.
+
 - A2 renders native HUD panels, cursor modes, item labels and the Town/L1-L16 automap from the private
   UI catalog. Setup schema 14 adds map data. Automap discovery persists across visits in the current session.
   Native screen/menu flows and live visual verification remain open.

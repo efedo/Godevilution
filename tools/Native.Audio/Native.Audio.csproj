@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../server/src/Devilution.Data/Devilution.Data.csproj" />
+    <ProjectReference Include="../Native.Archive/Native.Archive.csproj" />
+    <Compile Include="../../godot-client/Devilution.Client/PresentationAssets/NativeAudioCatalog.cs" Link="NativeAudioCatalog.cs" />
+    <Compile Include="../../godot-client/Devilution.Client/PresentationAssets/NativeAudioPack.cs" Link="NativeAudioPack.cs" />
+    <Compile Include="../../godot-client/Devilution.Client/PresentationAssets/NativeAudioWave.cs" Link="NativeAudioWave.cs" />
+  </ItemGroup>
+</Project>

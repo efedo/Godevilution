@@ -520,3 +520,6 @@ Testing/
 
 # Private native UI catalogs and indexed atlases.
 /godot-client/Devilution.Client/assets/native-ui/
+
+# Private WAVs and native audio catalogs.
+/godot-client/Devilution.Client/assets/native-audio/

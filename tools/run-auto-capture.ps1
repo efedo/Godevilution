@@ -62,6 +62,7 @@ $settings = @{
     GODEVILUTION_NATIVE_ITEM_PACK = [string]$state.itemPack
     GODEVILUTION_NATIVE_MISSILE_PACK = [string]$state.missilePack
     GODEVILUTION_NATIVE_UI_PACK = [string]$state.uiPack
+    GODEVILUTION_NATIVE_AUDIO_PACK = [string]$state.audioPack
     GODEVILUTION_CLIENT_PERFORMANCE_OUTPUT = $null
     GODEVILUTION_CLIENT_PERFORMANCE_WARMUP_SECONDS = $(if ($Smoke) { '2' } else { '10' })
     # The scenario stops explicitly; this larger bound also covers resident approach walks.

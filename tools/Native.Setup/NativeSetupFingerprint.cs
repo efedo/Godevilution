@@ -11,7 +11,7 @@ namespace Godevilution.Tools.Setup;
  */
 public static class NativeSetupFingerprint
 {
-    public const int SchemaVersion = 14; // A2: UI pack includes native AMP tables and the Town automap.
+    public const int SchemaVersion = 15; // B1: validated native audio pack.
 
     /** Repository-relative inputs; directories are hashed recursively without bin/obj. */
     public static IReadOnlyList<string> InputPaths { get; } = [
@@ -38,6 +38,11 @@ public static class NativeSetupFingerprint
         "tools/Native.ItemArt",
         "tools/Native.MissileArt",
         "tools/Native.UiArt",
+        "tools/Native.Audio",
+        "mods/Hellfire/txtdata/sound/effects.tsv",
+        "godot-client/Devilution.Client/PresentationAssets/NativeAudioCatalog.cs",
+        "godot-client/Devilution.Client/PresentationAssets/NativeAudioPack.cs",
+        "godot-client/Devilution.Client/PresentationAssets/NativeAudioWave.cs",
         "legacy-native/game/items/items.cpp",
         "godot-client/Devilution.Client/PresentationAssets/NativeSpriteCatalogData.cs",
         "godot-client/Devilution.Client/PresentationAssets/NativeSpriteCatalog.cs",
@@ -62,6 +67,10 @@ public static class NativeSetupFingerprint
         if (Devilution.Tools.NativeMissileArt.NativeMissileArtCompiler.FindPlayerStatusArchive(archivePath) is { } statusPath) {
             var status = new FileInfo(statusPath);
             Append(hash, $"player-status-archive\t{status.FullName}\t{status.Length}\t{status.LastWriteTimeUtc.Ticks}");
+        }
+        foreach (var path in Devilution.Tools.NativeAudio.NativeAudioCompiler.FindExpansionArchives(archivePath)) {
+            var supplemental = new FileInfo(path);
+            Append(hash, $"audio-archive\t{supplemental.FullName}\t{supplemental.Length}\t{supplemental.LastWriteTimeUtc.Ticks}");
         }
         foreach (var (relative, content) in InputFiles(repositoryRoot)) {
             Append(hash, $"file\t{relative}\t{Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(content)))}");

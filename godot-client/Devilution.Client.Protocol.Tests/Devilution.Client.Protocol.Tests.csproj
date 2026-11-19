@@ -126,6 +126,7 @@
              Link="NativeArchive/%(Filename)%(Extension)" />
     <Compile Include="../../tools/Native.MissileArt/*.cs" Exclude="../../tools/Native.MissileArt/Program.cs" Link="NativeMissileArt/%(Filename)%(Extension)" />
     <Compile Include="../../tools/Native.UiArt/*.cs" Exclude="../../tools/Native.UiArt/Program.cs" Link="NativeUiArt/%(Filename)%(Extension)" />
+    <Compile Include="../../tools/Native.Audio/*.cs" Link="NativeAudio/%(Filename)%(Extension)" />
     <Compile Include="../../tools/Native.ItemArt/*.cs" Exclude="../../tools/Native.ItemArt/Program.cs" Link="NativeItemArt/%(Filename)%(Extension)" />
     <Compile Include="../../tools/Native.MonsterArt/*.cs"
              Exclude="../../tools/Native.MonsterArt/Program.cs"

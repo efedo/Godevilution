@@ -212,10 +212,12 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
 - A1 publishes an indexed UI pack with palettes and font metrics.
 - A2 uses the pack for the native HUD and automap. Setup schema 14 adds AMP tables and HUD labels.
   Native screen and menu flows remain in A4/C.
+- B1 publishes the private audio pack with setup schema 15 and provides positional effects,
+  streamed speech and music, and persisted bus settings. Event and screen binding remain in B2–B4.
 
 - Remaining UI work covers quest and store flows, belt and spellbook details,
   live HUD and automap parity, death and game-over, main menu and options.
-- Effects, lighting, palette cycling and wall transparency; audio.
+- Effects, lighting, palette cycling and wall transparency.
 - Move the acceptance harness out of the shipped client assembly or behind a
   build flag; stop adding a root launcher per scenario.
 

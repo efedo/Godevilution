@@ -24,6 +24,9 @@ public partial class PresentationFeedback : Node
 
     public override void _Ready()
     {
+        if (AudioServer.GetBusIndex(NativeAudioMixer.SoundEffectsBus) >= 0) {
+            damage.Bus = healing.Bus = commandRejected.Bus = NativeAudioMixer.SoundEffectsBus;
+        }
         AddChild(damage);
         AddChild(healing);
         AddChild(commandRejected);

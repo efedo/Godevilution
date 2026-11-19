@@ -252,6 +252,7 @@ public partial class Main : Node2D
         LoadGameSpeed();
         hud.BrightnessChanged += ApplyBrightness;
         hud.SmoothLightingChanged += ApplySmoothLighting;
+        InstallNativeAudio();
         feedback = new PresentationFeedback();
         AddChild(feedback);
         characterSetup = new CharacterSetupPresentation { Name = "CharacterSetup" };

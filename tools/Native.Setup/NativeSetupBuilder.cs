@@ -30,7 +30,7 @@ public sealed record NativeSetupState(
     string MonsterPack = "",
     string ItemPack = "",
     string MissilePack = "",
-    string CavesMetadataFingerprint = "", string HellMetadataFingerprint = "", string UiPack = "");
+    string CavesMetadataFingerprint = "", string HellMetadataFingerprint = "", string UiPack = "", string AudioPack = "");
 
 /**
  * Builds the all-class native profile (Town, Cathedral, and the Catacombs inputs) and
@@ -39,7 +39,7 @@ public sealed record NativeSetupState(
  * Profiles live under the setup root; packs live in the ignored client asset
  * folders the launcher already stages. Older builds are removed after publish.
  */
-public static class NativeSetupBuilder
+public static partial class NativeSetupBuilder
 {
     public const string StateFileName = "current.json";
     public const string BuildPrefix = "build-";
@@ -60,6 +60,7 @@ public static class NativeSetupBuilder
         ("native-items", NativeItemArtCompiler.CatalogFileName),
         ("native-missiles", NativeMissileArtCompiler.CatalogFileName),
         ("native-ui", NativeUiCatalogFormat.FileName),
+        (NativeAudioCatalogFormat.Folder, NativeAudioCatalogFormat.FileName),
     ];
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
@@ -97,6 +98,7 @@ public static class NativeSetupBuilder
             var uiDirectory = Path.GetDirectoryName(ui)!;
             if (!File.Exists(Path.Combine(uiDirectory, ".gdignore"))) return null;
             NativeUiPack.OpenDirectory(uiDirectory, Path.GetFileName(ui)).Preflight();
+            PreflightAudioPack(repositoryRoot, state.AudioPack);
         } catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or OverflowException or JsonException or FormatException or InvalidOperationException) {
             return null;
         }
@@ -164,6 +166,8 @@ public static class NativeSetupBuilder
                 statusArchive is null ? null : new NativeArchiveSource(statusArchive)));
             log.WriteLine($"Imported native UI art: {ui.Sheets} sheets, {ui.Palettes} palettes, {ui.FontPages} font pages.");
 
+            BuildAudioPack(repositoryRoot, packs[8], archivePath, source, townProfiles, log);
+
             var profileDirectory = PublishProfile(setupRoot, townDirectory);
             using var profile = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(profileDirectory, TownProfileFileName)));
             var state = new NativeSetupState(NativeSetupFingerprint.SchemaVersion, fingerprint, archivePath, profileDirectory,
@@ -175,7 +179,8 @@ public static class NativeSetupBuilder
                 FileToResource(repositoryRoot, packs[4], PackFolders[4].Catalog),
                 FileToResource(repositoryRoot, packs[5], PackFolders[5].Catalog),
                 FileToResource(repositoryRoot, packs[6], PackFolders[6].Catalog), caves.Fingerprint, hell.Fingerprint,
-                FileToResource(repositoryRoot, packs[7], PackFolders[7].Catalog));
+                FileToResource(repositoryRoot, packs[7], PackFolders[7].Catalog),
+                FileToResource(repositoryRoot, packs[8], PackFolders[8].Catalog));
             var statePath = Path.Combine(setupRoot, StateFileName);
             File.WriteAllText(statePath + ".tmp", JsonSerializer.Serialize(state, Json).Replace("\n", "\r\n", StringComparison.Ordinal),
                 new UTF8Encoding(false));
