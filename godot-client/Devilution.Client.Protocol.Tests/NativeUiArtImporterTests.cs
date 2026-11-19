@@ -62,6 +62,20 @@ public sealed class NativeUiArtImporterTests : IDisposable
         Assert.Equal(imported.PackId, duplicate.PackId);
     }
 
+    [Fact]
+    public void NativeTwoFrameButtonOverrideCanReplaceTheFifteenFrameArchiveStrip()
+    {
+        var source = Path.Combine(root, "inputs");
+        WriteVanillaInputs(source);
+        File.Delete(Path.Combine(source, "ui_art/but_sml.pcx"));
+        var frame = NativeUiTestImages.Clx(2, 1, [254, 1, 2]);
+        File.WriteAllBytes(Path.Combine(source, "ui_art/dvl_but_sml.clx"), NativeUiTestImages.List([frame, frame]));
+        var output = Path.Combine(root, "published");
+        NativeUiArtCompiler.Import(new(source, output));
+        Assert.True(NativeUiPack.OpenDirectory(output).Catalog.TryGetSheet("ui_art/dvl_but_sml", out var buttons));
+        Assert.Equal(2, buttons.Frames.Count);
+    }
+
     [Theory]
     [InlineData("ctrlpan/panel8.cel", false)]
     [InlineData("ui_art/title.pcx", true)]
@@ -167,6 +181,7 @@ public sealed class NativeUiArtImporterTests : IDisposable
             "flags\tmanaCost\tmanaMultiplier\tminMana\nFire,Targeted\t6\t1\t3\nMagic,AllowedInTown\t5\t3\t1\n"));
         byte[] rgb = new byte[768];
         Source(TownPalette, rgb); Source(MenuPalette, rgb);
+        Source("plrgfx/infra.trn", new byte[256]);
         for (var family = 1; family <= 4; family++)
             for (var variant = 1; variant <= 4; variant++) Source($"levels/l{family}data/l{family}_{variant}.pal", rgb);
 

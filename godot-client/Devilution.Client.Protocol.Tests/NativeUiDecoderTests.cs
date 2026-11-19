@@ -22,6 +22,19 @@ public sealed class NativeUiDecoderTests
         Assert.Equal(new byte[] { 5, 5, 5, 255, 0, 1 }, image.Frames[1].Indices);
     }
 
+    [Fact]
+    public void HeroPortraitsIgnoreTheTrailingScanlineWhenNoPaletteIsRequested()
+    {
+        var data = NativeUiTestImages.Pcx(2, 153, 2, [..Enumerable.Repeat((byte)7, 152), ..Enumerable.Repeat((byte)8, 152), 9, 9]);
+        var sheet = NativePcxDecoder.Decode(data, -76, readPalette: false);
+        Assert.Null(sheet.Palette);
+        Assert.Collection(sheet.Frames,
+            frame => { Assert.Equal(76, frame.Height); Assert.All(frame.Indices, pixel => Assert.Equal(7, pixel)); },
+            frame => { Assert.Equal(76, frame.Height); Assert.All(frame.Indices, pixel => Assert.Equal(8, pixel)); });
+        Assert.Throws<InvalidDataException>(() => NativePcxDecoder.Decode(data, -76));
+        Assert.Throws<InvalidDataException>(() => NativePcxDecoder.Decode(data.AsSpan(0, 128 + 303), -76, readPalette: false));
+    }
+
     [Theory]
     [InlineData("zero run")] [InlineData("overrun")] [InlineData("truncated")] [InlineData("palette")]
     [InlineData("multiple planes")] [InlineData("wrong frame count")] [InlineData("image height")]

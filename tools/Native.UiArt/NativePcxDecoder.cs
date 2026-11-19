@@ -9,7 +9,8 @@ public sealed record NativePcxSheet(IReadOnlyList<NativeTownerCelFrame> Frames, 
 /** Decodes the 8-bit PCX sprite strips used by pcx_to_clx.cpp, with separate opacity. */
 public static class NativePcxDecoder
 {
-    public static NativePcxSheet Decode(ReadOnlySpan<byte> data, int frameCountOrNegativeHeight = 1, byte? transparentIndex = null)
+    public static NativePcxSheet Decode(ReadOnlySpan<byte> data, int frameCountOrNegativeHeight = 1, byte? transparentIndex = null,
+        bool readPalette = true)
     {
         const int header = 128;
         if (data.Length is <= header or > NativeTownerCelDecoder.MaximumInputBytes
@@ -29,7 +30,9 @@ public static class NativePcxDecoder
             > 0 and <= NativeUiCatalogFormat.MaximumFrames => height / frameCountOrNegativeHeight,
             _ => 0,
         };
-        if (frameHeight is < 1 or > NativeUiCatalogFormat.MaximumDimension || height % frameHeight != 0
+        // PcxToClx imports only whole frames from an unpaletted fixed-height strip (heros.pcx).
+        if (frameHeight is < 1 or > NativeUiCatalogFormat.MaximumDimension || height < frameHeight
+            || (readPalette || frameCountOrNegativeHeight > 0) && height % frameHeight != 0
             || height / frameHeight > NativeUiCatalogFormat.MaximumFrames
             || (frameCountOrNegativeHeight > 0 && height % frameCountOrNegativeHeight != 0))
             throw new InvalidDataException("PCX sprite strip does not match its native frame count or height.");
@@ -61,7 +64,7 @@ public static class NativePcxDecoder
             frames.Add(new(width, frameHeight, indices, opacity));
         }
 
-        if (cursor == data.Length) return new(frames, null);
+        if (!readPalette || cursor == data.Length) return new(frames, null);
         if (data.Length - cursor != 769 || data[cursor] != 0x0c)
             throw new InvalidDataException("Invalid PCX palette trailer.");
         return new(frames, data[(cursor + 1)..].ToArray());

@@ -130,12 +130,11 @@ public sealed class NativeHudReviewTests
     }
 
     [Fact]
-    public void NativeItemOutlineIgnoresOpaqueIndexZeroAndBypassesDungeonLighting()
+    public void NativeItemOutlineIgnoresOpaqueIndexZero()
     {
         // An opaque black entry at index 0 is excluded while an identical black entry at index 7 is included.
         var mask = NativeItemOutlineRaster.Mask([0, 7], [255, 255], 2, 1);
         Assert.Equal(new byte[] { 0, 0, 255, 0, 0, 255, 0, 255, 0, 0, 255, 0 }, mask);
-        Assert.Equal(0, NativeActorLighting.ItemOutline.Resolve((byte)14).Level(14));
     }
 
     [Theory]
@@ -163,6 +162,18 @@ public sealed class NativeHudReviewTests
         player.NativeMana--;
         if (kind == CastSourceKind.MemorizedSpell)
             Assert.Equal(NativeSpellColor.Invalid, NativeSpellIconPresentation.Color(source, player, spell));
+    }
+
+    [Fact]
+    public void SharedWorldPaletteRefreshesTheHudWithoutAnotherSnapshot()
+    {
+        var hud = new HudPresentation();
+        Assert.True(hud.NeedsHeadlessHudUpdate());
+        Assert.False(hud.NeedsHeadlessHudUpdate());
+        const string selected = "levels/l3data/l3_2.pal";
+        Assert.True(hud.NeedsHeadlessHudUpdate(selected));
+        Assert.False(hud.NeedsHeadlessHudUpdate(selected));
+        Assert.True(hud.NeedsHeadlessHudUpdate());
     }
 
     [Fact]

@@ -17,4 +17,7 @@
     <ProjectReference Include="../Native.UiArt/Native.UiArt.csproj" />
     <ProjectReference Include="../Native.Audio/Native.Audio.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Devilution.Diablo.Tests" />
+  </ItemGroup>
 </Project>

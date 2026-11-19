@@ -43,16 +43,14 @@ public partial class WorldPresentation
         }
     }
 
-    private void AddNativeTownerCommands(Dictionary<(int X, int Y), List<NativeSceneActorCommand>> commands,
-        NativeSceneViewport sceneViewport)
+    private void AddNativeTownerCommands(Dictionary<(int X, int Y), List<NativeSceneActorCommand>> commands)
     {
         if (snapshot?.Players.FirstOrDefault()?.LevelId != 0)
             return;
         foreach (var resident in snapshot.NativeTownResidents.Where(row => row.LevelId == 0)) {
-            var anchor = sceneViewport.CellBottomAnchor(resident.PositionX, resident.PositionY);
             // A single actor at the positive cow anchor; the other collision cells are not sprites.
-            AddNativeSceneActorCommand(commands, resident.PositionX, resident.PositionY, 1,
-                checked((uint)resident.ResidentSlot), (float)anchor.X, (float)anchor.Y,
+            AddNativeSceneActorCommand(commands, resident.PositionX, resident.PositionY, NativeSceneActorPhase.Monster,
+                checked((uint)resident.ResidentSlot),
                 () => DrawCurrentNativeTowner(resident), () => IsCurrentNativeTownerVisible(resident));
         }
     }

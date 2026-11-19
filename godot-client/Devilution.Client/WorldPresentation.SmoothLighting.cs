@@ -8,7 +8,7 @@ namespace Devilution.Client;
 
 public partial class WorldPresentation
 {
-    // A separate opt-in program leaves the native shader byte-for-byte unchanged.
+    // Smooth mode retains spatial and temporal interpolation of the light level.
     private const string SmoothDungeonLightingShader = """
         shader_type canvas_item;
         uniform sampler2D native_lightmap : filter_nearest, repeat_disable;
@@ -26,6 +26,7 @@ public partial class WorldPresentation
         instance uniform vec2 native_light_position = vec2(0.0);
         instance uniform bool native_light_actor = false;
         varying vec2 native_canvas_position;
+        """ + "\n" + NativePaletteShader + "\n" + NativeTransparencyShader + "\n" + """
         bool inside_light(vec2 cell) {
             return all(greaterThanEqual(cell, vec2(0.0))) && all(lessThan(cell, native_light_size));
         }
@@ -66,9 +67,11 @@ public partial class WorldPresentation
             return sum.x / max(sum.y, 0.00001);
         }
         void vertex() {
+            native_draw_modulate = COLOR;
             native_canvas_position = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
         }
         void fragment() {
+            float level = 0.0;
             if (!native_unlit) {
                 vec2 point = native_light_position;
                 if (!native_light_actor) {
@@ -79,12 +82,10 @@ public partial class WorldPresentation
                         else { point = pixel / native_tile_size - vec2(0.5); }
                     }
                 }
-                float level = clamp(smooth_light(point) + float(native_light_bias), 0.0, 15.0);
-                float low = floor(level);
-                float a = texture(native_light_luminance, vec2((low + 0.5) / 16.0, 0.5)).r;
-                float b = texture(native_light_luminance, vec2((min(low + 1.0, 15.0) + 0.5) / 16.0, 0.5)).r;
-                COLOR.rgb *= mix(a, b, fract(level));
+                level = clamp(smooth_light(point) + float(native_light_bias), 0.0, 15.0);
             }
+            COLOR.rgb = native_palette_color(COLOR.rgb, texture(SPECULAR_SHININESS_TEXTURE, UV).rg, level);
+            native_blend_wall(COLOR);
         }
         """;
 
@@ -132,6 +133,7 @@ public partial class WorldPresentation
     {
         smoothNeedsReset = true;
         lightPlayerPose = null;
+        ResetNativePaletteEpoch();
     }
 
     public bool SmoothLighting { get; private set; }

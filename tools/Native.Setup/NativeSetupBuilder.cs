@@ -85,26 +85,21 @@ public static partial class NativeSetupBuilder
             || string.IsNullOrEmpty(state.ProfileDirectory)
             || !File.Exists(Path.Combine(state.ProfileDirectory, TownProfileFileName))
             || new[] { "content", "native_cathedral_population", "native_cathedral_runtime", "native_town_geometry", "native_catacombs_population" }
-                .Any(name => !File.Exists(Path.Combine(state.ProfileDirectory, name, "content-pack.json")))
-            || new[] { state.PlayerPack, state.ScenePack, state.TownerPack, state.ObjectPack, state.MonsterPack, state.ItemPack, state.MissilePack, state.UiPack }
-                .Any(pack => string.IsNullOrWhiteSpace(pack) || !File.Exists(ResourceToFile(repositoryRoot, pack))))
+                .Any(name => !File.Exists(Path.Combine(state.ProfileDirectory, name, "content-pack.json"))))
             return null;
+        string[] packs = [state.PlayerPack, state.ScenePack, state.TownerPack, state.ObjectPack,
+            state.MonsterPack, state.ItemPack, state.MissilePack, state.UiPack, state.AudioPack];
+        if (packs.Any(string.IsNullOrWhiteSpace)) return null;
         try {
             if (string.IsNullOrEmpty(state.CavesMetadataFingerprint)
                 || CavesPopulationMetadataCompiler.LoadProfileDirectory(state.ProfileDirectory).Fingerprint != state.CavesMetadataFingerprint
                 || string.IsNullOrEmpty(state.HellMetadataFingerprint)
                 || HellPopulationMetadataCompiler.LoadProfileDirectory(state.ProfileDirectory).Fingerprint != state.HellMetadataFingerprint) return null;
-            var ui = ResourceToFile(repositoryRoot, state.UiPack);
-            var uiDirectory = Path.GetDirectoryName(ui)!;
-            if (!File.Exists(Path.Combine(uiDirectory, ".gdignore"))) return null;
-            NativeUiPack.OpenDirectory(uiDirectory, Path.GetFileName(ui)).Preflight(requireHud: true);
-            PreflightAudioPack(repositoryRoot, state.AudioPack);
-        } catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or OverflowException or JsonException or FormatException or InvalidOperationException) {
+            for (var i = 0; i < packs.Length; i++)
+                ValidatePack(repositoryRoot, PackFolders[i].Folder, ResourceToFile(repositoryRoot, packs[i]));
+        } catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or OverflowException or JsonException or FormatException or InvalidOperationException or KeyNotFoundException) {
             return null;
         }
-        // The all-class setup always publishes both palette catalogs in the same pack.
-        var objectDirectory = Path.GetDirectoryName(ResourceToFile(repositoryRoot, state.ObjectPack))!;
-        if (!File.Exists(Path.Combine(objectDirectory, NativeObjectArtCompiler.CatacombsCatalogFileName))) return null;
         return state;
     }
 
@@ -139,63 +134,115 @@ public static partial class NativeSetupBuilder
             Directory.Delete(classDirectory, recursive: true);
             string[] townProfiles = [townDirectory];
 
-            var packs = PackFolders.Select(pack => Path.Combine(ClientAssetsDirectory(repositoryRoot), pack.Folder, PackPrefix + key)).ToArray();
-            foreach (var pack in packs.Where(Directory.Exists))
-                Directory.Delete(pack, recursive: true);
-            var source = new NativeArchiveSource(archive, assets);
-            log.WriteLine("Importing player, scene, resident, object, monster, item and missile art...");
-            var profileSet = NativePlayerArtProfiles.LoadDirectories(townProfiles);
-            NativePlayerArtCompiler.Import(new(string.Empty, Path.Combine(assets, "txtdata"), Path.Combine(repositoryRoot, "server", "content", "base"),
-                packs[0], "levels/towndata/town.pal", "levels/l1data/l1_1.pal", profileSet.ContentManifestHashes, profileSet.LevelBindings, source));
-            NativeSceneArtCompiler.Import(new(string.Empty, packs[1], "levels/towndata/town.pal", "levels/l1data/l1_1.pal", townProfiles, source));
-            NativeTownerArtCompiler.Import(new(string.Empty, Path.Combine(assets, "txtdata"), townProfiles, packs[2], source));
-            NativeObjectArtCompiler.Import(new(string.Empty, Path.Combine(assets, "txtdata"), townProfiles, packs[3], source));
+            return PublishArtPacks(setupRoot, repositoryRoot, fingerprint, packs => {
+                var source = new NativeArchiveSource(archive, assets);
+                log.WriteLine("Importing player, scene, resident, object, monster, item and missile art...");
+                var profileSet = NativePlayerArtProfiles.LoadDirectories(townProfiles);
+                NativePlayerArtCompiler.Import(new(string.Empty, Path.Combine(assets, "txtdata"), Path.Combine(repositoryRoot, "server", "content", "base"),
+                    packs[0], "levels/towndata/town.pal", "levels/l1data/l1_1.pal", profileSet.ContentManifestHashes, profileSet.LevelBindings, source));
+                NativeSceneArtCompiler.Import(new(string.Empty, packs[1], "levels/towndata/town.pal", "levels/l1data/l1_1.pal", townProfiles, source));
+                NativeTownerArtCompiler.Import(new(string.Empty, Path.Combine(assets, "txtdata"), townProfiles, packs[2], source));
+                NativeObjectArtCompiler.Import(new(string.Empty, Path.Combine(assets, "txtdata"), townProfiles, packs[3], source));
 
-            NativeMonsterArtCompiler.Import(new(string.Empty, Path.Combine(assets, "txtdata"), townProfiles, packs[4], source));
+                NativeMonsterArtCompiler.Import(new(string.Empty, Path.Combine(assets, "txtdata"), townProfiles, packs[4], source));
 
-            NativeItemArtCompiler.Import(new(string.Empty, Path.Combine(repositoryRoot, "legacy-native", "game", "items", "items.cpp"),
-                Path.Combine(assets, "data", "inv", "objcurs-widths.txt"), townProfiles, packs[5], source));
+                NativeItemArtCompiler.Import(new(string.Empty, Path.Combine(repositoryRoot, "legacy-native", "game", "items", "items.cpp"),
+                    Path.Combine(assets, "data", "inv", "objcurs-widths.txt"), townProfiles, packs[5], source));
 
-            var statusArchivePath = NativeMissileArtCompiler.FindPlayerStatusArchive(archivePath);
-            using var statusArchive = statusArchivePath is null ? null : MpqArchive.Open(statusArchivePath);
-            NativeMissileArtCompiler.Import(new(string.Empty, Path.Combine(assets, "txtdata"), townProfiles, packs[6], source,
-                Path.Combine(repositoryRoot, "server", "content", "base", "monster_missiles.tsv"),
-                statusArchive is null ? null : new NativeArchiveSource(statusArchive)));
+                var statusArchivePath = NativeMissileArtCompiler.FindPlayerStatusArchive(archivePath);
+                using var statusArchive = statusArchivePath is null ? null : MpqArchive.Open(statusArchivePath);
+                NativeMissileArtCompiler.Import(new(string.Empty, Path.Combine(assets, "txtdata"), townProfiles, packs[6], source,
+                    Path.Combine(repositoryRoot, "server", "content", "base", "monster_missiles.tsv"),
+                    statusArchive is null ? null : new NativeArchiveSource(statusArchive)));
 
-            var ui = NativeUiArtCompiler.Import(new(assets, packs[7], source,
-                statusArchive is null ? null : new NativeArchiveSource(statusArchive)));
-            log.WriteLine($"Imported native UI art: {ui.Sheets} sheets, {ui.Palettes} palettes, {ui.FontPages} font pages.");
+                var ui = NativeUiArtCompiler.Import(new(assets, packs[7], source,
+                    statusArchive is null ? null : new NativeArchiveSource(statusArchive)));
+                log.WriteLine($"Imported native UI art: {ui.Sheets} sheets, {ui.Palettes} palettes, {ui.FontPages} font pages.");
 
-            BuildAudioPack(repositoryRoot, packs[8], archivePath, source, townProfiles, log);
-
-            var profileDirectory = PublishProfile(setupRoot, townDirectory);
-            using var profile = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(profileDirectory, TownProfileFileName)));
-            var state = new NativeSetupState(NativeSetupFingerprint.SchemaVersion, fingerprint, archivePath, profileDirectory,
-                profile.RootElement.GetProperty("contentManifestHash").GetString()!,
-                FileToResource(repositoryRoot, packs[0], PackFolders[0].Catalog),
-                FileToResource(repositoryRoot, packs[1], PackFolders[1].Catalog),
-                FileToResource(repositoryRoot, packs[2], PackFolders[2].Catalog),
-                FileToResource(repositoryRoot, packs[3], PackFolders[3].Catalog),
-                FileToResource(repositoryRoot, packs[4], PackFolders[4].Catalog),
-                FileToResource(repositoryRoot, packs[5], PackFolders[5].Catalog),
-                FileToResource(repositoryRoot, packs[6], PackFolders[6].Catalog), caves.Fingerprint, hell.Fingerprint,
-                FileToResource(repositoryRoot, packs[7], PackFolders[7].Catalog),
-                FileToResource(repositoryRoot, packs[8], PackFolders[8].Catalog));
-            var statePath = Path.Combine(setupRoot, StateFileName);
-            File.WriteAllText(statePath + ".tmp", JsonSerializer.Serialize(state, Json).Replace("\n", "\r\n", StringComparison.Ordinal),
-                new UTF8Encoding(false));
-            File.Move(statePath + ".tmp", statePath, overwrite: true);
-            RemoveOtherBuilds(setupRoot, repositoryRoot, key, profileDirectory);
-            return state;
+                BuildAudioPack(repositoryRoot, packs[8], archivePath, source, townProfiles, log);
+            }, packs => {
+                var profileDirectory = PublishProfile(setupRoot, townDirectory);
+                using var profile = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(profileDirectory, TownProfileFileName)));
+                return new NativeSetupState(NativeSetupFingerprint.SchemaVersion, fingerprint, archivePath, profileDirectory,
+                    profile.RootElement.GetProperty("contentManifestHash").GetString()!,
+                    FileToResource(repositoryRoot, packs[0], PackFolders[0].Catalog),
+                    FileToResource(repositoryRoot, packs[1], PackFolders[1].Catalog),
+                    FileToResource(repositoryRoot, packs[2], PackFolders[2].Catalog),
+                    FileToResource(repositoryRoot, packs[3], PackFolders[3].Catalog),
+                    FileToResource(repositoryRoot, packs[4], PackFolders[4].Catalog),
+                    FileToResource(repositoryRoot, packs[5], PackFolders[5].Catalog),
+                    FileToResource(repositoryRoot, packs[6], PackFolders[6].Catalog), caves.Fingerprint, hell.Fingerprint,
+                    FileToResource(repositoryRoot, packs[7], PackFolders[7].Catalog),
+                    FileToResource(repositoryRoot, packs[8], PackFolders[8].Catalog));
+            });
         } finally {
             if (Directory.Exists(staging))
                 Directory.Delete(staging, recursive: true);
         }
     }
 
+    /** Each repair owns a new generation; current.json only names fully validated, promoted packs. */
+    internal static NativeSetupState PublishArtPacks(string setupRoot, string repositoryRoot, string fingerprint,
+        Action<string[]> import, Func<string[], NativeSetupState> createState, Action? beforeSwitch = null)
+    {
+        var generation = $"{PackPrefix}{fingerprint[..16]}-{Guid.NewGuid():N}";
+        var packs = PackFolders.Select(pack => Path.Combine(ClientAssetsDirectory(repositoryRoot), pack.Folder, generation)).ToArray();
+        var staging = packs.Select(path => Path.Combine(Path.GetDirectoryName(path)!, "." + generation)).ToArray();
+        var statePath = Path.Combine(setupRoot, StateFileName);
+        var pending = statePath + "." + generation + ".tmp";
+        var published = false;
+        try {
+            import(staging);
+            for (var i = 0; i < staging.Length; i++)
+                ValidatePack(repositoryRoot, PackFolders[i].Folder, Path.Combine(staging[i], PackFolders[i].Catalog));
+            using var publication = NativeSetupProfilePublication.LockForReuse(setupRoot);
+            var state = createState(packs);
+            for (var i = 0; i < packs.Length; i++)
+                Directory.Move(staging[i], packs[i]);
+            // Promotion can be interrupted here. Readers still see the previous generation.
+            beforeSwitch?.Invoke();
+            using (var stream = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
+                stream.Write(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(state, Json).Replace("\n", "\r\n", StringComparison.Ordinal)));
+                stream.Flush(flushToDisk: true);
+            }
+            File.Move(pending, statePath, overwrite: true);
+            published = true;
+            RemoveOtherBuilds(setupRoot, repositoryRoot, generation, state.ProfileDirectory);
+            return state;
+        } finally {
+            File.Delete(pending);
+            foreach (var path in published ? staging : staging.Concat(packs))
+                if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+        }
+    }
+
+    private static void ValidatePack(string repositoryRoot, string folder, string catalogPath)
+    {
+        switch (folder) {
+        case "native-ui":
+            ValidateUiPack(repositoryRoot, Path.GetDirectoryName(catalogPath)!, Path.GetFileName(catalogPath));
+            break;
+        case NativeAudioCatalogFormat.Folder:
+            ValidateAudioPack(catalogPath);
+            break;
+        default:
+            NativeSetupWorldArtPreflight.Validate(folder, catalogPath);
+            break;
+        }
+    }
+
+    private static void ValidateUiPack(string repositoryRoot, string directory, string catalogName)
+    {
+        if (!File.Exists(Path.Combine(directory, ".gdignore")))
+            throw new InvalidDataException("The native UI pack is missing its raw atlas import marker.");
+        var pack = NativeUiPack.OpenDirectory(directory, catalogName);
+        NativeUiArtCompiler.ValidateInventory(pack.Catalog, Path.Combine(repositoryRoot, "assets"));
+        pack.Preflight();
+    }
+
     /** Compiled packs publish as a recoverable transaction; session storage stays at its original path. */
     private static string PublishProfile(string setupRoot, string builtProfile)
-        => NativeSetupProfilePublication.Publish(setupRoot, builtProfile);
+        => NativeSetupProfilePublication.PublishLocked(Path.GetFullPath(setupRoot), builtProfile);
 
     /** The --native-cathedral-depth-progression path of Cathedral.Playtest, starting every base-game class. */
     private static void CompileClassProfile(string repositoryRoot, NativeSourceExportLayout sources, string metadataDirectory,
@@ -215,7 +262,7 @@ public static partial class NativeSetupBuilder
     }
 
     /** Removes earlier build folders, art packs, and profiles that hold no saves. */
-    private static void RemoveOtherBuilds(string setupRoot, string repositoryRoot, string key, string currentProfile)
+    private static void RemoveOtherBuilds(string setupRoot, string repositoryRoot, string currentGeneration, string currentProfile)
     {
         foreach (var directory in Directory.EnumerateDirectories(setupRoot, BuildPrefix + "*"))
             Directory.Delete(directory, recursive: true);
@@ -229,7 +276,7 @@ public static partial class NativeSetupBuilder
             if (!Directory.Exists(parent))
                 continue;
             foreach (var directory in Directory.EnumerateDirectories(parent, PackPrefix + "*"))
-                if (Path.GetFileName(directory) != PackPrefix + key)
+                if (Path.GetFileName(directory) != currentGeneration)
                     Directory.Delete(directory, recursive: true);
         }
     }

@@ -139,10 +139,9 @@ public sealed class NativeSetupTests : IDisposable
         }
         CavesMetadataTestFixture.WriteSidecar(profile);
         HellMetadataTestFixture.WriteSidecar(profile);
-        var packs = new[] { "native-players", "native-scenes", "native-towners", "native-objects", "native-monsters", "native-items", "native-missiles" }.Select(folder => {
-            var directory = Directory.CreateDirectory(Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), folder, "setup-0123456789abcdef")).FullName;
-            File.WriteAllText(Path.Combine(directory, "catalog.json"), "{}");
-            if (folder == "native-objects") File.WriteAllText(Path.Combine(directory, Devilution.Tools.NativeObjectArt.NativeObjectArtCompiler.CatacombsCatalogFileName), "{}");
+        var packs = NativeSetupWorldArtFixture.Folders.Select((folder, i) => {
+            var directory = Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), folder, "setup-0123456789abcdef");
+            NativeSetupWorldArtFixture.Write(directory, i);
             return NativeSetupBuilder.FileToResource(repository, directory, "catalog.json");
         }).ToArray();
         Assert.Equal("res://assets/native-players/setup-0123456789abcdef/catalog.json", packs[0]);
@@ -168,20 +167,20 @@ public sealed class NativeSetupTests : IDisposable
         var sibling = Path.Combine(Path.GetDirectoryName(NativeSetupBuilder.ResourceToFile(repository, packs[3]))!,
             Devilution.Tools.NativeObjectArt.NativeObjectArtCompiler.CatacombsCatalogFileName);
         File.Delete(sibling); Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
-        File.WriteAllText(sibling, "{}"); Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        NativeSetupWorldArtFixture.Write(Path.GetDirectoryName(sibling)!, 3); Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         var item = NativeSetupBuilder.ResourceToFile(repository, packs[5]); File.Delete(item);
-        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint)); File.WriteAllText(item, "{}");
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint)); NativeSetupWorldArtFixture.Write(Path.GetDirectoryName(item)!, 5);
         Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         File.WriteAllText(statePath, JsonSerializer.Serialize(state with { MissilePack = "" }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         File.WriteAllText(statePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         var missile = NativeSetupBuilder.ResourceToFile(repository, packs[6]); File.Delete(missile);
-        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint)); File.WriteAllText(missile, "{}");
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint)); NativeSetupWorldArtFixture.Write(Path.GetDirectoryName(missile)!, 6);
         Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         var monster = NativeSetupBuilder.ResourceToFile(repository, packs[4]);
         File.Delete(monster);
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
-        File.WriteAllText(monster, "{}");
+        NativeSetupWorldArtFixture.Write(Path.GetDirectoryName(monster)!, 4);
         Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
 
         File.WriteAllText(statePath, JsonSerializer.Serialize(state with { UiPack = "" }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
@@ -196,15 +195,35 @@ public sealed class NativeSetupTests : IDisposable
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         File.WriteAllBytes(ui, catalog);
         Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
-        var uiData = NativeUiPack.OpenDirectory(uiDirectory).Catalog.Data;
-        foreach (var old in new[] { uiData with { Automaps = null }, uiData with { HudLabels = null },
-            uiData with { Automaps = null, HudLabels = null } }) {
-            var legacy = old with { PackId = NativeUiCatalogFormat.PackId(old) };
-            File.WriteAllBytes(ui, JsonSerializer.SerializeToUtf8Bytes(legacy, NativeUiCatalogFormat.Json));
-            NativeUiPack.OpenDirectory(uiDirectory).Preflight(); // The v1 reader still admits old packs.
+        NativeSetupUiFixture.Write(repository, complete: false, directory: uiDirectory);
+        Devilution.Client.PresentationAssets.NativeUiPack.OpenDirectory(uiDirectory).Preflight();
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        NativeSetupUiFixture.Write(repository, directory: uiDirectory);
+        Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+
+        foreach (var missing in new[] { "AMP", "HUD", "infravision" }) {
+            NativeSetupUiFixture.Write(repository, directory: uiDirectory, missing: missing);
+            Devilution.Client.PresentationAssets.NativeUiPack.OpenDirectory(uiDirectory).Preflight();
             Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         }
-        File.WriteAllBytes(ui, catalog);
+        NativeSetupUiFixture.Write(repository, directory: uiDirectory);
+
+        // A catalog and its RGBA PNG can survive from schema 14 while the A3 plane is absent.
+        foreach (var resource in packs) {
+            var packDirectory = Path.GetDirectoryName(NativeSetupBuilder.ResourceToFile(repository, resource))!;
+            var path = Path.Combine(packDirectory, NativeSetupWorldArtFixture.AtlasPath);
+            var indexed = File.ReadAllBytes(path);
+            File.WriteAllBytes(path, NativeSetupWorldArtFixture.WithoutIndexPlane());
+            Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+            var type = indexed.AsSpan().IndexOf(Devilution.Client.PresentationAssets.NativeWorldAtlasIndices.ChunkName);
+            var corrupt = (byte[])indexed.Clone();
+            corrupt[type + 4] = 0; // Invalidate the zlib header, keeping the chunk present.
+            File.WriteAllBytes(path, corrupt);
+            Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+            File.WriteAllBytes(path, indexed);
+        }
+        Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+
         var uiAtlas = Path.Combine(uiDirectory, "atlases", "000.idx");
         var indices = File.ReadAllBytes(uiAtlas);
         File.Delete(uiAtlas);
@@ -260,6 +279,74 @@ public sealed class NativeSetupTests : IDisposable
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         File.WriteAllText(statePath, "not json");
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+    }
+
+    [Fact]
+    public void InterruptedSameFingerprintPackRepairKeepsThePreviousPublication()
+    {
+        var repository = FakeRepository();
+        var setup = Directory.CreateDirectory(Path.Combine(root, "setup")).FullName;
+        var profile = Directory.CreateDirectory(Path.Combine(setup, "profile-0123456789abcdef")).FullName;
+        var fingerprint = new string('a', 64);
+        var folders = new[] { "native-players", "native-scenes", "native-towners", "native-objects", "native-monsters",
+            "native-items", "native-missiles", "native-ui", NativeAudioCatalogFormat.Folder };
+        var catalogs = new[] { "native-player-catalog.json", "native-scene-catalog.json", "native-towner-catalog.json",
+            "native-object-catalog.json", "native-monster-catalog.json", "native-item-catalog.json", "native-missile-catalog.json",
+            NativeUiCatalogFormat.FileName, NativeAudioCatalogFormat.FileName };
+
+        void Import(string[] packs)
+        {
+            for (var i = 0; i < NativeSetupWorldArtFixture.Folders.Length; i++)
+                NativeSetupWorldArtFixture.Write(packs[i], i, catalogs[i]);
+            NativeSetupUiFixture.Write(repository, directory: packs[7]);
+            NativeSetupAudioFixture.Write(repository, packs[8]);
+        }
+        NativeSetupState State(string[] packs)
+        {
+            var paths = packs.Select((pack, i) => NativeSetupBuilder.FileToResource(repository, pack, catalogs[i])).ToArray();
+            return new(NativeSetupFingerprint.SchemaVersion, fingerprint, Path.Combine(root, "native", "DIABDAT.MPQ"), profile, new string('b', 64),
+                paths[0], paths[1], paths[2], paths[3], paths[4], paths[5], paths[6], UiPack: paths[7], AudioPack: paths[8]);
+        }
+
+        var live = NativeSetupBuilder.PublishArtPacks(setup, repository, fingerprint, Import, State);
+        var livePaths = new[] { live.PlayerPack, live.ScenePack, live.TownerPack, live.ObjectPack,
+            live.MonsterPack, live.ItemPack, live.MissilePack, live.UiPack, live.AudioPack }
+            .Select(path => NativeSetupBuilder.ResourceToFile(repository, path)).ToArray();
+        // Repair a missing UI atlas under the same fingerprint.
+        File.Delete(Path.Combine(Path.GetDirectoryName(livePaths[7])!, "atlases", "000.idx"));
+        var current = Path.Combine(setup, NativeSetupBuilder.StateFileName);
+        var original = File.ReadAllBytes(current);
+        Assert.Throws<InvalidDataException>(() => NativeSetupBuilder.PublishArtPacks(setup, repository, fingerprint, packs => {
+            Import(packs);
+            var broken = Path.Combine(packs[0], NativeSetupWorldArtFixture.AtlasPath);
+            File.WriteAllBytes(broken, NativeSetupWorldArtFixture.WithoutIndexPlane());
+        }, State));
+        Assert.Equal(original, File.ReadAllBytes(current));
+        Assert.All(livePaths, path => Assert.True(File.Exists(path)));
+        Assert.Throws<InvalidDataException>(() => NativeSetupBuilder.PublishArtPacks(setup, repository, fingerprint, packs => {
+            Import(packs);
+            var wave = Directory.GetFiles(Path.Combine(packs[8], "waves")).Single();
+            File.WriteAllBytes(wave, [0]);
+        }, State));
+        Assert.Equal(original, File.ReadAllBytes(current));
+        Assert.All(livePaths, path => Assert.True(File.Exists(path)));
+        Assert.Throws<IOException>(() => NativeSetupBuilder.PublishArtPacks(setup, repository, fingerprint, Import, State, () => {
+            Assert.All(livePaths, path => Assert.True(File.Exists(path)));
+            Assert.Equal(original, File.ReadAllBytes(current));
+            throw new IOException("interrupted before current.json switch");
+        }));
+        Assert.Equal(original, File.ReadAllBytes(current));
+        Assert.All(livePaths, path => Assert.True(File.Exists(path)));
+        foreach (var folder in folders)
+            Assert.Single(Directory.EnumerateDirectories(Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), folder)));
+        var repaired = NativeSetupBuilder.PublishArtPacks(setup, repository, fingerprint, Import, State);
+        Assert.NotEqual(live.UiPack, repaired.UiPack);
+        Assert.NotEqual(live.AudioPack, repaired.AudioPack);
+        NativeAudioPack.Open(NativeSetupBuilder.ResourceToFile(repository, repaired.AudioPack)).Preflight();
+        Assert.Equal(repaired, JsonSerializer.Deserialize<NativeSetupState>(File.ReadAllBytes(current),
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(NativeSetupBuilder.ResourceToFile(repository, repaired.UiPack))!, "atlases", "000.idx")));
+        Assert.All(livePaths, path => Assert.False(File.Exists(path)));
     }
 
     private string FakeRepository()

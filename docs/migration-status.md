@@ -10,14 +10,13 @@ copies, per-run diaries or repeated verification transcripts here.
 
 ## Current delivery position and verification limits
 
-- B1 imports and validates native audio. Clip IDs are case-sensitive `sfx/<SfxID>` (symbol from `effects.tsv`),
+- A1 supplies private indexed art and fonts for the HUD, menus and screens. A2 draws native HUD panels,
+  cursors, loot labels and the Town/L1-L16 automap. Per-viewer discovery survives a cold resume. Screen/menu flows and live visual checks remain open.
+
+- B1 imports and validates native audio in setup schema 16. Clip IDs are case-sensitive `sfx/<SfxID>` (symbol from `effects.tsv`),
   `monster/<zero-based monstdat row>/<attack|hit|death|special>/<1|2>`, and `music/<intro|town|cathedral|catacombs|caves|hell|nest|crypt>`.
   Dialogue resolves `TEXT_*` to its SfxID through `textdat.tsv`. B2/B3 pass the already chosen variant. C1 can use
   `NativeAudioSettings` and `Main.ApplyAudioSettings` for the persisted native -1600 to 0 sliders and independent mutes.
-
-- A2 renders native HUD panels, cursor modes, item labels and the Town/L1-L16 automap from the private
-  UI catalog. Setup schema 14 adds map data. Client-side, per-viewer discovery survives cold resume.
-  Native screen/menu flows and live visual verification remain open.
 - Depth journeys select a section and enter its real Town stairs/warp using saved hero flags; fresh-host revisits cover that section's floors. Section-scoped Godot runs await the orchestrator.
 - 4.21 — Implemented: native Diablo Adria stock, prices, buy/sell and paid recharge; 360 native cases.
   Purchases bind hydrated offers when supported; legacy peers retain the opening-sequence guard.
@@ -188,9 +187,10 @@ Passing a scoped test or adding a schema version does not close a milestone.
   by Town Portal; shallow travel heals and continues at its reserve. Reserve/pursuit policies belong to the bot.
 - Open parity/robustness work is tracked in inventory 2.10, 4.19, 12.7 and 12.9: Crown life steal,
   persistent WeaponExplosion, omitted/empty offer IDs and profiling 27–35 s restores (180 s allowance).
-- Optional original player, Town, resident and Cathedral object art pass scoped
-  native comparisons; see [test history](test-history.md). Live animation phase,
-  lighting, palette cycling, transparency and rendered comparisons remain open.
+- Setup schema 15 combines A2 AMP tables and HUD labels with A3 indexed world art and TRNs.
+  A3 applies native light tables and Caves/Hell cycling.
+  Palette variants are seeded from the generated layout. Wall masks follow native vision and draw
+  order with RGBA blending. Stone corpses use their terminal shatter frame. Rendered comparisons remain open.
 
 ## Shelved work
 

@@ -445,11 +445,11 @@ public partial class HudPresentation : CanvasLayer
     private void ShowBrightnessCaption(int brightness)
         => brightnessCaption.Text = $"Brightness {brightness} (G / Shift+G)";
 
-    public void Apply(AuthoritativeClientModel model, AuthoritativeClient? client, Task? connectionTask)
+    public void Apply(AuthoritativeClientModel model, AuthoritativeClient? client, Task? connectionTask, string? worldPalette = null)
     {
         UpdateHudClock();
         UpdateNativeHeldPosition();
-        if (!NeedsHudApply(model, client, connectionTask)) return;
+        if (!NeedsHudApply(model, client, connectionTask, worldPalette)) return;
         currentClientConnected = client?.IsConnected == true;
         currentClient = client;
         if (client is { IsConnected: false } && model.Snapshot is not null)
@@ -495,7 +495,7 @@ public partial class HudPresentation : CanvasLayer
         if (nativeIdentifyScroll is { } scroll && !scroll.IsCurrent(player)) ClearSelectedItem();
         selectedItemReference = ResolveSelectedItemReference(player);
         ApplyNativeHeldItem(player);
-        ApplyNativeHudState(model.Snapshot, player, model.RecentEvents, model.RecentEventsEndSequence);
+        ApplyNativeHudState(model.Snapshot, player, model.RecentEvents, model.RecentEventsEndSequence, worldPalette);
         RefreshSelectedConsumableAvailability();
         ApplyPlayerLabels(player);
         state.Text = player is null

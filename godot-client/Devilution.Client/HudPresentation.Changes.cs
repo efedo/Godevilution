@@ -31,14 +31,14 @@ public partial class HudPresentation
     private Vector2 lastLayoutSize;
 
     /** Widget selections can change while the admitted snapshot stays unchanged. */
-    private bool NeedsHudApply(AuthoritativeClientModel model, AuthoritativeClient? client, Task? connection)
+    private bool NeedsHudApply(AuthoritativeClientModel model, AuthoritativeClient? client, Task? connection, string? worldPalette)
         => hudChanges.ShouldUpdate(true, new(model, client, connection, model.AcceptedSnapshotRevision, model.LastCommandResult,
             model.RecentEventsStartSequence, model.RecentEventsEndSequence, model.LastError,
             client?.IsConnected == true, client?.PendingCommandCount ?? 0, client?.RetryTimeout.Ticks ?? 0,
             connection?.Status, model.IsCorrectingPosition, sections.CurrentTab, diagnosticsToggle.ButtonPressed,
             selectedInventoryIndex, selectedBeltSlot, selectedEquipmentSlot, selectedStoreSlot,
             selectedStashItemIndex, stashPage, selectedOilTarget, selectedSpellText, sessionMenuTransition,
-            routes.Selected, destinations.Selected));
+            routes.Selected, destinations.Selected, worldPalette));
 
     private void UpdateHudClock()
     {
@@ -86,5 +86,5 @@ public partial class HudPresentation
         ulong EventStart, ulong EventEnd, string? Error, bool Connected, int Pending, long Retry,
         TaskStatus? Connection, bool Correcting, int Tab, bool Diagnostics, int Inventory, uint? Belt,
         uint? Equipment, uint? Store, int Stash, uint StashPage, PlayerItemReference? Oil, string Spell,
-        bool SessionTransition, int Route, int Destination);
+        bool SessionTransition, int Route, int Destination, string? WorldPalette);
 }

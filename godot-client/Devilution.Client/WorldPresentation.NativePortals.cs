@@ -20,7 +20,7 @@ public partial class WorldPresentation
         var viewer = snapshot!.Players[0];
         var cell = NativeSceneActorPlacement.PlayerCell(player);
         var light = lightingWasTown ? (byte)0 : dungeonLight?.At(cell.X, cell.Y) ?? 0;
-        var infra = NativePlayerStatusPresentation.UseInfravision(player.EntityId == viewer.EntityId,
+        var infra = !nativePaletteActive && NativePlayerStatusPresentation.UseInfravision(player.EntityId == viewer.EntityId,
             NativeActorLighting.ViewerInfravision(viewer), light);
         if (player.ManaShieldActive) DrawStatus(false);
         if (player.ReflectCharges > 0) DrawStatus(true);

@@ -656,6 +656,8 @@ message CorpseSnapshot {
 	// Death animation still playing after the native target became a corpse; absent once
 	// it reaches its last frame. Presentation-only, like MonsterSnapshot.animation.
 	MonsterAnimationSnapshot animation = 8;
+	// Last StoneCurseShatter frame instead of Death art. Presentation only.
+	bool native_stone_shatter = 9;
 }
 
 message PortalSnapshot {

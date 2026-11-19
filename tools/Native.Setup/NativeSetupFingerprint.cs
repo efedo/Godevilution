@@ -11,7 +11,7 @@ namespace Godevilution.Tools.Setup;
  */
 public static class NativeSetupFingerprint
 {
-    public const int SchemaVersion = 15; // B1: validated native audio pack.
+    public const int SchemaVersion = 16; // Schema 15 art and HUD, plus validated native audio.
 
     /** Repository-relative inputs; directories are hashed recursively without bin/obj. */
     public static IReadOnlyList<string> InputPaths { get; } = [
@@ -29,6 +29,7 @@ public static class NativeSetupFingerprint
         "tools/Cathedral.Playtest",
         "tools/Native.Archive",
         "tools/Native.PlayerArt",
+        "godot-client/Devilution.Client/PresentationAssets/NativeWorldAtlasIndices.cs",
         "tools/Native.SceneArt",
         "tools/Native.TownerArt",
         "godot-client/Devilution.Client/PresentationAssets/NativeTownerPickingData.cs",

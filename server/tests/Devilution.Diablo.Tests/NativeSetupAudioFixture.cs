@@ -6,9 +6,9 @@ namespace Devilution.Diablo.Tests;
 
 internal static class NativeSetupAudioFixture
 {
-    public static string Write(string repository)
+    public static string Write(string repository, string? directory = null)
     {
-        var directory = Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), NativeAudioCatalogFormat.Folder, "setup-fixture");
+        directory ??= Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), NativeAudioCatalogFormat.Folder, "setup-fixture");
         Directory.CreateDirectory(Path.Combine(directory, "waves"));
         File.WriteAllText(Path.Combine(directory, ".gdignore"), "");
         // One silent 8-bit/8 kHz PCM frame. The final odd chunk has its alignment byte.

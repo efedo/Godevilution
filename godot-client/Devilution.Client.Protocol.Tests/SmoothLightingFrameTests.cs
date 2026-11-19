@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Devilution.Client.PresentationAssets;
 using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
@@ -11,19 +9,26 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed class SmoothLightingFrameTests
 {
     [Fact]
-    public void DefaultOffKeepsTheExistingShaderProgramAndNativeLightTextureUnchanged()
+    public void DefaultOffKeepsDiscreteTileSamplingAndLegacyLuminanceAcrossModeSwitches()
     {
         var world = new WorldPresentation(); world.BeginLightTest(Scene()); world.AdvanceLightTest(View());
         Assert.False(world.SmoothLighting);
-        // Frozen from 24c35f111: the native program is selected unchanged, rather than emulated by the smooth shader.
-        Assert.Equal("d40802054e91a751105a6bc338269ddce25f7242e8d4f80b8e573aa35b8dc397",
-            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(world.LightTestActiveShader.Replace("\r\n", "\n")))).ToLowerInvariant());
+        // A3 extends the stepped shader with an indexed path. With legacy RGBA packs it must
+        // still use the original tile-centre lookup and luminance, without any previous-map sampling.
+        Assert.False(world.PaletteBinding.Active);
+        Assert.Equal((false, false), world.LightTestSmoothTexturesBound);
+        Assert.Contains("floor(cell + vec2(0.5))", world.LightTestActiveShader);
+        Assert.DoesNotContain("native_light_previous", world.LightTestActiveShader);
+        var expectedLuminance = Enumerable.Range(0, 16).Select(shade => NativeDungeonLighting.ShadeChannel((byte)shade, 255)).ToArray();
+        Assert.Equal(expectedLuminance, world.LightTestLuminance.ToArray());
         var pixels = world.LightTestPixels.ToArray(); var native = world.LightTestActiveShader;
         world.SetSmoothLighting(true); world.AdvanceLightTest(View());
         Assert.NotEqual(native, world.LightTestActiveShader); Assert.Equal(pixels, world.LightTestPixels.ToArray());
         Assert.Equal((true, true, true), world.LightTestBindings);
         world.SetSmoothLighting(false); world.AdvanceLightTest(View());
         Assert.Equal(native, world.LightTestActiveShader); Assert.Equal(pixels, world.LightTestPixels.ToArray());
+        Assert.Equal(expectedLuminance, world.LightTestLuminance.ToArray());
+        Assert.Equal((false, false), world.LightTestSmoothTexturesBound);
     }
 
     [Fact]

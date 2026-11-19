@@ -518,6 +518,7 @@ public sealed class AssetPalette
             missingNativePlayerAtlasPaths.Add(resourcePath);
         else
             loadedNativePlayerAtlasPaths.Add(resourcePath);
+        if (texture is not null) texture = NativeWorldAtlasTexture.Bind(texture, resourcePath);
         var node = nativePlayerTextureLru.AddFirst(resourcePath);
         nativePlayerTextureCache.Add(resourcePath, new NativePlayerTextureCacheEntry(texture, diagnostic, node));
         while (nativePlayerTextureCache.Count > NativePlayerTextureCacheCapacity) {

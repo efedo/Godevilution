@@ -12,7 +12,11 @@ contracts stay in their existing guides.
 - Depth journeys select Cathedral, Catacombs, Caves or Hell, enter through native saved-hero Town
   entrances and check only that section's combat, draws and fresh-host retained floors.
 - A1: setup imports native UI panels, cursors, menu and loading-screen art and bitmap fonts
-  into a private catalog (schema 13); rendering follows in later batches.
+  into a private catalog. Repair publishes a complete new generation before retiring the old packs.
+- Setup schema 15 combines A2's AMP tables and HUD labels with A3's indexed world art and TRNs.
+  A3 applies native shading and dungeon color cycling.
+  Native vision enables wall masks, foreground follows native ordering, and petrified corpses draw shatter art.
+- Setup schema 16 adds B1's validated native audio and repairs earlier builds through staged publication.
 
 ## 2026-11-18
 

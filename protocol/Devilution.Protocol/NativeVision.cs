@@ -77,6 +77,33 @@ public static class NativeVision
         return false;
     }
 
+    /** DoVision's bulk pass. A blocker is visible, but only clear cells reveal transparency regions. */
+    public static void Reveal(int width, int height, int originX, int originY, int radius,
+        ReadOnlySpan<byte> blockers, ReadOnlySpan<uint> regions, Span<bool> lit, Span<bool> transparent)
+    {
+        if ((uint)originX >= width || (uint)originY >= height) return;
+        if (!lit.IsEmpty) lit[originY * width + originX] = true;
+        var effectiveRadius = Math.Clamp(radius, 0, 15);
+        foreach (var (dx, dy) in Quadrants) {
+            for (var rayIndex = 0; rayIndex < VisionRays.Length; rayIndex++) {
+                var ray = VisionRays[rayIndex];
+                var length = effectiveRadius - RayLengthAdjustments[rayIndex];
+                for (var pointIndex = 0; pointIndex < length && pointIndex < ray.Length; pointIndex++) {
+                    var (rx, ry) = ray[pointIndex];
+                    var x = originX + rx * dx;
+                    var y = originY + ry * dy;
+                    if ((uint)x >= width || (uint)y >= height) break;
+                    var cell = y * width + x;
+                    if (rx > 0 && ry > 0 && blockers[cell - dx] != 0 && blockers[cell - dy * width] != 0)
+                        break;
+                    if (!lit.IsEmpty) lit[cell] = true;
+                    if (blockers[cell] != 0) break;
+                    if (!regions.IsEmpty && regions[cell] != 0) transparent[(int)regions[cell]] = true;
+                }
+            }
+        }
+    }
+
     private readonly record struct TargetRay(int QuadrantIndex, int RayIndex, int PointIndex);
     private static readonly TargetRay[][] TargetRays = BuildTargetRays();
 

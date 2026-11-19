@@ -579,6 +579,7 @@ internal static partial class DiabloProtocolMapper
                 projectedCorpse.NativeMonsterType = art.MonsterType;
                 if (art.UniqueType is { } unique) projectedCorpse.NativeUniqueType = unique;
                 projectedCorpse.Direction = art.Direction;
+                projectedCorpse.NativeStoneShatter = art.StoneShatter;
             }
             if (corpse.Animation is { } deathAnimation)
                 projectedCorpse.Animation = ToNativeMonsterAnimation(deathAnimation);

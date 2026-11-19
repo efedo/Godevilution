@@ -23,9 +23,13 @@ namespace Godot
         public ImageTexture? WallsMap { get; private set; }
         public ImageTexture? LuminanceMap { get; private set; }
         public float Blend { get; private set; } = 1;
+        public bool IndexedPalette { get; private set; }
+        public ImageTexture? PaletteLookup { get; private set; }
+        public int PalettePhase { get; private set; }
         public int BlendAssignments { get; private set; }
         public void SetShaderParameter(StringName name, ImageTexture value) {
             Texture = value;
+            if (name.Text == "native_palette_lookup") PaletteLookup = value;
             if (name.Text == "native_lightmap") CurrentMap = value;
             if (name.Text == "native_light_previous") PreviousMap = value;
             if (name.Text == "native_light_walls") WallsMap = value;
@@ -36,12 +40,12 @@ namespace Godot
         {
             if (name.Text == "native_light_origin") { Origin = value; OriginAssignments++; }
         }
-        public void SetShaderParameter(StringName name, int value) { }
-        public void SetShaderParameter(StringName name, bool value) { }
+        public void SetShaderParameter(StringName name, int value) { if (name.Text == "native_palette_phase") PalettePhase = value; }
+        public void SetShaderParameter(StringName name, bool value) { if (name.Text == "native_indexed_palette") IndexedPalette = value; }
     }
     public sealed class Image : IDisposable
     {
-        public enum Format { R8, Rf }
+        public enum Format { R8, Rf, Rgb8 }
         public int SetDataCount { get; private set; }
         public byte[] InitialData { get; private set; } = [];
         public static Image CreateFromData(int width, int height, bool mipmaps, Format format, byte[] data) => new() { InitialData = (byte[])data.Clone() };
@@ -71,7 +75,8 @@ namespace Godot
         }
         public void SetInstanceShaderParameter(StringName name, bool value) {
             if (name.Text == "native_light_actor") LightActor = value;
-            else Unlit = value;
+            else if (name.Text == "native_unlit") Unlit = value;
+            else if (name.Text != "native_infravision") return;
             UniformAssignments++;
         }
         public void SetInstanceShaderParameter(StringName name, int value) { Bias = value; UniformAssignments++; }
@@ -82,12 +87,22 @@ namespace Godot
 
 namespace Devilution.Client
 {
+    internal sealed class NativeUiAssets
+    {
+        internal NativeUiCatalog? Catalog { get; init; }
+    }
+
     public partial class WorldPresentation
     {
-        private sealed record HeadlessLightLevel(uint Id, int Width, int Height, IReadOnlySet<int> Blocked) { internal IReadOnlyList<uint> NativePieceLayer { get; init; } = []; }
+        private sealed record HeadlessLightLevel(uint Id, int Width, int Height, IReadOnlySet<int> Blocked) { internal IReadOnlyList<uint> NativePieceLayer { get; init; } = []; internal IReadOnlyList<uint> NativeMegaTileLayer => NativePieceLayer; }
+        internal void ProvideTestPalettes(NativeUiCatalog catalog) => nativePaletteAssets = new() { Catalog = catalog };
+        internal ImageTexture? PaletteTexture => Material?.PaletteLookup;
+        internal (bool Active, int Phase, int Lookups) PaletteBinding => (Material!.IndexedPalette, Material.PalettePhase, Material.PaletteLookup?.InitialData.Length ?? 0);
         private HeadlessLightLevel currentLevel = new(0, 48, 48, new HashSet<int>());
         private AuthoritativeWorldViewport viewport;
         private const int TileSize = 32;
+        private const string NativeTransparencyShader = "";
+        private readonly NativeSceneVisibility nativeVisibility = new();
         private float OriginX => (float)viewport.OriginX;
         private float OriginY => (float)viewport.OriginY;
         private Vector2 GlobalPosition = new(20, 30);
@@ -99,10 +114,16 @@ namespace Devilution.Client
         {
             internal Action DrawAction = null!;
             internal bool ShowBehindParent { get; set; }
-            internal void AddChild(RetainedSceneCanvas child) { }
+            internal bool UseParentMaterial { get; set; } = true;
+            internal RetainedSceneCanvas? Child { get; private set; }
+            internal void AddChild(RetainedSceneCanvas child) => Child = child;
         }
-        private static bool ShowsNativeLootOutline(WorldItemSnapshot item) => false;
+        private uint? lightOutlineEntity;
+        private bool ShowsNativeLootOutline(WorldItemSnapshot item) => item.EntityId == lightOutlineEntity;
         private static void DrawNativeLootOutline(WorldItemSnapshot item) { }
+        internal void SelectLightItemOutline(uint? entity) => lightOutlineEntity = entity;
+        internal (bool Visible, bool Behind, bool InheritsPalette)? LightItemOutline(uint entity)
+            => lightTestSlots[entity].Canvas.Child is { } child ? (child.Visible, child.ShowBehindParent, child.UseParentMaterial) : null;
         private RetainedSceneCanvas NewRetainedCanvas(Action draw) => new() { DrawAction = draw };
         private static bool ActorVisible(NativeSceneActorCommand actor) => actor.Visible?.Invoke() ?? true;
 
@@ -128,7 +149,7 @@ namespace Devilution.Client
         }
         internal void AddLightProbe(uint id, Devilution.Client.PresentationAssets.NativeActorLighting lighting)
         {
-            AddNativeSceneActorCommand(retainedActors, 10, 10, 2, id, 0, 0, () => lightTestDraws[id]++, lighting: lighting);
+            AddNativeSceneActorCommand(retainedActors, 10, 10, NativeSceneActorPhase.Item, id, () => lightTestDraws[id]++, lighting: lighting);
             BindLightProbe(id);
         }
         private void BindLightProbe(uint id)
@@ -175,7 +196,7 @@ namespace Devilution.Client
         }
         internal void SetLightTestSolids(params int[] blocked)
             => currentLevel = currentLevel with { Blocked = new HashSet<int>(blocked) };
-        internal string LightTestNativeShader => DungeonLightingShader;
+        internal (bool Previous, bool Walls) LightTestSmoothTexturesBound => (Material?.PreviousMap is not null, Material?.WallsMap is not null);
         internal string LightTestActiveShader => Material?.Shader?.Code ?? "";
         internal float LightTestBlend => Material!.Blend;
         internal (bool Current, bool Previous, bool Walls) LightTestBindings
@@ -191,7 +212,7 @@ namespace Devilution.Client
             displayedPositions[id] = new Vector2((float)anchor.X, (float)anchor.Y);
         }
         internal void AddLightProbeAt(uint id, NativeActorLighting lighting, int x, int y) {
-            AddNativeSceneActorCommand(retainedActors, x, y, 2, id, 0, 0, () => lightTestDraws[id]++, lighting: lighting);
+            AddNativeSceneActorCommand(retainedActors, x, y, NativeSceneActorPhase.Item, id, () => lightTestDraws[id]++, lighting: lighting);
             BindLightProbe(id);
         }
         internal bool LightProbeIsActor(uint id) => lightTestSlots[id].Canvas.LightActor;

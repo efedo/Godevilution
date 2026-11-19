@@ -39,7 +39,7 @@ internal static partial class DiabloProtocolMapper
     {
         AuthoritativeMonsterPresentationValidator.Validate(source);
         return source.HasNativeMonsterType ? new DiabloCorpseNativeArt(source.NativeMonsterType,
-            source.HasNativeUniqueType ? source.NativeUniqueType : null, source.Direction) : null;
+            source.HasNativeUniqueType ? source.NativeUniqueType : null, source.Direction) { StoneShatter = source.NativeStoneShatter } : null;
     }
 
     private static DiabloMonsterAnimationState? ReadNativeMonsterAnimation(MonsterSnapshot source)

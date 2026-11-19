@@ -23,17 +23,25 @@ public partial class WorldPresentation
     }
     private bool TryDrawNativeMonster(MonsterSnapshot state, Vector2 anchor)
     {
+        if (NativeMonsterPresentation.IsStoneCorpse(state)) return TryDrawNativeStoneCorpse(state.EntityId, anchor);
         var success = nativeMonsterPresentation.TryResolve(nativeMonsterAssets.Catalog, state, nativeMonsterBinding?.Hash,
-            currentLevel.Id, snapshot!.Tick, nativePlayerPresentationTick ?? snapshot.Tick, out var selection, out var diagnostic);
+            currentLevel.Id, snapshot!.Tick, nativePlayerPresentationTick ?? snapshot.Tick, out var selection, out var diagnostic, drawingInfraredActor);
         return DrawNativeMonsterSelection(success, selection, anchor, state.EntityId, state.HasNativeMonsterType ? state.NativeMonsterType : null,
             state.HasNativeUniqueType ? state.NativeUniqueType : null, corpse: false, state.Petrified, diagnostic);
     }
     private bool TryDrawNativeMonsterCorpse(CorpseSnapshot state, Vector2 anchor)
     {
+        if (state.NativeStoneShatter) return TryDrawNativeStoneCorpse(state.EntityId, anchor);
         var success = NativeMonsterPresentation.TryResolveCorpse(nativeMonsterAssets.Catalog, state, nativeMonsterBinding?.Hash,
             currentLevel.Id, snapshot!.Tick, nativePlayerPresentationTick ?? snapshot.Tick, out var selection, out var diagnostic);
         return DrawNativeMonsterSelection(success, selection, anchor, state.EntityId, state.HasNativeMonsterType ? state.NativeMonsterType : null,
             state.HasNativeUniqueType ? state.NativeUniqueType : null, corpse: true, petrified: false, diagnostic);
+    }
+    private bool TryDrawNativeStoneCorpse(uint entity, Vector2 anchor)
+    {
+        var resolved = NativeMissilePresentation.TryResolveStoneCorpse(nativeMissileAssets.Catalog,
+            nativeMissileAssets.Hash, currentLevel.Id, out var selection);
+        return DrawNativeOverlay(resolved, selection, anchor, NativeWorldDrawKind.Corpse, entity);
     }
     private bool DrawNativeMonsterSelection(bool resolved, NativeMonsterSelection selection, Vector2 anchor, uint entity,
         uint? type, uint? unique, bool corpse, bool petrified, string diagnostic)
@@ -47,7 +55,7 @@ public partial class WorldPresentation
             RecordWorldDraw(corpse ? NativeWorldDrawKind.Corpse : NativeWorldDrawKind.Monster, anchor, true, entity,
                 new Rect2((float)bounds.X, (float)bounds.Y, bounds.Width, bounds.Height));
             DrawTextureRectRegion(texture!, new Rect2((float)bounds.X, (float)bounds.Y, bounds.Width, bounds.Height),
-                new Rect2(region.X, region.Y, region.Width, region.Height), petrified && !selection.Clip.Key.Petrified ? new Color("aeb7c4") : Colors.White);
+                new Rect2(region.X, region.Y, region.Width, region.Height), petrified && !drawingInfraredActor && !selection.Clip.Key.Petrified ? new Color("aeb7c4") : Colors.White);
             nativeMonsterAssets.Catalog!.TryGetAtlas(selection.AtlasId, out var atlas); atlasPath = atlas.Path;
         }
         var size = nativeSceneViewport is { } viewport ? new Vector2(viewport.ViewportWidth, viewport.ViewportHeight) : GetViewportRect().Size;

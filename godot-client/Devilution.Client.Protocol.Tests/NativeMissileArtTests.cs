@@ -36,6 +36,39 @@ public sealed class NativeMissileArtTests
         foreach (var atlas in data.Atlases) Assert.True(NativeSpriteCatalog.ValidatePng(File.ReadAllBytes(Path.Combine(f.Output, atlas.Path)), atlas));
     }
     [Fact]
+    public void StoneCorpseUsesTheTerminalShatterFrameOnlyAfterTheProjectileIsGone()
+    {
+        using var fixture = new MissileArtFixture();
+        var catalog = NativeItemArtTests.Parse(fixture.Import());
+        var target = new MonsterSnapshot { EntityId = 91, NativeMonsterType = 17, Petrified = true };
+        Assert.True(NativeMonsterPresentation.IsStoneCorpse(target));
+        var shatter = new ProjectileSnapshot {
+            TargetEntityId = 91, RemainingTicks = 1,
+            NativeAnimation = new() { Graphic = 18, Frame = 10, FrameCount = 12 },
+        };
+        Assert.True(NativeMonsterPresentation.HasStoneShatter(91, [shatter]));
+        Assert.False(NativeMonsterPresentation.HasStoneShatter(91, []));
+        Assert.False(NativeMonsterPresentation.HasStoneShatter(92, [shatter]));
+        foreach (var level in new uint[] { 1, 5 }) {
+            Assert.True(NativeMissilePresentation.TryResolveStoneCorpse(catalog, ItemArtFixture.Hash, level, out var corpse));
+            Assert.Equal((18, 0, 11, -64), (corpse.Clip.Id, corpse.Region.Direction, corpse.Region.Frame, corpse.Region.AnchorX));
+        }
+        Assert.False(NativeMissilePresentation.TryResolveStoneCorpse(catalog, new string('b', 64), 1, out _));
+        target.Alive = true;
+        Assert.False(NativeMonsterPresentation.IsStoneCorpse(target));
+    }
+
+    [Fact]
+    public void NativeHiddenFlagBeatsNativeMissileFallbackIdentity()
+    {
+        var projectile = new ProjectileSnapshot { NativeVisual = NativeProjectileVisual.MonsterLightning,
+            NativeMissileId = "Lightning", PresentationKind = Devilution.Protocol.V1.ProjectilePresentationKind.Hidden };
+        Assert.Equal(Devilution.Client.Protocol.ProjectilePresentationKind.Hidden, ProjectilePresentationStyle.Resolve(projectile));
+        projectile.PresentationKind = Devilution.Protocol.V1.ProjectilePresentationKind.Unspecified;
+        Assert.Equal(Devilution.Client.Protocol.ProjectilePresentationKind.MonsterLightning, ProjectilePresentationStyle.Resolve(projectile));
+    }
+
+    [Fact]
     public void UniqueSourceTrnUsesNativeTranslationPixelsAndSurvivesSourceDeathAtTheLookupBoundary()
     {
         using var f = new MissileArtFixture(); var trn = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray(); trn[1] = 42;

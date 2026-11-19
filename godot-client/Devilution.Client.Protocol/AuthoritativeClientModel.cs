@@ -1386,7 +1386,9 @@ public sealed partial class AuthoritativeClientModel
                 !IsValidProjectilePosition(projectile, projectile.PositionX, projectile.PositionY)
                 || !IsValidProjectilePosition(projectile, projectile.TargetX, projectile.TargetY))
             || snapshot.Corpses.Any(corpse =>
-                !IsInBounds(corpse.LevelId, corpse.PositionX, corpse.PositionY))
+                !IsInBounds(corpse.LevelId, corpse.PositionX, corpse.PositionY)
+                || corpse.NativeStoneShatter && (!corpse.HasNativeMonsterType || corpse.NativeMonsterType > 137
+                    || !corpse.HasDirection || corpse.Direction is < 0 or > 7 || corpse.Animation is not null))
             || snapshot.Portals.Any(portal =>
                 !IsInBounds(
                     portal.SourceLevelId,

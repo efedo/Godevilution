@@ -284,10 +284,11 @@ public partial class HudPresentation
         bool Covers(Control? panel) => panel?.IsVisibleInTree() == true && panel.GetGlobalRect().HasPoint(position);
     }
 
-    private void ApplyNativeHudState(Snapshot? snapshot, PlayerSnapshot? player, IReadOnlyList<GameEvent> events, ulong eventEnd)
+    private void ApplyNativeHudState(Snapshot? snapshot, PlayerSnapshot? player, IReadOnlyList<GameEvent> events, ulong eventEnd,
+        string? worldPalette)
     {
         if (nativePanel is null) return;
-        var palette = NativeUiAssets.PreviewPalette(player?.LevelId ?? 0);
+        var palette = worldPalette ?? NativeUiAssets.PreviewPalette(player?.LevelId ?? 0);
         if (nativePalette != palette) {
             nativePalette = palette;
             ApplyNativeUiTheme();
@@ -295,6 +296,8 @@ public partial class HudPresentation
             nativeFlaskKey = null;
             nativeDialogue?.QueueRedraw();
             nativeGoldSplit?.QueueRedraw();
+            nativeMapCanvas?.QueueRedraw();
+            nativeLootCanvas?.QueueRedraw();
         }
         var service = new NativeHudService(player?.ActiveStoreId ?? 0, player?.StashOpen == true);
         if (service != nativeService && service.Page is { } page) OpenNativeHudPage(page);

@@ -45,7 +45,7 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
             ? selected is NativeMissileGraphic.FireArrow or NativeMissileGraphic.LightningArrow
             : p.ElementalFireDamage > 0 || p.ElementalLightningDamage > 0 || p.NativeMissileId == "FireArrow";
 
-    /** players.cpp DoRangeAttack selects the missile before its damage roll. Dual-element Spectral Arrow needs its own gameplay path. */
+    /** players.cpp DoRangeAttack selects the missile before its damage roll. SpectralArrow is a Hellfire controller with no sprite of its own. */
     internal static NativeMissileGraphic? ArrowGraphic(uint equipmentFlags)
         => (equipmentFlags & (AuthoritativeEquipmentElementalDamageRules.FireArrowsFlag | AuthoritativeEquipmentElementalDamageRules.LightningArrowsFlag)) switch {
             0 => NativeMissileGraphic.Arrow,

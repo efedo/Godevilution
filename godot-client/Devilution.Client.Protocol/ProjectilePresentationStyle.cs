@@ -83,6 +83,9 @@ public static class ProjectilePresentationStyle
 
     public static ProjectilePresentationKind Resolve(ProjectileSnapshot projectile)
     {
+        // The authoritative draw flag takes precedence over the family's fallback appearance.
+        if (projectile.PresentationKind == Devilution.Protocol.V1.ProjectilePresentationKind.Hidden)
+            return ProjectilePresentationKind.Hidden;
         if (ResolveNativeVisual(projectile.NativeVisual) is { } nativeVisual)
             return nativeVisual;
         if (ResolveNativeMissile(projectile.NativeMissileId) is { } nativeMissile)
@@ -107,8 +110,6 @@ public static class ProjectilePresentationStyle
                 => ProjectilePresentationKind.HorkSpawn,
             Devilution.Protocol.V1.ProjectilePresentationKind.Flash
                 => ProjectilePresentationKind.Flash,
-            Devilution.Protocol.V1.ProjectilePresentationKind.Hidden
-                => ProjectilePresentationKind.Hidden,
             Devilution.Protocol.V1.ProjectilePresentationKind.NovaBall
                 => ProjectilePresentationKind.NovaBall,
             Devilution.Protocol.V1.ProjectilePresentationKind.BoneSpirit

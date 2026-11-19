@@ -1,4 +1,5 @@
 using Devilution.Protocol.V1;
+using Devilution.Protocol;
 using Devilution.Client.Protocol;
 
 namespace Devilution.Client.PresentationAssets;
@@ -17,7 +18,7 @@ public sealed class NativeMonsterPresentation
     public void Reset() => lastFrames.Clear();
 
     public bool TryResolve(NativeMonsterCatalog? catalog, MonsterSnapshot state, string? hash, uint level,
-        ulong snapshotTick, double presentationTick, out NativeMonsterSelection selection, out string diagnostic)
+        ulong snapshotTick, double presentationTick, out NativeMonsterSelection selection, out string diagnostic, bool infrared = false)
     {
         selection = default;
         if (catalog is null || !state.HasNativeMonsterType || !AuthoritativeLevelVisibility.IsVisible(state.LevelId, level)
@@ -35,14 +36,14 @@ public sealed class NativeMonsterPresentation
         if (state.Petrified && state.Animation is null && lastFrames.TryGetValue(state.EntityId, out var last)
             && last.Type == state.NativeMonsterType && last.Unique == unique && last.Level == level) {
             var frozen = last.Selection;
-            if (catalog.TryGetClip(state.NativeMonsterType, null, location, (int)frozen.Graphic, out var stone, petrified: true))
-                frozen = new(stone, stone.Frame(frozen.Direction, frozen.Frame), frozen.Graphic, frozen.Direction, frozen.Frame);
+            if (TryAppearance(catalog, state, location, frozen.Graphic, unique, infrared, out var translated)
+                && translated.Key != frozen.Clip.Key)
+                frozen = new(translated, translated.Frame(frozen.Direction, frozen.Frame), frozen.Graphic, frozen.Direction, frozen.Frame);
             selection = frozen; diagnostic = ""; return true;
         }
         var firstFrozenFrame = state.Petrified && state.Animation is null;
         var graphic = state.Animation?.Graphic ?? (firstFrozenFrame ? MonsterGraphic.Stand : state.Moving ? MonsterGraphic.Walk : MonsterGraphic.Stand);
-        var stoneClip = state.Petrified && catalog.TryGetClip(state.NativeMonsterType, null, location, (int)graphic, out _, petrified: true);
-        if (!catalog.TryGetClip(state.NativeMonsterType, stoneClip ? null : unique, location, (int)graphic, out var clip, petrified: stoneClip)) {
+        if (!TryAppearance(catalog, state, location, graphic, unique, infrared, out var clip)) {
             diagnostic = $"Native monster type {state.NativeMonsterType}, variant {unique}, {graphic} art is missing."; return false;
         }
         int frame;
@@ -62,6 +63,26 @@ public sealed class NativeMonsterPresentation
         diagnostic = ""; return true;
     }
 
+    private static bool TryAppearance(NativeMonsterCatalog catalog, MonsterSnapshot state, string location,
+        MonsterGraphic graphic, int? unique, bool infrared, out NativeMonsterClip clip)
+        => state.Petrified && !infrared && catalog.TryGetClip(state.NativeMonsterType, null, location, (int)graphic, out clip, petrified: true)
+            || catalog.TryGetClip(state.NativeMonsterType, infrared ? null : unique, location, (int)graphic, out clip);
+
+    // Dead Stone Curse targets may remain as model actors after the shatter missile expires.
+    public static bool IsStoneCorpse(MonsterSnapshot state) => !state.Alive && state.Petrified && state.HasNativeMonsterType;
+
+    public static bool HasStoneShatter(uint entityId, IReadOnlyList<ProjectileSnapshot> projectiles)
+    {
+        for (var i = 0; i < projectiles.Count; i++) {
+            var projectile = projectiles[i];
+            if (projectile.TargetEntityId == entityId && projectile.RemainingTicks > 0
+                && ((AuthoritativeProjectileBehavior)projectile.Behavior == AuthoritativeProjectileBehavior.StoneCurse
+                    || projectile.NativeAnimation?.Graphic == (uint)NativeMissileGraphic.StoneCurseShatter))
+                return true;
+        }
+        return false;
+    }
+
     public static bool TryResolveCorpse(NativeMonsterCatalog? catalog, CorpseSnapshot state, string? hash, uint level,
         out NativeMonsterSelection selection, out string diagnostic)
         => TryResolveCorpse(catalog, state, hash, level, 0, 0, out selection, out diagnostic);
@@ -71,7 +92,7 @@ public sealed class NativeMonsterPresentation
         ulong snapshotTick, double presentationTick, out NativeMonsterSelection selection, out string diagnostic)
     {
         selection = default;
-        if (catalog is null || !state.HasNativeMonsterType || state.NativeMonsterType > 137
+        if (catalog is null || state.NativeStoneShatter || !state.HasNativeMonsterType || state.NativeMonsterType > 137
             || !AuthoritativeLevelVisibility.IsVisible(state.LevelId, level) || state.Direction is < 0 or > 7
             || state.HasNativeUniqueType && state.NativeUniqueType > 99
             || !catalog.TryGetLocation(hash, level, out var location)

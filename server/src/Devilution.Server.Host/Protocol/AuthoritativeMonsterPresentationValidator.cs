@@ -18,7 +18,8 @@ public static class AuthoritativeMonsterPresentationValidator
     {
         if (corpse.HasNativeMonsterType != corpse.HasDirection || corpse.HasNativeMonsterType && corpse.NativeMonsterType > 137
             || corpse.HasDirection && corpse.Direction is < 0 or > 7
-            || corpse.HasNativeUniqueType && (!corpse.HasNativeMonsterType || corpse.NativeUniqueType > 99))
+            || corpse.HasNativeUniqueType && (!corpse.HasNativeMonsterType || corpse.NativeUniqueType > 99)
+            || corpse.NativeStoneShatter && (!corpse.HasNativeMonsterType || corpse.Animation is not null))
             throw new InvalidDataException("Native corpse presentation is outside its native catalog or direction.");
         if (corpse.Animation is { } animation) {
             ValidateAnimation(animation);

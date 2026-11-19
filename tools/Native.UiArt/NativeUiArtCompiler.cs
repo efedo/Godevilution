@@ -14,14 +14,18 @@ public sealed record NativeUiImportResult(string OutputDirectory, string PackId,
 /** The UI loaders in control_panel.cpp, diabloui.cpp and load_screens.cpp define each strip and color key. */
 public static partial class NativeUiArtCompiler
 {
+    private static readonly string[] MenuBackgrounds = ["title", "mainmenu", "selhero", "selgame", "selconn", "credits"];
+
+    private static readonly string[] LoadingScreens = ["cutstart", "cuttt", "cutl1d", "cut2", "cut3", "cut4", "cutportl", "cutportr", "cutgate"];
+
+    internal static readonly string[] FontTranslations = ["goldui", "grayui", "golduis", "grayuis", "yellow", "black", "white", "whitegold",
+        "red", "blue", "orange", "buttonface", "buttonpushed", "gamedialogwhite", "gamedialogyellow", "gamedialogred"];
+
     public static NativeUiImportResult Import(NativeUiImportOptions options)
     {
         using var pack = new NativeUiPackWriter(options);
-        pack.Palette(TownPalette);
-        for (var family = 1; family <= 4; family++)
-            for (var variant = 1; variant <= 4; variant++)
-                pack.Palette(FormattableString.Invariant($"levels/l{family}data/l{family}_{variant}.pal"));
-        pack.Palette(MenuPalette);
+        foreach (var palette in RequiredPalettes()) pack.Palette(palette);
+        pack.Translation("plrgfx/infra.trn");
         ImportPanels(pack);
         ImportMenus(pack);
         ImportLoading(pack);
@@ -62,9 +66,16 @@ public static partial class NativeUiArtCompiler
                 .Skip(1).Select(line => line.TrimEnd('\r').Split('\t'));
     }
 
-    private static void ImportPanels(NativeUiPackWriter pack)
+    internal static IEnumerable<string> RequiredPalettes()
     {
-        foreach (var (id, width, frames) in new (string, int, int)[] {
+        yield return TownPalette;
+        yield return MenuPalette;
+        for (var family = 1; family <= 4; family++)
+            for (var variant = 1; variant <= 4; variant++)
+                yield return FormattableString.Invariant($"levels/l{family}data/l{family}_{variant}.pal");
+    }
+
+    private static readonly (string Id, int Width, int Frames)[] Panels = [
             ("ctrlpan/panel8", 640, 1), ("ctrlpan/p8bulbs", 88, 2), ("ctrlpan/panel8bu", 71, 9), ("ctrlpan/p8but2", 33, 6),
             ("ctrlpan/talkpanl", 640, 1), ("ctrlpan/talkbutt", 61, 6), ("ctrlpan/golddrop", 261, 1), ("items/duricons", 32, 16),
             ("data/char", 320, 1), ("data/inv/inv", 320, 1), ("data/inv/inv_rog", 320, 1), ("data/inv/inv_sor", 320, 1),
@@ -72,7 +83,11 @@ public static partial class NativeUiArtCompiler
             ("data/textbox", 591, 1), ("data/textbox2", 271, 1), ("data/textslid", 12, 14),
             ("data/quest", 320, 1), ("data/pentspn2", 12, 8),
             ("data/diabsmal", 296, 1), ("data/pentspin", 48, 8), ("data/option", 27, 1), ("data/optbar", 287, 1),
-        })
+    ];
+
+    private static void ImportPanels(NativeUiPackWriter pack)
+    {
+        foreach (var (id, width, frames) in Panels)
             Cel(pack, id, id + ".cel", width, minimumFrames: frames);
 
         if (!Clx(pack, "data/charbg", "data/charbg.clx", TownPalette, activePalette: true)) {
@@ -104,7 +119,7 @@ public static partial class NativeUiArtCompiler
 
     private static void ImportMenus(NativeUiPackWriter pack)
     {
-        foreach (var id in new[] { "title", "mainmenu", "selhero", "selgame", "selconn", "credits" })
+        foreach (var id in MenuBackgrounds)
             Pcx(pack, "ui_art/" + id, 1, embeddedPalette: true);
 
         Pcx(pack, "ui_art/swmmenu", 1, embeddedPalette: true, optional: true);
@@ -140,7 +155,7 @@ public static partial class NativeUiArtCompiler
 
     private static void ImportLoading(NativeUiPackWriter pack)
     {
-        foreach (var cut in new[] { "cutstart", "cuttt", "cutl1d", "cut2", "cut3", "cut4", "cutportl", "cutportr", "cutgate" })
+        foreach (var cut in LoadingScreens)
             LoadingScreen(pack, "gendata/" + cut, expansion: false);
         foreach (var cut in new[] { "nlevels/cutl5", "nlevels/cutl6" })
             if (pack.Exists(cut + ".cel", expansion: true)) LoadingScreen(pack, cut, expansion: true);
@@ -154,27 +169,85 @@ public static partial class NativeUiArtCompiler
     }
 
     // text_render.cpp FontSizes, LineHeights, SmallFontTallLineHeight and BaseLineOffset.
-    private static readonly NativeUiFontMetrics[] FontMetrics = [
+    internal static readonly NativeUiFontMetrics[] FontMetrics = [
         new(12, 12, 16, -3, 1), new(22, 22, 22, 3, 1), new(24, 26, 26, -2, 1),
         new(30, 38, 38, -3, 1), new(42, 42, 42, -6, 1), new(46, 50, 50, -7, 1),
     ];
 
     private static void ImportFonts(NativeUiPackWriter pack)
     {
-        var ids = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var metrics in FontMetrics) ids.Add(FormattableString.Invariant($"fonts/{metrics.Size}-00"));
-        foreach (var path in pack.LocalFonts()) {
-            var id = path[..^4];
-            if (FontPageName().IsMatch(id)) ids.Add(id);
-        }
+        var ids = FontPages(pack.LocalFonts());
         foreach (var id in ids) {
             if (!Clx(pack, id, id + ".clx", MenuPalette, activePalette: true))
                 Pcx(pack, id, 256, key: 1);
         }
 
-        foreach (var name in new[] { "goldui", "grayui", "golduis", "grayuis", "yellow", "black", "white", "whitegold",
-                     "red", "blue", "orange", "buttonface", "buttonpushed", "gamedialogwhite", "gamedialogyellow", "gamedialogred" })
+        foreach (var name in FontTranslations)
             pack.Translation($"fonts/{name}.trn");
+    }
+
+    /** The same required base inventory applies when publishing or reusing a production pack. */
+    public static void ValidateInventory(NativeUiCatalog catalog, string assetsDirectory)
+    {
+        // Older UI catalogs are still readable by the client. Setup must publish a complete HUD pack.
+        if (catalog.Data.Automaps is null || catalog.Data.HudLabels is null)
+            throw new InvalidDataException("The native UI catalog requires AMP maps and HUD labels.");
+        foreach (var palette in RequiredPalettes())
+            if (catalog.Palette(palette).IsEmpty)
+                throw new InvalidDataException($"Missing required native palette '{palette}'.");
+        if (catalog.Translation("plrgfx/infra.trn").IsEmpty)
+            throw new InvalidDataException("Missing native infravision translation.");
+        foreach (var (id, minimumFrames) in RequiredSheets())
+            RequireSheet(id, minimumFrames);
+        // button.cpp uses a two-frame CLX overlay or the original fifteen-frame PCX strip.
+        if (catalog.TryGetSheet("ui_art/dvl_but_sml", out _))
+            RequireSheet("ui_art/dvl_but_sml", 2);
+        else
+            RequireSheet("ui_art/but_sml", 15);
+        foreach (var metrics in FontMetrics)
+            if (!catalog.TryGetFont(metrics.Size, out var actual) || actual != metrics)
+                throw new InvalidDataException($"Native UI catalog is missing correct size-{metrics.Size} font metrics.");
+        foreach (var id in FontPages(NativeUiPackWriter.LocalFonts(assetsDirectory)))
+            RequireSheet(id, 256);
+        foreach (var name in FontTranslations)
+            if (catalog.Translation($"fonts/{name}.trn").IsEmpty)
+                throw new InvalidDataException($"Native UI catalog is missing font translation '{name}'.");
+
+        void RequireSheet(string id, int minimumFrames)
+        {
+            if (!catalog.TryGetSheet(id, out var sheet) || sheet.Frames.Count < minimumFrames)
+                throw new InvalidDataException($"Native UI catalog is missing required frames for '{id}'.");
+        }
+    }
+
+    internal static IEnumerable<(string Id, int Frames)> RequiredSheets()
+    {
+        foreach (var (id, _, frames) in Panels) yield return (id, frames);
+        foreach (var name in MenuBackgrounds) yield return ("ui_art/" + name, 1);
+        foreach (var name in LoadingScreens) yield return ("gendata/" + name, 1);
+        yield return ("data/charbg", 1);
+        yield return ("data/charbut", 9);
+        yield return ("data/spelicon", 51);
+        yield return ("data/inv/objcurs", 179);
+        yield return ("ui_art/heros", 1);
+        foreach (var name in new[] { "logo", "smlogo" }) yield return ("ui_art/" + name, 15);
+        foreach (var name in new[] { "focus", "focus16", "focus42" }) yield return ("ui_art/" + name, 8);
+        foreach (var name in new[] { "cursor", "r1_gry", "lpopup", "lrpopup", "spopup", "srpopup",
+            "progress-popup", "prog_bg", "prog_fil", "sb_bg", "sb_thumb" })
+            yield return ("ui_art/" + name, 1);
+        yield return ("ui_art/sb_arrow", 4);
+    }
+
+    private static SortedSet<string> FontPages(IEnumerable<string> localFonts)
+    {
+        var ids = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var metrics in FontMetrics)
+            ids.Add(FormattableString.Invariant($"fonts/{metrics.Size}-00"));
+        foreach (var path in localFonts) {
+            var id = path[..^4];
+            if (FontPageName().IsMatch(id)) ids.Add(id);
+        }
+        return ids;
     }
 
     [GeneratedRegex(@"^fonts/(?:[a-zA-Z0-9_-]+/)?(?:12|22|24|30|42|46)-[a-f0-9]{2,4}$", RegexOptions.CultureInvariant)]
@@ -211,7 +284,7 @@ public static partial class NativeUiArtCompiler
         var path = id + ".pcx";
         if (optional && !pack.Exists(path, expansion)) return;
         var input = pack.Read(path, expansion);
-        var sheet = NativeUiPackWriter.Decode(input.Id, () => NativePcxDecoder.Decode(input.Bytes, frames, key));
+        var sheet = NativeUiPackWriter.Decode(input.Id, () => NativePcxDecoder.Decode(input.Bytes, frames, key, readPalette: embeddedPalette));
         if (embeddedPalette)
             pack.Palette(input.Id, sheet.Palette ?? throw new InvalidDataException($"Native UI background '{path}' has no embedded palette."));
         pack.Sheet(catalogId ?? id, input.Id, embeddedPalette ? input.Id : MenuPalette, !embeddedPalette, () => sheet.Frames);

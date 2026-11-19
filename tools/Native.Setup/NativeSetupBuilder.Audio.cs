@@ -28,11 +28,10 @@ public static partial class NativeSetupBuilder
         }
     }
 
-    private static void PreflightAudioPack(string repositoryRoot, string resource)
+    private static void ValidateAudioPack(string catalogPath)
     {
-        var catalog = ResourceToFile(repositoryRoot, resource);
-        if (string.IsNullOrWhiteSpace(resource) || !File.Exists(Path.Combine(Path.GetDirectoryName(catalog)!, ".gdignore")))
-            throw new InvalidDataException("Native audio pack is missing its catalog or import exclusion.");
-        NativeAudioPack.Open(catalog).Preflight();
+        if (!File.Exists(Path.Combine(Path.GetDirectoryName(catalogPath)!, ".gdignore")))
+            throw new InvalidDataException("Native audio pack is missing its raw audio import marker.");
+        NativeAudioPack.Open(catalogPath).Preflight();
     }
 }

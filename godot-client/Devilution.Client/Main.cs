@@ -573,7 +573,7 @@ public partial class Main : Node2D
             selectedSpellSourceKey);
         selectedSpellSourceKey = selectedSpell?.Key;
         hud?.SetSpellSources(spellSources, selectedSpellSourceKey);
-        hud?.Apply(model, client, connectionTask);
+        hud?.Apply(model, client, connectionTask, world?.ActiveNativeDungeonPalette);
         hud?.SetSessionWarning(localSessionWarning);
         UpdateNativeHudFrame(selectedSpell);
         if (sessionStatusOverride is not null)

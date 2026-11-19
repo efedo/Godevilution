@@ -145,6 +145,33 @@ public sealed class NativeMonsterPresentationTests
         Assert.Equal(MonsterGraphic.Walk, Resolve(presentation, state, 104).Graphic);
     }
 
+    [Fact]
+    public void InfravisionOverridesUniqueAndStoneTranslationsWithoutChangingTheFrozenFrame()
+    {
+        var data = Data();
+        data = data with {
+            SchemaVersion = NativeMonsterCatalogFormat.SchemaVersion,
+            SourceHashes = [..data.SourceHashes, new("plrgfx/stone.trn", new string('e', 64))],
+            Clips = [..data.Clips, ..data.Clips.Where(clip => clip.NativeUniqueType is null).Select(clip => clip with { Petrified = true })],
+        };
+        var catalog = Catalog(data with { PackId = NativeMonsterCatalogFormat.PackId(data) });
+        var state = Monster();
+        state.NativeUniqueType = 0;
+        state.Petrified = true;
+        var presentation = new NativeMonsterPresentation();
+        Assert.True(presentation.TryResolve(catalog, state, NativeMonsterArtFixture.Hash, 1, 100, 100, out var stone, out var diagnostic), diagnostic);
+        Assert.True(stone.Clip.Key.Petrified);
+        Assert.True(presentation.TryResolve(catalog, state, NativeMonsterArtFixture.Hash, 1, 100, 200, out var infra, out diagnostic, infrared: true), diagnostic);
+        Assert.Equal(stone.Frame, infra.Frame);
+        Assert.False(infra.Clip.Key.Petrified);
+        Assert.Null(infra.Clip.Key.Unique);
+        Assert.True(presentation.TryResolve(catalog, state, NativeMonsterArtFixture.Hash, 1, 100, 200, out var restored, out diagnostic), diagnostic);
+        Assert.Equal(stone, restored);
+        Assert.True(NativeActorLighting.Monster(state, infravision: true, unlit: true).Resolve((byte)1).Infrared);
+        Assert.False(NativeActorLighting.Monster(state, infravision: true).Resolve((byte)8).Infrared);
+        Assert.True(NativeActorLighting.Monster(state, infravision: true).Resolve((byte)9).Infrared);
+    }
+
     [Theory]
     [InlineData(false)] [InlineData(true)]
     public void CorpseUsesTheLastDeathFrameWithItsUniqueVariantDirectionAndNativeAnchor(bool unique)

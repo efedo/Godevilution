@@ -41,6 +41,7 @@ public static class NativeTownerArtPng
         if (rawLength > MaximumPngBytes)
             throw new InvalidDataException("Generated native towner atlas exceeds its raw PNG limit.");
         var rgba = new byte[rawLength];
+        var indices = new byte[checked((int)(atlasPixels))];
         var picking = NativeTownerPickingData.Create(atlasWidth, atlasHeight);
         for (var y = 0; y < atlasHeight; y++)
             rgba[y * scanlineBytes] = 0;
@@ -57,8 +58,10 @@ public static class NativeTownerArtPng
                         if (frame.Opacity[sourcePixel] == 0)
                             continue;
                         var index = frame.Indices[sourcePixel];
-                        var paletteOffset = (translation is null ? index : translation[index]) * NativePlayerPalette.BytesPerColor;
+                        var translated = translation is null ? index : translation[index];
+                        var paletteOffset = translated * NativePlayerPalette.BytesPerColor;
                         var targetPixel = checked((targetY + y) * scanlineBytes + 1 + (targetX + x) * 4);
+                        indices[(targetY + y) * atlasWidth + targetX + x] = translated;
                         rgba[targetPixel] = palette.Rgb[paletteOffset];
                         rgba[targetPixel + 1] = palette.Rgb[paletteOffset + 1];
                         rgba[targetPixel + 2] = palette.Rgb[paletteOffset + 2];
@@ -88,6 +91,7 @@ public static class NativeTownerArtPng
         WriteChunk(png, "IHDR"u8, ihdr);
         WriteChunk(png, NativeTownerPickingData.ChunkName, picking);
         WriteChunk(png, "IDAT"u8, compressed.GetBuffer().AsSpan(0, checked((int)compressed.Length)));
+        WriteChunk(png, NativeWorldAtlasIndices.ChunkName, NativeWorldAtlasIndices.Encode(indices));
         WriteChunk(png, "IEND"u8, ReadOnlySpan<byte>.Empty);
         if (png.Length > MaximumPngBytes)
             throw new InvalidDataException("Generated native towner PNG exceeds its output limit.");
