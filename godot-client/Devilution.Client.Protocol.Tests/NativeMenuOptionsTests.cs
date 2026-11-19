@@ -29,13 +29,27 @@ public sealed class NativeMenuOptionsTests
                 settings = settings with { Intro = NativeMoviePrograms.AfterMovie(settings.Intro, step.Id) };
             return movie.Task;
         });
-        Assert.False(frontEnd.TakeTitle(splash != ClientSplash.None));
+        Assert.False(frontEnd.TakeTitle(splash != ClientSplash.None, () => throw new InvalidOperationException("Intro is still active.")));
         movie.SetResult();
-        Assert.Equal(expectedTitle, frontEnd.TakeTitle(splash != ClientSplash.None));
-        Assert.False(frontEnd.TakeTitle(showTitle: true));
+        Assert.Equal(expectedTitle, frontEnd.TakeTitle(splash != ClientSplash.None, () => true));
+        Assert.False(frontEnd.TakeTitle(showTitle: true, () => true));
         frontEnd.Start(() => throw new InvalidOperationException("Returning to the menu replayed startup."));
         Assert.Equal(1, starts);
         Assert.Equal(after, settings.Intro);
+    }
+
+    [Fact]
+    public void DefaultSplashSkipsATitleWithNoDrawableArtwork()
+    {
+        var startup = new NativeMenuStartup();
+        startup.Start(() => Task.CompletedTask);
+        var checkedArtwork = false;
+        Assert.False(startup.TakeTitle(new ClientOptions().Splash != ClientSplash.None, () => {
+            checkedArtwork = true;
+            return false;
+        }));
+        Assert.True(checkedArtwork);
+        Assert.False(startup.TakeTitle(true, () => throw new InvalidOperationException("Startup was already handled.")));
     }
 
     [Fact]
@@ -96,6 +110,25 @@ public sealed class NativeMenuOptionsTests
     public void LanguageUsesEnglishByDefaultAndFallsBackOnlyToAnAvailableNativeLocale(string? request, string expected)
         => Assert.Equal(expected, NativeClientLanguage.Resolve(request));
 
+    [Theory]
+    [InlineData("es", "Espa\u00f1ol")]
+    [InlineData("fr", "Fran\u00e7ais")]
+    [InlineData("pt_BR", "Portugu\u00eas do Brasil")]
+    [InlineData("ro", "Rom\u00e2n\u0103")]
+    [InlineData("tr", "T\u00fcrk\u00e7e")]
+    [InlineData("cs", "\u010ce\u0161tina")]
+    [InlineData("el", "\u0395\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac")]
+    [InlineData("be", "\u0431\u0435\u043b\u0430\u0440\u0443\u0441\u043a\u0430\u044f")]
+    [InlineData("bg", "\u0411\u044a\u043b\u0433\u0430\u0440\u0441\u043a\u0438")]
+    [InlineData("ru", "\u0420\u0443\u0441\u0441\u043a\u0438\u0439")]
+    [InlineData("uk", "\u0423\u043a\u0440\u0430\u0457\u043d\u0441\u044c\u043a\u0430")]
+    [InlineData("ja", "\u65e5\u672c\u8a9e")]
+    [InlineData("ko", "\ud55c\uad6d\uc5b4")]
+    [InlineData("zh_CN", "\u6c49\u8bed")]
+    [InlineData("zh_TW", "\u6f22\u8a9e")]
+    public void NativeLanguageChoiceDisplaysItsEndonym(string code, string label)
+        => Assert.Equal(label, Assert.Single(NativeClientLanguage.Choices, choice => choice.Code == code).Name);
+
     [Fact]
     public void MissingCatalogIsDisabledAndPublicGettextProvidesTranslatedMenuLabels()
     {
@@ -145,6 +178,55 @@ public sealed class NativeMenuOptionsTests
         Assert.Equal(NativeFocusPauseAction.None, NativeFocusPause.Decide(true, true, false, true, true, false));
         Assert.Equal(NativeFocusPauseAction.None, NativeFocusPause.Decide(true, false, true, true, false, false));
         Assert.Equal(NativeFocusPauseAction.None, NativeFocusPause.Decide(true, false, false, false, false, false));
+    }
+
+    [Fact]
+    public void RefusedFocusResumeRetriesAgainstTheAcknowledgedPause()
+    {
+        var focus = new NativeFocusPause();
+        NativeFocusPauseAction Frame(double delta, bool focused, bool paused, bool busy = false)
+            => focus.Observe(delta, enabled: true, focused, busy, supported: true, paused, menuOwnsPause: false);
+
+        Assert.Equal(NativeFocusPauseAction.Pause, Frame(0, focused: false, paused: false));
+        focus.Complete(connected: true, accepted: true, paused: true, awaitingAcknowledgement: false);
+        Assert.Equal(NativeFocusPauseAction.Resume, Frame(0, focused: true, paused: true));
+        Assert.Equal(NativeFocusPauseAction.None, Frame(1, focused: true, paused: true)); // Request in flight.
+        focus.Complete(connected: true, accepted: false, paused: true, awaitingAcknowledgement: false);
+        Assert.True(focus.OwnsPause);
+        Assert.Equal(NativeFocusPauseAction.None, Frame(0.10, focused: true, paused: true));
+        Assert.Equal(NativeFocusPauseAction.Resume, Frame(0.20, focused: true, paused: true));
+        focus.Complete(connected: true, accepted: true, paused: false, awaitingAcknowledgement: false);
+        Assert.False(focus.OwnsPause);
+        Assert.Equal(NativeFocusPauseAction.None, Frame(1, focused: true, paused: false));
+    }
+
+    [Fact]
+    public void RepeatedFocusRefusalsBackOffAndStopWithoutStealingAMenuPause()
+    {
+        var focus = new NativeFocusPause();
+        Assert.Equal(NativeFocusPauseAction.Pause, focus.Observe(0, true, false, false, true, false, false));
+        focus.Complete(connected: true, accepted: true, paused: true, awaitingAcknowledgement: false);
+        for (var attempt = 0; attempt < 3; attempt++) {
+            Assert.Equal(NativeFocusPauseAction.Resume, focus.Observe(0.25, true, true, false, true, true, false));
+            focus.Complete(connected: true, accepted: false, paused: true, awaitingAcknowledgement: false);
+        }
+        Assert.Equal(NativeFocusPauseAction.None, focus.Observe(10, true, true, false, true, true, false));
+        Assert.Equal(NativeFocusPauseAction.None, focus.Observe(0, true, true, false, true, true, true));
+        Assert.False(focus.OwnsPause);
+        Assert.Equal(NativeFocusPauseAction.None, focus.Observe(10, true, true, false, true, true, false));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LateOrReconnectedAcknowledgementCanConfirmFocusStillOwnsPause(bool disconnect)
+    {
+        var focus = new NativeFocusPause();
+        Assert.Equal(NativeFocusPauseAction.Pause, focus.Observe(0, true, false, false, true, false, false));
+        focus.Complete(connected: !disconnect, accepted: false, paused: false, awaitingAcknowledgement: !disconnect);
+        if (disconnect) focus.Reconnected(paused: true);
+        else Assert.Equal(NativeFocusPauseAction.None, focus.Observe(0.5, true, true, true, true, false, false));
+        Assert.Equal(NativeFocusPauseAction.Resume, focus.Observe(0.5, true, true, false, true, true, false));
     }
 
     [Fact]

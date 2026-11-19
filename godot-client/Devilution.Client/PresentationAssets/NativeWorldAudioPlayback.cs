@@ -22,7 +22,7 @@ internal sealed class NativeWorldAudioPlayback
     private ulong dismissedSpeechBefore;
 
     public void Apply(AuthoritativeClientModel admitted, ClientPresentationPosition listener,
-        bool enabled, INativeWorldAudioOutput output)
+        bool enabled, INativeWorldAudioOutput output, bool itemPickupSound = true)
     {
         Bind(admitted, output);
         if (!enabled || admitted.Snapshot is not { Players.Count: > 0 } snapshot) {
@@ -49,7 +49,9 @@ internal sealed class NativeWorldAudioPlayback
             if (cue.Tick > snapshot.Tick)
                 break;
             var dismissed = nextEvent++ < dismissedSpeechBefore;
+            // inventory.cpp AutoGetItem applies this preference to GrabItem, not gold or the full-inventory voice.
             if (!IsAddressedTo(cue, player)
+                || !itemPickupSound && cue.SoundId == "sfx/GrabItem"
                 || output.FindWorldClip(cue.SoundId) is not { } clip
                 || dismissed && cue.Scope == AudioRecipientScope.Participant && (clip.Flags & NativeSoundFlags.Stream) != 0)
                 continue;

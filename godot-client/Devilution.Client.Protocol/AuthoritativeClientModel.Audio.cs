@@ -38,6 +38,9 @@ public sealed partial class AuthoritativeClientModel
 
     public ulong AudioEpoch { get; private set; }
 
+    public bool HasAuthoritativeAudio => !acceptNextSnapshotAsNewEpoch
+        && (hasAudioWatermark || !audioStreamMayChange);
+
     public AuthoritativeEventAudioTiming RecentEventAudioAt(int index) => recentEventAudio[index];
 
     public bool CanPlayEventAudio(ulong tick)

@@ -153,5 +153,22 @@ public sealed class ClientBindingsTests
         }
     }
 
+    [Theory]
+    [InlineData(Key.Kp1, '1', ClientAction.Belt1)]
+    [InlineData(Key.Kp8, '8', ClientAction.Belt8)]
+    public void NumLockDigitsUseOnlyTheirDefaultBeltSlots(Key keypad, char digit, ClientAction belt)
+    {
+        var input = new GodotClientBindings();
+        input.Apply(ClientBindings.Default);
+        var press = new InputEventKey { Keycode = keypad, Unicode = digit, Pressed = true };
+        Assert.Equal(belt, input.Press(press));
+        Assert.Null(input.Press(new InputEventKey { Keycode = keypad, Pressed = true }));
+        Assert.Null(input.Press(new InputEventKey { Keycode = keypad, Unicode = digit, Pressed = true, CtrlPressed = true }));
+        input.Apply(ClientBindings.Default.Rebind(ClientInputDevice.Keyboard, ClientAction.Inventory, new(digit.ToString())));
+        Assert.Null(input.Press(press));
+        input.Apply(ClientBindings.Default.Rebind(ClientInputDevice.Keyboard, belt, new("U")));
+        Assert.Null(input.Press(press));
+    }
+
     private static InputEventKey Down(Key key) => new() { Keycode = key, Pressed = true };
 }

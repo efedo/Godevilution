@@ -1,5 +1,6 @@
 using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
+using Godot;
 
 namespace Devilution.Client;
 
@@ -51,6 +52,26 @@ public partial class Main : IAsyncDisposable
         model.Apply(new(Snapshot: snapshot));
     }
     internal void DetachTravelForTest() => client = null;
+    internal int HeldInputsDriven { get; private set; }
+    internal ulong QueuedTravelSequence { get; private set; }
+    internal bool HasPendingInteractionForTest => interactionTravel.Active;
+    internal void DriveAutomaticInputForTest() => DriveAutomaticGameplayInput(0);
+    internal void ApproachForTest(ObjectSnapshot door)
+        => SelectInteractionTravel(door.PositionX, door.PositionY, new() {
+            OperateObjectRequested = new() { ObjectEntityId = door.EntityId },
+        });
+    private bool SessionMenuBlocksGameInput => false;
+    private void DriveHeldEntityAttack() => HeldInputsDriven++;
+    private void UpdateHeldWalk(double _) => HeldInputsDriven++;
+    private bool IsPendingTargetPresent(Vector2I _, Command command)
+        => model.Snapshot?.Objects.Any(row => row.EntityId == command.OperateObjectRequested.ObjectEntityId) == true;
+    private static bool IsInteractionInRange(PlayerSnapshot player, Command _, Vector2I tile)
+        => AuthoritativeInteractionRange.IsAdjacent(player, tile.X, tile.Y);
+    private ulong Queue(Command command, bool automaticInput)
+    {
+        _ = automaticInput;
+        return QueuedTravelSequence = client!.QueueRealtime(command, model.CurrentTick);
+    }
     internal void CancelTravelForTest() => CancelTravel();
     internal void SelectTravelForTest(uint warp) => SelectTravelRoute(warp);
     internal void SelectInteractionForTest() => SelectInteractionTravel(0, 3, new() { OperateObjectRequested = new() { ObjectEntityId = 2 } });
@@ -114,6 +135,7 @@ public partial class Main : IAsyncDisposable
             => draws ?? Array.Empty<PresentationAssets.NativeMonsterDrawObservation>();
         public void Apply(Snapshot? snapshot, double delta, ClientPosition? predicted, uint rate) { }
         public void MarkPresentationEpochPending(ulong revision) { }
+        public uint? CombatTargetEntityIdAt(Vector2I _) => 18;
     }
 }
 internal sealed class PresentationFeedback { public void QueueFree() { } }

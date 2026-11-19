@@ -31,8 +31,19 @@ internal sealed class GodotClientBindings
     public bool IsKeyboardAction(InputEvent input, ClientAction action) => KeyboardAction(input) == action;
 
     private ClientAction? KeyboardAction(InputEvent input)
-        => input is InputEventKey { Pressed: true, Echo: false, CtrlPressed: false, MetaPressed: false } key
-            && keys.TryGetValue(key.Keycode, out var action) ? action : null;
+    {
+        if (input is not InputEventKey { Pressed: true, Echo: false, CtrlPressed: false, MetaPressed: false } key)
+            return null;
+        if (keys.TryGetValue(key.Keycode, out var action))
+            return action;
+        // Num Lock keypad digits alias the default belt binding. A remapped number
+        // row key or a keypad navigation event must not use a belt item.
+        if (key.Keycode is >= Key.Kp1 and <= Key.Kp8 && key.Unicode == '1' + (int)(key.Keycode - Key.Kp1)
+            && keys.TryGetValue((Key)key.Unicode, out action)
+            && ClientBindings.BeltSlot(action) == key.Unicode - '1')
+            return action;
+        return null;
+    }
 
     public ClientAction? Press(InputEvent input)
     {

@@ -7,8 +7,9 @@ namespace Devilution.Client;
 public partial class Main
 {
     private readonly GodotClientBindings clientBindings = new();
-    // Native spell hotkeys identify both the spell and its source kind.
-    private readonly (uint SpellId, CastSourceKind Source)[] quickSpells = new (uint, CastSourceKind)[12];
+    private NativeSpellHotkeys quickSpells = new();
+    private readonly Dictionary<string, NativeSpellHotkeys> changedSpellHotkeys = new(StringComparer.Ordinal);
+    private string? quickSpellSettingsKey;
     private long quickSpellGeneration;
 
     private static bool MenuBack(InputEvent input) => input is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false }
@@ -29,10 +30,11 @@ public partial class Main
         case ClientAction.Gamma: AdjustBrightness(key?.ShiftPressed == true ? -1 : 1); return true;
         }
         if (client?.IsConnected != true) return false;
-        if (key is not null && TryDismissQuestText(key)) return true;
+        if (TryDismissQuestText(input, action)) return true;
         if (key is { Keycode: Key.Escape, Pressed: true, Echo: false } || action == ClientAction.GameMenu)
             return HandleGameBack();
         if (action is not { } bound) return false;
+        if (AuthorityBlocksGameplayInput) return true;
         if (hud?.HandleBoundHudAction(bound, key?.ShiftPressed == true) == true) return true;
         if (ClientBindings.BeltSlot(bound) is >= 0 and var beltSlot) {
             if (key is { AltPressed: true } or { ShiftPressed: true }) return false;
@@ -101,7 +103,7 @@ public partial class Main
         }
     }
 
-    private void HandleBoundWorldAction(ClientAction action, bool controller)
+    private void HandleBoundWorldAction(ClientAction action, bool controller, AuthoritativeSpellSource? spell = null)
     {
         if (world is null || model.Snapshot is not { Players.Count: > 0 } snapshot
             || snapshot.Players[0] is not { Life: > 0, ActiveStoreId: 0, StashOpen: false } player) return;
@@ -112,6 +114,7 @@ public partial class Main
 
         var target = world.ScreenToTile(pointer);
         if (controller) {
+            if (action == ClientAction.Interact && TryTalkToAdjacentQuestMonster(snapshot, player)) return;
             if (action is ClientAction.Attack or ClientAction.Cast
                 && NearbyCombatTile(snapshot, player, out var combat)) target = combat;
             else if (action == ClientAction.Cast) {
@@ -125,7 +128,7 @@ public partial class Main
 
         switch (action) {
         case ClientAction.Attack:
-            if (!BeginCombatTargetAttack(world.CombatTargetEntityIdAt(target), viaBinding: true, pad: controller)
+            if (!BeginBoundAttack(target.X, target.Y, controller)
                 && (model.QuestTownerInteractionAt(target.X, target.Y) is not null
                     || model.TownerGreetingAt(target.X, target.Y) is not null))
                 HandlePrimaryWorldClick(pointer, target, walkOnEmpty: false);
@@ -134,7 +137,9 @@ public partial class Main
             HandlePrimaryWorldClick(pointer, target, walkOnEmpty: false);
             break;
         case ClientAction.Cast:
-            if (CreateCastRequest(target) is { } cast) Queue(new Command { CastRequested = cast });
+            var cast = spell is null ? CreateCastRequest(target) : CreateCastRequest(target, spell,
+                ResolveVisibleCastTargetEntityId(target, player, spell.TargetingKind));
+            if (cast is not null) Queue(new Command { CastRequested = cast });
             break;
         }
     }
@@ -170,23 +175,38 @@ public partial class Main
 
     private void UseQuickSpell(int slot, bool controller)
     {
-        if (quickSpellGeneration != modelGeneration) {
-            Array.Clear(quickSpells);
+        var key = persistentOptions && client is { } active
+            ? NativeSpellHotkeys.SettingsKey(activeMenuHero?.Id, activeConnectionOptions?.Host,
+                activeConnectionOptions?.Port ?? 0, active.SessionToken)
+            : null;
+        if (quickSpellGeneration != modelGeneration || quickSpellSettingsKey != key) {
             quickSpellGeneration = modelGeneration;
+            quickSpellSettingsKey = key;
+            quickSpells = ReadSpellHotkeys(key);
         }
+
         var sources = frameSpellSources.GetSources(model.Snapshot);
         if (hud?.NativeSpellSelectionOpen == true) {
             if (AuthoritativeSpellSourceSelector.Select(sources, selectedSpellSourceKey) is { } selected) {
-                var identity = (selected.SpellId, selected.Kind);
-                var existing = Array.IndexOf(quickSpells, identity);
-                if (existing >= 0) quickSpells[existing] = default;
-                quickSpells[slot] = identity;
+                if (quickSpells.Assign(slot, selected) && key is not null) {
+                    changedSpellHotkeys[key] = quickSpells;
+                    optionsSaveDelay = 0.25;
+                }
                 hud.SetStatus($"Quick spell {slot + 1}: {selected.DisplayName}");
             }
-        } else if (sources.FirstOrDefault(source => (source.SpellId, source.Kind) == quickSpells[slot]) is { } source) {
-            SelectSpellSource(source.Key);
-            if (options.QuickCast) HandleBoundWorldAction(ClientAction.Cast, controller);
+        } else {
+            quickSpells.Activate(slot, sources, options.QuickCast, ReadySpellSource,
+                source => HandleBoundWorldAction(ClientAction.Cast, controller, source));
         }
+    }
+
+    private NativeSpellHotkeys ReadSpellHotkeys(string? key)
+    {
+        if (key is null) return new();
+        if (changedSpellHotkeys.TryGetValue(key, out var changed)) return changed;
+        using var config = new ConfigFile();
+        return config.Load(SettingsPath) == Error.Ok
+            ? NativeSpellHotkeys.Load(new ConfigFileSettingsStore(config), key) : new();
     }
 
     private void UseBoundPotion(bool health)

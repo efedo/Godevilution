@@ -536,16 +536,7 @@ public partial class Main : Node2D
         UpdateNativeAudioScene();
         RestoreGameMenuPauseAfterReconnect();
         ReportGameSpeed();
-        if (!SessionMenuBlocksGameInput) {
-            DriveHeldEntityAttack();
-            TrySubmitPendingWorldInteraction();
-            UpdateHeldWalk(delta);
-            if (routeTravel.Next(model.Snapshot, model.LastCommandResult,
-                    client?.IsConnected == true, client?.PendingCommandCount ?? 0) is { } routeStep) {
-                var sequence = Queue(routeStep, automaticInput: true);
-                routeTravel.Submitted(sequence, model.Snapshot!.Players.First());
-            }
-        }
+        DriveAutomaticGameplayInput(delta);
         // Collect held/click input before dispatch and before this frame's visual prediction.
         if (client is { IsConnected: true } dispatchClient && pollTask is null
             && (reconnectTask is null || reconnectTask.IsCompleted))
@@ -637,6 +628,8 @@ public partial class Main : Node2D
             GetViewport().SetInputAsHandled();
             return;
         }
+
+        if (AuthorityBlocksGameplayInput) return;
 
         if (@event is InputEventMouseButton mouse && mouse.Pressed && client?.IsConnected == true) {
             if (!IsWorldPointer(mouse.Position))
@@ -784,17 +777,7 @@ public partial class Main : Node2D
             GetViewport().SetInputAsHandled();
             return;
         }
-        if (AuthoritativeMonsterDialogueSelector.Select(
-                model.Snapshot,
-                player?.EntityId ?? 0,
-                target.X,
-                target.Y) is { } monsterDialogue) {
-            QueueInteractionAfterMove(target, new Command {
-                TalkToQuestRequested = new TalkToQuestRequested {
-                    QuestId = monsterDialogue.QuestId,
-                    TargetEntityId = monsterDialogue.MonsterEntityId,
-                },
-            });
+        if (TryTalkToQuestMonster(target.X, target.Y)) {
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -875,23 +858,6 @@ public partial class Main : Node2D
     {
         SelectInteractionTravel(target.X, target.Y, interaction);
         TrySubmitPendingWorldInteraction();
-    }
-
-    private void TrySubmitPendingWorldInteraction()
-    {
-        if (interactionTravel.Interaction is not { } interaction)
-            return;
-        var target = new Vector2I(interactionTravel.Target.X, interactionTravel.Target.Y);
-        var player = model.Snapshot?.Players.FirstOrDefault();
-        var command = interactionTravel.Next(model.Snapshot, model.LastCommandResult,
-            client?.IsConnected == true, client?.PendingCommandCount ?? 0,
-            IsPendingTargetPresent(target, interaction),
-            player is not null && IsInteractionInRange(player, interaction, target));
-        if (command is not null) {
-            var sequence = Queue(command, automaticInput: true);
-            if (interactionTravel.Active)
-                interactionTravel.Submitted(sequence, player!);
-        }
     }
 
     private bool IsPendingTargetPresent(Vector2I target, Command command)
@@ -1034,11 +1000,17 @@ public partial class Main : Node2D
         var source = AuthoritativeSpellSourceSelector.Select(
             AuthoritativeSpellSourceSelector.GetSources(model.Snapshot),
             sourceKey);
+        ReadySpellSource(source, armLeftClick: true);
+    }
+
+    private void ReadySpellSource(AuthoritativeSpellSource? source, bool armLeftClick)
+    {
         selectedSpellSourceKey = source?.Key;
-        spellSourceArmed = source is not null;
+        spellSourceArmed = source is not null && armLeftClick;
         if (source is not null) {
-            hud?.ClearItemSelection();
-            hud?.SetStatus($"Selected {source.DisplayName} (left click casts; Escape walks)");
+            if (armLeftClick) hud?.ClearItemSelection();
+            var hint = armLeftClick ? "left click casts; Escape walks" : "right click casts";
+            hud?.SetStatus($"Selected {source.DisplayName} ({hint})");
         }
     }
 
@@ -1203,6 +1175,7 @@ public partial class Main : Node2D
 
     private ulong Queue(Command command, Vector2I? predictedDirection = null, bool automaticInput = false)
     {
+        if (AuthorityBlocksGameplayInput) return 0;
         if (!automaticInput) {
             if (command.IntentCase != Command.IntentOneofCase.UseConsumableRequested)
                 heldEntityAttack.Release();

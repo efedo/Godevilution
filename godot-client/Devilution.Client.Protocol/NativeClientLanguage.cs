@@ -14,12 +14,12 @@ public static class NativeClientLanguage
 
     public static IReadOnlyList<NativeClientLocale> Choices { get; } = Array.AsReadOnly(new (string Code, string Name)[] {
         ("da", "Dansk"), ("de", "Deutsch"), ("et", "Eesti"), ("en", "English"),
-        ("es", "Espa?ol"), ("fr", "Fran?ais"), ("hr", "Hrvatski"), ("it", "Italiano"),
-        ("hu", "Magyar"), ("pl", "Polski"), ("pt_BR", "Portugu?s do Brasil"), ("ro", "Rom?n?"),
-        ("fi", "Suomi"), ("sv", "Svenska"), ("tr", "T?rk?e"), ("cs", "?e?tina"),
-        ("el", "????????"), ("be", "??????????"), ("bg", "?????????"), ("ru", "???????"),
-        ("uk", "??????????"), ("ja", "???"), ("ko", "???"), ("zh_CN", "????"),
-        ("zh_TW", "????"),
+        ("es", "Español"), ("fr", "Français"), ("hr", "Hrvatski"), ("it", "Italiano"),
+        ("hu", "Magyar"), ("pl", "Polski"), ("pt_BR", "Português do Brasil"), ("ro", "Română"),
+        ("fi", "Suomi"), ("sv", "Svenska"), ("tr", "Türkçe"), ("cs", "Čeština"),
+        ("el", "Ελληνικά"), ("be", "беларуская"), ("bg", "Български"), ("ru", "Русский"),
+        ("uk", "Українська"), ("ja", "日本語"), ("ko", "한국어"), ("zh_CN", "汉语"),
+        ("zh_TW", "漢語"),
     }.Select(locale => new NativeClientLocale(locale.Code, locale.Name, Available(locale.Code))).ToArray());
 
     public static string Resolve(string? requested, Func<string, bool>? available = null)

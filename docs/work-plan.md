@@ -233,7 +233,8 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
   Save and Load. Review checks cover multiplayer hero and stash persistence, difficulty gates and pause through reconnect.
   C3 adds native Help, Support and Credits, persistent keyboard/gamepad bindings,
   language selection from the public catalogs and additional local settings. Unsupported rules display
-  their host requirement. Full menu styling and live Godot checks remain open.
+  their host requirement. C3 review covers focus-pause recovery, spell hotkeys and native input, audio and startup edge cases.
+  Full menu styling and live Godot checks remain open.
 
 - Remaining UI work includes quest and store flows, belt and spellbook details, live HUD and automap
   parity and native menus.

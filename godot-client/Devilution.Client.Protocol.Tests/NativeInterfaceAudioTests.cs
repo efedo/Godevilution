@@ -68,15 +68,20 @@ public sealed class NativeInterfaceAudioTests
         snapshot.WorldItems.Add(new WorldItemSnapshot { EntityId = 23, State = new() { NativeCursorGraphic = 32 } });
         snapshot.WorldItems.Add(new WorldItemSnapshot { EntityId = 24, State = new() { NativeCursorGraphic = 4 } });
         var command = new Command { PickupWorldItemRequested = new() { ItemEntityId = 23 } };
-        var cue = NativeInterfaceAudio.WorldPickupCue(command, snapshot);
+        Assert.Null(NativeInterfaceAudio.WorldPickupFallback(command, snapshot, hasAuthoritativeAudio: true));
+        var cue = NativeInterfaceAudio.WorldPickupFallback(command, snapshot, hasAuthoritativeAudio: false);
         Assert.Equal("sfx/GrabItem", cue);
         var receipts = new NativeInventoryCueReceipts();
-        receipts.Register(1, cue!);
+        receipts.Register(1, cue!, groundPickup: true);
         Assert.Null(receipts.Complete(new CommandResult { ClientSequence = 1, Status = CommandStatus.Rejected }));
-        receipts.Register(2, cue!);
+        receipts.Register(2, cue!, groundPickup: true);
         Assert.Equal((cue, false), receipts.Complete(new CommandResult { ClientSequence = 2, Status = CommandStatus.Accepted }));
+        receipts.Register(3, cue!, groundPickup: true);
+        Assert.Null(receipts.Complete(new CommandResult { ClientSequence = 3, Status = CommandStatus.Accepted }, itemPickupSound: false));
+        receipts.Register(4, cue!); // GrabItem can also be an inventory placement fallback.
+        Assert.Equal((cue, false), receipts.Complete(new CommandResult { ClientSequence = 4, Status = CommandStatus.Accepted }, itemPickupSound: false));
         command.PickupWorldItemRequested.ItemEntityId = 24;
-        Assert.Null(NativeInterfaceAudio.WorldPickupCue(command, snapshot));
+        Assert.Null(NativeInterfaceAudio.WorldPickupFallback(command, snapshot, hasAuthoritativeAudio: false));
     }
 
     [Theory]

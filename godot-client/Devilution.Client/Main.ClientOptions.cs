@@ -14,9 +14,9 @@ public partial class Main
     private Label? fpsLabel;
     private int displayedFps = -1;
     private bool BindingsOpen => bindingsPanel?.Visible == true;
-    private AuthoritativeClient? focusPauseOwner;
+    private AuthoritativeClient? focusPauseClient;
+    private NativeFocusPause focusPause = new();
     private long? focusPauseEpoch;
-    private bool? pendingFocusState;
     private bool persistentOptions;
     private double optionsSaveDelay;
 
@@ -155,7 +155,7 @@ public partial class Main
         UpdateNativeTitle();
         if (persistentOptions) {
             UpdateWindowInput();
-            UpdateFocusPause();
+            UpdateFocusPause(delta);
         }
         if (fpsLabel?.Visible == true) {
             var fps = (int)Engine.GetFramesPerSecond();
@@ -179,7 +179,7 @@ public partial class Main
     private void FlushOptions(bool exiting = false)
     {
         optionsSaveDelay = 0;
-        if (options == savedOptions) return;
+        if (options == savedOptions && changedSpellHotkeys.Count == 0) return;
         var path = ProjectSettings.GlobalizePath(SettingsPath);
         try {
             using var lease = ClientSettingsWriteLease.Acquire(path, exiting ? TimeSpan.FromMilliseconds(250) : TimeSpan.Zero);
@@ -195,7 +195,10 @@ public partial class Main
                 GD.PushWarning($"Client options could not read the current settings file: {load}.");
                 return;
             }
-            if (!options.Save(new ConfigFileSettingsStore(config), savedOptions)) return;
+            var store = new ConfigFileSettingsStore(config);
+            if (!options.Save(store, savedOptions)) return;
+            foreach (var (key, hotkeys) in changedSpellHotkeys)
+                hotkeys.Save(store, key);
             var temporary = path + ".tmp";
             try {
                 var error = config.Save(temporary);
@@ -205,6 +208,7 @@ public partial class Main
                 }
                 File.Move(temporary, path, overwrite: true);
                 savedOptions = options;
+                changedSpellHotkeys.Clear();
             } finally {
                 File.Delete(temporary);
             }
@@ -269,41 +273,38 @@ public partial class Main
         => new(client?.ServerGameMode ?? Devilution.Protocol.V1.GameMode.Unspecified,
             client?.IsConnected == true, client?.CanPauseSession == true);
 
-    private void UpdateFocusPause()
+    private void UpdateFocusPause(double delta)
     {
         var active = client;
-        if (active is null || !active.IsConnected || sessionTransition) {
-            focusPauseOwner = null;
-            pendingFocusState = null;
-            return;
+        if (!ReferenceEquals(focusPauseClient, active)) {
+            focusPauseClient = active;
+            focusPause = new NativeFocusPause();
+            focusPauseEpoch = null;
         }
+        if (active?.IsConnected != true || sessionTransition) return;
+
+        var controller = focusPause;
         var epoch = active.InitialConnectionObservation?.AttemptEpoch;
-        if (focusPauseEpoch != epoch) {
+        if (focusPauseEpoch != epoch && !menuBusy) {
             focusPauseEpoch = epoch;
-            focusPauseOwner = null;
-            pendingFocusState = null;
+            controller.Reconnected(active.SessionPaused);
         }
-        var owned = ReferenceEquals(focusPauseOwner, active);
-        if (menuFlow.InGameMenu && owned) {
-            // Closing the menu now owns resuming this pause.
-            focusPauseOwner = null;
-            owned = false;
-        }
-        var focus = audioFocused;
-        var focusedOrDisabled = focus || !options.PauseOnFocusLoss;
-        if (pendingFocusState == focusedOrDisabled) return;
-        var action = NativeFocusPause.Decide(options.PauseOnFocusLoss, focus,
-            menuBusy || menuFlow.InGameMenu || active.SessionMenuRequestPending || NativeScreensBlockGameplay,
-            CurrentNativeOptionAvailability().CanPauseOnFocusLoss, active.SessionPaused, owned);
-        if (action == NativeFocusPauseAction.None) {
-            pendingFocusState = null;
-            return;
-        }
-        pendingFocusState = focusedOrDisabled;
+        if (gameplayPaused != active.SessionPaused) SetNativeGameplayPaused(active.SessionPaused);
+        var action = controller.Observe(delta, options.PauseOnFocusLoss, audioFocused,
+            menuBusy || active.SessionMenuRequestPending || NativeScreensBlockGameplay,
+            CurrentNativeOptionAvailability().CanPauseOnFocusLoss, active.SessionPaused, menuFlow.InGameMenu);
+        if (action == NativeFocusPauseAction.None) return;
+
+        var operation = action == NativeFocusPauseAction.Pause
+            ? Devilution.Protocol.V1.SessionMenuOperation.Pause : Devilution.Protocol.V1.SessionMenuOperation.Resume;
         RunMenuOperation(async () => {
-            await ApplyMenuOperationAsync(action == NativeFocusPauseAction.Pause
-                ? Devilution.Protocol.V1.SessionMenuOperation.Pause : Devilution.Protocol.V1.SessionMenuOperation.Resume);
-            focusPauseOwner = action == NativeFocusPauseAction.Pause ? active : null;
+            var accepted = false;
+            try {
+                await ApplyMenuOperationAsync(operation);
+                accepted = true;
+            } finally {
+                controller.Complete(active.IsConnected, accepted, active.SessionPaused, active.SessionMenuRequestPending);
+            }
         });
     }
 
