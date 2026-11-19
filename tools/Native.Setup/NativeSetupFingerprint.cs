@@ -11,7 +11,7 @@ namespace Godevilution.Tools.Setup;
  */
 public static class NativeSetupFingerprint
 {
-    public const int SchemaVersion = 15; // Native AMP and HUD labels, plus indexed world atlases and TRNs.
+    public const int SchemaVersion = 16; // Schema 15 art and HUD, plus validated native audio.
 
     /** Repository-relative inputs; directories are hashed recursively without bin/obj. */
     public static IReadOnlyList<string> InputPaths { get; } = [
@@ -37,8 +37,14 @@ public static class NativeSetupFingerprint
         "godot-client/Devilution.Client/PresentationAssets/NativeObjectArtDefinitions.cs",
         "tools/Native.MonsterArt",
         "tools/Native.ItemArt",
+        "godot-client/Devilution.Client/PresentationAssets/NativeItemOutlineRaster.cs",
         "tools/Native.MissileArt",
         "tools/Native.UiArt",
+        "tools/Native.Audio",
+        "mods/Hellfire/txtdata/sound/effects.tsv",
+        "godot-client/Devilution.Client/PresentationAssets/NativeAudioCatalog.cs",
+        "godot-client/Devilution.Client/PresentationAssets/NativeAudioPack.cs",
+        "godot-client/Devilution.Client/PresentationAssets/NativeAudioWave.cs",
         "legacy-native/game/items/items.cpp",
         "godot-client/Devilution.Client/PresentationAssets/NativeSpriteCatalogData.cs",
         "godot-client/Devilution.Client/PresentationAssets/NativeSpriteCatalog.cs",
@@ -63,6 +69,10 @@ public static class NativeSetupFingerprint
         if (Devilution.Tools.NativeMissileArt.NativeMissileArtCompiler.FindPlayerStatusArchive(archivePath) is { } statusPath) {
             var status = new FileInfo(statusPath);
             Append(hash, $"player-status-archive\t{status.FullName}\t{status.Length}\t{status.LastWriteTimeUtc.Ticks}");
+        }
+        foreach (var path in Devilution.Tools.NativeAudio.NativeAudioCompiler.FindExpansionArchives(archivePath)) {
+            var supplemental = new FileInfo(path);
+            Append(hash, $"audio-archive\t{supplemental.FullName}\t{supplemental.Length}\t{supplemental.LastWriteTimeUtc.Ticks}");
         }
         foreach (var (relative, content) in InputFiles(repositoryRoot)) {
             Append(hash, $"file\t{relative}\t{Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(content)))}");

@@ -15,6 +15,7 @@ public partial class WorldPresentation
         private int? bias;
         private Vector2? lightPosition;
         private bool smoothActor;
+        private RetainedSceneCanvas? outlineCanvas;
         private readonly WorldPresentation owner;
 
         internal RetainedActorSlot(WorldPresentation owner, int x, int y)
@@ -37,6 +38,7 @@ public partial class WorldPresentation
             var shade = Actor is { } actor ? owner.ResolveActorShade(actor, light) : default;
             Canvas.Visible = Actor is not null && ActorVisible(Actor) && shade.Visible;
             if (!Canvas.Visible) return false;
+            RefreshUnlit();
             if (unlit != shade.FullBright) { Canvas.SetInstanceShaderParameter(UnlitParameter, shade.FullBright); unlit = shade.FullBright; }
             if (infrared != shade.Infrared) { Canvas.SetInstanceShaderParameter(InfravisionParameter, shade.Infrared); infrared = shade.Infrared; }
             if (bias != shade.Bias) { Canvas.SetInstanceShaderParameter(LightBiasParameter, shade.Bias); bias = shade.Bias; }
@@ -47,6 +49,21 @@ public partial class WorldPresentation
             }
             Canvas.QueueRedraw();
             return true;
+        }
+
+        private void RefreshUnlit()
+        {
+            var visible = Actor?.ShowUnlit?.Invoke() == true;
+            if (visible && outlineCanvas is null) {
+                outlineCanvas = owner.NewRetainedCanvas(() => Actor?.DrawUnlitBefore?.Invoke());
+                outlineCanvas.ShowBehindParent = true;
+                // The mask comes from indexed art, but its tint is already the full palette color.
+                outlineCanvas.UseParentMaterial = false;
+                Canvas.AddChild(outlineCanvas);
+            }
+            if (outlineCanvas is null) return;
+            outlineCanvas.Visible = visible;
+            if (visible) outlineCanvas.QueueRedraw();
         }
     }
 }

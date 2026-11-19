@@ -66,6 +66,49 @@ public sealed partial class LocalLauncherBehaviorTests
     }
 
     [Fact]
+    public void DepthLauncherResolvesNativeUiWithHudMetadataAndRejectsMissingDrawEvidence()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var script = BuildPowerShellHarness(["Resolve-NativeSpritePack", "Assert-NativeHudEvidence"], """
+            $work = Join-Path ([IO.Path]::GetTempPath()) ('Godevilution-HudPack-' + [guid]::NewGuid().ToString('N'))
+            $previous = $env:GODEVILUTION_NATIVE_UI_PACK
+            function Reject([scriptblock]$action) {
+                $rejected = $false; try { & $action | Out-Null } catch { $rejected = $true }
+                if (-not $rejected) { throw 'Incomplete native UI was accepted.' }
+            }
+            try {
+                $pack = 'res://assets/native-ui/test/catalog.json'
+                $catalog = Join-Path $work 'godot-client/Devilution.Client/assets/native-ui/test/catalog.json'
+                $state = Join-Path $work '.local/godot/native/current.json'
+                New-Item -ItemType Directory -Path (Split-Path $catalog -Parent), (Split-Path $state -Parent) -Force | Out-Null
+                @{ contentManifestHash = ('a' * 64); uiPack = $pack } | ConvertTo-Json | Set-Content -LiteralPath $state
+                $env:GODEVILUTION_NATIVE_UI_PACK = $null
+                [IO.File]::WriteAllText($catalog, '{}')
+                Reject { Resolve-NativeSpritePack $work ('b' * 64) 'Ui' }
+                [IO.File]::WriteAllText($catalog, '{"automaps":[0,1,2,3,4]}')
+                Reject { Resolve-NativeSpritePack $work ('b' * 64) 'Ui' }
+                [IO.File]::WriteAllText($catalog, '{"automaps":[0,1,2,3,4],"hudLabels":{}}')
+                if ((Resolve-NativeSpritePack $work ('b' * 64) 'Ui') -cne $pack) { throw 'Native UI pack was not resolved.' }
+
+                Reject { Assert-NativeHudEvidence $null }
+                $evidence = @{ CharacterOpened = $true; CharacterClosed = $true; MapOpened = $true; MapClosed = $true; MapDraws = 0 }
+                Reject { Assert-NativeHudEvidence $evidence }
+                $evidence.MapDraws = 7
+                Assert-NativeHudEvidence $evidence
+                Write-Output 'PASS'
+            } finally {
+                $env:GODEVILUTION_NATIVE_UI_PACK = $previous
+                $full = [IO.Path]::GetFullPath($work)
+                if ((Split-Path $full -Parent) -eq [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd([char]92) -and
+                    (Split-Path $full -Leaf) -match '^Godevilution-HudPack-[a-f0-9]{32}$') {
+                    Remove-Item -LiteralPath $full -Recurse -Force
+                }
+            }
+            """, "tools/NativeSpritePacks.ps1");
+        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SpriteEvidenceRejectsFallbackRowsWithoutRequiringLootOnFloorsWithNoLoot()
     {
         if (!OperatingSystem.IsWindows()) return;

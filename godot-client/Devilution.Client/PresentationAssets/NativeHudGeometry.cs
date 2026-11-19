@@ -3,6 +3,9 @@ namespace Devilution.Client.PresentationAssets;
 internal readonly record struct NativeUiRect(int X, int Y, int Width, int Height)
 {
     internal NativeUiRect At(int x, int y) => this with { X = x, Y = y };
+    internal int Right => X + Width;
+    internal int Bottom => Y + Height;
+    internal bool Contains(float x, float y) => x >= X && x < Right && y >= Y && y < Bottom;
 }
 
 /** Window-relative coordinates from control_panel.cpp, control_flasks.cpp and inventory.cpp. */
@@ -32,6 +35,29 @@ internal static class NativeHudGeometry
         return (new((width - PanelWidth) / 2, height - PanelHeight, PanelWidth, PanelHeight),
             new(sideInset, sideY, SideWidth, SideHeight), new(width - SideWidth - sideInset, sideY, SideWidth, SideHeight));
     }
+
+    internal static NativeUiRect Viewport(int width, int height, bool leftOpen, bool rightOpen)
+    {
+        // CalculatePanelAreas and CanPanelsCoverView: at wide resolutions the
+        // control panel overlays the world instead of reserving a whole strip.
+        var viewportHeight = width <= PanelWidth ? height - PanelHeight : height;
+        if (width > PanelWidth || height > SideHeight + PanelHeight || leftOpen == rightOpen)
+            return new(0, 0, width, viewportHeight);
+        return new(leftOpen ? width / 2 : 0, 0, width / 2, viewportHeight);
+    }
+
+    internal static int? DurabilityStart(NativeUiRect main, NativeUiRect left, NativeUiRect right, bool leftOpen, bool rightOpen)
+    {
+        var roomBetween = right.X - left.Right >= 16 + 4 * 32 + 3 * 8 + 16;
+        var roomUnder = main.Y - right.Bottom >= 16 + 32 + 16;
+        if (!roomBetween && !roomUnder && leftOpen && rightOpen) return null;
+        var shift = !roomUnder && rightOpen ? Math.Max(0, main.Right - right.X) : 0;
+        return main.Width - 32 - 16 - shift;
+    }
+
+    internal static bool CoversFlaskDome(NativeUiRect main, float x, float y)
+        => new NativeUiRect(main.X + 107, main.Y - 13, 62, 13).Contains(x,y)
+            || new NativeUiRect(main.X + 475, main.Y - 13, 62, 13).Contains(x,y);
 
     internal static NativeUiRect InventoryCell(int cell)
         => new(17 + cell % 10 * SlotSize, 222 + cell / 10 * SlotSize, SlotSize, SlotSize);

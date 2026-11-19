@@ -13,6 +13,10 @@ public partial class WorldPresentation
             : ResolveRenderedActorPosition(player.EntityId,
                 AuthoritativePlayerPositionProjection.ResolvePresentation(player, nativePlayerPresentationTick ?? snapshot.Tick));
 
+    internal ClientPresentationPosition NativeMapPlayerPosition(PlayerSnapshot player)
+        => snapshot is { Players.Count: > 0 } scene && player.EntityId == scene.Players[0].EntityId && localVisualPosition is { } visual
+            ? visual : AuthoritativePlayerPositionProjection.ResolvePresentation(player, nativePlayerPresentationTick ?? snapshot?.Tick ?? 0);
+
     private ClientPresentationPosition ResolveNativeMonsterPosition(MonsterSnapshot monster)
         => ResolveRenderedActorPosition(monster.EntityId,
             AuthoritativeMonsterPositionProjection.ResolvePresentation(monster, nativePlayerPresentationTick ?? snapshot!.Tick));
@@ -31,7 +35,8 @@ public partial class WorldPresentation
     private void AddNativeItemActor(Dictionary<(int X, int Y), List<NativeSceneActorCommand>> commands,
         WorldItemSnapshot item, Action draw)
         // world_renderer.cpp DrawDungeon: ordinary items precede the tile's player and monster.
-        => AddNativeSceneActorCommand(commands, item.PositionX, item.PositionY, NativeSceneDrawOrder.Item(postDraw: false), item.EntityId, draw);
+        => AddNativeSceneActorCommand(commands, item.PositionX, item.PositionY, NativeSceneDrawOrder.Item(postDraw: false), item.EntityId, draw,
+            drawUnlitBefore: () => DrawNativeLootOutline(item), showUnlit: () => ShowsNativeLootOutline(item));
 
     /** A missile's interpolated tile owns both depth order and its light-table cell, as tileForRendering does natively. */
     private void AddNativeProjectileActor(Dictionary<(int X, int Y), List<NativeSceneActorCommand>> commands,
@@ -63,7 +68,8 @@ public partial class WorldPresentation
     private void AddNativeSceneActorCommand(
         Dictionary<(int X, int Y), List<NativeSceneActorCommand>> commands,
         int x, int y, NativeSceneActorPhase phase, uint entityId, Action draw,
-        Func<bool>? visible = null, Func<ClientPresentationPosition>? position = null, Func<(int X, int Y)>? cell = null, NativeActorLighting lighting = default)
+        Func<bool>? visible = null, Func<ClientPresentationPosition>? position = null, Func<(int X, int Y)>? cell = null, NativeActorLighting lighting = default,
+        Action? drawUnlitBefore = null, Func<bool>? showUnlit = null)
     {
         if (nativeSceneViewport is not { } view || x < 0 || y < 0 || x >= view.LevelWidth || y >= view.LevelHeight)
             return;
@@ -72,6 +78,7 @@ public partial class WorldPresentation
         if (!commands.TryGetValue(marker, out var actors)) commands.Add(marker, actors = []);
         actors.Add(new(phase, entityId, draw, visible) {
             Position = point, Cell = marker, PositionProvider = position, CellProvider = cell, Lighting = lighting,
+            DrawUnlitBefore = drawUnlitBefore, ShowUnlit = showUnlit,
         });
     }
 
@@ -116,6 +123,8 @@ public partial class WorldPresentation
         public NativeSceneActorPhase Phase { get; } = phase;
         public uint EntityId { get; } = entityId;
         public Action Draw { get; } = draw;
+        public Action? DrawUnlitBefore { get; init; }
+        public Func<bool>? ShowUnlit { get; init; }
         public Func<bool>? Visible { get; } = visible;
         public ClientPresentationPosition Position { get; set; }
         public (int X, int Y) Cell { get; set; }

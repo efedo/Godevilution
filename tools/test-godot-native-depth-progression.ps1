@@ -150,6 +150,9 @@ $resolvedMonsterPack = Resolve-NativeMonsterPack $repositoryRoot ([string]$profi
 . (Join-Path $PSScriptRoot 'NativeSpritePacks.ps1')
 $resolvedItemPack = Resolve-NativeSpritePack $repositoryRoot ([string]$profileMetadata.contentManifestHash) 'Item'
 $resolvedMissilePack = Resolve-NativeSpritePack $repositoryRoot ([string]$profileMetadata.contentManifestHash) 'Missile'
+$resolvedUiPack = Resolve-NativeSpritePack $repositoryRoot ([string]$profileMetadata.contentManifestHash) 'Ui'
+$previousUiPack = $env:GODEVILUTION_NATIVE_UI_PACK
+$previousRequiredUi = $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_UI
 $previousMissilePack = $env:GODEVILUTION_NATIVE_MISSILE_PACK
 $previousRequiredMissileArt = $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MISSILE_ART
 $previousItemPack = $env:GODEVILUTION_NATIVE_ITEM_PACK
@@ -162,6 +165,8 @@ $previousTarget = $env:GODEVILUTION_NATIVE_DEPTH_TARGET
 $previousFirstFight = $env:GODEVILUTION_NATIVE_DEPTH_FIRST_FIGHT
 $previousSection = $env:GODEVILUTION_NATIVE_DEPTH_SECTION
 try {
+$env:GODEVILUTION_NATIVE_UI_PACK = $resolvedUiPack
+$env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_UI = '1'
 $env:GODEVILUTION_NATIVE_MONSTER_PACK = $resolvedMonsterPack
 $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MONSTER_ART = '1'
 $env:GODEVILUTION_NATIVE_ITEM_PACK = $resolvedItemPack
@@ -259,6 +264,7 @@ Invoke-TimedLauncher $sessionDirectory $journeyPhase $journeyArguments
 if ($LASTEXITCODE -ne 0) { throw "Native $Section L$StartDepth-L$TargetDepth Journey failed with exit $LASTEXITCODE." }
 $journeyPath = Join-Path $sessionDirectory ($journeyPhase.ToLowerInvariant() + '.json')
 $journey = Get-Content -LiteralPath $journeyPath -Raw -ErrorAction Stop | ConvertFrom-Json
+Assert-NativeHudEvidence (Get-Content -LiteralPath (Join-Path $sessionDirectory ($journeyPhase.ToLowerInvariant() + '-native-hud.json')) -Raw | ConvertFrom-Json)
 if ($allClass) {
     # Entry and retained floors belong to this section, including after the fresh-host resume.
     [Devilution.Client.Acceptance.NativeDepthJourneySection]::VerifyFloors([uint32]$StartDepth, [uint32]$TargetDepth,
@@ -393,6 +399,7 @@ Write-Output "Native $Section L$StartDepth-L$TargetDepth Resume session: $resume
 Invoke-TimedLauncher $resumeDirectory $resumePhase $arguments
 if ($LASTEXITCODE -ne 0) { throw "Native $Section L$StartDepth-L$TargetDepth Resume failed with exit $LASTEXITCODE." }
 $resume = Get-Content -LiteralPath (Join-Path $resumeDirectory ($resumePhase.ToLowerInvariant() + '.json')) -Raw -ErrorAction Stop | ConvertFrom-Json
+Assert-NativeHudEvidence (Get-Content -LiteralPath (Join-Path $resumeDirectory ($resumePhase.ToLowerInvariant() + '-native-hud.json')) -Raw | ConvertFrom-Json)
 if ($allClass) {
     if ($resume.Passed -ne $true -or $resume.LevelId -ne 0 -or $resume.ClassId -ne 0 -or
         $resume.ExactColdBaseline -ne $true -or $resume.AllFloorsRetained -ne $true -or
@@ -471,6 +478,8 @@ foreach ($process in @($journeyProcess, $resumeProcess)) {
 $summary = if ($allClass) { "Warrior kill on each of L$FirstFightDepth-L$TargetDepth, native draws through L$TargetDepth, Town resume." } else { 'L1 gear/earned Gold, L2-L4 combat, Town resume.' }
 Write-Output "Native $Section L$StartDepth-L$TargetDepth Journey and fresh-host retention passed: $summary"
 } finally {
+    $env:GODEVILUTION_NATIVE_UI_PACK = $previousUiPack
+    $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_UI = $previousRequiredUi
     $env:GODEVILUTION_NATIVE_MISSILE_PACK = $previousMissilePack
     $env:GODEVILUTION_NATIVE_DEPTH_REQUIRE_MISSILE_ART = $previousRequiredMissileArt
     $env:GODEVILUTION_NATIVE_ITEM_PACK = $previousItemPack

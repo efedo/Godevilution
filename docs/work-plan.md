@@ -211,11 +211,15 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
 
 - A1 publishes an indexed UI pack with palettes and font metrics.
 - A2 uses the pack for the native HUD and automap, with AMP tables and HUD labels.
+  Discovery survives a cold resume. Depth journeys require the UI pack and exercise the native controls.
 - A3 uses indexed world palettes and lighting, Caves/Hell cycling, vision-driven wall masks, native
   foreground order and stone shatter. Palette selection copies generation RNG, and walls blend indices.
   Setup schema 15 combines A2 and A3. GPU comparison awaits the
   art/audio/menu pass.
-- Remaining work includes quest and store flows, live HUD and automap parity, screens, menus and audio.
+- B1 adds validated native audio in setup schema 16, with positional effects, streamed speech and music,
+  and persisted bus settings. Event and screen binding remain in B2–B4.
+- Remaining UI work includes quest and store flows, belt and spellbook details, live HUD and automap
+  parity, screens, menus and options.
 - Move the acceptance harness out of the shipped client assembly or behind a
   build flag; stop adding a root launcher per scenario.
 

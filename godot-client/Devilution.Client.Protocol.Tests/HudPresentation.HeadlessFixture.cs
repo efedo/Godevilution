@@ -69,7 +69,8 @@ namespace Devilution.Client
             selectedItemReference = null;
         }
 
-        internal bool NeedsHeadlessHudUpdate() => NeedsHudApply(headlessModel, null, null, null);
+        internal bool NeedsHeadlessHudUpdate(string? worldPalette = null)
+            => NeedsHudApply(headlessModel, null, null, worldPalette);
         internal int RouteSelection { set => routes.Selected = value; }
         internal int DestinationSelection { set => destinations.Selected = value; }
         internal bool CaptionVisible { set => inventory.Visible = value; }

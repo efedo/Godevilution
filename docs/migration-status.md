@@ -11,8 +11,12 @@ copies, per-run diaries or repeated verification transcripts here.
 ## Current delivery position and verification limits
 
 - A1 supplies private indexed art and fonts for the HUD, menus and screens. A2 draws native HUD panels,
-  cursors, loot labels and the Town/L1-L16 automap. Partial map discovery lasts across visits in the
-  current session. Screen/menu flows and live visual checks remain open.
+  cursors, loot labels and the Town/L1-L16 automap. Per-viewer discovery survives a cold resume. Screen/menu flows and live visual checks remain open.
+
+- B1 imports and validates native audio in setup schema 16. Clip IDs are case-sensitive `sfx/<SfxID>` (symbol from `effects.tsv`),
+  `monster/<zero-based monstdat row>/<attack|hit|death|special>/<1|2>`, and `music/<intro|town|cathedral|catacombs|caves|hell|nest|crypt>`.
+  Dialogue resolves `TEXT_*` to its SfxID through `textdat.tsv`. B2/B3 pass the already chosen variant. C1 can use
+  `NativeAudioSettings` and `Main.ApplyAudioSettings` for the persisted native -1600 to 0 sliders and independent mutes.
 - Depth journeys select a section and enter its real Town stairs/warp using saved hero flags; fresh-host revisits cover that section's floors. Section-scoped Godot runs await the orchestrator.
 - 4.21 — Implemented: native Diablo Adria stock, prices, buy/sell and paid recharge; 360 native cases.
   Purchases bind hydrated offers when supported; legacy peers retain the opening-sequence guard.

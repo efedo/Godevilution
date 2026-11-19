@@ -18,6 +18,7 @@ contracts stay in their existing guides.
   Native vision enables wall masks, foreground follows native ordering, and petrified corpses draw shatter art.
 - A3 review fixes keep published art readable, fingerprint infravision overrides, replay older cohorts,
   and match native shatter timing, palette rolls, cycling and indexed wall blending.
+- Setup schema 16 adds B1's validated native audio and repairs earlier builds through staged publication.
 
 ## 2026-11-18
 

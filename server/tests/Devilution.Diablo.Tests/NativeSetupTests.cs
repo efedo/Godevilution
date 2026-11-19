@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Devilution.Client.PresentationAssets;
 using Godevilution.Tools.Setup;
 using Devilution.Tests;
 using Xunit;
@@ -100,6 +101,17 @@ public sealed class NativeSetupTests : IDisposable
         File.WriteAllText(Path.Combine(overlayFolder, "optional.clx"), "synthetic UI overlay");
         Assert.NotEqual(beforeOverlay, NativeSetupFingerprint.Compute(repository, archive));
 
+        var beforeAudio = NativeSetupFingerprint.Compute(repository, archive);
+        File.WriteAllText(Path.Combine(repository, "tools", "Native.Audio", "Importer.cs"), "// changed audio decoder");
+        Assert.NotEqual(beforeAudio, NativeSetupFingerprint.Compute(repository, archive));
+        var beforeTracks = NativeSetupFingerprint.Compute(repository, archive);
+        var tracks = Path.Combine(root, "hellfire", "hfmusic.mpq");
+        File.WriteAllText(tracks, "synthetic soundtrack archive identity");
+        Assert.NotEqual(beforeTracks, NativeSetupFingerprint.Compute(repository, archive));
+        var beforeTrackChange = NativeSetupFingerprint.Compute(repository, archive);
+        File.AppendAllText(tracks, "changed");
+        Assert.NotEqual(beforeTrackChange, NativeSetupFingerprint.Compute(repository, archive));
+
         var beforePalette = NativeSetupFingerprint.Compute(repository, archive);
         var palette = Path.Combine(repository, "assets", "levels", "l1data", "l1_1.pal");
         Directory.CreateDirectory(Path.GetDirectoryName(palette)!);
@@ -135,7 +147,7 @@ public sealed class NativeSetupTests : IDisposable
         Assert.Equal("res://assets/native-players/setup-0123456789abcdef/catalog.json", packs[0]);
         var fingerprint = new string('a', 64);
         var state = new NativeSetupState(NativeSetupFingerprint.SchemaVersion, fingerprint, "DIABDAT.MPQ",
-            profile, new string('b', 64), packs[0], packs[1], packs[2], packs[3], packs[4], packs[5], packs[6], CavesMetadataTestFixture.Metadata.Fingerprint, HellMetadataTestFixture.Metadata.Fingerprint, NativeSetupUiFixture.Write(repository));
+            profile, new string('b', 64), packs[0], packs[1], packs[2], packs[3], packs[4], packs[5], packs[6], CavesMetadataTestFixture.Metadata.Fingerprint, HellMetadataTestFixture.Metadata.Fingerprint, NativeSetupUiFixture.Write(repository), NativeSetupAudioFixture.Write(repository));
         var statePath = Path.Combine(setup, NativeSetupBuilder.StateFileName);
 
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
@@ -221,6 +233,24 @@ public sealed class NativeSetupTests : IDisposable
         File.WriteAllBytes(uiAtlas, indices);
         Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
 
+        File.WriteAllText(statePath, JsonSerializer.Serialize(state with { AudioPack = "" }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.WriteAllText(statePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        var audio = NativeSetupBuilder.ResourceToFile(repository, state.AudioPack);
+        var audioDirectory = Path.GetDirectoryName(audio)!;
+        var wave = Directory.GetFiles(Path.Combine(audioDirectory, "waves")).Single();
+        var waveBytes = File.ReadAllBytes(wave);
+        File.Delete(wave);
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.WriteAllBytes(wave, waveBytes);
+        Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        var damaged = (byte[])waveBytes.Clone();
+        damaged[^2] ^= 1;
+        File.WriteAllBytes(wave, damaged);
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.WriteAllBytes(wave, waveBytes);
+        Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+
         var hellRoot = Path.Combine(profile, AuthoritativeHellPopulationMetadata.ProfileSidecarDirectory);
         var hellPath = Path.Combine(hellRoot, AuthoritativeHellPopulationMetadata.ProfileSidecarDirectory, AuthoritativeHellPopulationMetadata.SetPiecesTableName);
         var hellText = File.ReadAllText(hellPath); File.Delete(hellPath);
@@ -261,35 +291,44 @@ public sealed class NativeSetupTests : IDisposable
         var profile = Directory.CreateDirectory(Path.Combine(setup, "profile-0123456789abcdef")).FullName;
         var fingerprint = new string('a', 64);
         var folders = new[] { "native-players", "native-scenes", "native-towners", "native-objects", "native-monsters",
-            "native-items", "native-missiles", "native-ui" };
+            "native-items", "native-missiles", "native-ui", NativeAudioCatalogFormat.Folder };
         var catalogs = new[] { "native-player-catalog.json", "native-scene-catalog.json", "native-towner-catalog.json",
             "native-object-catalog.json", "native-monster-catalog.json", "native-item-catalog.json", "native-missile-catalog.json",
-            "native-ui-catalog.json" };
+            NativeUiCatalogFormat.FileName, NativeAudioCatalogFormat.FileName };
 
         void Import(string[] packs)
         {
-            for (var i = 0; i < packs.Length - 1; i++)
+            for (var i = 0; i < NativeSetupWorldArtFixture.Folders.Length; i++)
                 NativeSetupWorldArtFixture.Write(packs[i], i, catalogs[i]);
-            NativeSetupUiFixture.Write(repository, directory: packs[^1]);
+            NativeSetupUiFixture.Write(repository, directory: packs[7]);
+            NativeSetupAudioFixture.Write(repository, packs[8]);
         }
         NativeSetupState State(string[] packs)
         {
             var paths = packs.Select((pack, i) => NativeSetupBuilder.FileToResource(repository, pack, catalogs[i])).ToArray();
             return new(NativeSetupFingerprint.SchemaVersion, fingerprint, Path.Combine(root, "native", "DIABDAT.MPQ"), profile, new string('b', 64),
-                paths[0], paths[1], paths[2], paths[3], paths[4], paths[5], paths[6], UiPack: paths[7]);
+                paths[0], paths[1], paths[2], paths[3], paths[4], paths[5], paths[6], UiPack: paths[7], AudioPack: paths[8]);
         }
 
         var live = NativeSetupBuilder.PublishArtPacks(setup, repository, fingerprint, Import, State);
-        var livePaths = new[] { live.PlayerPack, live.ScenePack, live.TownerPack, live.ObjectPack, live.MonsterPack, live.ItemPack, live.MissilePack, live.UiPack }
+        var livePaths = new[] { live.PlayerPack, live.ScenePack, live.TownerPack, live.ObjectPack,
+            live.MonsterPack, live.ItemPack, live.MissilePack, live.UiPack, live.AudioPack }
             .Select(path => NativeSetupBuilder.ResourceToFile(repository, path)).ToArray();
         // Repair a missing UI atlas under the same fingerprint.
-        File.Delete(Path.Combine(Path.GetDirectoryName(livePaths[^1])!, "atlases", "000.idx"));
+        File.Delete(Path.Combine(Path.GetDirectoryName(livePaths[7])!, "atlases", "000.idx"));
         var current = Path.Combine(setup, NativeSetupBuilder.StateFileName);
         var original = File.ReadAllBytes(current);
         Assert.Throws<InvalidDataException>(() => NativeSetupBuilder.PublishArtPacks(setup, repository, fingerprint, packs => {
             Import(packs);
             var broken = Path.Combine(packs[0], NativeSetupWorldArtFixture.AtlasPath);
             File.WriteAllBytes(broken, NativeSetupWorldArtFixture.WithoutIndexPlane());
+        }, State));
+        Assert.Equal(original, File.ReadAllBytes(current));
+        Assert.All(livePaths, path => Assert.True(File.Exists(path)));
+        Assert.Throws<InvalidDataException>(() => NativeSetupBuilder.PublishArtPacks(setup, repository, fingerprint, packs => {
+            Import(packs);
+            var wave = Directory.GetFiles(Path.Combine(packs[8], "waves")).Single();
+            File.WriteAllBytes(wave, [0]);
         }, State));
         Assert.Equal(original, File.ReadAllBytes(current));
         Assert.All(livePaths, path => Assert.True(File.Exists(path)));
@@ -310,6 +349,8 @@ public sealed class NativeSetupTests : IDisposable
             Assert.Throws<IOException>(() => { using var competing = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None); });
         });
         Assert.NotEqual(live.UiPack, repaired.UiPack);
+        Assert.NotEqual(live.AudioPack, repaired.AudioPack);
+        NativeAudioPack.Open(NativeSetupBuilder.ResourceToFile(repository, repaired.AudioPack)).Preflight();
         var replacement = Path.Combine(destination, NativeSetupBuilder.StateFileName);
         Assert.Equal(repaired, JsonSerializer.Deserialize<NativeSetupState>(File.ReadAllBytes(replacement),
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
@@ -345,7 +386,7 @@ public sealed class NativeSetupTests : IDisposable
         var repository = Path.Combine(root, "repository");
         foreach (var input in NativeSetupFingerprint.InputPaths) {
             var path = Path.Combine(repository, input);
-            if (Path.GetExtension(input) is ".txt" or ".dun" or ".cs" or ".cpp") {
+            if (Path.GetExtension(input) is ".txt" or ".tsv" or ".dun" or ".cs" or ".cpp") {
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.WriteAllText(path, input);
             } else {

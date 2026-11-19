@@ -52,13 +52,8 @@ public partial class HudPresentation
 
     private void HandleNativeBeltPointer(Button control, InputEvent input)
     {
-        if (input is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right }
-            || !currentClientConnected || currentPlayer is not { Life: > 0, HeldItem: null } player) return;
-        var slot = (uint)combatBeltQuickUseButtons.IndexOf(control);
-        var entry = player.Belt.FirstOrDefault(item => item.Slot == slot);
-        if (entry?.State is not { } item) return;
-        var reference = new PlayerItemReference { Location = PlayerItemLocation.Belt, Slot = slot, StableItemId = item.StableItemId };
-        if (HandleNativeItemUse(reference, entry.ItemSeed, item)) control.AcceptEvent();
+        if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right }
+            && UseNativeBeltSlot((uint)combatBeltQuickUseButtons.IndexOf(control))) control.AcceptEvent();
     }
 
     private bool HandleNativeItemUse(PlayerItemReference reference, uint seed, ItemStateSnapshot item)
@@ -73,7 +68,7 @@ public partial class HudPresentation
             nativeGoldAmount.GrabFocus();
             return true;
         }
-        if (BeginNativeOil(reference, item.ItemActionKind)) return true;
+        if (BeginNativeIdentify(reference, seed, item) || BeginNativeOil(reference, item.ItemActionKind)) return true;
         if (AuthoritativeItemActionRules.IsTargetlessConsumable(item.ItemActionKind)) {
             UseConsumableRequested?.Invoke(reference);
             return true;

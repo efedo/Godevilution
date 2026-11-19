@@ -55,7 +55,11 @@ public static partial class NativeUiArtCompiler
                 throw new InvalidDataException("Invalid native experience data.");
         }
         // The base profile assigns 3001 + native quest index.
-        return new(levels, ReadRows(pack.Read("txtdata/quests/questdat.tsv").Bytes).Select(row => row[^1]).ToArray());
+        var spells = Devilution.Data.TsvTable.Parse("txtdata/spells/spelldat.tsv",
+            System.Text.Encoding.UTF8.GetString(pack.Read("txtdata/spells/spelldat.tsv").Bytes)).Rows
+            .Select(row => new NativeUiSpellInfo(row["flags"].Split(',').Contains("AllowedInTown", StringComparer.Ordinal),
+                row.RequiredInt32("manaCost"), row.RequiredInt32("manaMultiplier"), row.RequiredInt32("minMana"))).ToArray();
+        return new(levels, ReadRows(pack.Read("txtdata/quests/questdat.tsv").Bytes).Select(row => row[^1]).ToArray(), spells);
 
         static IEnumerable<string[]> ReadRows(byte[] data)
             => System.Text.Encoding.UTF8.GetString(data).Split('\n', StringSplitOptions.RemoveEmptyEntries)

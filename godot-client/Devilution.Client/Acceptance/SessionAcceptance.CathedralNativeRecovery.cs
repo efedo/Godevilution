@@ -121,6 +121,8 @@ public partial class SessionAcceptance
                 + $"source={(beltPotion is null ? "inventory" : "belt")}, seed={beltPotion?.ItemSeed ?? inventoryPotion.Item!.ItemSeed}, "
                 + $"stableId={beltPotion?.State.StableItemId ?? inventoryPotion.Item!.State.StableItemId}.");
         var sections = (TabContainer)main.FindChild("HudSections", true, false);
+        var healingHud = main.GetChildren().OfType<HudPresentation>().Single();
+        var button = beltPotion is not null && healingHud.HasNativeHud ? MouseButton.Right : MouseButton.Left;
         Button useButton;
         if (beltPotion is not null) {
             Require(beltPotion.Slot < 8, $"The healing potion has invalid belt slot {beltPotion.Slot}.");
@@ -179,12 +181,12 @@ public partial class SessionAcceptance
             && IsNativeWalkAction(player);
         var sequence = NativeProgressionCommandCursor(main);
         var expectedSequence = checked(sequence + 1);
-        await Click(() => useButton.GetGlobalRect().GetCenter());
+        await Click(() => useButton.GetGlobalRect().GetCenter(), button: button);
         // A press can be lost while the HUD rebuilds under heavy combat; press again only if nothing queued.
         for (var retry = 0; retry < 3 && main.ObservedLastQueuedSequence == sequence && main.ObservedPendingCommandCount == 0; retry++) {
             await Frame();
             if (main.ObservedLastQueuedSequence == sequence && useButton.Visible && !useButton.Disabled)
-                await Click(() => useButton.GetGlobalRect().GetCenter());
+                await Click(() => useButton.GetGlobalRect().GetCenter(), button: button);
         }
         Require(main.ObservedQueuedCommandMatchesIntent(expectedSequence)
             && (main.ObservedPendingCommandCount > 0

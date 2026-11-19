@@ -30,7 +30,7 @@ public sealed record NativeSetupState(
     string MonsterPack = "",
     string ItemPack = "",
     string MissilePack = "",
-    string CavesMetadataFingerprint = "", string HellMetadataFingerprint = "", string UiPack = "");
+    string CavesMetadataFingerprint = "", string HellMetadataFingerprint = "", string UiPack = "", string AudioPack = "");
 
 /**
  * Builds the all-class native profile (Town, Cathedral, and the Catacombs inputs) and
@@ -39,7 +39,7 @@ public sealed record NativeSetupState(
  * Profiles live under the setup root; packs live in the ignored client asset
  * folders the launcher already stages. Older builds are removed after publish.
  */
-public static class NativeSetupBuilder
+public static partial class NativeSetupBuilder
 {
     public const string StateFileName = "current.json";
     public const string BuildPrefix = "build-";
@@ -60,6 +60,7 @@ public static class NativeSetupBuilder
         ("native-items", NativeItemArtCompiler.CatalogFileName),
         ("native-missiles", NativeMissileArtCompiler.CatalogFileName),
         ("native-ui", NativeUiCatalogFormat.FileName),
+        (NativeAudioCatalogFormat.Folder, NativeAudioCatalogFormat.FileName),
     ];
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
@@ -87,17 +88,15 @@ public static class NativeSetupBuilder
                 .Any(name => !File.Exists(Path.Combine(state.ProfileDirectory, name, "content-pack.json"))))
             return null;
         string[] packs = [state.PlayerPack, state.ScenePack, state.TownerPack, state.ObjectPack,
-            state.MonsterPack, state.ItemPack, state.MissilePack, state.UiPack];
+            state.MonsterPack, state.ItemPack, state.MissilePack, state.UiPack, state.AudioPack];
         if (packs.Any(string.IsNullOrWhiteSpace)) return null;
         try {
             if (string.IsNullOrEmpty(state.CavesMetadataFingerprint)
                 || CavesPopulationMetadataCompiler.LoadProfileDirectory(state.ProfileDirectory).Fingerprint != state.CavesMetadataFingerprint
                 || string.IsNullOrEmpty(state.HellMetadataFingerprint)
                 || HellPopulationMetadataCompiler.LoadProfileDirectory(state.ProfileDirectory).Fingerprint != state.HellMetadataFingerprint) return null;
-            var ui = ResourceToFile(repositoryRoot, state.UiPack);
-            ValidateUiPack(repositoryRoot, Path.GetDirectoryName(ui)!, Path.GetFileName(ui));
-            for (var i = 0; i < packs.Length - 1; i++)
-                NativeSetupWorldArtPreflight.Validate(PackFolders[i].Folder, ResourceToFile(repositoryRoot, packs[i]));
+            for (var i = 0; i < packs.Length; i++)
+                ValidatePack(repositoryRoot, PackFolders[i].Folder, ResourceToFile(repositoryRoot, packs[i]));
         } catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or OverflowException or JsonException or FormatException or InvalidOperationException or KeyNotFoundException) {
             return null;
         }
@@ -160,6 +159,7 @@ public static class NativeSetupBuilder
                     statusArchive is null ? null : new NativeArchiveSource(statusArchive)));
                 log.WriteLine($"Imported native UI art: {ui.Sheets} sheets, {ui.Palettes} palettes, {ui.FontPages} font pages.");
 
+                BuildAudioPack(repositoryRoot, packs[8], archivePath, source, townProfiles, log);
             }, packs => {
                 var profileDirectory = PublishProfile(setupRoot, townDirectory);
                 using var profile = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(profileDirectory, TownProfileFileName)));
@@ -172,7 +172,8 @@ public static class NativeSetupBuilder
                     FileToResource(repositoryRoot, packs[4], PackFolders[4].Catalog),
                     FileToResource(repositoryRoot, packs[5], PackFolders[5].Catalog),
                     FileToResource(repositoryRoot, packs[6], PackFolders[6].Catalog), caves.Fingerprint, hell.Fingerprint,
-                    FileToResource(repositoryRoot, packs[7], PackFolders[7].Catalog));
+                    FileToResource(repositoryRoot, packs[7], PackFolders[7].Catalog),
+                    FileToResource(repositoryRoot, packs[8], PackFolders[8].Catalog));
             });
         } finally {
             if (Directory.Exists(staging))
@@ -192,9 +193,8 @@ public static class NativeSetupBuilder
         var published = false;
         try {
             import(staging);
-            for (var i = 0; i < staging.Length - 1; i++)
-                NativeSetupWorldArtPreflight.Validate(PackFolders[i].Folder, Path.Combine(staging[i], PackFolders[i].Catalog));
-            ValidateUiPack(repositoryRoot, staging[^1], NativeUiCatalogFormat.FileName);
+            for (var i = 0; i < staging.Length; i++)
+                ValidatePack(repositoryRoot, PackFolders[i].Folder, Path.Combine(staging[i], PackFolders[i].Catalog));
             using var artPublication = NativeSetupProfilePublication.LockFile(ArtPublicationLockPath(repositoryRoot));
             using var publication = NativeSetupProfilePublication.LockForReuse(setupRoot);
             var state = createState(packs);
@@ -214,6 +214,21 @@ public static class NativeSetupBuilder
             File.Delete(pending);
             foreach (var path in published ? staging : staging.Concat(packs))
                 if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+        }
+    }
+
+    private static void ValidatePack(string repositoryRoot, string folder, string catalogPath)
+    {
+        switch (folder) {
+        case "native-ui":
+            ValidateUiPack(repositoryRoot, Path.GetDirectoryName(catalogPath)!, Path.GetFileName(catalogPath));
+            break;
+        case NativeAudioCatalogFormat.Folder:
+            ValidateAudioPack(catalogPath);
+            break;
+        default:
+            NativeSetupWorldArtPreflight.Validate(folder, catalogPath);
+            break;
         }
     }
 

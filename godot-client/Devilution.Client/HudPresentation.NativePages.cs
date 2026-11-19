@@ -19,7 +19,8 @@ public partial class HudPresentation
     private int nativeSpellPage;
     private IReadOnlyList<AuthoritativeSpellSource> nativeSpellSources = [];
     private AuthoritativeSpellSource? nativeSelectedSpell;
-    private (object Sources, string? Selected, int Page, uint Ability, bool Visible, bool Connected, string Palette)? spellFrameKey;
+    private (object Sources, string? Selected, int Page, uint Ability, bool Visible, bool Connected, string Palette,
+        uint Level, uint CharacterLevel, int Mana, object? Equipment, bool SourcesVisible)? spellFrameKey;
     private GameEvent? nativeLastDialogue;
     private ulong nativeEventEnd;
     private RepeatedFieldKey? nativeEquipmentKey;
@@ -227,11 +228,20 @@ public partial class HudPresentation
     {
         if (nativeUi?.Catalog is not { } catalog) return;
         var key = ((object)nativeSpellSources, nativeSelectedSpell?.Key, nativeSpellPage, currentPlayer?.AbilitySpellId ?? 0,
-            nativeSpellbook?.IsVisibleInTree() == true, currentClientConnected, nativePalette);
+            nativeSpellbook?.IsVisibleInTree() == true, currentClientConnected, nativePalette, currentPlayer?.LevelId ?? 0,
+            currentPlayer?.CharacterLevel ?? 0, currentPlayer is { HasNativeMana: true } p ? p.NativeMana : currentPlayer?.Mana ?? 0,
+            (object?)currentPlayer?.Equipment, spellSources.IsVisibleInTree());
         if (spellFrameKey == key) return;
         spellFrameKey = key;
-        nativeSpellIcon = NativeSpellIcon(catalog, "data/spelicon", nativeSelectedSpell?.SpellId ?? 0);
+        nativeSpellIcon = NativeSpellIcon(catalog, "data/spelicon", nativeSelectedSpell, spellbook: false);
         nativePanel?.QueueRedraw();
+        if (spellSources.IsVisibleInTree() && spellSourceKeys.Count == nativeSpellSources.Count) {
+            for (var i = 0; i < spellSourceKeys.Count; i++) {
+                var source = nativeSpellSources[i];
+                if (spellSourceKeys[i] == source.Key)
+                    spellSources.SetItemIcon(i, NativeSpellIcon(catalog, "data/spelli2", source, spellbook: false));
+            }
+        }
         if (nativeSpellbook?.IsVisibleInTree() != true) return;
         for (var i = 0; i < nativeSpellRows.Count; i++) {
             var button = nativeSpellRows[i];
@@ -240,17 +250,25 @@ public partial class HudPresentation
             button.Disabled = source is null || !currentClientConnected;
             if (source is not null) {
                 button.Text = source.DisplayName;
-                button.Icon = NativeSpellIcon(catalog, "data/spelli2", source.SpellId);
+                button.Icon = NativeSpellIcon(catalog, "data/spelli2", source, spellbook: true);
                 button.TooltipText = source.DisplayName;
-                button.Modulate = source.Key == nativeSelectedSpell?.Key ? new Color("fff4ad") : Colors.White;
+                if (source.Key == nativeSelectedSpell?.Key)
+                    button.AddThemeColorOverride("font_color", highContrastToggle.ButtonPressed ? Colors.White : new Color("fff4ad"));
+                else
+                    button.RemoveThemeColorOverride("font_color");
             }
         }
         nativeSpellbook.QueueRedraw();
     }
 
-    private Texture2D? NativeSpellIcon(NativeUiCatalog catalog, string id, uint spellId)
-        => catalog.TryGetSheet(id, out var sheet)
-            ? nativeUi!.Frame(id, NativeHudGeometry.SpellFrame(spellId, sheet.Frames.Count), nativePalette) : null;
+    private Texture2D? NativeSpellIcon(NativeUiCatalog catalog, string id, AuthoritativeSpellSource? source, bool spellbook)
+    {
+        if (!catalog.TryGetSheet(id, out var sheet)) return null;
+        var spellId = source?.SpellId ?? 0;
+        var color = NativeSpellIconPresentation.Color(source, currentPlayer, catalog.SpellInfo(spellId), spellbook);
+        return nativeUi!.Frame(id, NativeHudGeometry.SpellFrame(spellId, sheet.Frames.Count), nativePalette,
+            NativeUiSpellColor.Id(color));
+    }
 
     private void BuildNativeDialogue()
     {

@@ -7,7 +7,6 @@ namespace Devilution.Client;
 
 public partial class WorldPresentation
 {
-    private readonly Dictionary<NativeSpriteFrame, ImageTexture> lootOutlines = [];
     private uint? nativeLootHover;
     private bool outlineNativeLoot;
     private NativeUiAssets? nativeLootPalette;
@@ -35,21 +34,26 @@ public partial class WorldPresentation
         return matched;
     }
 
-    private void DrawNativeLootOutline(WorldItemSnapshot item, Texture2D atlas, NativeSpriteFrame region, Vector2 position)
+    private bool ShowsNativeLootOutline(WorldItemSnapshot item)
+        => nativeLootPalette is not null && nativeLootPaletteId is not null && item.State is not null
+            && snapshot?.Players.FirstOrDefault()?.ActiveStoreId == 0
+            && (outlineNativeLoot || item.EntityId == nativeLootHover);
+
+    private void DrawNativeLootOutline(WorldItemSnapshot item)
     {
-        if (nativeLootPalette is null || nativeLootPaletteId is null || item.State is not { } state
-            || snapshot?.Players.FirstOrDefault()?.ActiveStoreId != 0 || !outlineNativeLoot && item.EntityId != nativeLootHover) return;
-        if (!lootOutlines.TryGetValue(region, out var outline)) {
-            var diffuse = atlas is CanvasTexture indexed ? indexed.DiffuseTexture : atlas;
-            using var atlasImage = diffuse.GetImage();
-            using var image = atlasImage.GetRegion(new Rect2I(region.X, region.Y, region.Width, region.Height));
-            if (image.GetFormat() != Image.Format.Rgba8) image.Convert(Image.Format.Rgba8);
-            using var mask = Image.CreateFromData(region.Width + 2, region.Height + 2, false, Image.Format.Rgba8,
-                NativeItemHighlight.Outline(image.GetData(), region.Width, region.Height));
-            outline = ImageTexture.CreateFromImage(mask);
-            lootOutlines.Add(region, outline);
-        }
-        DrawTextureRect(outline, new Rect2(position - Vector2.One, outline.GetSize()), false,
-            nativeLootPalette.PaletteColor(nativeLootPaletteId, NativeItemHighlight.ColorIndex(state)));
+        var catalog = nativeItemAssets.Catalog;
+        var hash = nativeItemAssets.Hash;
+        var level = currentLevel.Id;
+        if (!ShowsNativeLootOutline(item) || snapshot is null || catalog is null
+            || !nativeItemPresentation.TryFloor(catalog, item, hash, level, nativePlayerPresentationTick ?? snapshot.Tick, out var selection)
+            || !catalog.TryGetClip("drop-outline", selection.Clip.Id, hash, level, out var outline)
+            || selection.Region.Frame >= outline.Frames.Count) return;
+        var frame = outline.Frames[selection.Region.Frame];
+        if (!nativeItemAssets.TryTexture(frame.AtlasId, out var texture)) return;
+        var anchor = PositionFor(item.EntityId, item.PositionX, item.PositionY);
+        var color = nativeLootPalette!.PaletteColor(nativeLootPaletteId!, NativeItemHighlight.ColorIndex(item.State));
+        DrawTextureRectRegion(texture,
+            new Rect2(anchor.X + frame.AnchorX, anchor.Y + frame.AnchorY, frame.Width, frame.Height),
+            new Rect2(frame.X, frame.Y, frame.Width, frame.Height), color);
     }
 }

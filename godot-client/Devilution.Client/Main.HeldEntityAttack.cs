@@ -85,7 +85,7 @@ public partial class Main
         }
 
         var mousePosition = PointerPosition(viewport);
-        var targetEntityId = worldFrame.GetGlobalRect().HasPoint(mousePosition)
+        var targetEntityId = IsWorldPointer(mousePosition)
             ? world?.CombatTargetEntityIdAt(world.ScreenToTile(mousePosition))
             : null;
         var observation = ObserveHeldEntityAttackState(activeClient, snapshot);

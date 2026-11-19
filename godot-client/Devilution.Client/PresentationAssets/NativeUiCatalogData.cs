@@ -18,7 +18,9 @@ public sealed record NativeUiGlyph(NativeUiSheet Sheet, NativeUiFrame Frame)
     public int Advance => Frame.Width;
 }
 
-public sealed record NativeUiHudLabels(IReadOnlyList<uint> NextLevelExperience, IReadOnlyList<string> QuestTitles);
+public readonly record struct NativeUiSpellInfo(bool TownAllowed, int Mana, int ManaAdjustment, int MinimumMana);
+public sealed record NativeUiHudLabels(IReadOnlyList<uint> NextLevelExperience, IReadOnlyList<string> QuestTitles,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<NativeUiSpellInfo>? Spells = null);
 
 public sealed record NativeUiCatalogData(int SchemaVersion, string PackId, IReadOnlyList<NativeSpriteSource> Sources,
     IReadOnlyList<NativeUiPalette> Palettes, IReadOnlyList<NativeUiTranslation> Translations,

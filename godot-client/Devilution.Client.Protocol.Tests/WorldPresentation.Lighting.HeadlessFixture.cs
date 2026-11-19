@@ -118,7 +118,20 @@ namespace Devilution.Client
         private readonly NativeSceneRetentionState lightTestRetention = new();
         private readonly Dictionary<uint, RetainedActorSlot> lightTestSlots = [];
         private readonly Dictionary<uint, int> lightTestDraws = [];
-        private sealed partial class RetainedSceneCanvas { internal Action DrawAction = null!; }
+        private sealed partial class RetainedSceneCanvas
+        {
+            internal Action DrawAction = null!;
+            internal bool ShowBehindParent { get; set; }
+            internal bool UseParentMaterial { get; set; } = true;
+            internal RetainedSceneCanvas? Child { get; private set; }
+            internal void AddChild(RetainedSceneCanvas child) => Child = child;
+        }
+        private uint? lightOutlineEntity;
+        private bool ShowsNativeLootOutline(WorldItemSnapshot item) => item.EntityId == lightOutlineEntity;
+        private static void DrawNativeLootOutline(WorldItemSnapshot item) { }
+        internal void SelectLightItemOutline(uint? entity) => lightOutlineEntity = entity;
+        internal (bool Visible, bool Behind, bool InheritsPalette)? LightItemOutline(uint entity)
+            => lightTestSlots[entity].Canvas.Child is { } child ? (child.Visible, child.ShowBehindParent, child.UseParentMaterial) : null;
         private RetainedSceneCanvas NewRetainedCanvas(Action draw) => new() { DrawAction = draw };
         private static bool ActorVisible(NativeSceneActorCommand actor) => actor.Visible?.Invoke() ?? true;
 

@@ -1,18 +1,38 @@
 using Devilution.Client.PresentationAssets;
 using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
+using Godot;
 
 namespace Devilution.Client;
 
 public partial class Main
 {
+    private (string Token, uint Entity)? nativeMapViewer;
+    private string? nativeMapFile;
+
     private void WireNativeHudCommands(HudPresentation presentation)
     {
         presentation.SplitGoldRequested += (item, amount) => QueueIfConnected(new Command {
             SplitGoldRequested = new SplitGoldRequested { Item = item, Amount = amount },
         });
         presentation.ToggleFriendlyRequested += RequestFriendlyModeToggle;
+        presentation.IdentifyWithScrollRequested += (item, scroll) => QueueIdentify(item, ItemServiceSourceKind.ConsumableItem, scroll);
         presentation.NativeItemTargetFinished += () => spellSourceArmed = false;
+    }
+
+    internal bool IsWorldPointer(Vector2 point)
+        => worldFrame.GetGlobalRect().HasPoint(point) && hud?.BlocksNativeWorldPointer(point) != true;
+
+    private void QueueIdentify(PlayerItemReference item, ItemServiceSourceKind source, PlayerItemReference? scroll)
+        => QueueIfConnected(new Command { IdentifyItemRequested = NativeIdentifyScroll.Request(item, source, scroll) });
+
+    private MapPoint ResolveNativeWorldClickTile(Vector2 pointer, Vector2I target)
+    {
+        if (!spellSourceArmed && world?.NativeTownerTileAt(pointer) is { } resident
+            && (model.QuestTownerInteractionAt(resident.X, resident.Y) is not null
+                || model.TownerGreetingAt(resident.X, resident.Y) is not null))
+            return new(resident.X, resident.Y);
+        return new(target.X, target.Y);
     }
 
     private void RequestFriendlyModeToggle()
@@ -33,6 +53,14 @@ public partial class Main
         var mode = NativePointerMode.Hand;
         if (spellSourceArmed && spell is not null)
             mode = NativeCursorSelection.ForSpell(spell.SpellId);
-        hud.UpdateNativeWorld(snapshot, world, modelGeneration, menu, busy, mode);
+        var viewer = player is not null && client is { SessionToken.Length: > 0 } active
+            ? (active.SessionToken, player.EntityId) : ((string, uint)?)null;
+        if (viewer != nativeMapViewer) {
+            nativeMapViewer = viewer;
+            nativeMapFile = viewer is { } identity
+                ? NativeAutomapSave.PathForViewer(resumeTokenPath, ProjectSettings.GlobalizePath("user://automap"), identity.Item1, identity.Item2)
+                : null;
+        }
+        hud.UpdateNativeWorld(snapshot, world, modelGeneration, nativeMapFile, menu, busy, mode);
     }
 }

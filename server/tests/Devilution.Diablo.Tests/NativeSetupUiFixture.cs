@@ -47,7 +47,8 @@ internal static class NativeSetupUiFixture
                 ..translations.Select(trn => new NativeSpriteSource(trn.Id, NativeSpriteCatalogFormat.Sha256(trn.Indices))),
                 ..maps.Select(map => new NativeSpriteSource(map.Source, hash)), new(NativeAutomapTables.TownLayoutPath, hash),
                 new("txtdata/Experience.tsv", hash), new("txtdata/quests/questdat.tsv", hash)],
-            palettes, translations, sheets, fonts, missing == "AMP" ? null : maps, missing == "HUD" ? null : labels);
+            palettes, translations, sheets, fonts,
+            !complete || missing == "AMP" ? null : maps, !complete || missing == "HUD" ? null : labels);
         data = data with { PackId = NativeUiCatalogFormat.PackId(data) };
         File.WriteAllBytes(Path.Combine(directory, NativeUiCatalogFormat.FileName),
             JsonSerializer.SerializeToUtf8Bytes(data, NativeUiCatalogFormat.Json));

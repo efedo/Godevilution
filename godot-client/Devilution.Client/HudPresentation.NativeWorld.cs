@@ -18,6 +18,14 @@ public partial class HudPresentation
     private LevelGeometrySnapshot? nativeMapGeometry;
     private PlayerSnapshot? nativeMapPlayer;
     private long nativeWorldGeneration = -1;
+    private string? nativeMapFile;
+    private long nextDiscoverySave;
+    private WorldPresentation? nativeMapWorld;
+    private readonly Dictionary<uint, MapPoint> nativeMarkerWalking = [];
+    private int nativeMapDrawCount;
+
+    internal bool NativeAutomapVisible => nativeMapCanvas?.IsVisibleInTree() == true;
+    internal int NativeAutomapDrawCount => nativeMapDrawCount;
     private bool nativeGroundLabels;
     private bool nativeGroundLabelsToggle;
     private readonly List<NativeGroundLabel> nativeGround = [];
@@ -41,13 +49,25 @@ public partial class HudPresentation
         AddChild(nativePointer);
     }
 
-    internal void UpdateNativeWorld(Snapshot? snapshot, WorldPresentation? world, long generation,
+    internal void UpdateNativeWorld(Snapshot? snapshot, WorldPresentation? world, long generation, string? mapFile,
         bool menu, bool busy, NativePointerMode pointerMode)
     {
         if (nativeUi?.Catalog is not { } catalog || nativePanel is null) return;
-        if (nativeWorldGeneration != generation) {
+        nativeMapWorld = world;
+        if (nativeWorldGeneration != generation || nativeMapFile != mapFile) {
             nativeWorldGeneration = generation;
-            nativeMap.Reset();
+            if (nativeMapFile != mapFile || mapFile is null) {
+                SaveNativeDiscovery();
+                nativeMapFile = mapFile;
+                try { nativeMap.Restore(mapFile); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+                    GD.PushWarning($"Could not read native automap discovery: {error.Message}");
+                }
+                nextDiscoverySave = 0;
+            } else {
+                nativeMap.Close();
+            }
+            nativeMarkerWalking.Clear();
             nativeWorldSnapshot = null;
             nativeMapPlayer = null;
             nativeMapGeometry = null;
@@ -69,9 +89,34 @@ public partial class HudPresentation
         }
 
         nativeMapCanvas!.Visible = Visible && !menu && nativeMap.Open && nativeMap.HasMap;
+        if (nativeMap.HasUnsavedDiscovery && System.Environment.TickCount64 >= nextDiscoverySave) {
+            nextDiscoverySave = System.Environment.TickCount64 + 2000;
+            SaveNativeDiscovery();
+        }
+        if (NativeAutomapVisible && snapshot is not null && nativeMapPlayer is { } viewer) {
+            foreach (var player in snapshot.Players) {
+                if (player.LevelId != viewer.LevelId) continue;
+                var offset = MapWalkOffset(player);
+                if (nativeMarkerWalking.TryGetValue(player.EntityId, out var previous) && previous == offset) continue;
+                nativeMarkerWalking[player.EntityId] = offset;
+                nativeMapCanvas.QueueRedraw();
+            }
+        }
         UpdateNativePointer(menu || !Visible, busy ? NativePointerMode.Busy : NativeItemTool(pointerMode));
         UpdateNativeGround(world, snapshot, menu || !Visible);
     }
+
+    partial void SaveNativeDiscovery()
+    {
+        try { nativeMap.Save(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            GD.PushWarning($"Could not save native automap discovery: {error.Message}");
+        }
+    }
+
+    private MapPoint MapWalkOffset(PlayerSnapshot player)
+        => NativeAutomapPainter.PlayerWalkOffset(player, nativeMapWorld?.NativeMapPlayerPosition(player)
+            ?? new ClientPresentationPosition(player.PositionX, player.PositionY));
 
     private static bool SameMarker(PlayerSnapshot? before, PlayerSnapshot? after)
         => before is not null && after is not null && before.LevelId == after.LevelId && before.PositionX == after.PositionX
@@ -81,12 +126,12 @@ public partial class HudPresentation
     {
         if (!HasNativeHud || !Visible || key.CtrlPressed || key.MetaPressed) return false;
         if (key.Keycode == Key.Escape) {
-            if (NativeOilAiming) { ClearSelectedItem(); return true; }
+            if (NativeOwnedItemTargeting) { ClearSelectedItem(); return true; }
             if (nativeGoldSplit?.Visible == true) { CloseNativeGoldSplit(); return true; }
             if (nativeDialogue?.Visible == true) { nativeDialogue.Hide(); return true; }
             if (nativeTalkOpen) { ActivateNativePanelButton(6); return true; }
             if (nativeMap.Open) { nativeMap.Close(); nativeMapCanvas!.Hide(); return true; }
-            if (sidePanel!.Visible) { sidePanel.Hide(); layoutDirty = true; return true; }
+            if (sidePanel!.Visible) { CloseNativeSidePanel(); return true; }
             if (nativeLeftPanel!.Visible) { nativeLeftPanel.Hide(); layoutDirty = true; return true; }
             return false;
         }
@@ -101,10 +146,6 @@ public partial class HudPresentation
                 nativeMapCanvas!.QueueRedraw();
                 return true;
             }
-            if (key.Keycode is Key.KpAdd or Key.KpSubtract) {
-                ZoomNativeAutomap(key.Keycode == Key.KpAdd ? 1 : -1);
-                return true;
-            }
         }
         switch (key.Keycode) {
         case Key.Tab: ToggleNativeAutomap(); return true;
@@ -116,6 +157,14 @@ public partial class HudPresentation
         case Key.Alt when key.ShiftPressed: nativeGroundLabelsToggle = !nativeGroundLabelsToggle; return true;
         default: return false;
         }
+    }
+
+    internal bool TryZoomNativeAutomapKey(InputEventKey key, int direction)
+    {
+        if (!NativeHudInput.ZoomsMap(nativeMapCanvas?.IsVisibleInTree() == true, key.Keycode is Key.KpAdd or Key.KpSubtract,
+            GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit, key.CtrlPressed || key.MetaPressed)) return false;
+        ZoomNativeAutomap(direction);
+        return true;
     }
 
     internal bool HandleNativeMapWheel(InputEventMouseButton mouse)
@@ -143,7 +192,8 @@ public partial class HudPresentation
     private void DrawNativeAutomap()
     {
         if (nativeMapPlayer is not { } local || nativeMapCanvas is not { } canvas) return;
-        var center = PlayArea.GetCenter();
+        var center = new Vector2(PlayArea.GetCenter().X, nativePanel!.Position.Y / 2);
+        var markerCenter = new MapPoint((int)center.X, (int)center.Y);
         var isTown = local.LevelId == 0;
         var viewCell = NativeAutomapView.WorldCell(local.PositionX, local.PositionY, isTown) + nativeMap.Pan;
         var scale = nativeMap.Scale;
@@ -154,6 +204,9 @@ public partial class HudPresentation
         var bounds = PlayArea.Grow(64 * scale / 100);
         nativeMapStrokes.Clear();
         var painter = new NativeAutomapPainter(nativeMapStrokes, NativeAutomapTables.FamilyFor(local.LevelId), scale);
+        var viewerWalking = MapWalkOffset(local);
+        var cameraOffset = painter.ScaleWalking(new(-viewerWalking.X, -viewerWalking.Y));
+        center += new Vector2(cameraOffset.X, cameraOffset.Y);
         for (var row = -2; row <= 78; row++) {
             for (var x = Math.Max(-1, row - 39); x <= Math.Min(39, row + 1); x++) {
                 var y = row - x;
@@ -163,21 +216,22 @@ public partial class HudPresentation
                 painter.DrawTile(nativeMap, new((int)at.X, (int)at.Y), new(x, y));
             }
         }
+        if (nativeMapStrokes.Count > 0) nativeMapDrawCount++;
+        var viewer = new MapPoint(local.PositionX, local.PositionY);
+        foreach (var player in nativeWorldSnapshot!.Players) {
+            if (player.LevelId != local.LevelId || player.CombatMode is PlayerCombatMode.NewLevel or PlayerCombatMode.Quit
+                || player.EntityId != local.EntityId && player.HostileMode) continue;
+            var origin = painter.PlayerMarkerOrigin(markerCenter, viewer, new(player.PositionX, player.PositionY),
+                nativeMap.Pan, MapWalkOffset(player), viewerWalking);
+            painter.DrawPlayerMarker(origin, player.FacingDirection, player.EntityId);
+        }
+
         foreach (var stroke in nativeMapStrokes) {
             var from = new Vector2(stroke.From.X, stroke.From.Y);
             var to = new Vector2(stroke.To.X, stroke.To.Y);
             var color = nativeUi!.PaletteColor(nativePalette, stroke.Color);
             if (from == to) canvas.DrawRect(new Rect2(from, Vector2.One), color);
             else canvas.DrawLine(from, to, color);
-        }
-
-        foreach (var player in nativeWorldSnapshot!.Players) {
-            if (player.LevelId != local.LevelId || player.CombatMode is PlayerCombatMode.NewLevel or PlayerCombatMode.Quit
-                || player.EntityId != local.EntityId && player.HostileMode) continue;
-            var worldX = player.PositionX - (isTown ? 8 : 16) - viewCell.X * 2;
-            var worldY = player.PositionY - (isTown ? 8 : 16) - viewCell.Y * 2;
-            var position = center + new Vector2((worldX - worldY) * stepX, (worldX + worldY) * stepY - stepY);
-            DrawNativeMapArrow(canvas, position, player, player.EntityId == local.EntityId);
         }
         if (nativeGroundLabels || StatusPresentationStyle.ResolvePlayer(local).Contains(StatusPresentationKind.Search)) {
             foreach (var item in nativeWorldSnapshot.WorldItems) {
@@ -192,25 +246,6 @@ public partial class HudPresentation
         if (nativeFont is not null)
             canvas.DrawString(nativeFont, PlayArea.Position + new Vector2(8, 20), isTown ? "Town" : $"Level {local.LevelId}",
                 HorizontalAlignment.Left, -1, 12, Colors.White);
-    }
-
-    private void DrawNativeMapArrow(CanvasItem canvas, Vector2 position, PlayerSnapshot player, bool local)
-    {
-        var direction = player.FacingDirection switch {
-            PlayerDirection.SouthWest => new Vector2(-2, 1), PlayerDirection.West => Vector2.Left,
-            PlayerDirection.NorthWest => new Vector2(-2, -1), PlayerDirection.North => Vector2.Up,
-            PlayerDirection.NorthEast => new Vector2(2, -1), PlayerDirection.East => Vector2.Right,
-            PlayerDirection.SouthEast => new Vector2(2, 1), _ => Vector2.Down,
-        };
-        var length = Math.Max(2, nativeMap.Scale * 8 / 100);
-        var forward = direction.Normalized() * length;
-        var flank = new Vector2(-forward.Y, forward.X) / 2;
-        var tip = position + forward;
-        var index = local ? 153 : (player.EntityId % 4) switch { 0 => 153, 1 => 145, 2 => 137, _ => 129 };
-        var color = nativeUi!.PaletteColor(nativePalette, index);
-        canvas.DrawLine(position - forward, tip, color);
-        canvas.DrawLine(tip, position + flank, color);
-        canvas.DrawLine(tip, position - flank, color);
     }
 
     partial void ReleaseNativeMenuCursor()
@@ -252,7 +287,7 @@ public partial class HudPresentation
         nativeHoverItem = null;
         var mouse = GetViewport().GetMousePosition();
         var ownsPointer = !menu && nativeMapPlayer is { Life: > 0, ActiveStoreId: 0, StashOpen: false }
-            && PlayArea.HasPoint(mouse) && nativeDialogue?.Visible != true;
+            && PlayArea.HasPoint(mouse) && !BlocksNativeWorldPointer(mouse);
         nativeGround.Clear();
         if (ownsPointer && snapshot is { WorldItems.Count: > 0 }) {
             var tile = world.ScreenToTile(mouse);
@@ -276,7 +311,7 @@ public partial class HudPresentation
                         rect.Position = new Vector2(rect.Position.X, nativeGround[i].Bounds.Position.Y - 15);
                         i = -1;
                     }
-                if (!PlayArea.Encloses(rect)) continue;
+                if (!PlayArea.Encloses(rect) || BlocksNativeWorldPointer(rect.GetCenter())) continue;
                 nativeGround.Add(new(item.EntityId, item.PositionX, item.PositionY, rect, text, state));
                 if (ownsPointer && rect.HasPoint(mouse)) nativeHoverItem = item.EntityId;
             }
@@ -288,11 +323,11 @@ public partial class HudPresentation
         world.SetNativeLootOutline(nativeHoverItem, nativeGroundLabels, nativeUi!, nativePalette);
     }
 
-    internal Vector2I? NativeGroundTileAt(Vector2 position)
+    internal NativeLootLabelHit? NativeGroundItemAt(Vector2 position)
     {
         if (!nativeGroundLabels || !PlayArea.HasPoint(position)) return null;
         foreach (var label in nativeGround)
-            if (label.Bounds.HasPoint(position)) return new(label.X, label.Y);
+            if (label.Bounds.HasPoint(position)) return new(new MapPoint(label.X, label.Y), label.EntityId);
         return null;
     }
 
