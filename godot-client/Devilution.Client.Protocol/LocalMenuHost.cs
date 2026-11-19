@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
+using Devilution.Protocol;
 using Devilution.Protocol.V1;
 
 namespace Devilution.Client.Protocol;
@@ -12,14 +13,27 @@ public sealed record LocalMenuHostRecipe(string Executable, string WorkingDirect
 {
     public const string EnvironmentVariable = "GODEVILUTION_MENU_HOST_RECIPE";
 
-    public bool Allows(GameDifficulty difficulty, GameMode mode)
-        => SessionMenuFlow.AllowsDifficulty(difficulty, mode, heroLevel: 1,
+    public bool Allows(GameDifficulty difficulty, GameMode mode, uint heroLevel = 1)
+        => SessionMenuFlow.AllowsDifficulty(difficulty, mode, heroLevel,
             hostSupportsDifficulty: (mode != GameMode.Multiplayer || SupportsMultiplayer)
                 && (difficulty == GameDifficulty.Normal || SupportsHigherDifficulties));
+
+    public string MultiplayerRealm => LocalMultiplayerHeroCheckpoint.RealmFor(StorageDirectory);
+
+    public uint GetHeroLevel(LocalMenuHero hero)
+    {
+        if (hero.Mode != GameMode.Multiplayer) return 1;
+        var id = LocalMultiplayerHeroCheckpoint.Hash(hero.TokenForLocalMultiplayer(MultiplayerRealm));
+        var path = LocalMultiplayerHeroCheckpoint.PathForSession(LocalMultiplayerHeroCheckpoint.DirectoryFor(StorageDirectory), id);
+        return LocalMultiplayerHeroCheckpoint.Read(path)?.CharacterLevel ?? 1;
+    }
 }
 
 public sealed record LocalListedGame(string Name, int Port, GameDifficulty Difficulty, bool Private,
-    string ContentHash, string RulesetHash, int ProcessId, long StartedAt);
+    string ContentHash, string RulesetHash, int ProcessId, long StartedAt)
+{
+    public string? HeroRealm { get; init; }
+}
 
 public sealed class LocalMenuHost : IAsyncDisposable
 {
@@ -28,6 +42,7 @@ public sealed class LocalMenuHost : IAsyncDisposable
     private readonly string liveParent;
     private string? advertisement;
     private bool disposed;
+    private bool multiplayer;
 
     private LocalMenuHost(Process process, string liveDirectory, string liveParent)
         => (this.process, this.liveDirectory, this.liveParent) = (process, liveDirectory, liveParent);
@@ -40,7 +55,7 @@ public sealed class LocalMenuHost : IAsyncDisposable
         string password, string discoveryDirectory, CancellationToken cancellationToken)
     {
         var solo = hero.Mode == GameMode.SinglePlayer;
-        if (!recipe.Allows(difficulty, hero.Mode)
+        if (!recipe.Allows(difficulty, hero.Mode, recipe.GetHeroLevel(hero))
             || solo != (savePath is not null) || !solo && start == LocalGameStart.Load
             || !solo && !IsGameName(gameName) || !IsPassword(password) || solo && password.Length != 0)
             throw new InvalidDataException("The game settings are not supported.");
@@ -61,12 +76,18 @@ public sealed class LocalMenuHost : IAsyncDisposable
         process.StartInfo.Environment["GODEVILUTION_MENU_CHILD"] = "1";
         process.StartInfo.Environment["GODEVILUTION_MENU_PASSWORD"] = password;
         process.StartInfo.Environment["GODEVILUTION_MENU_LOAD"] = start == LocalGameStart.Load ? "1" : "0";
-        var token = solo ? hero.PrivateToken.ToString("N") : "";
+        var realm = solo ? null : recipe.MultiplayerRealm;
+        var token = realm is null ? hero.PrivateToken.ToString("N") : hero.TokenForLocalMultiplayer(realm);
         if (solo) {
             process.StartInfo.Environment["GODEVILUTION_MENU_SAVE"] = savePath!;
             process.StartInfo.Environment["GODEVILUTION_MENU_OWNER"] = token;
+            process.StartInfo.Environment.Remove("GODEVILUTION_MENU_MULTIPLAYER_HEROES");
+        } else {
+            process.StartInfo.Environment.Remove("GODEVILUTION_MENU_SAVE");
+            process.StartInfo.Environment.Remove("GODEVILUTION_MENU_OWNER");
+            process.StartInfo.Environment["GODEVILUTION_MENU_MULTIPLAYER_HEROES"] = LocalMultiplayerHeroCheckpoint.DirectoryFor(liveParent);
         }
-        var host = new LocalMenuHost(process, live, liveParent);
+        var host = new LocalMenuHost(process, live, liveParent) { multiplayer = !solo };
         var ready = new HostStartup();
         process.OutputDataReceived += (_, line) => ready.Observe(line.Data);
         process.ErrorDataReceived += (_, line) => { if (!string.IsNullOrWhiteSpace(line.Data)) ready.Detail = line.Data; };
@@ -82,12 +103,12 @@ public sealed class LocalMenuHost : IAsyncDisposable
                 TimeSpan.FromSeconds(start == LocalGameStart.Load ? 180 : 45), cancellationToken).ConfigureAwait(false);
             host.Connection = defaults with {
                 Host = "127.0.0.1", Port = identity.Port,
-                ResumeToken = solo ? token : hero.TokenForMultiplayerHost("127.0.0.1", identity.Port),
+                ResumeToken = token,
                 ContentManifestHash = identity.Content, RulesetIdentityHash = identity.Ruleset,
                 ExpectedGameMode = hero.Mode, GamePassword = password,
                 RequestedCharacterClassId = hero.ClassId, RequestedCharacterName = hero.Name,
             };
-            if (!solo) host.Advertise(discoveryDirectory, gameName, difficulty, password.Length != 0);
+            if (realm is not null) host.Advertise(discoveryDirectory, gameName, difficulty, password.Length != 0, realm);
             return host;
         } catch {
             await host.DisposeAsync().ConfigureAwait(false);
@@ -95,13 +116,13 @@ public sealed class LocalMenuHost : IAsyncDisposable
         }
     }
 
-    private void Advertise(string directory, string name, GameDifficulty difficulty, bool isPrivate)
+    private void Advertise(string directory, string name, GameDifficulty difficulty, bool isPrivate, string realm)
     {
         Directory.CreateDirectory(directory);
         advertisement = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".json");
         var game = new LocalListedGame(name, Connection.Port, difficulty, isPrivate,
             Connection.ContentManifestHash, Connection.RulesetIdentityHash,
-            process.Id, process.StartTime.ToUniversalTime().Ticks);
+            process.Id, process.StartTime.ToUniversalTime().Ticks) { HeroRealm = realm };
         using var file = new FileStream(advertisement, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
         JsonSerializer.Serialize(file, game);
     }
@@ -117,7 +138,8 @@ public sealed class LocalMenuHost : IAsyncDisposable
                 if (file.Length > 4096) continue;
                 var game = JsonSerializer.Deserialize<LocalListedGame>(file);
                 if (game is null || game.ContentHash != contentHash || game.Port is < 1 or > 65535
-                    || !IsGameName(game.Name) || !IsHash(game.RulesetHash)) continue;
+                    || !IsGameName(game.Name) || !IsHash(game.RulesetHash)
+                    || game.HeroRealm is not null && !LocalMultiplayerHeroCheckpoint.IsDigest(game.HeroRealm)) continue;
                 using var instance = Process.GetProcessById(game.ProcessId);
                 if (!instance.HasExited && instance.StartTime.ToUniversalTime().Ticks == game.StartedAt)
                     games.Add(game);
@@ -127,6 +149,22 @@ public sealed class LocalMenuHost : IAsyncDisposable
             }
         }
         return games.OrderBy(game => game.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    public static ClientConnectionOptions JoinOptions(ClientConnectionOptions defaults, LocalMenuHero hero,
+        string address, int port, string password, LocalListedGame? localGame)
+    {
+        var loopback = address == "127.0.0.1" || address.Equals("localhost", StringComparison.OrdinalIgnoreCase);
+        var match = loopback && localGame?.Port == port ? localGame : null;
+        return defaults with {
+            Host = address, Port = port,
+            ResumeToken = match?.HeroRealm is { } realm
+                ? hero.TokenForLocalMultiplayer(realm) : hero.TokenForMultiplayerHost(address, port),
+            GamePassword = password,
+            RulesetIdentityHash = match?.RulesetHash ?? defaults.RulesetIdentityHash,
+            RequestedCharacterName = hero.Name, RequestedCharacterClassId = hero.ClassId,
+            ExpectedGameMode = GameMode.Multiplayer,
+        };
     }
 
     public static bool IsGameName(string? name)
@@ -142,6 +180,7 @@ public sealed class LocalMenuHost : IAsyncDisposable
     {
         if (disposed) return;
         disposed = true;
+        var mayRemoveWorld = !multiplayer || Connection is null;
         try {
             // The operator loop also shuts down on EOF if the owning client exits unexpectedly.
             if (!process.HasExited) {
@@ -152,13 +191,17 @@ public sealed class LocalMenuHost : IAsyncDisposable
                     await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
                 }
             }
+            if (multiplayer && Connection is not null && process.ExitCode != 0)
+                throw new IOException($"Could not finish saving multiplayer heroes. The live checkpoint is retained at '{liveDirectory}'.");
+            mayRemoveWorld = true;
         } catch (InvalidOperationException) when (Connection is null) {
             // Startup may have failed before the process acquired a handle.
         } finally {
             process.Dispose();
             if (advertisement is not null) File.Delete(advertisement);
             var path = Path.GetFullPath(liveDirectory);
-            if (Path.GetDirectoryName(path) == liveParent && Path.GetFileName(path).StartsWith("live-", StringComparison.Ordinal)
+            if (mayRemoveWorld && Path.GetDirectoryName(path) == liveParent
+                && Path.GetFileName(path).StartsWith("live-", StringComparison.Ordinal)
                 && Guid.TryParseExact(Path.GetFileName(path)[5..], "N", out _) && Directory.Exists(path))
                 Directory.Delete(path, recursive: true);
         }

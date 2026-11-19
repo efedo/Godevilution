@@ -18,6 +18,10 @@ public static class DiabloPlayerName
         return name!;
     }
 
+    internal static string RequireValidSavedName(string name, string parameterName)
+        => NativeHeroNameRules.IsValidSavedName(name) ? name
+            : throw new InvalidDataException($"Character name is outside the saved-name limit ({parameterName}).");
+
     public static (uint CreateInfo, uint Seed) EncodeEarIdentity(string name)
     {
         RequireValid(name, nameof(name));

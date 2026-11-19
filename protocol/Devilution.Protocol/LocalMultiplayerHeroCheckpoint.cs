@@ -1,0 +1,67 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace Devilution.Protocol;
+
+/** Private launcher storage. Only the server packs and restores the module-owned hero payload. */
+public sealed record LocalMultiplayerHeroCheckpoint(Guid Revision, string ModuleId, string ContentHash,
+    string RulesetHash, uint CharacterLevel, string PackedPlayer)
+{
+    private const int CurrentFormat = 1;
+    private const long MaximumBytes = 16 * 1024 * 1024;
+    public int Format { get; init; } = CurrentFormat;
+
+    public static string DirectoryFor(string storageDirectory) => Path.Combine(storageDirectory, "multiplayer-heroes");
+
+    public static string RealmFor(string storageDirectory)
+    {
+        var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(storageDirectory));
+        return Hash(OperatingSystem.IsWindows() ? path.ToUpperInvariant() : path);
+    }
+
+    public static bool IsDigest(string? value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
+    public static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
+
+    public static string PathForSession(string directory, string sessionId)
+        => IsDigest(sessionId) ? Path.Combine(directory, sessionId + ".json")
+            : throw new InvalidDataException("Invalid multiplayer hero save identity.");
+
+    public static LocalMultiplayerHeroCheckpoint? Read(string path)
+    {
+        try {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            if (file.Length is <= 0 or > MaximumBytes)
+                throw new InvalidDataException("The multiplayer hero archive has an invalid size.");
+            var saved = JsonSerializer.Deserialize<LocalMultiplayerHeroCheckpoint>(file);
+            if (saved is not { Format: CurrentFormat, CharacterLevel: >= 1 and <= 50 } || saved.Revision == Guid.Empty
+                || string.IsNullOrEmpty(saved.ModuleId) || !IsDigest(saved.ContentHash) || !IsDigest(saved.RulesetHash)
+                || string.IsNullOrEmpty(saved.PackedPlayer))
+                throw new InvalidDataException("The multiplayer hero archive is invalid.");
+            return saved;
+        } catch (Exception unavailable) when (unavailable is FileNotFoundException or DirectoryNotFoundException) {
+            return null;
+        } catch (JsonException malformed) {
+            throw new InvalidDataException("The multiplayer hero archive is invalid.", malformed);
+        }
+    }
+
+    public void Publish(string path, Guid? expectedRevision)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var lease = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+        if (Read(path)?.Revision != expectedRevision)
+            throw new InvalidDataException("This multiplayer hero has newer saved progress from another game.");
+        var stage = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try {
+            using (var file = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
+                JsonSerializer.Serialize(file, this);
+                if (file.Length > MaximumBytes) throw new InvalidDataException("The multiplayer hero archive is too large.");
+                file.Flush(flushToDisk: true);
+            }
+            File.Move(stage, path, overwrite: true);
+        } finally {
+            File.Delete(stage);
+        }
+    }
+}

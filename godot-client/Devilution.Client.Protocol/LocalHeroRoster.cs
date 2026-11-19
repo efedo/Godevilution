@@ -12,6 +12,15 @@ public sealed record LocalMenuHero(Guid Id, string Name, uint ClassId, GameMode 
     public string TokenForMultiplayerHost(string host, int port)
         => Convert.ToHexString(HMACSHA256.HashData(PrivateToken.ToByteArray(), Encoding.UTF8.GetBytes(
             FormattableString.Invariant($"{host.Trim().ToUpperInvariant()}:{port}")))).ToLowerInvariant();
+
+    /** The advertised local realm remains stable when a replacement host binds a new port. */
+    public string TokenForLocalMultiplayer(string realmId)
+    {
+        if (!LocalMultiplayerHeroCheckpoint.IsDigest(realmId))
+            throw new InvalidDataException("The local game advertised an invalid hero realm.");
+        return Convert.ToHexString(HMACSHA256.HashData(PrivateToken.ToByteArray(),
+            Encoding.UTF8.GetBytes("local-multiplayer:" + realmId))).ToLowerInvariant();
+    }
 }
 
 /** Local roster names and credentials. World and hero progress come only from authoritative saves. */
@@ -28,10 +37,12 @@ public sealed class LocalHeroRoster(string directory)
 
     public LocalMenuHero Create(string name, uint classId, GameMode mode)
     {
-        if (!NativeHeroNameRules.IsValid(name))
-            throw new InvalidDataException("Enter a valid native character name without spaces or reserved characters.");
         if (classId > 5 || mode is not (GameMode.SinglePlayer or GameMode.Multiplayer))
             throw new InvalidDataException("Choose an available class and game mode.");
+        if (!NativeHeroNameRules.IsValidCreationName(name, mode == GameMode.Multiplayer))
+            throw new InvalidDataException(mode == GameMode.Multiplayer
+                ? "Enter a multiplayer name of at most 15 characters without spaces or reserved characters."
+                : "Enter a character name that fits within 15 bytes.");
         using var lease = Acquire(RosterPath);
         var roster = Read();
         if (roster.Count(hero => hero.Mode == mode) >= MaximumHeroes)
@@ -50,27 +61,44 @@ public sealed class LocalHeroRoster(string directory)
         using var rosterLease = Acquire(RosterPath);
         var roster = Read();
         if (!roster.Remove(hero)) throw new InvalidDataException("The hero is no longer in this roster.");
+        // The roster is the commit point. Interrupted cleanup can leave an orphan,
+        // but an entry that remains visible always has its original save.
+        Write(roster);
         var path = SavePath(hero);
-        var retired = path + ".deleted";
-        var hasSave = File.Exists(path);
-        if (hasSave) File.Move(path, retired, overwrite: true);
-        try {
-            Write(roster);
-        } catch {
-            if (hasSave) File.Move(retired, path);
-            throw;
+        TryDeleteArchive(path);
+        TryDeleteArchive(path + ".deleted");
+        if (hero.Mode == GameMode.Multiplayer) {
+            var id = LocalMultiplayerHeroCheckpoint.Hash(hero.TokenForLocalMultiplayer(LocalMultiplayerHeroCheckpoint.RealmFor(root)));
+            TryDeleteArchive(LocalMultiplayerHeroCheckpoint.PathForSession(LocalMultiplayerHeroCheckpoint.DirectoryFor(root), id));
         }
-        if (hasSave) File.Delete(retired);
     }
 
     public string SavePath(LocalMenuHero hero) => Path.Combine(root, "saves", hero.Id.ToString("N") + ".zip");
-    public bool HasSave(LocalMenuHero hero) => hero.Mode == GameMode.SinglePlayer && File.Exists(SavePath(hero));
+    public bool HasSave(LocalMenuHero hero)
+    {
+        if (hero.Mode != GameMode.SinglePlayer) return false;
+        var path = SavePath(hero);
+        return File.Exists(path) || File.Exists(path + ".deleted") && Read().Contains(hero);
+    }
+
+    private static void TryDeleteArchive(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            // The roster no longer refers to the orphan and its ID will not be reused.
+        }
+    }
 
     public IDisposable Lease(LocalMenuHero hero)
     {
         var lease = Acquire(SavePath(hero));
         try {
             if (!Read().Contains(hero)) throw new InvalidDataException("The hero is no longer in this roster.");
+            var path = SavePath(hero);
+            // Recover a save moved aside by a deletion before the roster was committed
+            // by a client using the previous ordering.
+            if (!File.Exists(path) && File.Exists(path + ".deleted"))
+                File.Move(path + ".deleted", path);
             return lease;
         } catch {
             lease.Dispose();
@@ -90,8 +118,10 @@ public sealed class LocalHeroRoster(string directory)
             var roster = JsonSerializer.Deserialize<List<LocalMenuHero>>(file)
                 ?? throw new InvalidDataException("The hero roster is empty.");
             if (roster.Count > 2 * MaximumHeroes || roster.Any(hero => hero is null || hero.Id == Guid.Empty
-                || hero.PrivateToken == Guid.Empty || hero.ClassId > 5 || !NativeHeroNameRules.IsValid(hero.Name)
-                || hero.Mode is not (GameMode.SinglePlayer or GameMode.Multiplayer))
+                || hero.PrivateToken == Guid.Empty || hero.ClassId > 5
+                || hero.Mode is not (GameMode.SinglePlayer or GameMode.Multiplayer)
+                || !(hero.Mode == GameMode.Multiplayer ? NativeHeroNameRules.IsValid(hero.Name)
+                    : NativeHeroNameRules.IsValidSavedName(hero.Name)))
                 || roster.Select(hero => hero.Id).Distinct().Count() != roster.Count)
                 throw new InvalidDataException("The hero roster contains an invalid character.");
             return roster;

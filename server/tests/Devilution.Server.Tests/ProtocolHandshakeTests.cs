@@ -75,7 +75,6 @@ public sealed class ProtocolHandshakeTests
     }
 
     [Theory]
-    [InlineData("bad name")]
     [InlineData("bad\nname")]
     [InlineData("bad\0name")]
     public void InvalidRequestedCharacterNamesAreRejected(string name)
@@ -88,6 +87,21 @@ public sealed class ProtocolHandshakeTests
 
         Assert.False(result.Accepted);
         Assert.Equal(ProtocolErrorCode.InvalidMessage, result.Error!.Code);
+    }
+
+    [Theory]
+    [InlineData(AuthoritativeGameMode.SinglePlayer, true)]
+    [InlineData(AuthoritativeGameMode.Multiplayer, false)]
+    public void SpacedNamesAreOnlyAdmittedForSinglePlayer(AuthoritativeGameMode mode, bool accepted)
+    {
+        var handshake = new ProtocolHandshake(new ProtocolServerIdentity("server", "0.1.0", "content-hash", 20) {
+            GameMode = mode,
+        });
+        var result = handshake.Validate(new ClientHello {
+            ProtocolSchemaVersion = "0.1.0", ContentManifestHash = "content-hash", RequestedCharacterName = "Sir Bob",
+        });
+        Assert.Equal(accepted, result.Accepted);
+        if (!accepted) Assert.Equal(ProtocolErrorCode.InvalidMessage, result.Error!.Code);
     }
 
     [Fact]

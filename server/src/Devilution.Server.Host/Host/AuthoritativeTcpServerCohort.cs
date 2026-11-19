@@ -379,7 +379,8 @@ public sealed partial class AuthoritativeTcpServer
                     ? hello.RequestedCharacterClassId : null) {
                     CharacterName = hello.HasRequestedCharacterName ? hello.RequestedCharacterName : null,
                     EntityId = session.EntityId,
-                    MenuHero = IsMenuOwner(session.Id) ? MenuHero : null,
+                    MenuHero = ReadMenuHero(session),
+                    EnforceMultiplayerDifficulty = true,
                 };
                 initializer.InitializeParticipant(session.Id, selection);
                 CommandLog?.RecordJoin(session.Id, session.EntityId, commandServer.CurrentTick, selection);
@@ -404,6 +405,7 @@ public sealed partial class AuthoritativeTcpServer
                 return new ProtocolError { Code = ProtocolErrorCode.InvalidMessage, Detail = failure.Message };
             }
         }
+        session.MenuHeroPackedOnExit = false;
         AdvanceCurrentTickCore();
         return null;
     }
@@ -412,7 +414,7 @@ public sealed partial class AuthoritativeTcpServer
         SessionState? Session, ServerHello? Hello, ProtocolError? Error, Snapshot? Snapshot, ulong Tick);
 
     /** Identity, admission, projection and durability share one authority barrier. */
-    private CohortHelloPublication PrepareCohortHelloCore(ClientHello hello)
+    private CohortHelloPublication PrepareCohortHelloCore(ClientHello hello, int connectionOrdinal)
     {
         RequireCohortHealthy();
         var existing = FindCohortSessionCore(hello.ResumeToken);
@@ -449,6 +451,7 @@ public sealed partial class AuthoritativeTcpServer
             // A local cold load publishes the exact saved tick first, even if
             // profile activation or the UI kept the player off the wire.
             StartLocalMenuClockAfterAdmission(session.Id);
+            menuConnections.TryAdd(connectionOrdinal, session.Id);
             return new(session, serverHello, null, snapshot, tick);
         } catch (Exception failure) {
             FenceCohort(failure);

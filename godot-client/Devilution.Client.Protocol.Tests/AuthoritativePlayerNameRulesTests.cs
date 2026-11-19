@@ -13,12 +13,19 @@ public sealed class AuthoritativePlayerNameRulesTests
     }
 
     [Theory]
-    [InlineData("bad name")]
     [InlineData("bad\nname")]
     [InlineData("bad\0name")]
     public void RejectsNonPrintableNames(string name)
     {
         Assert.False(AuthoritativePlayerNameRules.IsValidShape(name));
+    }
+
+    [Fact]
+    public void AllowsSavedNamesInSnapshotsButMaintainsTheMultiplayerWireShape()
+    {
+        Assert.True(AuthoritativePlayerNameRules.IsValidShape("Sir Bob"));
+        Assert.False(AuthoritativePlayerNameRules.IsValidShape("Sir Bob", multiplayer: true));
+        Assert.True(AuthoritativePlayerNameRules.IsValidShape(new string('A', 31), multiplayer: true));
     }
 
     [Fact]

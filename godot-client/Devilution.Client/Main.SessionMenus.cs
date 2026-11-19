@@ -169,7 +169,7 @@ public partial class Main
     private void RenderCreateHero(SessionMenuPresentation view, LocalHeroRoster roster)
     {
         view.Begin("New Hero");
-        var name = view.AddField("Name", "", Devilution.Protocol.NativeHeroNameRules.MaximumLength);
+        var name = view.AddField("Name", "", Devilution.Protocol.NativeHeroNameRules.MaximumCreationLength);
         var classes = view.AddChoices("Class");
         var configured = connectionOptions!;
         var choices = ClientCharacterSetupPolicy.GetAvailableClasses(configured.Host, configured.Port,
@@ -204,8 +204,9 @@ public partial class Main
     private OptionButton AddDifficulties(SessionMenuPresentation view, GameMode mode)
     {
         var list = view.AddChoices("Difficulty");
+        var heroLevel = selectedHero is { } hero ? menuHostRecipe?.GetHeroLevel(hero) ?? 1 : 1;
         foreach (var level in new[] { GameDifficulty.Normal, GameDifficulty.Nightmare, GameDifficulty.Hell }) {
-            var enabled = menuHostRecipe?.Allows(level, mode) == true;
+            var enabled = menuHostRecipe?.Allows(level, mode, heroLevel) == true;
             list.AddItem(level.ToString(), (int)level);
             list.SetItemDisabled(list.ItemCount - 1, !enabled);
         }
@@ -251,15 +252,8 @@ public partial class Main
             var hero = selectedHero!;
             heroLease = heroRoster!.Lease(hero);
             activeMenuHero = hero;
-            var game = listed.Selected > 0 ? games[listed.Selected - 1] : null;
-            var matchingGame = address == "127.0.0.1" && game?.Port == number ? game : null;
-            StartConnection(defaults with {
-                Host = address, Port = number, ResumeToken = hero.TokenForMultiplayerHost(address, number),
-                GamePassword = password.Text,
-                RulesetIdentityHash = matchingGame?.RulesetHash ?? defaults.RulesetIdentityHash,
-                RequestedCharacterName = hero.Name, RequestedCharacterClassId = hero.ClassId,
-                ExpectedGameMode = GameMode.Multiplayer,
-            });
+            var matchingGame = games.FirstOrDefault(game => game.Port == number);
+            StartConnection(LocalMenuHost.JoinOptions(defaults, hero, address, number, password.Text, matchingGame));
             return Task.CompletedTask;
         }));
         AddMenuBack(view);
@@ -361,7 +355,7 @@ public partial class Main
                 pauseAttempt = client?.InitialConnectionObservation?.AttemptEpoch;
                 try { await ApplyMenuOperationAsync(SessionMenuOperation.Pause); }
                 catch {
-                    if (client is not { SessionPaused: true } and not { SessionMenuRequestPending: true }) {
+                    if (client is { IsConnected: true, SessionPaused: false, SessionMenuRequestPending: false }) {
                         menuFlow.CloseGameMenu();
                         sessionMenus.Hide();
                     }
@@ -430,6 +424,8 @@ public partial class Main
 
     private async Task CloseGameMenuAsync()
     {
+        if (pauseAttempt is not null && client?.IsConnected != true)
+            throw new InvalidOperationException("Reconnect to the paused game before resuming.");
         if (client?.SessionMenuRequestPending == true)
             throw new InvalidOperationException("Waiting for the host to finish the menu operation.");
         if (client is { CanPauseSession: true, SessionPaused: true })
@@ -495,6 +491,13 @@ public partial class Main
     private async Task ExitCurrentGameAsync()
     {
         if (client is not null || cleanupClient is not null) {
+            if (client is { IsConnected: true, PendingCommandCount: 0 } active
+                && !sessionTransition && cleanupClient is null && localSessionWarning is null) {
+                if (active.CanLeaveGame)
+                    await ApplyMenuOperationAsync(SessionMenuOperation.LeaveGame);
+                else if (active is { CanPauseSession: true, SessionPaused: true })
+                    await ApplyMenuOperationAsync(SessionMenuOperation.Resume);
+            }
             await BeginTrackedSessionReturn();
             if (client is not null || cleanupClient is not null)
                 throw new InvalidOperationException(sessionStatusOverride ?? "The current session has not finished closing.");

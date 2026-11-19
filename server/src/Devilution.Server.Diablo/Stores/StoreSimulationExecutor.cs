@@ -19,7 +19,8 @@ namespace Devilution.Server.Stores;
  * is applied once even when a client command is retried.
  */
 public sealed class StoreSimulationExecutor
-    : IAuthoritativeGameHostAdapter, IAuthoritativeDeferredGameCohortAdapter, IAuthoritativeFloorEntryWarmup
+    : IAuthoritativeGameHostAdapter, IAuthoritativeDeferredGameCohortAdapter, IAuthoritativeFloorEntryWarmup,
+        IAuthoritativeMenuHeroProvider
 {
     /** Reserved service-only store used by Adria's mana refill action. */
     public const uint AdriaStoreId = DiabloStoreCommandProcessor.AdriaStoreId;
@@ -538,11 +539,21 @@ public sealed class StoreSimulationExecutor
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         ArgumentNullException.ThrowIfNull(selection);
         _ = WithActiveState(state => {
-            var template = state.PlayerTemplateFactory(sessionId, selection.ArchetypeId)
+            var archived = selection.MenuHero;
+            if (archived is not null && (archived.SessionId != sessionId || archived.ModuleId != CohortModuleId))
+                throw new InvalidDataException("The saved hero belongs to a different session or game module.");
+            var packedPlayer = archived is { PackedPlayer: true }
+                ? DiabloCohortCodec.UnpackMenuHero(archived.SerializedModuleState) : null;
+            var template = state.PlayerTemplateFactory(sessionId, packedPlayer?.CharacterClassId ?? selection.ArchetypeId)
                 ?? throw new InvalidOperationException(
                     "The player-template factory returned no selected template.");
-            if (!string.IsNullOrEmpty(selection.CharacterName))
-                template = template.WithCharacterName(selection.CharacterName);
+            var multiplayer = state.Simulation.GameMode == DiabloGameMode.Multiplayer;
+            var characterName = packedPlayer?.CharacterName ?? selection.CharacterName;
+            if (!string.IsNullOrEmpty(characterName)) {
+                if (multiplayer)
+                    DiabloPlayerName.RequireValid(characterName, nameof(selection.CharacterName));
+                template = template.WithCharacterName(characterName);
+            }
             var player = template.CreatePlayer();
             if (selection.EntityId is uint entityId) {
                 if (entityId == 0)
@@ -550,13 +561,17 @@ public sealed class StoreSimulationExecutor
                         "A participant entity binding must be nonzero.");
                 player.EntityId = entityId;
             }
-            if (selection.MenuHero is { } saved) {
-                if (saved.SessionId != sessionId || saved.ModuleId != CohortModuleId)
-                    throw new InvalidDataException("The saved hero belongs to a different session or game module.");
-                var participant = new DiabloCohortCodec().Deserialize(saved.SerializedModuleState).Participants
-                    .SingleOrDefault(candidate => candidate.SessionId == sessionId)
+            if (archived is not null) {
+                var savedPlayer = packedPlayer ?? new DiabloCohortCodec().Deserialize(archived.SerializedModuleState).Participants
+                    .SingleOrDefault(candidate => candidate.SessionId == sessionId)?.Player
                     ?? throw new InvalidDataException("The saved world does not contain the selected hero.");
-                state.Simulation.RestoreNewGameHero(player, participant.Player);
+                state.Simulation.RestoreNewGameHero(player, savedPlayer);
+            }
+            if (multiplayer && selection.EnforceMultiplayerDifficulty) {
+                var difficulty = DiabloProtocolMapper.ToProtocolDifficulty(state.Simulation.Difficulty);
+                var requiredLevel = NativeMultiplayerDifficulty.MinimumLevel(difficulty);
+                if (player.CharacterLevel < requiredLevel)
+                    throw new InvalidDataException($"Your character must reach level {requiredLevel} to enter a multiplayer game of {difficulty} difficulty.");
             }
             AddParticipant(state, sessionId, player, selection.EntityId.HasValue);
             return 0;
@@ -878,6 +893,12 @@ public sealed class StoreSimulationExecutor
             return active.SaveCodec.Serialize(snapshot);
         });
     }
+
+    public PackedAuthoritativeMenuHero PackMenuHero(string sessionId)
+        => WithActiveState(active => active.Runtime.Capture(sessionId, active.Runtime.LastAdvancedTick, state => {
+            var player = active.Simulation.CapturePlayerState(state);
+            return new PackedAuthoritativeMenuHero(player.CharacterLevel, DiabloCohortCodec.PackMenuHero(player));
+        }));
 
     /** Exports the complete player and authoritative world state for migration. */
     public string ExportSessionState(string sessionId)

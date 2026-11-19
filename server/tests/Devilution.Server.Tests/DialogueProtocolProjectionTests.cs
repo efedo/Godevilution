@@ -1433,9 +1433,13 @@ public sealed class DialogueProtocolProjectionTests
             [],
             null);
 
+        var named = DiabloProtocolMapper.ToProtocolSnapshot(source with {
+            Player = player with { CharacterName = "Sir Bob" },
+        });
+        Assert.Equal("Sir Bob", Assert.Single(named.Players).CharacterName);
         Assert.Throws<InvalidDataException>(() =>
             DiabloProtocolMapper.ToProtocolSnapshot(source with {
-                Player = player with { CharacterName = "Invalid Name" },
+                Player = player with { CharacterName = "Invalid\nName" },
             }));
         Assert.Throws<InvalidDataException>(() =>
             DiabloProtocolMapper.ToProtocolSnapshot(source with {

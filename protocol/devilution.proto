@@ -81,6 +81,7 @@ enum SessionMenuOperation {
 	SESSION_MENU_OPERATION_PAUSE = 1;
 	SESSION_MENU_OPERATION_RESUME = 2;
 	SESSION_MENU_OPERATION_SAVE_GAME = 3;
+	SESSION_MENU_OPERATION_LEAVE_GAME = 4;
 }
 
 message SessionMenuRequest {
@@ -122,6 +123,8 @@ message ClientHello {
 	bool supports_session_menu = 13;
 	string game_password = 14;
 	GameMode expected_game_mode = 15;
+	// Understands session-bound pause and the explicit Leave Game operation.
+	bool supports_persistent_session_menu = 16;
 }
 
 message ServerHello {
@@ -160,6 +163,10 @@ message ServerHello {
 	bool game_speed_controllable = 19;
 	bool supports_session_pause = 20;
 	bool supports_save_game = 21;
+	// A pause belongs to the authenticated session and can survive reconnect.
+	bool session_paused = 22;
+	// Leave Game relinquishes pause or durably packs a local multiplayer hero.
+	bool supports_leave_game = 23;
 }
 
 enum CommandSchedulingMode {

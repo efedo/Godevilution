@@ -13,7 +13,7 @@ namespace Devilution.Server.Host;
  * used by an operation that is already in flight.
  */
 public sealed class LeasedAuthoritativeGameHostAdapter
-    : IAuthoritativeGameHostAdapter, IAuthoritativeDeferredGameCohortAdapter, IAuthoritativeFloorEntryWarmup, IDisposable
+    : IAuthoritativeMenuHeroProvider, IAuthoritativeGameHostAdapter, IAuthoritativeDeferredGameCohortAdapter, IAuthoritativeFloorEntryWarmup, IDisposable
 {
     private readonly GameplayRulesetRuntime<IAuthoritativeGameHostAdapter> rulesets;
     private readonly Action<IAuthoritativeGameHostAdapter> disposeAdapter;
@@ -305,6 +305,10 @@ public sealed class LeasedAuthoritativeGameHostAdapter
         ThrowIfDisposed();
         return WithAdapter(adapter => adapter.DrainEvents(sessionId, entityId, tick));
     }
+
+    public PackedAuthoritativeMenuHero PackMenuHero(string sessionId)
+        => WithAdapter(adapter => (adapter as IAuthoritativeMenuHeroProvider
+            ?? throw new NotSupportedException("The active game module cannot pack multiplayer heroes.")).PackMenuHero(sessionId));
 
     public string ExportPlayerSave(string sessionId)
     {

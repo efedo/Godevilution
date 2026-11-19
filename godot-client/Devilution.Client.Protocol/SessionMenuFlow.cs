@@ -1,3 +1,4 @@
+using Devilution.Protocol;
 using Devilution.Protocol.V1;
 
 namespace Devilution.Client.Protocol;
@@ -80,10 +81,6 @@ public sealed class SessionMenuFlow
 
     /** Native game selection gates multiplayer difficulty by level and local support. */
     public static bool AllowsDifficulty(GameDifficulty difficulty, GameMode mode, uint heroLevel, bool hostSupportsDifficulty)
-        => hostSupportsDifficulty && difficulty switch {
-            GameDifficulty.Normal => true,
-            GameDifficulty.Nightmare => mode == GameMode.SinglePlayer || heroLevel >= 20,
-            GameDifficulty.Hell => mode == GameMode.SinglePlayer || heroLevel >= 30,
-            _ => false,
-        };
+        => hostSupportsDifficulty && (difficulty is GameDifficulty.Normal or GameDifficulty.Nightmare or GameDifficulty.Hell)
+            && (mode == GameMode.SinglePlayer || heroLevel >= NativeMultiplayerDifficulty.MinimumLevel(difficulty));
 }

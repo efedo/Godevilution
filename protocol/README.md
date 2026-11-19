@@ -45,8 +45,10 @@ Windows toolchain command.
   peers before these actors are sent to older clients.
 - Additive fields and `oneof` alternatives must be safe for older peers to
   ignore. Required behavior is negotiated during the handshake.
-- `ClientHello.supports_session_menu` negotiates correlated Pause, Resume and Save Game requests outside gameplay command
-  sequencing. Only a clock-gated single-player host offers pause, and a local save slot is required for Save Game.
+- `ClientHello.supports_session_menu` negotiates correlated menu requests outside gameplay command sequencing.
+  Clock-gated single-player hosts offer Pause and Resume. Save Game requires the local hero's slot.
+  Peers with `supports_persistent_session_menu` receive `session_paused` on reconnect and may use Leave Game when
+  advertised. Leave Game releases the session's pause or saves a local multiplayer hero and stash before closing.
   `expected_game_mode` and `game_password` are optional admission inputs. Existing checkpoint payloads and hashes are unchanged.
 - `ServerHello.supports_target_cell_pathing` enables realtime
   `MoveRequested.follow_path` only for the explicit native depth-progression

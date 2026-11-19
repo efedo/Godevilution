@@ -59,6 +59,45 @@ public sealed class AuthoritativeClockTests
     }
 
     [Fact]
+    public void PauseKeepsThePartialTickAcrossAnArbitrarilyLongMenuStay()
+    {
+        var time = new ManualClockTimeProvider();
+        var clock = new RealtimeAuthoritativeClock(20, time);
+        time.AdvanceMilliseconds(49);
+
+        Assert.Equal(0UL, clock.SetPaused(true));
+        time.AdvanceMilliseconds(30_001);
+        Assert.Equal(0UL, clock.CurrentTick);
+        Assert.Equal(0UL, clock.SetPaused(false));
+        Assert.Equal(0UL, clock.CurrentTick);
+
+        time.AdvanceMilliseconds(1);
+        Assert.Equal(1UL, clock.CurrentTick);
+        time.AdvanceMilliseconds(49);
+        Assert.Equal(1UL, clock.CurrentTick);
+        time.AdvanceMilliseconds(1);
+        Assert.Equal(2UL, clock.CurrentTick);
+    }
+
+    [Fact]
+    public void ChangingSpeedWhilePausedScalesOnlyTheRetainedTickFraction()
+    {
+        var time = new ManualClockTimeProvider();
+        var clock = new RealtimeAuthoritativeClock(20, time);
+        time.AdvanceMilliseconds(20);
+        clock.SetPaused(true);
+        time.AdvanceMilliseconds(5_000);
+        clock.SetSpeedMultiplier(2);
+        time.AdvanceMilliseconds(5_000);
+        clock.SetPaused(false);
+
+        time.AdvanceMilliseconds(14);
+        Assert.Equal(0UL, clock.CurrentTick);
+        time.AdvanceMilliseconds(1);
+        Assert.Equal(1UL, clock.CurrentTick);
+    }
+
+    [Fact]
     public void RealtimeClockRejectsZeroRateAndPreservesOriginalConstructor()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new RealtimeAuthoritativeClock(0));

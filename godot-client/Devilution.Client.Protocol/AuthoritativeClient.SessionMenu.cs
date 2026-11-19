@@ -10,6 +10,7 @@ public sealed partial class AuthoritativeClient
 
     public bool CanPauseSession { get; private set; }
     public bool CanSaveGame { get; private set; }
+    public bool CanLeaveGame { get; private set; }
     public bool SessionPaused { get; private set; }
     public bool SessionMenuRequestPending
     {
@@ -24,6 +25,7 @@ public sealed partial class AuthoritativeClient
             var allowed = operation switch {
                 SessionMenuOperation.Pause or SessionMenuOperation.Resume => CanPauseSession,
                 SessionMenuOperation.SaveGame => CanSaveGame,
+                SessionMenuOperation.LeaveGame => CanLeaveGame,
                 _ => false,
             };
             if (!IsConnected || !allowed || menuCompletion is not null)
@@ -60,13 +62,15 @@ public sealed partial class AuthoritativeClient
         lock (sessionMenuGate) {
             CanPauseSession = hello.GameMode == GameMode.SinglePlayer && hello.SupportsSessionPause;
             CanSaveGame = CanPauseSession && hello.SupportsSaveGame;
+            CanLeaveGame = hello.SupportsLeaveGame;
+            SessionPaused = CanPauseSession && hello.SessionPaused;
         }
     }
 
     private void ResetSessionMenuNegotiation()
     {
         lock (sessionMenuGate) {
-            CanPauseSession = CanSaveGame = SessionPaused = false;
+            CanPauseSession = CanSaveGame = CanLeaveGame = SessionPaused = false;
             menuCompletion?.TrySetException(new IOException("The connection ended during the session menu operation."));
             menuCompletion = null;
         }

@@ -17,6 +17,7 @@ public sealed partial class LiveAuthoritativeServerTests : LiveAuthoritativeTest
     {
         using var server = await StartedServer.StartAsync(
             TestContext.Current.CancellationToken,
+            gameMode: "single-player",
             difficultyOverride: "hell");
         await using var client = new AuthoritativeClient(
             CreateOptions(server, "godot-live-difficulty", requestedClassId: 2));
@@ -184,6 +185,7 @@ public sealed partial class LiveAuthoritativeServerTests : LiveAuthoritativeTest
         using var server = await StartedServer.StartAsync(
             TestContext.Current.CancellationToken,
             hellfireRoot,
+            gameMode: "single-player",
             difficultyOverride: "hell");
         await using var client = new AuthoritativeClient(
             CreateOptions(server, "godot-live-difficulty-monster", requestedClassId: 2));
@@ -197,7 +199,7 @@ public sealed partial class LiveAuthoritativeServerTests : LiveAuthoritativeTest
         var monster = Assert.Single(snapshot.Monsters, candidate => candidate.EntityId == 10);
 
         Assert.Equal(2U, monster.MonsterId);
-        Assert.Equal(244, monster.MaxHitPoints);
+        Assert.Equal(144, monster.MaxHitPoints);
         Assert.Equal(monster.MaxHitPoints, monster.HitPoints);
     }
 

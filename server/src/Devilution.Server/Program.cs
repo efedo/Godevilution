@@ -266,6 +266,7 @@ internal static class Program
             MenuOwnerToken = menuHost?.Owner,
             MenuDifficulty = options.Difficulty,
             MenuHero = menuHero,
+            MultiplayerMenuHeroesDirectory = menuHost?.MultiplayerHeroesDirectory,
             GamePassword = menuHost?.Password,
             CommandLog = commandLog,
             // Immediate scheduling keeps its per-mutation checkpoints.

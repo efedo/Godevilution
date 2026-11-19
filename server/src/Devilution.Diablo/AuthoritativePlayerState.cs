@@ -316,7 +316,7 @@ public sealed partial class AuthoritativePlayerState(
     /** Native-compatible character identity used for multiplayer presentation and ears. */
     public string CharacterName { get; set; } = string.IsNullOrEmpty(characterName)
         ? string.Empty
-        : DiabloPlayerName.RequireValid(characterName, nameof(characterName));
+        : DiabloPlayerName.RequireValidSavedName(characterName, nameof(characterName));
 
     public uint AbilitySpellId { get; set; } = abilitySpellId;
 
