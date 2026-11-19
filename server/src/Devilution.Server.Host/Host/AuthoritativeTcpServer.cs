@@ -776,7 +776,8 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                         currentTick,
                         connectionOrdinal,
                         null,
-                        cancellationToken);
+                        cancellationToken,
+                        initialSnapshot: true);
                 }
             }
             var sessionId = session.Id;
@@ -1069,6 +1070,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                 try {
                     tick = AdvanceCurrentTickCore(tick);
                     var result = snapshotProvider.CreateSnapshot(session.Id, session.EntityId, tick).Clone();
+                    result.AudioBaseline = eventProvider?.CaptureAudioWatermark();
                     result.ContentManifestHash = activeIdentity.ContentManifestHash;
                     result.RulesetIdentityHash = activeIdentity.RulesetIdentityHash;
                     AuthoritativeSnapshotValidator.Validate(result);
@@ -1615,7 +1617,8 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
         long? envelopeReadCompletedTimestamp,
         CancellationToken cancellationToken,
         bool classifyClockedTransportFailure = false,
-        CancellationToken hostCancellationToken = default)
+        CancellationToken hostCancellationToken = default,
+        bool initialSnapshot = false)
     {
         await SendSnapshotIfAvailableAsync(
             stream,
@@ -1627,7 +1630,8 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
             null,
             cancellationToken,
             classifyClockedTransportFailure,
-            hostCancellationToken);
+            hostCancellationToken,
+            initialSnapshot);
     }
 
     private async ValueTask SendSnapshotIfAvailableAsync(
@@ -1640,7 +1644,8 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
         ulong? timingRequestId,
         CancellationToken cancellationToken,
         bool classifyClockedTransportFailure = false,
-        CancellationToken hostCancellationToken = default)
+        CancellationToken hostCancellationToken = default,
+        bool initialSnapshot = false)
     {
         if (snapshotProvider is null)
             return;
@@ -1680,6 +1685,8 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
             // writes. Never label newer action state with that stale timestamp.
             tick = AdvanceCurrentTickCore(tick);
             var result = snapshotProvider.CreateSnapshot(sessionId, entityId, tick);
+            if (initialSnapshot)
+                result.AudioBaseline = eventProvider?.CaptureAudioWatermark();
             var currentIdentity = handshake.Identity;
             result.ContentManifestHash = currentIdentity.ContentManifestHash;
             result.RulesetIdentityHash = currentIdentity.RulesetIdentityHash;

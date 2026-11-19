@@ -11,6 +11,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $repositoryRoot 'godot-client/LocalClient.ProfileHelpers.ps1')
 
 function Get-AutoCaptureLaunchArguments([string]$Profile, [string]$Configuration, [bool]$ShortRun) {
     $session = Join-Path ([IO.Path]::GetFullPath($Profile)) (
@@ -46,35 +47,36 @@ if (-not $SetupStatePath) {
         if ($LASTEXITCODE -ne 0) { throw 'Native setup failed. Run run-godot-client.ps1 -SetupOnly first.' }
     }
 }
-$state = Get-Content -LiteralPath $SetupStatePath -Raw | ConvertFrom-Json
 $outputRoot = [IO.Path]::GetFullPath($OutputDirectory)
 if (@($ClientBuildConfiguration | Select-Object -Unique).Count -ne $ClientBuildConfiguration.Count) { throw 'Build configurations must be distinct.' }
 foreach ($configuration in $ClientBuildConfiguration) {
     if (Test-Path -LiteralPath (Join-Path $outputRoot $configuration.ToLowerInvariant())) { throw "Capture output must be fresh: $outputRoot / $configuration" }
 }
 New-Item -ItemType Directory -Path $outputRoot -Force | Out-Null
-$settings = @{
-    GODEVILUTION_NATIVE_PLAYER_PACK = [string]$state.playerPack
-    GODEVILUTION_NATIVE_SCENE_PACK = [string]$state.scenePack
-    GODEVILUTION_NATIVE_TOWNER_PACK = [string]$state.townerPack
-    GODEVILUTION_NATIVE_OBJECT_PACK = [string]$state.objectPack
-    GODEVILUTION_NATIVE_MONSTER_PACK = [string]$state.monsterPack
-    GODEVILUTION_NATIVE_ITEM_PACK = [string]$state.itemPack
-    GODEVILUTION_NATIVE_MISSILE_PACK = [string]$state.missilePack
-    GODEVILUTION_NATIVE_UI_PACK = [string]$state.uiPack
-    GODEVILUTION_NATIVE_AUDIO_PACK = [string]$state.audioPack
-    GODEVILUTION_CLIENT_PERFORMANCE_OUTPUT = $null
-    GODEVILUTION_CLIENT_PERFORMANCE_WARMUP_SECONDS = $(if ($Smoke) { '2' } else { '10' })
-    # The scenario stops explicitly; this larger bound also covers resident approach walks.
-    GODEVILUTION_CLIENT_PERFORMANCE_DURATION_SECONDS = '330'
-    GODEVILUTION_CLIENT_PERFORMANCE_MAX_SAMPLES = '4096'
-    GODEVILUTION_CLIENT_FRAME_CAPTURE = $null
-    MSBUILDDISABLENODEREUSE = '1'; DOTNET_CLI_USE_MSBUILD_SERVER = '0'; UseSharedCompilation = 'false'
-}
+$setup = Read-PublishedNativeSetup $repositoryRoot $SetupStatePath
 $previous = @{}
-foreach ($name in $settings.Keys) { $previous[$name] = [Environment]::GetEnvironmentVariable($name) }
-$comparison = @()
 try {
+    $state = $setup.State
+    $settings = @{
+        GODEVILUTION_NATIVE_PLAYER_PACK = [string]$state.playerPack
+        GODEVILUTION_NATIVE_SCENE_PACK = [string]$state.scenePack
+        GODEVILUTION_NATIVE_TOWNER_PACK = [string]$state.townerPack
+        GODEVILUTION_NATIVE_OBJECT_PACK = [string]$state.objectPack
+        GODEVILUTION_NATIVE_MONSTER_PACK = [string]$state.monsterPack
+        GODEVILUTION_NATIVE_ITEM_PACK = [string]$state.itemPack
+        GODEVILUTION_NATIVE_MISSILE_PACK = [string]$state.missilePack
+        GODEVILUTION_NATIVE_UI_PACK = [string]$state.uiPack
+        GODEVILUTION_NATIVE_AUDIO_PACK = [string]$state.audioPack
+        GODEVILUTION_CLIENT_PERFORMANCE_OUTPUT = $null
+        GODEVILUTION_CLIENT_PERFORMANCE_WARMUP_SECONDS = $(if ($Smoke) { '2' } else { '10' })
+        # The scenario stops explicitly; this larger bound also covers resident approach walks.
+        GODEVILUTION_CLIENT_PERFORMANCE_DURATION_SECONDS = '330'
+        GODEVILUTION_CLIENT_PERFORMANCE_MAX_SAMPLES = '4096'
+        GODEVILUTION_CLIENT_FRAME_CAPTURE = $null
+        MSBUILDDISABLENODEREUSE = '1'; DOTNET_CLI_USE_MSBUILD_SERVER = '0'; UseSharedCompilation = 'false'
+    }
+    foreach ($name in $settings.Keys) { $previous[$name] = [Environment]::GetEnvironmentVariable($name) }
+    $comparison = @()
     foreach ($name in $settings.Keys) { [Environment]::SetEnvironmentVariable($name, $settings[$name]) }
     foreach ($configuration in $ClientBuildConfiguration) {
         $destination = Join-Path $outputRoot $configuration.ToLowerInvariant()
@@ -92,7 +94,8 @@ try {
         $comparison += @(Get-AutoCaptureComparisonRow $configuration $evidence)
     }
 } finally {
-    foreach ($name in $settings.Keys) { [Environment]::SetEnvironmentVariable($name, $previous[$name]) }
+    $setup.Lease.Dispose()
+    foreach ($name in $previous.Keys) { [Environment]::SetEnvironmentVariable($name, $previous[$name]) }
 }
 $comparison | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $outputRoot 'comparison.json') -Encoding UTF8
 $comparison | Format-Table -AutoSize | Out-Host

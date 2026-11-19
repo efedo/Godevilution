@@ -26,7 +26,9 @@ copies, per-run diaries or repeated verification transcripts here.
   world effects around the presented player, and stops speech on dismissal, scene change or recovery.
   Footsteps come from admitted walk frames. Native fountains play on operation and have no ambient loop.
   Native effect and monster variants advance the shared RNG in `effects.cpp:105–123, 208–220`
-  and `monsters.cpp:4575–4585`. B2 previews sound-only draws absent from simulation. B3 preserves simulation RNG.
+  and `monsters.cpp:4575–4585`. Live combat consumes them at the native frames even with audio disabled.
+  Unversioned command logs and format-1 replay fixtures retain their recorded RNG order.
+  Existing saves resume under live rules.
 - Launches stage only the selected packs. Setup retains current and leased art generations.
   C1 uses `NativeAudioSettings` and `Main.ApplyAudioSettings` for the persisted native -1600 to 0 sliders and independent mutes.
 - Depth journeys select a section and enter its real Town stairs/warp using saved hero flags; fresh-host revisits cover that section's floors. Section-scoped Godot runs await the orchestrator.

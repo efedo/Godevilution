@@ -12,6 +12,7 @@ namespace Devilution.Server.Host;
 public sealed class HostCommandLog : IDisposable
 {
     public const string LogFileName = "server.cmdlog";
+    public const uint CurrentReplayVersion = 1;
 
     /** Newest checkpoints kept for replay, so a long Debug session cannot fill the disk. */
     public const int RetainedCheckpoints = 16;
@@ -41,6 +42,7 @@ public sealed class HostCommandLog : IDisposable
                 ServerArguments = { serverArguments },
                 WorkingDirectory = Environment.CurrentDirectory,
                 RandomSeed = randomSeed,
+                ReplayVersion = CurrentReplayVersion,
             },
         });
     }

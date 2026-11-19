@@ -66,6 +66,8 @@
 #include "utils/paths.h"
 
 namespace devilution {
+bool TestPlayerProcessAttackCommand(Player &player, bool ranged);
+
 namespace {
 
 constexpr char OracleDirectoryVariable[] = "GODEVILUTION_THEME_ITEM_ORACLE_DIRECTORY";

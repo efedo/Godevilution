@@ -116,6 +116,9 @@ diablo_classes+=(NativeThemeEffectsPartBNativeOracleTests)
 captures+=("theme_item_generation_test|ThemeRoomGenerationTest.CaptureNativeMonsterHitSounds|GODEVILUTION_MONSTER_HIT_SOUND_ORACLE_DIRECTORY")
 diablo_classes+=(NativeMonsterHitSoundOracleTests)
 
+captures+=("theme_item_generation_test|ThemeRoomGenerationTest.CaptureNativeMonsterSoundVariants|GODEVILUTION_MONSTER_SOUND_VARIANT_ORACLE_DIRECTORY")
+diablo_classes+=(NativeMonsterSoundVariantOracleTests)
+
 for entry in "${captures[@]}"; do
 	IFS='|' read -r executable filter variable <<<"$entry"
 	directory="$output_root/${variable#GODEVILUTION_}"

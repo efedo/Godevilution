@@ -10,6 +10,7 @@ contracts stay in their existing guides.
 - Setup reclaims obsolete art generations after current markers and running client leases release them.
 - B2 publishes native gameplay sound cues to a transient client stream with unchanged checkpoints.
 - B3 plays admitted native world sounds, variants, footsteps and speech through the client mixer.
+- B2 review aligns combat sound draws with native, preserves old command-log replay and leases capture packs.
 
 - Worker policy: implementers and reviewer move from Sol 6.1 to Sol 6.2, still at `max`
   reasoning through the Codex CLI.

@@ -868,6 +868,11 @@ bool PlayerMissileHitMonsterForTesting(const Player &player, Monster &monster, i
 }
 
 #ifdef BUILD_TESTING
+bool PlayerMissileHitPlayerForTesting(const Player &owner, Player &target, int damage, bool *blocked)
+{
+	return Plr2PlrMHit(owner, target, damage, damage, 0, MissileID::Firebolt, DamageType::Fire, false, blocked);
+}
+
 void TestRotateBlockedMissile(Missile &missile)
 {
 	RotateBlockedMissile(missile);

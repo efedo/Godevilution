@@ -66,7 +66,7 @@ public sealed partial class DiabloCombatCommandProcessor
             AdvanceNativeMonsterInferno(tick, projectile, players, events);
             break;
         case AuthoritativeNativeMonsterMissileKind.Rhino:
-            AdvanceNativeSnakeCharge(tick, projectile, players, events);
+            AdvanceNativeMonsterCharge(tick, projectile, players, events);
             break;
         case AuthoritativeNativeMonsterMissileKind.ChargedBolt:
             AdvanceNativeCounselorChargedBolt(tick, projectile, players, events);

@@ -19,8 +19,9 @@ public sealed partial class DiabloCombatCommandProcessor
 
         if (!action.EffectApplied && action.Kind == DiabloPlayerActionKind.Move
             && useNativePlayerActionTiming && world.NativeAudio is not null) {
-            // Native DoWalk cues on animation frames zero and four. The managed initial
-            // path step has one extra tick before frame zero compared with a continued path.
+            // players.cpp DoWalk cues on frames zero and four, including Town at normal
+            // walking speed. The mixer owns the listener's walking volume setting.
+            // The initial path step has one extra tick before frame zero.
             var frames = (ulong)playerAnimations!.GetRequired(player.CharacterClassId).WalkingFrames;
             var firstFrameTick = action.EndTick - frames + 1;
             if (tick == firstFrameTick || tick == firstFrameTick + 4)
@@ -28,9 +29,10 @@ public sealed partial class DiabloCombatCommandProcessor
         }
         if (!action.EffectApplied && action.Kind == DiabloPlayerActionKind.Attack
             && player.CombatMode != DiabloPlayerCombatMode.RangedAttack && action.EffectTick != 0
-            && tick == action.EffectTick - 1 && world.NativeAudio is not null) {
-            // Native DoAttack plays the swing one frame before the hit roll, even on a miss.
-            world.PlayNativeEffect(DiabloNativeAudioCatalog.PreviewVariant("Swing", random.State, 2), player);
+            && tick == action.EffectTick - 1 && UsesNativePlayerSoundRandom) {
+            // players.cpp DoAttack plays Swing and draws a variant one frame before the hit, even on a miss.
+            var variant = random.GenerateRnd(2);
+            world.PlayNativeEffect(variant == 0 ? "Swing" : "Swing2", player);
         }
         if (!action.EffectApplied && tick >= action.EffectTick) {
             switch (action.Kind) {

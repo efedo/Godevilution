@@ -49,12 +49,13 @@ public sealed class AuthoritativeSnapshotGeometryCache
         candidate.Tick = 0; candidate.StateSha256 = string.Empty;
         candidate.GeometryRevision = 0; candidate.GeometryUnchanged = false;
         candidate.StateRevision = 0; candidate.StateUnchanged = false;
+        candidate.AudioBaseline = null;
         var sameBody = unchanged && body is not null && body.Equals(candidate);
         if (!sameBody) {
             body = candidate.CloneWithoutGeometry();
             stateRevision = checked(stateRevision + 1);
         }
-        if (sameBody && IsIdleBody(snapshot, LevelScopedIdleReferences))
+        if (sameBody && snapshot.AudioBaseline is null && IsIdleBody(snapshot, LevelScopedIdleReferences))
             return new Snapshot { Tick = snapshot.Tick, StateSha256 = snapshot.StateSha256,
                 ContentManifestHash = snapshot.ContentManifestHash, RulesetIdentityHash = snapshot.RulesetIdentityHash,
                 GeometryRevision = revision, GeometryUnchanged = true, StateRevision = stateRevision, StateUnchanged = true };

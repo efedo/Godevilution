@@ -260,7 +260,7 @@ public sealed partial class NativeTrapHostPublicationTests(ITestOutputHelper out
         private static readonly string RulesetHash = new('b', 64);
         private readonly string root = Path.Combine(Path.GetTempPath(), "Godev-Native-Trap-Host-" + Guid.NewGuid().ToString("N"));
         private readonly CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        private readonly TcpClient client = new() { NoDelay = true };
+        private TcpClient client = new() { NoDelay = true };
         private readonly MutableClock clock;
         private NetworkStream stream = null!;
         public AuthoritativeTcpServer Server { get; }
@@ -268,25 +268,39 @@ public sealed partial class NativeTrapHostPublicationTests(ITestOutputHelper out
 
         public SnapshotHost(ulong initialTick, Func<ulong, Snapshot> build, Action<ulong> advance, Action<Exception>? failureObserver = null,
             Action<AuthoritativeConnectionCloseObservation>? closedObserver = null,
-            Func<ulong, EventBatch?>? drain = null)
+            Func<ulong, EventBatch?>? drain = null, Func<AudioEventWatermark>? watermark = null,
+            Func<Command, ulong, CommandExecutionResult>? execute = null, bool clockGated = true)
         {
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
             clock = new MutableClock(initialTick);
-            var adapter = new SnapshotAdapter(build, advance, drain);
+            var adapter = new SnapshotAdapter(build, advance, drain, watermark, execute);
             Server = new AuthoritativeTcpServer(new AuthoritativeCommandServer(adapter),
                 new ProtocolHandshake(new ProtocolServerIdentity("native-trap-host", "0.1.0", ContentHash, 20) {
                     RulesetIdentityHash = RulesetHash,
                 }), clock, adapter, port: 0, address: IPAddress.Loopback) {
                 CohortStore = new AuthoritativeCohortStore(root),
-                UseClockGatedCommandScheduling = true,
+                UseClockGatedCommandScheduling = clockGated,
                 ClientFailureObserver = failureObserver,
                 ConnectionClosedObserver = closedObserver,
             };
         }
 
-        public async Task ConnectAsync()
+        public Task ConnectAsync()
         {
             Server.Start();
+            return OpenConnectionAsync();
+        }
+
+        public Task<Snapshot> ReconnectAsync()
+        {
+            client.Dispose();
+            client = new TcpClient { NoDelay = true };
+            Model.ResetTransientPresentation();
+            return OpenConnectionAsync();
+        }
+
+        private async Task<Snapshot> OpenConnectionAsync()
+        {
             await client.ConnectAsync(IPAddress.Loopback, Server.Port, timeout.Token);
             stream = client.GetStream();
             await EnvelopeCodec.WriteAsync(stream, new Envelope { ClientHello = new ClientHello {
@@ -295,7 +309,21 @@ public sealed partial class NativeTrapHostPublicationTests(ITestOutputHelper out
                 ResumeToken = "native-trap-host-participant", SupportsClockGatedCommands = true,
             } }, timeout.Token);
             Assert.Equal(Envelope.PayloadOneofCase.ServerHello, (await ReadAsync()).PayloadCase);
-            Accept(await ReadAsync(), clock.CurrentTick);
+            return Accept(await ReadAsync(), clock.CurrentTick);
+        }
+
+        public async Task<CommandResult> ExecuteImmediateAsync(Command command)
+        {
+            await EnvelopeCodec.WriteAsync(stream, new Envelope { CommandBatch = new() { Commands = { command } } }, timeout.Token);
+            var ack = await ReadAsync();
+            Assert.Equal(Envelope.PayloadOneofCase.CommandAck, ack.PayloadCase);
+            var response = await ReadAsync();
+            while (response.PayloadCase == Envelope.PayloadOneofCase.EventBatch) {
+                Model.Apply(new AuthoritativeClientMessage(Events: response.EventBatch));
+                response = await ReadAsync();
+            }
+            Accept(response, clock.CurrentTick);
+            return Assert.Single(ack.CommandAck.Results);
         }
 
         public void AdvanceClock(ulong tick) => clock.Set(tick);
@@ -349,7 +377,8 @@ public sealed partial class NativeTrapHostPublicationTests(ITestOutputHelper out
         public void Set(ulong tick) => Interlocked.Exchange(ref currentTick, checked((long)tick));
     }
 
-    private sealed class SnapshotAdapter(Func<ulong, Snapshot> build, Action<ulong> advance, Func<ulong, EventBatch?>? drain)
+    private sealed class SnapshotAdapter(Func<ulong, Snapshot> build, Action<ulong> advance, Func<ulong, EventBatch?>? drain,
+        Func<AudioEventWatermark>? watermark, Func<Command, ulong, CommandExecutionResult>? execute)
         : IAuthoritativeGameHostAdapter, IAuthoritativeGameCohortAdapter
     {
         private readonly List<AuthoritativeModuleCohortParticipant> participants = [];
@@ -359,10 +388,12 @@ public sealed partial class NativeTrapHostPublicationTests(ITestOutputHelper out
         public string CohortModuleId => "native-trap-publication-test";
         public int CohortFormatVersion => 1;
         public bool IsEntityIdOccupied(uint entityId) => false;
-        public CommandExecutionResult Execute(string sessionId, Command command, ulong appliedTick) => CommandExecutionResult.Accepted;
+        public CommandExecutionResult Execute(string sessionId, Command command, ulong appliedTick)
+            => execute?.Invoke(command, appliedTick) ?? CommandExecutionResult.Accepted;
         public void AdvanceTo(ulong value) { advance(value); tick = value; }
         public Snapshot CreateSnapshot(string sessionId, uint entityId, ulong requestedTick) => build(requestedTick);
         public EventBatch? DrainEvents(string sessionId, uint entityId, ulong requestedTick) => drain?.Invoke(requestedTick);
+        public AudioEventWatermark? CaptureAudioWatermark() => watermark?.Invoke();
         public string ExportPlayerSave(string sessionId) => "{}";
         public void ImportPlayerSave(string sessionId, string serializedSave) => throw new NotSupportedException();
         public void InitializeParticipant(string sessionId, AuthoritativeParticipantSelection selection)

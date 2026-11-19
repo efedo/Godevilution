@@ -29,7 +29,6 @@ public sealed partial class DiabloCombatCommandProcessor
                 world.PauseNativeMonsterPresentation(target, tick);
                 continue;
             }
-            PlayNativeRallySound(target);
             world.AdvanceNativeMonsterPresentation(target, tick);
             AuthoritativeMonsterGroupUnity.ApplyFollowTheLeader(
                 target,
@@ -87,6 +86,8 @@ public sealed partial class DiabloCombatCommandProcessor
                 continue;
             }
             ApplyNativeMonsterRegeneration(target, rules.MonsterRegenerationLevelDivisor);
+            if (target.NativeAi == "Rhino" && target.NativeAiVars is { Charging: true })
+                continue; // ProcessRhino owns motion and collision while Charge is active.
             if (target.IsPetrified && !OwnsNativeMonsterTiming(target))
                 continue; // Keep the authored compatibility controller frozen.
             if (world.World is not null
@@ -137,6 +138,12 @@ public sealed partial class DiabloCombatCommandProcessor
                 var currentEnemy = players.Where(player => player.Life > 0 && player.LevelId == target.LevelId)
                     .OrderBy(player => player.EntityId).FirstOrDefault();
                 var completedCursor = target.NativeMeleeCursor;
+                if (completedCursor.SpecialStand && !target.IsPetrified) {
+                    // monsters.cpp FallenAi updates its goal before MonsterSpecialStand samples the frame.
+                    target.AdvanceFallenRally(forceAttack: false);
+                    if (completedCursor.FrameIndex == target.NativeInitialization!.SpecialAttackEffectFrame - 1)
+                        PlayNativeMonsterEffect(target, "special");
+                }
                 var animation = AdvanceNativeMelee(target);
                 if (animation.EffectFrame && currentEnemy is not null
                     && DeterministicGridMetrics.ChebyshevDistance(target.PositionX, target.PositionY,
@@ -151,7 +158,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     if (IsNativeCatacombsActor(target))
                         world.PlayNativeMonsterSound(target, "attack", random.GenerateRnd(2));
                     else if (OwnsNativeMonsterTiming(target))
-                        PreviewMonsterSound(target, "attack");
+                        PlayNativeMonsterEffect(target, "attack");
                 }
                 if (!animation.Completed || target.HitPointsQ6 <= 0)
                     continue;
@@ -635,8 +642,16 @@ public sealed partial class DiabloCombatCommandProcessor
             DeterministicFixedPointQ6.FromWhole(
                 checked((2 * target.Intelligence) + 2)));
         TriggerFallenRally(target);
-        // monsters.cpp FallenAi calls StartSpecialStand only on the rallying actor, not its nearby Attack-goal recipients.
-        world.BeginNativeMonsterPresentation(target, NativeMonsterPresentationAction.Rally, tick);
+        // monsters.cpp FallenAi enters SpecialStand for the rallying actor only.
+        if (!ReplayLegacySoundRandom && target.NativeInitialization is { NativeSpecialAttackFrameCount: > 0 }) {
+            target.RestoreNativeMeleeCursor(new(0, 0) { SpecialStand = true });
+            // ProcessMonsters advances the new animation in the update that started it.
+            if (target.NativeInitialization.SpecialAttackEffectFrame == 1)
+                PlayNativeMonsterEffect(target, "special");
+            _ = AdvanceNativeMelee(target);
+        } else {
+            world.BeginNativeMonsterPresentation(target, NativeMonsterPresentationAction.Rally, tick);
+        }
         return true;
     }
 

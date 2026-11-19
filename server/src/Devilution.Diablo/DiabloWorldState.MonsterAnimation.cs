@@ -9,7 +9,7 @@ public sealed partial class DiabloWorldState
         if (target.HitPointsQ6 <= 0) return target.NativeDeathPresentation?.Capture(tick);
         var owner = NativePopulationForLevel(target.LevelId);
         if (target.NativeMeleeCursor is { } cursor) {
-            var special = cursor.UsesSpecialAttack || cursor.Fade != AuthoritativeNativeFade.None || cursor.Healing;
+            var special = cursor.UsesSpecialGraphic;
             var graphic = cursor.HitRecovery ? AuthoritativeMonsterGraphic.GotHit
                 : special ? AuthoritativeMonsterGraphic.Special : AuthoritativeMonsterGraphic.Attack;
             var count = cursor.HitRecovery ? native.NativeHitRecoveryFrameCount
@@ -57,6 +57,12 @@ public sealed partial class DiabloWorldState
             var charge = Projectiles.Values.SingleOrDefault(p => p.SourceEntityId == target.EntityId
                 && p.NativeMonsterMissile?.Kind == AuthoritativeNativeMonsterMissileKind.Rhino);
             if (charge is not null) {
+                if (target.NativeAi == "Rhino") {
+                    var specialRate = Math.Max(1, native.NativeSpecialAttackTicksPerFrame);
+                    var specialFrames = native.NativeSpecialAttackFrameCount;
+                    return Animation(AuthoritativeMonsterGraphic.Special, charge.PathTicks / specialRate % specialFrames,
+                        charge.PathTicks % specialRate, specialFrames, specialRate);
+                }
                 var rate = Math.Max(1, native.NativeAttackTicksPerFrame);
                 return Animation(AuthoritativeMonsterGraphic.Attack, 6 + charge.PathTicks / rate,
                     charge.PathTicks % rate, native.NativeAttackFrameCount, rate);

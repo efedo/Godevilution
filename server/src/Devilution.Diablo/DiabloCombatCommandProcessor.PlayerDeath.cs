@@ -409,8 +409,8 @@ public sealed partial class DiabloCombatCommandProcessor
         bool playSound = true)
     {
         DiabloPlayerActionLifecycle.Cancel(player);
-        if (playSound)
-            PlayHeroSound(player, "ArghClang", variants: 2);
+        if (playSound && UsesNativePlayerSoundRandom)
+            PlayNativePlayerHitSound(player);
         var recoveryFrames = GetPlayerAnimation(player)?.RecoveryFrames ?? 6;
         var flags = GetUsableEquipmentFlags(player);
         var skippedFrames = (flags & FastestHitRecoveryFlag) != 0

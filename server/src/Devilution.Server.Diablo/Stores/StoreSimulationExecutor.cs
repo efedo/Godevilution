@@ -374,8 +374,23 @@ public sealed class StoreSimulationExecutor
         });
     }
 
-    public IAuthoritativePreparedCohortRestore PrepareCohortRestore(
-        AuthoritativeModuleCohortState state)
+    internal void UseLegacySoundRandomForReplay()
+    {
+        _ = WithActiveState(state => {
+            state.Simulation.UseLegacySoundRandomForReplay();
+            return true;
+        });
+    }
+
+    public IAuthoritativePreparedCohortRestore PrepareCohortRestore(AuthoritativeModuleCohortState state)
+        => PrepareCohortRestoreCore(state, legacySoundRandom: false);
+
+    public IAuthoritativePreparedCohortRestore PrepareCohortRestoreForReplay(
+        AuthoritativeModuleCohortState state, uint replayVersion)
+        => PrepareCohortRestoreCore(state, legacySoundRandom: replayVersion == 0);
+
+    private IAuthoritativePreparedCohortRestore PrepareCohortRestoreCore(
+        AuthoritativeModuleCohortState state, bool legacySoundRandom)
     {
         ArgumentNullException.ThrowIfNull(state);
         return WithActiveState(active => {
@@ -385,6 +400,8 @@ public sealed class StoreSimulationExecutor
             var candidate = active.CohortCandidateFactory!(decoded)
                 ?? throw new InvalidDataException(
                     "The Diablo cohort candidate factory returned no candidate.");
+            if (legacySoundRandom)
+                candidate.Simulation.UseLegacySoundRandomForReplay();
             var candidateRuntime = candidate.CreateRuntime();
             var actualState = candidate.Simulation.CaptureCohortState(candidateRuntime);
             var actualCohort = CreateModuleCohortState(actualState);
@@ -907,6 +924,11 @@ public sealed class StoreSimulationExecutor
             return 0;
         });
     }
+
+    public AudioEventWatermark CaptureAudioWatermark() => WithActiveState(state => new AudioEventWatermark {
+        StreamId = state.AudioStreamId,
+        ThroughSequence = state.Simulation.WorldState.NativeAudioSequence,
+    });
 
     public EventBatch? DrainEvents(string sessionId, uint entityId, ulong tick)
     {

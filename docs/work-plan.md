@@ -220,7 +220,8 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
   published audio identity and inventory alongside the art packs. Effects refill on an audio worker.
   Launches stage selected packs, and setup reclaims art once all current markers and leases release it.
 - B2 publishes scoped native cues with the chosen variant. B3 plays live, admitted cues and footsteps
-  through the native mixer and stops speech on dismissal or scene change. Audible verification remains.
+  through the native mixer and stops speech on dismissal or scene change. B2 review aligned shared
+  combat RNG and added an initial audio sequence watermark. Audible verification remains.
 - B4 binds streamed music to the title and admitted dungeon family, keeps playback through same-family
   transitions and focus mutes, and uses native samples for interface actions. A4 can yield the music
   channel during movies.

@@ -438,6 +438,7 @@ public sealed partial class AuthoritativeTcpServer
             var tick = commandServer.CurrentTick;
             var snapshot = snapshotProvider?.CreateSnapshot(session.Id, session.EntityId, tick);
             if (snapshot is not null) {
+                snapshot.AudioBaseline = eventProvider?.CaptureAudioWatermark();
                 snapshot.ContentManifestHash = handshake.Identity.ContentManifestHash;
                 snapshot.RulesetIdentityHash = handshake.Identity.RulesetIdentityHash;
                 AuthoritativeSnapshotValidator.Validate(snapshot);

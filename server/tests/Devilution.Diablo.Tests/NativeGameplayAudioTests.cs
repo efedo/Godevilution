@@ -7,6 +7,52 @@ namespace Devilution.Diablo.Tests;
 public sealed class NativeGameplayAudioTests
 {
     [Theory]
+    [InlineData(1, 0, false)]
+    [InlineData(8, 0, true)]
+    [InlineData(8, 75, false)]
+    public void PvpFireboltConsumesTheVoiceEvenWithoutHitRecovery(int damage, int resistance, bool recovery)
+    {
+        // Native Plr2PlrMHit draws hit, damage and ArghClang; no shield is equipped.
+        Assert.Equal((2156045615U, recovery), RunFirebolt(damage, resistance, audible: false));
+        Assert.Equal((2156045615U, recovery), RunFirebolt(damage, resistance, audible: true));
+    }
+
+    internal static (uint Random, bool Recovery) RunFirebolt(int damage, int resistance, bool audible)
+    {
+        var assets = new NativeShrineTestFixture(1, 0, nativeMovement: true);
+        var geometry = new AuthoritativeWorld();
+        geometry.AddLevel(new(5, 112, 112));
+        var world = new DiabloWorldState(world: geometry);
+        var random = new DeterministicLegacyRandom(0);
+        var rules = AuthoritativeCombatRules.LoadTsv("combat.tsv", CatacombsAiNativeOracle.ReadShipped("combat.tsv"), 0);
+        var processor = new DiabloCombatCommandProcessor(world, assets.Spells, rules, random,
+            playerClasses: assets.Classes, playerAnimations: assets.Simulation.PlayerAnimations, useNativePlayerActionTiming: true);
+        var owner = SolidObjectMovementTests.Player(5, 39, 40);
+        owner.EntityId = 8;
+        owner.FriendlyMode = false;
+        owner.Attributes = owner.Attributes with { Magic = new(100, 100) };
+        var target = SolidObjectMovementTests.Player(5, 40, 40);
+        target.Equipment.Clear();
+        if (resistance != 0) target.Equipment.Add(new(0, 12, AuthoritativeItemState.Empty with {
+            StatFlag = true, Magical = 1, Identified = true, PlusFireResistance = resistance,
+        }));
+        var projectile = new AuthoritativeProjectile(1234, owner.EntityId, target.EntityId, 1, 5, 40, 40, 40, 40,
+            damage, AuthoritativeDamageType.Fire, 0, 5) { Behavior = AuthoritativeProjectileBehavior.Firebolt };
+        world.Projectiles.Add(projectile.EntityId, projectile);
+        if (audible) world.EnableNativeAudio();
+        using var sound = world.NativeAudio?.Begin(1, [owner, target]);
+        processor.AdvanceTick(1, [owner, target]);
+        Assert.True(target.Life < target.LifeMaximum);
+        if (audible) {
+            var voice = Assert.Single(world.DrainNativeAudio(target.EntityId),
+                cue => cue.SourceId == target.EntityId && cue.SoundId.StartsWith("sfx/Warrior69", StringComparison.Ordinal));
+            Assert.Equal(DiabloNativeAudioCatalog.Variant("Warrior69", new DeterministicLegacyRandom(22695478).GenerateRnd(2)),
+                voice.SoundId["sfx/".Length..]);
+        }
+        return (random.State, target.CombatMode == DiabloPlayerCombatMode.GotHit);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(1)]
     public void NativeWalkingEmitsOnlyTheTwoAdmittedFootsteps(uint level)

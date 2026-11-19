@@ -116,4 +116,48 @@ public sealed partial class LocalLauncherBehaviorTests
             """, "tools/run-auto-capture.ps1");
         Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
     }
+    [Fact]
+    public void AutoCaptureHoldsItsPublishedPackLeaseUntilTheStagingChildReturns()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var script = BuildPowerShellHarness([], """
+            $work = Join-Path ([IO.Path]::GetTempPath()) ('Godevilution-AutoCapture-' + [guid]::NewGuid().ToString('N'))
+            $tools = Join-Path $work 'tools'
+            $client = Join-Path $work 'godot-client'
+            $generation = Join-Path $client 'Devilution.Client/assets/native-scenes/setup-0123456789abcdef'
+            New-Item -ItemType Directory -Path $tools, $generation -Force | Out-Null
+            try {
+                Copy-Item -LiteralPath $launcherPath -Destination (Join-Path $tools 'run-auto-capture.ps1')
+                $source = Split-Path (Split-Path $launcherPath -Parent) -Parent
+                Copy-Item -LiteralPath (Join-Path $source 'godot-client/LocalClient.ProfileHelpers.ps1') -Destination $client
+                [IO.File]::WriteAllText((Join-Path $generation 'native-scene-catalog.json'), '{}')
+                $statePath = Join-Path $work 'current.json'
+                @{ profileDirectory = $work; scenePack = 'res://assets/native-scenes/setup-0123456789abcdef/native-scene-catalog.json' } |
+                    ConvertTo-Json | Set-Content -LiteralPath $statePath
+                @'
+            param($Automated, $AcceptancePhase, $PersistenceMode, $CathedralNativeTownProfileDirectory,
+                $SessionDirectory, $ClientBuildConfiguration, $TickRateHz, $QuitAfterSeconds, $TownCaptureSmoke)
+            $leasePath = Join-Path $PSScriptRoot 'Devilution.Client/assets/native-scenes/setup-0123456789abcdef/.lease'
+            try { $exclusive = [IO.File]::Open($leasePath, 'OpenOrCreate', 'ReadWrite', 'None') }
+            catch [IO.IOException] { $exclusive = $null }
+            if ($null -ne $exclusive) { $exclusive.Dispose(); throw 'Auto capture left the staged generation reclaimable.' }
+            # Stand-in staging child. Stop after proving the lease without launching Godot.
+            throw 'staging child observed lease'
+            '@ | Set-Content -LiteralPath (Join-Path $client 'run-local-client.ps1')
+                try {
+                    & (Join-Path $tools 'run-auto-capture.ps1') -OutputDirectory (Join-Path $work 'output') -SetupStatePath $statePath -ClientBuildConfiguration Debug
+                    throw 'Staging child did not run.'
+                } catch {
+                    if ($_.Exception.Message -ne 'staging child observed lease') { throw }
+                }
+                $released = [IO.File]::Open((Join-Path $generation '.lease'), 'Open', 'ReadWrite', 'None')
+                $released.Dispose()
+            } finally {
+                Remove-Item -LiteralPath $work -Recurse -Force
+            }
+            'PASS'
+            """, "tools/run-auto-capture.ps1");
+        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+    }
+
 }

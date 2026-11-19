@@ -32,33 +32,7 @@ if ($AuthoredContent -and ($SetupOnly -or $DiabloArchive)) {
     throw '-AuthoredContent cannot be combined with native setup options.'
 }
 
-function Read-NativeSetupForLaunch {
-    # Share the publication mutex until the selected generation has a reader lease.
-    $sceneRoot = Join-Path $repositoryRoot 'godot-client/Devilution.Client/assets/native-scenes'
-    $lockPath = Join-Path $sceneRoot '.native-art-publication.lock'
-    $wait = [Diagnostics.Stopwatch]::StartNew()
-    while ($true) {
-        try {
-            $publication = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
-            break
-        } catch [IO.IOException] {
-            if ($wait.Elapsed.TotalSeconds -ge 30) { throw }
-            Start-Sleep -Milliseconds 25
-        }
-    }
-    try {
-        $state = Get-Content -LiteralPath (Join-Path $setupRoot 'current.json') -Raw | ConvertFrom-Json
-        $lease = $null
-        if (-not $SetupOnly) {
-            $catalog = Join-Path $repositoryRoot ('godot-client/Devilution.Client/' + $state.scenePack.Substring('res://'.Length))
-            if (-not (Test-Path -LiteralPath $catalog -PathType Leaf)) { throw "The published scene catalog disappeared: $catalog" }
-            $lease = [IO.File]::Open((Join-Path (Split-Path $catalog -Parent) '.lease'), 'OpenOrCreate', 'Read', 'Read')
-        }
-        return @{ State = $state; Lease = $lease }
-    } finally {
-        $publication.Dispose()
-    }
-}
+. (Join-Path $repositoryRoot 'godot-client/LocalClient.ProfileHelpers.ps1')
 
 $launchArguments = @{}
 $packs = @{}
@@ -76,7 +50,7 @@ if (-not $AuthoredContent) {
     } elseif ($setupExit -ne 0) {
         throw "Native setup failed with exit $setupExit."
     } else {
-        $setup = Read-NativeSetupForLaunch
+        $setup = Read-PublishedNativeSetup $repositoryRoot (Join-Path $setupRoot 'current.json') -WithoutLease:$SetupOnly
         $state = $setup.State
         $artLease = $setup.Lease
         foreach ($name in $packVariables.Keys) { $packs[$packVariables[$name]] = [string]$state.$name }

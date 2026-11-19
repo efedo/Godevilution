@@ -49,21 +49,6 @@ internal static partial class DiabloNativeAudioCatalog
     internal static string? Missile(string nativeId, bool impact)
         => MissileSounds.Value.TryGetValue(nativeId, out var sounds) ? impact ? sounds.Hit : sounds.Cast : null;
 
-    // A few sound-only draws (e.g. the hero's swing) are absent from the gameplay port.
-    // Preview RndSFX's choice on the current seed without advancing that gameplay stream.
-    internal static string? PreviewVariant(string? sound, uint state, int variants)
-    {
-        if (sound is null)
-            return null;
-        return Variant(sound, PreviewChoice(state, variants));
-    }
-
-    internal static int PreviewChoice(uint state, int variants)
-    {
-        var next = unchecked((int)(0x015A4E35U * state + 1U));
-        return next == int.MinValue ? 0 : (Math.Abs(next) >> 16) % variants;
-    }
-
     internal static string? Variant(string? sound, int choice)
     {
         if (sound is null)

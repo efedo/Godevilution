@@ -100,15 +100,24 @@ public sealed class LeasedAuthoritativeGameHostAdapter
         return WithAdapter(adapter => RequireCohortAdapter(adapter).IsEntityIdOccupied(entityId));
     }
 
-    public IAuthoritativePreparedCohortRestore PrepareCohortRestore(
-        AuthoritativeModuleCohortState state)
+    public IAuthoritativePreparedCohortRestore PrepareCohortRestore(AuthoritativeModuleCohortState state)
+        => PrepareCohortRestoreCore(state, replayVersion: null);
+
+    public IAuthoritativePreparedCohortRestore PrepareCohortRestoreForReplay(
+        AuthoritativeModuleCohortState state, uint replayVersion)
+        => PrepareCohortRestoreCore(state, replayVersion);
+
+    private IAuthoritativePreparedCohortRestore PrepareCohortRestoreCore(
+        AuthoritativeModuleCohortState state, uint? replayVersion)
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(state);
         operationBarrier.EnterReadLock();
         try {
             using var lease = rulesets.Acquire();
-            var prepared = RequireCohortAdapter(lease.Activation.Target).PrepareCohortRestore(state);
+            var adapter = RequireCohortAdapter(lease.Activation.Target);
+            var prepared = replayVersion is { } version
+                ? adapter.PrepareCohortRestoreForReplay(state, version) : adapter.PrepareCohortRestore(state);
             try {
                 return new PreparedCohortRestore(this, lease.Activation, prepared);
             } catch (Exception failure) {
@@ -287,6 +296,9 @@ public sealed class LeasedAuthoritativeGameHostAdapter
         ThrowIfDisposed();
         return WithAdapter(adapter => adapter.CreateSnapshot(sessionId, entityId, tick));
     }
+
+    public AudioEventWatermark? CaptureAudioWatermark()
+        => WithAdapter(adapter => adapter.CaptureAudioWatermark());
 
     public EventBatch? DrainEvents(string sessionId, uint entityId, ulong tick)
     {

@@ -45,6 +45,10 @@ public interface IAuthoritativeGameCohortAdapter
     IAuthoritativePreparedCohortRestore PrepareCohortRestore(
         AuthoritativeModuleCohortState state);
 
+    /** Selects the recorded simulation rules without affecting ordinary checkpoint restores. */
+    IAuthoritativePreparedCohortRestore PrepareCohortRestoreForReplay(
+        AuthoritativeModuleCohortState state, uint replayVersion) => PrepareCohortRestore(state);
+
     void CommitCohortRestore(IAuthoritativePreparedCohortRestore prepared);
 }
 

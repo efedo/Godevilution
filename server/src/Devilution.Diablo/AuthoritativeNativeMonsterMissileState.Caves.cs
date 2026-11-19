@@ -28,10 +28,11 @@ public sealed partial record AuthoritativeNativeMonsterMissileState
             AuthoritativeNativeMonsterMissileKind.Inferno => (AuthoritativeProjectileBehavior.InfernoSegment, AuthoritativeDamageType.Fire, 0, 30, SourceNativeTypeId is >= 85 and <= 88),
             AuthoritativeNativeMonsterMissileKind.BloodStar => (AuthoritativeProjectileBehavior.BloodStar, AuthoritativeDamageType.Magic, 16, 256, SourceNativeTypeId is 44 or >= 101 and <= 104),
             AuthoritativeNativeMonsterMissileKind.BloodStarExplosion => (AuthoritativeProjectileBehavior.BloodStar, AuthoritativeDamageType.Magic, 0, SourceNativeTypeId is 102 or 103 or 104 ? 6 : 7, SourceNativeTypeId is 44 or >= 101 and <= 104),
-            AuthoritativeNativeMonsterMissileKind.Rhino => (AuthoritativeProjectileBehavior.SnakeCharge, AuthoritativeDamageType.Physical, 18, 256, SourceNativeTypeId is >= 89 and <= 92),
+            AuthoritativeNativeMonsterMissileKind.Rhino => (AuthoritativeProjectileBehavior.SnakeCharge, AuthoritativeDamageType.Physical, 18, 256, SourceNativeTypeId is >= 64 and <= 67 or >= 89 and <= 92),
             _ => throw new InvalidDataException("A native Caves missile kind is invalid."),
         };
         var explosion = Kind == AuthoritativeNativeMonsterMissileKind.BloodStarExplosion;
+        var maximumChargeTicks = SourceNativeTypeId is >= 64 and <= 67 ? 512 : 6;
         if (!sourceValid || p.SpellId == 0 || p.SourceEntityId == 0 || p.LevelId == 0
             || p.Behavior != behavior || p.DamageType != damageType || p.Speed != speed
             || p.Phase != (explosion ? AuthoritativeProjectilePhase.Impact : AuthoritativeProjectilePhase.Travel)
@@ -42,7 +43,7 @@ public sealed partial record AuthoritativeNativeMonsterMissileState
             || p.OriginalDirection is < 0 or > 7 || p.ImpactLifetime != 0 || p.AreaRadius != 0
             || p.Damage is < 0 or > 20000
             || p.PathIndex < 0 || p.PathIndex > (Kind == AuthoritativeNativeMonsterMissileKind.InfernoControl ? 2 : 0)
-            || p.PathTicks < 0 || p.PathTicks > (Kind == AuthoritativeNativeMonsterMissileKind.Rhino ? 6 : 0)
+            || p.PathTicks < 0 || p.PathTicks > (Kind == AuthoritativeNativeMonsterMissileKind.Rhino ? maximumChargeTicks : 0)
             || Kind == AuthoritativeNativeMonsterMissileKind.Rhino && (MissileDistance != p.PathTicks || p.Damage != 0 || p.RemainingTicks != 256)
             || Kind is AuthoritativeNativeMonsterMissileKind.ThinLightningControl or AuthoritativeNativeMonsterMissileKind.InfernoControl && p.Damage != 0
             || explosion && p.Damage != 0
@@ -53,7 +54,7 @@ public sealed partial record AuthoritativeNativeMonsterMissileState
         if (Kind == AuthoritativeNativeMonsterMissileKind.Rhino) {
             (drawX, drawY) = p.OriginalDirection switch { 6 => (1, 0), 2 => (0, 1), 0 or 1 or 7 => (1, 1), _ => (0, 0) };
             if (p.TraveledX != (long)p.VelocityX * p.PathTicks || p.TraveledY != (long)p.VelocityY * p.PathTicks)
-                throw new InvalidDataException("A native Snake charge changed its fixed-point clock.");
+                throw new InvalidDataException("A native Rhino missile changed its fixed-point clock.");
         }
         if ((p.PositionX != tile.X || p.PositionY != tile.Y)
             && (p.PositionX != tile.X + drawX || p.PositionY != tile.Y + drawY))

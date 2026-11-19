@@ -10,7 +10,7 @@ internal sealed class DiabloNativeAudio
     private readonly Dictionary<uint, Queue<DiabloNativeAudioCue>> pending = new();
     private IReadOnlyList<AuthoritativePlayerState>? audience;
     private ulong tick;
-    private ulong sequence;
+    internal ulong Sequence { get; private set; }
     private ulong dialogueTick;
     private readonly HashSet<(uint Recipient, uint Source, int Message)> dialogueKeys = [];
     private readonly List<(ulong Tick, string Sound, AuthoritativePlayerState Player, uint Level)> delayed = [];
@@ -61,7 +61,7 @@ internal sealed class DiabloNativeAudio
         if (audience is null || sourceId == 0)
             return;
 
-        var cue = new DiabloNativeAudioCue(++sequence, tick, soundId, level, x, y, sourceId, recipientId);
+        var cue = new DiabloNativeAudioCue(++Sequence, tick, soundId, level, x, y, sourceId, recipientId);
         lock (pending) {
             foreach (var player in audience) {
                 if (player.EntityId == 0 || player.LevelId != level
@@ -107,6 +107,8 @@ public sealed partial class DiabloWorldState
     internal DiabloNativeAudio? NativeAudio { get; private set; }
 
     public void EnableNativeAudio() => NativeAudio ??= new();
+
+    public ulong NativeAudioSequence => NativeAudio?.Sequence ?? 0;
 
     public DiabloNativeAudioCue[] DrainNativeAudio(uint entityId) => NativeAudio?.Drain(entityId) ?? [];
 

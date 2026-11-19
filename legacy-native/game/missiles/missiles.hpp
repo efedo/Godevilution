@@ -456,6 +456,7 @@ void RedoMissileFlags();
 
 #ifdef BUILD_TESTING
 void TestRotateBlockedMissile(Missile &missile);
+DVL_API_FOR_TEST bool PlayerMissileHitPlayerForTesting(const Player &owner, Player &target, int damage, bool *blocked);
 #endif
 
 /** Original MonsterMHit, with a controlled damage range and collision distance. */

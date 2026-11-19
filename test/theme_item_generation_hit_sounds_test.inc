@@ -29,6 +29,8 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 		{ "melee-zero", "melee", MT_NZOMBIE, 1, 0, Zero },
 		{ "melee-petrified", "melee", MT_NZOMBIE, 1, 0, Petrified },
 		{ "melee-miss", "melee", MT_NZOMBIE, 1, 2588, 0 },
+		{ "swing-hit", "melee", MT_NZOMBIE, 1, 0, Petrified },
+		{ "swing-miss", "melee", MT_NZOMBIE, 1, 0, 0 },
 		{ "melee-crown", "melee", MT_NZOMBIE, 1, 0, Crown },
 		{ "melee-negative", "melee", static_cast<_monster_id>(85), 10, 2557708932U, Jester },
 		{ "melee-wake", "melee", static_cast<_monster_id>(81), 1, 0, Sleeping },
@@ -124,7 +126,7 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 			tileAt(actor->position.tile).setMonster(static_cast<int16_t>(actor->getId() + 1));
 			actor->enemyPosition = actor->position.last = MyPlayer->position.future;
 			actor->hitPoints = actor->maxHitPoints = 6400;
-			actor->armorClass = std::string_view(value.name) == "melee-miss" ? 100 : 0;
+			actor->armorClass = (std::string_view(value.name) == "melee-miss" || std::string_view(value.name) == "swing-miss") ? 100 : 0;
 			actor->resistance = (value.flags & Immune) != 0 ? IMMUNE_FIRE | IMMUNE_LIGHTNING : (value.flags & Resist) != 0 ? RESIST_FIRE | RESIST_LIGHTNING : 0;
 			actor->mode = (value.flags & Petrified) != 0 ? MonsterMode::Petrified : MonsterMode::Stand;
 			actor->flags &= ~(MFLAG_HIDDEN | MFLAG_ALLOW_SPECIAL);
@@ -175,7 +177,29 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
                 tileAt(MyPlayer->position.tile).setPlayer(1);
             }
 			bool admitted = true;
-			if (std::string_view(value.source) == "melee") {
+			std::array<uint32_t, 3> swingTicks {};
+			const bool timedSwing = std::string_view(value.name).starts_with("swing-");
+			if (timedSwing) {
+				MyPlayer->InvBody[INVLOC_HAND_LEFT]._iClass = ICLASS_WEAPON;
+				MyPlayer->InvBody[INVLOC_HAND_LEFT]._iDurability = DUR_INDESTRUCTIBLE;
+				if ((value.flags & Petrified) == 0) {
+					// Keep the target stationary through the three player frames.
+					const auto &hit = actor->type().getAnimData(MonsterGraphic::GotHit);
+					actor->mode = MonsterMode::HitRecovery;
+					actor->animInfo.setNewAnimation(hit.spritesForDirection(actor->direction), hit.frames, hit.rate);
+				}
+				MyPlayer->_pmode = PM_ATTACK;
+				MyPlayer->direction = GetDirection(MyPlayer->position.tile, actor->position.tile);
+				ASSERT_GE(MyPlayer->_pAFNum, 3);
+				MyPlayer->animInfo.setNewAnimation(std::nullopt, MyPlayer->_pAFrames, 1);
+				MyPlayer->animInfo.currentFrame = MyPlayer->_pAFNum - 3;
+				for (size_t tick = 0; tick < swingTicks.size(); ++tick) {
+					TestPlayerProcessAttackCommand(*MyPlayer, false);
+					MyPlayer->animInfo.processAnimation();
+					ProcessMonsters(); // Match the managed tick, including native Q6 health regeneration.
+					swingTicks[tick] = GetLCGEngineState();
+				}
+			} else if (source == "melee") {
                 Missiles.clear();
                 if ((value.flags & Fire) != 0) AddMissile(actor->position.tile, { 1, 0 }, Direction::South, MissileID::WeaponExplosion, TARGET_MONSTERS, *MyPlayer, 0, 0);
                 if ((value.flags & Lightning) != 0) AddMissile(actor->position.tile, { 2, 0 }, Direction::South, MissileID::WeaponExplosion, TARGET_MONSTERS, *MyPlayer, 0, 0);
@@ -204,10 +228,39 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 			row.String("name", value.name); row.String("source", value.source); row.Number("type", value.type);
 			row.Number("damage", value.damage); row.Number("seed", value.seed); row.Number("flags", value.flags);
 			row.Boolean("admitted", admitted); row.Number("random", GetLCGEngineState());
+			if (timedSwing) {
+				row.Key("randomTicks");
+				WriteArray(out, swingTicks, [&](uint32_t seed) { out << seed; });
+			}
 			row.Number("monsterLife", actor->hitPoints); row.Number("playerLife", MyPlayer->life.current);
             row.Number("playerMana", MyPlayer->mana.current);
             row.Number("playerLifeBase", MyPlayer->life.base); row.Number("playerManaBase", MyPlayer->mana.base);
 			row.Number("x", actor->position.tile.x); row.Number("y", actor->position.tile.y);
+		}
+		out << ']';
+		doc.Key("playerFirebolts");
+		out << '[';
+		first = true;
+		for (const auto [damage, resistance] : std::array<std::pair<int, int>, 3> { { { 1, 0 }, { 8, 0 }, { 8, 75 } } }) {
+			ASSERT_NE(PrepareCatacombsActor(5, MT_NZOMBIE, nullptr), nullptr);
+			Player owner {};
+			owner._pClass = HeroClass::Sorcerer;
+			owner.setCharacterLevel(1);
+			owner.attributes.magic.current = 100;
+			owner.friendlyMode = false;
+			MyPlayer->pLvlLoad = 0;
+			MyPlayer->_pFireResist = static_cast<int8_t>(resistance);
+			SetRndSeed(0);
+			bool blocked = false;
+			ASSERT_TRUE(PlayerMissileHitPlayerForTesting(owner, *MyPlayer, damage, &blocked));
+			ASSERT_FALSE(blocked);
+			if (!first) out << ',';
+			first = false;
+			JsonObject row(out);
+			row.Number("damage", damage);
+			row.Number("resistance", resistance);
+			row.Number("random", GetLCGEngineState());
+			row.Boolean("recovery", MyPlayer->_pmode == PM_GOTHIT);
 		}
 		out << ']';
 	}

@@ -565,15 +565,48 @@ function Assert-NoReparseAncestry([string]$Path, [string]$Purpose) {
     }
 }
 
+function Read-PublishedNativeSetup([string]$RepositoryRoot, [string]$StatePath, [switch]$WithoutLease) {
+    # Share the publication mutex until the selected generation has a reader lease.
+    $sceneRoot = Join-Path $RepositoryRoot 'godot-client/Devilution.Client/assets/native-scenes'
+    $lockPath = Join-Path $sceneRoot '.native-art-publication.lock'
+    $wait = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        try {
+            $publication = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+            break
+        } catch [IO.IOException] {
+            if ($wait.Elapsed.TotalSeconds -ge 30) { throw }
+            Start-Sleep -Milliseconds 25
+        }
+    }
+    try {
+        $state = Get-Content -LiteralPath $StatePath -Raw | ConvertFrom-Json
+        $lease = $null
+        if (-not $WithoutLease) {
+            if ($state.scenePack -notmatch '^res://assets/native-scenes/setup-[0-9a-f]{16}(-[0-9a-f]{32})?/native-scene-catalog\.json$') {
+                throw 'Native setup did not select a published scene pack.'
+            }
+            $catalog = Join-Path $RepositoryRoot ('godot-client/Devilution.Client/' + $state.scenePack.Substring('res://'.Length))
+            if (-not (Test-Path -LiteralPath $catalog -PathType Leaf)) { throw "The published scene catalog disappeared: $catalog" }
+            $lease = [IO.File]::Open((Join-Path (Split-Path $catalog -Parent) '.lease'), 'OpenOrCreate', 'Read', 'Read')
+        }
+        return @{ State = $state; Lease = $lease }
+    } finally {
+        $publication.Dispose()
+    }
+}
+
 function Test-IncludeIsolatedProjectEntry([string]$Root, [IO.FileSystemInfo]$Entry) {
-    if ($Entry.Name -in @('.native-art-current', '.native-art-publication.lock', '.lease')) { return $false }
+    if ($Entry.Name -in @('.native-art-current', '.native-art-builds', '.native-art-publication.lock', '.lease')) { return $false }
     if ($Entry -isnot [IO.DirectoryInfo] -or $Entry.Name -notlike '*setup-*') { return $true }
 
     $relative = Get-ProjectRelativePath $Root $Entry.FullName
-    if ($relative -notmatch '^assets/native-(?<kind>players|scenes|towners|objects|monsters|items|missiles|ui|audio)/(?<generation>\.?setup-[0-9a-f]{16}(-[0-9a-f]{32})?)$') {
+    if ($relative -match '^assets/native-(players|scenes|towners|objects|monsters|items|missiles|ui|audio)/\.\.?setup-[0-9a-f]{16}(-[0-9a-f]{32})?(\.staging-[0-9a-f]{32})?$') {
+        return $false
+    }
+    if ($relative -notmatch '^assets/native-(?<kind>players|scenes|towners|objects|monsters|items|missiles|ui|audio)/setup-[0-9a-f]{16}(-[0-9a-f]{32})?$') {
         return $true
     }
-    if ($Matches.generation.StartsWith('.')) { return $false }
     $kind = $Matches.kind.TrimEnd('s').ToUpperInvariant()
     $catalog = [Environment]::GetEnvironmentVariable("GODEVILUTION_NATIVE_$($kind)_PACK")
     # Setup can reclaim other generations while we hash and copy the selected, leased packs.

@@ -1,6 +1,7 @@
 using Devilution.Diablo;
 using Devilution.Protocol.V1;
 using Devilution.Server.Protocol;
+using Devilution.Server.Commands;
 using Devilution.Server.Stores;
 using Devilution.Tests;
 using Google.Protobuf;
@@ -44,6 +45,42 @@ public sealed class NativeAudioPublicationTests
         await host.PollAsync(2);
         Assert.Single(host.Model.RecentAudioEvents);
         Assert.Equal(before, Checkpoint(audible, hero));
+    }
+
+    [Fact]
+    public async Task ImmediateCommandAtTheReconnectTickPlaysWhileAlreadyPublishedAudioDoesNot()
+    {
+        var fixture = new NativeShrineTestFixture(5, 13);
+        var hero = NativeShrineHostPublicationTests.Player(fixture, 5);
+        fixture.World.EnableNativeAudio();
+        const ulong tick = 20;
+        var stream = ByteString.CopyFrom(new byte[16]);
+        await using var host = new NativeTrapHostPublicationTests.SnapshotHost(tick,
+            t => DiabloProtocolMapper.ToProtocolSnapshot(fixture.Simulation.CapturePresentationSnapshot(hero, t), spells: fixture.Spells),
+            _ => { },
+            drain: t => DiabloProtocolMapper.AppendNativeAudio(null, fixture.World.DrainNativeAudio(hero.EntityId), stream, t),
+            watermark: () => new AudioEventWatermark { StreamId = stream, ThroughSequence = fixture.World.NativeAudioSequence },
+            execute: (command, at) => {
+                var result = fixture.Simulation.Execute(hero, new DiabloOperateObjectIntent(command.OperateObjectRequested.ObjectEntityId), at, [hero]);
+                Assert.True(result.Succeeded);
+                return CommandExecutionResult.Accepted;
+            }, clockGated: false);
+        await host.ConnectAsync();
+        // An earlier operation can leave a cue in the participant's queue across reconnect.
+        using (fixture.World.NativeAudio!.Begin(tick, [hero]))
+            fixture.World.PlayNativeEffect("DoorOpen", fixture.Shrine);
+        var baseline = await host.ReconnectAsync();
+        Assert.Equal(tick, host.Model.Snapshot!.Tick);
+        Assert.Equal(1UL, baseline.AudioBaseline.ThroughSequence);
+        Assert.Null(host.Model.Snapshot.AudioBaseline);
+        var receipt = await host.ExecuteImmediateAsync(new Command {
+            ClientSequence = 1, RequestedTick = tick, OperateObjectRequested = new() { ObjectEntityId = fixture.Shrine.EntityId },
+        });
+        Assert.Equal(CommandStatus.Accepted, receipt.Status);
+        Assert.Equal(tick, receipt.AppliedTick);
+        var played = Assert.Single(host.Model.RecentAudioEvents);
+        Assert.Equal((tick, 2UL), (played.Tick, played.Sequence));
+        Assert.StartsWith("sfx/OperateShrine", played.SoundId);
     }
 
     [Fact]

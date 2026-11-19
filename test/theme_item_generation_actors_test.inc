@@ -120,7 +120,7 @@ struct CatacombsAiLane {
 template <size_t LaneCount, typename PrepareActor>
 void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesystem::path &root, const char *fileName,
     const char *format, const char *policy, const std::array<CatacombsAiLane, LaneCount> &lanes, bool recordMissiles,
-    const std::function<void(const CatacombsAiLane &, Monster &, int)> &beforeTick = {})
+    const std::function<void(const CatacombsAiLane &, Monster &, int)> &beforeTick = {}, int tickCount = 300)
 {
 	struct ExecutionGuard {
 		bool sound = gbSndInited, headless = HeadlessMode, missilePreFlag = MissilePreFlag;
@@ -141,7 +141,6 @@ void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesys
 	LoadPlayerDataFiles();
 	LoadMissileData();
 
-	constexpr int TickCount = 300;
 	constexpr int DurableLife = 2000 << 6;
 	const std::unique_ptr<uint8_t[]> placeholderSprites = MakePlaceholderClxList(32);
 	std::ofstream stream(root / fileName, std::ios::binary | std::ios::trunc);
@@ -152,7 +151,7 @@ void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesys
 		document.Number("version", 1);
 		document.String("policy", policy);
 		document.Number("caseCount", lanes.size());
-		document.Number("tickCount", TickCount);
+		document.Number("tickCount", tickCount);
 		document.Key("cases");
 		stream << '[';
 		bool firstCase = true;
@@ -263,7 +262,7 @@ void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesys
 			row.Number("initialRandom", GetLCGEngineState());
 			row.Key("ticks");
 			stream << '[';
-			for (int tick = 0; tick < TickCount; ++tick) {
+			for (int tick = 0; tick < tickCount; ++tick) {
 				if (beforeTick) beforeTick(lane, *actor, tick);
 				if (lane.doorType >= 0 || lane.blockedStart) {
 					for (Tile &tile : tiles()) tile.removeFlags(DungeonFlag::Visible);
@@ -612,4 +611,27 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeHellAi)
             }
         });
     visibleTransparencyRegions() = savedTransparency;
+}
+
+/** Force the first native Fallen rally and Horned charge, then record actual per-tick mode and RNG. */
+TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterSoundVariants)
+{
+	const char *directory = std::getenv("GODEVILUTION_MONSTER_SOUND_VARIANT_ORACLE_DIRECTORY");
+	if (directory == nullptr || *directory == '\0') GTEST_SKIP() << "Select an empty monster sound variant directory.";
+	const auto root = std::filesystem::absolute(directory);
+	ASSERT_TRUE(std::filesystem::is_directory(root) && std::filesystem::is_empty(root));
+	const std::array<CatacombsAiLane, 2> lanes { {
+		{ "fallen-rally", 5, MT_BFALLSP, 56, -1, -1, false, -1, false, 0, 0 },
+		{ "horned-charge", 7, MT_HORNED, 55, -1, -1, false, -1, false, 0, 5 },
+	} };
+	CaptureNativeCatacombsAiLanes(
+	    [this](const CatacombsAiLane &lane) { return PrepareCatacombsActor(lane.depth, lane.type, nullptr, lane.x); },
+	    root, "native-monster-sound-variants.json", "godevilution-monster-sound-variants",
+	    "prepared-original-diablo-live-rally-and-rhino-charge", lanes, true,
+	    [](const CatacombsAiLane &lane, Monster &actor, int tick) {
+		    if (tick == 0 && lane.type == MT_BFALLSP) {
+			    actor.animInfo.currentFrame = actor.animInfo.numberOfFrames - 1;
+			    actor.animInfo.tickCounterOfCurrentFrame = actor.animInfo.ticksPerFrame - 1;
+		    }
+	    }, 12);
 }
