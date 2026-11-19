@@ -25,12 +25,7 @@ public partial class Main
             desiredGameSpeed = configured;
             return;
         }
-        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE")))
-            return;
-        var settings = new ConfigFile();
-        if (settings.Load(SettingsPath) == Error.Ok)
-            desiredGameSpeed = GameSpeedLimits.NearestStep((uint)Math.Clamp(
-                settings.GetValue("gameplay", "game_speed", 1).AsInt32(), 1, (int)GameSpeedLimits.Maximum));
+        desiredGameSpeed = options.GameSpeed;
     }
 
     /** A new client re-requests the saved speed once the server offers control. */
@@ -41,21 +36,31 @@ public partial class Main
             target.RequestGameSpeed(desiredGameSpeed);
     }
 
+    private ClientSpeedOption CurrentSpeedOption() => client is { } active
+        ? new(active.ServerGameMode, active.IsConnected, active.CanControlGameSpeed, active.GameSpeedMultiplier)
+        : new(GameMode.Unspecified, false, false, GameSpeedLimits.Minimum);
+
+    private void SetOptionsGameSpeed(uint step)
+    {
+        if (CurrentSpeedOption().TryRequest(step, out var request)) RequestGameSpeed(request);
+    }
+
     private void AdjustGameSpeed(int direction)
     {
-        if (client is { } active && active.IsConnected && !active.CanControlGameSpeed) {
-            hud?.SetStatus($"Game speed {active.GameSpeedMultiplier}x is set by the host");
+        var capability = CurrentSpeedOption();
+        if (capability.Connected && !capability.Editable) {
+            hud?.SetStatus($"Game speed {capability.Applied}x is set by the host");
             return;
         }
-        desiredGameSpeed = GameSpeedLimits.Step(desiredGameSpeed, direction);
-        client?.RequestGameSpeed(desiredGameSpeed);
-        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE"))) {
-            var settings = new ConfigFile();
-            settings.Load(SettingsPath);
-            settings.SetValue("gameplay", "game_speed", (int)desiredGameSpeed);
-            settings.Save(SettingsPath);
-        }
-        hud?.SetStatus($"Game speed {desiredGameSpeed}x requested (+ faster, - slower)");
+        RequestGameSpeed(GameSpeedLimits.Step(desiredGameSpeed, direction));
+    }
+
+    private void RequestGameSpeed(uint speed)
+    {
+        desiredGameSpeed = speed;
+        client?.RequestGameSpeed(speed);
+        SetClientOptions(options with { GameSpeed = speed });
+        hud?.SetStatus($"Game speed {speed}x requested (+ faster, - slower)");
     }
 
     /** Reports each acknowledgement once on the status line. */

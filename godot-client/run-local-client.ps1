@@ -991,11 +991,12 @@ function New-GodotProcess(
     [bool]$Headless,
     [bool]$SuppressCrashDialog,
     [string]$StandardOutputPath,
-    [string]$StandardErrorPath) {
+    [string]$StandardErrorPath,
+    [switch]$UsePersistentUserData) {
     $stageRoot = Join-Path $captureRoot ('engine-state/' + $StageName)
     $appDataPath = Join-Path $stageRoot 'AppData'
     $localAppDataPath = Join-Path $stageRoot 'LocalAppData'
-    Assert-WritableDirectory $appDataPath 'AppData'
+    if (-not $UsePersistentUserData) { Assert-WritableDirectory $appDataPath 'AppData' }
     Assert-WritableDirectory $localAppDataPath 'LocalAppData'
 
     $startInfo = [Diagnostics.ProcessStartInfo]::new()
@@ -1005,7 +1006,7 @@ function New-GodotProcess(
     $startInfo.UseShellExecute = $false
     $startInfo.CreateNoWindow = $Headless
     $startInfo.WindowStyle = if ($Headless) { 'Hidden' } else { 'Normal' }
-    $startInfo.EnvironmentVariables['APPDATA'] = $appDataPath
+    if (-not $UsePersistentUserData) { $startInfo.EnvironmentVariables['APPDATA'] = $appDataPath }
     $startInfo.EnvironmentVariables['LOCALAPPDATA'] = $localAppDataPath
     if (-not [string]::IsNullOrWhiteSpace($StandardOutputPath)) {
         New-Item -ItemType Directory -Path (Split-Path $StandardOutputPath -Parent) -Force | Out-Null
@@ -1516,7 +1517,7 @@ try {
             # Godot --quit-after counts frames, not seconds. The scene owns the timer.
             $clientEnvironment['GODEVILUTION_QUIT_AFTER_SECONDS'] = [string]$clientRunPolicy.SceneQuitAfterSeconds
         }
-        $clientTracked = New-GodotProcess ("client-$Slot") $godotArguments $clientEnvironment ([bool]$Headless) $clientRunPolicy.SuppressCrashDialog
+        $clientTracked = New-GodotProcess ("client-$Slot") $godotArguments $clientEnvironment ([bool]$Headless) $clientRunPolicy.SuppressCrashDialog -UsePersistentUserData:(!$Headless -and !$AcceptancePhase)
         return [pscustomobject]@{
             Process = $clientTracked.Process
             Tracked = $clientTracked

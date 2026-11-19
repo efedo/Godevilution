@@ -70,6 +70,9 @@ public partial class HudPresentation
         sidePanel.MinimumSizeChanged += () => layoutDirty = true;
         sections.TabChanged += _ => layoutDirty = true;
         var hero = AddPage("Hero");
+        var optionsButton = new Button { Name = "Options", Text = "Options" };
+        optionsButton.Pressed += () => OptionsRequested?.Invoke();
+        hero.AddChild(optionsButton);
         hero.AddChild(attributes);
         hero.AddChild(Buttons(allocateStrength, allocateMagic, allocateDexterity, allocateVitality));
         AddList(hero, "ui.hud.spell-sources", "Spell sources (select here, or use Q/E)", spellSources, 140);

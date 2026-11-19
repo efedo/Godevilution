@@ -217,9 +217,15 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
   Setup schema 15 combines A2 and A3. GPU comparison awaits the
   art/audio/menu pass.
 - B1 adds validated native audio in setup schema 16, with positional effects, streamed speech and music,
-  and persisted bus settings. Event and screen binding remain in B2–B4.
+  and persisted bus settings.
+- B4 binds streamed music to the title and admitted dungeon family, keeps playback through same-family
+  transitions and focus mutes, and uses native samples for interface actions. A4 can yield the music
+  channel during movies. World and speech event binding remains in B2/B3.
+- C1 adds the temporary game-menu Options screen and migrates settings in place. Gamma uses the
+  existing brightness value, and speed uses negotiated single-player control. The host cannot yet
+  change pause, run-in-Town, friendly-fire, quest or pickup rules through this menu.
 - Remaining UI work includes quest and store flows, belt and spellbook details, live HUD and automap
-  parity, screens, menus and options.
+  parity, screens and native menus.
 - Move the acceptance harness out of the shipped client assembly or behind a
   build flag; stop adding a root launcher per scenario.
 

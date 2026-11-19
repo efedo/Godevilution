@@ -23,7 +23,10 @@ internal sealed partial class NativeAudioMixer : Node
     private int mixRate;
     private int sfxBus, musicBus;
     private string? playingSpeech;
-    private NativeMusicTrack? requestedMusic;
+    private readonly NativeMusicTransition musicTransition = new();
+    private string? playingMusic;
+    private bool focusMuted, quietWorld, movieActive;
+    private int walkingVolume, autoEquipVolume;
     private NativeAudioPack? pack;
 
     public NativeAudioCatalog? Catalog => pack?.Catalog;
@@ -46,14 +49,40 @@ internal sealed partial class NativeAudioMixer : Node
 
     public void SetSettings(NativeAudioSettings settings)
     {
-        var previous = Settings;
+        var musicWasMuted = MusicMuted;
+        var effectsWereMuted = EffectsMuted;
         Settings = settings.Normalize();
-        ApplyBus(sfxBus, Settings.SfxVolume, Settings.SfxMuted);
-        ApplyBus(musicBus, Settings.MusicVolume, Settings.MusicMuted);
-        if (Settings.SfxMuted && !previous.SfxMuted) StopEffects();
-        if (Settings.MusicMuted && !previous.MusicMuted) StopMusicOutput();
-        if (!Settings.MusicMuted && previous.MusicMuted && requestedMusic is { } track)
-            PlayMusic(track);
+        ApplyBus(sfxBus, Settings.SfxVolume, EffectsMuted);
+        ApplyBus(musicBus, Settings.MusicVolume, MusicMuted || focusMuted);
+        if (EffectsMuted && !effectsWereMuted) StopEffects();
+        if (MusicMuted && !musicWasMuted) {
+            StopMusicOutput();
+            musicTransition.Silence();
+        }
+        if (!MusicMuted && musicWasMuted && musicTransition.Target is not null)
+            SetProcess(true);
+    }
+
+    private bool MusicMuted => Settings.MusicMuted || Settings.MusicVolume == NativeAudioSettings.MinVolume;
+    public bool WorldAudioQuiet => quietWorld;
+    private bool EffectsMuted => Settings.SfxMuted || Settings.SfxVolume == NativeAudioSettings.MinVolume;
+
+    public void SetEffectVolumes(int walking, int autoEquip)
+        => (walkingVolume, autoEquipVolume) = (walking, autoEquip);
+
+    public void SetScene(NativeMusicScene scene)
+    {
+        if (focusMuted != scene.FocusMuted) {
+            focusMuted = scene.FocusMuted;
+            AudioServer.SetBusMute(musicBus, MusicMuted || focusMuted);
+        }
+        if (quietWorld != scene.QuietWorld) {
+            quietWorld = scene.QuietWorld;
+            if (quietWorld) StopEffects();
+        }
+        movieActive = scene.Movie;
+        if (movieActive) StopMusic();
+        else FadeMusicTo(scene.Track);
     }
 
     /** Native PrivSoundInit's mask. The caller owns when to preload class or UI samples. */
@@ -73,11 +102,15 @@ internal sealed partial class NativeAudioMixer : Node
 
     /** No variant RNG runs in the mixer. The ID must name the selected native effect or monster clip. */
     public bool PlayEffect(string id, NativeSoundTiles? tiles = null, bool singleVoice = false)
-        => Catalog?.TryGetClip(id, out var clip) == true && !id.StartsWith("music/", StringComparison.Ordinal)
+        => !quietWorld && Catalog?.TryGetClip(id, out var clip) == true && !id.StartsWith("music/", StringComparison.Ordinal)
             && PlayEffect(clip, tiles, singleVoice);
 
+    public bool PlayInterface(string id, bool autoEquip = false)
+        => !focusMuted && !movieActive && Catalog?.TryGetClip(id, out var clip) == true
+            && PlayEffect(clip, null, singleVoice: false, autoEquip);
+
     public bool PlayDialogue(string textId, NativeSoundTiles? tiles = null)
-        => Catalog?.TryGetDialogue(textId, out var clip) == true && PlayEffect(clip, tiles, singleVoice: false);
+        => !quietWorld && Catalog?.TryGetDialogue(textId, out var clip) == true && PlayEffect(clip, tiles, singleVoice: false);
 
     public bool IsEffectPlaying(string id)
         => playingSpeech == id && speechOutput.Active || voices.IsPlaying(id, EffectsPlayedThrough());
@@ -99,18 +132,31 @@ internal sealed partial class NativeAudioMixer : Node
     /** Starts one independently streamed loop. Repeating the current request keeps playback position. */
     public bool PlayMusic(NativeMusicTrack track)
     {
-        if (requestedMusic == track && musicOutput.Active) return true;
-        StopMusicOutput();
-        requestedMusic = track;
-        if (Catalog?.TryGetClip(NativeSoundId.Music(track), out var clip) != true)
-            return false;
-        return Settings.MusicMuted || BeginStream(clip, music, musicOutput, StereoFrame.One, loop: true);
+        if (musicTransition.Current == track && musicOutput.Active) {
+            musicTransition.Request(track);
+            return true;
+        }
+        if (Catalog?.TryGetClip(NativeSoundId.Music(track), out var clip) != true) return false;
+        musicTransition.StartImmediately(track);
+        if (MusicMuted) {
+            musicTransition.Silence();
+            return true;
+        }
+        return BeginMusic(clip);
     }
 
     public void StopMusic()
     {
-        requestedMusic = null;
+        musicTransition.Request(null);
+        musicTransition.Silence();
         StopMusicOutput();
+    }
+
+    private void FadeMusicTo(NativeMusicTrack? track)
+    {
+        if (musicTransition.Target == track) return;
+        musicTransition.Request(track);
+        if (!MusicMuted && Catalog is not null) SetProcess(true);
     }
 
     public override void _Process(double delta)
@@ -120,8 +166,34 @@ internal sealed partial class NativeAudioMixer : Node
             else effectOutput.Stop();
         }
         if (speechOutput.Active && !FeedStream(speech, speechOutput, playingSpeech!)) StopSpeech();
-        if (musicOutput.Active && !FeedStream(music, musicOutput, NativeSoundId.Music(requestedMusic!.Value))) StopMusicOutput();
-        if (!effectOutput.Active && !speechOutput.Active && !musicOutput.Active) SetProcess(false);
+        if (!MusicMuted && Catalog is { } catalog) UpdateMusic(delta, catalog);
+        if (!effectOutput.Active && !speechOutput.Active && !musicOutput.Active
+            && (MusicMuted || Catalog is null || musicTransition.Current == musicTransition.Target)) SetProcess(false);
+    }
+
+    private void UpdateMusic(double delta, NativeAudioCatalog catalog)
+    {
+        var previous = musicTransition.Current;
+        var previousGain = musicTransition.Gain;
+        musicTransition.Advance(delta);
+        if (previous != musicTransition.Current) {
+            StopMusicOutput();
+            if (musicTransition.Current is { } track && catalog.TryGetClip(NativeSoundId.Music(track), out var clip))
+                BeginMusic(clip);
+        }
+        if (musicOutput.Active) {
+            if (previous != musicTransition.Current || previousGain != musicTransition.Gain)
+                musicOutput.SetGain(musicTransition.Gain);
+            if (!FeedStream(music, musicOutput, playingMusic!)) StopMusicOutput();
+        }
+    }
+
+    private bool BeginMusic(NativeAudioClip clip)
+    {
+        if (!BeginStream(clip, music, musicOutput, StereoFrame.One, loop: true)) return false;
+        playingMusic = clip.Id;
+        musicOutput.SetGain(musicTransition.Gain);
+        return true;
     }
 
     public override void _ExitTree()
@@ -132,10 +204,11 @@ internal sealed partial class NativeAudioMixer : Node
         samples.Clear();
     }
 
-    private bool PlayEffect(NativeAudioClip clip, NativeSoundTiles? tiles, bool singleVoice)
+    private bool PlayEffect(NativeAudioClip clip, NativeSoundTiles? tiles, bool singleVoice, bool autoEquip = false)
     {
         var position = default(NativeAudioPosition);
-        if (Settings.SfxMuted || (tiles is { } where && !NativeAudioPosition.TryCalculate(where, out position)))
+        var volume = autoEquip ? autoEquipVolume : clip.Id == "sfx/Walk" ? walkingVolume : NativeAudioSettings.MaxVolume;
+        if (EffectsMuted || volume == NativeAudioSettings.MinVolume || (tiles is { } where && !NativeAudioPosition.TryCalculate(where, out position)))
             return false;
         if ((clip.Flags & NativeSoundFlags.Stream) != 0) {
             // PlaySfxPriv culls distant effects first. StreamPlay then replaces speech even below VOLUME_MIN.
@@ -148,7 +221,7 @@ internal sealed partial class NativeAudioMixer : Node
 
         try {
             if (!voices.TryStart(clip, tiles is not null, singleVoice, System.Environment.TickCount64,
-                EffectsPlayedThrough(), position, GetSample)) return false;
+                EffectsPlayedThrough(), position, GetSample, MathF.Pow(10, NativeAudioSettings.BusDecibels(volume) / 20))) return false;
             if (effectOutput.Active || effectOutput.Begin(mixRate)) {
                 SetProcess(true);
                 return true;
@@ -230,6 +303,7 @@ internal sealed partial class NativeAudioMixer : Node
 
     private void StopMusicOutput()
     {
+        playingMusic = null;
         musicOutput.Stop();
         music.Dispose();
     }
@@ -300,6 +374,8 @@ internal sealed partial class NativeAudioMixer : Node
             Stop();
             return false;
         }
+
+        public void SetGain(float gain) => player.VolumeDb = Mathf.LinearToDb(Math.Max(gain, 0.0001f));
 
         public bool Push(ReadOnlySpan<Vector2> frames) => playback?.PushBuffer(frames) == true;
 

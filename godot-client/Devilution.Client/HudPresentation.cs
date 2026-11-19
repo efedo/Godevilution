@@ -231,7 +231,9 @@ public partial class HudPresentation : CanvasLayer
             if (selectedBeltSlot is not null) {
                 selectedInventoryIndex = -1;
                 ClearSelectedStashItem();
+                var previous = selectedItemReference;
                 selectedItemReference = ResolveSelectedItemReference(currentPlayer);
+                PlayInventorySelectionCue(previous);
             }
             RefreshSelectedConsumableAvailability();
         };
@@ -284,8 +286,15 @@ public partial class HudPresentation : CanvasLayer
         refillMana.Pressed += () => RefillManaRequested?.Invoke();
         dropHeld.Pressed += () => DropHeldItemRequested?.Invoke();
         clearEvents.Pressed += () => ClearEventsRequested?.Invoke();
-        diagnosticsToggle.Toggled += visible => diagnostics.Visible = visible;
-        highContrastToggle.Toggled += _ => ApplyAccessibility();
+        diagnosticsToggle.Toggled += visible => {
+            diagnostics.Visible = visible;
+            AccessibilityChanged?.Invoke(highContrastToggle.ButtonPressed, visible);
+        };
+        highContrastToggle.Toggled += enabled => {
+            ApplyAccessibility();
+            nativePanel?.QueueRedraw();
+            AccessibilityChanged?.Invoke(enabled, diagnosticsToggle.ButtonPressed);
+        };
         smoothLightingToggle.Toggled += enabled => SmoothLightingChanged?.Invoke(enabled);
         brightnessSlider.ValueChanged += value => {
             var brightness = NativeBrightness.Normalize((int)Math.Round(value));
@@ -308,7 +317,7 @@ public partial class HudPresentation : CanvasLayer
 
     public override void _UnhandledKeyInput(InputEvent @event)
     {
-        if (@event is not InputEventKey { Pressed: true, Echo: false } key
+        if (OptionsOpen || @event is not InputEventKey { Pressed: true, Echo: false } key
             || key.CtrlPressed || key.AltPressed || key.ShiftPressed || key.MetaPressed
             || GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit
             || key.Unicode < (uint)'1' || key.Unicode > (uint)'8')
@@ -872,7 +881,9 @@ public partial class HudPresentation : CanvasLayer
             selectedBeltSlot = null;
             selectedInventoryIndex = -1;
             ClearSelectedStashItem();
+            var previous = selectedItemReference;
             selectedItemReference = ResolveSelectedItemReference(currentPlayer);
+            PlayInventorySelectionCue(previous);
         }
         RefreshSelectedConsumableAvailability();
     }
@@ -910,7 +921,9 @@ public partial class HudPresentation : CanvasLayer
             selectedEquipmentSlot = null;
             selectedBeltSlot = null;
             ClearSelectedStashItem();
+            var previous = selectedItemReference;
             selectedItemReference = ResolveSelectedItemReference(currentPlayer);
+            PlayInventorySelectionCue(previous);
             RefreshSelectedConsumableAvailability();
             return;
         }
@@ -975,7 +988,9 @@ public partial class HudPresentation : CanvasLayer
             selectedInventoryIndex = -1;
             selectedEquipmentSlot = null;
             selectedBeltSlot = null;
+            var previous = selectedItemReference;
             selectedItemReference = ResolveSelectedItemReference(currentPlayer);
+            PlayInventorySelectionCue(previous);
             RefreshSelectedConsumableAvailability();
             ApplyStash(currentPlayer);
             return;

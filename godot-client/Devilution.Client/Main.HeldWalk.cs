@@ -1,14 +1,12 @@
 using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
 using Godot;
-using Environment = System.Environment;
 
 namespace Devilution.Client;
 
-/** Held walking (left mouse button or WASD) and the persisted native brightness option. */
+/** Held walking with the left mouse button or WASD. */
 public partial class Main
 {
-    private const string SettingsPath = "user://settings.cfg";
     private bool heldMouseWalk;
     private Vector2I? lastHeldWalkTarget;
     private readonly HeldWalkCadence heldWalkCadence = new();
@@ -44,7 +42,7 @@ public partial class Main
         heldWalkCadence.Advance(delta);
         if (!Input.IsMouseButtonPressed(MouseButton.Left))
             heldMouseWalk = false;
-        if (client?.IsConnected != true
+        if (OptionsOpen || client?.IsConnected != true
             || model.Snapshot?.Players.FirstOrDefault() is not { Life: > 0, ActiveStoreId: 0 } player
             || GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit)
             return;
@@ -78,39 +76,10 @@ public partial class Main
         QueueMoveTo(target);
     }
 
-    /** Restores the saved brightness; acceptance runs keep the native default. */
-    private void LoadBrightness()
-    {
-        var brightness = NativeBrightnessSetting.Default;
-        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE"))) {
-            var settings = new ConfigFile();
-            if (settings.Load(SettingsPath) == Error.Ok)
-                brightness = NativeBrightnessSetting.Load(new ConfigFileSettingsStore(settings));
-        }
-        screenBrightness.SetBrightness(brightness);
-        hud?.SetBrightness(screenBrightness.Brightness);
-    }
-
     /** G brightens and Shift+G darkens by one native step. */
     private void AdjustBrightness(int direction)
     {
         ApplyBrightness(NativeBrightness.Adjust(screenBrightness.Brightness, direction));
         hud?.SetStatus($"Brightness {screenBrightness.Brightness} (G brighter, Shift+G darker)");
-    }
-
-    /** Applies a brightness from the key or the HUD slider live and saves it for later sessions. */
-    private void ApplyBrightness(int brightness)
-    {
-        var normalized = NativeBrightness.Normalize(brightness);
-        hud?.SetBrightness(normalized);
-        if (normalized == screenBrightness.Brightness)
-            return;
-        screenBrightness.SetBrightness(normalized);
-        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE"))) {
-            var settings = new ConfigFile();
-            settings.Load(SettingsPath);
-            NativeBrightnessSetting.Save(new ConfigFileSettingsStore(settings), normalized);
-            settings.Save(SettingsPath);
-        }
     }
 }

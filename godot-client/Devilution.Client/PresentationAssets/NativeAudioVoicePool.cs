@@ -17,7 +17,7 @@ internal sealed class NativeAudioVoicePool(int mixRate, int capacity = 64)
 
     /** PlaySfxPriv permits copies for Misc. Monster and ordinary effect sounds wait for their primary voice. */
     public bool TryStart(NativeAudioClip clip, bool positional, bool singleVoice, long now, long playedThrough,
-        NativeAudioPosition position, Func<NativeAudioClip, NativeWaveSample> loadSample)
+        NativeAudioPosition position, Func<NativeAudioClip, NativeWaveSample> loadSample, float gain = 1)
     {
         if ((clip.Flags & NativeSoundFlags.Stream) != 0) return false;
         var free = -1;
@@ -39,7 +39,7 @@ internal sealed class NativeAudioVoicePool(int mixRate, int capacity = 64)
 
         var sample = loadSample(clip);
         var duration = ((long)sample.Format.Frames * mixRate + sample.Format.SampleRate - 1) / sample.Format.SampleRate;
-        voices[free] = new Voice(clip.Id, sample, !primaryPlaying, NextFrame, NextFrame + duration, position.Gains());
+        voices[free] = new Voice(clip.Id, sample, !primaryPlaying, NextFrame, NextFrame + duration, position.Gains() * gain);
         lastStart[clip.Id] = now;
         return true;
     }

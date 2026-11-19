@@ -25,10 +25,12 @@ public partial class HudPresentation
             ClearSelectedItem();
             return;
         }
+        var previous = selectedItemReference;
         ClearSelectedItem();
         if (item is null) return;
         selectedBeltSlot = slot;
         selectedItemReference = ResolveSelectedItemReference(player);
+        PlayInventorySelectionCue(previous);
         RefreshSelectedConsumableAvailability();
     }
 

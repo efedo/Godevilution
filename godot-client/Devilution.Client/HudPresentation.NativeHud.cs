@@ -54,6 +54,7 @@ public partial class HudPresentation
         };
         Place(spellButton, NativeHudGeometry.Spell);
         spellButton.Pressed += () => {
+            InterfaceCue?.Invoke(NativeInterfaceCue.Panel);
             nativeShowSpells = true;
             OpenNativeHudPage(0, spellSources);
         };
@@ -145,13 +146,17 @@ public partial class HudPresentation
     private void ActivateNativePanelButton(int index)
     {
         if (nativePanel is null) return;
+        InterfaceCue?.Invoke(NativeInterfaceCue.Panel);
         switch (index) {
         case 0: ToggleNativeLeftSheet(nativeCharacterSheet!); break;
         case 1: ToggleNativeLeftSheet(nativeQuestLog!); break;
         case 2: ToggleNativeAutomap(); break;
         case 3:
             if (sidePanel!.Visible) CloseNativeSidePanel();
-            else sidePanel.Show();
+            else {
+                nativeShowSpells = false;
+                OpenNativeHudPage(0);
+            }
             layoutDirty = true;
             hudChanges.Invalidate();
             spellChanges.Invalidate();
@@ -308,7 +313,10 @@ public partial class HudPresentation
             player?.HasNativeMana == true ? player.NativeMana : player?.Mana ?? 0,
             player?.HasNativeManaMaximum == true ? player.NativeManaMaximum : player?.ManaMaximum ?? 0,
             player?.HostileMode == true);
-        if (nativeFlaskKey != flasks || !ReferenceEquals(nativeDurabilityEquipment, player?.Equipment)) {
+        var experience = infoOptions.ExperienceBar ? (player?.Experience, player?.CharacterLevel) : default;
+        if (nativeFlaskKey != flasks || !ReferenceEquals(nativeDurabilityEquipment, player?.Equipment)
+            || nativeExperienceKey != experience) {
+            nativeExperienceKey = experience;
             nativeFlaskKey = flasks;
             nativeDurabilityEquipment = player?.Equipment;
             nativePanel.QueueRedraw();
@@ -320,6 +328,8 @@ public partial class HudPresentation
             layoutDirty = true;
         }
     }
+
+    private (uint? Experience, uint? Level) nativeExperienceKey;
 
     private void DrawNativeControlPanel()
     {
@@ -341,10 +351,11 @@ public partial class HudPresentation
         } else if (nativeSpellIcon is not null) {
             canvas.DrawTexture(nativeSpellIcon, ToRect(NativeHudGeometry.Spell, 1).Position);
         }
-        if (highContrastToggle.ButtonPressed && nativeFont is not null) {
+        if ((highContrastToggle.ButtonPressed || infoOptions.ResourceValues) && nativeFont is not null) {
             canvas.DrawString(nativeFont, new Vector2(98, 49), $"{Math.Max(0, life) >> 6}/{lifeMax >> 6}", HorizontalAlignment.Center, 88, 16, Colors.White);
             canvas.DrawString(nativeFont, new Vector2(464, 49), $"{Math.Max(0, mana) >> 6}/{Math.Max(0, manaMax) >> 6}", HorizontalAlignment.Center, 88, 16, Colors.White);
         }
+        DrawExperienceBar(canvas);
         DrawNativeDurability(canvas);
     }
 

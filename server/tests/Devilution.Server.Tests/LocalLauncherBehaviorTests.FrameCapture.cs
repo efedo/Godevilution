@@ -14,7 +14,8 @@ public sealed partial class LocalLauncherBehaviorTests
             $clientProject = Join-Path $work 'project'; $PersistenceMode = 'cohort'; $Multiplayer = $false
             $savedEnvironment = @{}; $clientCount = 1
             $clientRunPolicy = [pscustomobject]@{ SceneQuitAfterSeconds = $null; SuppressCrashDialog = $true }
-            function New-GodotProcess($Role, $Arguments, $Environment, $IsHeadless, $SuppressCrashDialog) {
+            function New-GodotProcess($Role, $Arguments, $Environment, $IsHeadless, $SuppressCrashDialog, [switch]$UsePersistentUserData) {
+                $script:childUsesPersistentSettings = [bool]$UsePersistentUserData
                 $script:childArguments = $Arguments
                 return [pscustomobject]@{ Process = $null }
             }
@@ -25,6 +26,9 @@ public sealed partial class LocalLauncherBehaviorTests
                         $performanceResume = $AcceptancePhase -eq 'PerformanceResume'
                         foreach ($TickRateHz in @(20, 200)) {
                             Start-SceneClient 1 | Out-Null
+                            if ($childUsesPersistentSettings -ne (!$Headless -and !$AcceptancePhase)) {
+                                throw "Incorrect settings isolation: $AcceptancePhase / headless=$Headless"
+                            }
                             if ($AcceptancePhase -like 'Performance*') {
                                 if ($childArguments -notmatch '--max-fps 60(?:\s|$)') { throw "Performance cap changed: $AcceptancePhase" }
                             } elseif ($Headless -and $AcceptancePhase) {

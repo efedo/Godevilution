@@ -1,4 +1,6 @@
+using Devilution.Client.PresentationAssets;
 using Devilution.Client.Protocol;
+using Devilution.Protocol.V1;
 using Godot;
 
 namespace Devilution.Client;
@@ -6,31 +8,112 @@ namespace Devilution.Client;
 public partial class Main
 {
     internal NativeAudioMixer Audio { get; private set; } = null!;
+    private readonly NativeInventoryCueReceipts inventoryCues = new();
+    private NativeMusicScene? musicScene;
+    private bool movieActive, gameplayPaused, audioFocused;
+    private long inventoryCueGeneration;
 
     private void InstallNativeAudio()
     {
-        Audio = new NativeAudioMixer { Name = "NativeAudio" };
+        Audio = new NativeAudioMixer { Name = "NativeAudio", ProcessMode = ProcessModeEnum.Always };
         AddChild(Audio);
-        if (PersistAudioSettings) {
-            var config = new ConfigFile();
-            if (config.Load(SettingsPath) == Error.Ok)
-                Audio.SetSettings(NativeAudioSettings.Load(new ConfigFileSettingsStore(config)));
-        }
+        Audio.SetSettings(options.Audio);
+        Audio.SetEffectVolumes(options.WalkingVolume, options.AutoEquipVolume);
         if (Audio.Diagnostic is { } failure)
             GD.PushWarning($"Native audio pack unavailable: {failure}");
+        audioFocused = GetWindow().HasFocus();
+        GetWindow().FocusEntered += OnAudioFocusEntered;
+        GetWindow().FocusExited += OnAudioFocusExited;
+        GetViewport().GuiFocusChanged += OnInterfaceFocusChanged;
+        GetTree().NodeAdded += BindInterfaceButton;
+        BindExistingInterfaceButtons(hud);
+        UpdateNativeAudioScene();
     }
 
-    /** Menu options can apply both buses without depending on the pack or a connected session. */
-    internal void ApplyAudioSettings(NativeAudioSettings settings)
+    private void UnbindNativeAudio()
     {
-        Audio.SetSettings(settings);
-        if (!PersistAudioSettings) return;
-        var config = new ConfigFile();
-        config.Load(SettingsPath);
-        Audio.Settings.Save(new ConfigFileSettingsStore(config));
-        config.Save(SettingsPath);
+        GetTree().NodeAdded -= BindInterfaceButton;
+        GetViewport().GuiFocusChanged -= OnInterfaceFocusChanged;
+        GetWindow().FocusEntered -= OnAudioFocusEntered;
+        GetWindow().FocusExited -= OnAudioFocusExited;
     }
 
-    private static bool PersistAudioSettings
-        => string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE"));
+    internal void ApplyAudioSettings(NativeAudioSettings settings) => SetClientOptions(options with { Audio = settings });
+
+    private void OnAudioFocusEntered() { audioFocused = true; UpdateNativeAudioScene(); }
+    private void OnAudioFocusExited() { audioFocused = false; UpdateNativeAudioScene(); }
+
+    /** Movie playback owns its stream; title/gameplay music and world voices yield until it ends. */
+    internal void SetNativeMovieAudioActive(bool active) { movieActive = active; UpdateNativeAudioScene(); }
+    internal bool NativeMovieAudioMuted => movieActive && musicScene?.FocusMuted == true;
+    internal void SetNativeGameplayPaused(bool paused) { gameplayPaused = paused; UpdateNativeAudioScene(); }
+
+    public override void _Notification(int what)
+    {
+        if (Audio is not null && IsInsideTree() && (what == NotificationPaused || what == NotificationUnpaused))
+            UpdateNativeAudioScene();
+    }
+
+    private void UpdateNativeAudioScene()
+    {
+        var level = model.Snapshot?.Players is { Count: > 0 } players ? (int?)players[0].LevelId : null;
+        if (level is null || sessionTransition) gameplayPaused = false;
+        var next = new NativeMusicScene(level, client?.ServerGameMode ?? GameMode.Unspecified,
+            sessionTransition, gameplayPaused || GetTree().Paused, movieActive, audioFocused, options.MuteOnFocusLoss);
+        if (musicScene == next) return;
+        if (next.QuietWorld && musicScene?.QuietWorld != true) feedback?.StopLegacySounds();
+        musicScene = next;
+        Audio.SetScene(next);
+    }
+
+    private void BindExistingInterfaceButtons(Node? node)
+    {
+        if (node is null) return;
+        BindInterfaceButton(node);
+        foreach (var child in node.GetChildren()) BindExistingInterfaceButtons(child);
+    }
+
+    private void BindInterfaceButton(Node node)
+    {
+        if (node is not BaseButton button || !IsAncestorOf(button)) return;
+        button.Pressed += () => {
+            if (!IsInstanceValid(button) || hud?.OwnsInventoryOrPanelButton(button) == true) return;
+            PlayInterfaceCue(button.Name == "PreviousMenu" ? NativeInterfaceCue.Back :
+                characterSetup?.Visible == true ? NativeInterfaceCue.Select : NativeInterfaceCue.Panel);
+        };
+    }
+
+    private void OnInterfaceFocusChanged(Control control)
+    {
+        if (control is BaseButton or ItemList or TabBar && IsAncestorOf(control))
+            PlayInterfaceCue(NativeInterfaceCue.Focus);
+    }
+
+    private void PlayInterfaceCue(NativeInterfaceCue cue) => Audio.PlayInterface(NativeInterfaceAudio.Effect(cue));
+
+    private void ResetInventoryCuesForSession()
+    {
+        if (inventoryCueGeneration == sessionGeneration) return;
+        inventoryCueGeneration = sessionGeneration;
+        inventoryCues.Clear();
+    }
+
+    private void RegisterInventoryCue(ulong sequence, Command command)
+    {
+        ResetInventoryCuesForSession();
+        if (NativeInterfaceAudio.CommandCue(command, model.Snapshot?.Players.FirstOrDefault()) is { } cue)
+            inventoryCues.Register(sequence, cue.Id, cue.AutoEquip);
+    }
+
+    partial void ObserveNativeInterfaceReceipt(CommandResult receipt)
+    {
+        ResetInventoryCuesForSession();
+        if (inventoryCues.Complete(receipt) is { } cue) Audio.PlayInterface(cue.Id, cue.AutoEquip);
+    }
+
+    partial void ObserveNativeInterfaceRetry(ulong previousSequence, ulong nextSequence)
+    {
+        ResetInventoryCuesForSession();
+        inventoryCues.Retry(previousSequence, nextSequence);
+    }
 }

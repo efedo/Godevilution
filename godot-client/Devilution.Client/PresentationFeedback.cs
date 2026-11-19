@@ -48,7 +48,14 @@ public partial class PresentationFeedback : Node
         }
     }
 
-    public void Apply(AuthoritativeClientModel model, WorldPresentation? world = null)
+    internal void StopLegacySounds()
+    {
+        damage.Stop();
+        healing.Stop();
+        commandRejected.Stop();
+    }
+
+    internal void Apply(AuthoritativeClientModel model, WorldPresentation? world, NativeAudioMixer audio)
     {
         if (world is { HelpersVisible: false } && floatingNumbers.Count != 0) {
             foreach (var floating in floatingNumbers) floating.Label.QueueFree();
@@ -63,11 +70,11 @@ public partial class PresentationFeedback : Node
             var gameEvent = model.RecentEvents[index];
             switch (gameEvent.EventCase) {
                 case GameEvent.EventOneofCase.Damage:
-                    if (damage.Stream is not null)
+                    if (!audio.WorldAudioQuiet && damage.Stream is not null)
                         damage.Play();
                     break;
                 case GameEvent.EventOneofCase.Healing:
-                    if (healing.Stream is not null)
+                    if (!audio.WorldAudioQuiet && healing.Stream is not null)
                         healing.Play();
                     break;
             }
@@ -86,9 +93,10 @@ public partial class PresentationFeedback : Node
         if (resultKey == appliedCommandResult)
             return;
         appliedCommandResult = resultKey;
-        if (!AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(result)
-            && commandRejected.Stream is not null)
-            commandRejected.Play();
+        if (!NativeInterfaceAudio.IsRejection(result)) return;
+        var cue = NativeInterfaceAudio.Effect(NativeInterfaceCue.Rejected);
+        if (audio.Catalog?.TryGetClip(cue, out _) == true) audio.PlayInterface(cue);
+        else if (!audio.WorldAudioQuiet && commandRejected.Stream is not null) commandRejected.Play();
     }
 
     private void AddFloatingNumber(

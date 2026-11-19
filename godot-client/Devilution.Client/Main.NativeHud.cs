@@ -21,7 +21,7 @@ public partial class Main
     }
 
     internal bool IsWorldPointer(Vector2 point)
-        => worldFrame.GetGlobalRect().HasPoint(point) && hud?.BlocksNativeWorldPointer(point) != true;
+        => !OptionsOpen && worldFrame.GetGlobalRect().HasPoint(point) && hud?.BlocksNativeWorldPointer(point) != true;
 
     private void QueueIdentify(PlayerItemReference item, ItemServiceSourceKind source, PlayerItemReference? scroll)
         => QueueIfConnected(new Command { IdentifyItemRequested = NativeIdentifyScroll.Request(item, source, scroll) });
@@ -47,7 +47,7 @@ public partial class Main
     {
         if (hud?.HasNativeHud != true) return;
         var snapshot = model.Snapshot;
-        var menu = characterSetup?.Visible == true;
+        var menu = characterSetup?.Visible == true || OptionsOpen;
         var player = snapshot?.Players.FirstOrDefault();
         var busy = !menu && (client?.IsConnected != true || player?.CombatMode == PlayerCombatMode.NewLevel);
         var mode = NativePointerMode.Hand;

@@ -26,6 +26,9 @@ public partial class Main
     private static bool NeedsTransportReconnect(AuthoritativeClient activeClient, Task? connection, Task? reconnect)
         => !activeClient.IsTransportConnected && (connection?.IsCompleted ?? true) && (reconnect?.IsCompleted ?? true);
 
+    partial void ObserveNativeInterfaceReceipt(Devilution.Protocol.V1.CommandResult receipt);
+    partial void ObserveNativeInterfaceRetry(ulong previousSequence, ulong nextSequence);
+
     /** Drain receipts even after a snapshot fails: the transport has already acknowledged their commands. */
     private bool ApplyAuthoritativeBatch(AuthoritativeClient activeClient, IReadOnlyList<AuthoritativeClientMessage> messages)
     {
@@ -61,12 +64,16 @@ public partial class Main
                     if (ObservedLastQueuedSequence == retry.PreviousSequence) ObservedLastQueuedSequence = retry.ClientSequence;
                     routeTravel.ObserveRetry(retry);
                     interactionTravel.ObserveRetry(retry);
+                    ObserveNativeInterfaceRetry(retry.PreviousSequence, retry.ClientSequence);
                 }
                 if (message.Error is { Code: Devilution.Protocol.V1.ProtocolErrorCode.NotAuthenticated } error)
                     ReportConnectionRecoveryFailure(new IOException(error.Detail));
                 if (message.Events is not null) observedEventBatchCount = checked(observedEventBatchCount + 1);
                 if (message.Acknowledgement is { } acknowledgement) {
-                    foreach (var result in acknowledgement.Results) heldEntityAttack.ObserveResult(result);
+                    foreach (var result in acknowledgement.Results) {
+                        heldEntityAttack.ObserveResult(result);
+                        ObserveNativeInterfaceReceipt(result);
+                    }
                     AcceptanceAcknowledgementObserver?.Invoke(acknowledgement.Clone());
                 }
                 if (message.Snapshot is not null) {

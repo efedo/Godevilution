@@ -30,7 +30,9 @@ public sealed class LiveAuthoritativeGameSpeedTests : LiveAuthoritativeTestBase
         Assert.Equal(1U, client.GameSpeedMultiplier);
         Assert.Equal(20U, client.ServerTickRateHz);
 
-        client.RequestGameSpeed(10);
+        var option = new ClientSpeedOption(client.ServerGameMode, client.IsConnected, client.CanControlGameSpeed, client.GameSpeedMultiplier);
+        Assert.True(option.TryRequest(10, out var requestedSpeed));
+        client.RequestGameSpeed(requestedSpeed);
         await pump.UntilAsync(() => client.GameSpeedMultiplier == 10, "The host did not acknowledge 10x.");
         Assert.Equal(10U, server.GameSpeedMultiplier);
         Assert.Equal(200U, client.ServerTickRateHz);
@@ -81,6 +83,8 @@ public sealed class LiveAuthoritativeGameSpeedTests : LiveAuthoritativeTestBase
         Assert.Equal(3U, client.GameSpeedMultiplier);
         Assert.Equal(60U, client.ServerTickRateHz);
 
+        Assert.False(new ClientSpeedOption(client.ServerGameMode, client.IsConnected, client.CanControlGameSpeed, client.GameSpeedMultiplier)
+            .TryRequest(20, out _));
         client.RequestGameSpeed(20);
         await pump.SnapshotAsync(_ => true, "No snapshot arrived.");
         await pump.SnapshotAsync(_ => true, "No snapshot arrived.");

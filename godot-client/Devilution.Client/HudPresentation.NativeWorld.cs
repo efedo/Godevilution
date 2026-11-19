@@ -126,14 +126,16 @@ public partial class HudPresentation
     {
         if (!HasNativeHud || !Visible || key.CtrlPressed || key.MetaPressed) return false;
         if (key.Keycode == Key.Escape) {
-            if (NativeOwnedItemTargeting) { ClearSelectedItem(); return true; }
-            if (nativeGoldSplit?.Visible == true) { CloseNativeGoldSplit(); return true; }
-            if (nativeDialogue?.Visible == true) { nativeDialogue.Hide(); return true; }
-            if (nativeTalkOpen) { ActivateNativePanelButton(6); return true; }
-            if (nativeMap.Open) { nativeMap.Close(); nativeMapCanvas!.Hide(); return true; }
-            if (sidePanel!.Visible) { CloseNativeSidePanel(); return true; }
-            if (nativeLeftPanel!.Visible) { nativeLeftPanel.Hide(); layoutDirty = true; return true; }
-            return false;
+            if (NativeOwnedItemTargeting) ClearSelectedItem();
+            else if (nativeGoldSplit?.Visible == true) CloseNativeGoldSplit();
+            else if (nativeDialogue?.Visible == true) nativeDialogue.Hide();
+            else if (nativeTalkOpen) { ActivateNativePanelButton(6); return true; }
+            else if (nativeMap.Open) { nativeMap.Close(); nativeMapCanvas!.Hide(); }
+            else if (sidePanel!.Visible) CloseNativeSidePanel();
+            else if (nativeLeftPanel!.Visible) { nativeLeftPanel.Hide(); layoutDirty = true; }
+            else return false;
+            InterfaceCue?.Invoke(NativeInterfaceCue.Back);
+            return true;
         }
         if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return false;
         if (nativeMap.Open && nativeMapPlayer is { } player) {
@@ -283,7 +285,7 @@ public partial class HudPresentation
         var previousLabels = nativeGroundLabels;
         var previousHover = nativeHoverItem;
         nativeGroundLabels = !menu && nativeFont is not null && nativeMapPlayer is { Life: > 0, ActiveStoreId: 0, StashOpen: false }
-            && nativeDialogue?.Visible != true && (nativeGroundLabelsToggle != Input.IsKeyPressed(Key.Alt));
+            && nativeDialogue?.Visible != true && infoOptions.LabelsVisible(nativeGroundLabelsToggle, Input.IsKeyPressed(Key.Alt));
         nativeHoverItem = null;
         var mouse = GetViewport().GetMousePosition();
         var ownsPointer = !menu && nativeMapPlayer is { Life: > 0, ActiveStoreId: 0, StashOpen: false }
@@ -317,7 +319,8 @@ public partial class HudPresentation
             }
             nativeLootCanvas!.QueueRedraw();
         }
-        nativeLootCanvas!.Visible = nativeGroundLabels;
+        UpdateHoverInformation(world, ownsPointer, mouse);
+        nativeLootCanvas!.Visible = nativeGroundLabels || hoverInformation is not null;
         if (nativeMap.Open && (previousLabels != nativeGroundLabels || previousHover != nativeHoverItem))
             nativeMapCanvas?.QueueRedraw();
         world.SetNativeLootOutline(nativeHoverItem, nativeGroundLabels, nativeUi!, nativePalette);
@@ -333,6 +336,7 @@ public partial class HudPresentation
 
     private void DrawNativeGroundLabels()
     {
+        DrawHoverInformation();
         foreach (var label in nativeGround) {
             var color = highContrastToggle.ButtonPressed ? Colors.White
                 : nativeUi!.PaletteColor(nativePalette, NativeItemHighlight.ColorIndex(label.State));

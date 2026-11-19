@@ -245,14 +245,10 @@ public partial class Main : Node2D
         AddChild(hud);
         WireNativeHudCommands(hud);
         AddChild(screenBrightness);
-        LoadBrightness();
-        LoadHelperOverlays();
-        hud.HelperOverlaysChanged += enabled => SetHelperOverlays(enabled, persist: true);
-        LoadSmoothLighting();
-        LoadGameSpeed();
-        hud.BrightnessChanged += ApplyBrightness;
-        hud.SmoothLightingChanged += ApplySmoothLighting;
+        LoadClientOptions();
         InstallNativeAudio();
+        InstallOptionsPanel(hud);
+        hud.InterfaceCue += PlayInterfaceCue;
         feedback = new PresentationFeedback();
         AddChild(feedback);
         characterSetup = new CharacterSetupPresentation { Name = "CharacterSetup" };
@@ -451,7 +447,11 @@ public partial class Main : Node2D
             ? 0
             : ClientFrameEvidenceRecorder.GetTimestamp();
         var evidenceSceneStartTimestamp = evidenceFrameTimestamp;
-        try { ProcessFrame(delta); } finally {
+        try {
+            ProcessFrame(delta);
+            UpdateNativeAudioScene();
+            UpdateOptions(delta);
+        } finally {
             var evidenceSceneEndTimestamp = frameEvidence is null
                 ? 0
                 : ClientFrameEvidenceRecorder.GetTimestamp();
@@ -580,7 +580,7 @@ public partial class Main : Node2D
             hud?.SetStatus(sessionStatusOverride);
         hudMilliseconds += FrameCostElapsed(hudStarted);
         hudAllocated += FrameCostAllocationSince(hudAllocationStart);
-        feedback?.Apply(model, world);
+        feedback?.Apply(model, world, Audio);
     }
 
     private bool RequestTownRestart()
@@ -606,6 +606,14 @@ public partial class Main : Node2D
 
     private void HandleUnhandledInput(InputEvent @event)
     {
+        if (OptionsOpen) {
+            if (@event is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false }) {
+                optionsPanel!.Hide();
+                PlayInterfaceCue(NativeInterfaceCue.Back);
+            }
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (@event is InputEventKey toggle && toggle.Pressed && !toggle.Echo) {
             if (toggle.Keycode == Key.F3) {
                 hud?.ToggleDiagnostics();
@@ -1135,6 +1143,8 @@ public partial class Main : Node2D
 
     public override async void _ExitTree()
     {
+        if (optionsSaveDelay > 0) FlushOptions();
+        UnbindNativeAudio();
         var menuPublicationsAtExit = Interlocked.Read(ref sessionMenuPublicationCount);
         var postExitPublicationAttemptsAtExit = Interlocked.Read(ref postExitMenuPublicationCount);
         // ReturnToSessionMenuAsync owns the captured client/tasks while this
@@ -1272,6 +1282,7 @@ public partial class Main : Node2D
             ? client!.QueueRealtimeMovement(command, model.CurrentTick)
             : client!.QueueRealtime(command, model.CurrentTick);
         if (sequence == 0) return 0;
+        RegisterInventoryCue(sequence, command);
         ObservedLastQueuedSequence = sequence;
         ObservedLastQueuedIntentSequence = sequence;
         ObservedLastQueuedIntent = command.IntentCase;

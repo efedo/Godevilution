@@ -86,6 +86,19 @@ public sealed class NativeAudioPlaybackTests
     }
 
     [Fact]
+    public void PerEffectVolumeScalesTheMixedPositionalChannels()
+    {
+        var sample = new NativeWaveSample(new(8000, 1, 8, 1), [64]);
+        var pool = new NativeAudioVoicePool(sample.Format.SampleRate);
+        var clip = new NativeAudioClip("sfx/Walk", NativeSoundFlags.Misc, "walk");
+        var position = new NativeAudioPosition(3200, -64);
+        Assert.True(pool.TryStart(clip, positional: true, singleVoice: false, 0, 0, position, _ => sample, gain: 0.25f));
+        Span<Vector2> output = stackalloc Vector2[1];
+        Assert.Equal(1, pool.Mix(output));
+        Assert.Equal(position.Gains() * -0.125f, output[0]);
+    }
+
+    [Fact]
     public void StreamReadsBoundedBlocksAndClosesTheReplacedSpeechReader()
     {
         var original = new ObservedStream(NativeAudioTestWave.Pcm(new byte[24000]));
