@@ -5,6 +5,18 @@ acceptance gates are tracked in [working status](migration-status.md); verificat
 is summarized in [test history](test-history.md). Protocol and architecture
 contracts stay in their existing guides.
 
+## 2026-11-18
+
+- Caves and Hell lines (2.8a–f): combat parity fixes, bot healing, potion reserves and
+  Town Portal escape; shallow travel checks heal and continue instead of retreating.
+- Native Adria stock (4.21): offer-bound purchases; stock refreshes on stairs, warp, Town
+  Portal and death restart, and is preserved across host resume.
+- Carried Witch scrolls accept trusted legacy item aliases; connection closes log the
+  original fencing cause; reconnects keep the displayed snapshot's art identity; cohort
+  restore allowance raised to 180 s.
+- Journey bot hardening for Town Portal escapes, route blockers, chests and melee chases; all
+  nine headless journeys pass, including Town→L16 Hell.
+
 ## 2026-11-16
 
 - The Caves (2.7a–2.7g): the dungeon chain is parameterised by family; setup builds L9–L12

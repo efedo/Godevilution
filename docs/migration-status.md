@@ -1,8 +1,8 @@
 # Godevilution Working Status and Memory
 
-As of 2026-10-21. The project is in Phase 0 of the
-[recovery plan](work-plan.md). `master` has a clean working tree; unfinished
-drafts are shelved on branch `wip/phase0-shelf` (see below).
+As of 2026-11-18 on master `85edd274b`. Caves/Hell implementation is complete;
+user exit playtests remain open. Test-suite consolidation is next in the
+[work plan](work-plan.md).
 
 This file contains current facts, unresolved limits and session memory. It is
 revised in place. Git history preserves superseded versions; do not add archive
@@ -10,7 +10,13 @@ copies, per-run diaries or repeated verification transcripts here.
 
 ## Current delivery position and verification limits
 
-- 4.21: native Diablo Adria stock, Town-entry refresh and shop/recharge flow pass 360 native cases, live TCP publication, fresh-host/older-cohort restore and all four suites. Retained stock is optional; optional offer-ID presence binds hydrated purchases for capable peers; older peers retain sequence-guarded store/slot buying. Checkpoint resume is exact continuation; native stock refresh applies only to in-game Town entry. Normal-launch visual check pending.
+- 4.21 — Implemented: native Diablo Adria stock, prices, buy/sell and paid recharge; 360 native cases.
+  Purchases bind hydrated offers when supported; legacy peers retain the opening-sequence guard.
+  Stairs, warp, Town Portal and death restart refresh stock; host checkpoint resume preserves it and RNG.
+  Normal-launch visual shop check and Hellfire stock remain open.
+- Caves/Hell (2.7a–2.7g, 2.8a–2.8f) — Implemented: native profile inputs, generation, population,
+  routing/warps, AI, art and lighting through L16; quest-disabled L15 routing opens the gate/pentagram.
+- Acceptance: nine headless journeys (normal, door, shrine, theme, sarc, micro10, micro20, caves, hell) on master: all passed at 200 Hz on d21a4d2f8 (batch 28ao), with kills on L9–L12 and L13–L16 and Town Portal escape and restock round trips. QA on db97c7dd1: Diablo 4,957, server 2,721 (one known flaky trap test passed alone), client 3,192, native parity 5 + 564.
 
 The migration is incomplete. The C# authority, content, protocol and persistence
 infrastructure are substantial, while full native campaigns and the complete
@@ -86,7 +92,7 @@ meaningful delivered changes. There is no calibrated overall percentage.
 | --- | --- | --- |
 | M0: Launch and acceptance | Partial | Scoped launch, transport, cohort recovery and shutdown checks pass. Normal-profile adoption, C++ native compatibility-client moved-position cold resume and broader platform/fault/budget acceptance remain open. |
 | M1: Usable Godot loop | Partial | Scoped authored/native journeys, headless session flow and Warrior/Sorcerer L1 admission pass. Rendered session usability and broader class/death/quest/service campaigns remain incomplete. |
-| M2: Native world | Partial | Ordinary Cathedral L1-L4 generation/owners and several object families exist. Remaining dungeon families, quest-enabled generation and broader placement/population behavior remain open. |
+| M2: Native world | Partial | Quest-disabled Cathedral, Catacombs, Caves and Hell generate, populate and route through L16. Caves/Hell user exit playtests, quests/set levels and Hellfire remain open. |
 | M3: Base/Hellfire campaigns | Partial | Many gameplay systems and native comparisons exist. Complete supported campaigns, final encounters, classes/difficulties and campaign-wide multiplayer retention are unproved or incomplete. |
 | M4: Release client and operation | Partial | Client-pack and packaging foundations exist. Full graphical parity, audio/input/accessibility, clean-install coverage and measured release performance/soaks remain open. |
 | M5: Legacy retirement | Partial | Authoritative execution is Lua-free. Production C++/SDL retirement and physical Lua removal still depend on replacement and compatibility closure. |
@@ -96,23 +102,14 @@ Passing a scoped test or adding a schema version does not close a milestone.
 
 ## Material limits and next decision
 
-- Nothing a person can launch shows the native world. The default client draws
-  authored content with SVG stand-ins. Native Town/Cathedral routes run only as
-  headless scripted journeys on profiles compiled by hand through several tools
-  from extracted retail files; on 2026-10-23 the local Warrior Town profile was
-  already rejected as stale by the current launcher. Phase 1 of the
-  [recovery plan](work-plan.md) automates that setup and delivers a rendered,
-  human-playable Town→L4 slice.
+- Normal launch builds native profile/art packs from the user archive; the server stays MPQ-free.
+  Caves and Hell exit user playtests and Adria's normal-launch visual shop check remain open.
 - Legacy native profiles admit canonical Rogue; class-bound profiles admit
   Warrior/Sorcerer in single-player Normal. Remaining classes, modes,
   difficulties and full campaigns stay open. See item 1.
-- Native generation beyond Cathedral and quest/set-level campaign integration
-  remain substantial gaps. See items 5, 7 and 8.
-- Committed Catacombs work covers generation, population, actors, doors, items,
-  chests, ranged release clocks and Arrow flight behind internal C2 owners; no
-  playable Catacombs profile is active. The in-progress Magma/Acid caster chains
-  are shelved. Phase 2 queues Catacombs as batches 2.1–2.6 in the work plan; since
-  2.1 the default profile carries the L5–L8 inputs, and since 2.2a the server run
+- Quest/set-level campaign integration and Hellfire generation remain open. See inventory areas 5, 7 and 8.
+- Catacombs generation, population, actors, doors, items and native missiles are active in the
+  default profile (2.1–2.6). Since 2.2a the server run
   descends to L8 and saves it (format 12, written as compact format 13). The headless
   L8 journey and fresh-host resume pass on the Debug server. Since P1 the cohort
   advances in memory and checkpoints every 30 s, on clean shutdown and when the
@@ -176,8 +173,12 @@ Passing a scoped test or adding a schema version does not close a milestone.
 - Since 2.6j–2.6m solid objects block movement opened or not, every L1–L8 object and Town
   Portal draws native art, non-native helper overlays are off by default, and an optional
   smooth lighting mode blends light per pixel; journeys fail on any placeholder draw.
-- Since 2.7a–2.7g the Caves (L9–L12) generate, populate, fight and draw as native and can be
-  walked from L8 and through the Town warp; a headless Town→L12→Town journey resumes on a fresh host.
+- Caves and Hell (2.7a–2.7g, 2.8a–2.8f) share the family chain through L16, native art/lighting,
+  fresh-host retention and Town warps with multiplayer clvl 13/17 gates. User exit playtests remain open.
+- Deep-floor bot tactics now bound pursuit/recovery, preserve healing supplies and escape/restock
+  by Town Portal; shallow travel heals and continues at its reserve. Reserve/pursuit policies belong to the bot.
+- Open parity/robustness work is tracked in inventory 2.10, 4.19, 12.7 and 12.9: Crown life steal,
+  persistent WeaponExplosion, omitted/empty offer IDs and profiling 27–35 s restores (180 s allowance).
 - Optional original player, Town, resident and Cathedral object art pass scoped
   native comparisons; see [test history](test-history.md). Live animation phase,
   lighting, palette cycling, transparency and rendered comparisons remain open.

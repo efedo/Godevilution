@@ -9,6 +9,17 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-11-18 — Caves/Hell, Adria and journey recovery
+
+Master `85edd274b`: trusted fixed-Witch carried-item aliases (`7db3fa6a9`) admit L2 and later families;
+reconnect keeps the displayed snapshot's admitted art identity (`711e437fb`). Reserve fixes count only
+healing supplies and let shallow travel/door checks heal and continue (`862f7e0dd`, `408688e66`).
+Existing-cohort startup has a bounded 180 s restore allowance (`bacecd8c1`); 27–35 s restores need profiling.
+Journey bot hardening (`03f494ab1`–`d21a4d2f8`): owned-portal returns, queued-walk settlement, route-blocker
+reveal and clearing, exact portal entry, chest-step collision retries, chases that survive expired targets,
+fresh-state cast targeting and confirmed tab/belt controls.
+Acceptance: nine headless journeys (normal, door, shrine, theme, sarc, micro10, micro20, caves, hell) on master: all passed at 200 Hz on d21a4d2f8 (batch 28ao), with kills on L9–L12 and L13–L16 and Town Portal escape and restock round trips. QA on db97c7dd1: Diablo 4,957, server 2,721 (one known flaky trap test passed alone), client 3,192, native parity 5 + 564.
+
 ### 2026-11-16 — The Caves (2.7a–2.7g)
 
 On `3b2b24792` (master with the Caves line merged): server 2576, Diablo 4419 and client 2698
