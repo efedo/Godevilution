@@ -8,6 +8,80 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed class NativeObjectApproachTests
 {
     [Fact]
+    public void ARejectedStepStillReplansWhenTheNativeBatHasLeftBeforePublication()
+    {
+        // Private replay of 28al: Bat 151261230 occupied (44,42) at 10440-10462,
+        // between the 10426 planning view and the 10508 publication. The drop remained present.
+        var before = new Snapshot { Tick = 10426, Players = { new PlayerSnapshot { EntityId = 1, LevelId = 5,
+            PositionX = 44, PositionY = 41, Life = 11776 } }, LevelGeometry = { new LevelGeometrySnapshot { LevelId = 5, Width = 112, Height = 112 } } };
+        before.Monsters.Add(new MonsterSnapshot { EntityId = 151261230, Alive = true, LevelId = 5,
+            PositionX = 45, PositionY = 43, NativeAi = "Bat" });
+        before.WorldItems.Add(new WorldItemSnapshot { EntityId = 1073741826, LevelId = 5, PositionX = 42, PositionY = 41 });
+        var after = before.Clone(); after.Tick = 10508;
+        after.Monsters[0].PositionX = 46; after.Monsters[0].Moving = true;
+        after.Monsters[0].FuturePositionX = 46; after.Monsters[0].FuturePositionY = 42;
+        var refused = new CommandResult { ClientSequence = 123, AppliedTick = 10462,
+            Status = CommandStatus.Rejected, RejectReason = CommandRejectReason.InvalidTarget };
+        Assert.False(NativeObjectApproachPath.IsActorOccupied(before, 5, 44, 42));
+        Assert.False(NativeObjectApproachPath.IsActorOccupied(after, 5, 44, 42));
+        Assert.True(NativeObjectApproachPath.RetryRejectedStep(before, after, refused, 44, 42));
+        Assert.False(AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(refused));
+        Assert.Single(after.WorldItems); // A retry proves neither movement nor pickup.
+    }
+
+    [Theory]
+    [InlineData("accepted")] [InlineData("other-reason")] [InlineData("dead")] [InlineData("moved")]
+    [InlineData("other-level")] [InlineData("static-before")] [InlineData("static-after")]
+    [InlineData("old-receipt")] [InlineData("unpublished")] [InlineData("non-cardinal")]
+    public void ACollisionRetryCannotAcceptAnInvalidBoundaryOrAStaticWall(string cause)
+    {
+        var before = new Snapshot { Tick = 100, Players = { new PlayerSnapshot { EntityId = 1, LevelId = 5, PositionX = 4, PositionY = 4, Life = 64 } },
+            LevelGeometry = { new LevelGeometrySnapshot { LevelId = 5, Width = 10, Height = 10 } } };
+        var after = before.Clone(); after.Tick = 110;
+        var result = new CommandResult { Status = CommandStatus.Rejected, RejectReason = CommandRejectReason.InvalidTarget, AppliedTick = 105 };
+        var x = 4; var y = 5;
+        switch (cause) {
+        case "accepted": result.Status = CommandStatus.Accepted; break;
+        case "other-reason": result.RejectReason = CommandRejectReason.Malformed; break;
+        case "dead": after.Players[0].Life = 0; break;
+        case "moved": after.Players[0].PositionX++; break;
+        case "other-level": after.Players[0].LevelId++; break;
+        case "static-before": before.LevelGeometry[0].BlockedCells.Add(54); break;
+        case "static-after": after.LevelGeometry[0].StaticObjectBlockedCells.Add(54); break;
+        case "old-receipt": result.AppliedTick = 99; break;
+        case "unpublished": result.AppliedTick = 111; break;
+        case "non-cardinal": x++; break;
+        }
+        Assert.False(NativeObjectApproachPath.RetryRejectedStep(before, after, result, x, y));
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task ReturningHeroesApproachOnlyTheActualRouteBlockerThenResumeWalking(bool fleeing)
+    {
+        var scene = new Snapshot { Players = { new PlayerSnapshot { EntityId = 1, LevelId = 4, PositionX = 1, PositionY = 5,
+            Life = 11776, LifeMaximum = 11776, LightRadius = 10 } } };
+        var geometry = new LevelGeometrySnapshot { LevelId = 4, Width = 11, Height = 11 };
+        for (var y = 0; y < 11; y++) for (var x = 0; x < 11; x++)
+            if (y != 5 || x is 0 or 10) geometry.BlockedCells.Add(y * 11 + x);
+        scene.LevelGeometry.Add(geometry);
+        var blocker = new MonsterSnapshot { EntityId = 10, LevelId = 4, Alive = true, PositionX = 7, PositionY = 5, HitPoints = 2 };
+        scene.Monsters.Add(blocker);
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 11, LevelId = 4, Alive = true, PositionX = 4, PositionY = 2, NativeAi = "GoatRanged", HitPoints = 20 });
+        Assert.False(NativeRetreatRoute.ClearBeforeTravel(4, 3, fleeing));
+        Assert.Equal((6, 5), NativeObjectApproachPath.RouteWaypoint(scene, geometry, 9, 5));
+        scene.Players[0].PositionX = 6;
+        var attacked = new List<uint>();
+        Assert.True(await NativeCavesExitDefense.ClearAsync(() => scene, true, false, () => Task.CompletedTask, (target, _) => {
+            attacked.Add(target); Assert.Equal(blocker.EntityId, target); blocker.Alive = false;
+            return Task.FromResult(1);
+        }));
+        Assert.Equal(new uint[] { 10 }, attacked);
+        Assert.Equal((8, 5), NativeObjectApproachPath.RouteWaypoint(scene, geometry, 9, 5));
+        Assert.True(scene.Monsters[1].Alive); // The off-route ranged pack is never a return-trip objective.
+    }
+
+    [Fact]
     public void AHiddenStairBlockerIsRevealedByShortRealWalkWaypointsBeforeItIsSelectedForCombat()
     {
         // 28ak L1 resume: the unseen Skeleton at (49,49) seals the stair throat.

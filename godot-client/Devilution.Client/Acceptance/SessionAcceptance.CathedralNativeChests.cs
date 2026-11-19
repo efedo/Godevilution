@@ -439,12 +439,7 @@ public partial class SessionAcceptance
             }
             // A wall trap can start Block/GetHit after the standing snapshot that
             // queued this key. Keep the target and retry from a fresh settled boundary.
-            var actorBlocked = receipt is { Status: CommandStatus.Rejected, RejectReason: CommandRejectReason.InvalidTarget }
-                && NativeObjectApproachPath.IsActorOccupied(main.ObservedSnapshot!, player.LevelId, step.X, step.Y);
-            if ((receipt is { Status: CommandStatus.Rejected, RejectReason: CommandRejectReason.NotAllowed } || actorBlocked)
-                && main.ObservedSnapshot!.Players.Single() is { Life: > 0 } interrupted
-                && interrupted.LevelId == player.LevelId && interrupted.PositionX == player.PositionX
-                && interrupted.PositionY == player.PositionY) {
+            if (NativeObjectApproachPath.RetryRejectedStep(snapshot, main.ObservedSnapshot!, receipt, step.X, step.Y)) {
                 if (++interruptions > 8)
                     throw new NativeObjectApproachUnavailableException($"Native target {chest.EntityId} approach stayed interrupted by combat after 8 retries.");
                 GD.Print($"Native target {chest.EntityId} approach interrupted by {receipt.RejectReason} at ({step.X},{step.Y}), tick {receipt.AppliedTick}; retry {interruptions}.");
@@ -454,7 +449,8 @@ public partial class SessionAcceptance
             }
             Require(AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt),
                 $"The cardinal native chest approach was rejected: {receipt.Status}/{receipt.RejectReason}; "
-                + $"step=({step.X},{step.Y}); observedTick={snapshot.Tick}; appliedTick={receipt.AppliedTick}; "
+                + $"step=({step.X},{step.Y}); targetEntity={chest.EntityId}@({chest.PositionX},{chest.PositionY})/L{chest.LevelId}; "
+                + $"observedTick={snapshot.Tick}; appliedTick={receipt.AppliedTick}; "
                 + $"before[{DescribeNativeAttackSnapshot(snapshot, 0)}]; "
                 + $"after[{DescribeNativeAttackSnapshot(main.ObservedSnapshot!, 0)}].");
             var afterSnapshot = main.ObservedSnapshot!;

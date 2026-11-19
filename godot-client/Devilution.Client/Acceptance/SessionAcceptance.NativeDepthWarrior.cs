@@ -446,7 +446,7 @@ public partial class SessionAcceptance
                 if (fleeBudget?.Exhausted(main.ObservedSnapshot!, NativeHealingSupply(player)) == true)
                     throw new InvalidOperationException($"Native L{origin}: cannot disengage; "
                         + $"{fleeBudget.Spent} potions spent without damage or a kill while retreating; {DescribeNativeWarriorSurroundings(main)}.");
-                if (player.LevelId != 0 && !flee) {
+                if (player.LevelId != 0 && NativeRetreatRoute.ClearBeforeTravel(player.LevelId, destination, flee)) {
                     if (cavesEncounter is not null) {
                         await EngageNativeCavesPackAsync(main, cavesEncounter);
                         cavesEncounter = null;
@@ -470,7 +470,7 @@ public partial class SessionAcceptance
                 await WaitForNativeDeepCombatAsync(main, "Native travel action boundary");
                 if (main.ObservedSnapshot!.Players.Single().LevelId != player.LevelId)
                     continue; // Clearing finished an interrupted walk onto a trigger.
-                if (routeBlocked && !flee && !NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) {
+                if (routeBlocked && !NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) {
                     await ApproachRejectedNativeWarriorRouteAsync(main, destination);
                     if (main.ObservedSnapshot!.Players.Single().LevelId != player.LevelId) continue;
                 }
@@ -922,6 +922,7 @@ public partial class SessionAcceptance
                     return new(levelId, string.Empty, monster, experienceBefore, player.Experience, attacks);
             } catch (NativeWarriorRetreatException retreat) when (retreats < NativeWarriorRetreats) {
                 retreats++;
+                var departedForTown = main.ObservedSnapshot!.Tick;
                 if (NativeCavesCombatRecovery.SupportsLevel(levelId)) {
                     GD.Print($"Native deep floor L{levelId}: {retreat.Message}; regrouping with escape supplies.");
                     await CancelNativeCavesRouteAsync(main, guard: null);
@@ -929,6 +930,7 @@ public partial class SessionAcceptance
                         (level, escaping) => TravelNativeWarriorAsync(main, directory, level, escaping),
                         () => VisitNativeWarriorTownAsync(main),
                     () => RetreatNativeWarriorToTownAsync(main, directory), () => RestockViaNativeTownPortalAsync(main));
+                    pursuit.ResumeAfterTown(departedForTown, main.ObservedSnapshot!.Tick);
                     continue;
                 }
                 GD.Print($"Native Warrior retreating from L{levelId} ({retreat.Message})");
@@ -945,6 +947,7 @@ public partial class SessionAcceptance
                 await VisitNativeWarriorTownAsync(main);
                 for (uint down = 1; down <= levelId; down++)
                     await TravelNativeWarriorAsync(main, directory, down);
+                pursuit.ResumeAfterTown(departedForTown, main.ObservedSnapshot!.Tick);
                 continue;
             }
         }

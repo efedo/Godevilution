@@ -73,6 +73,9 @@ internal static class NativeObjectApproachPath
         var player = snapshot.Players.Single();
         var path = Find(snapshot, geometry, new ObjectSnapshot { LevelId = player.LevelId, PositionX = targetX, PositionY = targetY },
             visibleActorsOnly: true);
+        if (path is null && FirstRouteBlocker(snapshot, geometry, targetX, targetY) is { } blocker)
+            path = Find(snapshot, geometry, new ObjectSnapshot { LevelId = player.LevelId,
+                PositionX = blocker.PositionX, PositionY = blocker.PositionY }, pickup: true, visibleActorsOnly: true);
         if (path is null) return null;
         (int X, int Y)? waypoint = null;
         foreach (var cell in path.Take(6)) {
@@ -123,6 +126,23 @@ internal static class NativeObjectApproachPath
         => snapshot.Monsters.Any(value => value.Alive && value.LevelId == levelId
             && (value.PositionX == x && value.PositionY == y
                 || value.Moving && value.FuturePositionX == x && value.FuturePositionY == y));
+
+    /** Native actors can enter and leave a clear step between planning, command application and publication. */
+    internal static bool RetryRejectedStep(Snapshot before, Snapshot after, CommandResult receipt, int x, int y)
+    {
+        var old = before.Players.Single(); var player = after.Players.Single();
+        if (receipt.Status != CommandStatus.Rejected || player.Life <= 0 || player.LevelId != old.LevelId
+            || player.PositionX != old.PositionX || player.PositionY != old.PositionY
+            || receipt.AppliedTick < before.Tick || receipt.AppliedTick > after.Tick
+            || Math.Abs((long)x - old.PositionX) + Math.Abs((long)y - old.PositionY) != 1) return false;
+        if (receipt.RejectReason == CommandRejectReason.NotAllowed) return true;
+        if (receipt.RejectReason != CommandRejectReason.InvalidTarget) return false;
+        if (IsActorOccupied(after, old.LevelId, x, y)) return true;
+        bool StaticClear(Snapshot scene) => scene.LevelGeometry.FirstOrDefault(value => value.LevelId == old.LevelId) is { } geometry
+            && (uint)x < geometry.Width && (uint)y < geometry.Height
+            && !geometry.BlockedCells.Contains(y * geometry.Width + x) && !geometry.StaticObjectBlockedCells.Contains(y * geometry.Width + x);
+        return StaticClear(before) && StaticClear(after); // The caller still bounds retries and requires an accepted move.
+    }
 
     /** Native MissToMonst/MonsterAttackPlayer can cancel a walk or knock its completed position one tile away. */
     internal static bool WasCombatInterruptedMove(Snapshot before, Snapshot after, int requestedX, int requestedY)

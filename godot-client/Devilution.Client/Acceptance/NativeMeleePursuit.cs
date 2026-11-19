@@ -38,7 +38,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
     internal bool LastSearchExhausted { get; private set; }
     internal int MaximumChaseSteps { get; } = maximumChaseSteps > 0 ? maximumChaseSteps : throw new ArgumentOutOfRangeException(nameof(maximumChaseSteps));
     private readonly ulong maximumChaseTicks = Math.Max(1U, tickRate) * 6UL;
-    private sealed class Chase(ulong tick, int distance) { internal readonly ulong Started = tick; internal readonly int InitialDistance = distance; internal int Steps; }
+    private sealed class Chase(ulong tick, int distance) { internal ulong Started = tick; internal readonly int InitialDistance = distance; internal int Steps; }
     private readonly record struct Observation(ulong Tick, int X, int Y, int PlayerX, int PlayerY, int Dx, int Dy);
     private readonly record struct Reach(int Distance, (int X, int Y) First);
     internal sealed record Decision(MonsterSnapshot Target, bool Attack, (int X, int Y)? Step, (int X, int Y) Goal, bool Retreating, bool Cornered, int Distance)
@@ -321,6 +321,15 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         }
         foreach (var trigger in geometry.WarpTriggers) blocked.Add(trigger.TriggerY * geometry.Width + trigger.TriggerX);
         return blocked;
+    }
+
+    /** Shopping/escape is not an active chase. Preserve elapsed chase time, per-target steps and exploration bounds. */
+    internal void ResumeAfterTown(ulong departedTick, ulong returnedTick)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(returnedTick, departedTick);
+        var pausedTicks = returnedTick - departedTick;
+        foreach (var chase in chases.Values) chase.Started = checked(chase.Started + pausedTicks);
+        previous.Clear(); // Do not infer a retreat vector from positions separated by the Town intermission.
     }
 
     internal void Stepped(uint target) { if (chases.TryGetValue(target, out var chase)) chase.Steps++; }

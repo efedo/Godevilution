@@ -6,6 +6,73 @@ namespace Devilution.Client.Protocol.Tests;
 
 public sealed class NativeMeleePursuitTests
 {
+    [Theory]
+    [InlineData(20U)] [InlineData(200U)]
+    public void TownRestockingDoesNotSpendTheActiveChaseClockOrResetItsRemainingBounds(uint rate)
+    {
+        var scene = Scene(Monster(10, 10, 5)); scene.Tick = 1000;
+        var pursuit = new NativeMeleePursuit(rate);
+        Assert.NotNull(Choose(pursuit, scene)); pursuit.Stepped(10);
+        var departed = scene.Tick + 2 * rate;
+        var returned = departed + 15 * rate; // Recorded L16 escape/shop/return took about 2,900 ticks at 200 Hz.
+        pursuit.ResumeAfterTown(departed, returned);
+        scene.Tick = returned;
+        Assert.NotNull(Choose(pursuit, scene));
+        Assert.False(pursuit.LastSearchExhausted);
+        scene.Tick += 12 * rate;
+        Assert.Null(Choose(pursuit, scene)); Assert.True(pursuit.LastSearchExhausted);
+    }
+
+    [Fact]
+    public void TownIntermissionsKeepThePerTargetStepAndExplorationBudgets()
+    {
+        var scene = Scene(Monster(10, 10, 5)); scene.Tick = 1000;
+        var pursuit = new NativeMeleePursuit(maximumChaseSteps: 2);
+        Assert.NotNull(Choose(pursuit, scene));
+        pursuit.ExploredStep(scene.Players[0]);
+        for (var i = 0; i < 7; i++) pursuit.Stepped(10); // Two pursuit steps plus the five-tile approach allowance.
+        pursuit.ResumeAfterTown(1000, 2000); scene.Tick = 2000;
+        Assert.Equal(1, pursuit.ExplorationSteps);
+        Assert.Null(Choose(pursuit, scene)); Assert.True(pursuit.LastSearchExhausted);
+    }
+
+    [Fact]
+    public void AnAlreadyExpiredChaseCannotBeRefundedByATownTrip()
+    {
+        var scene = Scene(Monster(10, 10, 5)); scene.Tick = 100;
+        var pursuit = new NativeMeleePursuit(20);
+        Assert.NotNull(Choose(pursuit, scene));
+        scene.Tick += 20 * 12;
+        var departed = scene.Tick; scene.Tick += 20 * 15;
+        pursuit.ResumeAfterTown(departed, scene.Tick);
+        Assert.Null(Choose(pursuit, scene)); Assert.True(pursuit.LastSearchExhausted);
+        Assert.Throws<ArgumentOutOfRangeException>(() => pursuit.ResumeAfterTown(100, 99));
+    }
+
+    [Fact]
+    public void RecordedL16AdvocateCanBePursuedAfterTownWhenItLeavesAdjacencyAgain()
+    {
+        var player = new PlayerSnapshot { EntityId = 1, LevelId = 16, PositionX = 52, PositionY = 32, Life = 15488 };
+        var target = new MonsterSnapshot { EntityId = 151982178, LevelId = 16, NativeMonsterType = 108,
+            NativeAi = "Counselor", Alive = true, PositionX = 50, PositionY = 29, HitPoints = 37 };
+        var scene = new Snapshot { Tick = 46426, Players = { player }, Monsters = { target } };
+        var geometry = new LevelGeometrySnapshot { LevelId = 16, Width = 112, Height = 112 };
+        var pursuit = new NativeMeleePursuit(200);
+        NativeMeleePursuit.Decision? Plan() => pursuit.Choose(scene, player, geometry,
+            (x, y) => (uint)x < 112 && (uint)y < 112 && (x, y) != (target.PositionX, target.PositionY),
+            monster => Math.Max(Math.Abs(monster.PositionX - player.PositionX), Math.Abs(monster.PositionY - player.PositionY)) <= 1);
+        Assert.NotNull(Plan()); pursuit.Stepped(target.EntityId);
+        scene.Tick = 46782; (player.PositionX, player.PositionY) = (50, 24);
+        (target.PositionX, target.PositionY) = (51, 23);
+        Assert.True(Plan()!.Attack);
+        pursuit.ResumeAfterTown(46895, 49860);
+        scene.Tick = 49893; (player.PositionX, player.PositionY) = (50, 23);
+        (target.PositionX, target.PositionY) = (51, 24);
+        Assert.True(Plan()!.Attack); // Recorded attack 549 after the exact portal return.
+        scene.Tick = 49950; (target.PositionX, target.PositionY) = (52, 25); target.HitPoints = 62;
+        Assert.NotNull(Plan()); Assert.False(pursuit.LastSearchExhausted);
+    }
+
     [Fact]
     public void ReachableMeleeTakesPriorityOverARetreatingArcher()
     {

@@ -7,6 +7,23 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed class NativeRetreatRouteTests
 {
     [Theory]
+    [InlineData(1U, 0U)] [InlineData(4U, 3U)] [InlineData(5U, 0U)] [InlineData(8U, 7U)]
+    public void ReturningShallowHeroesDoNotStartOptionalRangedPackPursuits(uint level, uint destination)
+    {
+        // 28al sarc: after the required L4 kill, clearing before L4->L3 walked
+        // northwest into archers instead of toward the up stairs, spending the remaining seven potions.
+        Assert.False(NativeRetreatRoute.ClearBeforeTravel(level, destination, escaping: false));
+        Assert.True(NativeRetreatRoute.ClearBeforeTravel(level, level + 1, escaping: false));
+    }
+
+    [Theory]
+    [InlineData(4U, 5U, false, true)] [InlineData(8U, 9U, false, true)]
+    [InlineData(9U, 0U, false, true)] [InlineData(13U, 0U, false, true)]
+    [InlineData(4U, 3U, true, false)] [InlineData(13U, 0U, true, false)]
+    public void DescentAndDeepTransitKeepTheirExistingThreatPolicy(uint level, uint destination, bool fleeing, bool clear)
+        => Assert.Equal(clear, NativeRetreatRoute.ClearBeforeTravel(level, destination, fleeing));
+
+    [Theory]
     [InlineData(false)] [InlineData(true)]
     public async Task ALongWarpRetreatRestocksThroughItsPortalBeforeTheReserveOrNoDamageBudgetIsSpent(bool reserve)
     {

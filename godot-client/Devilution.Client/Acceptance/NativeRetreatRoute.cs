@@ -6,6 +6,10 @@ namespace Devilution.Client.Acceptance;
 /** Short real walk steps avoid remembered enemies; only the receiving player's visible actors update that memory. */
 internal sealed class NativeRetreatRoute
 {
+    /** Shallow return travel fights an actual obstruction; it does not hunt incidental ranged packs. */
+    internal static bool ClearBeforeTravel(uint level, uint destination, bool escaping)
+        => !escaping && (destination >= level || NativeCavesCombatRecovery.SupportsLevel(level));
+
     internal sealed record Plan(WarpTriggerSnapshot Exit, IReadOnlyList<(int X, int Y)> Path, long ThreatCost, long Cost);
     private readonly record struct Threat(int X, int Y, bool Ranged);
     private static readonly (int X, int Y)[] Steps = [(0, 1), (1, 0), (0, -1), (-1, 0)];
