@@ -16,7 +16,7 @@ public partial class SessionAcceptance
     private readonly AcceptanceStageBudget nativeShrineBudget = new("Native shrine and lasting effect", 80);
     private readonly List<string> nativeShrineApproaches = [];
 
-    /** Real world clicks and cardinal movement, with one shared deadline and at most two nearby approaches per floor. */
+    /** Real world clicks and cardinal movement, with one shared deadline and at most two bounded approaches per floor. */
     private async Task TryNativeShrineAsync(Main main)
     {
         if (nativeShrine is not null) return;
@@ -36,7 +36,7 @@ public partial class SessionAcceptance
                     && !tried.Contains(value.EntityId) && NativeShrineJourneyEvidence.CanDemonstrate(value, player)
                     && (!RequiresSeededMysterious || NativeShrineJourneyEvidence.IsSeededMysterious(value)))
                 .Select(value => (Object: value, Path: NativeObjectApproachPath.FindForShrine(snapshot, geometry, value, NativeWarriorRequiresShrine)))
-                .Where(value => value.Path is { Count: <= 24 })
+                .Where(value => NativeDepthJourneySection.CanAttemptObjectApproach(value.Path?.Count, NativeWarriorRequiresShrine))
                 .OrderBy(value => value.Path!.Count).ThenBy(value => value.Object.EntityId).FirstOrDefault();
             if (candidate.Object is not { } shrine) {
                 Require(!RequiresSeededMysterious, "The seed-98 Mysterious shrine on L5 at (81,65) could not be reached within the shrine budget. "

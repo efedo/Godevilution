@@ -21,6 +21,9 @@ public sealed record NativeTestParticipant(
     IReadOnlyDictionary<uint, string>? Belt = null,
     uint? Gold = null)
 {
+    /** Native saved Player.pTownWarps: Catacombs=1, Caves=2, Hell=4; absent means a fresh hero. */
+    public AuthoritativeTownWarpUnlocks TownWarpUnlocks { get; init; }
+
     public sealed record EquipmentRoll(uint Seed, int ItemLevel);
     public IReadOnlyDictionary<uint, EquipmentRoll>? EquipmentRolls { get; init; }
 
@@ -34,6 +37,8 @@ public sealed record NativeTestParticipant(
             || participant.CharacterLevel is < 1 or > AuthoritativePlayerLoadoutCatalog.MaximumNativeCharacterLevel
             || new[] { participant.Strength, participant.Magic, participant.Dexterity, participant.Vitality }.Any(value => value is < 1 or > 255))
             throw new InvalidDataException("The test participant needs a class, a native character level and positive base attributes.");
+        if ((participant.TownWarpUnlocks & ~(AuthoritativeTownWarpUnlocks.Catacombs | AuthoritativeTownWarpUnlocks.Caves | AuthoritativeTownWarpUnlocks.Hell)) != 0)
+            throw new InvalidDataException("The test participant has invalid native Town warp flags.");
         return participant;
     }
 

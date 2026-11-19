@@ -18,7 +18,7 @@ internal sealed class NativeRetreatRoute
     private int bestRemaining = int.MaxValue;
 
     /** Prefer the family Town warp when safe, otherwise the least exposed reachable up stairs. Never choose down stairs. */
-    internal Plan? Choose(Snapshot snapshot, uint? destination = null)
+    internal Plan? Choose(Snapshot snapshot, uint? destination = null, uint minimumLevel = 1)
     {
         var player = snapshot.Players.Single();
         var geometry = snapshot.LevelGeometry.Single(row => row.LevelId == player.LevelId);
@@ -33,6 +33,7 @@ internal sealed class NativeRetreatRoute
             known[monster.EntityId] = new(tile.X, tile.Y, NativeMeleePursuit.IsRanged(monster));
         }
         var exits = geometry.WarpTriggers.Where(route => route.Available && route.TargetLevelId < player.LevelId
+            && (route.TargetLevelId == 0 || route.TargetLevelId >= minimumLevel)
             && (destination is null || route.TargetLevelId == destination)).OrderBy(route => route.WarpId).ToArray();
         if (exits.Length == 0) return null;
         var blocked = NativeMeleePursuit.BlockedCells(snapshot, player, geometry, visibleActorsOnly: true, includeItems: false);

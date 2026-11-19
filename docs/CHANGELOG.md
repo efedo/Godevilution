@@ -9,6 +9,10 @@ contracts stay in their existing guides.
 
 - Worker policy: implementers and reviewer move from Sol 6.1 to Sol 6.2, still at `max`
   reasoning through the Codex CLI.
+- Depth journeys select Cathedral, Catacombs, Caves or Hell, enter through native saved-hero Town
+  entrances and check only that section's combat, draws and fresh-host retained floors.
+- A1: setup imports native UI panels, cursors, menu and loading-screen art and bitmap fonts
+  into a private catalog (schema 13); rendering follows in later batches.
 
 ## 2026-11-18
 

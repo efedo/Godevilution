@@ -16,7 +16,7 @@ public partial class SessionAcceptance
     private readonly AcceptanceStageBudget nativeThemeObjectResumeBudget = new("Resumed native fountain reuse", 80);
     private readonly List<string> nativeThemeObjectApproaches = [];
 
-    /** Opt-in only: two nearby approaches per floor, with the same planner used by the seed measurement. */
+    /** Opt-in only: two bounded approaches per floor, with the same planner used by the seed measurement. */
     private async Task TryNativeThemeObjectAsync(Main main)
     {
         if (!NativeWarriorRequiresThemeObject || nativeThemeObject is not null
@@ -31,7 +31,7 @@ public partial class SessionAcceptance
             var candidate = snapshot.Objects.Where(value => value.LevelId == player.LevelId
                     && !tried.Contains(value.EntityId) && NativeThemeObjectJourneyEvidence.CanDemonstrate(value, player))
                 .Select(value => (Object: value, Path: NativeThemeObjectJourneyEvidence.FindApproach(snapshot, geometry, value)))
-                .Where(value => value.Path is { Count: <= 24 })
+                .Where(value => NativeDepthJourneySection.CanAttemptObjectApproach(value.Path?.Count, NativeWarriorRequiresThemeObject))
                 .OrderByDescending(value => NativeThemeObjectJourneyEvidence.IsLoot(value.Object.NativeObjectId))
                 .ThenBy(value => value.Path!.Count).ThenBy(value => value.Object.EntityId).FirstOrDefault();
             if (candidate.Object is not { } target) return;

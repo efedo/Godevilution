@@ -1,6 +1,6 @@
 # Near-term work plan
 
-Updated 2026-11-18. The playable-first recovery plan began on 2026-10-23.
+Updated 2026-11-19. The playable-first recovery plan began on 2026-10-23.
 This file owns the execution order. [Working status](migration-status.md) owns
 current facts, the [feature inventory](feature-gap-inventory.md) owns completion
 states, and the [completion plan](completion-plan.md) keeps the full M0–M5 exits.
@@ -183,6 +183,10 @@ Bot tactics, potion reserves and Town Portal escape are Done: ranged pursuit and
 Done (`79eea7092`, `c8546dd4a`, `47cb48152`, `cd91bcda8`, `0fdf58476`): native Diablo stock, prices, buy/sell and paid recharge; 360 native cases. Purchases bind hydrated offers when supported; legacy peers retain the opening-sequence guard. Stock refreshes on stairs, warp, Town Portal and death restart, never host checkpoint resume. Visual shop check and Hellfire stock remain open.
 
 Acceptance: nine headless journeys (normal, door, shrine, theme, sarc, micro10, micro20, caves, hell) on master: all passed at 200 Hz on d21a4d2f8 (batch 28ao), with kills on L9–L12 and L13–L16 and Town Portal escape and restock round trips. QA on db97c7dd1: Diablo 4,957, server 2,721 (one known flaky trap test passed alone), client 3,192, native parity 5 + 564.
+
+Depth journeys now use `-Section Cathedral|Catacombs|Caves|Hell`: native saved-hero Town entrances,
+section-only combat and fresh-host retained revisits. Unit/suite verification is recorded in the handoff;
+section-scoped Godot journeys await the orchestrator (no change to queue order).
 
 ### Test-suite consolidation (next queued work)
 

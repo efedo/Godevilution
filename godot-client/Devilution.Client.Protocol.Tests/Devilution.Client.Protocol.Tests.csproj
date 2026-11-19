@@ -69,6 +69,7 @@
              Link="Acceptance/AcceptanceAckLossRelay.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeCatacombsChestStage.cs"
              Link="Acceptance/NativeCatacombsChestStage.cs" />
+    <Compile Include="../Devilution.Client/Acceptance/NativeDepthJourneySection.cs" Link="Acceptance/NativeDepthJourneySection.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeDepthResumeEvidence.cs"
              Link="Acceptance/NativeDepthResumeEvidence.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeCavesArtEvidence.cs" Link="Acceptance/NativeCavesArtEvidence.cs" />

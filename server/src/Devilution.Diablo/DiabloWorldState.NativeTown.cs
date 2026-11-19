@@ -150,6 +150,17 @@ public sealed partial class DiabloWorldState
         nativeTownMutations.AddRange(checkpoint.Mutations);
     }
 
+    /** Native loadsave.cpp LoadPlayer restores pTownWarps before triggers.cpp IsWarpOpen builds Town. */
+    public void RestoreNativeHeroTownWarpUnlocks(AuthoritativeTownWarpUnlocks unlocks)
+    {
+        const AuthoritativeTownWarpUnlocks supported = AuthoritativeTownWarpUnlocks.Catacombs
+            | AuthoritativeTownWarpUnlocks.Caves | AuthoritativeTownWarpUnlocks.Hell;
+        if ((unlocks & ~supported) != 0 || nativeTownCatalog is not { } catalog)
+            throw new InvalidDataException("Saved hero Town warp flags require a native Town and supported bits.");
+        if (catalog.Settings.IsMultiplayer) return; // Native IsWarpOpen ignores pTownWarps in multiplayer.
+        SetNativeTownWarpUnlocks(unlocks);
+    }
+
     /** Native IsWarpOpen: whether the active Town has this warp; non-Town warps are ungated. */
     public bool IsNativeTownWarpOpen(AuthoritativeTownWarpUnlocks warp)
         => warp == AuthoritativeTownWarpUnlocks.None
@@ -168,9 +179,16 @@ public sealed partial class DiabloWorldState
         if (warp == AuthoritativeTownWarpUnlocks.None || nativeTownCatalog is not { } catalog
             || catalog.IsTownWarpOpen(warp) || World is null)
             return;
-        var unlocked = catalog.WithWarpUnlocks(catalog.Settings.WarpUnlocks | warp);
+        SetNativeTownWarpUnlocks(catalog.Settings.WarpUnlocks | warp);
+    }
+
+    private void SetNativeTownWarpUnlocks(AuthoritativeTownWarpUnlocks unlocks)
+    {
+        var catalog = nativeTownCatalog!;
+        if (catalog.Settings.WarpUnlocks == unlocks) return;
+        var unlocked = catalog.WithWarpUnlocks(unlocks);
         var geometry = unlocked.Rebuild(nativeTownMutations);
-        var prototype = World.Levels.Single(level => level.LevelId == catalog.LevelId);
+        var prototype = World!.Levels.Single(level => level.LevelId == catalog.LevelId);
         var replacement = unlocked.CreateBackingLevel(geometry, prototype);
         (nativeTownCatalog, nativeTownGeometry) = (unlocked, geometry);
         World.ReplaceLevel(replacement);

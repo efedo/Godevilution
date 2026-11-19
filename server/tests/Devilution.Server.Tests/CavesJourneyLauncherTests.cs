@@ -21,6 +21,32 @@ public sealed class CavesJourneyLauncherTests
                 $function=@($ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Assert-NativeDepthJourneyDestination'},$true))
                 if ($function.Count -ne 1) { throw 'The destination guard is missing.' }
                 Invoke-Expression $function[0].Extent.Text
+                $derive=@($ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Resolve-NativeDepthJourneySection'},$true))
+                if ($derive.Count -ne 1) { throw 'The shared section derivation is missing.' }
+                Invoke-Expression $derive[0].Extent.Text
+                foreach ($section in @('Cathedral','Catacombs','Caves','Hell')) {
+                    $start=@{Cathedral=1;Catacombs=5;Caves=9;Hell=13}[$section]
+                    $plan=Resolve-NativeDepthJourneySection $section 4 $false 1 $false $false $false $false $false
+                    if ($plan.StartDepth -ne $start -or $plan.TargetDepth -ne ($start+3) -or $plan.FirstFightDepth -ne $start) { throw 'Wrong section defaults.' }
+                }
+                $legacy=Resolve-NativeDepthJourneySection '' 12 $true 1 $true $false $false $false $false
+                if ($legacy.Name -ne 'Caves' -or $legacy.StartDepth -ne 9 -or $legacy.FirstFightDepth -ne 9) { throw 'Legacy depth options did not scope to Caves.' }
+                $refused=$false
+                try { Resolve-NativeDepthJourneySection 'Hell' 16 $true 13 $true $false $false $true $false } catch { $refused=$true }
+                if (-not $refused) { throw 'Required shrine was admitted in the wrong section.' }
+                $heroGuard=@($ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Assert-NativeDepthHeroWarpFlags'},$true))
+                if ($heroGuard.Count -ne 1) { throw 'The saved-hero warp guard is missing.' }
+                Invoke-Expression $heroGuard[0].Extent.Text
+                Set-StrictMode -Version Latest
+                Assert-NativeDepthHeroWarpFlags ([pscustomobject]@{classSymbol='warrior'}) 0
+                Assert-NativeDepthHeroWarpFlags ([pscustomobject]@{townWarpUnlocks=3}) 2
+                Assert-NativeDepthHeroWarpFlags ([pscustomobject]@{townWarpUnlocks=7}) 4
+                foreach ($case in @(@([pscustomobject]@{},1), @([pscustomobject]@{townWarpUnlocks=8},0))) {
+                    $refused=$false
+                    try { Assert-NativeDepthHeroWarpFlags $case[0] $case[1] } catch { $refused=$true }
+                    if (-not $refused) { throw 'An unavailable/corrupt hero warp was admitted.' }
+                }
+                Set-StrictMode -Off
                 Assert-NativeDepthJourneyDestination $true $false 8 1
                 Assert-NativeDepthJourneyDestination $true $true 12 1
                 Assert-NativeDepthJourneyDestination $true $true 16 1
