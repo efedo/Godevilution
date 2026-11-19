@@ -138,10 +138,11 @@ internal sealed class NativeUiPackWriter : IDisposable
             new(path, width, height, bytes.Length, NativeSpriteCatalogFormat.Sha256(bytes)), regions));
     }
 
-    public NativeUiImportResult Publish(IReadOnlyList<NativeUiFontMetrics> fonts)
+    public NativeUiImportResult Publish(IReadOnlyList<NativeUiFontMetrics> fonts, IReadOnlyList<NativeUiAutomapData> maps,
+        NativeUiHudLabels labels)
     {
         var data = new NativeUiCatalogData(SchemaVersion, string.Empty, sources.Values.ToArray(),
-            palettes.Values.ToArray(), translations, sheets, fonts);
+            palettes.Values.ToArray(), translations, sheets, fonts, maps, labels);
         data = data with { PackId = PackId(data) };
         File.WriteAllBytes(Path.Combine(staging, FileName), JsonSerializer.SerializeToUtf8Bytes(data, Json));
         NativeUiPack.OpenDirectory(staging).Preflight();

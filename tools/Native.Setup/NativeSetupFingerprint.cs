@@ -11,7 +11,7 @@ namespace Godevilution.Tools.Setup;
  */
 public static class NativeSetupFingerprint
 {
-    public const int SchemaVersion = 13; // A1: private indexed UI sheets, palettes and font metrics.
+    public const int SchemaVersion = 14; // A2: UI pack includes native AMP tables and the Town automap.
 
     /** Repository-relative inputs; directories are hashed recursively without bin/obj. */
     public static IReadOnlyList<string> InputPaths { get; } = [
@@ -47,6 +47,7 @@ public static class NativeSetupFingerprint
         "godot-client/Devilution.Client/PresentationAssets/NativeUiCatalogData.cs",
         "godot-client/Devilution.Client/PresentationAssets/NativeUiCatalog.cs",
         "godot-client/Devilution.Client/PresentationAssets/NativeUiPack.cs",
+        "godot-client/Devilution.Client/PresentationAssets/NativeUiAutomapData.cs",
         "tools/Native.Setup",
     ];
 

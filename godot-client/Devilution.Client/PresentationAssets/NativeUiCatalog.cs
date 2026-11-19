@@ -26,6 +26,15 @@ public sealed class NativeUiCatalog
 
     public bool TryGetSheet(string id, out NativeUiSheet sheet) => sheets.TryGetValue(id, out sheet!);
     public bool TryGetFont(int size, out NativeUiFontMetrics metrics) => fonts.TryGetValue(size, out metrics!);
+    public NativeUiAutomapData? Automap(uint level) => Data.Automaps?.FirstOrDefault(map => map.Family == NativeAutomapTables.FamilyFor(level));
+    public uint? NextLevelExperience(uint level)
+        => Data.HudLabels is { } labels && level > 0 && level < labels.NextLevelExperience.Count
+            ? labels.NextLevelExperience[(int)level - 1] : null;
+
+    public string? QuestTitle(uint quest)
+        => Data.HudLabels is { } labels && quest >= 3001 && quest - 3001 < labels.QuestTitles.Count
+            ? labels.QuestTitles[(int)(quest - 3001)] : null;
+
     public ReadOnlyMemory<byte> Palette(string id) => palettes.TryGetValue(id, out var palette) ? palette.Rgb : default;
     public ReadOnlyMemory<byte> Translation(string id) => translations.TryGetValue(id, out var translation) ? translation.Indices : default;
 
@@ -123,6 +132,31 @@ public sealed class NativeUiCatalog
                 || font.BaselineOffset is < -128 or > 128 || font.Spacing is < 0 or > 32
                 || !ids.Contains(string.Create(CultureInfo.InvariantCulture, $"fonts/{font.Size}-00")))
                 throw new InvalidDataException("Invalid native UI font metrics or missing base glyphs.");
+        if (data.Automaps is { } maps) {
+            var families = new HashSet<int>();
+            foreach (var map in maps) {
+                if (map is null || map.Family is < 0 or > 4 || !families.Add(map.Family)
+                    || map.Source != NativeAutomapTables.AmpPath(map.Family) || !sources.Contains(map.Source)
+                    || map.Definitions is not { Length: NativeAutomapTables.DefinitionBytes }
+                    || map.Definitions[0] != 0 || map.Definitions[1] != 0
+                    || (map.Family == 0
+                        ? map.TownTiles is not { Length: NativeAutomapTables.CellCount } || !sources.Contains(NativeAutomapTables.TownLayoutPath)
+                        : map.TownTiles is not null))
+                    throw new InvalidDataException("Invalid native automap catalog entry.");
+                for (var i = 0; i < map.Definitions.Length; i += 2)
+                    if (map.Definitions[i] > (byte)NativeMapType.PentagramOpen)
+                        throw new InvalidDataException("Invalid native automap tile type.");
+            }
+            if (families.Count != 5) throw new InvalidDataException("The native automap catalog requires all five families.");
+        }
+        if (data.HudLabels is { } labels) {
+            if (labels.NextLevelExperience is not { Count: 50 }
+                || labels.NextLevelExperience.Zip(labels.NextLevelExperience.Skip(1)).Any(pair => pair.First >= pair.Second)
+                || labels.QuestTitles is not { Count: > 0 and <= 64 }
+                || labels.QuestTitles.Any(title => string.IsNullOrWhiteSpace(title) || title.Length > 128)
+                || !sources.Contains("txtdata/Experience.tsv") || !sources.Contains("txtdata/quests/questdat.tsv"))
+                throw new InvalidDataException("Invalid native HUD label metadata.");
+        }
         if (data.PackId != PackId(data))
             throw new InvalidDataException("Native UI catalog identity does not match its contents.");
     }

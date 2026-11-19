@@ -26,7 +26,36 @@ public static partial class NativeUiArtCompiler
         ImportMenus(pack);
         ImportLoading(pack);
         ImportFonts(pack);
-        return pack.Publish(FontMetrics);
+        var automaps = new NativeUiAutomapData[5];
+        for (var family = 0; family < automaps.Length; family++) {
+            var source = pack.Read(NativeAutomapTables.AmpPath(family));
+            var table = NativeUiPackWriter.Decode(source.Id, () => NativeAutomapTables.DecodeAmp(source.Bytes, family));
+            byte[]? townTiles = null;
+            if (family == 0) {
+                var layout = pack.Read(NativeAutomapTables.TownLayoutPath);
+                townTiles = NativeUiPackWriter.Decode(layout.Id, () => NativeAutomapTables.DecodeTownLayout(layout.Bytes));
+            }
+            automaps[family] = new(family, source.Id, table, townTiles);
+        }
+        return pack.Publish(FontMetrics, automaps, ImportHudLabels(pack));
+    }
+
+    private static NativeUiHudLabels ImportHudLabels(NativeUiPackWriter pack)
+    {
+        var xp = ReadRows(pack.Read("txtdata/Experience.tsv").Bytes).ToArray();
+        var levels = new uint[xp.Length];
+        for (var i = 0; i < xp.Length; i++) {
+            var row = xp[i];
+            if (row.Length != 2 || !int.TryParse(row[0], NumberStyles.None, CultureInfo.InvariantCulture, out var rank)
+                || rank != i + 1 || !uint.TryParse(row[1], NumberStyles.None, CultureInfo.InvariantCulture, out levels[i]))
+                throw new InvalidDataException("Invalid native experience data.");
+        }
+        // The base profile assigns 3001 + native quest index.
+        return new(levels, ReadRows(pack.Read("txtdata/quests/questdat.tsv").Bytes).Select(row => row[^1]).ToArray());
+
+        static IEnumerable<string[]> ReadRows(byte[] data)
+            => System.Text.Encoding.UTF8.GetString(data).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Skip(1).Select(line => line.TrimEnd('\r').Split('\t'));
     }
 
     private static void ImportPanels(NativeUiPackWriter pack)

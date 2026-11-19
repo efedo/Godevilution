@@ -17,6 +17,7 @@ public sealed class NativeUiCatalogTests
 
         // Both rasters have an opaque palette index 0 and a transparent palette index 1.
         Assert.Equal(new byte[] { 12, 34, 56, 255, 0, 0, 0, 0 }, pack.LoadRgba("panel"));
+        Assert.Equal(new byte[8], pack.LoadRgba("panel", skipIndexZero: true));
         Assert.Equal(new byte[] { 44, 55, 66, 255, 0, 0, 0, 0 }, pack.LoadRgba("panel", "title.pcx"));
         Assert.Equal(new byte[] { 44, 55, 66, 255, 0, 0, 0, 0 }, pack.LoadRgba("cut", "game.pal"));
         Assert.Equal(new byte[] { 88, 99, 111, 255, 0, 0, 0, 0 }, pack.LoadRgba("panel", "title.pcx", "fonts/gold.trn"));
