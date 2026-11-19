@@ -181,6 +181,9 @@ public sealed partial class DiabloWorldState
     }
 
     internal bool IsNativeWorldItem(uint entityId) => cathedralItems?.IsBound(entityId) == true;
+    internal bool CanAutoPlaceWorldItemInBelt(AuthoritativeItemState item)
+        => item.InventoryWidth == 1 && item.InventoryHeight == 1 && item.StatFlag && item.ItemType != 11
+            && cathedralItems?.Profile.ItemCatalog.Items.Any(row => row.NativeItemIndex == item.ItemIndex && row.Usable) == true;
     internal bool HasNativeItemLevel(uint levelId) => cathedralItems?.HasLevel(levelId) == true;
     internal bool HasWorldItemCapacity(uint levelId) => !HasNativeItemLevel(levelId) || cathedralItems!.HasFreeSlot(levelId);
 

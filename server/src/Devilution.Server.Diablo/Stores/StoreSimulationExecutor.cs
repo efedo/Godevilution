@@ -383,14 +383,14 @@ public sealed class StoreSimulationExecutor
     }
 
     public IAuthoritativePreparedCohortRestore PrepareCohortRestore(AuthoritativeModuleCohortState state)
-        => PrepareCohortRestoreCore(state, legacySoundRandom: false);
+        => PrepareCohortRestoreCore(state, replayVersion: null);
 
     public IAuthoritativePreparedCohortRestore PrepareCohortRestoreForReplay(
         AuthoritativeModuleCohortState state, uint replayVersion)
-        => PrepareCohortRestoreCore(state, legacySoundRandom: replayVersion == 0);
+        => PrepareCohortRestoreCore(state, replayVersion);
 
     private IAuthoritativePreparedCohortRestore PrepareCohortRestoreCore(
-        AuthoritativeModuleCohortState state, bool legacySoundRandom)
+        AuthoritativeModuleCohortState state, uint? replayVersion)
     {
         ArgumentNullException.ThrowIfNull(state);
         return WithActiveState(active => {
@@ -400,8 +400,8 @@ public sealed class StoreSimulationExecutor
             var candidate = active.CohortCandidateFactory!(decoded)
                 ?? throw new InvalidDataException(
                     "The Diablo cohort candidate factory returned no candidate.");
-            if (legacySoundRandom)
-                candidate.Simulation.UseLegacySoundRandomForReplay();
+            if (replayVersion is { } version)
+                candidate.Simulation.UseSoundRandomForReplay(version);
             var candidateRuntime = candidate.CreateRuntime();
             var actualState = candidate.Simulation.CaptureCohortState(candidateRuntime);
             var actualCohort = CreateModuleCohortState(actualState);

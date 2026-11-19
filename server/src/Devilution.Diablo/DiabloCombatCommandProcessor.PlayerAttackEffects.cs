@@ -627,6 +627,47 @@ public sealed partial class DiabloCombatCommandProcessor
                 || AuthoritativeItemClassification.IsStaff(item.State, items)));
     }
 
+    private static bool HasNativePhysicalAttributes(AuthoritativePlayerState player)
+        => player.Attributes.Strength.Current > 0 && player.Attributes.Dexterity.Current > 0;
+
+    private static (int Percent, int Flat, int Hit, int Pierce) PhysicalEquipmentBonuses(AuthoritativePlayerState player)
+    {
+        var damagePercent = 0;
+        var damageFlat = 0;
+        var hitBonus = 0;
+        var armorPiercingBonus = 0;
+        foreach (var equippedItem in player.Equipment) {
+            var state = equippedItem.State;
+            if (!IsUsable(state) || (state.Magical != 0 && !state.Identified))
+                continue;
+            damagePercent = checked(damagePercent + state.PlusDamage);
+            damageFlat = checked(damageFlat + state.PlusDamageModifier);
+            hitBonus = checked(hitBonus + state.PlusToHit);
+            armorPiercingBonus = checked(armorPiercingBonus + state.PlusEnemyArmorClass);
+        }
+        return (damagePercent, damageFlat, hitBonus, armorPiercingBonus);
+    }
+
+    private AuthoritativePhysicalDamageProfile NativePhysicalDamageProfile(
+        AuthoritativePlayerState player, AuthoritativePlayerClassDefinition playerClass)
+        => AuthoritativeEquipmentDamageRules.Calculate(
+            player.CharacterLevel,
+            player.Attributes,
+            player.Equipment,
+            playerClass,
+            items,
+            rules.BarbarianWeaponStrengthDamageDivisor,
+            rules.RogueStrengthDexterityDamageDivisor,
+            rules.MonkStaffUnarmedDamageDivisor,
+            rules.MonkWeaponDamageDivisor,
+            rules.BardSwordStrengthDexterityDamageDivisor,
+            rules.BardBowStrengthDexterityDamageDivisor,
+            rules.BardDefaultStrengthDamageDivisor,
+            rules.StandardStrengthDamageDivisor,
+            rules.BarbarianBowStrengthDamageDivisor,
+            rules.BarbarianDefaultStrengthDamageDivisor,
+            rules.BarbarianVitalityDamageDivisor);
+
     /**
      * Applies native usable equipment damage and hit bonuses, returning Q6
      * damage. PvP deliberately keeps its native armor boundary separate from
@@ -655,9 +696,7 @@ public sealed partial class DiabloCombatCommandProcessor
         var playerClass = GetPlayerClass(player);
         // Legacy hand-built fixtures may omit class-derived attributes; retain
         // the global damage fallback for those compatibility templates.
-        var usesNativeClassProfile = playerClass is not null
-            && player.Attributes.Strength.Current > 0
-            && player.Attributes.Dexterity.Current > 0;
+        var usesNativeClassProfile = playerClass is not null && HasNativePhysicalAttributes(player);
         // PlrHitMonst draws hit, then damage and critical only on a hit. The
         // tick-derived authored roll must not bias native melee by input cadence.
         var nativeMeleeRoll = monsterTarget && !ranged
@@ -674,41 +713,13 @@ public sealed partial class DiabloCombatCommandProcessor
             _ = ConsumeNativeGargoyleWake(target);
             return 0;
         }
-        var damagePercent = 0;
-        var damageFlat = 0;
-        var hitBonus = 0;
-        var armorPiercingBonus = 0;
-        foreach (var equippedItem in player.Equipment) {
-            var state = equippedItem.State;
-            if (!IsUsable(state) || (state.Magical != 0 && !state.Identified))
-                continue;
-            damagePercent = checked(damagePercent + state.PlusDamage);
-            damageFlat = checked(damageFlat + state.PlusDamageModifier);
-            hitBonus = checked(hitBonus + state.PlusToHit);
-            armorPiercingBonus = checked(armorPiercingBonus + state.PlusEnemyArmorClass);
-        }
+        var (damagePercent, damageFlat, hitBonus, armorPiercingBonus) = PhysicalEquipmentBonuses(player);
 
         if (nativeImpactRoll && (!ranged || !usesNativeClassProfile))
             throw new InvalidDataException(
                 "Native population arrows require a ranged attack with complete class attributes.");
         var damageProfile = usesNativeClassProfile
-            ? AuthoritativeEquipmentDamageRules.Calculate(
-                player.CharacterLevel,
-                player.Attributes,
-                player.Equipment,
-                playerClass!,
-                items,
-                rules.BarbarianWeaponStrengthDamageDivisor,
-                rules.RogueStrengthDexterityDamageDivisor,
-                rules.MonkStaffUnarmedDamageDivisor,
-                rules.MonkWeaponDamageDivisor,
-                rules.BardSwordStrengthDexterityDamageDivisor,
-                rules.BardBowStrengthDexterityDamageDivisor,
-                rules.BardDefaultStrengthDamageDivisor,
-                rules.StandardStrengthDamageDivisor,
-                rules.BarbarianBowStrengthDamageDivisor,
-                rules.BarbarianDefaultStrengthDamageDivisor,
-                rules.BarbarianVitalityDamageDivisor)
+            ? NativePhysicalDamageProfile(player, playerClass!)
             : new AuthoritativePhysicalDamageProfile(
                 rules.BaseAttackDamage,
                 rules.BaseAttackDamage,
@@ -751,10 +762,7 @@ public sealed partial class DiabloCombatCommandProcessor
         }
         // Legacy hand-built fixtures may omit class-derived attributes; retain
         // the historical global hit fallback for those compatibility templates.
-        var usesNativeClassToHit = playerClass is not null
-            && player.Attributes.Strength.Current > 0
-            && player.Attributes.Dexterity.Current > 0;
-        var classHitChance = !usesNativeClassToHit
+        var classHitChance = !usesNativeClassProfile
             ? rules.HitChancePercent
             : playerClass!.CalculatePhysicalToHit(
                 player.CharacterLevel,
@@ -766,7 +774,7 @@ public sealed partial class DiabloCombatCommandProcessor
         var rangedDistancePenalty = nativeImpactRoll
             ? GetNativeArrowDistancePenalty(targetDistance)
             : targetDistance * targetDistance / 2;
-        var effectiveHitChance = usesNativeClassToHit
+        var effectiveHitChance = usesNativeClassProfile
             ? monsterTarget
                 ? rules.ResolvePhysicalHitChance(
                     checked(

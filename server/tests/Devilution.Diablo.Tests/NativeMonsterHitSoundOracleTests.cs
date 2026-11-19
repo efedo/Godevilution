@@ -6,7 +6,7 @@ using Xunit;
 namespace Devilution.Diablo.Tests;
 
 /** Original native hit entry points compared with real commands and missile processing on real floor owners. */
-public sealed class NativeMonsterHitSoundOracleTests
+public sealed partial class NativeMonsterHitSoundOracleTests
 {
     private static readonly string[] Names = ["melee-soft", "melee-hard", "melee-zero", "melee-petrified", "melee-miss", "swing-hit", "swing-miss", "melee-crown", "melee-negative", "melee-wake", "blink-soft", "blink-hard", "blink-petrified", "spell-soft", "spell-resist", "spell-immune", "spell-petrified", "spell-miss", "spell-zero", "holy-soft", "holy-petrified", "bone-soft", "bone-petrified", "spell-wake", "bone-wake", "arrow-soft", "arrow-no-critical", "golem-spell", "golem-resist", "trap-soft", "trap-resist", "trap-zero", "trap-immune", "trap-petrified", "golem-trap", "golem-trap-resist", "thorns", "thorns-negative", "reflect-blocked", "unblocked-zero", "reflect-raw-negative", "reflect-raw-negative-gethit", "jester-life3", "jester-life5", "jester-life5-death", "jester-mana3", "jester-mana5", "jester-both-highest", "melee-zero-leech", "blink-hard-knockback", "blink-arrow-knockback", "arrow-origin-knockback", "blink-petrified-knockback", "reflect-unblocked-fraction", "reflect-unblocked-thorns", "element-fire-after-physical-hit-misses", "element-fire-after-physical-miss-hits", "element-fire-admission-misses", "element-lightning-admission-misses", "element-both", "element-fire-resist", "element-fire-immune", "element-lightning-resist", "element-knockback", "melee-diagonal-clear", "melee-diagonal-blocked", "arrow-diagonal-clear", "arrow-diagonal-blocked", "skeleton-fractional-death"];
     public static TheoryData<string> Cases => new(Names);

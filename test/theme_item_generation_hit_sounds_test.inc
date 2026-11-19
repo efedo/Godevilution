@@ -263,6 +263,135 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 			row.Boolean("recovery", MyPlayer->_pmode == PM_GOTHIT);
 		}
 		out << ']';
+
+		struct CursorSpritesGuard {
+			OptionalOwnedClxSpriteList previous = SwapInventoryCursorSpritesForTesting(OwnedClxSpriteList { MakePlaceholderClxList(64, 28) });
+			~CursorSpritesGuard() { SwapInventoryCursorSpritesForTesting(std::move(previous)); }
+		} cursorSprites;
+		doc.Key("combatReviewTicks");
+		out << '[';
+		first = true;
+		struct ReviewLane {
+			const char *name;
+			const char *kind;
+			uint32_t seed;
+			int life;
+			int damage;
+			int armor;
+			bool shield;
+			bool fullBelt;
+		};
+		const ReviewLane reviewLanes[] {
+			{ "pvp-voice-after-steal", "pvp", 0, 6000, 3, 0, false, false },
+			{ "pvp-block-no-voice", "pvp", 0, 6000, 3, 0, true, false },
+			{ "pvp-shield-miss-no-voice", "pvp", 0, 6000, 3, 100, true, false },
+			{ "wall-lethal-no-voice", "wall", 0, 128, 192, 0, false, false },
+			{ "wall-lethal-shield-roll", "wall", 0, 128, 192, 0, true, false },
+			{ "wall-survivor-voice", "wall", 0, 6000, 192, 0, false, false },
+			{ "full-pack-refusal-0", "pickup", 0, 6000, 0, 0, false, true },
+			{ "full-pack-refusal-1", "pickup", 1, 6000, 0, 0, false, true },
+			{ "full-pack-refusal-2", "pickup", 2, 6000, 0, 0, false, true },
+			{ "full-pack-belt-space", "pickup", 0, 6000, 0, 0, false, false },
+		};
+		for (const auto &lane : reviewLanes) {
+			ASSERT_NE(PrepareCatacombsActor(5, MT_NZOMBIE, nullptr), nullptr);
+			Missiles.clear();
+			Player &victim = *MyPlayer;
+			victim.pLvlLoad = 0;
+			victim.life.current = victim.life.base = lane.life;
+			victim.life.maximum = victim.life.maximumBase = 6400;
+			victim._pIAC = lane.armor;
+			victim._pBlockFlag = lane.shield;
+			if (lane.shield) victim.attributes.dexterity.current = 250;
+			const std::string_view kind = lane.kind;
+			Player attacker {};
+			attacker._pClass = HeroClass::Warrior;
+			attacker.setCharacterLevel(1);
+			attacker.attributes.dexterity.current = 20;
+			attacker.position.tile = { 59, 50 };
+			attacker.damageBonuses.physical.minimum = attacker.damageBonuses.physical.maximum = lane.damage;
+			attacker.life.current = attacker.life.base = 6000;
+			attacker.life.maximum = attacker.life.maximumBase = 6400;
+			attacker._pIFlags = ItemSpecialEffect::RandomStealLife;
+			if (kind == "pvp") {
+				// A soft hit still calls Say, while the high Dexterity shield can block.
+				victim.setCharacterLevel(10);
+				victim._pIAC -= lane.shield ? 50 : 0; // Keep the intended armor independent of block chance.
+			}
+			if (kind == "wall") {
+				// Start with a live segment, away from animation phase transitions.
+				auto *wall = AddMissile(victim.position.tile, victim.position.tile, Direction::South,
+				    MissileID::FireWall, TARGET_BOTH, victim, lane.damage, 0);
+				ASSERT_NE(wall, nullptr);
+				wall->_midam = lane.damage;
+				wall->duration = 100;
+				wall->var1 = 30;
+			}
+			const Point drop = victim.position.tile + Direction::NorthEast;
+			if (kind == "pickup") {
+				Item potion {};
+				potion._itype = ItemType::Misc;
+				potion._iLoc = ILOC_UNEQUIPABLE;
+				potion._iClass = ICLASS_MISC;
+				potion.IDidx = IDI_HEAL;
+				potion._iMiscId = IMISC_HEAL;
+				potion._iCurs = ICURS_POTION_OF_HEALING;
+				potion._iStatFlag = true;
+				potion._iSeed = 145;
+				potion.position = drop;
+				victim._pNumInv = 40;
+				for (int cell = 0; cell < 40; ++cell) {
+					victim.InvGrid[cell] = static_cast<int8_t>(cell + 1);
+					victim.InvList[cell] = potion;
+				}
+				if (lane.fullBelt)
+					for (Item &beltItem : victim.SpdList) beltItem = potion;
+				ItemPoolAdapter::ResetLegacyItemPools();
+				Items[0] = std::move(potion);
+				ActiveItemCount = 1;
+				tileAt(drop).setItem(1);
+			}
+			SetRndSeed(lane.seed);
+			if (!first) out << ','; first = false;
+			JsonObject row(out);
+			row.String("name", lane.name);
+			row.String("kind", lane.kind);
+			row.Number("seed", lane.seed);
+			row.Number("life", lane.life);
+			row.Number("damage", lane.damage);
+			row.Number("armor", victim.GetArmor());
+			row.Number("dexterity", victim.attributes.dexterity.current);
+			row.Boolean("shield", lane.shield);
+			row.Boolean("fullBelt", lane.fullBelt);
+			row.Key("ticks");
+			out << '[';
+			for (int tick = 0; tick < 3; ++tick) {
+				bool admitted = false;
+				if (kind == "pvp") {
+					if (tick == 0) PlaySfxLoc(SfxID::Swing, attacker.position.tile);
+					if (tick == 1) admitted = PlayerHitPlayerForTesting(attacker, victim);
+				} else if (kind == "wall") {
+					ProcessMissiles();
+				} else if (tick == 1) {
+					AutoGetItem(victim, &Items[0], 0);
+				}
+				if (tick != 0) out << ',';
+				JsonObject state(out);
+				state.Number("random", GetLCGEngineState());
+				state.Number("life", victim.life.current);
+				state.Number("attackerLife", attacker.life.current);
+				state.Boolean("hit", admitted);
+				state.Boolean("block", victim._pmode == PM_BLOCK);
+				state.Boolean("recovery", victim._pmode == PM_GOTHIT);
+				state.Boolean("death", victim._pmode == PM_DEATH);
+				state.Boolean("itemOnFloor", tileAt(drop).item() != 0);
+				state.Boolean("itemInHand", !victim.HoldItem.isEmpty());
+				state.Number("beltItems", std::count_if(std::begin(victim.SpdList), std::end(victim.SpdList),
+				    [](const Item &item) { return !item.isEmpty(); }));
+			}
+			out << ']';
+		}
+		out << ']';
 	}
 	out.flush(); ASSERT_TRUE(out.good());
 }

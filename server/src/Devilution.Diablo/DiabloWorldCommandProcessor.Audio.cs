@@ -2,6 +2,9 @@ namespace Devilution.Diablo;
 
 public sealed partial class DiabloWorldCommandProcessor
 {
+    internal uint? SoundRandomReplayVersion { get; set; }
+
+    private bool UsesCurrentNativeSoundRules => SoundRandomReplayVersion is not < 2;
     /** Native players.cpp PlayDungMsgs. A pending line belongs to the entered level. */
     private void ScheduleNativeLevelNarration(AuthoritativePlayerState player)
     {

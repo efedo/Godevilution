@@ -24,6 +24,7 @@ public sealed partial class DiabloWorldCommandProcessor
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
         }
         var itemState = ResolveWorldItemState(player, item);
+        var nativeAutoPickup = UsesCurrentNativeSoundRules && player.HeldItem is null && world.IsNativeWorldItem(itemEntityId);
         var targetCell = InventoryGridLayout.FindFirstPlacement(
             player.InventoryGrid,
             itemState.InventoryWidth,
@@ -72,6 +73,18 @@ public sealed partial class DiabloWorldCommandProcessor
                     return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.Malformed);
                 }
                 nativeRemainder = remainder;
+                if (remainder != 0 && nativeAutoPickup) {
+                    if (remainder != item.Price) {
+                        var leftover = world.NativeGoldPickupRemainder(item, itemState, remainder)
+                            with { IdentifiedValue = checked((int)remainder) };
+                        world.SetWorldItem(new(itemEntityId, item.LevelId, item.PositionX, item.PositionY,
+                            item.ItemSeed, remainder, leftover));
+                    }
+                    PlayCantCarryAnymore(player);
+                    return remainder == item.Price
+                        ? DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed)
+                        : DiabloWorldIntentResult.Accepted;
+                }
                 if (remainder > 0) {
                     player.HeldItem = new OwnedStoreItem(
                         0,
@@ -104,6 +117,17 @@ public sealed partial class DiabloWorldCommandProcessor
             DropHeldItemForPickup(player, participants, item, itemState);
 
         if (targetCell < 0) {
+            if (nativeAutoPickup) {
+                // AutoGetItem can still use a free hand or belt slot when the backpack is full.
+                if (TryAutoPlaceOutsideInventory(player, item, itemState)) {
+                    world.RemoveWorldItem(itemEntityId, itemState);
+                    ApplyItemQuestEffects(itemState);
+                    ApplyItemCombinations(player, appliedTick);
+                    return DiabloWorldIntentResult.Accepted;
+                }
+                PlayCantCarryAnymore(player);
+                return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
+            }
             player.HeldItem = new OwnedStoreItem(
                 0,
                 0,
@@ -136,6 +160,53 @@ public sealed partial class DiabloWorldCommandProcessor
         ApplyItemQuestEffects(itemState);
         ApplyItemCombinations(player, appliedTick);
         return DiabloWorldIntentResult.Accepted;
+    }
+
+    /** Native AutoGetItem tries auto-equipment and the belt before its no-space response. */
+    private bool TryAutoPlaceOutsideInventory(AuthoritativePlayerState player, AuthoritativeWorldItem item,
+        AuthoritativeItemState state)
+    {
+        if (!state.StatFlag)
+            return false;
+        var catalog = items ?? player.Items;
+        // Native defaults auto-equip weapons only. Monk deliberately retains unarmed combat.
+        if (player.CharacterClassId != 3 && AuthoritativeItemClassification.IsWeapon(state, catalog)
+            && (player.CombatMode == DiabloPlayerCombatMode.Stand || player.IsMoving)) {
+            var left = player.Equipment.FirstOrDefault(equipped => equipped.Slot == 4);
+            var right = player.Equipment.FirstOrDefault(equipped => equipped.Slot == 5);
+            var occupiedHand = left ?? right;
+            var handAvailable = occupiedHand is null
+                || (left is null || right is null) && !AuthoritativeItemClassification.IsTwoHanded(state, catalog)
+                    && !AuthoritativeItemClassification.IsTwoHanded(occupiedHand.State, catalog)
+                    && (occupiedHand.State.ItemClass != state.ItemClass
+                        || player.CharacterClassId == 4 && state.ItemType is 1 or 4 && occupiedHand.State.ItemType is 1 or 4);
+            if (handAvailable) {
+                player.Equipment.Add(new(left is null ? 4U : 5U, item.ItemSeed, state));
+                player.RecalculateEquipmentResources();
+                return true;
+            }
+        }
+
+        if (!world.CanAutoPlaceWorldItemInBelt(state))
+            return false;
+        for (uint slot = 0; slot < 8; slot++) {
+            if (player.Belt.Any(beltItem => beltItem.Slot == slot))
+                continue;
+            player.Belt.Add(new(slot, item.ItemSeed, state));
+            world.PlayNativeEffect("GrabItem", item.LevelId, item.PositionX, item.PositionY, item.EntityId, player.EntityId);
+            return true;
+        }
+        return false;
+    }
+
+    private void PlayCantCarryAnymore(AuthoritativePlayerState player)
+    {
+        // inventory.cpp AutoGetItem -> Say -> RndSFX chooses even with audio disabled.
+        var choice = random.GenerateRnd(3);
+        if (world.NativeAudio is not null)
+            world.PlayNativeEffect(DiabloNativeAudioCatalog.Variant(
+                DiabloNativeAudioCatalog.Hero(player.CharacterClassId, "ICantCarryAnymore"), choice),
+                player.LevelId, player.PositionX, player.PositionY, player.EntityId, player.EntityId);
     }
 
     /** Validates the native pickup origin for a cursor-item replacement. */

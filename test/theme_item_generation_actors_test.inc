@@ -75,7 +75,7 @@ TEST_F(ThemeRoomGenerationTest, CaptureMonsterRuntimeMetadata)
 }
 
 /** A CLX list of one-pixel sprites, enough for code that reads monster sprites without drawing them. */
-std::unique_ptr<uint8_t[]> MakePlaceholderClxList(uint32_t spriteCount)
+std::unique_ptr<uint8_t[]> MakePlaceholderClxList(uint32_t spriteCount, uint16_t extent = 1)
 {
 	constexpr uint32_t SpriteHeaderSize = 6;
 	constexpr uint32_t SpriteSize = SpriteHeaderSize + 1;
@@ -89,8 +89,8 @@ std::unique_ptr<uint8_t[]> MakePlaceholderClxList(uint32_t spriteCount)
 	for (uint32_t index = 0; index < spriteCount; ++index) {
 		const uint32_t offset = tableSize + index * SpriteSize;
 		WriteLE16(&data[offset], SpriteHeaderSize);
-		WriteLE16(&data[offset + 2], 1);
-		WriteLE16(&data[offset + 4], 1);
+		WriteLE16(&data[offset + 2], extent);
+		WriteLE16(&data[offset + 4], extent);
 		data[offset + SpriteHeaderSize] = 1;
 	}
 	return data;
@@ -291,6 +291,8 @@ void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesys
 				state.Number("playerLife", MyPlayer->life.current);
 				state.Number("playerLifeMaximum", MyPlayer->life.maximum);
 				state.Number("playerMode", MyPlayer->_pmode);
+				state.Number("playerX", MyPlayer->position.tile.x);
+				state.Number("playerY", MyPlayer->position.tile.y);
 				state.Number("missileCount", Missiles.size());
 				if (recordMissiles) {
 					state.Key("missiles");
@@ -620,18 +622,35 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterSoundVariants)
 	if (directory == nullptr || *directory == '\0') GTEST_SKIP() << "Select an empty monster sound variant directory.";
 	const auto root = std::filesystem::absolute(directory);
 	ASSERT_TRUE(std::filesystem::is_directory(root) && std::filesystem::is_empty(root));
-	const std::array<CatacombsAiLane, 2> lanes { {
+	const std::array<CatacombsAiLane, 4> lanes { {
 		{ "fallen-rally", 5, MT_BFALLSP, 56, -1, -1, false, -1, false, 0, 0 },
 		{ "horned-charge", 7, MT_HORNED, 55, -1, -1, false, -1, false, 0, 5 },
+		{ "horned-charge-flash", 7, MT_HORNED, 55, -1, -1, false, -1, false, 0, 5 },
+		{ "magma-second-strike", 8, MT_NMAGMA, 59, -1, -1, false, -1, false, 0, 0 },
 	} };
 	CaptureNativeCatacombsAiLanes(
 	    [this](const CatacombsAiLane &lane) { return PrepareCatacombsActor(lane.depth, lane.type, nullptr, lane.x); },
 	    root, "native-monster-sound-variants.json", "godevilution-monster-sound-variants",
 	    "prepared-original-diablo-live-rally-and-rhino-charge", lanes, true,
 	    [](const CatacombsAiLane &lane, Monster &actor, int tick) {
-		    if (tick == 0 && lane.type == MT_BFALLSP) {
+		    if (tick != 0) return;
+		    if (lane.type == MT_BFALLSP) {
 			    actor.animInfo.currentFrame = actor.animInfo.numberOfFrames - 1;
 			    actor.animInfo.tickCounterOfCurrentFrame = actor.animInfo.ticksPerFrame - 1;
+		    } else if (lane.type == MT_NMAGMA) {
+			    const auto &attack = actor.type().getAnimData(MonsterGraphic::Attack);
+			    actor.mode = MonsterMode::MeleeAttack;
+			    actor.animInfo.setNewAnimation(attack.spritesForDirection(actor.direction), attack.frames, attack.rate);
+			    actor.animInfo.currentFrame = 2; // One frame before the main strike.
+			    actor.animInfo.tickCounterOfCurrentFrame = 0;
+		    } else if (std::string_view(lane.name) == "horned-charge-flash") {
+			    // Start with an active Flash. Its damage area is beyond the charge lane.
+			    const auto seed = GetLCGEngineState();
+			    auto *flash = AddMissile({ 80, 80 }, { 80, 80 }, Direction::South, MissileID::FlashTop, TARGET_MONSTERS, *MyPlayer, 0, 0);
+			    ASSERT_NE(flash, nullptr);
+			    ProcessMissiles(); // Sets the native invincibility flag.
+			    ASSERT_TRUE(MyPlayer->_pInvincible);
+			    SetRndSeed(seed);
 		    }
 	    }, 12);
 }

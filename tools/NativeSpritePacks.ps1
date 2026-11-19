@@ -1,13 +1,15 @@
 # Raw sprite catalogs use .gdignore; FileAccess reads the bytes from the staged project.
-function Resolve-NativeSpritePack([string]$RepositoryRoot, [string]$ContentHash, [ValidateSet('Item','Missile','Ui')][string]$Kind) {
+function Resolve-NativeSpritePack([string]$RepositoryRoot, [string]$ContentHash, [ValidateSet('Item','Missile','Ui')][string]$Kind, $SetupState) {
     $variable = 'GODEVILUTION_NATIVE_' + $Kind.ToUpperInvariant() + '_PACK'
     $pack = [Environment]::GetEnvironmentVariable($variable)
     if ([string]::IsNullOrWhiteSpace($pack)) {
-        $statePath = Join-Path $RepositoryRoot '.local/godot/native/current.json'
-        if (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) { throw "Native $Kind art requires native setup or $variable." }
-        $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
-        if ($Kind -ne 'Ui' -and $state.contentManifestHash -cne $ContentHash) { throw "Native $Kind setup does not match the journey profile." }
-        $pack = [string]$state.($Kind.ToLowerInvariant() + 'Pack')
+        if ($null -eq $SetupState) {
+            $statePath = Join-Path $RepositoryRoot '.local/godot/native/current.json'
+            if (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) { throw "Native $Kind art requires native setup or $variable." }
+            $SetupState = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+        }
+        if ($Kind -ne 'Ui' -and $SetupState.contentManifestHash -cne $ContentHash) { throw "Native $Kind setup does not match the journey profile." }
+        $pack = [string]$SetupState.($Kind.ToLowerInvariant() + 'Pack')
     }
     if ([string]::IsNullOrWhiteSpace($pack) -or -not $pack.StartsWith('res://assets/', [StringComparison]::Ordinal)) {
         throw "Rebuild native setup: a native $Kind catalog is required."

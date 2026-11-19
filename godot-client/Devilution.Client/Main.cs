@@ -656,6 +656,10 @@ public partial class Main : Node2D
         }
 
         if (@event is InputEventKey key && key.Pressed && !key.Echo && client?.IsConnected == true) {
+            if (TryDismissQuestText(key)) {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
             if (key.Keycode == Key.Escape && (routeTravel.Active || interactionTravel.Active)) {
                 CancelTravel();
                 GetViewport().SetInputAsHandled();
@@ -721,9 +725,7 @@ public partial class Main : Node2D
         if (@event is InputEventMouseButton mouse && mouse.Pressed && client?.IsConnected == true) {
             if (!IsWorldPointer(mouse.Position))
                 return;
-            // Native qtext consumes a world click before it can move or cast.
-            if ((mouse.ButtonIndex is MouseButton.Left or MouseButton.Right)
-                && hud?.TryDismissNativeDialogue() == true) {
+            if (TryDismissQuestText(mouse)) {
                 GetViewport().SetInputAsHandled();
                 return;
             }

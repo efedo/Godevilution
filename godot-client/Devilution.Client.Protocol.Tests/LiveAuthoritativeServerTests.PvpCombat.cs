@@ -464,24 +464,34 @@ public sealed class LiveAuthoritativePvpCombatTests : LiveAuthoritativeTestBase
             await healerClient.PollAsync(TestContext.Current.CancellationToken);
             Assert.Equal(CommandStatus.Accepted,
                 (await WaitForAcknowledgementAsync(healerClient, friendlySequence)).Status);
-            var hitTick = FindGuaranteedHitTick(
-                server.CurrentTick + LiveServerProcess.DefaultTickRateHz,
-                healerEntityId, victim.EntityId);
-            var woundSequence = healerClient.Queue(new Command {
-                AttackRequested = new AttackRequested {
-                    TargetEntityId = victim.EntityId, TargetX = victim.PositionX, TargetY = victim.PositionY,
-                },
-            }, hitTick);
-            await healerClient.PollAsync(TestContext.Current.CancellationToken);
-            Assert.Equal(CommandStatus.Accepted,
-                (await WaitForAcknowledgementAsync(healerClient, woundSequence)).Status);
-            var wounded = await WaitForGameConditionAsync(server, healerClient, message => message.Snapshot is { } current
-                && current.Tick >= hitTick
-                && current.Players.Single(player => player.EntityId == victim.EntityId).Life is > 0 and < 6400
-                && current.Players.Single(player => player.EntityId == healerEntityId).CurrentAction is null
-                && current.Players.Single(player => player.EntityId == healerEntityId).CombatMode == PlayerCombatMode.Stand);
-            model.Apply(wounded);
-            var woundedLife = wounded.Snapshot!.Players.Single(player => player.EntityId == victim.EntityId).Life;
+            // Native PvP consumes the session RNG, so wait for each complete swing and
+            // retry a miss using the same real command path.
+            var woundedLife = victim.Life;
+            for (var attempt = 0; attempt < 8 && woundedLife == victim.Life; attempt++) {
+                var requestedTick = server.CurrentTick + LiveServerProcess.DefaultTickRateHz;
+                var woundSequence = healerClient.Queue(new Command {
+                    AttackRequested = new AttackRequested {
+                        TargetEntityId = victim.EntityId, TargetX = victim.PositionX, TargetY = victim.PositionY,
+                    },
+                }, requestedTick);
+                await healerClient.PollAsync(TestContext.Current.CancellationToken);
+                var woundReceipt = await WaitForAcknowledgementAsync(healerClient, woundSequence);
+                Assert.Equal(CommandStatus.Accepted, woundReceipt.Status);
+                var attack = await WaitForGameConditionAsync(server, healerClient, message => message.Snapshot is { } current
+                    && current.Tick >= woundReceipt.AppliedTick
+                    && current.Players.Single(player => player.EntityId == healerEntityId).CurrentAction is {
+                        Kind: PlayerActionKind.Attack,
+                    });
+                var action = attack.Snapshot!.Players.Single(player => player.EntityId == healerEntityId).CurrentAction!;
+                var settled = await WaitForGameConditionAsync(server, healerClient, message => message.Snapshot is { } current
+                    && current.Tick >= action.EffectTick
+                    && current.Players.Single(player => player.EntityId == healerEntityId) is {
+                        CurrentAction: null, CombatMode: PlayerCombatMode.Stand,
+                    });
+                model.Apply(settled);
+                woundedLife = settled.Snapshot!.Players.Single(player => player.EntityId == victim.EntityId).Life;
+            }
+            Assert.InRange(woundedLife, 1, victim.Life - 1);
             using (server.HoldClockForObservation()) {
                 var sequence = healerClient.Queue(new Command {
                     CastRequested = new CastRequested {

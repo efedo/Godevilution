@@ -93,7 +93,7 @@ public partial class Main : IAsyncDisposable
     private static long FrameCostAllocationSince(long _) => 0;
     private static double FrameCostElapsed(long _) => 0;
     private static void AddChild(PresentationFeedback _) { }
-    private sealed class HeadlessHud
+    private sealed partial class HeadlessHud
     {
         public bool Visible { get; set; }
         public void SetStatus(string? _) { }

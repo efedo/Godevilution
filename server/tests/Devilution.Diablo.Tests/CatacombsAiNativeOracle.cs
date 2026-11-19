@@ -18,7 +18,8 @@ internal static partial class CatacombsAiNativeOracle
     {
         internal IReadOnlyList<AuthoritativePlayerState> Participants { get; init; } = [];
 
-        public static Arena Create(JsonElement row, IReadOnlyList<int>? extraBlockedCells = null, bool fullyVisible = false)
+        public static Arena Create(JsonElement row, IReadOnlyList<int>? extraBlockedCells = null, bool fullyVisible = false,
+            AuthoritativeSpellDefinition? extraSpell = null)
         {
             var hasDoors = row.TryGetProperty("initialDoors", out var initialDoors);
             var depth = N(row, "depth");
@@ -141,8 +142,9 @@ internal static partial class CatacombsAiNativeOracle
                 Assert.True(world.IsMissileBlocked(levelId, 110, 50));
             }
             var random = new DeterministicLegacyRandom(U(row, "initialRandom"));
+            var baseSpell = new AuthoritativeSpellDefinition(1, 1, 1, 0, 0, 0);
             var processor = new DiabloCombatCommandProcessor(world,
-                new AuthoritativeSpellCatalog([new AuthoritativeSpellDefinition(1, 1, 1, 0, 0, 0)]),
+                new AuthoritativeSpellCatalog(extraSpell is null ? [baseSpell] : [baseSpell, extraSpell]),
                 rules, random, monsterMissiles: monsterMissiles, monsterTypes: monsterTypes);
             var life = N(row, "initialPlayerLife");
             var playerTile = row.GetProperty("initialPlayer").GetProperty("tile");

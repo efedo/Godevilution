@@ -568,5 +568,8 @@ void PlayDungMsgs();
 
 /** Archive-free comparisons exercise the same PlrHitMonst used by DoAttack. */
 DVL_API_FOR_TEST bool PlayerHitMonsterForTesting(Player &player, Monster &monster);
+#ifdef BUILD_TESTING
+DVL_API_FOR_TEST bool PlayerHitPlayerForTesting(Player &player, Player &target);
+#endif
 
 } // namespace devilution

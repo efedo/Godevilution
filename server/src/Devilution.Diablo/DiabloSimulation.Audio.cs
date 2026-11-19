@@ -3,7 +3,13 @@ namespace Devilution.Diablo;
 public sealed partial class DiabloSimulation
 {
     /** A replay of an older command log uses the combat stream recorded by that host. */
-    public void UseLegacySoundRandomForReplay() => combatCommands.ReplayLegacySoundRandom = true;
+    public void UseLegacySoundRandomForReplay() => UseSoundRandomForReplay(0);
+
+    public void UseSoundRandomForReplay(uint version)
+    {
+        combatCommands.SoundRandomReplayVersion = version;
+        worldCommands.SoundRandomReplayVersion = version;
+    }
 
     private IReadOnlyList<DiabloDirectedGameplayEvent> CollectDirectedNativeDialogue(
         IReadOnlyList<DiabloDirectedGameplayEvent> events)

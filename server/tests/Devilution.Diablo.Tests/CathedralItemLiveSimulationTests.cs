@@ -66,26 +66,46 @@ public sealed class CathedralItemLiveSimulationTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void NativePickupUpdatesPoolForGoldAndFullInventoryCursor(bool gold)
+    public void NativePickupUpdatesGoldPoolButKeepsAnUncarriableItemOnTheFloor(bool gold)
     {
-        var simulation = DiabloSimulationFactory.Instance.Create(Options(Profile(
-            AuthoritativeCathedralItemRuntimeTestData.TwoBoundItemCheckpoint())));
+        var options = Options(Profile(AuthoritativeCathedralItemRuntimeTestData.TwoBoundItemCheckpoint()));
+        var simulation = DiabloSimulationFactory.Instance.Create(options);
         var hero = Hero(1, 2);
-        if (!gold)
-            for (var index = 0; index < hero.InventoryGrid.Count; index++) hero.InventoryGrid[index] = 0;
+        var sword = simulation.WorldState.WorldItems[102];
+        var before = simulation.WorldState.CaptureCathedralItems()!.Levels[0];
+        var expectedRandom = new DeterministicLegacyRandom(simulation.RandomState);
+        if (!gold) {
+            hero.Equipment.Add(new(4, 201, sword.State));
+            hero.Equipment.Add(new(5, 202, sword.State));
+            var beltItem = options.Items!.Definitions.Single(item => item.ItemId == 24).Generate(1);
+            for (uint slot = 0; slot < 8; slot++)
+                hero.Belt.Add(new(slot, 301 + slot, beltItem));
+            for (var index = 0; index < hero.InventoryGrid.Count; index++)
+                hero.InventoryGrid[index] = 0;
+            _ = expectedRandom.GenerateRnd(3);
+        }
+
         var result = simulation.Execute(hero, new DiabloPickupWorldItemIntent(gold ? 101U : 102U), 1, [hero]);
-        Assert.True(result.Succeeded, result.Failure?.ToString());
+
+        Assert.Null(hero.HeldItem);
         var level = simulation.WorldState.CaptureCathedralItems()!.Levels[0];
-        Assert.Equal(1, level.ActiveItemCount);
-        Assert.Equal(gold ? 1 : 0, level.ActiveItemIds[0]);
-        Assert.Equal(gold ? 0 : 1, level.ActiveItemIds[1]);
         if (gold) {
+            Assert.True(result.Succeeded, result.Failure?.ToString());
+            Assert.Equal(1, level.ActiveItemCount);
+            Assert.Equal(1, level.ActiveItemIds[0]);
+            Assert.Equal(0, level.ActiveItemIds[1]);
             Assert.Equal(0, level.Items[0].Value);
             Assert.Equal(4, level.Items[0].CursorGraphic);
             Assert.Equal(100, level.Items[0].IdentifiedValue);
             Assert.True(level.Items[0].StatFlag);
         } else {
-            Assert.NotNull(hero.HeldItem);
+            Assert.False(result.Succeeded);
+            Assert.Equal(DiabloRuleFailure.NotAllowed, result.Failure);
+            Assert.Equal(expectedRandom.State, simulation.RandomState);
+            Assert.Equal(sword, simulation.WorldState.WorldItems[102]);
+            Assert.Equal(before.ActiveItemIds, level.ActiveItemIds);
+            Assert.Equal(before.Items, level.Items);
+            Assert.Equal(before.SignedItemRefs, level.SignedItemRefs);
         }
         level.ValidateShape();
     }

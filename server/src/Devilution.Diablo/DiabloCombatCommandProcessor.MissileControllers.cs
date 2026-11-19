@@ -742,8 +742,11 @@ public sealed partial class DiabloCombatCommandProcessor
         var target = FindWallMonster(projectile);
         if (target is not null)
             _ = TryResolvePersistentShiftedProjectileHit(projectile, target, players, events);
-        var playerTarget = FindWallPlayer(projectile, players);
-        if (playerTarget is not null) {
+        var nativePlayerCollision = UsesNativePlayerSoundRandom && UsesCurrentNativeSoundRules;
+        var playerTarget = FindWallPlayer(projectile, players, includeOwner: nativePlayerCollision);
+        if (playerTarget is not null && nativePlayerCollision) {
+            ResolveNativeWallPlayerHit(tick, projectile, playerTarget, players, events);
+        } else if (playerTarget is not null) {
             _ = TryResolvePersistentShiftedProjectilePlayerHit(
                 tick,
                 projectile,
@@ -782,12 +785,13 @@ public sealed partial class DiabloCombatCommandProcessor
 
     private static AuthoritativePlayerState? FindWallPlayer(
         AuthoritativeProjectile projectile,
-        IReadOnlyList<AuthoritativePlayerState> players)
+        IReadOnlyList<AuthoritativePlayerState> players,
+        bool includeOwner)
     {
         return players
             .Where(player => player.Life > 0
                 && player.LevelId == projectile.LevelId
-                && !IsProjectileOwner(projectile, player)
+                && (includeOwner || !IsProjectileOwner(projectile, player))
                 && IsWallOccupant(
                     player.PositionX,
                     player.PositionY,

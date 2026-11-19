@@ -197,16 +197,21 @@ public sealed partial class DiabloCombatCommandProcessor
             // Native's collision position is the one-step position, even when only the two-step lookahead was blocked.
             var victim = players.FirstOrDefault(player => player.LevelId == monster.LevelId && player.Life >= 64
                 && player.PositionX == next.X && player.PositionY == next.Y);
-            if (victim is not null && !IsPlayerProtectedByFlash(victim) && !IsPlayerEtherealized(victim)) {
-                ResolveMonsterMeleeEffect(monster, victim, players, tick, events, victim.ArmorClass,
-                    unchecked((uint)tick ^ monster.EntityId ^ victim.EntityId), usesSpecialAttack: true, attackToHitOverride: 500,
-                    nativeChargeDamage: true);
-                if (!snake && victim.CombatMode != DiabloPlayerCombatMode.Death) {
+            if (victim is not null) {
+                var damageAllowed = !IsPlayerProtectedByFlash(victim) && !IsPlayerEtherealized(victim);
+                if (damageAllowed)
+                    ResolveMonsterMeleeEffect(monster, victim, players, tick, events, victim.ArmorClass,
+                        unchecked((uint)tick ^ monster.EntityId ^ victim.EntityId), usesSpecialAttack: true, attackToHitOverride: 500,
+                        nativeChargeDamage: true);
+                // MissToMonst checks forced recovery and displacement after MonsterAttackPlayer,
+                // even when Flash or Etherealize prevented the attack from dealing damage.
+                if ((damageAllowed || UsesCurrentNativeSoundRules) && !snake && victim.CombatMode != DiabloPlayerCombatMode.Death) {
                     if (victim.CombatMode != DiabloPlayerCombatMode.GotHit) {
                         PlayNativePlayerHitSound(victim);
                         StartHit(victim, GetPlayerClass(victim), tick, playSound: false);
                     }
-                    ApplyRhinoChargeKnockback(monster, victim, players);
+                    ApplyRhinoChargeKnockback(monster, victim, players,
+                        UsesCurrentNativeSoundRules ? (projectile.StartX, projectile.StartY) : null);
                 }
             }
             world.Projectiles.Remove(projectile.EntityId);

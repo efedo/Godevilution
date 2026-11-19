@@ -13,6 +13,8 @@ contracts stay in their existing guides.
 - B2 publishes native gameplay sound cues to a transient client stream with unchanged checkpoints.
 - B3 plays admitted native world sounds, variants, footsteps and speech through the client mixer.
 - B2 review aligns combat sound draws with native, preserves old command-log replay and leases capture packs.
+- B2/B3 follow-up verifies the Magma strike, PvP, Fire Wall, protected charge and full-inventory pickup RNG boundaries,
+  preserves feedback across reconnects, and leases depth journey packs through staging.
 - C2 adds roster, host/join and game menus with authoritative single-player pause and save/load.
   Options expose walking volume now that B3 plays footsteps.
 

@@ -452,6 +452,15 @@ void InitCursor()
 	ClearCursor();
 }
 
+#ifdef BUILD_TESTING
+OptionalOwnedClxSpriteList SwapInventoryCursorSpritesForTesting(OptionalOwnedClxSpriteList sprites)
+{
+	auto previous = std::move(pCursCels);
+	pCursCels = std::move(sprites);
+	return previous;
+}
+#endif
+
 void FreeCursor()
 {
 	pCursCels = std::nullopt;
