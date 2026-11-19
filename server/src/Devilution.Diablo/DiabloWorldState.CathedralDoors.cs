@@ -88,6 +88,8 @@ public sealed partial class DiabloWorldState
     {
         if (!cathedralDoors.TryGetValue(entityId, out var entry))
             return false;
+        var obj = Objects[entityId];
+        PlayNativeEffect(obj.Activated ? "DoorClose" : "DoorOpen", obj);
         var changed = AuthoritativeCathedralDoors.Operate(levelStates[entry.LevelId].CathedralDoorLevel!, entry.Door,
             IsCathedralDoorOccupied(entry.LevelId, entry.Door, players));
         cathedralDoors[entityId] = (entry.LevelId, changed.Door);

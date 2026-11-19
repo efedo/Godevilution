@@ -143,7 +143,7 @@ public sealed partial class DiabloCombatCommandProcessor
             NativeMonsterMissile = AuthoritativeNativeMonsterMissileState.Create(AuthoritativeNativeMonsterMissileKind.Arrow, monster),
         };
         projectile.NativeMonsterMissile.ValidateShape(projectile);
-        world.Projectiles.Add(projectile.EntityId, projectile);
+        world.AddGameplayProjectile(projectile.EntityId, projectile);
     }
 
     /** Native CheckMissileCol order: monster, player, then tile/object blocker. */
@@ -311,9 +311,9 @@ public sealed partial class DiabloCombatCommandProcessor
         } else {
             // Native Say(ArghClang) chooses a voice variant from the shared
             // RNG before the hit-recovery threshold is tested.
-            random.AdvanceRndSeed();
+            PlayNativePlayerHitSound(target);
             if (ShouldStartHit(target, targetClass, damageQ6))
-                StartHit(target, targetClass, tick);
+                StartHit(target, targetClass, tick, playSound: false);
         }
         return true;
     }

@@ -224,6 +224,10 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
 - C1 adds the temporary game-menu Options screen and migrates settings in place. Gamma uses the
   existing brightness value, and speed uses negotiated single-player control. The host cannot yet
   change pause, run-in-Town, friendly-fire, quest or pickup rules through this menu.
+  and persisted bus settings. Setup reclaims art generations after publication once no current marker
+  or live client lease references them.
+- B2 publishes transient scoped native sound cues. Gameplay variants already selected by the simulation
+  carry their chosen IDs. B3/B4 bind playback and screen sounds.
 - Remaining UI work includes quest and store flows, belt and spellbook details, live HUD and automap
   parity, screens and native menus.
 - Move the acceptance harness out of the shipped client assembly or behind a

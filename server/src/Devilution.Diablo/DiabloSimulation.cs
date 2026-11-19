@@ -608,6 +608,7 @@ public sealed partial class DiabloSimulation
         this.worldCommands = worldCommands ?? throw new ArgumentNullException(nameof(worldCommands));
         this.worldCommands.SetNativeStoreTransitionInvalidator(
             this.storeCommands.InvalidateNativeStoreAfterCrossLevelTransition);
+        this.storeCommands.AudioWorld = worldState;
         this.combatCommands = combatCommands ?? throw new ArgumentNullException(nameof(combatCommands));
         this.worldCommands.SetNativeShrineMissileHandler(this.combatCommands.AddNativeShrineMissile);
         Spells = spells ?? throw new ArgumentNullException(nameof(spells));
@@ -980,7 +981,10 @@ public sealed partial class DiabloSimulation
             return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         ConfigurePlayer(player);
         worldCommands.EnsureLevelEntryState(player.LevelId);
-        return storeCommands.Execute(player, intent, appliedTick);
+        using var audio = WorldState.NativeAudio?.Begin(appliedTick, [player]);
+        var result = storeCommands.Execute(player, intent, appliedTick);
+        CollectNativeDialogue(player, result.Events);
+        return result;
     }
 
     public DiabloWorldIntentResult Execute(
@@ -1003,7 +1007,9 @@ public sealed partial class DiabloSimulation
             if (!ReferenceEquals(participant, player))
                 worldCommands.EnsureLevelEntryState(participant.LevelId);
         var previousLevelId = player.LevelId;
+        using var audio = WorldState.NativeAudio?.Begin(appliedTick, participants);
         var result = worldCommands.Execute(player, intent, appliedTick, participants);
+        CollectNativeDialogue(player, result.Events, intent is DiabloTalkToTownerIntent talk ? talk.TownerId : null);
         if (result.Succeeded && player.LevelId != previousLevelId) {
             PublishAvailableProceduralSetPieceOrigins();
             PublishAvailableProceduralQuestPieceOrigins();
@@ -1316,7 +1322,10 @@ public sealed partial class DiabloSimulation
             return DiabloCombatIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         ConfigurePlayer(player);
         worldCommands.EnsureLevelEntryState(player.LevelId);
-        return combatCommands.Execute(player, intent, appliedTick, [player]);
+        using var audio = WorldState.NativeAudio?.Begin(appliedTick, [player]);
+        var result = combatCommands.Execute(player, intent, appliedTick, [player]);
+        CollectNativeDialogue(player, result.Events);
+        return result;
     }
 
     public DiabloCombatIntentResult Execute(
@@ -1336,7 +1345,9 @@ public sealed partial class DiabloSimulation
         worldCommands.EnsureLevelEntryState(player.LevelId);
         foreach (var participant in players)
             worldCommands.EnsureLevelEntryState(participant.LevelId);
+        using var audio = WorldState.NativeAudio?.Begin(appliedTick, players);
         var result = combatCommands.Execute(player, intent, appliedTick, players);
+        CollectNativeDialogue(player, result.Events);
         return result;
     }
 
@@ -1361,11 +1372,12 @@ public sealed partial class DiabloSimulation
             ConfigurePlayer(participant);
             worldCommands.EnsureLevelEntryState(participant.LevelId);
         }
+        using var audio = WorldState.NativeAudio?.Begin(tick, players);
         var events = combatCommands.AdvanceTick(tick, players);
         WorldState.AdvanceCathedralItemAnimations(players);
         WorldState.UpdateCathedralDoorOccupancy(players);
         WorldState.UpdateNativeCatacombsDoorOccupancy(players);
-        return events.Concat(worldCommands.DrainDirectedEvents()).ToArray();
+        return CollectDirectedNativeDialogue(events.Concat(worldCommands.DrainDirectedEvents()).ToArray());
     }
 
     /**
@@ -1394,6 +1406,7 @@ public sealed partial class DiabloSimulation
             ConfigurePlayer(participant);
             worldCommands.EnsureLevelEntryState(participant.LevelId);
         }
+        using var audio = WorldState.NativeAudio?.Begin(tick, players);
         var events = combatCommands.AdvanceTickWithCommands(
             tick,
             players,
@@ -1401,7 +1414,7 @@ public sealed partial class DiabloSimulation
         WorldState.AdvanceCathedralItemAnimations(players);
         WorldState.UpdateCathedralDoorOccupancy(players);
         WorldState.UpdateNativeCatacombsDoorOccupancy(players);
-        return events.Concat(worldCommands.DrainDirectedEvents()).ToArray();
+        return CollectDirectedNativeDialogue(events.Concat(worldCommands.DrainDirectedEvents()).ToArray());
     }
 
     internal DiabloCommandCallbackPhase? GetCurrentCommandCallbackPhase(

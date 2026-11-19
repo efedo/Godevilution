@@ -1,0 +1,143 @@
+using Devilution.Engine;
+using Devilution.Tests;
+using Xunit;
+
+namespace Devilution.Diablo.Tests;
+
+public sealed class NativeGameplayAudioTests
+{
+    [Theory]
+    [InlineData(1, 48, "sfx/Sarcophagus")]
+    [InlineData(1, 5, "sfx/ChestOpen")]
+    [InlineData(5, 61, "sfx/ItemScroll")]
+    [InlineData(5, 66, "sfx/OperateFountain")]
+    [InlineData(5, 79, "sfx/OperateGoatShrine")]
+    [InlineData(5, 80, "sfx/OperateCaldron")]
+    public void OnlyACommittedNativeOperationEmitsItsCue(int depth, int type, string sound)
+    {
+        var fixture = new NativeShrineTestFixture(depth, 0, nativeObjectType: type,
+            sarcophagusTrapMissile: type == 48 ? 0 : null, nativeMovement: type == 5);
+        var hero = type == 5 ? SolidObjectMovementTests.Player(depth, 49, 50) : Player(fixture, (uint)depth, 1);
+        var obj = fixture.Shrine;
+        fixture.World.EnableNativeAudio();
+        var intent = new DiabloOperateObjectIntent(obj.EntityId);
+        hero.PositionX = 20;
+        Assert.False(fixture.Simulation.Execute(hero, intent, 1, [hero]).Succeeded);
+        Assert.Empty(fixture.World.DrainNativeAudio(hero.EntityId));
+        hero.PositionX = obj.PositionX - 1;
+        hero.PositionY = obj.PositionY;
+        var result = fixture.Simulation.Execute(hero, intent, 2, [hero]);
+        Assert.True(result.Succeeded, $"Native operation refused: {result.Failure}");
+        var cue = Assert.Single(fixture.World.DrainNativeAudio(hero.EntityId), cue => cue.SoundId == sound);
+        Assert.Equal(2UL, cue.Tick);
+        Assert.Equal(obj.EntityId, cue.SourceId);
+        Assert.Equal((obj.PositionX, obj.PositionY), (cue.X, cue.Y));
+        Assert.Equal(type == 66 ? hero.EntityId : 0, cue.RecipientId);
+    }
+
+    [Fact]
+    public void ShrinePublishesTheVariantFromTheExistingDrawAndPreservesGameplay()
+    {
+        var baseline = new NativeShrineTestFixture(5, 13);
+        var audible = new NativeShrineTestFixture(5, 13);
+        var hero = Player(audible, 5, 1);
+        var plain = Player(baseline, 5, 1);
+        var onFloor = Player(audible, 5, 2);
+        var offFloor = Player(audible, 4, 3);
+        audible.World.EnableNativeAudio();
+        var oracle = new DeterministicLegacyRandom(baseline.Simulation.RandomState);
+        var expected = oracle.GenerateRnd(2) == 0 ? "sfx/OperateShrine" : "sfx/OperateShrine1";
+
+        var intent = new DiabloOperateObjectIntent(NativeShrineTestFixture.ShrineEntityId);
+        Assert.True(audible.Simulation.Execute(hero, intent, 1, [hero, onFloor, offFloor]).Succeeded);
+        Assert.True(baseline.Simulation.Execute(plain, intent, 1, [plain]).Succeeded);
+        var cue = Assert.Single(audible.World.DrainNativeAudio(hero.EntityId));
+        Assert.Equal(expected, cue.SoundId);
+        Assert.Equal(cue, Assert.Single(audible.World.DrainNativeAudio(onFloor.EntityId)));
+        Assert.Empty(audible.World.DrainNativeAudio(offFloor.EntityId));
+        Assert.Equal(oracle.State, audible.Simulation.RandomState);
+        Assert.Equal(baseline.Simulation.RandomState, audible.Simulation.RandomState);
+        Assert.Equal(plain.Attributes, hero.Attributes);
+        Assert.Empty(audible.World.DrainNativeAudio(hero.EntityId));
+    }
+
+    [Theory]
+    [InlineData("Firebolt", "SpellFirebolt", "SpellFireHit")]
+    [InlineData("Fireball", "SpellFirebolt", "SpellFireHit")]
+    [InlineData("ThinLightning", "", "")]
+    [InlineData("BloodStar", "", "")]
+    [InlineData("Inferno", "SpellInferno", "")]
+    public void MissileCuesComeFromNativeMisdat(string missile, string cast, string hit)
+    {
+        Assert.Equal(cast, DiabloNativeAudioCatalog.Missile(missile, impact: false) ?? "");
+        Assert.Equal(hit, DiabloNativeAudioCatalog.Missile(missile, impact: true) ?? "");
+    }
+
+    [Fact]
+    public void NativeSpellHeroItemAndDialogueTablesKeepTheOriginalSoundIds()
+    {
+        Assert.Equal("CastFire", DiabloNativeAudioCatalog.Spell(1));
+        Assert.Equal("CastHealing", DiabloNativeAudioCatalog.Spell(2));
+        Assert.Equal("WarriorDeath", DiabloNativeAudioCatalog.Hero(0, "AuughUh"));
+        Assert.Equal("Sorceror69", DiabloNativeAudioCatalog.Hero(2, "ArghClang"));
+        Assert.Equal("LeoricGreeting", DiabloNativeAudioCatalog.Dialogue("TEXT_KING11"));
+        Assert.Equal("ItemGold", DiabloNativeAudioCatalog.Item(4, drop: true));
+        Assert.Equal("ItemPotion", DiabloNativeAudioCatalog.Item(32, drop: false));
+        Assert.Equal("ItemPotionFlip", DiabloNativeAudioCatalog.Item(32, drop: true));
+    }
+
+    [Fact]
+    public void ConsumedPotionEmitsItsInventoryCueOnlyForTheOwner()
+    {
+        var fixture = new NativeShrineTestFixture(5, 0, productionItemBindings: true);
+        var hero = Player(fixture, 5, 1);
+        var other = Player(fixture, 5, 2);
+        var potion = fixture.Items.Definitions.First(item => item.ItemActionKind == DiabloItemActionKind.RestoreFullLife);
+        hero.Life = 128;
+        const uint seed = 123;
+        hero.Belt.Add(new BeltStoreItem(0, seed, fixture.Items.Generate(potion.ItemId, seed)));
+        var intent = new DiabloUseConsumableIntent(new DiabloPlayerItemReference(DiabloPlayerItemLocation.Belt, 0, potion.ItemId));
+        fixture.World.EnableNativeAudio();
+
+        Assert.True(fixture.Simulation.Execute(hero, intent, 1).Succeeded);
+        Assert.Equal(hero.LifeMaximum, hero.Life);
+        var sound = Assert.Single(fixture.World.DrainNativeAudio(hero.EntityId));
+        Assert.Equal("sfx/ItemPotion", sound.SoundId);
+        Assert.Equal(hero.EntityId, sound.RecipientId);
+        Assert.Empty(fixture.World.DrainNativeAudio(other.EntityId));
+        Assert.False(fixture.Simulation.Execute(hero, intent, 2).Succeeded);
+        Assert.Empty(fixture.World.DrainNativeAudio(hero.EntityId));
+    }
+
+    [Fact]
+    public void TownerDialogueUsesTheNativeVoiceAndOnlyTheTalkingParticipantReceivesIt()
+    {
+        var town = new AuthoritativeWorld();
+        town.AddLevel(new(0, 12, 12));
+        var simulation = DiabloSimulationFactory.Instance.Create(new(new StoreCatalog(), DiabloModule.Instance.Rules) {
+            World = town,
+            TownerGreetings = new([new(4, 0, 5, 5, 11)]),
+            DialogueMessages = new([new(11, "TEXT_KING11", "Prepare yourself, mortal.")]),
+        });
+        var template = DiabloPlayerTemplate.CreateDefault(0, 200, 0, 0);
+        var hero = template.CreatePlayer();
+        hero.EntityId = 7;
+        hero.PositionX = 4;
+        hero.PositionY = 5;
+        var other = template.CreatePlayer();
+        other.EntityId = 8;
+        simulation.WorldState.EnableNativeAudio();
+
+        Assert.True(simulation.Execute(hero, new DiabloTalkToTownerIntent(4), 4, [hero, other]).Succeeded);
+        var cue = Assert.Single(simulation.WorldState.DrainNativeAudio(hero.EntityId));
+        Assert.Equal("sfx/LeoricGreeting", cue.SoundId);
+        Assert.Equal((5, 5), (cue.X, cue.Y));
+        Assert.Equal(hero.EntityId, cue.RecipientId);
+        Assert.Empty(simulation.WorldState.DrainNativeAudio(other.EntityId));
+    }
+
+    private static AuthoritativePlayerState Player(NativeShrineTestFixture fixture, uint level, uint id)
+        => new(0, 0, 3200, 3200, 3200, PlayerAttributesState.Zero, [], [], [],
+            fixture.Shrine.PositionX - 1, fixture.Shrine.PositionY, 3200, 1, level, 0,
+            items: fixture.Items, playerClass: fixture.Classes.GetRequired(0)) { EntityId = id };
+}

@@ -1434,7 +1434,7 @@ public sealed partial class DiabloCombatCommandProcessor
         // projectile visible to the current advancement pass.
         projectileEntityIds.Reserve(projectile.EntityId);
         var entityId = AllocateProjectileEntityId();
-        world.Projectiles.Add(
+        world.AddGameplayProjectile(
             entityId,
             new AuthoritativeProjectile(
                 entityId,
@@ -1500,7 +1500,7 @@ public sealed partial class DiabloCombatCommandProcessor
             ? puddleDamageHigh
             : puddleDamageLow;
         var entityId = AllocateProjectileEntityId();
-        world.Projectiles.Add(
+        world.AddGameplayProjectile(
             entityId,
             new AuthoritativeProjectile(
                 entityId,
@@ -1670,7 +1670,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 world.Projectiles.Remove(projectile.EntityId);
                 // Native MissToMonst: startHit(0) plays the Hit sound, choosing its variant.
                 if (IsNativeCatacombsActor(monster))
-                    random.AdvanceRndSeed();
+                    world.PlayNativeMonsterSound(monster, "hit", random.GenerateRnd(2));
                 return;
             }
 

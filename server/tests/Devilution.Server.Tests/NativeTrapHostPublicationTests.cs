@@ -267,11 +267,12 @@ public sealed partial class NativeTrapHostPublicationTests(ITestOutputHelper out
         public AuthoritativeClientModel Model { get; } = new();
 
         public SnapshotHost(ulong initialTick, Func<ulong, Snapshot> build, Action<ulong> advance, Action<Exception>? failureObserver = null,
-            Action<AuthoritativeConnectionCloseObservation>? closedObserver = null)
+            Action<AuthoritativeConnectionCloseObservation>? closedObserver = null,
+            Func<ulong, EventBatch?>? drain = null)
         {
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
             clock = new MutableClock(initialTick);
-            var adapter = new SnapshotAdapter(build, advance);
+            var adapter = new SnapshotAdapter(build, advance, drain);
             Server = new AuthoritativeTcpServer(new AuthoritativeCommandServer(adapter),
                 new ProtocolHandshake(new ProtocolServerIdentity("native-trap-host", "0.1.0", ContentHash, 20) {
                     RulesetIdentityHash = RulesetHash,
@@ -306,6 +307,10 @@ public sealed partial class NativeTrapHostPublicationTests(ITestOutputHelper out
                 TimingRequestId = tick,
             } }, timeout.Token);
             var response = await ReadAsync();
+            while (response.PayloadCase == Envelope.PayloadOneofCase.EventBatch) {
+                Model.Apply(new AuthoritativeClientMessage(Events: response.EventBatch));
+                response = await ReadAsync();
+            }
             var snapshot = Accept(response, tick);
             Assert.Equal(Envelope.PayloadOneofCase.TimingReply, (await ReadAsync()).PayloadCase);
             return snapshot;
@@ -344,7 +349,7 @@ public sealed partial class NativeTrapHostPublicationTests(ITestOutputHelper out
         public void Set(ulong tick) => Interlocked.Exchange(ref currentTick, checked((long)tick));
     }
 
-    private sealed class SnapshotAdapter(Func<ulong, Snapshot> build, Action<ulong> advance)
+    private sealed class SnapshotAdapter(Func<ulong, Snapshot> build, Action<ulong> advance, Func<ulong, EventBatch?>? drain)
         : IAuthoritativeGameHostAdapter, IAuthoritativeGameCohortAdapter
     {
         private readonly List<AuthoritativeModuleCohortParticipant> participants = [];
@@ -357,7 +362,7 @@ public sealed partial class NativeTrapHostPublicationTests(ITestOutputHelper out
         public CommandExecutionResult Execute(string sessionId, Command command, ulong appliedTick) => CommandExecutionResult.Accepted;
         public void AdvanceTo(ulong value) { advance(value); tick = value; }
         public Snapshot CreateSnapshot(string sessionId, uint entityId, ulong requestedTick) => build(requestedTick);
-        public EventBatch? DrainEvents(string sessionId, uint entityId, ulong requestedTick) => null;
+        public EventBatch? DrainEvents(string sessionId, uint entityId, ulong requestedTick) => drain?.Invoke(requestedTick);
         public string ExportPlayerSave(string sessionId) => "{}";
         public void ImportPlayerSave(string sessionId, string serializedSave) => throw new NotSupportedException();
         public void InitializeParticipant(string sessionId, AuthoritativeParticipantSelection selection)

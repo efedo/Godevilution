@@ -13,7 +13,7 @@ public static class AuthoritativeEventBatchValidator
         => Validate(events, expectedTick: null);
 
     /** Validates events and, when supplied, their authoritative publication tick. */
-    public static void Validate(EventBatch events, ulong? expectedTick)
+    public static void Validate(EventBatch events, ulong? expectedTick, uint recipientEntityId = 0)
     {
         ArgumentNullException.ThrowIfNull(events);
         if (expectedTick.HasValue && events.Tick != expectedTick.Value)
@@ -22,6 +22,7 @@ public static class AuthoritativeEventBatchValidator
         if (events.Events.Count > MaximumEventBatchCount)
             throw new InvalidDataException("The authoritative event batch is too large.");
 
+        AuthoritativeAudioEventValidator.Validate(events, recipientEntityId);
         foreach (var gameEvent in events.Events) {
             if (gameEvent is null)
                 throw new InvalidDataException("The authoritative event batch contains a null event.");

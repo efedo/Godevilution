@@ -32,7 +32,7 @@ public sealed partial class DiabloCombatCommandProcessor
             VelocityX = velocity.X, VelocityY = velocity.Y, OriginalDirection = monster.Direction,
             NativeMonsterMissile = state,
         };
-        world.Projectiles.Add(projectile.EntityId, projectile);
+        world.AddGameplayProjectile(projectile.EntityId, projectile);
     }
 
     /** missiles.cpp ProcessLightningControl/SpawnLightning, ProcessInfernoControl. */
@@ -121,8 +121,8 @@ public sealed partial class DiabloCombatCommandProcessor
             OriginalDirection = monster.Direction,
             NativeMonsterMissile = AuthoritativeNativeMonsterMissileState.Create(AuthoritativeNativeMonsterMissileKind.Rhino, monster),
         };
-        world.Projectiles.Add(projectile.EntityId, projectile);
-        random.AdvanceRndSeed(); // playEffect(Attack).
+        world.AddGameplayProjectile(projectile.EntityId, projectile);
+        world.PlayNativeMonsterSound(monster, "attack", random.GenerateRnd(2));
         context.Vars = context.Vars with { Charging = true };
     }
 
@@ -185,7 +185,8 @@ public sealed partial class DiabloCombatCommandProcessor
             monster.RestoreDirection(projectile.OriginalDirection);
             monster.RestoreNativeAiVars(monster.NativeAiVars with { Charging = false });
             StartNativeStand(monster, NativeChargeMode);
-            random.AdvanceRndSeed(); // MissToMonst -> startHit(0) -> playEffect(Hit).
+            // Native MissToMonst starts hit recovery after resetting the charge.
+            world.PlayNativeMonsterSound(monster, "hit", random.GenerateRnd(2));
             // Native's collision position is the one-step position, even when only the two-step lookahead was blocked.
             var victim = players.FirstOrDefault(player => player.LevelId == monster.LevelId && player.Life >= 64
                 && player.PositionX == next.X && player.PositionY == next.Y);

@@ -32,8 +32,37 @@ if ($AuthoredContent -and ($SetupOnly -or $DiabloArchive)) {
     throw '-AuthoredContent cannot be combined with native setup options.'
 }
 
+function Read-NativeSetupForLaunch {
+    # Share the publication mutex until the selected generation has a reader lease.
+    $sceneRoot = Join-Path $repositoryRoot 'godot-client/Devilution.Client/assets/native-scenes'
+    $lockPath = Join-Path $sceneRoot '.native-art-publication.lock'
+    $wait = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        try {
+            $publication = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+            break
+        } catch [IO.IOException] {
+            if ($wait.Elapsed.TotalSeconds -ge 30) { throw }
+            Start-Sleep -Milliseconds 25
+        }
+    }
+    try {
+        $state = Get-Content -LiteralPath (Join-Path $setupRoot 'current.json') -Raw | ConvertFrom-Json
+        $lease = $null
+        if (-not $SetupOnly) {
+            $catalog = Join-Path $repositoryRoot ('godot-client/Devilution.Client/' + $state.scenePack.Substring('res://'.Length))
+            if (-not (Test-Path -LiteralPath $catalog -PathType Leaf)) { throw "The published scene catalog disappeared: $catalog" }
+            $lease = [IO.File]::Open((Join-Path (Split-Path $catalog -Parent) '.lease'), 'OpenOrCreate', 'Read', 'Read')
+        }
+        return @{ State = $state; Lease = $lease }
+    } finally {
+        $publication.Dispose()
+    }
+}
+
 $launchArguments = @{}
 $packs = @{}
+$artLease = $null
 if (-not $AuthoredContent) {
     # Native.Setup builds the profiles and art once per input fingerprint and reuses them afterwards.
     $setupArguments = @('run', '--project', (Join-Path $repositoryRoot 'tools/Native.Setup/Native.Setup.csproj'), '-c', 'Release', '--',
@@ -47,7 +76,9 @@ if (-not $AuthoredContent) {
     } elseif ($setupExit -ne 0) {
         throw "Native setup failed with exit $setupExit."
     } else {
-        $state = Get-Content -LiteralPath (Join-Path $setupRoot 'current.json') -Raw | ConvertFrom-Json
+        $setup = Read-NativeSetupForLaunch
+        $state = $setup.State
+        $artLease = $setup.Lease
         foreach ($name in $packVariables.Keys) { $packs[$packVariables[$name]] = [string]$state.$name }
         # One profile offers Warrior, Rogue and Sorcerer. Its saves live in its own sessions folder,
         # which setup keeps while a rebuild produces the same profile content.
@@ -76,6 +107,7 @@ try {
     & $godotLauncher @launchArguments
     $exitCode = $LASTEXITCODE
 } finally {
+    if ($null -ne $artLease) { $artLease.Dispose() }
     foreach ($variable in $packVariables.Values) { [Environment]::SetEnvironmentVariable($variable, $previous[$variable]) }
 }
 exit $exitCode

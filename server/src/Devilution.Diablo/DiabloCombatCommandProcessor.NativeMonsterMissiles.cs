@@ -95,7 +95,7 @@ public sealed partial class DiabloCombatCommandProcessor
         var acid = kind == AuthoritativeNativeMonsterMissileKind.Acid;
         // AddMissile plays the Acid cast sound (SpellAcid picks a variant) before AddAcid.
         if (acid)
-            random.AdvanceRndSeed();
+            PlayAcidCastSound(monster);
         var velocity = CalculateVelocity(monster.PositionX, monster.PositionY, targetX, targetY, 16);
         var duration = acid ? checked(5 * (monster.Intelligence + 4)) : 256;
         // ProjectileMonsterDamage.
@@ -123,7 +123,7 @@ public sealed partial class DiabloCombatCommandProcessor
             projectile.PositionX = tile.X;
             projectile.PositionY = tile.Y;
         }
-        world.Projectiles.Add(projectile.EntityId, projectile);
+        world.AddGameplayProjectile(projectile.EntityId, projectile);
     }
 
     /**
@@ -150,7 +150,7 @@ public sealed partial class DiabloCombatCommandProcessor
             NativeMonsterMissile = AuthoritativeNativeMonsterMissileState.Create(
                 AuthoritativeNativeMonsterMissileKind.Lightning, monster),
         };
-        world.Projectiles.Add(projectile.EntityId, projectile);
+        world.AddGameplayProjectile(projectile.EntityId, projectile);
     }
 
     /** ProcessGenericProjectile: MoveMissileAndCheckMissileCol(ignoreStart, ifCollidesDontMoveToHitTile), then expiry. */
@@ -329,7 +329,7 @@ public sealed partial class DiabloCombatCommandProcessor
     private void AddNativeMissileFromMissile(AuthoritativeProjectile projectile)
     {
         // ProcessMissiles reaches a missile appended to the list during the same pass.
-        world.Projectiles.Add(projectile.EntityId, projectile);
+        world.AddGameplayProjectile(projectile.EntityId, projectile);
     }
 
     /**
@@ -375,6 +375,8 @@ public sealed partial class DiabloCombatCommandProcessor
                 duration = 0;
             hitFlag = false;
         }
+        if (duration == 0)
+            world.PlayNativeProjectileImpact(projectile);
         return hitFlag;
     }
 
@@ -484,9 +486,9 @@ public sealed partial class DiabloCombatCommandProcessor
             return true;
         }
         // Say(ArghClang) picks a voice variant; an unresisted hit's startHit then tests hit recovery.
-        random.AdvanceRndSeed();
+        PlayNativePlayerHitSound(target);
         if (resistance <= 0 && ShouldStartHit(target, targetClass, damage))
-            StartHit(target, targetClass, tick);
+            StartHit(target, targetClass, tick, playSound: false);
         return true;
     }
 }

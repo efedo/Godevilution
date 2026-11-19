@@ -1804,7 +1804,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                     tick = AdvanceCurrentTickCore(tick);
                     var result = eventProvider.DrainEvents(sessionId, entityId, tick);
                     if (result is not null)
-                        AuthoritativeEventBatchValidator.Validate(result, tick);
+                        AuthoritativeEventBatchValidator.Validate(result, tick, entityId);
                     PublishCohortCore();
                     return result;
                     } catch (Exception failure) {
@@ -1812,7 +1812,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                         throw;
                     }
                 });
-        return events is null || events.Events.Count == 0
+        return events is null || events.Events.Count == 0 && events.AudioEvents.Count == 0
             ? ValueTask.CompletedTask
             : WriteEventBatchAsync(
                 stream,

@@ -187,7 +187,7 @@ public sealed partial class DiabloCombatCommandProcessor
         // consume the same native RNG draw to preserve replay parity.
         _ = random.GenerateRnd(spell.RandomDamageRange);
         var entityId = AllocateProjectileEntityId();
-        world.Projectiles.Add(
+        world.AddGameplayProjectile(
             entityId,
             CreateGuardianBoltProjectile(
                 entityId,
@@ -352,7 +352,7 @@ public sealed partial class DiabloCombatCommandProcessor
             EffectiveSpellLevel = controller.EffectiveSpellLevel,
         };
         segment.NativePresentationInitialFrame = random.RandomIntBetween(1, 8) - 1;
-        world.Projectiles.Add(entityId, segment);
+        world.AddGameplayProjectile(entityId, segment);
     }
 
     private void CreateMonsterLightningSegment(
@@ -379,7 +379,7 @@ public sealed partial class DiabloCombatCommandProcessor
             StartY = controller.StartY,
             ResistantDamageDivisor = 1,
         };
-        world.Projectiles.Add(entityId, segment);
+        world.AddGameplayProjectile(entityId, segment);
     }
 
     private void AdvanceLightningSegment(
@@ -402,8 +402,9 @@ public sealed partial class DiabloCombatCommandProcessor
         }
 
         projectile.RemainingTicks--;
-        if (projectile.PositionX != projectile.StartX
-            || projectile.PositionY != projectile.StartY) {
+        var hit = false;
+        var testsActors = projectile.PositionX != projectile.StartX || projectile.PositionY != projectile.StartY;
+        if (testsActors) {
             var target = FindProjectileTarget(
                 projectile.LevelId,
                 projectile.PositionX,
@@ -414,7 +415,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 projectile.PositionX,
                 projectile.PositionY);
             if (target is not null) {
-                _ = TryResolvePersistentShiftedProjectileHit(
+                hit = TryResolvePersistentShiftedProjectileHit(
                     projectile,
                     target,
                     players,
@@ -422,7 +423,7 @@ public sealed partial class DiabloCombatCommandProcessor
             } else if (playerTarget is not null) {
                 if (projectile.TargetEntityId != 0
                     && world.CombatTargets.ContainsKey(projectile.SourceEntityId)) {
-                    var hit = TryResolveMonsterMagicProjectilePlayerHit(
+                    hit = TryResolveMonsterMagicProjectilePlayerHit(
                         tick,
                         projectile,
                         playerTarget,
@@ -433,7 +434,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     if (hit)
                         _ = random.RandomIntBetween(1, 1);
                 } else {
-                    _ = TryResolvePersistentShiftedProjectilePlayerHit(
+                    hit = TryResolvePersistentShiftedProjectilePlayerHit(
                         tick,
                         projectile,
                         playerTarget,
@@ -443,10 +444,11 @@ public sealed partial class DiabloCombatCommandProcessor
             }
         }
 
-        if (world.IsMissileBlocked(
-                projectile.LevelId,
-                projectile.PositionX,
-                projectile.PositionY)) {
+        var blocked = world.IsMissileBlocked(projectile.LevelId, projectile.PositionX, projectile.PositionY);
+        // Native CheckMissileCol plays the hit cue before ProcessLightning restores duration after an actor hit.
+        if (hit || blocked || testsActors && projectile.RemainingTicks == 0)
+            world.PlayNativeProjectileImpact(projectile);
+        if (blocked) {
             if (world.TryGetMissileBlockingObject(
                     projectile.LevelId,
                     projectile.PositionX,
@@ -800,7 +802,7 @@ public sealed partial class DiabloCombatCommandProcessor
         IReadOnlyList<AuthoritativePlayerState> players,
         ICollection<DiabloDirectedGameplayEvent> events)
     {
-        return projectile.Behavior == AuthoritativeProjectileBehavior.HolyBolt
+        var hit = projectile.Behavior == AuthoritativeProjectileBehavior.HolyBolt
             ? CheckHolyBoltCollision(
                 tick,
                 projectile,
@@ -823,6 +825,9 @@ public sealed partial class DiabloCombatCommandProcessor
                 playerTarget,
                 players,
                 events);
+        if (hit)
+            world.PlayNativeProjectileImpact(projectile);
+        return hit;
     }
 
     private bool CheckFireboltCollision(

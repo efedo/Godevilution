@@ -1181,7 +1181,7 @@ public sealed partial class DiabloCombatCommandProcessor
                      AuthoritativeProjectileBehavior.FlashTop,
                  }) {
             var projectileEntityId = AllocateProjectileEntityId();
-            world.Projectiles.Add(
+            world.AddGameplayProjectile(
                 projectileEntityId,
                 new AuthoritativeProjectile(
                     projectileEntityId,

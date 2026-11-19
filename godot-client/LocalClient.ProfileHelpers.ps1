@@ -565,6 +565,21 @@ function Assert-NoReparseAncestry([string]$Path, [string]$Purpose) {
     }
 }
 
+function Test-IncludeIsolatedProjectEntry([string]$Root, [IO.FileSystemInfo]$Entry) {
+    if ($Entry.Name -in @('.native-art-current', '.native-art-publication.lock', '.lease')) { return $false }
+    if ($Entry -isnot [IO.DirectoryInfo] -or $Entry.Name -notlike '*setup-*') { return $true }
+
+    $relative = Get-ProjectRelativePath $Root $Entry.FullName
+    if ($relative -notmatch '^assets/native-(?<kind>players|scenes|towners|objects|monsters|items|missiles|ui|audio)/(?<generation>\.?setup-[0-9a-f]{16}(-[0-9a-f]{32})?)$') {
+        return $true
+    }
+    if ($Matches.generation.StartsWith('.')) { return $false }
+    $kind = $Matches.kind.TrimEnd('s').ToUpperInvariant()
+    $catalog = [Environment]::GetEnvironmentVariable("GODEVILUTION_NATIVE_$($kind)_PACK")
+    # Setup can reclaim other generations while we hash and copy the selected, leased packs.
+    return $null -ne $catalog -and $catalog.StartsWith("res://$relative/", [StringComparison]::OrdinalIgnoreCase)
+}
+
 function Get-IsolatedProjectFiles([string]$Root) {
     $rootInfo = Get-Item -LiteralPath $Root -Force -ErrorAction Stop
     Assert-NoReparsePoint $rootInfo 'The client source project'
@@ -574,6 +589,7 @@ function Get-IsolatedProjectFiles([string]$Root) {
     while ($pending.Count -gt 0) {
         $directory = $pending.Pop()
         foreach ($entry in $directory.EnumerateFileSystemInfos('*', [IO.SearchOption]::TopDirectoryOnly)) {
+            if (-not (Test-IncludeIsolatedProjectEntry $Root $entry)) { continue }
             Assert-NoReparsePoint $entry 'The client source project'
             if ($entry -is [IO.DirectoryInfo]) {
                 if ($entry.Name -in @('.godot', 'bin', 'obj')) { continue }

@@ -1,0 +1,48 @@
+namespace Devilution.Diablo;
+
+public sealed partial class DiabloSimulation
+{
+    private IReadOnlyList<DiabloDirectedGameplayEvent> CollectDirectedNativeDialogue(
+        IReadOnlyList<DiabloDirectedGameplayEvent> events)
+    {
+        if (WorldState.NativeAudio is not null && DialogueMessages is not null) {
+            foreach (var delivery in events)
+                if (delivery.Event.Kind == DiabloGameplayEventKind.Dialogue)
+                    CollectNativeDialogue(delivery.Recipient, [delivery.Event]);
+        }
+        return events;
+    }
+
+    /** Native InitQTextMsg routes speech to the participant receiving the dialogue. */
+    private void CollectNativeDialogue(AuthoritativePlayerState player, IEnumerable<DiabloGameplayEvent> events,
+        int? townerId = null)
+    {
+        if (WorldState.NativeAudio is not { } audio || DialogueMessages is null)
+            return;
+        var recipient = player.EntityId;
+        foreach (var dialogue in events) {
+            if (dialogue.Kind != DiabloGameplayEventKind.Dialogue
+                || !DialogueMessages.TryGet(dialogue.MessageId, out var message))
+                continue;
+
+            var source = dialogue.SourceEntityId == 0 ? recipient : dialogue.SourceEntityId;
+            if (!audio.IsNewDialogue(recipient, source, dialogue.MessageId))
+                continue;
+            var x = player.PositionX;
+            var y = player.PositionY;
+            if (WorldState.Objects.TryGetValue(source, out var obj) && obj.LevelId == player.LevelId) {
+                x = obj.PositionX;
+                y = obj.PositionY;
+            } else if (WorldState.CombatTargets.TryGetValue(source, out var target) && target.LevelId == player.LevelId) {
+                x = target.PositionX;
+                y = target.PositionY;
+            } else if (townerId is { } id && TownerGreetings is { } greetings
+                && greetings.TryGet(id, out var greeting)) {
+                x = greeting.PositionX;
+                y = greeting.PositionY;
+            }
+            WorldState.PlayNativeEffect(DiabloNativeAudioCatalog.Dialogue(message.Symbol, player.CharacterClassId),
+                player.LevelId, x, y, source, recipient);
+        }
+    }
+}

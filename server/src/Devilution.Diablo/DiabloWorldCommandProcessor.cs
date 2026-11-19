@@ -580,9 +580,12 @@ public sealed partial class DiabloWorldCommandProcessor
         player.NativeWalkPath = null;
         player.NativeQueuedRangedAttack = null;
         player.LevelId = warp.TargetLevelId;
+        var firstVisit = !player.HasVisitedLevel(player.LevelId);
         player.MarkLevelVisited(player.LevelId);
         player.PositionX = destination.Value.X;
         player.PositionY = destination.Value.Y;
+        if (firstVisit)
+            ScheduleNativeLevelNarration(player);
         EnsureLevelEntryState(player.LevelId, player.EntityId, emitDialogue: true);
         player.ManaShieldActive = false;
         RemoveLevelTransitionStatuses(player);
@@ -1037,9 +1040,12 @@ public sealed partial class DiabloWorldCommandProcessor
             && portal.OwnerEntityId == player.EntityId;
         var sourceLevelId = player.LevelId;
         player.LevelId = destinationLevelId;
+        var firstVisit = !player.HasVisitedLevel(player.LevelId);
         player.MarkLevelVisited(player.LevelId);
         player.PositionX = destinationPositionX;
         player.PositionY = destinationPositionY;
+        if (firstVisit)
+            ScheduleNativeLevelNarration(player);
         EnsureLevelEntryState(player.LevelId, player.EntityId, emitDialogue: true);
         player.ManaShieldActive = false;
         RemoveLevelTransitionStatuses(player);

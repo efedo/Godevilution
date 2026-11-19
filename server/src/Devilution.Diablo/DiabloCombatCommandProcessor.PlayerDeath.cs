@@ -27,6 +27,7 @@ public sealed partial class DiabloCombatCommandProcessor
         IReadOnlyList<AuthoritativePlayerState> players,
         PlayerDeathReason deathReason)
     {
+        PlayHeroSound(player, "AuughUh");
         // Native syncKill/startKill setHitPoints(0), including the remaining fractional HP and current base.
         player.Life = 0;
         if (player.NativeLifeBase.HasValue)
@@ -376,6 +377,8 @@ public sealed partial class DiabloCombatCommandProcessor
         ulong tick)
     {
         DiabloPlayerActionLifecycle.Cancel(player);
+        if (useNativePlayerActionTiming)
+            world.PlayNativeEffect("ItemSword", player);
         var blockingFrames = GetPlayerAnimation(player)?.BlockingFrames ?? 2;
         var skippedFrames = HasUsableEquipmentFlag(player, FastBlockFlag)
             ? blockingFrames - rules.EquipmentFastBlockFrameSkip
@@ -402,9 +405,12 @@ public sealed partial class DiabloCombatCommandProcessor
     private void StartHit(
         AuthoritativePlayerState player,
         AuthoritativePlayerClassDefinition? playerClass,
-        ulong tick)
+        ulong tick,
+        bool playSound = true)
     {
         DiabloPlayerActionLifecycle.Cancel(player);
+        if (playSound)
+            PlayHeroSound(player, "ArghClang", variants: 2);
         var recoveryFrames = GetPlayerAnimation(player)?.RecoveryFrames ?? 6;
         var flags = GetUsableEquipmentFlags(player);
         var skippedFrames = (flags & FastestHitRecoveryFlag) != 0
@@ -819,7 +825,7 @@ public sealed partial class DiabloCombatCommandProcessor
             // Native MonsterDeath grants experience before HP0, reseed and SpawnLoot.
             // The prepared context previews level-up resources while validation remains non-mutating.
             if (!nativeMeleeHit)
-                DiabloPlayerProgression.GrantExperience(player, nativeExperienceReward.Value, experience);
+                GrantAudibleExperience(player, nativeExperienceReward.Value);
         }
         if (damageQ6 < 0) {
             if (target.NativeInitialization is not null)
@@ -881,7 +887,7 @@ public sealed partial class DiabloCombatCommandProcessor
             return;
 
         if (nativeMeleeHit && nativeExperienceReward is { } nativeMeleeExperience)
-            DiabloPlayerProgression.GrantExperience(player, nativeMeleeExperience, experience);
+            GrantAudibleExperience(player, nativeMeleeExperience);
 
         // Native MonsterDeath restores rndItemSeed and spawns loot before
         // clearing moving reservations or changing the monster's tile.
@@ -891,7 +897,9 @@ public sealed partial class DiabloCombatCommandProcessor
             // Native combat MonsterDeath plays Death after SpawnLoot, even muted.
             // Legacy item-only runtimes retain their frozen pre-native combat stream.
             if ((nativeTrap || OwnsNativeMonsterTiming(target)) && !target.IsDiablo)
-                _ = random.GenerateRnd(2);
+                world.PlayNativeMonsterSound(target, "death", random.GenerateRnd(2));
+            else if (target.IsDiablo)
+                world.PlayNativeEffect("DiabloDeath", target.LevelId, target.PositionX, target.PositionY, target.EntityId);
         }
 
         target.CancelMovement();
@@ -911,7 +919,7 @@ public sealed partial class DiabloCombatCommandProcessor
 
         var experienceReward = nativeExperienceReward ?? GetEffectiveMonsterExperienceReward(target);
         if (nativeExperienceReward is null)
-            DiabloPlayerProgression.GrantExperience(player, experienceReward, experience);
+            GrantAudibleExperience(player, experienceReward);
         if (!nativeTrap || experienceReward != 0)
             events.Add(new DiabloGameplayEvent(
                 DiabloGameplayEventKind.Experience,

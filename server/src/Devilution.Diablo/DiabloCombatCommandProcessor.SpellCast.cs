@@ -30,6 +30,9 @@ public sealed partial class DiabloCombatCommandProcessor
         if (!useNativePlayerActionTiming)
             return ResolveCast(player, intent, appliedTick, players: players);
 
+        // Native player.cpp StartSpell plays the spell's cast cue at animation start.
+        if (world.NativeAudio is not null && spells.TryGet(intent.SpellId, out var soundSpell))
+            world.PlayNativeEffect(DiabloNativeAudioCatalog.Spell(soundSpell.NativeSpellId), player);
         var animation = playerAnimations!.GetRequired(player.CharacterClassId);
         var effectTick = checked(appliedTick + (ulong)animation.CastingActionFrame);
         var endTick = checked(appliedTick + (ulong)(animation.CastingFrames - 1));
@@ -486,8 +489,11 @@ public sealed partial class DiabloCombatCommandProcessor
         var createStoneCurseController = stoneCurseTarget.HasValue
             && !stoneCurseTarget.Value.Target.IsPetrified;
 
-        if (!skipSourceValidation)
+        if (!skipSourceValidation) {
+            if (useNativePlayerActionTiming && source.Kind == DiabloCastSourceKind.ConsumableItem)
+                world.PlayNativeEffect("ItemScroll", player, local: true);
             ConsumeCastSource(player, source, manaCost);
+        }
         var events = new List<DiabloGameplayEvent>();
         if (isBerserk) {
             target = FindBerserkTarget(
@@ -528,6 +534,8 @@ public sealed partial class DiabloCombatCommandProcessor
             if (!townPortalResult.Succeeded)
                 return DiabloCombatIntentResult.Rejected(
                     townPortalResult.Failure ?? DiabloRuleFailure.Malformed);
+            if (useNativePlayerActionTiming)
+                world.PlayNativeEffect("SpellPortal", player);
         }
         if (isWarp) {
             var warpResult = worldCommands!.ExecuteWarp(
@@ -676,7 +684,7 @@ public sealed partial class DiabloCombatCommandProcessor
             events.AddRange(directedEvents.Select(directed => directed.Event));
         } else if (createStoneCurseController) {
             var projectileEntityId = AllocateProjectileEntityId();
-            world.Projectiles.Add(
+            world.AddGameplayProjectile(
                 projectileEntityId,
                 CreateStoneCurseController(
                     projectileEntityId,
@@ -686,7 +694,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     effectiveSpellLevel));
         } else if (resurrectionTarget is not null) {
             var projectileEntityId = AllocateProjectileEntityId();
-            world.Projectiles.Add(
+            world.AddGameplayProjectile(
                 projectileEntityId,
                 CreateResurrectionBeam(
                     projectileEntityId,
@@ -697,7 +705,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     centerY));
         } else if (isRingOfFire) {
             var projectileEntityId = AllocateProjectileEntityId();
-            world.Projectiles.Add(
+            world.AddGameplayProjectile(
                 projectileEntityId,
                 CreateRingOfFireController(
                     projectileEntityId,
@@ -706,7 +714,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     effectiveSpellLevel));
         } else if (isImmolation) {
             var projectileEntityId = AllocateProjectileEntityId();
-            world.Projectiles.Add(
+            world.AddGameplayProjectile(
                 projectileEntityId,
                 CreateImmolationController(
                     projectileEntityId,
@@ -717,7 +725,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     centerY));
         } else if (wallSpreadPosition.HasValue) {
             var projectileEntityId = AllocateProjectileEntityId();
-            world.Projectiles.Add(
+            world.AddGameplayProjectile(
                 projectileEntityId,
                 CreateWallController(
                     projectileEntityId,
@@ -728,7 +736,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     wallDirection));
         } else if (teleportDestination.HasValue) {
             var projectileEntityId = AllocateProjectileEntityId();
-            world.Projectiles.Add(
+            world.AddGameplayProjectile(
                 projectileEntityId,
                 CreateMovementController(
                     projectileEntityId,
@@ -738,7 +746,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     AuthoritativeProjectileBehavior.Teleport));
         } else if (phasingDestination.HasValue) {
             var projectileEntityId = AllocateProjectileEntityId();
-            world.Projectiles.Add(
+            world.AddGameplayProjectile(
                 projectileEntityId,
                 CreateMovementController(
                     projectileEntityId,
@@ -748,7 +756,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     AuthoritativeProjectileBehavior.Phasing));
         } else if (isSelfCenteredFlash) {
             var bottomEntityId = AllocateProjectileEntityId();
-            world.Projectiles.Add(
+            world.AddGameplayProjectile(
                 bottomEntityId,
                 CreateFlashLayer(
                     bottomEntityId,
@@ -757,7 +765,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     effectiveSpellLevel,
                     AuthoritativeProjectileBehavior.FlashBottom));
             var topEntityId = AllocateProjectileEntityId();
-            world.Projectiles.Add(
+            world.AddGameplayProjectile(
                 topEntityId,
                 CreateFlashLayer(
                     topEntityId,
@@ -767,7 +775,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     AuthoritativeProjectileBehavior.FlashTop));
         } else if (isChainLightning) {
             var projectileEntityId = AllocateProjectileEntityId();
-            world.Projectiles.Add(
+            world.AddGameplayProjectile(
                 projectileEntityId,
                 CreateChainLightningController(
                     projectileEntityId,
@@ -778,7 +786,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     centerY));
         } else if (isNova) {
             var projectileEntityId = AllocateProjectileEntityId();
-            world.Projectiles.Add(
+            world.AddGameplayProjectile(
                 projectileEntityId,
                 CreateNovaController(
                     projectileEntityId,
@@ -789,7 +797,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     centerY));
         } else if (isApocalypse) {
             var projectileEntityId = AllocateProjectileEntityId();
-            world.Projectiles.Add(
+            world.AddGameplayProjectile(
                 projectileEntityId,
                 CreateApocalypseController(
                     projectileEntityId,
@@ -798,7 +806,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     effectiveSpellLevel));
         } else if (isRage) {
             var projectileEntityId = AllocateProjectileEntityId();
-            world.Projectiles.Add(
+            world.AddGameplayProjectile(
                 projectileEntityId,
                 CreateRageController(
                     projectileEntityId,
@@ -807,7 +815,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     effectiveSpellLevel));
         } else if (isGuardian) {
             var projectileEntityId = AllocateProjectileEntityId();
-            world.Projectiles.Add(
+            world.AddGameplayProjectile(
                 projectileEntityId,
                 CreateGuardianController(
                     projectileEntityId,
@@ -918,7 +926,7 @@ public sealed partial class DiabloCombatCommandProcessor
                         spell.AreaRadius,
                         checked((uint)projectileTravelTicks)),
                 };
-                world.Projectiles.Add(projectileEntityId, projectile);
+                world.AddGameplayProjectile(projectileEntityId, projectile);
             }
         } else {
             foreach (var damageTarget in damageTargets)

@@ -138,6 +138,8 @@ public sealed partial class DiabloWorldState
         ValidateNativeCatacombsDoor(entry);
         if (Objects[entityId].TrapArmed && !IsNativeTrapTrigger(Objects[entityId]))
             return false;
+        var obj = Objects[entityId];
+        PlayNativeEffect(obj.Activated ? "DoorClose" : "DoorOpen", obj);
         var transition = AuthoritativeCatacombsDoors.Operate(
             levelStates[entry.LevelId].DungeonDoorLevel!, checked((uint)entry.Depth), catalog,
             entry.State, IsNativeCatacombsDoorOccupied(entry.LevelId, entry.State, participants));

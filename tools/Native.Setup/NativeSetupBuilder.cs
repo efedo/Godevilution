@@ -71,6 +71,23 @@ public static partial class NativeSetupBuilder
     /** The published state when it matches the fingerprint and every output still exists. */
     public static NativeSetupState? TryReuse(string setupRoot, string repositoryRoot, string fingerprint)
     {
+        var marker = Path.Combine(setupRoot, StateFileName);
+        var artLockPath = ArtPublicationLockPath(repositoryRoot);
+        var hasSharedArt = Directory.Exists(Path.GetDirectoryName(artLockPath));
+        if (hasSharedArt && File.Exists(marker)) {
+            using var artLock = NativeSetupProfilePublication.LockFile(artLockPath);
+            RegisterArtCurrentMarker(repositoryRoot, marker);
+        }
+        var state = ReadReusableState(setupRoot, repositoryRoot, fingerprint);
+        if (state is not null && hasSharedArt) {
+            using var artLock = NativeSetupProfilePublication.LockFile(artLockPath);
+            RemoveUnreferencedArt(repositoryRoot);
+        }
+        return state;
+    }
+
+    private static NativeSetupState? ReadReusableState(string setupRoot, string repositoryRoot, string fingerprint)
+    {
         using var publication = NativeSetupProfilePublication.LockForReuse(setupRoot);
         var path = Path.Combine(setupRoot, StateFileName);
         if (!File.Exists(path))
@@ -206,8 +223,10 @@ public static partial class NativeSetupBuilder
                 stream.Write(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(state, Json).Replace("\n", "\r\n", StringComparison.Ordinal)));
                 stream.Flush(flushToDisk: true);
             }
+            RegisterArtCurrentMarker(repositoryRoot, statePath);
             File.Move(pending, statePath, overwrite: true);
             published = true;
+            RemoveUnreferencedArt(repositoryRoot);
             RemoveOtherProfiles(setupRoot, state.ProfileDirectory);
             return state;
         } finally {
@@ -264,9 +283,8 @@ public static partial class NativeSetupBuilder
 
     // All setup roots use the same art lock, stored in an ignored private pack directory.
     internal static string ArtPublicationLockPath(string repositoryRoot)
-        => Path.Combine(ClientAssetsDirectory(repositoryRoot), "native-scenes", ".native-art-publication.lock");
+        => Path.Combine(ClientAssetsDirectory(repositoryRoot), "native-scenes", NativeArtLease.LockName);
 
-    /** Keep immutable art generations. A client can resolve their paths lazily after current.json moves on. */
     private static void RemoveOtherProfiles(string setupRoot, string currentProfile)
     {
         foreach (var directory in Directory.EnumerateDirectories(setupRoot, BuildPrefix + "*"))

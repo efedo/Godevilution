@@ -365,6 +365,8 @@ public sealed partial class DiabloCombatCommandProcessor
                 duration = 0;
             hit = false;
         }
+        if (duration == 0)
+            world.PlayNativeProjectileImpact(projectile);
         return hit;
     }
 
@@ -439,9 +441,9 @@ public sealed partial class DiabloCombatCommandProcessor
             target.Life = 0;
             StartPlayerDeath(target, sourceEntityId, tick, players, PlayerDeathReason.MonsterOrTrap);
         } else {
-            random.AdvanceRndSeed();
+            PlayNativePlayerHitSound(target);
             if (resistance <= 0 && ShouldStartHit(target, playerClass, result.IncomingDamageQ6))
-                StartHit(target, playerClass, tick);
+                StartHit(target, playerClass, tick, playSound: false);
         }
         return true;
     }

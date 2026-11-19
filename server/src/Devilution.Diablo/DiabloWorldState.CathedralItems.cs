@@ -172,7 +172,7 @@ public sealed partial class DiabloWorldState
             ValidateCathedralItemProjection();
             foreach (var levelId in participants.Select(player => player.LevelId).Distinct())
                 if (cathedralItems.HasLevel(levelId))
-                    cathedralItems.AdvanceGroundAnimations(levelId);
+                    cathedralItems.AdvanceGroundAnimations(levelId, NativeAudio is not null ? this : null);
         }
         foreach (var levelId in participants.Select(player => player.LevelId).Distinct()) {
             AdvanceNativeSarcophagusAnimations(levelId);

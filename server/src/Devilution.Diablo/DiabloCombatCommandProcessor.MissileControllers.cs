@@ -143,7 +143,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 }
 
                 var segmentEntityId = AllocateProjectileEntityId();
-                world.Projectiles.Add(
+                world.AddGameplayProjectile(
                     segmentEntityId,
                     CreateWallSegment(
                         segmentEntityId,
@@ -437,7 +437,7 @@ public sealed partial class DiabloCombatCommandProcessor
         int positionY)
     {
         var entityId = AllocateProjectileEntityId();
-        world.Projectiles.Add(
+        world.AddGameplayProjectile(
             entityId,
             CreateFlameWaveSegment(
                 entityId,
@@ -491,7 +491,7 @@ public sealed partial class DiabloCombatCommandProcessor
         }
 
         var segmentEntityId = AllocateProjectileEntityId();
-        world.Projectiles.Add(
+        world.AddGameplayProjectile(
             segmentEntityId,
             CreateInfernoSegment(segmentEntityId, controller, spell, owner));
         controller.PathIndex++;
@@ -543,7 +543,7 @@ public sealed partial class DiabloCombatCommandProcessor
             + spell.SecondaryProjectileLifetime
             + controller.PathIndex);
         var segmentEntityId = AllocateProjectileEntityId();
-        world.Projectiles.Add(
+        world.AddGameplayProjectile(
             segmentEntityId,
             new AuthoritativeProjectile(
                 segmentEntityId,
@@ -708,7 +708,7 @@ public sealed partial class DiabloCombatCommandProcessor
         int wallHitDirection)
     {
         var entityId = AllocateProjectileEntityId();
-        world.Projectiles.Add(
+        world.AddGameplayProjectile(
             entityId,
             CreateWallSegment(
                 entityId,
@@ -996,6 +996,7 @@ public sealed partial class DiabloCombatCommandProcessor
             && world.CanBreakWorldObject(blockingObject)) {
             blockingObject.Destroyed = true;
         }
+        world.PlayNativeProjectileImpact(projectile);
         EnterFireballImpact(tick, projectile, players, events);
         return true;
     }
@@ -1216,7 +1217,7 @@ public sealed partial class DiabloCombatCommandProcessor
 
         foreach (var target in targets) {
             var entityId = AllocateProjectileEntityId();
-            world.Projectiles.Add(
+            world.AddGameplayProjectile(
                 entityId,
                 CreateLightningController(
                     entityId,
@@ -1248,7 +1249,7 @@ public sealed partial class DiabloCombatCommandProcessor
                      spell.NovaSearchRadius,
                      spell.NovaProjectileCount)) {
             var entityId = AllocateProjectileEntityId();
-            world.Projectiles.Add(
+            world.AddGameplayProjectile(
                 entityId,
                 CreateNovaBall(
                     entityId,
@@ -1273,7 +1274,7 @@ public sealed partial class DiabloCombatCommandProcessor
                      spell.ImmolationSearchRadius,
                      spell.ImmolationProjectileCount)) {
             var entityId = AllocateProjectileEntityId();
-            world.Projectiles.Add(
+            world.AddGameplayProjectile(
                 entityId,
                 CreateImmolationBall(
                     entityId,
@@ -1357,7 +1358,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 }
 
                 var entityId = AllocateProjectileEntityId();
-                world.Projectiles.Add(
+                world.AddGameplayProjectile(
                     entityId,
                     CreateApocalypseBoom(
                         entityId,
@@ -1391,7 +1392,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 continue;
             }
             var entityId = AllocateProjectileEntityId();
-            world.Projectiles.Add(
+            world.AddGameplayProjectile(
                 entityId,
                 CreateMonsterApocalypseBoom(
                     entityId,

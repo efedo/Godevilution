@@ -24569,6 +24569,8 @@ public sealed class DiabloCombatCommandProcessorTests
             abilitySpellId: 12,
             memorizedSpells: [new MemorizedSpellState(12, 3)]);
 
+        world.EnableNativeAudio();
+        using var audio = world.NativeAudio!.Begin(1, [player]);
         Assert.True(processor.Execute(
             player,
             new DiabloCastIntent(12, 0, 4, 0, DiabloCastSourceKind.Ability),
@@ -24581,6 +24583,10 @@ public sealed class DiabloCombatCommandProcessorTests
         Assert.Equal(AuthoritativeProjectilePhase.Impact, projectile.Phase);
         Assert.Equal((1, 0), (projectile.PositionX, projectile.PositionY));
         Assert.False(blocker.Destroyed);
+        var sounds = world.DrainNativeAudio(player.EntityId);
+        Assert.Contains(sounds, cue => cue.SoundId == "sfx/SpellFirebolt");
+        var impact = Assert.Single(sounds, cue => cue.SoundId == "sfx/SpellFireHit");
+        Assert.Equal((1, 0), (impact.X, impact.Y));
     }
 
     [Fact]

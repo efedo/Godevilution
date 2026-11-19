@@ -49,7 +49,7 @@ public sealed partial class DiabloCombatCommandProcessor
             VelocityX = velocity.X, VelocityY = velocity.Y,
             NativeMonsterMissile = AuthoritativeNativeMonsterMissileState.Create(kind, source),
         };
-        world.Projectiles.Add(p.EntityId, p);
+        world.AddGameplayProjectile(p.EntityId, p);
     }
 
     /** CounselorAi -> AddFlashBottom/AddFlashTop: Bottom replaces damage with twice the monster level, Top retains 4. */
@@ -67,7 +67,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 NativeMissileId = kind.ToString(), ImpactLifetime = 0, OriginalDirection = source.Direction,
                 NativeMonsterMissile = AuthoritativeNativeMonsterMissileState.Create(kind, source),
             };
-            world.Projectiles.Add(p.EntityId, p);
+            world.AddGameplayProjectile(p.EntityId, p);
         }
     }
 

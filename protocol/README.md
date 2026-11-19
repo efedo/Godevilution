@@ -825,3 +825,14 @@ seed, price and hydrated item state. Present empty/mismatched quotes are refused
 absent fields select the legacy store/slot path with its opening-sequence guard,
 including older peers and replays. Clients wait for reopen acknowledgement in both
 modes. Quotes remain outside save bytes and gameplay hashes.
+
+### Native gameplay audio
+
+EventBatch fields 3 and 4 carry audio cues and the 16-byte host stream identity.
+Cue sequences increase within a stream. Each cue names the B1 sound ID, its
+simulation tick, level, tile, source entity and recipient scope. Level cues
+are sent to players on that level when emitted. Participant cues name the
+sole recipient. The receiving client discards duplicates and suppresses cues
+from before or at its first snapshot during a connection or recovery.
+Older peers can ignore the fields. Cues are excluded from saves, checkpoints
+and canonical gameplay state.

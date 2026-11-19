@@ -17,6 +17,21 @@ public sealed partial class DiabloCombatCommandProcessor
         if (action is null)
             return false;
 
+        if (!action.EffectApplied && action.Kind == DiabloPlayerActionKind.Move
+            && useNativePlayerActionTiming && player.LevelId != rules.TownLevelId && world.NativeAudio is not null) {
+            // Native DoWalk cues on animation frames zero and four. The managed initial
+            // path step has one extra tick before frame zero compared with a continued path.
+            var frames = (ulong)playerAnimations!.GetRequired(player.CharacterClassId).WalkingFrames;
+            var firstFrameTick = action.EndTick - frames + 1;
+            if (tick == firstFrameTick || tick == firstFrameTick + 4)
+                world.PlayNativeEffect("Walk", player);
+        }
+        if (!action.EffectApplied && action.Kind == DiabloPlayerActionKind.Attack
+            && player.CombatMode != DiabloPlayerCombatMode.RangedAttack && action.EffectTick != 0
+            && tick == action.EffectTick - 1 && world.NativeAudio is not null) {
+            // Native DoAttack plays the swing one frame before the hit roll, even on a miss.
+            world.PlayNativeEffect(DiabloNativeAudioCatalog.PreviewVariant("Swing", random.State, 2), player);
+        }
         if (!action.EffectApplied && tick >= action.EffectTick) {
             switch (action.Kind) {
             case DiabloPlayerActionKind.Move:
@@ -754,7 +769,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     : checked((uint)rules.MultipleArrowsDelayTicks),
                 Speed = arrowSpeed,
             };
-            world.Projectiles.Add(projectile.EntityId, projectile);
+            world.AddGameplayProjectile(projectile.EntityId, projectile);
             if (!ApplyHellfireWeaponDecay(player))
                 ApplyNativeWeaponDurabilityLoss(player, 40);
         }
@@ -939,6 +954,9 @@ public sealed partial class DiabloCombatCommandProcessor
     {
         if (arrowCount is < 1 or > 3)
             throw new ArgumentOutOfRangeException(nameof(arrowCount));
+        var nativeArrowGraphic = AuthoritativeNativeMissilePresentation.ArrowGraphic(GetUsableEquipmentFlags(player));
+        if (useNativePlayerActionTiming && nativeArrowGraphic is not null)
+            world.PlayNativeEffect(arrowCount == 1 ? "ShootBow" : "ShootBow2", player);
         var targetDistance = checked((int)DeterministicGridMetrics.ChebyshevDistance(
             targetX,
             targetY,
@@ -1041,7 +1059,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 allowZeroSpellId: true) {
                 Behavior = AuthoritativeProjectileBehavior.WeaponArrow,
                 NativePresentationArrowGraphic = nativePopulationArrow
-                    ? AuthoritativeNativeMissilePresentation.ArrowGraphic(GetUsableEquipmentFlags(player)) : null,
+                    ? nativeArrowGraphic : null,
                 DamageQ6 = Math.Max(0, damageQ6),
                 ElementalFireDamage = elemental.Fire,
                 ElementalLightningDamage = elemental.Lightning,
@@ -1059,7 +1077,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     : checked((uint)rules.MultipleArrowsDelayTicks),
                 Speed = arrowSpeed,
             };
-            world.Projectiles.Add(projectile.EntityId, projectile);
+            world.AddGameplayProjectile(projectile.EntityId, projectile);
             if (!ApplyHellfireWeaponDecay(player))
                 ApplyNativeWeaponDurabilityLoss(player, 40);
         }

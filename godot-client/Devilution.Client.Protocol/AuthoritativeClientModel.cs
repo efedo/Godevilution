@@ -342,6 +342,8 @@ public sealed partial class AuthoritativeClientModel
                     predictedMoves.Clear();
                 // Keep an owned copy so callers cannot mutate validated state
                 // through a reused transport buffer after admission.
+                if (Snapshot is null || acceptNextSnapshotAsNewEpoch)
+                    audioEpochTick = ownedSnapshot!.Tick;
                 Snapshot = ownedSnapshot!;
                 AcceptedSnapshotRevision = checked(AcceptedSnapshotRevision + 1);
                 AcceptedSnapshotContentRevision = checked(AcceptedSnapshotContentRevision + 1);
@@ -356,6 +358,8 @@ public sealed partial class AuthoritativeClientModel
             // discarding them; malformed server data must never be hidden by
             // the presentation tick filter.
             ValidateEventBatch(events);
+            AuthoritativeAudioEventValidator.Validate(events, Snapshot?.Players[0].EntityId ?? 0);
+            AdmitAudio(events);
             if (!acceptNextSnapshotAsNewEpoch && events.Tick >= CurrentTick) {
                 recentEvents.AddRange(events.Events.Select(gameEvent => gameEvent.Clone()));
                 recentEventsEndSequence = checked(
@@ -428,6 +432,8 @@ public sealed partial class AuthoritativeClientModel
     public void ResetTransientPresentation()
     {
         recentEvents.Clear();
+        recentAudioEvents.Clear();
+        audioStreamMayChange = true;
         acceptNextSnapshotAsNewEpoch = true;
         ResetPrediction();
     }

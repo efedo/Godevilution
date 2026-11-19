@@ -1627,6 +1627,27 @@ message BeltItemSnapshot {
 message EventBatch {
 	uint64 tick = 1;
 	repeated GameEvent events = 2;
+	// Transient native audio. A sequence is unique within the running host's stream.
+	repeated AuthoritativeAudioEvent audio_events = 3;
+	bytes audio_stream_id = 4;
+}
+
+enum AudioRecipientScope {
+	AUDIO_RECIPIENT_SCOPE_UNSPECIFIED = 0;
+	AUDIO_RECIPIENT_SCOPE_LEVEL = 1;
+	AUDIO_RECIPIENT_SCOPE_PARTICIPANT = 2;
+}
+
+message AuthoritativeAudioEvent {
+	uint64 sequence = 1;
+	uint64 tick = 2;
+	string sound_id = 3;
+	uint32 level_id = 4;
+	int32 position_x = 5;
+	int32 position_y = 6;
+	uint32 source_entity_id = 7;
+	AudioRecipientScope scope = 8;
+	uint32 recipient_entity_id = 9;
 }
 
 message GameEvent {

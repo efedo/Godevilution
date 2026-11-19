@@ -29,6 +29,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 world.PauseNativeMonsterPresentation(target, tick);
                 continue;
             }
+            PlayNativeRallySound(target);
             world.AdvanceNativeMonsterPresentation(target, tick);
             AuthoritativeMonsterGroupUnity.ApplyFollowTheLeader(
                 target,
@@ -105,6 +106,8 @@ public sealed partial class DiabloCombatCommandProcessor
             } else if (world.World is not null && players.Count > 0) {
                 // Native ProcessMonsters wakes visible monsters for the full
                 // active window before dispatching their AI.
+                if (target.ActiveForTicks == 0 && target.NativeInitialization?.Binding.NativeTypeId == 51)
+                    world.PlayNativeEffect("ButcherGreeting", target.LevelId, target.PositionX, target.PositionY, target.EntityId);
                 target.RestoreActiveForTicks(byte.MaxValue);
             }
             // Native ProcessMonsters updates visibility and position.last before the petrified mode exits.
@@ -144,9 +147,12 @@ public sealed partial class DiabloCombatCommandProcessor
                         usesSpecialAttack: animation.UsesSpecialAttack);
                 // Native MonsterAttack plays the attack sound, choosing its
                 // variant, on every normal effect frame, hit or miss.
-                if (animation.EffectFrame && !animation.UsesSpecialAttack && IsNativeCatacombsActor(target)
-                    && !UsesNativeAi(target, "Snake"))
-                    random.AdvanceRndSeed();
+                if (animation.EffectFrame && !animation.UsesSpecialAttack && !UsesNativeAi(target, "Snake")) {
+                    if (IsNativeCatacombsActor(target))
+                        world.PlayNativeMonsterSound(target, "attack", random.GenerateRnd(2));
+                    else if (OwnsNativeMonsterTiming(target))
+                        PreviewMonsterSound(target, "attack");
+                }
                 if (!animation.Completed || target.HitPointsQ6 <= 0)
                     continue;
                 // Native MonsterFadeout sets MFLAG_HIDDEN as it enters Stand.
@@ -1117,7 +1123,7 @@ public sealed partial class DiabloCombatCommandProcessor
             ImpactLifetime = ResolveMonsterProjectileImpactLifetime(missile),
             ResistantDamageDivisor = 1,
         };
-        world.Projectiles.Add(projectile.EntityId, projectile);
+        world.AddGameplayProjectile(projectile.EntityId, projectile);
         return true;
     }
 

@@ -13,7 +13,8 @@ public sealed partial class DiabloCombatCommandProcessor
                 owner.TriggerEntityId, firing.LevelId, firing.TrapObjectSlot,
                 firing.SourceX, firing.SourceY, firing.TargetX, firing.TargetY, firing.Direction,
                 firing.MissileTypeId, intrinsicChest: false, random, world.NativePopulationDepth(firing.LevelId));
-            world.Projectiles.Add(projectile.EntityId, projectile);
+            world.AddGameplayProjectile(projectile.EntityId, projectile);
+            world.PlayNativeEffect("TriggerTrap", world.Objects[owner.TriggerEntityId]);
         }
     }
 

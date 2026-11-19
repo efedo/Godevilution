@@ -21,6 +21,10 @@ copies, per-run diaries or repeated verification transcripts here.
 - C1 exposes audio, gamma, host-authorized single-player speed, display and HUD preferences in the game menu.
   Normal windowed launches reuse versioned `user://settings.cfg`, including legacy keys. Pause, run-in-Town,
   friendly-fire, quest and pickup rules need host capabilities before they can appear in Options.
+  B2 routes native gameplay cues, including native dialogue via textdat.tsv, in additive event batches.
+  The client drops pre-resume audio and deduplicates the live stream. Checkpoints and RNG remain independent.
+  Setup retains current and leased art generations. C1 can use
+  `NativeAudioSettings` and `Main.ApplyAudioSettings` for the persisted native -1600 to 0 sliders and independent mutes.
 - Depth journeys select a section and enter its real Town stairs/warp using saved hero flags; fresh-host revisits cover that section's floors. Section-scoped Godot runs await the orchestrator.
 - 4.21 — Implemented: native Diablo Adria stock, prices, buy/sell and paid recharge; 360 native cases.
   Purchases bind hydrated offers when supported; legacy peers retain the opening-sequence guard.

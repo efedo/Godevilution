@@ -562,7 +562,7 @@ public sealed partial class AuthoritativeTcpServer
             try {
                 var events = eventProvider?.DrainEvents(sessionId, entityId, tick)?.Clone();
                 if (events is not null)
-                    AuthoritativeEventBatchValidator.Validate(events, tick);
+                    AuthoritativeEventBatchValidator.Validate(events, tick, entityId);
 
                 Snapshot? snapshot = null;
                 if (snapshotProvider is not null) {
@@ -890,7 +890,7 @@ public sealed partial class AuthoritativeTcpServer
                     classifyClockedTransportFailure: true,
                     hostCancellationToken: hostCancellationToken);
             } else {
-                if (cohortCapture.Events is { Events.Count: > 0 } events) {
+                if (cohortCapture.Events is { } events && (events.Events.Count != 0 || events.AudioEvents.Count != 0)) {
                     await WriteEventBatchAsync(
                         stream,
                         events,
@@ -1059,7 +1059,7 @@ public sealed partial class AuthoritativeTcpServer
                     pipelineCancellationToken,
                     currentTick);
                 currentTick = capture.Tick;
-                if (capture.Events is { Events.Count: > 0 } events) {
+                if (capture.Events is { } events && (events.Events.Count != 0 || events.AudioEvents.Count != 0)) {
                     await WriteEventBatchAsync(
                         stream,
                         events,
@@ -1150,7 +1150,7 @@ public sealed partial class AuthoritativeTcpServer
                     var tick = AdvanceCurrentTickCore(currentTick);
                     var events = eventProvider?.DrainEvents(sessionId, entityId, tick);
                     if (events is not null)
-                        AuthoritativeEventBatchValidator.Validate(events, tick);
+                        AuthoritativeEventBatchValidator.Validate(events, tick, entityId);
 
                     Snapshot? snapshot = null;
                     if (snapshotProvider is not null) {
