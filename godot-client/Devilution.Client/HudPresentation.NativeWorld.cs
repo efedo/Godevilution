@@ -27,7 +27,6 @@ public partial class HudPresentation
     internal bool NativeAutomapVisible => nativeMapCanvas?.IsVisibleInTree() == true;
     internal int NativeAutomapDrawCount => nativeMapDrawCount;
     private bool nativeGroundLabels;
-    private bool nativeGroundLabelsToggle;
     private readonly List<NativeGroundLabel> nativeGround = [];
     private uint? nativeHoverItem;
 
@@ -156,7 +155,7 @@ public partial class HudPresentation
         case Key.B: ActivateNativePanelButton(5); return true;
         case Key.L: ActivateNativePanelButton(1); return true;
         case Key.Enter: ActivateNativePanelButton(6); return true;
-        case Key.Alt when key.ShiftPressed: nativeGroundLabelsToggle = !nativeGroundLabelsToggle; return true;
+        case Key.Alt: return TryToggleGroundLabels(key.ShiftPressed);
         default: return false;
         }
     }
@@ -285,7 +284,7 @@ public partial class HudPresentation
         var previousLabels = nativeGroundLabels;
         var previousHover = nativeHoverItem;
         nativeGroundLabels = !menu && nativeFont is not null && nativeMapPlayer is { Life: > 0, ActiveStoreId: 0, StashOpen: false }
-            && nativeDialogue?.Visible != true && infoOptions.LabelsVisible(nativeGroundLabelsToggle, Input.IsKeyPressed(Key.Alt));
+            && nativeDialogue?.Visible != true && GroundLabelsVisible(Input.IsKeyPressed(Key.Alt), Input.IsKeyPressed(Key.Shift));
         nativeHoverItem = null;
         var mouse = GetViewport().GetMousePosition();
         var ownsPointer = !menu && nativeMapPlayer is { Life: > 0, ActiveStoreId: 0, StashOpen: false }

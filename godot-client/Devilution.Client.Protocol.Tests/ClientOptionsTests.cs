@@ -85,12 +85,11 @@ public sealed class ClientOptionsTests
     public void NativeInformationOptionsPreserveAltAndUseAdmittedClassAndExperience()
     {
         var idle = new NativeHudPreferences();
-        Assert.False(idle.LabelsVisible(false, false));
-        Assert.True(idle.LabelsVisible(false, true));
+        Assert.False(idle.LabelsVisible(false));
+        Assert.True(idle.LabelsVisible(true));
         var enabled = idle with { GroundLabels = true };
-        Assert.True(enabled.LabelsVisible(false, false));
-        Assert.False(enabled.LabelsVisible(true, false));
-        Assert.False(enabled.LabelsVisible(false, true));
+        Assert.True(enabled.LabelsVisible(false));
+        Assert.False(enabled.LabelsVisible(true));
         Assert.Equal("Demon", NativeHudPreferences.MonsterClass(new MonsterSnapshot { IsDemon = true }));
         Assert.Equal("Undead", NativeHudPreferences.MonsterClass(new MonsterSnapshot { IsUndead = true }));
         Assert.Equal("Animal", NativeHudPreferences.MonsterClass(new MonsterSnapshot { IsAnimal = true }));
@@ -98,7 +97,50 @@ public sealed class ClientOptionsTests
         Assert.Equal(1, NativeHudPreferences.Fraction(100, 0, 80));
     }
 
-    private sealed class MemorySettings : IClientSettingsStore
+    [Fact]
+    public void AStaleWindowWritesOnlyItsOwnOptionsAndAudioFields()
+    {
+        var settings = new MemorySettings();
+        settings.SetInt("other", "preserved", 42);
+        var firstWindow = ClientOptions.Load(settings);
+        var otherWindow = ClientOptions.Load(settings);
+        var newer = firstWindow with {
+            Brightness = 75,
+            Audio = new NativeAudioSettings(-400, -900, true, true),
+        };
+        Assert.True(newer.Save(settings, firstWindow));
+        Assert.True((otherWindow with { Diagnostics = true }).Save(settings, otherWindow));
+        Assert.Equal(newer with { Diagnostics = true }, ClientOptions.Load(settings));
+
+        // Changing music independently also keeps the other window's sound volume and mute.
+        var firstAfterEdit = otherWindow with { Diagnostics = true };
+        var changedMusic = firstAfterEdit with { Audio = firstAfterEdit.Audio.AdjustMusicSlider(-500) };
+        Assert.True(changedMusic.Save(settings, firstAfterEdit));
+        Assert.Equal(-500, ClientOptions.Load(settings).Audio.MusicVolume);
+        Assert.Equal(-900, ClientOptions.Load(settings).Audio.SfxVolume);
+        Assert.True(ClientOptions.Load(settings).Audio.MusicMuted);
+        Assert.True(ClientOptions.Load(settings).Audio.SfxMuted);
+        Assert.Equal(42, settings.Values[("other", "preserved")]);
+    }
+
+    [Fact]
+    public void SettingsFileAllowsOnlyOneConcurrentWriterAndReleasesTheLease()
+    {
+        var directory = Directory.CreateTempSubdirectory("settings-lease-");
+        try {
+            var settings = Path.Combine(directory.FullName, "settings.cfg");
+            using (var first = ClientSettingsWriteLease.Acquire(settings, TimeSpan.Zero)) {
+                Assert.NotNull(first);
+                Assert.Null(ClientSettingsWriteLease.Acquire(settings, TimeSpan.Zero));
+            }
+            using var second = ClientSettingsWriteLease.Acquire(settings, TimeSpan.Zero);
+            Assert.NotNull(second);
+        } finally {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    internal sealed class MemorySettings : IClientSettingsStore
     {
         public Dictionary<(string Section, string Key), int> Values { get; } = [];
         public bool TryGetInt(string section, string key, out int value) => Values.TryGetValue((section, key), out value);

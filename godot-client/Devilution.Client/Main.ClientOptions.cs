@@ -7,6 +7,7 @@ public partial class Main
 {
     private const string SettingsPath = "user://settings.cfg";
     private ClientOptions options = new();
+    private ClientOptions savedOptions = new();
     private OptionsPresentation? optionsPanel;
     private bool persistentOptions;
     private double optionsSaveDelay;
@@ -20,6 +21,7 @@ public partial class Main
             if (config.Load(SettingsPath) == Error.Ok)
                 options = ClientOptions.Load(new ConfigFileSettingsStore(config));
         }
+        savedOptions = options;
         ApplyLocalOptions(null);
         LoadGameSpeed();
     }
@@ -30,7 +32,6 @@ public partial class Main
         AddChild(optionsPanel);
         optionsPanel.Changed += SetClientOptions;
         optionsPanel.SpeedRequested += SetOptionsGameSpeed;
-        optionsPanel.EffectPreviewRequested += (id, autoEquip) => Audio.PlayInterface(id, autoEquip);
         optionsPanel.VisibilityChanged += () => presentation.OptionsOpen = OptionsOpen;
         presentation.OptionsRequested += () => {
             heldMouseWalk = false;
@@ -38,6 +39,7 @@ public partial class Main
             CancelTravel("Travel cancelled by the options menu.");
             optionsPanel.Open(options, CurrentSpeedOption());
         };
+        presentation.GroundLabelsChanged += enabled => SetClientOptions(options with { GroundLabels = enabled });
         presentation.BrightnessChanged += ApplyBrightness;
         presentation.SmoothLightingChanged += enabled => SetClientOptions(options with { SmoothLighting = enabled });
         presentation.HelperOverlaysChanged += enabled => SetClientOptions(options with { HelperOverlays = enabled });
@@ -119,18 +121,41 @@ public partial class Main
         if (optionsSaveDelay <= 0) FlushOptions();
     }
 
-    private void FlushOptions()
+    private void FlushOptions(bool exiting = false)
     {
         optionsSaveDelay = 0;
-        using var config = new ConfigFile();
-        var load = config.Load(SettingsPath);
-        if (load is not (Error.Ok or Error.FileNotFound)) {
-            GD.PushWarning($"Client options could not read the current settings file: {load}.");
-            return;
+        if (options == savedOptions) return;
+        var path = ProjectSettings.GlobalizePath(SettingsPath);
+        try {
+            using var lease = ClientSettingsWriteLease.Acquire(path, exiting ? TimeSpan.FromMilliseconds(250) : TimeSpan.Zero);
+            if (lease is null) {
+                if (exiting) GD.PushWarning("Client options could not acquire the settings file before exit.");
+                else optionsSaveDelay = 0.25;
+                return;
+            }
+
+            using var config = new ConfigFile();
+            var load = config.Load(path);
+            if (load is not (Error.Ok or Error.FileNotFound)) {
+                GD.PushWarning($"Client options could not read the current settings file: {load}.");
+                return;
+            }
+            if (!options.Save(new ConfigFileSettingsStore(config), savedOptions)) return;
+            var temporary = path + ".tmp";
+            try {
+                var error = config.Save(temporary);
+                if (error != Error.Ok) {
+                    GD.PushWarning($"Client options could not save settings: {error}.");
+                    return;
+                }
+                File.Move(temporary, path, overwrite: true);
+                savedOptions = options;
+            } finally {
+                File.Delete(temporary);
+            }
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            GD.PushWarning($"Client options could not save settings: {error.Message}");
         }
-        if (!options.Save(new ConfigFileSettingsStore(config))) return;
-        var error = config.Save(SettingsPath);
-        if (error != Error.Ok) GD.PushWarning($"Client options could not save settings: {error}.");
     }
 
     private void ApplyBrightness(int brightness) => SetClientOptions(options with { Brightness = brightness });

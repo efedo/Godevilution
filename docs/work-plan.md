@@ -218,12 +218,12 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
   art/audio/menu pass.
 - B1 adds positional effects, streamed speech/music and persisted bus settings. Schema 17 validates the
   published audio identity and inventory alongside the art packs. Effects refill on an audio worker.
-- B4 binds streamed music to the title and admitted dungeon family, keeps playback through same-family
-  transitions and focus mutes, and uses native samples for interface actions. A4 can yield the music
-  channel during movies. World and speech event binding remains in B2/B3.
-- C1 adds the temporary game-menu Options screen and migrates settings in place. Gamma uses the
-  existing brightness value, and speed uses negotiated single-player control. The host cannot yet
-  change pause, run-in-Town, friendly-fire, quest or pickup rules through this menu.
+- B4 binds streamed music to the title and admitted dungeon family, stops before known cross-family loads
+  and retries failed streams on floor admission. Same-family playback, focus mute and native interface cues are supported.
+  A4 can yield the music channel during movies. World and speech event binding remains in B2/B3.
+- C1 adds the temporary game-menu Options screen, migrates staged preferences once and merges edits from shared clients.
+  Gamma uses the existing brightness value, and speed uses negotiated single-player control. Walking and auto-equip
+  volume controls await gameplay playback. Pause, run-in-Town, friendly-fire, quest and pickup rules await host support.
 - Remaining UI work includes quest and store flows, belt and spellbook details, live HUD and automap
   parity, screens and native menus.
 - Move the acceptance harness out of the shipped client assembly or behind a

@@ -23,6 +23,8 @@ contracts stay in their existing guides.
   native intro to select the soundtrack. Effects refill independently of rendering.
 - B4 binds native music to the menu and admitted dungeon family, and adds native interface cues.
 - C1 adds persisted game-menu Options with shared gamma/brightness and negotiated single-player speed.
+- B4/C1 review aligns music load and retry, volume controls and the ground-label toggle with native behavior.
+  Normal launches import legacy staged settings once, and each window saves only its own edits.
 
 ## 2026-11-18
 

@@ -449,7 +449,6 @@ public partial class Main : Node2D
         var evidenceSceneStartTimestamp = evidenceFrameTimestamp;
         try {
             ProcessFrame(delta);
-            UpdateNativeAudioScene();
             UpdateOptions(delta);
         } finally {
             var evidenceSceneEndTimestamp = frameEvidence is null
@@ -496,9 +495,13 @@ public partial class Main : Node2D
                 }));
 
             var admittedBatch = ApplyAuthoritativeBatch(activeClient, activeClient.DrainMessages());
-            if (CompleteFailedAdmissionRecovery()) return;
+            if (CompleteFailedAdmissionRecovery()) {
+                UpdateNativeAudioScene();
+                return;
+            }
             if (!admittedBatch) {
                 if (activeClient.RequiresCompleteSnapshotAdmission) StartReconnect(force: true);
+                UpdateNativeAudioScene();
                 return;
             }
 
@@ -525,6 +528,7 @@ public partial class Main : Node2D
                 StartReconnect(force: false);
         }
 
+        UpdateNativeAudioScene();
         ReportGameSpeed();
         DriveHeldEntityAttack();
         TrySubmitPendingWorldInteraction();
@@ -1143,7 +1147,7 @@ public partial class Main : Node2D
 
     public override async void _ExitTree()
     {
-        if (optionsSaveDelay > 0) FlushOptions();
+        if (persistentOptions) FlushOptions(exiting: true);
         UnbindNativeAudio();
         var menuPublicationsAtExit = Interlocked.Read(ref sessionMenuPublicationCount);
         var postExitPublicationAttemptsAtExit = Interlocked.Read(ref postExitMenuPublicationCount);
@@ -1282,7 +1286,7 @@ public partial class Main : Node2D
             ? client!.QueueRealtimeMovement(command, model.CurrentTick)
             : client!.QueueRealtime(command, model.CurrentTick);
         if (sequence == 0) return 0;
-        RegisterInventoryCue(sequence, command);
+        RegisterNativeAudio(sequence, command);
         ObservedLastQueuedSequence = sequence;
         ObservedLastQueuedIntentSequence = sequence;
         ObservedLastQueuedIntent = command.IntentCase;

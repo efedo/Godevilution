@@ -17,11 +17,13 @@ copies, per-run diaries or repeated verification transcripts here.
   Effects refill independently of rendering. Clip IDs are case-sensitive `sfx/<SfxID>` (symbol from `effects.tsv`),
   `monster/<zero-based monstdat row>/<attack|hit|death|special>/<1|2>`, and `music/<intro|town|cathedral|catacombs|caves|hell|nest|crypt>`.
   Dialogue resolves `TEXT_*` to its SfxID through `textdat.tsv`. B2/B3 pass the already chosen variant.
-- B4 selects music from the menu or admitted level, preserves playback across same-family floors and focus mute,
-  and binds native local interface cues. A4 can suspend music during movies.
+- B4 selects music from the menu or admitted level, stops it before known cross-family loads and retries failed tracks
+  on the next floor admission. Same-family floors and focus mute preserve the stream. Native local interface cues are bound,
+  and A4 can suspend music during movies.
 - C1 exposes audio, gamma, host-authorized single-player speed, display and HUD preferences in the game menu.
-  Normal windowed launches reuse versioned `user://settings.cfg`, including legacy keys. Pause, run-in-Town,
-  friendly-fire, quest and pickup rules need host capabilities before they can appear in Options.
+  Normal windowed launches migrate staged settings when no user file exists. Windowed clients merge individual edits
+  into versioned `user://settings.cfg`, retaining legacy keys. Shift+Alt saves the Ground Labels preference.
+  Walking and auto-equip sliders await gameplay audio. Pause, run-in-Town, friendly-fire, quest and pickup rules await host support.
 - Depth journeys select a section and enter its real Town stairs/warp using saved hero flags; fresh-host revisits cover that section's floors. Section-scoped Godot runs await the orchestrator.
 - 4.21 — Implemented: native Diablo Adria stock, prices, buy/sell and paid recharge; 360 native cases.
   Purchases bind hydrated offers when supported; legacy peers retain the opening-sequence guard.

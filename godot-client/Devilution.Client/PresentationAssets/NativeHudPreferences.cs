@@ -5,7 +5,7 @@ namespace Devilution.Client.PresentationAssets;
 internal readonly record struct NativeHudPreferences(bool FloatingItemInfo, bool GroundLabels, bool MonsterType,
     bool EnemyHealthBar, bool ResourceValues, bool ExperienceBar)
 {
-    public bool LabelsVisible(bool toggled, bool alt) => GroundLabels ^ toggled ^ alt;
+    public bool LabelsVisible(bool temporaryHighlight) => GroundLabels != temporaryHighlight;
 
     public static string MonsterClass(MonsterSnapshot monster) => monster switch {
         { IsUndead: true } => "Undead",

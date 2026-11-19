@@ -75,34 +75,42 @@ public sealed record ClientOptions
         }.Normalize();
     }
 
-    /** Upgrade legacy settings in place. A newer writer's schema stays intact. */
-    public bool Save(IClientSettingsStore store)
+    /** Upgrade legacy settings in place. Only write changes when given this window's last saved values. */
+    public bool Save(IClientSettingsStore store, ClientOptions? previous = null)
     {
         if (store.TryGetInt(VersionSection, VersionKey, out var version) && version > Version)
             return false;
         var value = Normalize();
-        void Flag(string section, string key, bool enabled) => store.SetInt(section, key, enabled ? 1 : 0);
-        value.Audio.Save(store);
-        NativeBrightnessSetting.Save(store, value.Brightness);
-        SmoothLightingSetting.Save(store, value.SmoothLighting);
-        HelperOverlaySetting.Save(store, value.HelperOverlays);
-        store.SetInt("gameplay", "game_speed", (int)value.GameSpeed);
-        Flag("interface", "high_contrast", value.HighContrast);
-        Flag("interface", "diagnostics", value.Diagnostics);
-        Flag("graphics", "fullscreen", value.Fullscreen);
-        store.SetInt("graphics", "resolution_width", value.ResolutionWidth);
-        store.SetInt("graphics", "scaling", (int)value.Scaling);
-        Flag("graphics", "vsync", value.VSync);
-        store.SetInt("graphics", "frame_limit", value.FrameLimit);
-        store.SetInt("audio", "walking_volume", value.WalkingVolume);
-        store.SetInt("audio", "auto_equip_volume", value.AutoEquipVolume);
-        Flag("audio", "mute_on_focus_loss", value.MuteOnFocusLoss);
-        Flag("interface", "floating_item_info", value.FloatingItemInfo);
-        Flag("interface", "ground_labels", value.GroundLabels);
-        Flag("interface", "monster_type", value.MonsterType);
-        Flag("interface", "enemy_health_bar", value.EnemyHealthBar);
-        Flag("interface", "resource_values", value.ResourceValues);
-        Flag("interface", "experience_bar", value.ExperienceBar);
+        var before = previous?.Normalize();
+        void Int(string section, string key, int current, int? prior)
+        {
+            if (current != prior) store.SetInt(section, key, current);
+        }
+        void Flag(string section, string key, bool current, bool? prior)
+        {
+            if (current != prior) store.SetInt(section, key, current ? 1 : 0);
+        }
+        value.Audio.Save(store, before?.Audio);
+        if (value.Brightness != before?.Brightness) NativeBrightnessSetting.Save(store, value.Brightness);
+        if (value.SmoothLighting != before?.SmoothLighting) SmoothLightingSetting.Save(store, value.SmoothLighting);
+        if (value.HelperOverlays != before?.HelperOverlays) HelperOverlaySetting.Save(store, value.HelperOverlays);
+        Int("gameplay", "game_speed", (int)value.GameSpeed, (int?)before?.GameSpeed);
+        Flag("interface", "high_contrast", value.HighContrast, before?.HighContrast);
+        Flag("interface", "diagnostics", value.Diagnostics, before?.Diagnostics);
+        Flag("graphics", "fullscreen", value.Fullscreen, before?.Fullscreen);
+        Int("graphics", "resolution_width", value.ResolutionWidth, before?.ResolutionWidth);
+        Int("graphics", "scaling", (int)value.Scaling, (int?)before?.Scaling);
+        Flag("graphics", "vsync", value.VSync, before?.VSync);
+        Int("graphics", "frame_limit", value.FrameLimit, before?.FrameLimit);
+        Int("audio", "walking_volume", value.WalkingVolume, before?.WalkingVolume);
+        Int("audio", "auto_equip_volume", value.AutoEquipVolume, before?.AutoEquipVolume);
+        Flag("audio", "mute_on_focus_loss", value.MuteOnFocusLoss, before?.MuteOnFocusLoss);
+        Flag("interface", "floating_item_info", value.FloatingItemInfo, before?.FloatingItemInfo);
+        Flag("interface", "ground_labels", value.GroundLabels, before?.GroundLabels);
+        Flag("interface", "monster_type", value.MonsterType, before?.MonsterType);
+        Flag("interface", "enemy_health_bar", value.EnemyHealthBar, before?.EnemyHealthBar);
+        Flag("interface", "resource_values", value.ResourceValues, before?.ResourceValues);
+        Flag("interface", "experience_bar", value.ExperienceBar, before?.ExperienceBar);
         store.SetInt(VersionSection, VersionKey, Version);
         return true;
     }

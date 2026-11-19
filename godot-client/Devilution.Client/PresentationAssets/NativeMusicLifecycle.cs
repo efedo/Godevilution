@@ -3,9 +3,14 @@ using Devilution.Protocol.V1;
 namespace Devilution.Client.PresentationAssets;
 
 internal readonly record struct NativeMusicScene(int? Level, GameMode Mode, bool Transition, bool Paused,
-    bool Movie, bool Focused, bool MuteOnFocusLoss)
+    bool Movie, bool Focused, bool MuteOnFocusLoss, int? DestinationLevel = null)
 {
-    public NativeMusicTrack? Track => Movie || Transition ? null : Level switch {
+    public bool CrossFamilyLoad => DestinationLevel is { } destination && ChangesFamily(Level, destination);
+    public NativeMusicTrack? Track => Movie || Transition || CrossFamilyLoad ? null : TrackFor(Level);
+
+    public static bool ChangesFamily(int? source, int destination) => TrackFor(source) != TrackFor(destination);
+
+    private static NativeMusicTrack? TrackFor(int? level) => level switch {
         null => NativeMusicTrack.Intro,
         0 => NativeMusicTrack.Town,
         >= 1 and <= 4 => NativeMusicTrack.Cathedral,

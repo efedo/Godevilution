@@ -984,6 +984,43 @@ function Get-OwnedTerminalExitCode($Process) {
     return $code
 }
 
+function Import-LegacyGodotSettings {
+    param([string]$AppData, [string]$LegacyCaptureParent)
+
+    if ([string]::IsNullOrWhiteSpace($AppData)) { return }
+    $relative = 'Godot/app_userdata/Godevilution Authoritative Client/settings.cfg'
+    $destination = Join-Path $AppData $relative
+    $profile = Split-Path -Parent $destination
+    $marker = Join-Path $profile '.legacy-settings-migrated'
+    if ([IO.File]::Exists($marker)) { return }
+
+    if (-not [IO.File]::Exists($destination)) {
+        $candidates = foreach ($capture in Get-ChildItem -LiteralPath $LegacyCaptureParent -Directory -Filter 'Godevilution-Godot-*' -ErrorAction SilentlyContinue) {
+            if ($capture.Name -notmatch '^Godevilution-Godot-[a-f0-9]{32}$') { continue }
+            $stages = Join-Path $capture.FullName 'engine-state'
+            foreach ($stage in Get-ChildItem -LiteralPath $stages -Directory -Filter 'client-*' -ErrorAction SilentlyContinue) {
+                if ($stage.Name -notmatch '^client-[1-4]$') { continue }
+                Get-Item -LiteralPath (Join-Path (Join-Path $stage.FullName 'AppData') $relative) -ErrorAction SilentlyContinue
+            }
+        }
+        $latest = $candidates | Sort-Object -Property LastWriteTimeUtc, FullName -Descending | Select-Object -First 1
+        if ($null -eq $latest) { return }
+
+        [void][IO.Directory]::CreateDirectory($profile)
+        $temporary = Join-Path $profile ('.legacy-settings-' + [guid]::NewGuid().ToString('N'))
+        try {
+            [IO.File]::Copy($latest.FullName, $temporary)
+            # Two normal windows can start together. The first installed file takes precedence.
+            try { [IO.File]::Move($temporary, $destination) }
+            catch [IO.IOException] { if (-not [IO.File]::Exists($destination)) { throw } }
+        } finally {
+            [IO.File]::Delete($temporary)
+        }
+    }
+
+    [IO.File]::Open($marker, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite).Dispose()
+}
+
 function New-GodotProcess(
     [string]$StageName,
     [string]$Arguments,
@@ -1015,6 +1052,14 @@ function New-GodotProcess(
     }
     foreach ($entry in $EnvironmentOverrides.GetEnumerator()) {
         $startInfo.EnvironmentVariables[$entry.Key] = [string]$entry.Value
+    }
+
+    if ($UsePersistentUserData) {
+        try {
+            Import-LegacyGodotSettings $startInfo.EnvironmentVariables['APPDATA'] (Split-Path -Parent $captureRoot)
+        } catch {
+            Write-Warning "Could not migrate legacy Godot settings: $_"
+        }
     }
 
     $process = $null

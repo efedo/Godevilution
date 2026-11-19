@@ -26,8 +26,8 @@ public partial class Main
     private static bool NeedsTransportReconnect(AuthoritativeClient activeClient, Task? connection, Task? reconnect)
         => !activeClient.IsTransportConnected && (connection?.IsCompleted ?? true) && (reconnect?.IsCompleted ?? true);
 
-    partial void ObserveNativeInterfaceReceipt(Devilution.Protocol.V1.CommandResult receipt);
-    partial void ObserveNativeInterfaceRetry(ulong previousSequence, ulong nextSequence);
+    partial void ObserveNativeAudioReceipt(Devilution.Protocol.V1.CommandResult receipt, bool retryPending);
+    partial void ObserveNativeAudioRetry(ulong previousSequence, ulong nextSequence);
 
     /** Drain receipts even after a snapshot fails: the transport has already acknowledged their commands. */
     private bool ApplyAuthoritativeBatch(AuthoritativeClient activeClient, IReadOnlyList<AuthoritativeClientMessage> messages)
@@ -64,7 +64,7 @@ public partial class Main
                     if (ObservedLastQueuedSequence == retry.PreviousSequence) ObservedLastQueuedSequence = retry.ClientSequence;
                     routeTravel.ObserveRetry(retry);
                     interactionTravel.ObserveRetry(retry);
-                    ObserveNativeInterfaceRetry(retry.PreviousSequence, retry.ClientSequence);
+                    ObserveNativeAudioRetry(retry.PreviousSequence, retry.ClientSequence);
                 }
                 if (message.Error is { Code: Devilution.Protocol.V1.ProtocolErrorCode.NotAuthenticated } error)
                     ReportConnectionRecoveryFailure(new IOException(error.Detail));
@@ -72,7 +72,7 @@ public partial class Main
                 if (message.Acknowledgement is { } acknowledgement) {
                     foreach (var result in acknowledgement.Results) {
                         heldEntityAttack.ObserveResult(result);
-                        ObserveNativeInterfaceReceipt(result);
+                        ObserveNativeAudioReceipt(result, AuthoritativeCommandOutcome.IsAwaitingRetry(result, message.AcknowledgedCommands));
                     }
                     AcceptanceAcknowledgementObserver?.Invoke(acknowledgement.Clone());
                 }
