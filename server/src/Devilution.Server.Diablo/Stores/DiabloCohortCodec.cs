@@ -81,6 +81,23 @@ public sealed partial class DiabloCohortCodec
         }
     }
 
+    /** Pack only the hero and stash for multiplayer New Game. Reuse the cohort's player encoding. */
+    internal static string PackMenuHero(StorePlayerSnapshot player)
+        => JsonSerializer.Serialize(player, NativeCatacombsProgressionOptions);
+
+    internal static StorePlayerSnapshot UnpackMenuHero(string serializedPlayer)
+    {
+        try {
+            using var document = JsonDocument.Parse(serializedPlayer);
+            var root = document.RootElement;
+            ValidateJson(root, typeof(StorePlayerSnapshot), false, CodecSchema.NativeCatacombsProgression);
+            return root.Deserialize<StorePlayerSnapshot>(NativeCatacombsProgressionOptions)
+                ?? throw new InvalidDataException("The packed multiplayer hero is missing.");
+        } catch (Exception error) when (IsEncodingFailure(error)) {
+            throw new InvalidDataException("The packed multiplayer hero is invalid.", error);
+        }
+    }
+
     /** Strict standalone codec shared by Cathedral door save metadata. */
     internal static string SerializeCathedralDoorCheckpoint(DiabloCathedralDoorCheckpoint checkpoint)
     {

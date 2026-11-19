@@ -96,7 +96,8 @@ public sealed class ProtocolHandshake
             || string.IsNullOrWhiteSpace(clientHello.ContentManifestHash))
             return HandshakeResult.Failure(Error(ProtocolErrorCode.InvalidMessage, "Client hello is missing required identity fields."));
 
-        if (!AuthoritativePlayerNameRules.IsValidShape(clientHello.RequestedCharacterName))
+        if (!AuthoritativePlayerNameRules.IsValidShape(clientHello.RequestedCharacterName,
+                multiplayer: currentIdentity.GameMode == AuthoritativeGameMode.Multiplayer))
             return HandshakeResult.Failure(Error(
                 ProtocolErrorCode.InvalidMessage,
                 "Client hello contains an invalid requested character name."));

@@ -62,6 +62,7 @@ public sealed partial class AuthoritativeTcpServer
         int connectionOrdinal,
         ConnectionCloseContext close,
         bool supportsSessionMenu,
+        bool supportsPersistentSessionMenu,
         CancellationToken hostCancellationToken)
     {
         var scheduler = commandScheduler
@@ -70,7 +71,10 @@ public sealed partial class AuthoritativeTcpServer
             ?? throw new InvalidOperationException("Clock-gated response capacity is not initialized.");
         using var pipelineCancellation = CancellationTokenSource.CreateLinkedTokenSource(
             hostCancellationToken);
-        var lane = new ClockGatedCommandLane { SupportsSessionMenu = supportsSessionMenu };
+        var lane = new ClockGatedCommandLane {
+            SupportsSessionMenu = supportsSessionMenu,
+            SupportsPersistentSessionMenu = supportsPersistentSessionMenu,
+        };
         var snapshotReuse = SupportsCommitBoundaryCommandSnapshots
             && CohortStore is not null
             && snapshotProvider is not null
@@ -139,7 +143,7 @@ public sealed partial class AuthoritativeTcpServer
             ExceptionDispatchInfo.Capture(readFailure).Throw();
         } finally {
             ReleaseGameSpeedOwner(lane);
-            ReleaseSessionMenuOwner(lane);
+            ReleaseLegacyMenuPause(lane);
             pipelineCancellation.Cancel();
             workChannel.Writer.TryComplete();
             while (workChannel.Reader.TryRead(out var abandoned)) {
@@ -693,8 +697,11 @@ public sealed partial class AuthoritativeTcpServer
                                 currentTick);
                             break;
                         case ClockGatedResponseKind.SessionMenu:
-                            await WriteClockGatedSessionMenuAsync(stream, sessionId, entityId,
-                                work.SessionMenuRequest!, lane, pipelineCancellation.Token);
+                            if (await WriteClockGatedSessionMenuAsync(stream, sessionId, entityId,
+                                    work.SessionMenuRequest!, lane, pipelineCancellation.Token)) {
+                                pipelineCancellation.Cancel();
+                                return;
+                            }
                             work.SessionMenuWritten!.TrySetResult();
                             break;
                         case ClockGatedResponseKind.GameSpeed:

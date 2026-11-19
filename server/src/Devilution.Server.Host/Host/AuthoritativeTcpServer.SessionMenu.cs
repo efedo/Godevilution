@@ -9,7 +9,9 @@ namespace Devilution.Server.Host;
 
 public sealed partial class AuthoritativeTcpServer
 {
-    private ClockGatedCommandLane? sessionMenuOwner;
+    private string? sessionMenuOwner;
+    private ClockGatedCommandLane? legacyMenuConnection;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, string> menuConnections = new();
     private bool localOwnerAdmitted;
     public string? GamePassword { get; init; }
     public string? MenuSavePath { get; init; }
@@ -50,13 +52,18 @@ public sealed partial class AuthoritativeTcpServer
 
     private void ApplySessionMenuHello(ServerHello hello, ClientHello peer)
     {
-        if (!peer.SupportsSessionMenu || !SupportsSessionPause) return;
+        if (!peer.SupportsSessionMenu) return;
+        hello.SupportsLeaveGame = peer.SupportsPersistentSessionMenu
+            && (SupportsSessionPause || SupportsMultiplayerHeroSaves);
+        if (!SupportsSessionPause) return;
         hello.SupportsSessionPause = true;
+        hello.SessionPaused = peer.SupportsPersistentSessionMenu
+            && Volatile.Read(ref sessionMenuOwner) == SessionIdForToken(hello.SessionToken);
         hello.SupportsSaveGame = CohortStore is not null && MenuSavePath is not null
             && MenuOwnerToken == peer.ResumeToken;
     }
 
-    private async Task WriteClockGatedSessionMenuAsync(Stream stream, string sessionId, uint entityId,
+    private async Task<bool> WriteClockGatedSessionMenuAsync(Stream stream, string sessionId, uint entityId,
         SessionMenuRequest request, ClockGatedCommandLane lane, CancellationToken cancellationToken)
     {
         SessionMenuAck ack;
@@ -68,6 +75,7 @@ public sealed partial class AuthoritativeTcpServer
             });
         }
         await WriteClockedTransportEnvelopeAsync(stream, new Envelope { SessionMenuAck = ack }, cancellationToken);
+        return ack.Accepted && request.Operation == SessionMenuOperation.LeaveGame;
     }
 
     /** Menu requests share the gameplay authority lock and are ordered behind earlier wire commands. */
@@ -75,21 +83,33 @@ public sealed partial class AuthoritativeTcpServer
     {
         var ack = new SessionMenuAck { RequestId = request.RequestId };
         string? failure = null;
-        if (request.RequestId == 0 || !lane.SupportsSessionMenu || !SupportsSessionPause || clients.Count != 1
-            || sessionMenuOwner is not null && !ReferenceEquals(sessionMenuOwner, lane)) {
+        if (request.RequestId == 0 || !lane.SupportsSessionMenu) {
+            failure = "This connection has no session menu capability.";
+        } else if (request.Operation == SessionMenuOperation.LeaveGame && !lane.SupportsPersistentSessionMenu) {
+            failure = "This connection has no Leave Game capability.";
+        } else if (request.Operation == SessionMenuOperation.LeaveGame && SupportsMultiplayerHeroSaves) {
+            failure = TryPackMultiplayerMenuHero(sessionId);
+        } else if (!SupportsSessionPause || MenuOwnerToken is not null && !IsMenuOwner(sessionId)
+            || sessionMenuOwner is not null && sessionMenuOwner != sessionId) {
             failure = "Only the active single-player session may control pause and save.";
         } else {
             switch (request.Operation) {
             case SessionMenuOperation.Pause:
+                if (sessionMenuOwner is null && menuConnections.Values.Any(connected => connected != sessionId)) {
+                    failure = "Only the active single-player session may pause while it is alone.";
+                    break;
+                }
                 ((IPausableAuthoritativeClock)clock).SetPaused(true);
-                sessionMenuOwner = lane;
+                sessionMenuOwner = sessionId;
+                legacyMenuConnection = lane.SupportsPersistentSessionMenu ? null : lane;
                 AdvanceCurrentTickCore();
                 break;
             case SessionMenuOperation.Resume:
-                ReleaseSessionMenuOwnerCore(lane);
+            case SessionMenuOperation.LeaveGame:
+                ReleaseSessionMenuOwnerCore(sessionId);
                 break;
             case SessionMenuOperation.SaveGame:
-                failure = SaveMenuGame(sessionId, entityId, lane);
+                failure = SaveMenuGame(sessionId, entityId);
                 break;
             default:
                 failure = "Unknown session menu operation.";
@@ -98,14 +118,14 @@ public sealed partial class AuthoritativeTcpServer
         }
         ack.Accepted = failure is null;
         ack.Detail = failure ?? "";
-        ack.Paused = ReferenceEquals(sessionMenuOwner, lane);
+        ack.Paused = sessionMenuOwner == sessionId;
         ack.EffectiveTick = commandServer.CurrentTick;
         return ack;
     }
 
-    private string? SaveMenuGame(string sessionId, uint entityId, ClockGatedCommandLane lane)
+    private string? SaveMenuGame(string sessionId, uint entityId)
     {
-        if (!ReferenceEquals(sessionMenuOwner, lane) || CohortStore is null || MenuSavePath is null
+        if (sessionMenuOwner != sessionId || CohortStore is null || MenuSavePath is null
             || !IsMenuOwner(sessionId) || commandScheduler?.PendingCommandCount != 0)
             return "Save Game requires a settled, paused single-player session and its local slot.";
         var snapshot = snapshotProvider?.CreateSnapshot(sessionId, entityId, commandServer.CurrentTick);
@@ -121,15 +141,20 @@ public sealed partial class AuthoritativeTcpServer
         return null;
     }
 
-    private void ReleaseSessionMenuOwner(ClockGatedCommandLane lane)
+    /** Pre-Leave-Game peers end their pause by closing the transport. */
+    private void ReleaseLegacyMenuPause(ClockGatedCommandLane lane)
     {
-        if (ReferenceEquals(Volatile.Read(ref sessionMenuOwner), lane))
-            WithCohortBarrier(() => ReleaseSessionMenuOwnerCore(lane));
+        if (!ReferenceEquals(Volatile.Read(ref legacyMenuConnection), lane)) return;
+        WithCohortBarrier(() => {
+            if (ReferenceEquals(legacyMenuConnection, lane) && sessionMenuOwner is { } owner)
+                ReleaseSessionMenuOwnerCore(owner);
+        });
     }
 
-    private void ReleaseSessionMenuOwnerCore(ClockGatedCommandLane lane)
+    private void ReleaseSessionMenuOwnerCore(string sessionId)
     {
-        if (!ReferenceEquals(sessionMenuOwner, lane)) return;
+        if (sessionMenuOwner != sessionId) return;
+        legacyMenuConnection = null;
         sessionMenuOwner = null;
         ((IPausableAuthoritativeClock)clock).SetPaused(false);
     }

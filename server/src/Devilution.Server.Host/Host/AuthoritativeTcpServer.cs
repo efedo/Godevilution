@@ -284,6 +284,8 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
         ? leasedAdapter.RetiredRulesetCount
         : 0;
 
+    internal int OpenTransportCount => clients.Count;
+
     /** Returns initialized sessions in deterministic identity order. */
     public IReadOnlyList<string> ActiveSessionIds => CohortStore is not null
         ? commandServer.WithSynchronizedState(() => cohortSessionsById.Values
@@ -457,8 +459,14 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
         try {
             // Queued transport intents are nondurable. All handlers and the
             // scheduler are quiescent before the final settled publication.
-            if (shutdown is not null && failure is null && Volatile.Read(ref cohortFailure) is null)
-                WithCohortBarrier(() => PublishCohortCore(force: true));
+            if (shutdown is not null && failure is null && Volatile.Read(ref cohortFailure) is null) {
+                WithCohortBarrier(() => {
+                    PublishCohortCore(force: true);
+                    PackRemainingMultiplayerMenuHeroes();
+                    if (sessionMenuOwner is { } owner)
+                        ReleaseSessionMenuOwnerCore(owner);
+                });
+            }
         } catch (Exception exception) {
             RecordShutdownFailure(exception, "final-publication");
         }
@@ -687,13 +695,14 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
             ulong currentTick;
             if (CohortStore is not null) {
                 var admission = commandServer.WithSynchronizedState(() =>
-                    PrepareCohortHelloCore(helloEnvelope.ClientHello));
+                    PrepareCohortHelloCore(helloEnvelope.ClientHello, connectionOrdinal));
                 if (admission.Error is not null) {
                     close.Reject(admission.Error.Code, admission.Error.Detail);
                     await WriteAuthoritativeEnvelopeAsync(stream, new Envelope { Error = admission.Error }, cancellationToken);
                     return;
                 }
                 session = admission.Session!;
+                connectedSessionId = session.Id;
                 currentTick = admission.Tick;
                 await WriteAuthoritativeEnvelopeAsync(stream, new Envelope { ServerHello = admission.Hello! }, cancellationToken);
                 if (admission.Snapshot is not null)
@@ -726,6 +735,8 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                         return;
                     }
                     session = admission.Session!;
+                    connectedSessionId = session.Id;
+                    menuConnections.TryAdd(connectionOrdinal, session.Id);
                     currentTick = admission.Tick;
                     admission.Hello!.SupportsLevelScopedSnapshots = helloEnvelope.ClientHello.SupportsLevelScopedSnapshots;
                     admission.Hello.SupportsSnapshotReferences = helloEnvelope.ClientHello.SupportsSnapshotReferences;
@@ -755,6 +766,8 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                     session = existingSession
                         ?? GetOrCreateSession(helloEnvelope.ClientHello.ResumeToken);
                     PrepareSession(session, helloEnvelope.ClientHello);
+                    connectedSessionId = session.Id;
+                    menuConnections.TryAdd(connectionOrdinal, session.Id);
                     var serverHello = handshakeResult.ServerHello!.Clone();
                     serverHello.SessionToken = session.Token;
                     serverHello.LastClientSequence = commandServer.WithSynchronizedSession(session.Id, () =>
@@ -788,7 +801,6 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                 }
             }
             var sessionId = session.Id;
-            connectedSessionId = sessionId;
             var entityId = session.EntityId;
             if (commandScheduler is not null) {
                 clockGatedPipelineOwnsWrites = true;
@@ -804,6 +816,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                     connectionOrdinal,
                     close,
                     helloEnvelope.ClientHello.SupportsSessionMenu,
+                    helloEnvelope.ClientHello.SupportsPersistentSessionMenu,
                     cancellationToken);
                 return;
             }
@@ -984,6 +997,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
         } finally {
             try {
                 clients.TryRemove(client, out _);
+                menuConnections.TryRemove(connectionOrdinal, out _);
                 client.Dispose();
                 if (connectedSessionId is not null)
                     CommandLog?.RecordLeave(connectedSessionId, commandServer.CurrentTick);
@@ -1194,6 +1208,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
             commandServer.WithSynchronizedSession(session.Id, () => {
                 var selection = new AuthoritativeParticipantSelection(requestedClassId) {
                     CharacterName = requestedCharacterName,
+                    EnforceMultiplayerDifficulty = true,
                 };
                 participantInitializer?.InitializeParticipant(session.Id, selection);
                 CommandLog?.RecordJoin(session.Id, session.EntityId, commandServer.CurrentTick, selection);
@@ -1346,6 +1361,8 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
         public string Id { get; } = id;
         public string Token { get; set; } = token;
         public uint EntityId { get; } = entityId;
+        public Guid? MenuHeroRevision { get; set; }
+        public bool MenuHeroPackedOnExit { get; set; }
         public bool SaveLoaded { get; set; }
         public bool CommandReceiptsLoaded { get; set; }
         public bool SessionDocumentLoaded { get; set; }

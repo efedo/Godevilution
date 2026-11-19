@@ -31,7 +31,7 @@ internal static partial class DiabloProtocolMapper
                 "Authoritative item price exceeds the shared native protocol range.");
         }
         if (!string.IsNullOrEmpty(state.CharacterName)
-            && !DiabloPlayerName.IsValid(state.CharacterName)) {
+            && !AuthoritativePlayerNameRules.IsValidShape(state.CharacterName)) {
             throw new InvalidDataException(
                 "Authoritative player projection contains an invalid character name.");
         }

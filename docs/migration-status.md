@@ -26,7 +26,8 @@ copies, per-run diaries or repeated verification transcripts here.
   Walking volume controls B3 footsteps. Run-in-Town, friendly-fire, quest and pickup rules await host support.
 - C2 supplies temporary roster, difficulty, host/join and game menus. A local single-player Save Game captures the
   authoritative cohort and viewer map. Load starts a fresh host from that save, and New Game retains the saved hero.
-  Local roster multiplayer uses per-host progression. The native Town profile offers Normal only.
+  Local multiplayer saves heroes and stash between games. Nightmare and Hell require hero levels 20 and 30
+  where the profile supports them. The native Town profile offers Normal only.
   The direct-connect form retains existing session bookmarks.
 - B2 publishes transient scoped gameplay cues. B3 plays them at their admitted tick, spatializes
   world effects around the presented player, and stops speech on dismissal, scene change or recovery.

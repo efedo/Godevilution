@@ -85,4 +85,15 @@ public static class AuthoritativeMenuSave
 
 public sealed record AuthoritativeMenuSaveSelection(AuthoritativeGameDifficulty Difficulty, AuthoritativeCohortDocument Document);
 
-public sealed record AuthoritativeMenuHero(string SessionId, string ModuleId, string SerializedModuleState);
+public sealed record AuthoritativeMenuHero(string SessionId, string ModuleId, string SerializedModuleState)
+{
+    /** A multiplayer menu archive contains just the packed participant. */
+    public bool PackedPlayer { get; init; }
+}
+
+public readonly record struct PackedAuthoritativeMenuHero(uint CharacterLevel, string SerializedPlayer);
+
+public interface IAuthoritativeMenuHeroProvider
+{
+    PackedAuthoritativeMenuHero PackMenuHero(string sessionId);
+}

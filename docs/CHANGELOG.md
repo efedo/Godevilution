@@ -17,6 +17,8 @@ contracts stay in their existing guides.
   preserves feedback across reconnects, and leases depth journey packs through staging.
 - C2 adds roster, host/join and game menus with authoritative single-player pause and save/load.
   Options expose walking volume now that B3 plays footsteps.
+- C2 review keeps multiplayer hero and stash progress across local games, applies native entry levels and name
+  rules, and preserves single-player menu pause through reconnects and partial ticks.
 
 - Worker policy: implementers and reviewer move from Sol 6.1 to Sol 6.2, still at `max`
   reasoning through the Codex CLI.

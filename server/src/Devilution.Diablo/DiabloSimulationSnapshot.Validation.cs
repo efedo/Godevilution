@@ -841,7 +841,8 @@ public sealed partial class DiabloSimulation
             || source.Mana > source.ManaMaximum
             || source.CharacterLevel is < 1 or > NativeCompatibilityLimits.MaximumNativeCharacterLevel
             || (!string.IsNullOrEmpty(source.CharacterName)
-                && !DiabloPlayerName.IsValid(source.CharacterName))
+                && !(gameMode == DiabloGameMode.Multiplayer ? DiabloPlayerName.IsValid(source.CharacterName)
+                    : Devilution.Domain.Protocol.NativeHeroNameRules.IsValidSavedName(source.CharacterName)))
             || !hasValidClass
             || !WorldState.IsWalkable(source.LevelId, source.PositionX, source.PositionY)
                 && !WorldState.IsDeadPlayerOnCathedralDoor(source.Life, source.LevelId, source.PositionX, source.PositionY)

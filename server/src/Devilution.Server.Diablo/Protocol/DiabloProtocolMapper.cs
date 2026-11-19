@@ -1710,7 +1710,7 @@ internal static partial class DiabloProtocolMapper
         return state;
     }
 
-    private static GameDifficulty ToProtocolDifficulty(DiabloDifficulty difficulty)
+    internal static GameDifficulty ToProtocolDifficulty(DiabloDifficulty difficulty)
     {
         return difficulty switch {
             DiabloDifficulty.Normal => GameDifficulty.Normal,

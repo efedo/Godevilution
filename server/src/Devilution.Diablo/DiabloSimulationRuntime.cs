@@ -170,7 +170,7 @@ public sealed class DiabloPlayerTemplate
             : throw new ArgumentOutOfRangeException(nameof(facingDirection));
         CharacterName = string.IsNullOrEmpty(characterName)
             ? string.Empty
-            : DiabloPlayerName.RequireValid(characterName, nameof(characterName));
+            : DiabloPlayerName.RequireValidSavedName(characterName, nameof(characterName));
         ManaShieldActive = manaShieldActive;
         ReflectCharges = reflectCharges;
         StatPoints = statPoints;

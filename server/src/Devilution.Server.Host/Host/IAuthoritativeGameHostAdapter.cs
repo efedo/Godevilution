@@ -55,6 +55,9 @@ public sealed record AuthoritativeParticipantSelection(uint? ArchetypeId)
 
     /** Server-owned saved participant used only to bootstrap a new local world. */
     public AuthoritativeMenuHero? MenuHero { get; init; }
+
+    /** Live admission observes entry requirements; replay uses the recorded participant. */
+    public bool EnforceMultiplayerDifficulty { get; init; }
 }
 
 /** Allows a game adapter to create per-session module state explicitly. */

@@ -22,6 +22,7 @@ public sealed class RealtimeAuthoritativeClock : IAuthoritativeClock, IResumable
     private long anchor;
     private ulong tick;
     private bool paused;
+    private long pausedAt;
 
     public RealtimeAuthoritativeClock(uint tickRateHz)
         : this(tickRateHz, TimeProvider.System)
@@ -41,7 +42,7 @@ public sealed class RealtimeAuthoritativeClock : IAuthoritativeClock, IResumable
         maximumStepTicks = MaximumStepTicks(tickRateHz);
         time = timeProvider ?? TimeProvider.System;
         paused = startPaused;
-        anchor = time.GetTimestamp();
+        anchor = pausedAt = time.GetTimestamp();
     }
 
     public ulong CurrentTick
@@ -73,12 +74,12 @@ public sealed class RealtimeAuthoritativeClock : IAuthoritativeClock, IResumable
         if (multiplier == 0 || (ulong)tickRateHz * multiplier > uint.MaxValue)
             throw new ArgumentOutOfRangeException(nameof(multiplier));
         lock (synchronization) {
-            var current = CurrentTickCore();
+            var now = paused ? pausedAt : time.GetTimestamp();
+            var current = CurrentTickCore(now);
             if (multiplier == speedMultiplier)
                 return current;
             var oldRate = PacedRate;
             speedMultiplier = multiplier;
-            var now = time.GetTimestamp();
             var fraction = Math.Clamp(time.GetElapsedTime(anchor, now).TotalSeconds * oldRate, 0, 1);
             anchor = now - (long)(fraction / PacedRate * time.TimestampFrequency);
             maximumStepTicks = MaximumStepTicks(PacedRate);
@@ -98,7 +99,7 @@ public sealed class RealtimeAuthoritativeClock : IAuthoritativeClock, IResumable
             if (tick <= CurrentTickCore())
                 return;
             this.tick = tick;
-            anchor = time.GetTimestamp();
+            anchor = paused ? pausedAt : time.GetTimestamp();
         }
     }
 
@@ -106,18 +107,24 @@ public sealed class RealtimeAuthoritativeClock : IAuthoritativeClock, IResumable
     {
         lock (synchronization) {
             if (paused == value) return CurrentTickCore();
-            var boundary = CurrentTickCore();
+            var now = time.GetTimestamp();
+            if (value) {
+                CurrentTickCore(now);
+                pausedAt = now;
+            } else {
+                // Shift the anchor by the time spent paused, retaining the partial tick.
+                anchor += now - pausedAt;
+            }
             paused = value;
-            // Discard elapsed wall time and fractional ticks spent at the menu.
-            anchor = time.GetTimestamp();
-            return boundary;
+            return tick;
         }
     }
 
-    private ulong CurrentTickCore()
+    private ulong CurrentTickCore() => CurrentTickCore(time.GetTimestamp());
+
+    private ulong CurrentTickCore(long now)
     {
         if (paused) return tick;
-        var now = time.GetTimestamp();
         var rate = PacedRate;
         var due = (ulong)(time.GetElapsedTime(anchor, now).TotalSeconds * rate);
         if (due == 0)

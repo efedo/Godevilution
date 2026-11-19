@@ -230,7 +230,8 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
   Gamma uses the existing brightness value, and speed uses negotiated single-player control.
   Walking volume controls B3 footsteps. Run-in-Town, friendly-fire, quest and pickup rules await host support.
 - C2 adds the temporary title/menu flow, hero roster, local hosting and direct join, and authority-paused single-player
-  Save and Load. Native menu artwork, movies and live Godot menu checks remain queued.
+  Save and Load. Review checks cover multiplayer hero and stash persistence, difficulty gates and pause through reconnect.
+  Native menu artwork and live Godot menu checks remain queued.
 - Remaining UI work includes quest and store flows, belt and spellbook details, live HUD and automap
   parity and native menus.
 - Move the acceptance harness out of the shipped client assembly or behind a

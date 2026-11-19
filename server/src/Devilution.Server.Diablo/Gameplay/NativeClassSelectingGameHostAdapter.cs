@@ -12,7 +12,7 @@ namespace Devilution.Server.Gameplay;
  * in lockstep until a class is chosen: by the first admitted participant, or by
  * the one run that accepts a restored cohort. The rest are then discarded.
  */
-public sealed class NativeClassSelectingGameHostAdapter : IAuthoritativeFloorEntryWarmup, IAuthoritativeGameHostAdapter, IAuthoritativeDeferredGameCohortAdapter
+public sealed class NativeClassSelectingGameHostAdapter : IAuthoritativeFloorEntryWarmup, IAuthoritativeGameHostAdapter, IAuthoritativeDeferredGameCohortAdapter, IAuthoritativeMenuHeroProvider
 {
     private readonly IReadOnlyDictionary<uint, StoreSimulationExecutor> runs;
     private readonly uint defaultClassId;
@@ -58,7 +58,9 @@ public sealed class NativeClassSelectingGameHostAdapter : IAuthoritativeFloorEnt
                 current.InitializeParticipant(sessionId, selection);
                 return;
             }
-            var classId = selection.ArchetypeId ?? defaultClassId;
+            var classId = selection.MenuHero is { PackedPlayer: true } archived
+                ? DiabloCohortCodec.UnpackMenuHero(archived.SerializedModuleState).CharacterClassId
+                : selection.ArchetypeId ?? defaultClassId;
             if (!runs.TryGetValue(classId, out var run))
                 throw new NotSupportedException($"The all-class native profile does not start class {classId}.");
             run.InitializeParticipant(sessionId, selection);
@@ -96,6 +98,8 @@ public sealed class NativeClassSelectingGameHostAdapter : IAuthoritativeFloorEnt
 
     public EventBatch? DrainEvents(string sessionId, uint entityId, ulong tick)
         => Selected.DrainEvents(sessionId, entityId, tick);
+
+    public PackedAuthoritativeMenuHero PackMenuHero(string sessionId) => Selected.PackMenuHero(sessionId);
 
     public string ExportPlayerSave(string sessionId) => Selected.ExportPlayerSave(sessionId);
 

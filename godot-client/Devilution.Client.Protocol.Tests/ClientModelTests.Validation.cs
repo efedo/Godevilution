@@ -1499,7 +1499,7 @@ public sealed partial class ClientModelTests
         Assert.Throws<InvalidDataException>(() => model.Apply(
             new AuthoritativeClientMessage(Snapshot: invalidSpellName)));
         var invalidPlayerName = snapshot.Clone();
-        invalidPlayerName.Players[0].CharacterName = "bad name";
+        invalidPlayerName.Players[0].CharacterName = "bad\nname";
         Assert.Throws<InvalidDataException>(() => model.Apply(
             new AuthoritativeClientMessage(Snapshot: invalidPlayerName)));
         var invalidStatus = snapshot.Clone();

@@ -754,6 +754,8 @@ public sealed partial class DiabloSimulation
     /** Native difficulty selected for this authoritative simulation. */
     public DiabloDifficulty Difficulty => difficulty;
 
+    public DiabloGameMode GameMode => gameMode;
+
     public uint RandomState => random.State;
 
     /** Publishes one generated set-piece origin and materializes its authored objects. */

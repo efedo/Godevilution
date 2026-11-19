@@ -286,6 +286,7 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
                 SupportsLevelScopedSnapshots = options.UseLevelScopedSnapshots,
                 SupportsGameSpeed = true,
                 SupportsSessionMenu = true,
+                SupportsPersistentSessionMenu = true,
                 GamePassword = options.GamePassword,
                 ExpectedGameMode = options.ExpectedGameMode,
             };

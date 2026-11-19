@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Devilution.Protocol;
 using Devilution.Protocol.V1;
 using Xunit;
@@ -140,13 +141,95 @@ public sealed class SessionMenuFlowTests
         Assert.False(authored.Allows(GameDifficulty.Hell, GameMode.Multiplayer));
     }
 
+    [Theory]
+    [InlineData("Sir Bob", GameMode.SinglePlayer, true)]
+    [InlineData("Sir Bob", GameMode.Multiplayer, false)]
+    [InlineData("admin", GameMode.SinglePlayer, true)]
+    [InlineData("admin", GameMode.Multiplayer, false)]
+    [InlineData("123456789012345", GameMode.SinglePlayer, true)]
+    [InlineData("1234567890123456", GameMode.SinglePlayer, false)]
+    [InlineData("123456789012345", GameMode.Multiplayer, true)]
+    [InlineData("1234567890123456", GameMode.Multiplayer, false)]
+    [InlineData("\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9a", GameMode.SinglePlayer, true)]
+    [InlineData("\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9", GameMode.SinglePlayer, false)]
+    public void NewRosterNamesFollowTheNativeCreationLimit(string name, GameMode mode, bool allowed)
+    {
+        var root = Directory.CreateTempSubdirectory("c2-name-").FullName;
+        try {
+            var roster = new LocalHeroRoster(root);
+            if (allowed) {
+                var hero = roster.Create(name, 0, mode);
+                Assert.Equal(hero, Assert.Single(new LocalHeroRoster(root).List(mode)));
+            } else {
+                Assert.Throws<InvalidDataException>(() => roster.Create(name, 0, mode));
+                Assert.Empty(roster.List(mode));
+            }
+        } finally {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(GameMode.SinglePlayer)]
+    [InlineData(GameMode.Multiplayer)]
+    public void ExistingRosterRetainsLongerLegacyNames(GameMode mode)
+    {
+        var root = Directory.CreateTempSubdirectory("c2-legacy-name-").FullName;
+        try {
+            var old = new LocalMenuHero(Guid.NewGuid(), new string('A', 31), 0, mode, Guid.NewGuid());
+            File.WriteAllText(Path.Combine(root, "heroes.json"), JsonSerializer.Serialize(new[] { old }));
+            Assert.Equal(old, Assert.Single(new LocalHeroRoster(root).List(mode)));
+        } finally {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RosterRestoresTheArchiveFromAnInterruptedLegacyDelete()
+    {
+        var root = Directory.CreateTempSubdirectory("c2-interrupted-delete-").FullName;
+        try {
+            var roster = new LocalHeroRoster(root);
+            var hero = roster.Create("Keeper", 0, GameMode.SinglePlayer);
+            var path = roster.SavePath(hero);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path + ".deleted", "original save");
+            Assert.Equal(hero, Assert.Single(roster.List(GameMode.SinglePlayer)));
+            Assert.True(roster.HasSave(hero));
+            using (roster.Lease(hero)) {
+                Assert.Equal("original save", File.ReadAllText(path));
+                Assert.False(File.Exists(path + ".deleted"));
+            }
+        } finally {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void OrphanCleanupCannotUndoTheCommittedRosterDeletion()
+    {
+        var root = Directory.CreateTempSubdirectory("c2-delete-commit-").FullName;
+        try {
+            var roster = new LocalHeroRoster(root);
+            var hero = roster.Create("Retired", 0, GameMode.SinglePlayer);
+            var path = roster.SavePath(hero);
+            Directory.CreateDirectory(path + ".deleted");
+            File.WriteAllText(path, "original save");
+            roster.Delete(hero);
+            Assert.Empty(new LocalHeroRoster(root).List(GameMode.SinglePlayer));
+            Assert.Throws<InvalidDataException>(() => roster.Lease(hero));
+        } finally {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public void RosterCrudPreservesIndependentModeAndSaveSlots()
     {
         var root = Directory.CreateTempSubdirectory("c2-roster-").FullName;
         try {
             var roster = new LocalHeroRoster(root);
-            Assert.Throws<InvalidDataException>(() => roster.Create("No Spaces", 0, GameMode.SinglePlayer));
+            Assert.Throws<InvalidDataException>(() => roster.Create("No Spaces", 0, GameMode.Multiplayer));
             var hero = roster.Create("Warrior", 0, GameMode.SinglePlayer);
             var joiner = roster.Create("Warrior", 2, GameMode.Multiplayer);
             Assert.Throws<InvalidDataException>(() => roster.Create("warrior", 1, GameMode.SinglePlayer));
