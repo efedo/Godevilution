@@ -37,6 +37,24 @@ public sealed class NativeAudioSettingsTests
         Assert.Equal(-500, NativeAudioSettings.Load(store).SfxVolume);
     }
 
+    [Fact]
+    public void SliderMinimumDisablesPlaybackWithoutChangingTheSavedMuteSwitches()
+    {
+        var minimum = NativeAudioSettings.MinVolume;
+        var store = new MemorySettings();
+        new NativeAudioSettings(minimum, minimum, MusicMuted: false, SfxMuted: true).Save(store);
+        var saved = NativeAudioSettings.Load(store);
+        Assert.True(saved.MusicOff);
+        Assert.True(saved.SfxOff);
+        Assert.True((saved with { SfxMuted = false }).SfxOff);
+        Assert.False(saved.MusicMuted);
+        Assert.True(saved.SfxMuted);
+        var raised = saved with { MusicVolume = -400, SfxVolume = -400 };
+        Assert.False(raised.MusicOff);
+        Assert.True(raised.SfxOff);
+        Assert.False((raised with { SfxMuted = false }).SfxOff);
+    }
+
     [Theory]
     [InlineData(0, 0)]
     [InlineData(-160, -6.0206f)]

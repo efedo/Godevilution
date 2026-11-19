@@ -8,6 +8,11 @@ public readonly record struct NativeAudioSettings(int MusicVolume, int SfxVolume
     public const int MaxVolume = 0;
     public static NativeAudioSettings Default => new(MaxVolume, MaxVolume, false, false);
 
+    // GamemenuMusicVolume and GamemenuSoundVolume stop playback at VOLUME_MIN.
+    // The saved mute flags still describe the independent user switches.
+    public bool MusicOff => MusicMuted || MusicVolume <= MinVolume;
+    public bool SfxOff => SfxMuted || SfxVolume <= MinVolume;
+
     public NativeAudioSettings Normalize()
         => this with { MusicVolume = ClampVolume(MusicVolume), SfxVolume = ClampVolume(SfxVolume) };
 

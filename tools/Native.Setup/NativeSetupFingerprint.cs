@@ -11,7 +11,7 @@ namespace Godevilution.Tools.Setup;
  */
 public static class NativeSetupFingerprint
 {
-    public const int SchemaVersion = 16; // Schema 15 art and HUD, plus validated native audio.
+    public const int SchemaVersion = 17; // Validated audio inventory and published audio pack identity.
 
     /** Repository-relative inputs; directories are hashed recursively without bin/obj. */
     public static IReadOnlyList<string> InputPaths { get; } = [
@@ -75,7 +75,8 @@ public static class NativeSetupFingerprint
             Append(hash, $"audio-archive\t{supplemental.FullName}\t{supplemental.Length}\t{supplemental.LastWriteTimeUtc.Ticks}");
         }
         foreach (var (relative, content) in InputFiles(repositoryRoot)) {
-            Append(hash, $"file\t{relative}\t{Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(content)))}");
+            using var input = File.OpenRead(content);
+            Append(hash, $"file\t{relative}\t{Convert.ToHexString(SHA256.HashData(input))}");
         }
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
@@ -101,8 +102,19 @@ public static class NativeSetupFingerprint
                 throw new FileNotFoundException($"Native setup input '{input}' is missing.");
             }
         }
-        // Reflect is separately licensed Hellfire art; an optional asset overlay must invalidate setup when added/changed.
-        foreach (var relative in new[] { "assets/missiles/reflect.cl2", "assets/plrgfx/infra.trn" }) {
+        // NativeArchiveSource also resolves loose PCM WAVs before archive entries.
+        foreach (var folder in new[] { "assets/sfx", "assets/monsters", "assets/music" }) {
+            var path = Path.Combine(root, folder);
+            if (!Directory.Exists(path)) continue;
+            foreach (var file in Directory.EnumerateFiles(path, "*.wav", SearchOption.AllDirectories)) {
+                var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (!relative.Split('/').Any(segment => ExcludedSegments.Contains(segment, StringComparer.OrdinalIgnoreCase)))
+                    files.Add((relative, file));
+            }
+        }
+
+        // Loose art changes setup inputs, and the MP3 intro is also a native full-soundtrack marker.
+        foreach (var relative in new[] { "assets/missiles/reflect.cl2", "assets/plrgfx/infra.trn", "assets/music/dintro.mp3" }) {
             var path = Path.Combine(root, relative);
             if (File.Exists(path)) files.Add((relative, path));
         }

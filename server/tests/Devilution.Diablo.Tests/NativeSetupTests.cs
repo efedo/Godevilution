@@ -146,8 +146,9 @@ public sealed class NativeSetupTests : IDisposable
         }).ToArray();
         Assert.Equal("res://assets/native-players/setup-0123456789abcdef/catalog.json", packs[0]);
         var fingerprint = new string('a', 64);
+        var audioFixture = NativeSetupAudioFixture.Write(repository);
         var state = new NativeSetupState(NativeSetupFingerprint.SchemaVersion, fingerprint, "DIABDAT.MPQ",
-            profile, new string('b', 64), packs[0], packs[1], packs[2], packs[3], packs[4], packs[5], packs[6], CavesMetadataTestFixture.Metadata.Fingerprint, HellMetadataTestFixture.Metadata.Fingerprint, NativeSetupUiFixture.Write(repository), NativeSetupAudioFixture.Write(repository));
+            profile, new string('b', 64), packs[0], packs[1], packs[2], packs[3], packs[4], packs[5], packs[6], CavesMetadataTestFixture.Metadata.Fingerprint, HellMetadataTestFixture.Metadata.Fingerprint, NativeSetupUiFixture.Write(repository), audioFixture.Resource, audioFixture.PackId);
         var statePath = Path.Combine(setup, NativeSetupBuilder.StateFileName);
 
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
@@ -238,6 +239,37 @@ public sealed class NativeSetupTests : IDisposable
         File.WriteAllText(statePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         var audio = NativeSetupBuilder.ResourceToFile(repository, state.AudioPack);
         var audioDirectory = Path.GetDirectoryName(audio)!;
+        var originalAudioCatalog = File.ReadAllBytes(audio);
+        var completeAudio = NativeAudioPack.Open(audio).Catalog.Data;
+        var townOnly = completeAudio with { Clips = completeAudio.Clips.Where(clip => clip.Id == "music/town").ToArray(), Dialogue = [] };
+        townOnly = townOnly with { PackId = NativeAudioCatalogFormat.PackId(townOnly) };
+        File.WriteAllBytes(audio, JsonSerializer.SerializeToUtf8Bytes(townOnly, NativeAudioCatalogFormat.Json));
+        NativeAudioPack.Open(audio).Preflight();
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        var json = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        File.WriteAllText(statePath, JsonSerializer.Serialize(state with { AudioPackId = townOnly.PackId }, json));
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+
+        // L16 bypasses the Never flag, so even a fully hashed pack needs Diablo's two Special samples.
+        var noFinalBossSound = completeAudio with {
+            Clips = completeAudio.Clips.Where(clip => clip.Id != NativeSoundId.Monster(2, NativeMonsterSound.Special, 2)).ToArray(),
+        };
+        noFinalBossSound = noFinalBossSound with { PackId = NativeAudioCatalogFormat.PackId(noFinalBossSound) };
+        File.WriteAllBytes(audio, JsonSerializer.SerializeToUtf8Bytes(noFinalBossSound, NativeAudioCatalogFormat.Json));
+        File.WriteAllText(statePath, JsonSerializer.Serialize(state with { AudioPackId = noFinalBossSound.PackId }, json));
+        NativeAudioPack.Open(audio).Preflight();
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.WriteAllText(statePath, JsonSerializer.Serialize(state, json));
+
+        // A different but complete pack still cannot stand in for the published generation.
+        var substitute = completeAudio with { Clips = [..completeAudio.Clips,
+            new("sfx/Substitute", NativeSoundFlags.Misc, completeAudio.Waves.Single().Sha256)] };
+        substitute = substitute with { PackId = NativeAudioCatalogFormat.PackId(substitute) };
+        File.WriteAllBytes(audio, JsonSerializer.SerializeToUtf8Bytes(substitute, NativeAudioCatalogFormat.Json));
+        NativeAudioPack.Open(audio).Preflight();
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.WriteAllBytes(audio, originalAudioCatalog);
+        Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         var wave = Directory.GetFiles(Path.Combine(audioDirectory, "waves")).Single();
         var waveBytes = File.ReadAllBytes(wave);
         File.Delete(wave);
@@ -311,6 +343,10 @@ public sealed class NativeSetupTests : IDisposable
         }
 
         var live = NativeSetupBuilder.PublishArtPacks(setup, repository, fingerprint, Import, State);
+        var audioId = NativeAudioPack.Open(NativeSetupBuilder.ResourceToFile(repository, live.AudioPack)).Catalog.Data.PackId;
+        Assert.Equal(audioId, live.AudioPackId);
+        using (var currentState = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(setup, NativeSetupBuilder.StateFileName))))
+            Assert.Equal(audioId, currentState.RootElement.GetProperty("audioPackId").GetString());
         var livePaths = new[] { live.PlayerPack, live.ScenePack, live.TownerPack, live.ObjectPack,
             live.MonsterPack, live.ItemPack, live.MissilePack, live.UiPack, live.AudioPack }
             .Select(path => NativeSetupBuilder.ResourceToFile(repository, path)).ToArray();
@@ -374,6 +410,30 @@ public sealed class NativeSetupTests : IDisposable
         Assert.False(File.Exists(NativeSetupBuilder.ResourceToFile(repository, repaired.ScenePack)));
         foreach (var folder in folders)
             Assert.Single(Directory.EnumerateDirectories(Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), folder), "setup-*"));
+    }
+
+    [Theory]
+    [InlineData("sfx/misc/walk1.wav")]
+    [InlineData("monsters/zombie/zombiea1.wav")]
+    [InlineData("music/dintro.wav")]
+    [InlineData("music/dintro.mp3")]
+    public void LooseAudioAdditionsEditsAndRemovalsInvalidateSetup(string relative)
+    {
+        var repository = FakeRepository();
+        var archive = Path.Combine(root, "DIABDAT.MPQ");
+        File.WriteAllBytes(archive, [1]);
+        var original = NativeSetupFingerprint.Compute(repository, archive);
+        var wave = Path.Combine(repository, "assets", relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(wave)!);
+        File.WriteAllBytes(wave, [8, 9]);
+        var added = NativeSetupFingerprint.Compute(repository, archive);
+        Assert.NotEqual(original, added);
+        var timestamp = File.GetLastWriteTimeUtc(wave);
+        File.WriteAllBytes(wave, [8, 10]);
+        File.SetLastWriteTimeUtc(wave, timestamp);
+        Assert.NotEqual(added, NativeSetupFingerprint.Compute(repository, archive));
+        File.Delete(wave);
+        Assert.Equal(original, NativeSetupFingerprint.Compute(repository, archive));
     }
 
     [Fact]

@@ -216,8 +216,8 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
   foreground order and stone shatter. Palette selection copies generation RNG, and walls blend indices.
   Setup schema 15 combines A2 and A3. GPU comparison awaits the
   art/audio/menu pass.
-- B1 adds validated native audio in setup schema 16, with positional effects, streamed speech and music,
-  and persisted bus settings.
+- B1 adds positional effects, streamed speech/music and persisted bus settings. Schema 17 validates the
+  published audio identity and inventory alongside the art packs. Effects refill on an audio worker.
 - B4 binds streamed music to the title and admitted dungeon family, keeps playback through same-family
   transitions and focus mutes, and uses native samples for interface actions. A4 can yield the music
   channel during movies. World and speech event binding remains in B2/B3.

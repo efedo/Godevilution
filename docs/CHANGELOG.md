@@ -22,6 +22,8 @@ contracts stay in their existing guides.
 - A3 review fixes keep published art readable, fingerprint infravision overrides, replay older cohorts,
   and match native shatter timing, palette rolls, cycling and indexed wall blending.
 - Setup schema 16 adds B1's validated native audio and repairs earlier builds through staged publication.
+- B1 review: schema 17 binds and checks the required audio pack, fingerprints loose WAVs and uses the
+  native intro to select the soundtrack. Effects refill independently of rendering.
 - B4 binds native music to the menu and admitted dungeon family, and adds native interface cues.
 - C1 adds persisted game-menu Options with shared gamma/brightness and negotiated single-player speed.
 

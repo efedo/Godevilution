@@ -63,6 +63,44 @@ public sealed class NativeAudioImporterTests : IDisposable
     }
 
     [Fact]
+    public void RetailIntroSelectsTheWholeRetailSoundtrackEvenWhenASharewareTrackIsAvailable()
+    {
+        var options = Sources();
+        var assets = options.ExtractedAudioRoot!;
+        foreach (var name in new[] { "dintro", "dtowne", "dlvlb", "dlvlc", "dlvld" })
+            WriteWave(assets, $"music/{name}.wav", 190);
+
+        var error = Assert.Throws<InvalidDataException>(() => NativeAudioCompiler.Import(options));
+        Assert.Contains("music/dlvla.wav", error.Message);
+        Assert.False(Directory.Exists(options.OutputRoot));
+
+        WriteWave(assets, "music/dlvla.wav", 200);
+        NativeAudioCompiler.Import(options);
+        Assert.Equal(NativeAudioCatalogFormat.Sha256(NativeAudioTestWave.Pcm([200, 128, 128])),
+            Find(ReadPack(options.OutputRoot), "music/cathedral").Wave);
+    }
+
+    [Fact]
+    public void SharewareIntroSelectsSharewareEvenWhenAnIndividualRetailTrackExists()
+    {
+        var options = Sources();
+        WriteWave(options.ExtractedAudioRoot!, "music/dtowne.wav", 190);
+        NativeAudioCompiler.Import(options);
+        Assert.Equal(NativeAudioCatalogFormat.Sha256(NativeAudioTestWave.Pcm([180, 128, 128])),
+            Find(ReadPack(options.OutputRoot), "music/town").Wave);
+    }
+
+    [Fact]
+    public void NativeFullIntroCheckAlsoRecognizesTheMp3Marker()
+    {
+        var options = Sources();
+        File.WriteAllBytes(Path.Combine(options.ExtractedAudioRoot!, "music", "dintro.mp3"), [1]);
+        var error = Assert.Throws<InvalidDataException>(() => NativeAudioCompiler.Import(options));
+        Assert.Contains("music/dintro.wav", error.Message);
+        Assert.False(Directory.Exists(options.OutputRoot));
+    }
+
+    [Fact]
     public void SupportedMonsterIsRequiredEvenWhenItIsNotInTheOrdinaryPopulation()
     {
         var options = Sources() with { ProfileMonsterTypes = new HashSet<int> { 2 } };

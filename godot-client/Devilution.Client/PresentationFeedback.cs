@@ -50,9 +50,9 @@ public partial class PresentationFeedback : Node
 
     internal void StopLegacySounds()
     {
-        damage.Stop();
-        healing.Stop();
-        commandRejected.Stop();
+        if (damage.Playing) damage.Stop();
+        if (healing.Playing) healing.Stop();
+        if (commandRejected.Playing) commandRejected.Stop();
     }
 
     internal void Apply(AuthoritativeClientModel model, WorldPresentation? world, NativeAudioMixer audio)
@@ -61,6 +61,8 @@ public partial class PresentationFeedback : Node
             foreach (var floating in floatingNumbers) floating.Label.QueueFree();
             floatingNumbers.Clear();
         }
+        var soundsEnabled = !audio.WorldAudioQuiet && !audio.EffectsMuted;
+        if (!soundsEnabled) StopLegacySounds();
         if (appliedEventSequence < model.RecentEventsStartSequence)
             appliedEventSequence = model.RecentEventsStartSequence;
         if (appliedEventSequence > model.RecentEventsEndSequence)
@@ -70,11 +72,11 @@ public partial class PresentationFeedback : Node
             var gameEvent = model.RecentEvents[index];
             switch (gameEvent.EventCase) {
                 case GameEvent.EventOneofCase.Damage:
-                    if (!audio.WorldAudioQuiet && damage.Stream is not null)
+                    if (soundsEnabled && damage.Stream is not null)
                         damage.Play();
                     break;
                 case GameEvent.EventOneofCase.Healing:
-                    if (!audio.WorldAudioQuiet && healing.Stream is not null)
+                    if (soundsEnabled && healing.Stream is not null)
                         healing.Play();
                     break;
             }
@@ -96,7 +98,7 @@ public partial class PresentationFeedback : Node
         if (!NativeInterfaceAudio.IsRejection(result)) return;
         var cue = NativeInterfaceAudio.Effect(NativeInterfaceCue.Rejected);
         if (audio.Catalog?.TryGetClip(cue, out _) == true) audio.PlayInterface(cue);
-        else if (!audio.WorldAudioQuiet && commandRejected.Stream is not null) commandRejected.Play();
+        else if (soundsEnabled && commandRejected.Stream is not null) commandRejected.Play();
     }
 
     private void AddFloatingNumber(
