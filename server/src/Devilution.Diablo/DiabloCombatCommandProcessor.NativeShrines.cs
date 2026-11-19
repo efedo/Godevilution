@@ -24,6 +24,6 @@ public sealed partial class DiabloCombatCommandProcessor
         var missile = behavior == AuthoritativeProjectileBehavior.NovaController
             ? CreateNovaController(id, player, spell, spellLevel, player.PositionX, player.PositionY)
             : CreateMovementController(id, player, spell, destination!.Value, AuthoritativeProjectileBehavior.Phasing);
-        world.Projectiles.Add(id, missile);
+        world.AddGameplayProjectile(id, missile);
     }
 }

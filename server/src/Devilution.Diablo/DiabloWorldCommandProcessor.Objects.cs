@@ -81,6 +81,14 @@ public sealed partial class DiabloWorldCommandProcessor
         if (@object.EffectKind == AuthoritativeObjectEffectKind.QuestItemCompletion)
             return ApplyQuestItemCompletion(player, @object);
 
+        if (!@object.Activated) {
+            if (@object.NativeObjectId is 4 or 28)
+                world.PlayNativeEffect("OperateLever", @object);
+            else if (@object.NativeObjectId is 5 or 6 or 7 or 68 or 69 or 70)
+                world.PlayNativeEffect("ChestOpen", @object);
+            else if (@object.NativeObjectId == 48)
+                world.PlayNativeEffect("Sarcophagus", @object);
+        }
         @object.Activated = true;
         @object.AnimationFrame = @object.ActivatedAnimationFrame;
         if (@object.QuestId != 0 && world.Quests.TryGetValue(@object.QuestId, out var quest)
@@ -162,10 +170,13 @@ public sealed partial class DiabloWorldCommandProcessor
                 })
                 : DiabloWorldIntentResult.Accepted;
         case AuthoritativeObjectEffectKind.Experience:
+            var previousLevel = player.CharacterLevel;
             DiabloPlayerProgression.GrantExperience(
                 player,
                 checked((uint)@object.EffectAmount),
                 experience);
+            if (useNativePlayerActionTiming)
+                world.PlayNativeLevelUp(player, previousLevel);
             return DiabloWorldIntentResult.AcceptedWith(new DiabloGameplayEvent(
                 DiabloGameplayEventKind.Experience,
                 player.EntityId,

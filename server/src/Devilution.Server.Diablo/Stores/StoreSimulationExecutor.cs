@@ -52,7 +52,11 @@ public sealed class StoreSimulationExecutor
                 ?? throw new ArgumentNullException(nameof(playerTemplateFactory));
             CohortCandidateFactory = cohortCandidateFactory;
             IsRestoredCohort = isRestoredCohort;
+            Simulation.WorldState.EnableNativeAudio();
         }
+
+        public Google.Protobuf.ByteString AudioStreamId { get; } =
+            Google.Protobuf.ByteString.CopyFrom(Guid.NewGuid().ToByteArray());
 
         public DiabloSimulation Simulation { get; }
 
@@ -909,11 +913,12 @@ public sealed class StoreSimulationExecutor
         if (string.IsNullOrWhiteSpace(sessionId))
             throw new ArgumentException("A session ID is required.", nameof(sessionId));
 
-        return WithActiveState(state => DiabloProtocolMapper.ToProtocolEventBatch(
-            state.Runtime.DrainEvents(sessionId),
-            entityId,
-            tick,
-            state.Simulation.DialogueMessages));
+        return WithActiveState(state => {
+            var gameplay = state.Runtime.DrainEvents(sessionId);
+            var batch = DiabloProtocolMapper.ToProtocolEventBatch(gameplay, entityId, tick, state.Simulation.DialogueMessages);
+            return DiabloProtocolMapper.AppendNativeAudio(batch, state.Simulation.WorldState.DrainNativeAudio(entityId),
+                state.AudioStreamId, tick);
+        });
     }
 
     private SimulationStepResult<CommandExecutionResult, DiabloGameplayEvent> ExecuteStoreOpening(

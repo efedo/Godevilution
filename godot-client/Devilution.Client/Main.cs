@@ -230,6 +230,7 @@ public partial class Main : Node2D
 
     public override void _Ready()
     {
+        nativeArtLease = LeaseNativeArt();
         GetWindow().MinSize = new Vector2I(960, 600);
         var playerSlot = Environment.GetEnvironmentVariable("GODEVILUTION_LOCAL_PLAYER");
         if (int.TryParse(playerSlot, out var playerNumber)
@@ -1135,6 +1136,7 @@ public partial class Main : Node2D
 
     public override async void _ExitTree()
     {
+        nativeArtLease?.Dispose();
         var menuPublicationsAtExit = Interlocked.Read(ref sessionMenuPublicationCount);
         var postExitPublicationAttemptsAtExit = Interlocked.Read(ref postExitMenuPublicationCount);
         // ReturnToSessionMenuAsync owns the captured client/tasks while this

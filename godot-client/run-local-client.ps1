@@ -451,6 +451,7 @@ function Copy-IsolatedProjectTree([string]$SourceDirectory, [string]$Destination
         $destination = if ([string]::IsNullOrEmpty($relativeDirectory)) { $DestinationDirectory } else { Join-Path $DestinationDirectory $relativeDirectory }
         New-Item -ItemType Directory -Path $destination -Force | Out-Null
         foreach ($entry in $source.EnumerateFileSystemInfos('*', [IO.SearchOption]::TopDirectoryOnly)) {
+            if (-not (Test-IncludeIsolatedProjectEntry $SourceDirectory $entry)) { continue }
             Assert-NoReparsePoint $entry 'The client source project'
             if ($entry -is [IO.DirectoryInfo]) {
                 if ($entry.Name -in @('.godot', 'bin', 'obj')) { continue }

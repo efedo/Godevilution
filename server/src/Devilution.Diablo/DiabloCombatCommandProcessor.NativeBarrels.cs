@@ -31,6 +31,7 @@ public sealed partial class DiabloCombatCommandProcessor
         // Publish the ordinary seed reset or unchanged explosive stream before
         // any hit/death/loot/recursive break can consume the live RNG.
         random.Restore(mutation.FinalWorldRandomState);
+        world.PlayNativeEffect(mutation.Operation.IsExplosive ? "BarrelExpload" : "BarrelBreak", barrel);
         if (!mutation.Operation.IsExplosive)
             return true;
         for (var y = barrel.PositionY - 1; y <= barrel.PositionY + 1; y++) {
@@ -158,9 +159,9 @@ public sealed partial class DiabloCombatCommandProcessor
             // Native Say(ArghClang) selects one of two voice variants before
             // testing hard-hit recovery, including resisted hits and NOSOUND.
             // This consumes the gameplay stream even when no audio is played.
-            random.AdvanceRndSeed();
+            PlayNativePlayerHitSound(target);
             if (resistance <= 0 && ShouldStartHit(target, targetClass, result.IncomingDamageQ6))
-                StartHit(target, targetClass, tick);
+                StartHit(target, targetClass, tick, playSound: false);
         }
     }
 }

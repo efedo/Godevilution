@@ -34,6 +34,7 @@ public sealed partial class DiabloSimulation
             GetRollbackSnapshotTick(destination, snapshot.Tick));
         try {
             RestoreSnapshotCore(destination, snapshot);
+            WorldState.NativeAudio?.Clear();
         }
         catch (Exception exception) {
             try {

@@ -19,6 +19,9 @@ public sealed partial class DiabloWorldCommandProcessor
                 () => AllocateWorldItemEntityId(participants));
             if (itemObject is not null) {
                 random.Restore(itemObject.FinalRandomState);
+                // Native OperateBookStand/OperateBookcase play ItemScroll; the other item objects are silent.
+                if (value.NativeObjectId is 61 or 62 or 63 or 64)
+                    world.PlayNativeEffect("ItemScroll", value);
                 result = DiabloWorldIntentResult.Accepted;
             }
             return true;
@@ -45,6 +48,7 @@ public sealed partial class DiabloWorldCommandProcessor
             var sarcophagus = world.TryOperateNativeCathedralSarcophagus(value, player, participants,
                 () => AllocateWorldItemEntityId(participants));
             if (sarcophagus is not null) {
+                world.PlayNativeEffect("Sarcophagus", value);
                 random.Restore(sarcophagus.FinalRandomState);
                 result = DiabloWorldIntentResult.Accepted;
             }
@@ -67,6 +71,7 @@ public sealed partial class DiabloWorldCommandProcessor
             () => AllocateWorldItemEntityId(participants), out var trapPlan);
         if (mutation is null)
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
+        world.PlayNativeEffect("ChestOpen", chest);
         random.Restore(mutation.FinalRandomState);
         if (trapPlan is not null) {
             var owner = world.NativePopulationForLevel(chest.LevelId)!;
@@ -78,7 +83,8 @@ public sealed partial class DiabloWorldCommandProcessor
                 trapPlan.TargetX, trapPlan.TargetY, trapPlan.Direction,
                 trapPlan.Kind switch { AuthoritativeCatacombsChestTrapKind.Arrow => 0, AuthoritativeCatacombsChestTrapKind.FireArrow => 27, _ => 42 },
                 intrinsicChest: true, random, owner.Depth);
-            world.Projectiles.Add(missile.EntityId, missile);
+            world.AddGameplayProjectile(missile.EntityId, missile);
+            world.PlayNativeEffect("TriggerTrap", chest);
         }
         return DiabloWorldIntentResult.Accepted;
     }

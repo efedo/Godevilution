@@ -1910,7 +1910,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     ImpactLifetime = ResolveMonsterProjectileImpactLifetime(missile),
                     ResistantDamageDivisor = 1,
                 };
-                world.Projectiles.Add(projectile.EntityId, projectile);
+                world.AddGameplayProjectile(projectile.EntityId, projectile);
                 return true;
             }
         }

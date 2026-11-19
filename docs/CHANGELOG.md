@@ -7,6 +7,9 @@ contracts stay in their existing guides.
 
 ## 2026-11-19
 
+- Setup reclaims obsolete art generations after current markers and running client leases release them.
+- B2 publishes native gameplay sound cues to a transient client stream with unchanged checkpoints.
+
 - Worker policy: implementers and reviewer move from Sol 6.1 to Sol 6.2, still at `max`
   reasoning through the Codex CLI.
 - Depth journeys select Cathedral, Catacombs, Caves or Hell, enter through native saved-hero Town

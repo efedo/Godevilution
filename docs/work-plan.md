@@ -217,7 +217,10 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
   Setup schema 15 combines A2 and A3. GPU comparison awaits the
   art/audio/menu pass.
 - B1 adds validated native audio in setup schema 16, with positional effects, streamed speech and music,
-  and persisted bus settings. Event and screen binding remain in B2–B4.
+  and persisted bus settings. Setup reclaims art generations after publication once no current marker
+  or live client lease references them.
+- B2 publishes transient scoped native sound cues. Gameplay variants already selected by the simulation
+  carry their chosen IDs. B3/B4 bind playback and screen sounds.
 - Remaining UI work includes quest and store flows, belt and spellbook details, live HUD and automap
   parity, screens, menus and options.
 - Move the acceptance harness out of the shipped client assembly or behind a

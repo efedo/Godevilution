@@ -141,14 +141,44 @@ public sealed class NativeMonsterHitSoundOracleTests
 
     internal readonly record struct Observation(uint Random, int MonsterLife, int PlayerLife, int X, int Y, int PlayerMana = 0);
 
-    internal static Observation Run(string name, string source, int type, int damage, uint seed, int flags)
+    [Theory]
+    [InlineData("melee-soft", "melee", 0U, 2867233980U, true)]
+    [InlineData("melee-miss", "melee", 2588U, 2901319629U, false)]
+    [InlineData("spell-soft", "spell", 0U, 2156045615U, true)]
+    public void PublishesTheNativeHitRollOnlyWhenNativeChoosesASound(string name, string kind,
+        uint seed, uint nativeRandom, bool hits)
+    {
+        var control = Run(name, kind, 0, 1, seed, 0);
+        DiabloNativeAudioCue[] audio = [];
+        var withAudio = Run(name, kind, 0, 1, seed, 0, cues => audio = cues);
+        Assert.Equal(control, withAudio);
+        Assert.Equal(nativeRandom, withAudio.Random);
+        if (!hits) {
+            Assert.DoesNotContain(audio, value => value.SoundId.StartsWith("monster/0/hit/", StringComparison.Ordinal));
+            return;
+        }
+
+        // The hit-sound choice is the last draw in these native corpus cases.
+        var variant = ((Math.Abs(unchecked((int)nativeRandom)) >> 16) % 2) + 1;
+        var cue = Assert.Single(audio, value => value.SoundId.StartsWith("monster/0/hit/", StringComparison.Ordinal));
+        Assert.Equal($"monster/0/hit/{variant}", cue.SoundId);
+        Assert.Equal((40, 40), (cue.X, cue.Y));
+        if (kind == "spell")
+            Assert.Contains(audio, value => value.SoundId == "sfx/SpellFireHit");
+    }
+
+    internal static Observation Run(string name, string source, int type, int damage, uint seed, int flags,
+        Action<DiabloNativeAudioCue[]>? captureAudio = null)
     {
         var f = new NativeMonsterAnimationFixture(5, nativeType: type == 109 ? 0 : type, combatStats: true, exactNativeStats: true,
             nativeSolidCells: (flags & 16777216) != 0 ? [40 * 112 + 41] : null);
+        if (captureAudio is not null)
+            f.Simulation.WorldState.EnableNativeAudio();
         var target = f.Target;
         var manaLeech = (flags & (32768 | 65536)) != 0;
         var player = manaLeech ? DiabloPlayerTemplate.CreateDefault(0, 6400, 3200, 5).CreatePlayer() : f.Player;
         player.EntityId = 7; player.PositionX = 40; player.PositionY = 41;
+        using var audio = f.Simulation.WorldState.NativeAudio?.Begin(1, [player]);
         if (manaLeech) player.Mana = 2000;
         if ((flags & 8388608) != 0) player.PositionX = player.PositionY = 39;
         if (type == 109) {
@@ -247,6 +277,7 @@ public sealed class NativeMonsterHitSoundOracleTests
         }
         Assert.Equal(player.Life, player.NativeLifeBase);
         Assert.Equal(player.Mana, player.NativeManaBase);
+        captureAudio?.Invoke(f.Simulation.WorldState.DrainNativeAudio(player.EntityId));
         return new(random.State, target.HitPointsQ6, player.Life, target.PositionX, target.PositionY, player.Mana);
     }
 }

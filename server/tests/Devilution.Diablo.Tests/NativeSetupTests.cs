@@ -340,7 +340,9 @@ public sealed class NativeSetupTests : IDisposable
         Assert.Equal(original, File.ReadAllBytes(current));
         Assert.All(livePaths, path => Assert.True(File.Exists(path)));
         foreach (var folder in folders)
-            Assert.Single(Directory.EnumerateDirectories(Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), folder)));
+            Assert.Single(Directory.EnumerateDirectories(Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), folder), "setup-*"));
+        using var lease = NativeArtLease.Open(Path.GetDirectoryName(livePaths[1])!);
+        using var otherClientLease = NativeArtLease.Open(Path.GetDirectoryName(livePaths[1])!);
         var destination = differentSetupRoot
             ? Directory.CreateDirectory(Path.Combine(root, "other-setup")).FullName : setup;
         var repaired = NativeSetupBuilder.PublishArtPacks(destination, repository, fingerprint, Import, State, () => {
@@ -358,7 +360,20 @@ public sealed class NativeSetupTests : IDisposable
         Assert.All(livePaths, path => Assert.True(File.Exists(path)));
         // A client using the original catalog must still load an atlas it never opened before.
         Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(livePaths[3])!, NativeSetupWorldArtFixture.AtlasPath)));
-        if (differentSetupRoot) Assert.Equal(original, File.ReadAllBytes(current));
+        lease.Dispose();
+        otherClientLease.Dispose();
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(livePaths[1])!, NativeArtLease.LeaseName)));
+        _ = NativeSetupBuilder.PublishArtPacks(destination, repository, fingerprint, Import, State);
+        if (differentSetupRoot) {
+            Assert.Equal(original, File.ReadAllBytes(current));
+            Assert.All(livePaths, path => Assert.True(File.Exists(path)));
+            File.Delete(current);
+            _ = NativeSetupBuilder.PublishArtPacks(destination, repository, fingerprint, Import, State);
+        }
+        Assert.All(livePaths, path => Assert.False(File.Exists(path)));
+        Assert.False(File.Exists(NativeSetupBuilder.ResourceToFile(repository, repaired.ScenePack)));
+        foreach (var folder in folders)
+            Assert.Single(Directory.EnumerateDirectories(Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), folder), "setup-*"));
     }
 
     [Fact]

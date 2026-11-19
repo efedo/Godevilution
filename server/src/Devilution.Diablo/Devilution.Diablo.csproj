@@ -9,5 +9,10 @@
     <ProjectReference Include="../Devilution.Data/Devilution.Data.csproj" />
     <ProjectReference Include="../Devilution.Domain/Devilution.Domain.csproj" />
     <ProjectReference Include="../Devilution.Engine/Devilution.Engine.csproj" />
+    <EmbeddedResource Include="../../../assets/txtdata/sound/effects.tsv" LogicalName="NativeAudio.Effects.tsv" />
+    <EmbeddedResource Include="../../../assets/txtdata/spells/spelldat.tsv" LogicalName="NativeAudio.Spells.tsv" />
+    <EmbeddedResource Include="../../../assets/txtdata/missiles/misdat.tsv" LogicalName="NativeAudio.Missiles.tsv" />
+    <EmbeddedResource Include="../../../assets/txtdata/text/textdat.tsv" LogicalName="NativeAudio.Dialogue.tsv" />
+    <EmbeddedResource Include="../../../assets/txtdata/classes/**/sounds.tsv" LogicalName="NativeAudio.%(RecursiveDir)sounds.tsv" />
   </ItemGroup>
 </Project>

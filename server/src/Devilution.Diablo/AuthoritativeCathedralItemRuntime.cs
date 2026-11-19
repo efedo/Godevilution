@@ -471,7 +471,7 @@ public partial class AuthoritativeCathedralItemRuntime
         => CloneLevel(GetLevel(levelId).Checkpoint);
 
     /** Advances the ordinary ground-item animation clock for one active level. */
-    internal void AdvanceGroundAnimations(uint levelId)
+    internal void AdvanceGroundAnimations(uint levelId, DiabloWorldState? audioWorld = null)
     {
         var level = GetLevel(levelId);
         var changes = new List<(int Slot, AuthoritativeCathedralInitialItemState Item)>();
@@ -488,6 +488,12 @@ public partial class AuthoritativeCathedralItemRuntime
                 && cursorAnimation.FrameCount <= MagicRockLastMiddleFrame)
                 throw new InvalidDataException("Native Magic Rock animation metadata omits its elevated selection frames.");
             var next = AdvanceGroundAnimation(item);
+            // Native ProcessItems uses the midpoint after the animation update.
+            if (audioWorld is not null && item.CursorGraphic != MagicRockCursorGraphic
+                && next.Animation.CurrentFrame == (next.Animation.NumberOfFrames - 1) / 2) {
+                audioWorld.PlayNativeEffect(DiabloNativeAudioCatalog.Item(item.CursorGraphic, drop: true),
+                    levelId, item.PositionX, item.PositionY, level.Bindings[slot]);
+            }
             if (next != item)
                 changes.Add((slot, next));
         }

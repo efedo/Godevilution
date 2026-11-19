@@ -26,7 +26,8 @@ public sealed partial class DiabloWorldCommandProcessor
         if (!owner.TryGetNativeShrineFacts(shrine, out var type, out var seed, out var finalFrame))
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         // Native PlaySfxLoc(OperateShrine) chooses one of two sounds even in headless mode.
-        random.GenerateRnd(2);
+        var sound = random.GenerateRnd(2) == 0 ? "OperateShrine" : "OperateShrine1";
+        world.PlayNativeEffect(sound, shrine);
         shrine.Activated = true;
         shrine.AnimationFrame = finalFrame;
         return ApplyNativeShrineEffect(player, shrine, type, seed, participants);

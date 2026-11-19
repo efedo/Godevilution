@@ -204,10 +204,10 @@ public sealed partial class DiabloCombatCommandProcessor
         } else {
             if (IsNativeCatacombsActor(target)) {
                 // Native startHit: Say(ArghClang) picks a voice variant, then hit recovery.
-                random.AdvanceRndSeed();
+                PlayNativePlayerHitSound(victim);
                 var victimClass = GetPlayerClass(victim);
                 if (ShouldStartHit(victim, victimClass, damageResult.IncomingDamageQ6))
-                    StartHit(victim, victimClass, tick);
+                    StartHit(victim, victimClass, tick, playSound: false);
             }
             if (damage > 0 && target.HitPointsQ6 > 0)
                 ApplyMonsterKnockback(target, victim, players);

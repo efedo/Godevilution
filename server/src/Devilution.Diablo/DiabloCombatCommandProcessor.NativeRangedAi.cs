@@ -101,7 +101,8 @@ public sealed partial class DiabloCombatCommandProcessor
         }
         if (target.NativeMeleeCursor is { } cursor) {
             if (target.NativeAi == "Snake" && !cursor.HitRecovery && cursor.RangedMissile is null && cursor.FrameIndex == 0)
-                random.AdvanceRndSeed(); // MonsterAttack: Snake's attack sound is on frame zero, not the hit frame.
+                // Native MonsterAttack: Snake's attack sound is on frame zero, before the strike.
+                world.PlayNativeMonsterSound(target, "attack", random.GenerateRnd(2));
             var step = AdvanceNativeMelee(target);
             if (step.EffectFrame) {
                 if (cursor.RangedMissile is { } missile) {
@@ -114,7 +115,11 @@ public sealed partial class DiabloCombatCommandProcessor
                         ResolveMonsterMeleeEffect(target, enemy, players, tick, events, enemy.ArmorClass,
                             unchecked((uint)tick ^ target.EntityId ^ enemy.EntityId), step.UsesSpecialAttack);
                     // MonsterAttack's playEffect picks a sound variant.
-                    if (target.NativeAi != "Snake") random.AdvanceRndSeed();
+                    if (target.NativeAi != "Snake") {
+                        var choice = random.GenerateRnd(2);
+                        if (!step.UsesSpecialAttack)
+                            world.PlayNativeMonsterSound(target, "attack", choice);
+                    }
                 }
             }
             // MonsterAttack gives Storm a second strike on native frame 13, with -20 to-hit and +4 damage.
@@ -125,7 +130,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     ResolveMonsterMeleeEffect(target, enemy, players, tick, events, enemy.ArmorClass,
                         unchecked((uint)tick ^ target.EntityId ^ enemy.EntityId), false,
                         attackToHitOverride: GetEffectiveMonsterToHit(target, false) - 20, damageAdjustment: 4);
-                random.AdvanceRndSeed();
+                world.PlayNativeMonsterSound(target, "attack", random.GenerateRnd(2));
             }
             if (!step.Completed || target.HitPointsQ6 <= 0)
                 return false;
@@ -395,7 +400,7 @@ public sealed partial class DiabloCombatCommandProcessor
         for (var count = 0; count < (missile == "ChargedBolt" ? 3 : 1); count++)
             created |= enemy is not null && AddNativeMonsterMissile(target, enemy, missile, cursor.RangedDamage);
         if (created || !cursor.UsesSpecialAttack)
-            random.AdvanceRndSeed();
+            world.PlayNativeMonsterSound(target, cursor.UsesSpecialAttack ? "special" : "attack", random.GenerateRnd(2));
     }
 
     /** AddMissile(tile, enemyPosition, direction, missile, TARGET_PLAYERS, monster, damage, 0). */

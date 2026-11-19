@@ -17,7 +17,7 @@ public sealed partial class LocalLauncherBehaviorTests
             [
                 "Get-CanonicalPath", "Assert-PathWithinRepository", "Get-ProjectRelativePath",
                 "Assert-NoReparsePoint", "Assert-NoReparseAncestry",
-                "Get-IsolatedProjectFiles", "Get-ProjectTreeHash", "Get-FileSha256",
+                "Test-IncludeIsolatedProjectEntry", "Get-IsolatedProjectFiles", "Get-ProjectTreeHash", "Get-FileSha256",
                 "Read-ProjectXml", "Resolve-ValidatedProjectReference", "Get-ProjectSignature",
                 "Get-ProjectMetadata", "Test-ExactStringSequence", "Set-StagedProjectReferences",
                 "Copy-IsolatedProjectTree", "Rewrite-StagedSolutionReferences",
@@ -87,6 +87,26 @@ public sealed partial class LocalLauncherBehaviorTests
                 [IO.File]::WriteAllText((Join-Path $objectRoot '.gdignore'), '')
                 [IO.File]::WriteAllBytes((Join-Path $objectRoot 'sprites/object.png'), [byte[]]@(137,80,78,71))
                 New-Item -ItemType Directory -Path (Join-Path $source 'assets/native-scenes') -Force | Out-Null
+                $scenes = Join-Path $source 'assets/native-scenes'
+                $selected = 'setup-0123456789abcdef'
+                $unused = 'setup-fedcba9876543210'
+                $catalogName = 'native-scene-catalog.json'
+                $selectedPack = Join-Path $scenes $selected
+                $unusedPack = Join-Path $scenes $unused
+                New-Item -ItemType Directory -Path $selectedPack, $unusedPack, (Join-Path $scenes ('.' + $selected)) | Out-Null
+                [IO.File]::WriteAllText((Join-Path $selectedPack $catalogName), 'selected')
+                [IO.File]::WriteAllText((Join-Path $unusedPack $catalogName), 'unused')
+                $env:GODEVILUTION_NATIVE_SCENE_PACK = "res://assets/native-scenes/$selected/$catalogName"
+                $originalHash = Get-ProjectTreeHash $source
+                [IO.File]::WriteAllText((Join-Path $unusedPack $catalogName), 'changed unused pack')
+                if ($originalHash -ne (Get-ProjectTreeHash $source)) { throw 'An unselected generation changed the stage hash.' }
+                $copy = Join-Path $work 'art-stage'
+                $publicationLock = [IO.File]::Open((Join-Path $scenes '.native-art-publication.lock'), 'CreateNew', 'ReadWrite', 'None')
+                try { Copy-IsolatedProjectTree $source $copy } finally { $publicationLock.Dispose() }
+                if (-not (Test-Path (Join-Path $copy "assets/native-scenes/$selected/$catalogName"))) { throw 'Selected pack not staged.' }
+                if (Test-Path (Join-Path $copy "assets/native-scenes/$unused")) { throw 'Unselected pack was staged.' }
+                if (Test-Path (Join-Path $copy 'assets/native-scenes/.native-art-publication.lock')) { throw 'Publication lock was staged.' }
+
                 [IO.File]::WriteAllText((Join-Path $source 'assets/native-scenes/terrain.png'), 'must still import')
                 $solution = Join-Path $source 'Devilution.Client.sln'
                 $solutionText = @(

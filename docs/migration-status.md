@@ -15,7 +15,9 @@ copies, per-run diaries or repeated verification transcripts here.
 
 - B1 imports and validates native audio in setup schema 16. Clip IDs are case-sensitive `sfx/<SfxID>` (symbol from `effects.tsv`),
   `monster/<zero-based monstdat row>/<attack|hit|death|special>/<1|2>`, and `music/<intro|town|cathedral|catacombs|caves|hell|nest|crypt>`.
-  Dialogue resolves `TEXT_*` to its SfxID through `textdat.tsv`. B2/B3 pass the already chosen variant. C1 can use
+  B2 routes native gameplay cues, including native dialogue via textdat.tsv, in additive event batches.
+  The client drops pre-resume audio and deduplicates the live stream. Checkpoints and RNG remain independent.
+  Setup retains current and leased art generations. C1 can use
   `NativeAudioSettings` and `Main.ApplyAudioSettings` for the persisted native -1600 to 0 sliders and independent mutes.
 - Depth journeys select a section and enter its real Town stairs/warp using saved hero flags; fresh-host revisits cover that section's floors. Section-scoped Godot runs await the orchestrator.
 - 4.21 — Implemented: native Diablo Adria stock, prices, buy/sell and paid recharge; 360 native cases.

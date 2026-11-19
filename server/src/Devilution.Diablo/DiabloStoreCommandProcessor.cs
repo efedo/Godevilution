@@ -29,6 +29,7 @@ public sealed partial class DiabloStoreCommandProcessor
     private readonly AuthoritativeItemCatalog? items;
     private readonly AuthoritativeTownerGreetingCatalog? townerGreetings;
     private readonly uint townLevelId;
+    internal DiabloWorldState? AudioWorld { get; set; }
 
     // These IDs mirror _talker_id in legacy-native/game/towners/towners.hpp. They are
     // only used to connect validated greeting locations to native store roles.
@@ -642,6 +643,7 @@ public sealed partial class DiabloStoreCommandProcessor
         if (isClassAbility) {
             if (item.State.Deleted)
                 return DiabloIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
+            AudioWorld?.PlayNativeEffect("SpellRepair", player, local: true);
             return RepairWithClassAbility(player, intent, item);
         }
         var rejection = rules.ValidateRepair(item, player.Gold);
@@ -1045,6 +1047,7 @@ public sealed partial class DiabloStoreCommandProcessor
             player.Mana = Math.Min(player.ManaMaximum, checked(player.Mana + manaGain));
         }
         DiabloPlayerItemAccess.Remove(player, reference);
+        AudioWorld?.PlayNativeEffect("ReadBook", player, local: true);
         return DiabloIntentResult.Accepted;
     }
 
@@ -1119,6 +1122,10 @@ public sealed partial class DiabloStoreCommandProcessor
 
         if (IsOilAction(action))
             return ApplyOil(player, intent, action);
+
+        if (AudioWorld?.NativeAudio is not null)
+            AudioWorld.PlayNativeEffect(DiabloNativeAudioCatalog.Item(item.State.NativeCursorGraphic, drop: false),
+                player, local: true);
 
         if (action == DiabloItemActionKind.OpenCathedralMap) {
             return DiabloIntentResult.Accepted with {

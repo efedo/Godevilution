@@ -186,7 +186,7 @@ public sealed partial class DiabloCombatCommandProcessor
             ImpactLifetime = ResolveMonsterProjectileImpactLifetime(missile),
             ResistantDamageDivisor = 1,
         };
-        world.Projectiles.Add(projectile.EntityId, projectile);
+        world.AddGameplayProjectile(projectile.EntityId, projectile);
         monster.StartRangedDelay(
             usesNativeAiStream
                 ? ResolveRangedDelayFromRandom(missile)
@@ -275,7 +275,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 ? 0
                 : damageRange.Maximum,
         };
-        world.Projectiles.Add(projectile.EntityId, projectile);
+        world.AddGameplayProjectile(projectile.EntityId, projectile);
         return true;
     }
 
@@ -610,6 +610,9 @@ public sealed partial class DiabloCombatCommandProcessor
                 distance,
                 usesNativeAiStream);
 
+        // Native RhinoAi plays the special clip at the charge origin when the type has it.
+        if (monster.NativeInitialization?.Binding.NativeTypeId is >= 64 and <= 67)
+            PreviewMonsterSound(monster, "special");
         monster.ApplyKnockback(destination.Value.X, destination.Value.Y);
         world.BeginNativeMonsterPresentation(monster, NativeMonsterPresentationAction.Charge, tick);
         var damageQ6 = usesNativeAiStream

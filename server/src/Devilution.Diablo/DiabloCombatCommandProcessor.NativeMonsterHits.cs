@@ -34,7 +34,7 @@ public sealed partial class DiabloCombatCommandProcessor
         if (!(nativeTrap || OwnsNativeMonsterTiming(target))
             || reaction == NativeMonsterHitReaction.None
             || reaction == NativeMonsterHitReaction.Missile && IsNativeGolem(target)) return;
-        _ = random.GenerateRnd(2);
+        world.PlayNativeMonsterSound(target, "hit", random.GenerateRnd(2));
         if (!StartsNativeHit(target, reaction) || !IsNativeHardHit(target, damageQ6)) return;
         var type = target.NativeInitialization?.Binding.NativeTypeId;
         if (type == 39) {

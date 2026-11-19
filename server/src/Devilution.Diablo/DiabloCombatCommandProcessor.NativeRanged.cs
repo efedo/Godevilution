@@ -53,8 +53,10 @@ public sealed partial class DiabloCombatCommandProcessor
             var released = step.Action;
             if (AuthoritativeNativeRangedAction.IsSupportedOrdinaryController(monster, missile)) {
                 CreateNativeArrowProjectile(monster, target, released, missile);
+                PreviewMonsterSound(monster, "attack");
             } else if (AuthoritativeNativeRangedAction.IsSupportedSpecialController(monster, missile)) {
                 CreateNativeCatacombsMappedRangedProjectile(monster, released, missile);
+                PreviewMonsterSound(monster, "special");
             } else {
                 throw new InvalidDataException("A pending Catacombs ranged action no longer matches a supported controller.");
             }
@@ -167,7 +169,7 @@ public sealed partial class DiabloCombatCommandProcessor
         // PlaySfxLoc(SpellAcid) consumes one shared RNG value first, including
         // the native headless audio stub, so Acid and AcidUnique keep that order.
         if (missile.ProjectileBehavior == AuthoritativeProjectileBehavior.Acid)
-            _ = random.AdvanceRndSeed();
+            PlayAcidCastSound(monster);
         var damage = missile.ProjectileDamage > 0
             ? missile.ProjectileDamage
             : random.RandomIntBetween(damageRange.Minimum, damageRange.Maximum);
@@ -205,6 +207,6 @@ public sealed partial class DiabloCombatCommandProcessor
             projectile.PositionX = initialTile.X;
             projectile.PositionY = initialTile.Y;
         }
-        world.Projectiles.Add(projectile.EntityId, projectile);
+        world.AddGameplayProjectile(projectile.EntityId, projectile);
     }
 }

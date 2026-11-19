@@ -28,8 +28,10 @@ public sealed partial class DiabloCombatCommandProcessor
                 if (player.Life < 64) {
                     player.Life = 0;
                     StartPlayerDeath(player, cross.EntityId, tick, players, PlayerDeathReason.MonsterOrTrap);
+                } else {
+                    // Native Say(Argh), unlike ArghClang, has no randomized sound and starts no hit recovery.
+                    PlayHeroSound(player, "Argh");
                 }
-                // Native Say(Argh), unlike ArghClang, has no randomized sound and starts no hit recovery.
             }
         }
     }

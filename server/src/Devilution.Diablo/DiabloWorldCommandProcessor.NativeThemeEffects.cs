@@ -25,6 +25,7 @@ public sealed partial class DiabloWorldCommandProcessor
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         random.Restore(raw.RndSeed);
         var type = FindValidShrine(random, gameMode, owner.ItemFamilyContext.Descriptor.LevelType);
+        world.PlayNativeEffect(raw.Type == 80 ? "OperateCaldron" : "OperateGoatShrine", source);
         source.Activated = true;
         if (raw.Type == 80) source.AnimationFrame = 3;
         return ApplyNativeShrineEffect(player, source, type, raw.RndSeed, participants);
@@ -37,6 +38,8 @@ public sealed partial class DiabloWorldCommandProcessor
         var owner = world.NativePopulationForLevel(fountain.LevelId)!;
         if (!owner.TryGetNativeThemeEffectFacts(fountain, out var raw))
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
+        world.PlayNativeEffect("OperateFountain", fountain.LevelId, fountain.PositionX, fountain.PositionY,
+            fountain.EntityId, raw.Type is 66 or 76 ? player.EntityId : 0);
         player.EnableNativeResourceBases();
         switch (raw.Type) {
         case 66:
