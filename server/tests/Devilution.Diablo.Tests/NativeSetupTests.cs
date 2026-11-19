@@ -156,7 +156,12 @@ public sealed class NativeSetupTests : IDisposable
         File.WriteAllText(statePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         Assert.Equal(profile, NativeSetupBuilder.TryReuse(setup, repository, fingerprint)!.ProfileDirectory);
         var movie = NativeSetupBuilder.ResourceToFile(repository, movieFixture.Resource);
-        File.Delete(Path.Combine(Path.GetDirectoryName(movie)!, "diablo1.wav"));
+        var movieDirectory = Path.GetDirectoryName(movie)!;
+        File.Delete(Path.Combine(movieDirectory, ".gdignore"));
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.WriteAllBytes(Path.Combine(movieDirectory, ".gdignore"), []);
+        Assert.Equal(movieFixture.PackId, NativeSetupBuilder.TryReuse(setup, repository, fingerprint)!.MoviePackId);
+        File.Delete(Path.Combine(movieDirectory, "diablo1.wav"));
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         NativeSetupMovieFixture.Write(repository);
         Assert.Equal(movieFixture.PackId, NativeSetupBuilder.TryReuse(setup, repository, fingerprint)!.MoviePackId);

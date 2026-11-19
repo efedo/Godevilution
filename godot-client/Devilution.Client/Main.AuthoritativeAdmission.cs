@@ -28,6 +28,7 @@ public partial class Main
 
     partial void ObserveNativeAudioReceipt(Devilution.Protocol.V1.CommandResult receipt, bool retryPending);
     partial void ObserveNativeAudioRetry(ulong previousSequence, ulong nextSequence);
+    partial void ObserveNativeDeathSnapshot(Devilution.Protocol.V1.Snapshot snapshot);
 
     /** Drain receipts even after a snapshot fails: the transport has already acknowledged their commands. */
     private bool ApplyAuthoritativeBatch(AuthoritativeClient activeClient, IReadOnlyList<AuthoritativeClientMessage> messages)
@@ -45,6 +46,7 @@ public partial class Main
                 try {
                     activeClient.ApplyMessageToModel(model, message);
                     if (message.Snapshot is not null && model.AcceptedSnapshotRevision != previousRevision) {
+                        ObserveNativeDeathSnapshot(model.Snapshot!);
                         var identity = model.Snapshot!.ContentManifestHash;
                         // Older peers omit snapshot identity; their admitted handshake supplies it.
                         admittedNativeContentManifestHash = identity.Length != 0

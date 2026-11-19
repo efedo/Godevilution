@@ -106,6 +106,7 @@ internal sealed class NativeLoadFade
 
     private double elapsed;
     private bool complete;
+    private NativeLoadRoute? pending;
     public NativeLoadPhase Phase { get; private set; }
     public NativeCutscene Cutscene { get; private set; }
     public bool ShowsArt => Phase is NativeLoadPhase.CutsceneIn or NativeLoadPhase.Wait or NativeLoadPhase.CutsceneOut;
@@ -115,6 +116,24 @@ internal sealed class NativeLoadFade
         NativeLoadPhase.SceneIn or NativeLoadPhase.CutsceneIn => 1 - Light(elapsed) / 256f,
         _ => 0,
     };
+
+    public void Observe(NativeLoadObservation observation)
+    {
+        if (observation.Admitted is { } arrival) {
+            if (pending is { } prior && NativeCutscene.Select(prior) == NativeCutscene.Select(arrival))
+                Admit();
+            else
+                Start(arrival, alreadyAdmitted: true);
+            pending = null;
+        } else if (observation.Pending is { } next) {
+            if (pending != next) Start(next, alreadyAdmitted: false);
+            pending = next;
+            if (observation.Acknowledged) Acknowledge();
+        } else if (pending is not null) {
+            Cancel();
+            pending = null;
+        }
+    }
 
     public void Start(NativeLoadRoute route, bool alreadyAdmitted)
     {
@@ -133,6 +152,9 @@ internal sealed class NativeLoadFade
     {
         complete = true;
         Progress = NativeCutscene.MaxProgress;
+        // Native loads the destination after PaletteFadeOut. A fast admission must
+        // reach that same opaque boundary before the destination can be drawn.
+        if (Phase == NativeLoadPhase.SceneOut) SetPhase(NativeLoadPhase.CutsceneIn);
     }
 
     public void Cancel()
@@ -172,17 +194,46 @@ internal readonly record struct NativeScreenCues(bool Death, bool QuestMovie, bo
 internal sealed class NativeScreenOutcomes
 {
     private const uint LazarusQuest = 3016;
+    private const int LazarusGreeting = 35; // TEXT_VILE13
+    private ulong dialogueCursor;
     private const ulong DiabloDeathUpdates = 140; // monsters.cpp MonsterDeath's Diablo branch.
     private bool initialized, sawVictory, sawLazarusMovie;
     private ulong? victoryTick, lastDeathFrame;
+    private ulong lastDeathObservationTick;
+    private bool sawLivingPlayer;
 
-    public NativeScreenCues Observe(Snapshot? snapshot, GameMode mode)
+    public void ObserveDeath(Snapshot? snapshot)
+    {
+        if (snapshot?.Players.FirstOrDefault() is not { } player) return;
+        if (snapshot.Tick < lastDeathObservationTick) {
+            // A recovery can restore an older dead snapshot with no active death cursor.
+            sawLivingPlayer = false;
+            lastDeathFrame = null;
+        }
+        lastDeathObservationTick = snapshot.Tick;
+        if (player.Life > 0) {
+            sawLivingPlayer = true;
+            lastDeathFrame = null;
+        } else if (player.CurrentAction is { Kind: PlayerActionKind.Death, EndTick: > 0 } animation) {
+            lastDeathFrame = animation.EndTick - 1;
+        } else if (sawLivingPlayer && AuthoritativeDeathRecoveryRules.CanRequestTownRestart(player)) {
+            // Older peers can omit the cursor. Start the wait when they first publish settled death.
+            lastDeathFrame ??= snapshot.Tick;
+        }
+    }
+
+    // players.cpp DoDeath raises MyPlayerIsDead on tick 30 of the last frame.
+    public bool CanRestart(Snapshot? snapshot)
+        => snapshot is not null && AuthoritativeDeathRecoveryRules.CanRequestTownRestart(snapshot.Players.FirstOrDefault())
+            && (lastDeathFrame is not { } frame || snapshot.Tick >= frame && snapshot.Tick - frame >= 30);
+
+    public NativeScreenCues Observe(Snapshot? snapshot, GameMode mode,
+        IReadOnlyList<GameEvent>? events = null, ulong eventSequence = 0)
     {
         if (snapshot?.Players.FirstOrDefault() is not { } player) return default;
-        var lazarus = mode == GameMode.SinglePlayer && NativeLoadRoute.SetLevelId(player.LevelId) == 5
-            && snapshot.Quests.Any(quest => quest.QuestId == LazarusQuest && quest.Variable1 == 5 && !quest.Unavailable);
-        var questMovie = initialized && lazarus && !sawLazarusMovie;
-        if (lazarus) sawLazarusMovie = true;
+        var pending = eventSequence > dialogueCursor ? eventSequence - dialogueCursor : 0;
+        dialogueCursor = eventSequence;
+        var questMovie = ObserveLazarusGreeting(snapshot, mode, player, events, pending);
         if (snapshot.VictoryTriggered && !sawVictory) {
             sawVictory = true;
             if (initialized) victoryTick = snapshot.Tick;
@@ -190,14 +241,34 @@ internal sealed class NativeScreenOutcomes
         initialized = true;
         var ending = victoryTick is { } won && snapshot.Tick >= won && snapshot.Tick - won >= DiabloDeathUpdates;
         if (ending) victoryTick = null;
-        if (player is { Life: 0, CurrentAction: { Kind: PlayerActionKind.Death, EndTick: > 0 } animation })
-            lastDeathFrame = animation.EndTick - 1; // The native death frames are two updates each.
-        else if (player.Life > 0)
-            lastDeathFrame = null;
-        // players.cpp DoDeath raises MyPlayerIsDead on tick 30 of the last frame.
-        var death = AuthoritativeDeathRecoveryRules.CanRequestTownRestart(player)
-            && (lastDeathFrame is not { } frame || snapshot.Tick >= frame && snapshot.Tick - frame >= 30);
-        return new(death, questMovie, ending);
+        ObserveDeath(snapshot);
+        return new(CanRestart(snapshot), questMovie, ending);
+    }
+
+    private bool ObserveLazarusGreeting(Snapshot snapshot, GameMode mode, PlayerSnapshot player,
+        IReadOnlyList<GameEvent>? events, ulong pending)
+    {
+        if (mode != GameMode.SinglePlayer || NativeLoadRoute.SetLevelId(player.LevelId) != 5 || sawLazarusMovie)
+            return false;
+        var quest = snapshot.Quests.FirstOrDefault(quest => quest is { QuestId: LazarusQuest, Unavailable: false });
+        if (quest is null) return false;
+        if (!initialized) {
+            sawLazarusMovie = quest.Variable1 >= 5;
+            return false;
+        }
+        if (quest.Completed) return false;
+
+        // Legacy peers can still publish the literal native greeting phase.
+        if (quest.Variable1 == 5) return sawLazarusMovie = true;
+        // The shipped quest changes 4 -> 6. TEXT_VILE13 is the causal boundary;
+        // a restored or repaired stage-6 snapshot alone carries no live greeting.
+        if (events is null || quest.Variable1 is not (4 or 6)) return false;
+        for (var index = events.Count - (int)Math.Min(pending, (ulong)events.Count); index < events.Count; index++) {
+            if (events[index].Dialogue is { QuestId: LazarusQuest, MessageId: LazarusGreeting, TargetEntityId: > 0 } greeting
+                && greeting.SourceEntityId == player.EntityId)
+                return sawLazarusMovie = true;
+        }
+        return false;
     }
 
     // control_panel.cpp RedBack leaves the cycling Hell colors alone.

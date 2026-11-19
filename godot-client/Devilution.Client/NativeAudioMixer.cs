@@ -284,7 +284,7 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
         return false;
     }
 
-    private bool FeedStream(NativeAudioStreamVoice voice, Output output, string id)
+    private bool FeedStream(NativeAudioStreamVoice voice, Output output, string id, bool keepOpenAtEnd = false)
     {
         try {
             var framesAvailable = output.FramesAvailable;
@@ -296,7 +296,7 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
                 }
                 framesAvailable -= count;
             }
-            return !voice.AtEnd || output.BufferedFrames > 0;
+            return keepOpenAtEnd || !voice.AtEnd || output.BufferedFrames > 0;
         } catch (Exception error) when (IsAudioFileError(error)) {
             Diagnostic = $"Cannot stream {id}: {error.Message}";
             return false;

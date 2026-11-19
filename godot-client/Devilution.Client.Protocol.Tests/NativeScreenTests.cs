@@ -163,7 +163,8 @@ public sealed class NativeScreenTests
         Assert.Equal(default, flow.Observe(before, GameMode.SinglePlayer));
         before.Players[0].Life = 0;
         before.Players[0].CombatMode = PlayerCombatMode.Death;
-        Assert.True(flow.Observe(before, GameMode.SinglePlayer).Death);
+        Assert.False(flow.Observe(before, GameMode.SinglePlayer).Death);
+        Assert.True(new NativeScreenOutcomes().Observe(before, GameMode.SinglePlayer).Death); // Settled checkpoint.
         Assert.False(flow.Observe(SnapshotOn(0), GameMode.SinglePlayer).Death);
         before.VictoryTriggered = true;
         Assert.False(flow.Observe(before, GameMode.SinglePlayer).Ending);
@@ -200,20 +201,54 @@ public sealed class NativeScreenTests
         Assert.True(flow.Observe(snapshot, GameMode.SinglePlayer).Death);
     }
 
-    [Fact]
-    public void LazarusMovieRunsOnceOnlyForTheAdmittedSinglePlayerLairTransition()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FastStairsAndPortalsCoverTheDestinationBeforeItCanBeDrawn(bool portal)
     {
-        var lair = SnapshotOn(0x8000000b);
-        lair.Quests.Add(new QuestSnapshot { QuestId = 3016, Variable1 = 4 });
-        var single = new NativeScreenOutcomes();
-        var multi = new NativeScreenOutcomes();
-        Assert.False(single.Observe(lair, GameMode.SinglePlayer).QuestMovie);
-        multi.Observe(lair, GameMode.Multiplayer);
-        lair.Quests[0].Variable1 = 5;
-        Assert.True(single.Observe(lair, GameMode.SinglePlayer).QuestMovie);
-        Assert.False(single.Observe(lair, GameMode.SinglePlayer).QuestMovie);
-        Assert.False(multi.Observe(lair, GameMode.Multiplayer).QuestMovie);
-        Assert.False(new NativeScreenOutcomes().Observe(lair, GameMode.SinglePlayer).QuestMovie);
+        var travel = new NativeScreenTravel();
+        var fade = new NativeLoadFade();
+        var origin = SnapshotOn(4);
+        var destination = portal ? 0U : 5U;
+        travel.Observe(origin, joining: false);
+        if (portal) {
+            origin.Portals.Add(new PortalSnapshot { PortalId = 9, OwnerEntityId = 1, SourceLevelId = 4,
+                SourcePositionX = 10, SourcePositionY = 10, DestinationLevelId = destination, RemainingTicks = 20 });
+            travel.Queue(origin, 3, new() { UsePortalRequested = new() { PortalId = 9 } });
+        } else {
+            origin.LevelGeometry.Add(new LevelGeometrySnapshot { LevelId = 4, WarpTriggers = {
+                new WarpTriggerSnapshot { WarpId = 1, TriggerX = 11, TriggerY = 10, Available = true, TargetLevelId = destination },
+            } });
+            travel.Queue(origin, 3, new() { MoveRequested = new() { DirectionX = 1 } });
+        }
+        fade.Observe(travel.Observe(origin, joining: false));
+        fade.Advance(0.05);
+        Assert.Equal(NativeLoadPhase.SceneOut, fade.Phase);
+        Assert.InRange(fade.Darkness, 0.01f, 0.99f);
+
+        var admitted = SnapshotOn(destination);
+        fade.Observe(travel.Observe(admitted, joining: false));
+        Assert.Equal(NativeLoadPhase.CutsceneIn, fade.Phase);
+        Assert.Equal(1, fade.Darkness);
+        Assert.True(fade.ShowsArt); // The opaque cutscene backdrop covers the entire viewport.
+        Assert.Equal(NativeCutscene.MaxProgress, fade.Progress);
+        Assert.Equal(portal ? "cutportl" : "cut2", fade.Cutscene.Art);
+    }
+
+    [Fact]
+    public void APeerWithoutDeathAnimationStillWaitsAfterLiveDeath()
+    {
+        var flow = new NativeScreenOutcomes();
+        var snapshot = SnapshotOn(9);
+        flow.Observe(snapshot, GameMode.SinglePlayer);
+        snapshot.Tick = 10;
+        snapshot.Players[0].Life = 0;
+        snapshot.Players[0].CombatMode = PlayerCombatMode.Death;
+        Assert.False(flow.Observe(snapshot, GameMode.SinglePlayer).Death);
+        snapshot.Tick = 39;
+        Assert.False(flow.Observe(snapshot, GameMode.SinglePlayer).Death);
+        snapshot.Tick = 40;
+        Assert.True(flow.Observe(snapshot, GameMode.SinglePlayer).Death);
     }
 
     private static Snapshot SnapshotOn(uint level) => new() { Tick = 1, Players = {

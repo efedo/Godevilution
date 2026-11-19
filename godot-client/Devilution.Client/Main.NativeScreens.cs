@@ -11,6 +11,7 @@ public partial class Main
     private NativeScreenTravel screenTravel = new();
     private NativeScreenOutcomes screenOutcomes = new();
     private Task? introMovies, endingMovies;
+    private bool endingReady;
     private long screenModelGeneration;
 
     internal bool NativeScreensBlockGameplay => nativeScreens?.BlocksGameplay == true;
@@ -41,37 +42,69 @@ public partial class Main
     internal Task PlayMovie(NativeMovie movie, bool userCanClose = false, bool fadeWorld = false)
         => nativeScreens?.Play([new(movie, userCanClose)], fadeWorld) ?? Task.CompletedTask;
 
-    private void ObserveNativeScreens()
+    private void ResetNativeScreensForSession()
+    {
+        if (screenModelGeneration == modelGeneration) return;
+        screenModelGeneration = modelGeneration;
+        screenTravel = new();
+        screenOutcomes = new();
+        endingMovies = null;
+        endingReady = false;
+    }
+
+    private void ObserveNativeScreenTravel()
     {
         if (nativeScreens is not { } screens) return;
-        screens.Scaling = options.Scaling;
-        if (screenModelGeneration != modelGeneration) {
-            screenModelGeneration = modelGeneration;
-            screenTravel = new();
-            screenOutcomes = new();
-            endingMovies = null;
-        }
+        ResetNativeScreensForSession();
         var snapshot = model.Snapshot;
         var joining = client is not null && !sessionTransition && snapshot is null && model.LastError is null
             && (client.IsConnected || connectionTask is { IsCompleted: false });
+        // Run before WorldPresentation applies the admitted destination on this frame.
         screens.ObserveLoad(screenTravel.Observe(snapshot, joining, client?.IsConnected == true));
+    }
 
-        var cues = screenOutcomes.Observe(snapshot, client?.ServerGameMode ?? GameMode.Unspecified);
+    partial void ObserveNativeDeathSnapshot(Snapshot snapshot)
+    {
+        if (nativeScreens is null) return;
+        ResetNativeScreensForSession();
+        screenOutcomes.ObserveDeath(snapshot);
+    }
+
+    private bool CanRequestTownRestart()
+        => client?.IsConnected == true && (nativeScreens is null
+            ? AuthoritativeDeathRecoveryRules.CanRequestTownRestart(model.Snapshot?.Players.FirstOrDefault())
+            : !nativeScreens.BlocksGameplay && screenOutcomes.CanRestart(model.Snapshot));
+
+    private void ObserveNativeScreens()
+    {
+        if (nativeScreens is not { } screens) return;
+        ResetNativeScreensForSession();
+        screens.Scaling = options.Scaling;
+        var snapshot = model.Snapshot;
+
+        var cues = screenOutcomes.Observe(snapshot, client?.ServerGameMode ?? GameMode.Unspecified,
+            model.RecentEvents, model.RecentEventsEndSequence);
         var player = snapshot?.Players.FirstOrDefault();
         var tinted = world?.SetNativeDeathPalette(cues.Death, player?.LevelId is >= 13 and <= 16,
             cues.Death ? screens.DeathTranslation : default) == true;
-        screens.ShowDeath(cues.Death, cues.Death ? worldFrame.GetGlobalRect() : default, tinted);
-        if (cues.Death) hud?.HideLegacyRestartPrompt();
+        screens.ShowDeath(cues.Death, CanRequestTownRestart(), cues.Death ? worldFrame.GetGlobalRect() : default, tinted);
+        hud?.HideLegacyRestartPrompt();
 
         if (!screens.HasMovies) return;
-        if (snapshot?.VictoryTriggered == true) hud?.HideLegacyVictoryBanner();
         if (cues.QuestMovie)
             _ = PlayMovie(NativeMovie.Fprst3, fadeWorld: true);
-        if (cues.Ending && player is not null)
-            endingMovies = screens.Play(NativeMoviePrograms.Ending(player.CharacterClassId));
-        if (endingMovies?.IsCompletedSuccessfully == true && client?.PendingCommandCount == 0) {
+        endingReady |= cues.Ending;
+        if (endingReady && player is not null && !screens.IsPlayingMovie) {
+            endingReady = false;
+            var playback = screens.Play(NativeMoviePrograms.Ending(player.CharacterClassId));
+            if (screens.IsPlayingMovie) endingMovies = playback;
+        }
+        if (endingMovies is null) return;
+        hud?.HideLegacyVictoryBanner();
+        if (endingMovies.IsCompletedSuccessfully && !menuBusy && !sessionTransition
+            && (client?.PendingCommandCount ?? 0) == 0) {
             endingMovies = null;
-            BeginReturnToSessionMenu();
+            RunMenuOperation(ExitCurrentGameAsync);
         }
     }
 }
