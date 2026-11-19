@@ -23,8 +23,8 @@ embedded Lua nor the C++/SDL runtime.
 Execute this goal through the milestone dependencies and acceptance gates in
 this plan, with accepted verification summarized in `test-history.md`. Claude
 Opus 5.5 plans and orchestrates, and owns final verification, documentation,
-and cohesive commits. Use a fixed pool of two Sol 6.1 implementation workers and
-one separate, independent Sol 6.1 reviewer, all at `max` reasoning effort. Reuse
+and cohesive commits. Use a fixed pool of two Sol 6.2 implementation workers and
+one separate, independent Sol 6.2 reviewer, all at `max` reasoning effort. Reuse
 these same workers for successive bounded packages until completion,
 following the [worker delegation policy](#worker-delegation). Use focused tests
 per commit and broader integration/application acceptance at the relevant gates.
@@ -942,7 +942,7 @@ universal product gates.
     refinement, plan revisions, the worker pool, assignments, sequencing; it
     routes review findings, integrates, runs final verification, updates
     documentation, commits, and hands back.
-  - **Workers, Sol 6.1 at `max` reasoning effort:** two implementation workers
+  - **Workers, Sol 6.2 at `max` reasoning effort:** two implementation workers
     and one separate, independent reviewer.
   - **The user:** approves plans and accepts finished work.
 
@@ -978,7 +978,7 @@ universal product gates.
   references, and acceptance criteria. Require a handoff before reassigning a
   worker. Assign disjoint files/contracts; serialize shared simulation, protocol,
   fixture-hash, and status edits.
-- Have the same independent Sol 6.1 reviewer at `max` reasoning effort critically
+- Have the same independent Sol 6.2 reviewer at `max` reasoning effort critically
   review each substantial package. The reviewer inspects the actual diff, native
   behavior, test evidence, compatibility, and plan acceptance criteria, and identifies
   missing branches or regressions instead of relying on the implementer's

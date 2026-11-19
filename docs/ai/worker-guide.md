@@ -10,8 +10,8 @@ document) end to end; search them for the specific contract you need.
 
 Claude Opus 5.5 is the orchestrator: it selects batches, writes and acknowledges
 batch contracts, revises the plan, assigns the worker pool, routes review
-findings, runs final verification, documents and commits. Two Sol 6.1
-implementers and one independent Sol 6.1 reviewer, all at `max` reasoning, do
+findings, runs final verification, documents and commits. Two Sol 6.2
+implementers and one independent Sol 6.2 reviewer, all at `max` reasoning, do
 the assignments they are given and never spawn helpers.
 The full policy is the [worker delegation](../completion-plan.md#worker-delegation)
 section of the completion plan.

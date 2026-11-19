@@ -5,6 +5,11 @@ acceptance gates are tracked in [working status](migration-status.md); verificat
 is summarized in [test history](test-history.md). Protocol and architecture
 contracts stay in their existing guides.
 
+## 2026-11-19
+
+- Worker policy: implementers and reviewer move from Sol 6.1 to Sol 6.2, still at `max`
+  reasoning through the Codex CLI.
+
 ## 2026-11-18
 
 - Caves and Hell lines (2.8a–f): combat parity fixes, bot healing, potion reserves and

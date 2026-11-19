@@ -46,7 +46,7 @@ public sealed class ProjectDocumentationConsistencyTests
         Assert.True(policyEnd > policyStart);
         var policy = plan[policyStart..policyEnd];
         Assert.Contains("**Orchestrator, Claude Opus 5.5:**", policy, StringComparison.Ordinal);
-        Assert.Contains("**Workers, Sol 6.1 at `max` reasoning effort:** two implementation workers", policy, StringComparison.Ordinal);
+        Assert.Contains("**Workers, Sol 6.2 at `max` reasoning effort:** two implementation workers", policy, StringComparison.Ordinal);
         Assert.Contains("separate, independent reviewer", policy.ReplaceLineEndings(" ").Replace("  ", " "), StringComparison.Ordinal);
         Assert.Contains("never reviews work it wrote", policy, StringComparison.Ordinal);
         Assert.Contains("reuses the same three workers", policy, StringComparison.Ordinal);
