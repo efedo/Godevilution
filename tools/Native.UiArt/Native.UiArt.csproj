@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../godot-client/Devilution.Client/PresentationAssets/NativeUi*.cs" Link="%(Filename)%(Extension)" />
+    <ProjectReference Include="../Native.TownerArt/Native.TownerArt.csproj" />
+  </ItemGroup>
+</Project>

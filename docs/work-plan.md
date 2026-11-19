@@ -205,6 +205,9 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
 
 ### Phase 3: Complete client
 
+- A1 UI art import is implemented. Setup publishes an indexed UI pack with palettes and
+  font metrics for the HUD, screen and menu batches. A2 HUD and A4/C screen binding remain open.
+
 - Remaining panels and flows: quests, the full store set, belt, spellbook
   details, automap, death and game-over, main menu and options.
 - Effects, lighting, palette cycling and wall transparency; audio.

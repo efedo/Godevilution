@@ -11,13 +11,15 @@ namespace Godevilution.Tools.Setup;
  */
 public static class NativeSetupFingerprint
 {
-    public const int SchemaVersion = 12; // 2.8f: Hell scene, object and monster art, with native Hell light tables.
+    public const int SchemaVersion = 13; // A1: private indexed UI sheets, palettes and font metrics.
 
     /** Repository-relative inputs; directories are hashed recursively without bin/obj. */
     public static IReadOnlyList<string> InputPaths { get; } = [
         "assets/txtdata",
         "assets/fonts",
-        "assets/data/inv/objcurs-widths.txt",
+        "assets/data",
+        "assets/gendata",
+        "assets/ui_art",
         "assets/levels/towndata/automap.dun",
         "server/content/base",
         "server/src/Devilution.Data",
@@ -35,12 +37,16 @@ public static class NativeSetupFingerprint
         "tools/Native.MonsterArt",
         "tools/Native.ItemArt",
         "tools/Native.MissileArt",
+        "tools/Native.UiArt",
         "legacy-native/game/items/items.cpp",
         "godot-client/Devilution.Client/PresentationAssets/NativeSpriteCatalogData.cs",
         "godot-client/Devilution.Client/PresentationAssets/NativeSpriteCatalog.cs",
         "godot-client/Devilution.Client/PresentationAssets/NativeMonsterCatalogData.cs",
         "godot-client/Devilution.Client/PresentationAssets/NativeObjectArtDefinitions.cs",
         "godot-client/Devilution.Client/PresentationAssets/NativeDungeonArtScope.cs",
+        "godot-client/Devilution.Client/PresentationAssets/NativeUiCatalogData.cs",
+        "godot-client/Devilution.Client/PresentationAssets/NativeUiCatalog.cs",
+        "godot-client/Devilution.Client/PresentationAssets/NativeUiPack.cs",
         "tools/Native.Setup",
     ];
 
@@ -67,7 +73,9 @@ public static class NativeSetupFingerprint
     {
         var root = Path.GetFullPath(repositoryRoot);
         var files = new List<(string, string)>();
-        foreach (var input in InputPaths) {
+        // These folders can supply UI overlays, game palettes, or expansion screens.
+        var optionalUiFolders = new[] { "assets/ctrlpan", "assets/items", "assets/levels", "assets/nlevels" };
+        foreach (var input in InputPaths.Concat(optionalUiFolders.Where(folder => Directory.Exists(Path.Combine(root, folder))))) {
             var path = Path.Combine(root, input);
             if (File.Exists(path)) {
                 files.Add((input, path));
@@ -85,7 +93,7 @@ public static class NativeSetupFingerprint
         const string reflect = "assets/missiles/reflect.cl2";
         var reflectPath = Path.Combine(repositoryRoot, reflect);
         if (File.Exists(reflectPath)) files.Add((reflect, reflectPath));
-        return files.OrderBy(file => file.Item1, StringComparer.Ordinal);
+        return files.DistinctBy(file => file.Item1, StringComparer.Ordinal).OrderBy(file => file.Item1, StringComparer.Ordinal);
     }
 
     private static void Append(IncrementalHash hash, string line) => hash.AppendData(Encoding.UTF8.GetBytes(line + "\n"));

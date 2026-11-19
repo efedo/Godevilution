@@ -91,6 +91,21 @@ public sealed class NativeSetupTests : IDisposable
         File.WriteAllText(Path.Combine(repository, "godot-client", "Devilution.Client", "PresentationAssets", "NativeMonsterCatalogData.cs"), "// changed monster catalog");
         Assert.NotEqual(beforeMonsterFormat, NativeSetupFingerprint.Compute(repository, archive));
 
+        var beforeUi = NativeSetupFingerprint.Compute(repository, archive);
+        File.WriteAllText(Path.Combine(repository, "tools", "Native.UiArt", "Importer.cs"), "// changed UI decoder");
+        Assert.NotEqual(beforeUi, NativeSetupFingerprint.Compute(repository, archive));
+        var beforeOverlay = NativeSetupFingerprint.Compute(repository, archive);
+        var overlayFolder = Path.Combine(repository, "assets", "ctrlpan");
+        Directory.CreateDirectory(overlayFolder);
+        File.WriteAllText(Path.Combine(overlayFolder, "optional.clx"), "synthetic UI overlay");
+        Assert.NotEqual(beforeOverlay, NativeSetupFingerprint.Compute(repository, archive));
+
+        var beforePalette = NativeSetupFingerprint.Compute(repository, archive);
+        var palette = Path.Combine(repository, "assets", "levels", "l1data", "l1_1.pal");
+        Directory.CreateDirectory(Path.GetDirectoryName(palette)!);
+        File.WriteAllBytes(palette, new byte[768]);
+        Assert.NotEqual(beforePalette, NativeSetupFingerprint.Compute(repository, archive));
+
         var beforeArchive = NativeSetupFingerprint.Compute(repository, archive);
         File.WriteAllText(archive, "archive, patched");
         Assert.NotEqual(beforeArchive, NativeSetupFingerprint.Compute(repository, archive));
@@ -121,7 +136,7 @@ public sealed class NativeSetupTests : IDisposable
         Assert.Equal("res://assets/native-players/setup-0123456789abcdef/catalog.json", packs[0]);
         var fingerprint = new string('a', 64);
         var state = new NativeSetupState(NativeSetupFingerprint.SchemaVersion, fingerprint, "DIABDAT.MPQ",
-            profile, new string('b', 64), packs[0], packs[1], packs[2], packs[3], packs[4], packs[5], packs[6], CavesMetadataTestFixture.Metadata.Fingerprint, HellMetadataTestFixture.Metadata.Fingerprint);
+            profile, new string('b', 64), packs[0], packs[1], packs[2], packs[3], packs[4], packs[5], packs[6], CavesMetadataTestFixture.Metadata.Fingerprint, HellMetadataTestFixture.Metadata.Fingerprint, NativeSetupUiFixture.Write(repository));
         var statePath = Path.Combine(setup, NativeSetupBuilder.StateFileName);
 
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
@@ -155,6 +170,27 @@ public sealed class NativeSetupTests : IDisposable
         File.Delete(monster);
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         File.WriteAllText(monster, "{}");
+        Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+
+        File.WriteAllText(statePath, JsonSerializer.Serialize(state with { UiPack = "" }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.WriteAllText(statePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        var ui = NativeSetupBuilder.ResourceToFile(repository, state.UiPack);
+        var uiDirectory = Path.GetDirectoryName(ui)!;
+        var catalog = File.ReadAllBytes(ui);
+        File.Delete(ui);
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.WriteAllText(ui, "{}");
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.WriteAllBytes(ui, catalog);
+        Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        var uiAtlas = Path.Combine(uiDirectory, "atlases", "000.idx");
+        var indices = File.ReadAllBytes(uiAtlas);
+        File.Delete(uiAtlas);
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.WriteAllBytes(uiAtlas, new byte[indices.Length]);
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.WriteAllBytes(uiAtlas, indices);
         Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
 
         var hellRoot = Path.Combine(profile, AuthoritativeHellPopulationMetadata.ProfileSidecarDirectory);

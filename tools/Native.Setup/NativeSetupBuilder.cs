@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Devilution.Client.PresentationAssets;
 using Devilution.Data;
 using Devilution.Diablo;
 using Devilution.Tools.NativeObjectArt;
@@ -10,6 +11,7 @@ using Devilution.Tools.NativeMissileArt;
 using Devilution.Tools.NativePlayerArt;
 using Devilution.Tools.NativeSceneArt;
 using Devilution.Tools.NativeTownerArt;
+using Devilution.Tools.NativeUiArt;
 using Godevilution.Tools.Archive;
 
 namespace Godevilution.Tools.Setup;
@@ -28,7 +30,7 @@ public sealed record NativeSetupState(
     string MonsterPack = "",
     string ItemPack = "",
     string MissilePack = "",
-    string CavesMetadataFingerprint = "", string HellMetadataFingerprint = "");
+    string CavesMetadataFingerprint = "", string HellMetadataFingerprint = "", string UiPack = "");
 
 /**
  * Builds the all-class native profile (Town, Cathedral, and the Catacombs inputs) and
@@ -57,6 +59,7 @@ public static class NativeSetupBuilder
         ("native-monsters", NativeMonsterArtCompiler.CatalogFileName),
         ("native-items", NativeItemArtCompiler.CatalogFileName),
         ("native-missiles", NativeMissileArtCompiler.CatalogFileName),
+        ("native-ui", NativeUiCatalogFormat.FileName),
     ];
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
@@ -82,7 +85,7 @@ public static class NativeSetupBuilder
             || !File.Exists(Path.Combine(state.ProfileDirectory, TownProfileFileName))
             || new[] { "content", "native_cathedral_population", "native_cathedral_runtime", "native_town_geometry", "native_catacombs_population" }
                 .Any(name => !File.Exists(Path.Combine(state.ProfileDirectory, name, "content-pack.json")))
-            || new[] { state.PlayerPack, state.ScenePack, state.TownerPack, state.ObjectPack, state.MonsterPack, state.ItemPack, state.MissilePack }
+            || new[] { state.PlayerPack, state.ScenePack, state.TownerPack, state.ObjectPack, state.MonsterPack, state.ItemPack, state.MissilePack, state.UiPack }
                 .Any(pack => string.IsNullOrWhiteSpace(pack) || !File.Exists(ResourceToFile(repositoryRoot, pack))))
             return null;
         try {
@@ -90,6 +93,10 @@ public static class NativeSetupBuilder
                 || CavesPopulationMetadataCompiler.LoadProfileDirectory(state.ProfileDirectory).Fingerprint != state.CavesMetadataFingerprint
                 || string.IsNullOrEmpty(state.HellMetadataFingerprint)
                 || HellPopulationMetadataCompiler.LoadProfileDirectory(state.ProfileDirectory).Fingerprint != state.HellMetadataFingerprint) return null;
+            var ui = ResourceToFile(repositoryRoot, state.UiPack);
+            var uiDirectory = Path.GetDirectoryName(ui)!;
+            if (!File.Exists(Path.Combine(uiDirectory, ".gdignore"))) return null;
+            NativeUiPack.OpenDirectory(uiDirectory, Path.GetFileName(ui)).Preflight();
         } catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or OverflowException or JsonException or FormatException or InvalidOperationException) {
             return null;
         }
@@ -153,6 +160,10 @@ public static class NativeSetupBuilder
                 Path.Combine(repositoryRoot, "server", "content", "base", "monster_missiles.tsv"),
                 statusArchive is null ? null : new NativeArchiveSource(statusArchive)));
 
+            var ui = NativeUiArtCompiler.Import(new(assets, packs[7], source,
+                statusArchive is null ? null : new NativeArchiveSource(statusArchive)));
+            log.WriteLine($"Imported native UI art: {ui.Sheets} sheets, {ui.Palettes} palettes, {ui.FontPages} font pages.");
+
             var profileDirectory = PublishProfile(setupRoot, townDirectory);
             using var profile = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(profileDirectory, TownProfileFileName)));
             var state = new NativeSetupState(NativeSetupFingerprint.SchemaVersion, fingerprint, archivePath, profileDirectory,
@@ -163,7 +174,8 @@ public static class NativeSetupBuilder
                 FileToResource(repositoryRoot, packs[3], PackFolders[3].Catalog),
                 FileToResource(repositoryRoot, packs[4], PackFolders[4].Catalog),
                 FileToResource(repositoryRoot, packs[5], PackFolders[5].Catalog),
-                FileToResource(repositoryRoot, packs[6], PackFolders[6].Catalog), caves.Fingerprint, hell.Fingerprint);
+                FileToResource(repositoryRoot, packs[6], PackFolders[6].Catalog), caves.Fingerprint, hell.Fingerprint,
+                FileToResource(repositoryRoot, packs[7], PackFolders[7].Catalog));
             var statePath = Path.Combine(setupRoot, StateFileName);
             File.WriteAllText(statePath + ".tmp", JsonSerializer.Serialize(state, Json).Replace("\n", "\r\n", StringComparison.Ordinal),
                 new UTF8Encoding(false));

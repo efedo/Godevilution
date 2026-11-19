@@ -14,5 +14,6 @@
     <ProjectReference Include="../Native.ItemArt/Native.ItemArt.csproj" />
     <ProjectReference Include="../Native.MonsterArt/Native.MonsterArt.csproj" />
     <ProjectReference Include="../Native.SceneArt/Native.SceneArt.csproj" />
+    <ProjectReference Include="../Native.UiArt/Native.UiArt.csproj" />
   </ItemGroup>
 </Project>

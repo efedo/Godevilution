@@ -517,3 +517,6 @@ Testing/
 
 /godot-client/Devilution.Client/assets/native-missiles/*
 !/godot-client/Devilution.Client/assets/native-missiles/.gdignore
+
+# Private native UI catalogs and indexed atlases.
+/godot-client/Devilution.Client/assets/native-ui/

@@ -10,6 +10,9 @@ copies, per-run diaries or repeated verification transcripts here.
 
 ## Current delivery position and verification limits
 
+- A1 UI art import uses setup schema 13 to publish a private indexed UI catalog for native panels, cursors,
+  menus, loading screens and bitmap fonts. HUD/menu/screen rendering still awaits its consumer batches.
+
 - 4.21 — Implemented: native Diablo Adria stock, prices, buy/sell and paid recharge; 360 native cases.
   Purchases bind hydrated offers when supported; legacy peers retain the opening-sequence guard.
   Stairs, warp, Town Portal and death restart refresh stock; host checkpoint resume preserves it and RNG.

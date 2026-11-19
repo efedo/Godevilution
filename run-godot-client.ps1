@@ -21,6 +21,7 @@ $packVariables = [ordered]@{
     monsterPack = 'GODEVILUTION_NATIVE_MONSTER_PACK'
     itemPack = 'GODEVILUTION_NATIVE_ITEM_PACK'
     missilePack = 'GODEVILUTION_NATIVE_MISSILE_PACK'
+    uiPack = 'GODEVILUTION_NATIVE_UI_PACK'
 }
 
 if (-not (Test-Path -LiteralPath $godotLauncher -PathType Leaf)) {

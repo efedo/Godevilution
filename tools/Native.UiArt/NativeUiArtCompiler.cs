@@ -1,0 +1,194 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Devilution.Client.PresentationAssets;
+using Devilution.Tools.NativeTownerArt;
+using Godevilution.Tools.Archive;
+using static Devilution.Client.PresentationAssets.NativeUiCatalogFormat;
+
+namespace Devilution.Tools.NativeUiArt;
+
+public sealed record NativeUiImportOptions(string AssetsDirectory, string OutputDirectory,
+    NativeArchiveSource? Archive = null, NativeArchiveSource? Expansion = null);
+public sealed record NativeUiImportResult(string OutputDirectory, string PackId, int Sheets, int Palettes, int FontPages);
+
+/** The UI loaders in control_panel.cpp, diabloui.cpp and load_screens.cpp define each strip and color key. */
+public static partial class NativeUiArtCompiler
+{
+    public static NativeUiImportResult Import(NativeUiImportOptions options)
+    {
+        using var pack = new NativeUiPackWriter(options);
+        pack.Palette(TownPalette);
+        for (var family = 1; family <= 4; family++)
+            for (var variant = 1; variant <= 4; variant++)
+                pack.Palette(FormattableString.Invariant($"levels/l{family}data/l{family}_{variant}.pal"));
+        pack.Palette(MenuPalette);
+        ImportPanels(pack);
+        ImportMenus(pack);
+        ImportLoading(pack);
+        ImportFonts(pack);
+        return pack.Publish(FontMetrics);
+    }
+
+    private static void ImportPanels(NativeUiPackWriter pack)
+    {
+        foreach (var (id, width, frames) in new (string, int, int)[] {
+            ("ctrlpan/panel8", 640, 1), ("ctrlpan/p8bulbs", 88, 2), ("ctrlpan/panel8bu", 71, 9), ("ctrlpan/p8but2", 33, 6),
+            ("ctrlpan/talkpanl", 640, 1), ("ctrlpan/talkbutt", 61, 6), ("ctrlpan/golddrop", 261, 1), ("items/duricons", 32, 16),
+            ("data/char", 320, 1), ("data/inv/inv", 320, 1), ("data/inv/inv_rog", 320, 1), ("data/inv/inv_sor", 320, 1),
+            ("data/spellbk", 320, 1), ("data/spellbkb", 76, 5), ("data/spelli2", 37, 43),
+            ("data/textbox", 591, 1), ("data/textbox2", 271, 1), ("data/textslid", 12, 14),
+            ("data/quest", 320, 1), ("data/pentspn2", 12, 8),
+            ("data/diabsmal", 296, 1), ("data/pentspin", 48, 8), ("data/option", 27, 1), ("data/optbar", 287, 1),
+        })
+            Cel(pack, id, id + ".cel", width, minimumFrames: frames);
+
+        if (!Clx(pack, "data/charbg", "data/charbg.clx", TownPalette, activePalette: true)) {
+            var background = pack.Exists("data/charbg.cel") ? "data/charbg.cel" : "data/char.cel";
+            Cel(pack, "data/charbg", background, 320);
+        }
+        Cel(pack, "data/charbut", "data/charbut.cel", 0, [95, 41, 41, 41, 41, 41, 41, 41, 41]);
+        var icons = pack.Exists("data/spelicon.cel") ? "data/spelicon.cel" : "ctrlpan/spelicon.cel";
+        Cel(pack, "data/spelicon", icons, 56, minimumFrames: 51);
+        Cel(pack, "data/inv/objcurs", "data/inv/objcurs.cel", 0, Widths(pack, "data/inv/objcurs-widths.txt"), minimumFrames: 179);
+
+        foreach (var id in new[] { "data/stash", "data/stashnavbtns", "data/store", "data/tabBtnUp", "data/repairAllBtn", "data/repairSingleBtn",
+                     "data/boxleftend", "data/boxmiddle", "data/boxrightend", "data/panel8buc", "data/panel8bucp",
+                     "data/dirtybuc", "data/dirtybucp", "data/talkbutton", "data/monstertags",
+                     "data/healthbox", "data/health", "data/resistance", "data/xpbar",
+                     "data/hintbox", "data/hintboxbackground", "data/hinticons",
+                     "data/spelicon_fg", "data/spelicon_bg", "ctrlpan/spelicon_fg", "ctrlpan/spelicon_bg",
+                     "data/spelli2_fg", "data/spelli2_bg" })
+            Clx(pack, id, id + ".clx", TownPalette, activePalette: true);
+
+        OptionalCel(pack, "data/hf_logo3", 430);
+        if (pack.HasExpansionFile("data/spellbkb.cel"))
+            Cel(pack, "hellfire/data/spellbkb", "data/spellbkb.cel", 61, expansion: true, minimumFrames: 5);
+        if (!Clx(pack, "data/inv/objcurs2", "data/inv/objcurs2.clx", TownPalette, activePalette: true, expansion: true)
+            && pack.Exists("data/inv/objcurs2.cel", expansion: true)
+            && pack.Exists("data/inv/objcurs2-widths.txt", expansion: true))
+            Cel(pack, "data/inv/objcurs2", "data/inv/objcurs2.cel", 0, Widths(pack, "data/inv/objcurs2-widths.txt", true), expansion: true);
+    }
+
+    private static void ImportMenus(NativeUiPackWriter pack)
+    {
+        foreach (var id in new[] { "title", "mainmenu", "selhero", "selgame", "selconn", "credits" })
+            Pcx(pack, "ui_art/" + id, 1, embeddedPalette: true);
+
+        Pcx(pack, "ui_art/swmmenu", 1, embeddedPalette: true, optional: true);
+        Pcx(pack, "ui_art/support", 1, embeddedPalette: true, optional: true);
+        Pcx(pack, "ui_art/hf_logo1", 16, embeddedPalette: true, optional: true, expansion: true);
+        Pcx(pack, "ui_art/hf_logo2", 16, key: 0, optional: true, expansion: true);
+        if (pack.Exists("ui_art/hellfire.pal")) pack.Palette("ui_art/hellfire.pal");
+
+        Pcx(pack, "ui_art/heros", -76);
+        for (var portrait = 0; portrait <= 6; portrait++)
+            Pcx(pack, $"ui_art/hero{portrait}", 1, optional: true);
+        foreach (var id in new[] { "logo", "smlogo" }) Pcx(pack, "ui_art/" + id, 15, key: 250);
+        foreach (var id in new[] { "focus", "focus16", "focus42" }) Pcx(pack, "ui_art/" + id, 8, key: 250);
+        foreach (var id in new[] { "cursor", "r1_gry" }) Pcx(pack, "ui_art/" + id, 1, key: 0);
+        foreach (var id in new[] { "lpopup", "lrpopup", "spopup", "srpopup" }) Pcx(pack, "ui_art/" + id, 1, key: 255);
+        // ProgressLoadBackground uses the same small popup without a transparent color.
+        Pcx(pack, "ui_art/spopup", 1, catalogId: "ui_art/progress-popup");
+        foreach (var id in new[] { "prog_bg", "prog_fil", "sb_bg", "sb_thumb" }) Pcx(pack, "ui_art/" + id, 1);
+        Pcx(pack, "ui_art/sb_arrow", 4);
+        Pcx(pack, "ui_art/but_sml", 15, optional: true);
+
+        Clx(pack, "ui_art/creditsw", "ui_art/creditsw.clx", "ui_art/credits.pcx", activePalette: false);
+        Clx(pack, "ui_art/mainmenuw", "ui_art/mainmenuw.clx", "ui_art/mainmenu.pcx", activePalette: false);
+        if (pack.HasPalette("ui_art/support.pcx"))
+            Clx(pack, "ui_art/supportw", "ui_art/supportw.clx", "ui_art/support.pcx", activePalette: false);
+        if (pack.HasPalette("hellfire/ui_art/hf_logo1.pcx"))
+            Clx(pack, "ui_art/hf_titlew", "ui_art/hf_titlew.clx", "hellfire/ui_art/hf_logo1.pcx", activePalette: false, expansion: true);
+        var hasButtons = Clx(pack, "ui_art/dvl_but_sml", "ui_art/dvl_but_sml.clx", MenuPalette, activePalette: true);
+        if (!hasButtons && !pack.Exists("ui_art/but_sml.pcx"))
+            throw new InvalidDataException("Native UI requires either dvl_but_sml.clx or but_sml.pcx.");
+        Clx(pack, "ui_art/dvl_lrpopup", "ui_art/dvl_lrpopup.clx", MenuPalette, activePalette: true);
+    }
+
+    private static void ImportLoading(NativeUiPackWriter pack)
+    {
+        foreach (var cut in new[] { "cutstart", "cuttt", "cutl1d", "cut2", "cut3", "cut4", "cutportl", "cutportr", "cutgate" })
+            LoadingScreen(pack, "gendata/" + cut, expansion: false);
+        foreach (var cut in new[] { "nlevels/cutl5", "nlevels/cutl6" })
+            if (pack.Exists(cut + ".cel", expansion: true)) LoadingScreen(pack, cut, expansion: true);
+    }
+
+    private static void LoadingScreen(NativeUiPackWriter pack, string id, bool expansion)
+    {
+        var palette = pack.Palette(id + ".pal", expansion);
+        Cel(pack, id, id + ".cel", 640, palette: palette, activePalette: false, expansion: expansion);
+        Clx(pack, id + "w", id + "w.clx", palette, activePalette: false, expansion: expansion);
+    }
+
+    // text_render.cpp FontSizes, LineHeights, SmallFontTallLineHeight and BaseLineOffset.
+    private static readonly NativeUiFontMetrics[] FontMetrics = [
+        new(12, 12, 16, -3, 1), new(22, 22, 22, 3, 1), new(24, 26, 26, -2, 1),
+        new(30, 38, 38, -3, 1), new(42, 42, 42, -6, 1), new(46, 50, 50, -7, 1),
+    ];
+
+    private static void ImportFonts(NativeUiPackWriter pack)
+    {
+        var ids = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var metrics in FontMetrics) ids.Add(FormattableString.Invariant($"fonts/{metrics.Size}-00"));
+        foreach (var path in pack.LocalFonts()) {
+            var id = path[..^4];
+            if (FontPageName().IsMatch(id)) ids.Add(id);
+        }
+        foreach (var id in ids) {
+            if (!Clx(pack, id, id + ".clx", MenuPalette, activePalette: true))
+                Pcx(pack, id, 256, key: 1);
+        }
+
+        foreach (var name in new[] { "goldui", "grayui", "golduis", "grayuis", "yellow", "black", "white", "whitegold",
+                     "red", "blue", "orange", "buttonface", "buttonpushed", "gamedialogwhite", "gamedialogyellow", "gamedialogred" })
+            pack.Translation($"fonts/{name}.trn");
+    }
+
+    [GeneratedRegex(@"^fonts/(?:[a-zA-Z0-9_-]+/)?(?:12|22|24|30|42|46)-[a-f0-9]{2,4}$", RegexOptions.CultureInvariant)]
+    private static partial Regex FontPageName();
+
+    private static void OptionalCel(NativeUiPackWriter pack, string id, int width)
+    {
+        if (pack.Exists(id + ".cel", expansion: true))
+            Cel(pack, id, id + ".cel", width, expansion: true);
+    }
+
+    private static void Cel(NativeUiPackWriter pack, string id, string path, int width, IReadOnlyList<int>? widths = null,
+        string palette = TownPalette, bool activePalette = true, bool expansion = false, int minimumFrames = 1)
+    {
+        var input = pack.Read(path, expansion);
+        pack.Sheet(id, input.Id, palette, activePalette, () => {
+            var frames = NativeTownerCelDecoder.DecodeUiList(input.Bytes, width, widths);
+            if (frames.Count < minimumFrames) throw new InvalidDataException($"Expected at least {minimumFrames} frames.");
+            return frames;
+        });
+    }
+
+    private static bool Clx(NativeUiPackWriter pack, string id, string path, string palette, bool activePalette, bool expansion = false)
+    {
+        if (!pack.Exists(path, expansion)) return false;
+        var input = pack.Read(path, expansion);
+        pack.Sheet(id, input.Id, palette, activePalette, () => NativeUiClxDecoder.Decode(input.Bytes));
+        return true;
+    }
+
+    private static void Pcx(NativeUiPackWriter pack, string id, int frames, byte? key = null, bool embeddedPalette = false,
+        bool optional = false, bool expansion = false, string? catalogId = null)
+    {
+        var path = id + ".pcx";
+        if (optional && !pack.Exists(path, expansion)) return;
+        var input = pack.Read(path, expansion);
+        var sheet = NativeUiPackWriter.Decode(input.Id, () => NativePcxDecoder.Decode(input.Bytes, frames, key));
+        if (embeddedPalette)
+            pack.Palette(input.Id, sheet.Palette ?? throw new InvalidDataException($"Native UI background '{path}' has no embedded palette."));
+        pack.Sheet(catalogId ?? id, input.Id, embeddedPalette ? input.Id : MenuPalette, !embeddedPalette, () => sheet.Frames);
+    }
+
+    private static int[] Widths(NativeUiPackWriter pack, string path, bool expansion = false)
+    {
+        var input = pack.Read(path, expansion);
+        return System.Text.Encoding.UTF8.GetString(input.Bytes).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => int.TryParse(line, NumberStyles.None, CultureInfo.InvariantCulture, out var width) && width is >= 1 and <= 640
+                ? width : throw new InvalidDataException($"Invalid native cursor width in '{path}'.")).ToArray();
+    }
+}

@@ -120,27 +120,38 @@ public static class NativeTownerCelDecoder
 
     /** Variable-width cursor CEL list (LoadCel with objcurs-widths), sharing the same bounded RLE decoder. */
     public static IReadOnlyList<NativeTownerCelFrame> DecodeList(ReadOnlySpan<byte> data, IReadOnlyList<int> widths)
+        => DecodeList(data, widths, 0, ui: false);
+
+    /** Panel and screen CELs use the same list/row encoding as cursors, with wider frames. */
+    public static IReadOnlyList<NativeTownerCelFrame> DecodeUiList(ReadOnlySpan<byte> data, int width, IReadOnlyList<int>? widths = null)
+        => DecodeList(data, widths, width, ui: true);
+
+    private static IReadOnlyList<NativeTownerCelFrame> DecodeList(ReadOnlySpan<byte> data, IReadOnlyList<int>? widths, int width, bool ui)
     {
-        if (data.Length is < 12 or > MaximumInputBytes || widths.Count is < 1 or > 512
-            || ReadUInt32(data, 0, "CEL list") != widths.Count) throw new InvalidDataException("Invalid variable-width CEL list.");
-        var tableBytes = checked((widths.Count + 2) * 4);
-        if (tableBytes > data.Length) throw new InvalidDataException("CEL list directory is truncated.");
-        var result = new List<NativeTownerCelFrame>(widths.Count); long pixels = 0;
-        var firstOffset = ReadUInt32(data, 4, "CEL list");
-        if (firstOffset > int.MaxValue) throw new InvalidDataException("CEL list offset is out of range.");
-        var start = (int)firstOffset;
-        if (start != tableBytes) throw new InvalidDataException("CEL list data does not follow its directory.");
-        for (var i = 0; i < widths.Count; i++) {
-            var rawEnd = ReadUInt32(data, (i + 2) * 4, "CEL list");
-            if (rawEnd > int.MaxValue) throw new InvalidDataException("CEL list offset is out of range.");
-            var end = (int)rawEnd;
-            if (widths[i] is < 1 or > MaximumFrameWidth || end <= start || end > data.Length) throw new InvalidDataException("Invalid CEL list frame bounds.");
-            var frame = DecodeFrame(data.Slice(start, end - start), widths[i], $"cursor {i}");
+        if (data.Length is < 12 or > MaximumInputBytes)
+            throw new InvalidDataException("Invalid CEL list size.");
+        var count = ReadUInt32(data, 0, "CEL list");
+        if (count is < 1 or > 512 || widths is not null && count != widths.Count)
+            throw new InvalidDataException("Invalid CEL list frame count.");
+        var tableBytes = ((int)count + 2) * 4;
+        if (tableBytes > data.Length || ReadUInt32(data, 4, "CEL list") != tableBytes
+            || ReadUInt32(data, tableBytes - 4, "CEL list") != data.Length)
+            throw new InvalidDataException("Invalid CEL list directory.");
+
+        var start = tableBytes;
+        var result = new List<NativeTownerCelFrame>((int)count);
+        long pixels = 0;
+        for (var i = 0; i < count; i++) {
+            var end = ReadUInt32(data, (i + 2) * 4, "CEL list");
+            var frameWidth = widths is null ? width : widths[i];
+            if (frameWidth < 1 || frameWidth > (ui ? 640 : MaximumFrameWidth) || end <= start || end > data.Length)
+                throw new InvalidDataException("Invalid CEL list frame bounds.");
+            var frame = DecodeFrame(data.Slice(start, (int)end - start), frameWidth, $"list frame {i}", ui);
             pixels += (long)frame.Width * frame.Height;
             if (pixels > MaximumPixelsPerSheet) throw new InvalidDataException("CEL list exceeds its decoded pixel bound.");
-            result.Add(frame); start = end;
+            result.Add(frame);
+            start = (int)end;
         }
-        if (start != data.Length) throw new InvalidDataException("CEL list has trailing bytes.");
         return result;
     }
 
@@ -166,10 +177,13 @@ public static class NativeTownerCelDecoder
         return checked((int)count);
     }
 
-    private static NativeTownerCelFrame DecodeFrame(ReadOnlySpan<byte> frame, int width, string description)
+    private static NativeTownerCelFrame DecodeFrame(ReadOnlySpan<byte> frame, int width, string description, bool ui = false)
     {
-        if (frame.Length >= 10 && BinaryPrimitives.ReadUInt16LittleEndian(frame) == 10)
+        // cel_to_clx.cpp recognizes this optional 10-byte frame header.
+        if (frame.Length >= 2 && BinaryPrimitives.ReadUInt16LittleEndian(frame) == 10) {
+            if (frame.Length <= 10) throw new InvalidDataException($"CEL {description} has a truncated or empty frame header.");
             frame = frame[10..];
+        }
         var rows = new List<(byte[] Indices, byte[] Opacity)>();
         var cursor = 0;
         while (cursor < frame.Length) {
@@ -201,7 +215,7 @@ public static class NativeTownerCelDecoder
         if (rows.Count == 0)
             throw new InvalidDataException($"Native towner CEL {description} contains no rows.");
         var pixelCount = checked(width * rows.Count);
-        if (pixelCount > MaximumPixelsPerFrame)
+        if (pixelCount > (ui ? 640 * MaximumFrameHeight : MaximumPixelsPerFrame))
             throw new InvalidDataException($"Native towner CEL {description} exceeds the per-frame pixel limit.");
         var resultIndices = new byte[pixelCount];
         var resultOpacity = new byte[pixelCount];
@@ -211,7 +225,7 @@ public static class NativeTownerCelDecoder
             rows[sourceRow].Opacity.CopyTo(resultOpacity, targetStart);
         }
         var result = new NativeTownerCelFrame(width, rows.Count, resultIndices, resultOpacity);
-        result.Validate($"Native towner CEL {description}");
+        if (!ui) result.Validate($"Native towner CEL {description}");
         return result;
     }
 
