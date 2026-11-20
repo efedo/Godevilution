@@ -234,7 +234,7 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
   C3 adds native Help, Support and Credits, persistent keyboard/gamepad bindings,
   language selection from the public catalogs and additional local settings. Unsupported rules display
   their host requirement. C3 review covers focus-pause recovery, spell hotkeys and native input, audio and startup edge cases.
-  Menu verification covers legacy receipt conflicts, Create Game with pending archives, bounded save history, roster proof, replay and legacy names.
+  Menu verification covers legacy receipt conflicts, archive recovery from Create Game, bounded save history, roster proof, replay and legacy names.
   Multiplayer transport limitations are recorded in the [feature-gap inventory](feature-gap-inventory.md).
   Full menu styling and live Godot checks remain open.
 

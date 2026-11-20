@@ -9,6 +9,7 @@ namespace Devilution.Protocol;
 public sealed record LocalMultiplayerHeroCheckpoint(Guid Revision, string ModuleId, string ContentHash,
     string RulesetHash, uint CharacterLevel, string PackedPlayer)
 {
+    public const string RecoveryCommand = "--recover-local-menu-hero";
     private const int CurrentFormat = 1;
     private const long MaximumBytes = 16 * 1024 * 1024;
     public int Format { get; init; } = CurrentFormat;
@@ -95,6 +96,18 @@ public sealed record LocalMultiplayerHeroCheckpoint(Guid Revision, string Module
         return Read(path);
     }
 
+    public static IReadOnlyList<string> GetPendingCohorts(string path)
+        => StagedFiles(path).Select(stage => stage.Cohort).Distinct(StringComparer.Ordinal).ToArray();
+
+    /** An explicit menu choice to keep the interrupted copies and use the last published archive. */
+    public static void KeepPendingCopies(string path)
+    {
+        if (!Directory.Exists(Path.GetDirectoryName(path))) return;
+        using var lease = OpenArchiveLease(path);
+        foreach (var stage in StagedFiles(path))
+            File.Move(stage.Path, Path.ChangeExtension(stage.Path, ".kept"));
+    }
+
     internal static LocalMultiplayerHeroCheckpoint Validate(LocalMultiplayerHeroCheckpoint? saved)
     {
         if (saved is not { Format: CurrentFormat, CharacterLevel: >= 1 and <= 50 } || saved.Revision == Guid.Empty
@@ -156,8 +169,9 @@ public sealed record LocalMultiplayerHeroCheckpoint(Guid Revision, string Module
 
         // This cohort's committed document names its only recoverable stage. Other cohorts keep theirs.
         if (cohortRoot is not null) {
-            foreach (var abandoned in StagedFiles(path, "*." + RealmFor(cohortRoot)))
-                File.Delete(abandoned);
+            var cohort = RealmFor(cohortRoot);
+            foreach (var abandoned in StagedFiles(path).Where(stage => stage.Cohort == cohort))
+                File.Delete(abandoned.Path);
         }
     }
 
@@ -165,8 +179,8 @@ public sealed record LocalMultiplayerHeroCheckpoint(Guid Revision, string Module
     {
         var current = Read(path)?.Revision;
         if (current == revision) return;
-        var oldStage = path + "." + revision.ToString("N") + ".pending";
-        var stage = File.Exists(oldStage) ? oldStage : StagedFiles(path, revision.ToString("N") + ".*").SingleOrDefault();
+        var stage = StagedFiles(path).SingleOrDefault(file => file.Revision == revision).Path
+            ?? StagedFiles(path, ".kept").SingleOrDefault(file => file.Revision == revision).Path;
         if (current != previousRevision) {
             // A successful rename consumed the stage. Another game may since have saved over it.
             if (stage is null) return;
@@ -178,8 +192,21 @@ public sealed record LocalMultiplayerHeroCheckpoint(Guid Revision, string Module
         File.Move(stage!, path, overwrite: true);
     }
 
-    private static IEnumerable<string> StagedFiles(string path, string suffix = "*")
-        => Directory.EnumerateFiles(Path.GetDirectoryName(path)!, Path.GetFileName(path) + "." + suffix + ".pending");
+    private static IEnumerable<(string Path, Guid Revision, string Cohort)> StagedFiles(string path, string extension = ".pending")
+    {
+        var directory = Path.GetDirectoryName(path)!;
+        if (!Directory.Exists(directory)) yield break;
+        var prefix = Path.GetFileName(path) + ".";
+        foreach (var file in Directory.EnumerateFiles(directory, prefix + "*" + extension)) {
+            var name = Path.GetFileName(file);
+            if (name.Length != prefix.Length + 33 + 64 + extension.Length
+                || name[prefix.Length + 32] != '.'
+                || !Guid.TryParseExact(name.AsSpan(prefix.Length, 32), "N", out var revision))
+                continue;
+            var cohort = name.Substring(prefix.Length + 33, 64);
+            if (IsDigest(cohort)) yield return (file, revision, cohort);
+        }
+    }
 
     private static void RequireSettled(string path)
     {
