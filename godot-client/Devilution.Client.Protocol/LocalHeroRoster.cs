@@ -33,10 +33,8 @@ public sealed record LocalMenuHero(Guid Id, string Name, uint ClassId, GameMode 
 internal sealed record MultiplayerRosterAdmission(LocalHeroRoster Roster, LocalMenuHero Hero, string Endpoint)
 {
     internal void VerifyHost(string groupId) => Roster.VerifyHost(Endpoint, groupId);
-    internal RosterHandoff? ReadHandoff(string groupId) => Roster.ReadHandoffForAdmission(Hero, groupId);
+    internal ByteString ReadHandoff(string groupId) => Roster.ReadHandoff(Hero, groupId);
 }
-
-internal sealed record RosterHandoff(ByteString Receipt, IReadOnlyList<string> ObservedAncestors);
 
 /** Local roster names and credentials. World and hero progress come only from authoritative saves. */
 public sealed class LocalHeroRoster(string directory)
@@ -127,12 +125,6 @@ public sealed class LocalHeroRoster(string directory)
             ? handoff : ByteString.Empty;
     }
 
-    internal RosterHandoff? ReadHandoffForAdmission(LocalMenuHero hero, string groupId)
-    {
-        var receipt = ReadHandoff(hero, groupId);
-        return receipt.IsEmpty ? null : new(receipt, ReadObservedAncestors(HandoffPath(hero, groupId), receipt));
-    }
-
     public uint HandoffCharacterLevel(LocalMenuHero hero)
         => HandoffPaths(hero).Where(path => path.EndsWith(".handoff", StringComparison.Ordinal))
             .Select(ReadHandoffFile).Where(handoff => !handoff.IsEmpty)
@@ -154,15 +146,14 @@ public sealed class LocalHeroRoster(string directory)
     {
         var groupId = client.VerifiedMultiplayerHeroGroupId
             ?? throw new InvalidOperationException("The multiplayer hero host is not authenticated.");
-        var admitted = client.AdmittedRosterHandoff;
         var reply = await client.RequestSessionMenuAsync(SessionMenuOperation.LeaveGame, cancellationToken).ConfigureAwait(false);
         if (!reply.Accepted)
             throw new InvalidOperationException(reply.Detail);
-        return SaveHandoff(hero, groupId, reply.MultiplayerHeroHandoff, admitted);
+        return SaveHandoff(hero, groupId, reply.MultiplayerHeroHandoff);
     }
 
     /** Called under the existing hero lease, before the client releases the departing session. */
-    private string? SaveHandoff(LocalMenuHero hero, string groupId, ByteString handoff, RosterHandoff? admitted)
+    private string? SaveHandoff(LocalMenuHero hero, string groupId, ByteString handoff)
     {
         var saved = MultiplayerHeroHandoff.ReadPayload(handoff);
         if (hero.Mode != GameMode.Multiplayer || saved.GroupId != groupId || saved.OwnerKeyId != hero.OwnerKeyId())
@@ -172,63 +163,19 @@ public sealed class LocalHeroRoster(string directory)
         using var lease = Acquire(path);
         var previous = ReadHandoffFile(path);
         var incoming = saved.Hero.History();
-        var observed = ObserveLegacyAncestors(saved, incoming, admitted);
         if (!previous.IsEmpty) {
-            var current = MultiplayerHeroHandoff.ReadPayload(previous).Hero.History()
-                .WithEarlierAncestors(ReadObservedAncestors(path, previous));
-            var comparison = current.CompareIncoming(incoming.WithEarlierAncestors(observed));
+            // The receipt itself must prove descent. Legacy hosts may have ignored the offered hero.
+            var current = MultiplayerHeroHandoff.ReadPayload(previous).Hero.History();
+            var comparison = current.CompareIncoming(incoming);
             if (comparison is MultiplayerHeroProgress.Same or MultiplayerHeroProgress.Earlier)
                 return null;
             if (comparison == MultiplayerHeroProgress.Conflict) {
-                PublishObservedAncestors(path, handoff, observed);
                 PublishHandoffFile(path + "." + incoming.Head + ".conflict", handoff);
                 return MultiplayerHeroHistory.ConflictMessage;
             }
         }
-        PublishObservedAncestors(path, handoff, observed);
         PublishHandoffFile(path, handoff);
-        if (!previous.IsEmpty)
-            TryDeleteArchive(ObservedAncestorsPath(path, previous));
         return null;
-    }
-
-    private static IReadOnlyList<string> ObserveLegacyAncestors(MultiplayerHeroHandoff saved,
-        MultiplayerHeroHistory incoming, RosterHandoff? admitted)
-    {
-        if (admitted is null || saved.Hero.HandoffEarlierAncestors is not null) return [];
-        var before = MultiplayerHeroHandoff.ReadPayload(admitted.Receipt);
-        if (saved.Revision <= before.Revision || saved.GroupId != before.GroupId || saved.OwnerKeyId != before.OwnerKeyId
-            || saved.Hero.ModuleId != before.Hero.ModuleId || saved.Hero.ContentHash != before.Hero.ContentHash
-            || saved.Hero.RulesetHash != before.Hero.RulesetHash)
-            return [];
-
-        var history = before.Hero.History().WithEarlierAncestors(admitted.ObservedAncestors);
-        if (incoming.Head == history.Head) return [];
-        // A pre-lineage host acknowledged this exact admission and then saved a newer revision.
-        // Use that connection's base, which can differ from the newer copy now on disk.
-        if (saved.Hero.HandoffAncestors is null) return history.ChildAncestors();
-        return incoming.Ancestors.Contains(history.Head)
-            ? history.Ancestors.Except(incoming.Ancestors, StringComparer.Ordinal).ToArray() : [];
-    }
-
-    private static string ObservedAncestorsPath(string path, ByteString receipt)
-        => path + "." + Convert.ToHexString(SHA256.HashData(receipt.Span)).ToLowerInvariant() + ".ancestors";
-
-    private static IReadOnlyList<string> ReadObservedAncestors(string path, ByteString receipt)
-    {
-        var data = ReadHandoffFile(ObservedAncestorsPath(path, receipt));
-        return data.IsEmpty ? [] : JsonSerializer.Deserialize<string[]>(data.Span)
-            ?? throw new InvalidDataException("The saved multiplayer ancestry is invalid.");
-    }
-
-    private static void PublishObservedAncestors(string path, ByteString receipt, IReadOnlyList<string> observed)
-    {
-        if (observed.Count == 0) return;
-        var data = JsonSerializer.SerializeToUtf8Bytes(observed);
-        if (data.Length > MultiplayerHeroHandoff.MaximumBytes - receipt.Length)
-            throw new InvalidDataException("The multiplayer hero history exceeds the handoff size limit.");
-        // Publish the receipt-keyed proof first. A crash leaves the previous receipt's proof readable.
-        PublishHandoffFile(ObservedAncestorsPath(path, receipt), ByteString.CopyFrom(data));
     }
 
     private static void PublishHandoffFile(string path, ByteString handoff)

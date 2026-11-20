@@ -47,7 +47,7 @@ public sealed partial class AuthoritativeTcpServer
         var mayRefresh = !session.ParticipantInitialized || binding.Departed;
         var history = binding.History;
         var archive = SupportsMultiplayerHeroSaves && (mayRefresh || history is null)
-            ? LocalMultiplayerHeroCheckpoint.Read(MenuHeroPath(session)) : null;
+            ? LocalMultiplayerHeroCheckpoint.ReadSettled(MenuHeroPath(session)) : null;
         LocalMultiplayerHeroCheckpoint? selected = null;
         if (archive is not null) {
             // A recreated local game has no cohort binding yet. Its archive carries the owner instead.
@@ -69,29 +69,18 @@ public sealed partial class AuthoritativeTcpServer
             // An older cohort has no parent hashes. Exact saved content can establish the starting point.
             if (history is null && session.ParticipantInitialized)
                 history = CaptureMultiplayerHero(session).History();
-            if (handoff.Hero.HandoffEarlierAncestors is not null && peer.MultiplayerHeroObservedAncestors.Count != 0)
-                throw new InvalidDataException("Only a legacy multiplayer handoff can carry roster-observed ancestry.");
-            var incoming = handoff.Hero.History();
-            // A legacy observation can bridge forward from the admitted save, but cannot make an old signed
-            // revision supersede this game's newer state. Modern receipts carry the whole signed lineage.
-            if (handoff.Revision > binding.HandoffRevision || history is null || incoming.Head == history.Head)
-                incoming = incoming.WithEarlierAncestors(peer.MultiplayerHeroObservedAncestors);
-            Consider(handoff.Hero, incoming);
+            Consider(handoff.Hero);
             binding = binding with { HandoffRevision = Math.Max(binding.HandoffRevision, handoff.Revision) };
         }
 
         next = binding with { Departed = false, History = history };
         return selected is null ? null : new(session.Id, selected.ModuleId, selected.PackedPlayer) { PackedPlayer = true };
 
-        void Consider(LocalMultiplayerHeroCheckpoint candidate, MultiplayerHeroHistory? importedHistory = null)
+        void Consider(LocalMultiplayerHeroCheckpoint candidate)
         {
             ValidateMenuHeroIdentity(candidate);
-            var incoming = importedHistory ?? candidate.History();
+            var incoming = candidate.History();
             switch (history?.CompareIncoming(incoming) ?? MultiplayerHeroProgress.Later) {
-            case MultiplayerHeroProgress.Same:
-                // Two copies of this receipt can carry different amounts of proven earlier history.
-                history = history!.WithEarlierAncestors(incoming.Ancestors.Except(history.Ancestors, StringComparer.Ordinal).ToArray());
-                break;
             case MultiplayerHeroProgress.Conflict:
                 throw new InvalidDataException(MultiplayerHeroHistory.ConflictMessage);
             case MultiplayerHeroProgress.Later:
@@ -162,7 +151,7 @@ public sealed partial class AuthoritativeTcpServer
     {
         RequireCohortHealthy();
         using var archive = SupportsMultiplayerHeroSaves
-            ? checkpoint.PreparePublication(MenuHeroPath(session), binding.ArchiveRevision) : null;
+            ? checkpoint.PreparePublication(MenuHeroPath(session), binding.ArchiveRevision, CohortStore!.RootDirectory) : null;
         // The cohort is the commit point for the player, departure, and archive stage.
         session.MenuHero = archive is null ? binding : binding with { PendingArchiveRevision = checkpoint.Revision };
         PublishCohortCore(force: true);
@@ -179,9 +168,11 @@ public sealed partial class AuthoritativeTcpServer
     private void RecoverMultiplayerMenuHeroArchive(SessionState session)
     {
         var binding = session.MenuHero;
-        if (!SupportsMultiplayerHeroSaves || binding?.PendingArchiveRevision is not { } pending) return;
-        LocalMultiplayerHeroCheckpoint.RecoverPublication(MenuHeroPath(session), binding.ArchiveRevision, pending, binding.History!.Head);
-        session.MenuHero = binding with { ArchiveRevision = pending, PendingArchiveRevision = null };
+        if (!SupportsMultiplayerHeroSaves) return;
+        LocalMultiplayerHeroCheckpoint.RecoverPublication(MenuHeroPath(session), binding?.ArchiveRevision,
+            binding?.PendingArchiveRevision, binding?.History?.Head, CohortStore!.RootDirectory);
+        if (binding?.PendingArchiveRevision is { } pending)
+            session.MenuHero = binding with { ArchiveRevision = pending, PendingArchiveRevision = null };
     }
 
     /** Local recovery and roster receipt saves descend from the same admitted commit. */

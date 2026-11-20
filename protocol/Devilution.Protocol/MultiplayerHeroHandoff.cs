@@ -18,8 +18,15 @@ public sealed record MultiplayerHeroHandoff(string HeroId, ulong Revision, Local
 
     public ByteString Seal(ReadOnlySpan<byte> key)
     {
+        const int maximumPayloadBytes = MaximumBytes - SignatureBytes;
         var payload = JsonSerializer.SerializeToUtf8Bytes(this);
-        if (payload.Length > MaximumBytes - SignatureBytes)
+        if (payload.Length > maximumPayloadBytes && Hero.AncestorCount > 1) {
+            var bareSize = JsonSerializer.SerializeToUtf8Bytes(this with { Hero = Hero.WithAncestorLimit(0) }).Length;
+            var limit = Math.Max(1, (maximumPayloadBytes - bareSize) / MultiplayerHeroHistory.AncestorJsonBytes);
+            // The first ancestor is hashed into the checkpoint itself, so even a very large hero keeps it.
+            payload = JsonSerializer.SerializeToUtf8Bytes(this with { Hero = Hero.WithAncestorLimit(limit) });
+        }
+        if (payload.Length > maximumPayloadBytes)
             throw new InvalidDataException("The multiplayer hero is too large to hand off.");
         var signed = new byte[SignatureBytes + payload.Length];
         HMACSHA256.HashData(key, payload, signed.AsSpan(0, SignatureBytes));

@@ -12,8 +12,10 @@ public enum MultiplayerHeroProgress
 public sealed record MultiplayerHeroHistory(string Head, IReadOnlyList<string> Ancestors)
 {
     internal const int RecentAncestorLimit = 256;
-    // A SHA-256 string and its JSON punctuation in a handoff. The complete envelope also has its own size check.
-    private const int MaximumAncestors = AuthoritativeProtocolLimits.MaximumEnvelopeBytes / 67;
+    internal const int AncestorJsonBytes = 67; // One SHA-256 string and its JSON punctuation.
+    private const int SavedAncestorLimit = 4096;
+    // Accept older receipts that stored as many ancestors as would fit in the envelope.
+    private const int MaximumAncestors = AuthoritativeProtocolLimits.MaximumEnvelopeBytes / AncestorJsonBytes;
     public const string ConflictMessage = "This multiplayer hero has conflicting saved progress. Both copies were kept.";
 
     public MultiplayerHeroProgress CompareIncoming(MultiplayerHeroHistory incoming)
@@ -25,8 +27,15 @@ public sealed record MultiplayerHeroHistory(string Head, IReadOnlyList<string> A
     }
 
     public IReadOnlyList<string> ChildAncestors()
-        => Ancestors.Count < MaximumAncestors ? [Head, .. Ancestors]
-            : throw new InvalidDataException("The multiplayer hero history exceeds the handoff size limit.");
+        => [Head, .. KeepRecentAndAnchor(Ancestors, SavedAncestorLimit - 1)];
+
+    internal static IReadOnlyList<string> KeepRecentAndAnchor(IReadOnlyList<string> ancestors, int limit)
+    {
+        if (ancestors.Count <= limit) return ancestors;
+        if (limit <= 1) return ancestors.Take(limit).ToArray();
+        // Keep the oldest known checkpoint as well as the newest links, including the immediate parent.
+        return [.. ancestors.Take(limit - 1), ancestors[^1]];
+    }
 
     public MultiplayerHeroHistory WithEarlierAncestors(IReadOnlyList<string>? earlier)
     {
