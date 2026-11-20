@@ -94,9 +94,10 @@ public partial class SessionAcceptance
                     await PrepareNativeDepthWorldInputAsync(main);
                     (int X, int Y) Point()
                     {
-                        var current = main.ObservedSnapshot!.Players.Single();
+                        var scene = main.ObservedSnapshot!;
+                        var current = scene.Players.Single();
                         var future = Devilution.Client.Protocol.AuthoritativePlayerPositionProjection.Resolve(current);
-                        return NativePackWithdrawal.VisiblePoint(fallback ? null : guard?.Retreat, (future.X, future.Y),
+                        return NativePackWithdrawal.VisiblePoint(fallback ? null : guard?.RetreatFrom(scene, current), (future.X, future.Y),
                             cell => {
                                 var screen = main.ObservedTileScreenPosition(cell.X, cell.Y);
                                 return worldArea.GetGlobalRect().Grow(-4).HasPoint(screen) && main.IsWorldPointer(screen);

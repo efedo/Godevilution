@@ -29,6 +29,43 @@ public sealed class NativeDirectedExplorationTests
         Assert.InRange(pursuit.ExplorationSteps, 1, 29);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RecordedSarcophagusSearchLeavesTheQuietL2RoomEvenIfAcidCoversItsOnlyFrontier(bool acid)
+    {
+        // Tick 5060 ended at (79,71) with full life and no monster within ten tiles.
+        var scene = Scene(2);
+        scene.Tick = 5060;
+        var player = scene.Players[0];
+        (player.PositionX, player.PositionY, player.Life, player.LifeMaximum) = (79, 71, 7808, 7808);
+        var geometry = scene.LevelGeometry[0];
+        geometry.Width = geometry.Height = 112;
+        geometry.WarpTriggers.Add(new WarpTriggerSnapshot { Available = true, TargetLevelId = 3, TriggerX = 71, TriggerY = 68 });
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 151064620, LevelId = 2, Alive = true,
+            PositionX = 64, PositionY = 82, HitPointsQ6 = 256 });
+        // Reproduce the selected first tile and frontier on a synthetic walkable patch.
+        for (var y = 0; y < 112; y++)
+            for (var x = 0; x < 112; x++)
+                if (!(x is >= 72 and <= 78 && y is >= 69 and <= 71 || (x, y) is (79, 71) or (71, 68)))
+                    geometry.BlockedCells.Add(y * 112 + x);
+        if (acid)
+            scene.Projectiles.Add(new ProjectileSnapshot { LevelId = 2, PositionX = 78, PositionY = 71,
+                Behavior = (int)Devilution.Protocol.AuthoritativeProjectileBehavior.AcidPuddle });
+
+        // The original deep-only planner reports commands=0 and revealed=0 on this same scene.
+        Assert.Null(new NativeMeleePursuit(200).Explore(scene, player, geometry));
+        var pursuit = new NativeMeleePursuit(200, exploreShallow: true);
+        Assert.Null(Choose(pursuit, scene));
+        Assert.Equal((78, 71), pursuit.ExploreAfterSearch(scene, player, geometry));
+        Assert.Equal((72, 69), pursuit.ExplorationGoal);
+        Assert.True(pursuit.RevealedTiles > 0);
+
+        // Optional hazard avoidance may fall back, but a real occupant still seals the opening.
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 1_000, LevelId = 2, Alive = true, PositionX = 78, PositionY = 71 });
+        Assert.Null(pursuit.Explore(scene, player, geometry));
+    }
+
     [Fact]
     public void ARevealedGoalPersistsWhileCasterExposureChangesInsteadOfRepeatingTheRecordedTwoCellOscillation()
     {

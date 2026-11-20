@@ -101,6 +101,37 @@ public sealed class NativeJourneySafetyTests
     }
 
     [Fact]
+    public void RecordedShrineDescentRegroupsFromTheCorridorBeforeThePackSurroundsThePortal()
+    {
+        // The third L7->L8 walk at 20937 had ten heals and three Familiars already in range.
+        var scene = Scene(7, 10);
+        scene.Tick = 20937;
+        var player = scene.Players[0];
+        (player.PositionX, player.PositionY, player.Life, player.LifeMaximum) = (64, 55, 8640, 11648);
+        player.LightRadius = 10;
+        player.Inventory.Add(new ItemSnapshot { State = new() {
+            SpellId = (int)NativeTownPortalRetreat.SpellId, SpellSourceKind = ItemSpellSourceKind.ConsumableItem,
+        } });
+        scene.LevelGeometry.Add(new LevelGeometrySnapshot { LevelId = 7, Width = 112, Height = 112 });
+        scene.Monsters.Clear();
+        foreach (var (id, x, y, life) in new[] { (151392301U, 63, 56, 1056), (151392304U, 65, 57, 704), (151392338U, 64, 57, 640) })
+            scene.Monsters.Add(new MonsterSnapshot { EntityId = id, LevelId = 7, Alive = true, NativeMonsterType = 41,
+                NativeAi = "Bat", PositionX = x, PositionY = y, HitPointsQ6 = life });
+
+        var safety = new NativeJourneySafety();
+        using var objective = safety.ProtectShallowReserve();
+        var guard = new NativeCavesTravelGuard(protectShallow: true);
+        Assert.True(NativeTownPortalRetreat.Scrolls(player) > 0);
+        Assert.Equal(10, NativeHealingBeltRefill.Supply(player));
+        Assert.Equal(NativeJourneySafety.TravelPause.Restock, NativeJourneySafety.ObserveTravel(scene, guard,
+            () => safety.Observe(scene, false, false, destination: 8, warriorJourney: true)));
+        Assert.Equal(NativeJourneySafety.Decision.Continue, safety.Observe(scene, false, true, destination: 8, warriorJourney: true));
+        Assert.Equal(NativeJourneySafety.Decision.Continue, safety.Observe(scene, false, false, destination: 6, warriorJourney: true));
+        player.Life = player.LifeMaximum;
+        Assert.Equal(NativeJourneySafety.Decision.Continue, safety.Observe(scene, false, false, destination: 8, warriorJourney: true));
+    }
+
+    [Fact]
     public void RecordedLastPotionWasGoneRatherThanSuppressedWhileEscaping()
     {
         var snapshot = Scene(13, 1); var player = snapshot.Players[0]; var safety = new NativeJourneySafety();

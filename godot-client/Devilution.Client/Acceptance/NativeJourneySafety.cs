@@ -1,3 +1,4 @@
+using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
 
 namespace Devilution.Client.Acceptance;
@@ -14,12 +15,10 @@ internal sealed class NativeJourneySafety
         var player = snapshot.Players.Single();
         if (NativeCavesExitDefense.InterruptShallowTravel(snapshot, player, NativeHealingBeltRefill.Supply(player)))
             return TravelPause.Emergency;
+        var safety = observeSafety();
+        if (safety == Decision.Restock) return TravelPause.Restock;
         if (guard?.Observe(snapshot, player) == true) return TravelPause.Pack;
-        return observeSafety() switch {
-            Decision.Heal => TravelPause.Heal,
-            Decision.Restock => TravelPause.Restock,
-            _ => TravelPause.None,
-        };
+        return safety == Decision.Heal ? TravelPause.Heal : TravelPause.None;
     }
 
     private bool attackChecked;
@@ -58,6 +57,9 @@ internal sealed class NativeJourneySafety
         var hell = NativeHellTravelPolicy.Applies(player.LevelId) || destination.HasValue && NativeHellTravelPolicy.Applies(destination.Value);
         var protectedSupply = Math.Max(reserve, hell ? NativeHellTravelPolicy.EscapeReserve : 0);
         var mustDefend = adjacentOnly && (escaping || !deepFloor && !protectShallowReserve);
+        if (!escaping && protectShallowReserve && destination > player.LevelId
+            && NeedsEarlyShallowRestock(snapshot, player, supply, protectedSupply))
+            return Decision.Restock;
         if (!escaping && !mustDefend && protectedSupply > 0 && supply <= protectedSupply)
             return hell || protectShallowReserve || (long)player.Life * 5 < (long)player.LifeMaximum * 3
                 ? Decision.Restock : Decision.Continue;
@@ -69,6 +71,26 @@ internal sealed class NativeJourneySafety
             && Math.Max(Math.Abs((long)monster.PositionX - player.PositionX), Math.Abs((long)monster.PositionY - player.PositionY)) <= 1);
         return NativeCavesExitDefense.MustRetreat(player, adjacent, supply, protectedSupply, adjacentOnly, escaping)
             ? Decision.Restock : Decision.Continue;
+    }
+
+    /** A corner still permits a Town escape. Keep extra heals for the attackers already in reach of that corner. */
+    private static bool NeedsEarlyShallowRestock(Snapshot snapshot, PlayerSnapshot player, int supply, int reserve)
+    {
+        if ((long)player.Life * 4 > (long)player.LifeMaximum * 3 || supply <= reserve
+            || snapshot.LevelGeometry.FirstOrDefault(level => level.LevelId == player.LevelId) is not { } geometry)
+            return false;
+        var threats = 0;
+        var adjacent = 0;
+        foreach (var monster in snapshot.Monsters) {
+            if (!monster.Alive || monster.IsPlayerMinion || monster.SneakHidden || monster.LevelId != player.LevelId)
+                continue;
+            var distance = Math.Max(Math.Abs(monster.PositionX - player.PositionX), Math.Abs(monster.PositionY - player.PositionY));
+            if (distance > 2 || !AuthoritativeMonsterPresentationVisibility.IsVisible(monster, player.LevelId, geometry,
+                    player.PositionX, player.PositionY, player.LightRadius)) continue;
+            threats++;
+            if (distance <= 1) adjacent++;
+        }
+        return threats >= 3 && adjacent <= 1 && supply <= reserve + threats + 1;
     }
 
     /** Shared world input fences every Warrior loop: a second swing cannot bypass a safety consultation. */

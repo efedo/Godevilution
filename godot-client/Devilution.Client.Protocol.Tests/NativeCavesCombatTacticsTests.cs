@@ -123,6 +123,36 @@ public sealed class NativeCavesCombatTacticsTests
         Assert.False(guard.Observe(scene, player)); // Do not pull back from every shallow encounter.
     }
 
+    [Fact]
+    public void ShallowWithdrawalRevalidatesTheRecordedClearedPointAtTheActualClickBoundary()
+    {
+        var scene = Scene(7);
+        var player = scene.Players[0];
+        var geometry = scene.LevelGeometry[0];
+        geometry.Width = geometry.Height = 112;
+        var guard = new NativeCavesTravelGuard(protectShallow: true);
+        (player.PositionX, player.PositionY) = (55, 54);
+        Assert.False(guard.Observe(scene, player));
+        player.PositionY = 51;
+        scene.Monsters.Add(Enumerable.Range(0, 5).Select(index => new MonsterSnapshot {
+            EntityId = (uint)index + 100, LevelId = 7, Alive = true, PositionX = 53 + index, PositionY = 47,
+        }));
+        Assert.True(guard.Observe(scene, player));
+        Assert.Equal((55, 54), guard.RetreatFrom(scene, player));
+
+        // At 21078 the long walk had already reached (53,50), so following the old pull-back turns
+        // into the approaching pack. Use the current stop tile rather than asking for that detour.
+        scene.Tick = 21078;
+        (player.PositionX, player.PositionY, player.Life, player.LifeMaximum) = (53, 50, 8098, 11648);
+        scene.Monsters.Clear();
+        foreach (var (id, x, y) in new[] { (151392325U, 49, 54), (151392326U, 50, 55), (151392327U, 49, 52),
+            (151392328U, 50, 50), (151392329U, 51, 52), (151392377U, 52, 47) })
+            scene.Monsters.Add(new MonsterSnapshot { EntityId = id, LevelId = 7, Alive = true, PositionX = x, PositionY = y });
+        Assert.Equal((55, 54), guard.Retreat);
+        Assert.Null(guard.RetreatFrom(scene, player));
+        Assert.Equal((53, 50), NativePackWithdrawal.VisiblePoint(guard.RetreatFrom(scene, player), (53, 50), _ => true));
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(5)]
