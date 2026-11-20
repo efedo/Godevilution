@@ -52,7 +52,7 @@ public sealed partial class LocalLauncherBehaviorTests
     }
 
     [Fact]
-    public void PresentationCaptureUsesAFreshWindowedRosterSessionInTheOutputDirectory()
+    public void PresentationCaptureUsesAFreshWindowedRosterSessionUnderTheProfile()
     {
         if (!OperatingSystem.IsWindows()) return;
         var script = BuildPowerShellHarness(["Resolve-PresentationCaptureOutputDirectory", "Get-PresentationCaptureLaunchArguments"], """
@@ -68,12 +68,17 @@ public sealed partial class LocalLauncherBehaviorTests
                     throw 'Capture paths must resolve from the PowerShell location and remain under .local.'
                 }
             } finally { Pop-Location }
-            $launch = Get-PresentationCaptureLaunchArguments 'native-profile' 'Debug' $output
+            $profile = Join-Path $root '.local\native-profile'
+            $launch = Get-PresentationCaptureLaunchArguments $profile 'Debug'
+            $second = Get-PresentationCaptureLaunchArguments $profile 'Debug'
+            $sessions = (Join-Path $profile 'sessions') + [IO.Path]::DirectorySeparatorChar
             if ($launch.Headless -or $launch.Multiplayer -or -not $launch.Automated -or
                 $launch.AcceptancePhase -ne 'PresentationCapture' -or $launch.PersistenceMode -ne 'cohort' -or
-                $launch.CathedralNativeTownProfileDirectory -ne 'native-profile' -or $launch.SessionDirectory -ne $output -or
+                $launch.CathedralNativeTownProfileDirectory -ne $profile -or
+                -not ([IO.Path]::GetFullPath($launch.SessionDirectory)).StartsWith($sessions + 'auto-presentation-debug-', [StringComparison]::OrdinalIgnoreCase) -or
+                $launch.SessionDirectory -eq $second.SessionDirectory -or
                 $launch.TickRateHz -ne 20 -or $launch.QuitAfterSeconds -le 0) {
-                throw 'Presentation capture must use a bounded native roster session in its private output root.'
+                throw 'Presentation capture must use a fresh bounded native roster session under its profile sessions directory.'
             }
             'PASS'
             """, "tools/run-auto-capture.ps1");

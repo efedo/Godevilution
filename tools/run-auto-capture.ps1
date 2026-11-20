@@ -26,10 +26,13 @@ function Get-AutoCaptureLaunchArguments([string]$Profile, [string]$Configuration
     }
 }
 
-function Get-PresentationCaptureLaunchArguments([string]$Profile, [string]$Configuration, [string]$Destination) {
+function Get-PresentationCaptureLaunchArguments([string]$Profile, [string]$Configuration) {
+    # Native Town sessions must live under the profile's sessions directory; evidence is copied out afterwards.
+    $session = Join-Path ([IO.Path]::GetFullPath($Profile)) (
+        'sessions/auto-presentation-' + $Configuration.ToLowerInvariant() + '-' + [guid]::NewGuid().ToString('N'))
     @{
         Automated = $true; AcceptancePhase = 'PresentationCapture'; PersistenceMode = 'cohort'
-        CathedralNativeTownProfileDirectory = $Profile; SessionDirectory = $Destination
+        CathedralNativeTownProfileDirectory = $Profile; SessionDirectory = $session
         ClientBuildConfiguration = $Configuration; TickRateHz = 20; QuitAfterSeconds = 360
     }
 }
@@ -41,6 +44,18 @@ function Resolve-PresentationCaptureOutputDirectory([string]$RepositoryRoot, [st
         throw 'Choose a presentation evidence directory under .local.'
     }
     return $destination
+}
+
+# Copies the client's presentation summary and screenshots out of the session, then removes the session.
+function Copy-PresentationCaptureEvidence([string]$Session, [string]$Destination) {
+    if (-not (Test-Path -LiteralPath $Session -PathType Container)) { return }
+    $summary = Get-ChildItem -LiteralPath $Session -Recurse -File -Filter 'presentationcapture.json' | Select-Object -First 1
+    if ($null -ne $summary) {
+        New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+        Get-ChildItem -LiteralPath $summary.DirectoryName -File | Where-Object Extension -in '.json', '.png' |
+            Copy-Item -Destination $Destination -Force
+        Remove-Item -LiteralPath $Session -Recurse -Force
+    }
 }
 
 function Get-AutoCaptureComparisonRow([string]$Configuration, $Evidence) {
@@ -106,15 +121,20 @@ try {
     foreach ($configuration in $ClientBuildConfiguration) {
         $destination = Join-Path $outputRoot $configuration.ToLowerInvariant()
         if ($Presentation) {
-            $launch = Get-PresentationCaptureLaunchArguments $state.profileDirectory $configuration $destination
+            $launch = Get-PresentationCaptureLaunchArguments $state.profileDirectory $configuration
         } else {
             $env:GODEVILUTION_CLIENT_FRAME_CAPTURE = $destination
             $launch = Get-AutoCaptureLaunchArguments $state.profileDirectory $configuration $Smoke.IsPresent
         }
         if ($GodotExecutable) { $launch.GodotExecutable = $GodotExecutable }
         Write-Host "Capturing $configuration in a normal window (60 FPS + VSync); please leave its controls alone."
-        & (Join-Path $repositoryRoot 'godot-client/run-local-client.ps1') @launch
-        if ($LASTEXITCODE -ne 0) { throw "$configuration capture failed with exit $LASTEXITCODE." }
+        try {
+            & (Join-Path $repositoryRoot 'godot-client/run-local-client.ps1') @launch
+            $exitCode = $LASTEXITCODE
+        } finally {
+            if ($Presentation) { Copy-PresentationCaptureEvidence $launch.SessionDirectory $destination }
+        }
+        if ($exitCode -ne 0) { throw "$configuration capture failed with exit $exitCode." }
         if ($Presentation) {
             Write-Host "Presentation evidence: $(Join-Path $destination 'presentationcapture.json')"
             continue
