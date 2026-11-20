@@ -185,11 +185,11 @@ public partial class HudPresentation : CanvasLayer
             var cell = new Button {
                 CustomMinimumSize = HasNativeHud ? new Vector2(29, 29) : new Vector2(32, 32),
                 ClipText = true, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-                Text = HasNativeHud ? "" : "·", Flat = HasNativeHud,
+                Text = "·",
             };
             var cellIndex = index;
             cell.Pressed += () => SelectOrMoveInventoryItem(cellIndex);
-            if (HasNativeHud) cell.GuiInput += input => HandleNativeInventoryPointer(cellIndex, input);
+            if (HasNativeHud) cell.GuiInput += input => HandleNativeInventoryPointer(cell, cellIndex, input);
             inventoryCells.Add(cell);
             inventoryGrid.AddChild(cell);
         }
@@ -737,14 +737,24 @@ public partial class HudPresentation : CanvasLayer
 
     private void ApplyInventoryGrid(PlayerSnapshot? player)
     {
-        if (!inventoryChanges.ShouldUpdate(inventoryGrid.IsVisibleInTree(), (player?.Inventory, player?.InventoryGrid, selectedInventoryIndex))) return;
+        var temporary = inventoryGrid.IsVisibleInTree();
+        var native = nativeInventorySheet?.IsVisibleInTree() == true;
+        var key = (player?.Inventory, player?.InventoryGrid, selectedInventoryIndex);
+        var updateTemporary = inventoryChanges.ShouldUpdate(temporary, key);
+        var updateNative = nativeGridChanges.ShouldUpdate(native, key);
+        if (!updateTemporary && !updateNative) return;
         inventoryLayout = InventoryLayout.Build(player?.Inventory, player?.InventoryGrid, InventoryColumns, VisibleInventoryRows);
+        if (updateTemporary) PopulateInventoryGrid(player, inventoryCells, native: false);
+        if (updateNative) PopulateInventoryGrid(player, nativeInventoryCells, native: true);
+    }
 
-        for (var cellIndex = 0; cellIndex < inventoryCells.Count; cellIndex++) {
+    private void PopulateInventoryGrid(PlayerSnapshot? player, List<Button> cells, bool native)
+    {
+        for (var cellIndex = 0; cellIndex < cells.Count; cellIndex++) {
             var occupant = inventoryLayout.Occupants[cellIndex];
             var anchor = occupant >= 0 && occupant < inventoryLayout.Anchors.Count ? inventoryLayout.Anchors[occupant] : -1;
-            var cell = inventoryCells[cellIndex];
-            cell.Text = HasNativeHud ? "" : occupant < 0 ? "·" : anchor == cellIndex
+            var cell = cells[cellIndex];
+            cell.Text = native ? "" : occupant < 0 ? "·" : anchor == cellIndex
                 ? selectedInventoryIndex == occupant ? $"[{occupant + 1}]" : $"{occupant + 1}"
                 : "·";
             cell.TooltipText = occupant >= 0 && player is not null && occupant < player.Inventory.Count

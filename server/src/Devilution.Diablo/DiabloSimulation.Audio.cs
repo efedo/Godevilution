@@ -22,16 +22,32 @@ public sealed partial class DiabloSimulation
         return events;
     }
 
+    private AuthoritativeDialogueMessage? ResolveDialogueMessage(int messageId, int? townerId)
+    {
+        if (DialogueMessages?.TryGet(messageId, out var message) == true) return message;
+        return townerId is { } resident ? DiabloNativeAudioCatalog.TownerGreeting(resident, messageId) : null;
+    }
+
+    private DiabloWorldIntentResult SupplyTownerGreetingText(DiabloWorldIntentResult result, int? townerId)
+    {
+        // The authored catalog can override the native greeting. Only fill the missing presentation text.
+        if (townerId is { } resident && result.Events is [var dialogue] && dialogue.Kind == DiabloGameplayEventKind.Dialogue
+            && string.IsNullOrEmpty(dialogue.Text) && DialogueMessages?.TryGet(dialogue.MessageId, out _) != true
+            && DiabloNativeAudioCatalog.TownerGreeting(resident, dialogue.MessageId) is { } message)
+            return result with { Events = [dialogue with { Text = message.Text }] };
+        return result;
+    }
+
     /** Native InitQTextMsg routes speech to the participant receiving the dialogue. */
     private void CollectNativeDialogue(AuthoritativePlayerState player, IEnumerable<DiabloGameplayEvent> events,
         int? townerId = null)
     {
-        if (WorldState.NativeAudio is not { } audio || DialogueMessages is null)
+        if (WorldState.NativeAudio is not { } audio)
             return;
         var recipient = player.EntityId;
         foreach (var dialogue in events) {
             if (dialogue.Kind != DiabloGameplayEventKind.Dialogue
-                || !DialogueMessages.TryGet(dialogue.MessageId, out var message))
+                || ResolveDialogueMessage(dialogue.MessageId, townerId) is not { } message)
                 continue;
 
             var source = dialogue.SourceEntityId == 0 ? recipient : dialogue.SourceEntityId;

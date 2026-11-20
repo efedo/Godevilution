@@ -38,7 +38,7 @@ public partial class HudPresentation
         AddChild(nativeGoldSplit);
     }
 
-    private void HandleNativeInventoryPointer(int cell, InputEvent input)
+    private void HandleNativeInventoryPointer(Button control, int cell, InputEvent input)
     {
         if (input is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right }
             || !currentClientConnected || currentPlayer is not { Life: > 0, HeldItem: null } player
@@ -47,7 +47,7 @@ public partial class HudPresentation
         if (index < 0 || index >= player.Inventory.Count || player.Inventory[index].State is not { } item) return;
         var reference = new PlayerItemReference { Location = PlayerItemLocation.Inventory, Slot = (uint)index, StableItemId = item.StableItemId };
         if (HandleNativeItemUse(reference, player.Inventory[index].ItemSeed, item))
-            inventoryCells[cell].AcceptEvent();
+            control.AcceptEvent();
     }
 
     private void HandleNativeBeltPointer(Button control, InputEvent input)

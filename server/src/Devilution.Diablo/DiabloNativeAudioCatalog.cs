@@ -12,7 +12,8 @@ internal static partial class DiabloNativeAudioCatalog
     private static readonly Lazy<Dictionary<string, (string Cast, string Hit)>> MissileSounds = new(() =>
         Load("Missiles.tsv").Rows.ToDictionary(row => row.Required("id"),
             row => (Optional(row, "castSound"), Optional(row, "hitSound")), StringComparer.Ordinal));
-    private static readonly Lazy<Dictionary<string, string>> DialogueSounds = new(() => Load("Dialogue.tsv").Rows
+    private static readonly Lazy<TsvTable> DialogueTable = new(() => Load("Dialogue.tsv"));
+    private static readonly Lazy<Dictionary<string, string>> DialogueSounds = new(() => DialogueTable.Value.Rows
         .ToDictionary(row => row.Required("txtstrid"), row => Optional(row, "sfxnr"), StringComparer.Ordinal));
     private static readonly string[] ClassNames = ["warrior", "rogue", "sorcerer", "monk", "bard", "barbarian"];
     private static readonly Lazy<Dictionary<string, string>[]> HeroSounds = new(() => ClassNames
@@ -41,6 +42,27 @@ internal static partial class DiabloNativeAudioCatalog
             _ => null,
         };
         return speech is null ? sound : Hero(nativeClass, speech);
+    }
+
+    /** towner.cpp TownerTalk supplies these native greetings. The public text table is in _speech_id order. */
+    internal static AuthoritativeDialogueMessage? TownerGreeting(int towner, int messageId)
+    {
+        var expected = towner switch {
+            0 => "TEXT_GRISWOLD1",
+            1 => "TEXT_PEPIN1",
+            3 => "TEXT_OGDEN1",
+            4 => "TEXT_STORY1",
+            5 => "TEXT_FARNHAM1",
+            6 => "TEXT_ADRIA1",
+            7 => "TEXT_GILLIAN1",
+            8 => "TEXT_WIRT1",
+            _ => null,
+        };
+        if (expected is null || (uint)messageId >= DialogueTable.Value.Rows.Count) return null;
+        var row = DialogueTable.Value.Rows[messageId];
+        return row.Required("txtstrid") == expected
+            ? new(messageId, expected, row.Required("txtstr").Replace("\\n", "\n", StringComparison.Ordinal))
+            : null;
     }
 
     internal static string? Hero(uint classId, string speech) => classId < ClassNames.Length

@@ -9,6 +9,8 @@ contracts stay in their existing guides.
 
 ## 2026-11-20
 
+- Native inventory, spellbook and Town shop panels use the imported artwork and drive authoritative item and trade actions. The character sheet wraps labels beside their native stat fields.
+
 - Depth journeys reserve healing for Town recovery, clear object-route blockers one at a time, and replan Hell revisits as they walk.
 
 - Depth journeys disarm item targeting before transfers, dismiss native dialogue before the next control, and restore the HUD after quick use.

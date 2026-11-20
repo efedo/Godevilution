@@ -220,6 +220,42 @@ public sealed class NativeGameplayAudioTests
         Assert.Empty(simulation.WorldState.DrainNativeAudio(other.EntityId));
     }
 
+    [Theory]
+    [InlineData(0, 188)]
+    [InlineData(1, 169)]
+    [InlineData(3, 160)]
+    [InlineData(4, 150)]
+    [InlineData(5, 200)]
+    [InlineData(6, 212)]
+    [InlineData(7, 179)]
+    [InlineData(8, 224)]
+    public void ShippedTownerGreetingMissingFromAuthoredTableStillPublishesNativeTextAndSpeech(int resident, int message)
+    {
+        var town = new AuthoritativeWorld();
+        town.AddLevel(new(0, 12, 12));
+        var simulation = DiabloSimulationFactory.Instance.Create(new(new StoreCatalog(), DiabloModule.Instance.Rules) {
+            World = town,
+            TownerGreetings = new([new(resident, 0, 5, 5, message)]),
+            DialogueMessages = new([new(11, "TEXT_KING11", "Authored message outside the Town greetings.")]),
+        });
+        var hero = DiabloPlayerTemplate.CreateDefault(0, 200, 0, 0).CreatePlayer();
+        hero.EntityId = 7;
+        hero.PositionX = 4;
+        hero.PositionY = 5;
+        simulation.WorldState.EnableNativeAudio();
+        var random = simulation.RandomState;
+
+        var result = simulation.Execute(hero, new DiabloTalkToTownerIntent(resident), 4, [hero]);
+        Assert.True(result.Succeeded);
+        var dialogue = Assert.Single(result.Events);
+        Assert.Equal(message, dialogue.MessageId);
+        Assert.False(string.IsNullOrWhiteSpace(dialogue.Text));
+        var cue = Assert.Single(simulation.WorldState.DrainNativeAudio(hero.EntityId));
+        if (resident == 4) Assert.Equal("sfx/Cain25", cue.SoundId);
+        Assert.Equal(hero.EntityId, cue.RecipientId);
+        Assert.Equal(random, simulation.RandomState);
+    }
+
     private static AuthoritativePlayerState Player(NativeShrineTestFixture fixture, uint level, uint id)
         => new(0, 0, 3200, 3200, 3200, PlayerAttributesState.Zero, [], [], [],
             fixture.Shrine.PositionX - 1, fixture.Shrine.PositionY, 3200, 1, level, 0,

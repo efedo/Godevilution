@@ -1010,8 +1010,9 @@ public sealed partial class DiabloSimulation
                 worldCommands.EnsureLevelEntryState(participant.LevelId);
         var previousLevelId = player.LevelId;
         using var audio = WorldState.NativeAudio?.Begin(appliedTick, participants);
-        var result = worldCommands.Execute(player, intent, appliedTick, participants);
-        CollectNativeDialogue(player, result.Events, intent is DiabloTalkToTownerIntent talk ? talk.TownerId : null);
+        var townerId = (intent as DiabloTalkToTownerIntent)?.TownerId;
+        var result = SupplyTownerGreetingText(worldCommands.Execute(player, intent, appliedTick, participants), townerId);
+        CollectNativeDialogue(player, result.Events, townerId);
         if (result.Succeeded && player.LevelId != previousLevelId) {
             PublishAvailableProceduralSetPieceOrigins();
             PublishAvailableProceduralQuestPieceOrigins();

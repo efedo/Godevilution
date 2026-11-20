@@ -55,7 +55,6 @@ public partial class HudPresentation
         Place(spellButton, NativeHudGeometry.Spell);
         spellButton.Pressed += () => {
             InterfaceCue?.Invoke(NativeInterfaceCue.Panel);
-            nativeShowSpells = true;
             OpenNativeHudPage(0, spellSources);
         };
         nativePanel.AddChild(spellButton);
@@ -126,6 +125,15 @@ public partial class HudPresentation
         nativePanel.Theme = theme;
         sidePanel!.Theme = theme;
         if (nativeLeftPanel is not null) nativeLeftPanel.Theme = theme;
+        if (nativeRightPanel is not null) nativeRightPanel.Theme = theme;
+        if (nativeTownStore is not null) nativeTownStore.Theme = theme;
+        ApplyNativeStoreTheme();
+        if (nativeFont is not null) {
+            var compactFont = new FontVariation { BaseFont = nativeFont };
+            compactFont.SetSpacing(TextServer.SpacingType.Glyph, -1);
+            foreach (var caption in nativeCharacterLabels)
+                caption.AddThemeFontOverride("font", compactFont);
+        }
         statusPanel.Theme = theme;
         victory.Theme = theme;
         if (nativeGoldSplit is not null) nativeGoldSplit.Theme = theme;
@@ -145,7 +153,7 @@ public partial class HudPresentation
 
     private void ActivateNativePanelButton(int index)
     {
-        if (nativePanel is null) return;
+        if (nativePanel is null || NativeTownStoreVisible) return;
         InterfaceCue?.Invoke(NativeInterfaceCue.Panel);
         switch (index) {
         case 0: ToggleNativeLeftSheet(nativeCharacterSheet!); break;
@@ -153,16 +161,13 @@ public partial class HudPresentation
         case 2: ToggleNativeAutomap(); break;
         case 3:
             if (sidePanel!.Visible) CloseNativeSidePanel();
-            else {
-                nativeShowSpells = false;
-                OpenNativeHudPage(0);
-            }
+            else OpenNativeHudPage(0);
             layoutDirty = true;
             hudChanges.Invalidate();
             spellChanges.Invalidate();
             break;
-        case 4: ToggleNativeSide(1, nativeInventorySheet); break;
-        case 5: ToggleNativeSide(0, nativeSpellbook); break;
+        case 4: ToggleNativeRightSheet(nativeInventorySheet!); break;
+        case 5: ToggleNativeRightSheet(nativeSpellbook!); break;
         case 6:
             nativeTalkOpen = !nativeTalkOpen;
             nativePanel.QueueRedraw();
@@ -171,15 +176,36 @@ public partial class HudPresentation
         }
     }
 
-    private void ToggleNativeSide(int page, Control? board)
+    private void ToggleNativeRightSheet(Control sheet)
     {
-        var spells = ReferenceEquals(board, nativeSpellbook);
-        if (sidePanel!.Visible && sections.CurrentTab == page && spells == nativeShowSpells) {
-            CloseNativeSidePanel();
-        } else {
-            nativeShowSpells = spells;
-            OpenNativeHudPage(page, board);
+        if (sheet.IsVisibleInTree()) HideNativeRightPanel();
+        else ShowNativeRightSheet(sheet);
+    }
+
+    private void ShowNativeRightSheet(Control sheet)
+    {
+        if (sidePanel!.Visible) HideNativeSidePanel();
+        var inventory = ReferenceEquals(sheet, nativeInventorySheet);
+        if (!inventory) {
+            nativeInventoryDrag = null;
+            CloseNativeGoldSplit();
         }
+        nativeInventorySheet!.Visible = inventory;
+        nativeSpellbook!.Visible = !inventory;
+        nativeRightPanel!.Show();
+        layoutDirty = true;
+        hudChanges.Invalidate();
+        ApplyNativeSpellFrames();
+    }
+
+    private void HideNativeRightPanel()
+    {
+        if (nativeRightPanel?.Visible != true) return;
+        nativeRightPanel.Hide();
+        nativeInventoryDrag = null;
+        CloseNativeGoldSplit();
+        layoutDirty = true;
+        hudChanges.Invalidate();
     }
 
     private void CloseNativeSidePanel()
@@ -200,9 +226,9 @@ public partial class HudPresentation
 
     private void OpenNativeHudPage(int page, Control? scrollTo = null)
     {
+        HideNativeRightPanel();
         sidePanel!.Show();
         sections.CurrentTab = page;
-        if (page == 0) nativeSpellbook!.Visible = nativeShowSpells;
         layoutDirty = true;
         hudChanges.Invalidate();
         if (scrollTo is not null && sections.GetChild(page) is ScrollContainer scroll)
@@ -229,7 +255,7 @@ public partial class HudPresentation
         nativeMainRect = geometry.Main;
         var main = ToRect(geometry.Main, scale);
         var leftOpen = nativeLeftPanel!.Visible;
-        var rightOpen = sidePanel!.Visible;
+        var rightOpen = sidePanel!.Visible || nativeRightPanel!.Visible;
         var durabilityStart = NativeHudGeometry.DurabilityStart(geometry.Main, geometry.Left, geometry.Right, leftOpen, rightOpen);
         if (nativeDurabilityStart != durabilityStart) {
             nativeDurabilityStart = durabilityStart;
@@ -247,7 +273,9 @@ public partial class HudPresentation
             nativeLeftPanel.Position = left.Position;
             nativeLeftPanel.Scale = nativePanel.Scale;
         }
-        if (rightOpen) {
+        nativeRightPanel!.Position = nativeInventoryOrigin;
+        nativeRightPanel.Scale = nativePanel.Scale;
+        if (sidePanel.Visible) {
             var side = ToRect(geometry.Right, scale);
             var tabHeight = Math.Max(0, sections.GetTabBar().GetCombinedMinimumSize().Y + 4);
             sidePanel.Scale = nativePanel.Scale;
@@ -276,6 +304,7 @@ public partial class HudPresentation
             nativeDialogue.Position = new Vector2((size.X - nativeDialogue.Size.X * scale) / 2, Math.Max(0, (main.Position.Y - nativeDialogue.Size.Y * scale) / 2));
         if (nativeGoldSplit is not null) nativeGoldSplit.Scale = nativePanel.Scale;
         if (nativeDialogue is not null) nativeDialogue.Scale = nativePanel.Scale;
+        PlaceNativeTownStore(size, main, scale);
         nativeMapCanvas?.QueueRedraw();
     }
 
@@ -286,6 +315,7 @@ public partial class HudPresentation
         var native = position / scale;
         return NativeHudGeometry.CoversFlaskDome(nativeMainRect, native.X, native.Y)
             || Covers(nativePanel) || Covers(sidePanel) || Covers(nativeLeftPanel)
+            || Covers(nativeRightPanel) || NativeTownStoreVisible
             || Covers(nativeGoldSplit) || Covers(nativeDialogue);
 
         bool Covers(Control? panel) => panel?.IsVisibleInTree() == true && panel.GetGlobalRect().HasPoint(position);
@@ -302,13 +332,25 @@ public partial class HudPresentation
             ApplyNativeSpellFrames();
             nativeFlaskKey = null;
             nativeDialogue?.QueueRedraw();
+            nativeTownStore?.QueueRedraw();
+            nativeInventorySheet?.QueueRedraw();
+            nativeSpellbook?.QueueRedraw();
+            nativeCharacterSheet?.QueueRedraw();
+            foreach (var button in nativeStatButtons) button.QueueRedraw();
             nativeGoldSplit?.QueueRedraw();
             nativeMapCanvas?.QueueRedraw();
             nativeLootCanvas?.QueueRedraw();
         }
         var service = new NativeHudService(player?.ActiveStoreId ?? 0, player?.StashOpen == true);
-        if (service != nativeService && service.Page is { } page) OpenNativeHudPage(page);
+        if (service != nativeService && service.Page is { } page) {
+            if (page == 2 && !sidePanel!.Visible)
+                ShowNativeStore(service.StoreId);
+            else
+                OpenNativeHudPage(page);
+        }
         if (nativeService.DismissesPage(service, sections.CurrentTab)) HideNativeSidePanel();
+        if (nativeService.StoreId != 0 && service.StoreId == 0 && NativeTownStoreVisible)
+            ResetNativeTownStore();
         nativeService = service;
 
         var flasks = (player?.Life ?? 0, player?.LifeMaximum ?? 0,
@@ -324,6 +366,8 @@ public partial class HudPresentation
             nativePanel.QueueRedraw();
         }
         ApplyNativeHudPages(snapshot, player, events, eventEnd);
+        ApplyNativeTownStore(snapshot?.ActiveStore, player);
+        if (player is null) HideNativeRightPanel();
         if (player is null && (sidePanel!.Visible || nativeLeftPanel!.Visible)) {
             sidePanel.Hide();
             nativeLeftPanel!.Hide();

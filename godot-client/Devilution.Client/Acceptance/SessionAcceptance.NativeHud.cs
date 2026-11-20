@@ -30,6 +30,7 @@ public partial class SessionAcceptance
         Require(main.ObservedSnapshot!.Players.Single() is { ActiveStoreId: 0, StashOpen: false },
             "Close the active Town service before using the native playfield.");
         await CloseNativeHudTabsAsync((TabContainer)main.FindChild("HudSections", true, false));
+        await CloseNativeRightSheetAsync(main);
     }
 
     private async Task ClickNativePlayfieldAsync(Main main, int x, int y, bool walk)
@@ -46,18 +47,62 @@ public partial class SessionAcceptance
         return point;
     }
 
-    private Task WithNativeItemPanelAsync(TabContainer sections, HudPresentation hud, Func<Task> use)
-        => AcceptanceControlLayout.OnPageAsync(
-            () => sections.IsVisibleInTree() || !hud.HasNativeHud ? sections.CurrentTab : null,
-            page => page is int index ? SelectTab(sections, index) : CloseNativeHudTabsAsync(sections),
-            use, hud.ClearItemSelection);
+    private async Task WithNativeItemPanelAsync(TabContainer sections, HudPresentation hud, Func<Task> use)
+    {
+        if (!hud.HasNativeHud) {
+            await AcceptanceControlLayout.OnPageAsync(() => sections.CurrentTab,
+                page => page is int index ? SelectTab(sections, index) : Task.CompletedTask, use, hud.ClearItemSelection);
+            return;
+        }
+        var right = OpenNativeRightSheet(hud);
+        var page = sections.IsVisibleInTree() ? sections.CurrentTab : (int?)null;
+        try {
+            await use();
+        } finally {
+            hud.ClearItemSelection();
+            if (page is int index) {
+                await SelectTab(sections, index);
+            } else if (right is { } name) {
+                await OpenNativeRightSheetAsync(hud, name);
+            } else {
+                await CloseNativeRightSheetAsync(hud);
+                await CloseNativeHudTabsAsync(sections);
+            }
+        }
+    }
+
+    private static string? OpenNativeRightSheet(Node root)
+        => IsPresentationControlVisible(root, "NativeInventorySheet") ? "Inventory"
+            : IsPresentationControlVisible(root, "NativeSpellbook") ? "Spellbook" : null;
+
+    private async Task OpenNativeRightSheetAsync(Node root, string name)
+    {
+        if (OpenNativeRightSheet(root) == name) return;
+        await ClickPresentationControl(root, $"Native{name}Button");
+        await Until(() => OpenNativeRightSheet(root) == name, $"The native {name} did not open.", 5);
+    }
+
+    private async Task CloseNativeRightSheetAsync(Node root)
+    {
+        if (OpenNativeRightSheet(root) is not { } name) return;
+        await ClickPresentationControl(root, $"Native{name}Button");
+        await Until(() => OpenNativeRightSheet(root) is null, "The native right panel did not close.", 5);
+    }
+
+    private async Task<Button> RevealNativeInventoryCellAsync(Main main, int cell)
+    {
+        await OpenNativeRightSheetAsync(main, "Inventory");
+        var button = (Button)main.FindChild($"NativeInventoryCell{cell}", true, false);
+        await WaitForHudControlLayoutAsync(button, () => GetViewport().GetVisibleRect(), () => { },
+            $"Native inventory cell {cell}", requireEnabled: true);
+        return button;
+    }
 
     private async Task ClickEquipmentSlotAsync(Main main, TabContainer sections, uint slot)
     {
         if (main.FindChild($"NativeEquipment{slot}", true, false) is Button native) {
-            await RevealControl(sections, 1, native);
-            Require(!native.Disabled, $"Native equipment slot {slot} is disabled.");
-            await Click(() => native.GetGlobalRect().GetCenter());
+            await OpenNativeRightSheetAsync(main, "Inventory");
+            await ClickPresentationButton(native);
         } else {
             await ClickListItem(sections, 1, (ItemList)main.FindChild("EquipmentItems", true, false), checked((int)slot));
         }

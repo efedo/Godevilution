@@ -8,7 +8,7 @@ namespace Devilution.Client;
 public partial class HudPresentation
 {
     private Control? nativeCharacterSheet, nativeInventorySheet, nativeSpellbook, nativeQuestLog;
-    private Control? nativeDialogue;
+    private Control? nativeDialogue, nativeRightPanel;
     internal event Action? NativeDialogueDismissed;
 
     internal bool TryDismissNativeDialogue()
@@ -19,12 +19,15 @@ public partial class HudPresentation
         return true;
     }
     private Label? nativeDialogueText, nativeQuestText;
-    private readonly List<Button> nativeEquipmentButtons = [], nativeSpellRows = [];
+    private readonly List<Button> nativeSpellRows = [];
+    private readonly List<Label> nativeSpellTitles = [], nativeSpellDetails = [];
+    private readonly List<Label> nativeCharacterLabels = [];
+    private readonly Button[] nativeStatButtons = new Button[4];
     private readonly Button[] nativeSpellTabs = new Button[4];
     private readonly Label[] nativeStatValues = new Label[8];
     private readonly Label[] nativeCombatValues = new Label[6];
-    private Label? nativeIdentity, nativeClass, nativeLevel, nativeExperience, nativeNextExperience, nativeGold, nativeLife, nativeMana, nativeStatPoints;
-    private bool nativeShowSpells;
+    private Label? nativeIdentity, nativeClass, nativeLevel, nativeExperience, nativeNextExperience, nativeGold, nativeStatPoints;
+    private Label? nativeLife, nativeMana, nativeCurrentLife, nativeCurrentMana;
     private int nativeSpellPage;
     private IReadOnlyList<AuthoritativeSpellSource> nativeSpellSources = [];
     private AuthoritativeSpellSource? nativeSelectedSpell;
@@ -32,84 +35,65 @@ public partial class HudPresentation
         uint Level, uint CharacterLevel, int Mana, object? Equipment, bool SourcesVisible)? spellFrameKey;
     private GameEvent? nativeLastDialogue;
     private ulong nativeEventEnd;
-    private RepeatedFieldKey? nativeEquipmentKey;
     private static readonly uint[][] NativeSpellPages = [
         [0, 1, 30, 31, 2, 34, 20], [32, 6, 33, 3, 7, 4, 8],
         [10, 11, 29, 12, 15, 14, 13], [18, 21, 23, 24, 36, 35, 25],
     ];
-    private readonly record struct RepeatedFieldKey(object? Equipment, uint? Selected, string Palette);
+    internal event Action<AuthoritativeSpellSource>? NativeSpellReadied;
 
     private void InstallNativeHudPages()
     {
-        var hero = NativePageBody(0);
-        nativeCharacterSheet = AddNativeBoard(hero, "NativeCharacterSheet", "data/charbg");
+        nativeLeftPanel = CreateNativeSidePanel("NativeLeftPanel");
+        nativeRightPanel = CreateNativeSidePanel("NativeRightPanel");
+        nativeCharacterSheet = AddNativeBoard(nativeLeftPanel, "NativeCharacterSheet", "data/charbg");
         nativeIdentity = NativeField(nativeCharacterSheet, new(9, 14, 150, 24));
         nativeClass = NativeField(nativeCharacterSheet, new(161, 14, 149, 24));
         nativeLevel = NativeField(nativeCharacterSheet, new(57, 52, 57, 24));
         nativeExperience = NativeField(nativeCharacterSheet, new(211, 52, 99, 24));
         nativeNextExperience = NativeField(nativeCharacterSheet, new(211, 80, 99, 24));
-        NativeField(nativeCharacterSheet, new(109, 80, 99, 24)).Text = "Next level";
         nativeGold = NativeField(nativeCharacterSheet, new(211, 127, 99, 24));
-        NativeField(nativeCharacterSheet, new(5, 52, 49, 24)).Text = "Level";
-        NativeField(nativeCharacterSheet, new(109, 52, 99, 24)).Text = "Experience";
-        NativeField(nativeCharacterSheet, new(211, 104, 99, 20)).Text = "Gold";
-        NativeField(nativeCharacterSheet, new(88, 108, 45, 24)).Text = "Base";
-        NativeField(nativeCharacterSheet, new(135, 108, 45, 24)).Text = "Now";
-        var attributeNames = new[] { "Strength", "Magic", "Dexterity", "Vitality" };
-        var pointsY = new[] { 135, 163, 191, 219 };
-        var statButtons = new[] { allocateStrength, allocateMagic, allocateDexterity, allocateVitality };
-        for (var i = 0; i < pointsY.Length; i++) {
-            var y = pointsY[i];
-            NativeField(nativeCharacterSheet, new(0, y, 88, 24)).Text = attributeNames[i];
+        foreach (var caption in NativeCharacterPanelLayout.Captions) {
+            var label = NativeField(nativeCharacterSheet, caption.Bounds);
+            label.Text = caption.Text;
+            label.ClipText = false;
+            label.AutowrapMode = TextServer.AutowrapMode.Word;
+            label.HorizontalAlignment = caption.Centered ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+            label.AddThemeConstantOverride("line_spacing", 0);
+            label.AddThemeConstantOverride("shadow_offset_x", -2);
+            label.AddThemeConstantOverride("shadow_offset_y", 2);
+            label.AddThemeColorOverride("font_shadow_color", Colors.Black);
+            label.AddThemeColorOverride("font_color", Colors.White);
+            nativeCharacterLabels.Add(label);
+        }
+        string[] attributeNames = ["Strength", "Magic", "Dexterity", "Vitality"];
+        PlayerAttribute[] attributes = [PlayerAttribute.Strength, PlayerAttribute.Magic, PlayerAttribute.Dexterity, PlayerAttribute.Vitality];
+        for (var i = 0; i < attributeNames.Length; i++) {
+            var y = NativeCharacterPanelLayout.AttributeRows[i];
             nativeStatValues[2 * i] = NativeField(nativeCharacterSheet, new(88, y, 45, 24));
             nativeStatValues[2 * i].Name = $"Native{attributeNames[i]}Base";
             nativeStatValues[2 * i + 1] = NativeField(nativeCharacterSheet, new(135, y, 45, 24));
-            var button = statButtons[i];
-            button.Reparent(nativeCharacterSheet, keepGlobalTransform: false);
-            button.Text = "";
-            button.Flat = true;
+            var attribute = attributes[i];
+            var button = new Button { Name = $"NativeAllocate{attribute}", Flat = true, FocusMode = Control.FocusModeEnum.None,
+                TooltipText = $"Increase {attribute}", Disabled = true, Visible = false };
             Place(button, NativeHudGeometry.StatButtons[i]);
-            button.ButtonDown += nativeCharacterSheet.QueueRedraw;
-            button.ButtonUp += nativeCharacterSheet.QueueRedraw;
+            button.Pressed += () => AllocateAttributeRequested?.Invoke(attribute);
+            button.ButtonDown += button.QueueRedraw;
+            button.ButtonUp += button.QueueRedraw;
+            var frame = 1 + i * 2;
+            button.ZIndex = 1;
+            button.Draw += () => DrawNativeFrame(button, "data/charbut", frame + (button.IsPressed() ? 1 : 0), Vector2.Zero);
+            nativeCharacterSheet.AddChild(button);
+            nativeStatButtons[i] = button;
         }
         nativeStatPoints = NativeField(nativeCharacterSheet, new(88, 248, 45, 24));
-        NativeField(nativeCharacterSheet, new(2, 248, 86, 24)).Text = "Stat points";
-        NativeField(nativeCharacterSheet, new(6, 284, 82, 24)).Text = "Life";
-        NativeField(nativeCharacterSheet, new(6, 312, 82, 24)).Text = "Mana";
-        nativeLife = NativeField(nativeCharacterSheet, new(88, 284, 92, 24));
-        nativeMana = NativeField(nativeCharacterSheet, new(88, 312, 92, 24));
-        string[] combatNames = ["Armor class", "Chance to hit", "Damage", "Resist magic", "Resist fire", "Resist lightning"];
-        int[] combatRows = [163, 191, 219, 256, 284, 313];
-        for (var i = 0; i < combatRows.Length; i++) {
-            NativeField(nativeCharacterSheet, new(180, combatRows[i], 73, 24)).Text = combatNames[i];
-            nativeCombatValues[i] = NativeField(nativeCharacterSheet, new(253, combatRows[i], 57, 24));
-        }
-        nativeCharacterSheet.Draw += () => {
-            for (var i = 0; i < statButtons.Length; i++)
-                if (!statButtons[i].Disabled)
-                    DrawNativeFrame(nativeCharacterSheet, "data/charbut", 1 + i * 2 + (statButtons[i].IsPressed() ? 1 : 0),
-                        ToRect(NativeHudGeometry.StatButtons[i], 1).Position);
-        };
-        attributes.Hide();
-        BuildNativeSpellbook(hero);
-
-        var items = NativePageBody(1);
-        nativeInventorySheet = AddNativeBoard(items, "NativeInventorySheet", null);
-        nativeInventorySheet.Draw += () => DrawNativeFrame(nativeInventorySheet,
-            NativeHudGeometry.InventorySheet(currentPlayer?.CharacterClassId ?? 0), 0, Vector2.Zero);
-        inventoryGrid.Reparent(nativeInventorySheet, keepGlobalTransform: false);
-        inventoryGrid.AddThemeConstantOverride("h_separation", 0);
-        inventoryGrid.AddThemeConstantOverride("v_separation", 0);
-        var cell = NativeHudGeometry.InventoryCell(0);
-        Place(inventoryGrid, cell with { Width = 290, Height = 116 });
-        for (var i = 0; i < NativeHudGeometry.Equipment.Length; i++) {
-            var slot = (uint)i;
-            var button = new Button { Name = $"NativeEquipment{i}", Flat = true, TooltipText = $"Equipment slot {i}" };
-            Place(button, NativeHudGeometry.Equipment[i]);
-            button.Pressed += () => SelectEquipmentSlot(slot);
-            nativeInventorySheet.AddChild(button);
-            nativeEquipmentButtons.Add(button);
-        }
+        nativeLife = NativeField(nativeCharacterSheet, new(88, 284, 45, 24));
+        nativeMana = NativeField(nativeCharacterSheet, new(88, 312, 45, 24));
+        nativeCurrentLife = NativeField(nativeCharacterSheet, new(135, 284, 45, 24));
+        nativeCurrentMana = NativeField(nativeCharacterSheet, new(135, 312, 45, 24));
+        for (var i = 0; i < nativeCombatValues.Length; i++)
+            nativeCombatValues[i] = NativeField(nativeCharacterSheet, new(253, NativeCharacterPanelLayout.CombatRows[i], 57, 24));
+        BuildNativeSpellbook();
+        BuildNativeInventory();
 
         var trade = NativePageBody(2);
         trade.GetParent<ScrollContainer>().Draw += () => DrawNativeTextBorder(trade.GetParent<ScrollContainer>());
@@ -117,39 +101,39 @@ public partial class HudPresentation
         stashGrid.AddThemeConstantOverride("h_separation", 0);
         stashGrid.AddThemeConstantOverride("v_separation", 0);
 
-        var world = NativePageBody(4);
-        nativeQuestLog = AddNativeBoard(world, "NativeQuestLog", "data/quest", first: false);
+        nativeQuestLog = AddNativeBoard(nativeLeftPanel, "NativeQuestLog", "data/quest");
         nativeQuestText = NativeField(nativeQuestLog, new(31, 45, 258, 280));
         nativeQuestText.HorizontalAlignment = HorizontalAlignment.Left;
         nativeQuestText.VerticalAlignment = VerticalAlignment.Top;
         nativeQuestText.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         NativeField(nativeQuestLog, new(30, 14, 260, 24)).Text = "Quest Log";
-        nativeLeftPanel = new Control {
-            Name = "NativeLeftPanel", Size = new Vector2(320, 352), Visible = false, ZIndex = 2,
-            MouseFilter = Control.MouseFilterEnum.Stop, TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
-        };
-        AddChild(nativeLeftPanel);
-        nativeCharacterSheet.Reparent(nativeLeftPanel, keepGlobalTransform: false);
-        nativeQuestLog.Reparent(nativeLeftPanel, keepGlobalTransform: false);
-        Place(nativeCharacterSheet, new(0, 0, 320, 352));
-        Place(nativeQuestLog, new(0, 0, 320, 352));
         nativeQuestLog.Hide();
         BuildNativeDialogue();
         BuildNativeGoldSplit();
+        BuildNativeTownStore();
     }
 
     private VBoxContainer NativePageBody(int page)
         => sections.GetChild<ScrollContainer>(page).GetChild<VBoxContainer>(0);
 
-    private Control AddNativeBoard(VBoxContainer page, string name, string? backdrop, bool first = true)
+    private Control CreateNativeSidePanel(string name)
+    {
+        var panel = new Control {
+            Name = name, Size = new Vector2(NativeHudGeometry.SideWidth, NativeHudGeometry.SideHeight),
+            Visible = false, ZIndex = 2, TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+        };
+        AddChild(panel);
+        return panel;
+    }
+
+    private Control AddNativeBoard(Control parent, string name, string? backdrop)
     {
         var board = new Control {
-            Name = name, CustomMinimumSize = new Vector2(320, 352), MouseFilter = Control.MouseFilterEnum.Ignore,
-            SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin, TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+            Name = name, Size = new Vector2(NativeHudGeometry.SideWidth, NativeHudGeometry.SideHeight),
+            MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         if (backdrop is not null) board.Draw += () => DrawNativeFrame(board, backdrop, 0, Vector2.Zero);
-        page.AddChild(board);
-        if (first) page.MoveChild(board, 0);
+        parent.AddChild(board);
         return board;
     }
 
@@ -180,30 +164,39 @@ public partial class HudPresentation
         return field;
     }
 
-    private void BuildNativeSpellbook(VBoxContainer hero)
+    private void BuildNativeSpellbook()
     {
-        nativeSpellbook = AddNativeBoard(hero, "NativeSpellbook", "data/spellbk", first: false);
-        hero.MoveChild(nativeSpellbook, 1);
+        nativeSpellbook = AddNativeBoard(nativeRightPanel!, "NativeSpellbook", "data/spellbk");
         nativeSpellbook.Hide();
         nativeSpellbook.Draw += () =>
-            DrawNativeFrame(nativeSpellbook, "data/spellbkb", nativeSpellPage, new Vector2(7 + 76 * nativeSpellPage, 320));
+            DrawNativeFrame(nativeSpellbook, "data/spellbkb", nativeSpellPage, ToRect(NativeSpellbookDetails.Tab(nativeSpellPage), 1).Position);
         for (var row = 0; row < 7; row++) {
             var i = row;
             var button = new Button {
                 Name = $"NativeSpellRow{i}", Flat = true, Alignment = HorizontalAlignment.Left,
                 ClipText = true, IconAlignment = HorizontalAlignment.Left, ExpandIcon = false,
+                VerticalIconAlignment = VerticalAlignment.Center, FocusMode = Control.FocusModeEnum.None,
             };
-            Place(button, new(11, 18 + row * 43, 287, 38));
+            var bounds = NativeSpellbookDetails.Row(row);
+            button.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
+            Place(button, bounds.Icon);
             button.Pressed += () => {
-                if (NativeBookSource(i) is { } source) SpellSourceSelected?.Invoke(source.Key);
+                if (NativeBookSource(i) is { } source) NativeSpellReadied?.Invoke(source);
             };
             nativeSpellbook.AddChild(button);
             nativeSpellRows.Add(button);
+            var title = NativeField(nativeSpellbook, bounds.Title);
+            title.Name = $"NativeSpellTitle{i}";
+            title.HorizontalAlignment = HorizontalAlignment.Left;
+            nativeSpellTitles.Add(title);
+            var detail = NativeField(nativeSpellbook, bounds.Detail);
+            detail.HorizontalAlignment = HorizontalAlignment.Left;
+            nativeSpellDetails.Add(detail);
         }
         for (var tab = 0; tab < nativeSpellTabs.Length; tab++) {
             var i = tab;
             var button = new Button { Name = $"NativeSpellbookPage{i + 1}", Flat = true, TooltipText = $"Spellbook page {i + 1}" };
-            Place(button, new(7 + tab * 76, 320, 76, 29));
+            Place(button, NativeSpellbookDetails.Tab(tab));
             button.Pressed += () => {
                 nativeSpellPage = i;
                 ApplyNativeSpellFrames();
@@ -256,16 +249,19 @@ public partial class HudPresentation
         for (var i = 0; i < nativeSpellRows.Count; i++) {
             var button = nativeSpellRows[i];
             var source = NativeBookSource(i);
-            button.Visible = source is not null;
+            var detail = nativeSpellDetails[i];
+            var title = nativeSpellTitles[i];
+            button.Visible = title.Visible = detail.Visible = source is not null;
             button.Disabled = source is null || !currentClientConnected;
-            if (source is not null) {
-                button.Text = source.DisplayName;
+            if (source is not null && currentPlayer is { } player) {
+                title.Text = NativeSpellbookDetails.Title(source);
+                detail.Text = NativeSpellbookDetails.Describe(source, player, catalog.SpellInfo(source.SpellId));
                 button.Icon = NativeSpellIcon(catalog, "data/spelli2", source, spellbook: true);
-                button.TooltipText = source.DisplayName;
+                button.TooltipText = $"{title.Text}\n{detail.Text}";
                 if (source.Key == nativeSelectedSpell?.Key)
-                    button.AddThemeColorOverride("font_color", highContrastToggle.ButtonPressed ? Colors.White : new Color("fff4ad"));
+                    title.AddThemeColorOverride("font_color", highContrastToggle.ButtonPressed ? Colors.White : new Color("fff4ad"));
                 else
-                    button.RemoveThemeColorOverride("font_color");
+                    title.RemoveThemeColorOverride("font_color");
             }
         }
         nativeSpellbook.QueueRedraw();
@@ -319,14 +315,19 @@ public partial class HudPresentation
             nativeNextExperience!.Text = player is null ? "" : player.CharacterLevel >= 50 ? "None"
                 : nativeUi!.Catalog!.NextLevelExperience(player.CharacterLevel)?.ToString("N0") ?? "";
             nativeGold!.Text = player?.Gold.ToString("N0") ?? "";
-            nativeLife!.Text = player is null ? "" : $"{player.LifeMaximum >> 6}    {Math.Max(player.Life, 0) >> 6}";
-            nativeMana!.Text = player is null ? "" : $"{player.ManaMaximum >> 6}    {player.Mana >> 6}";
+            nativeLife!.Text = player is null ? "" : (player.LifeMaximum >> 6).ToString();
+            nativeCurrentLife!.Text = player is null ? "" : (Math.Max(player.Life, 0) >> 6).ToString();
+            nativeMana!.Text = player is null ? "" : ((player.HasNativeManaMaximum ? player.NativeManaMaximum : player.ManaMaximum) >> 6).ToString();
+            nativeCurrentMana!.Text = player is null ? "" : ((player.HasNativeMana ? player.NativeMana : player.Mana) >> 6).ToString();
             nativeStatPoints!.Text = player?.StatPoints > 0 ? player.StatPoints.ToString() : "";
             var stats = player?.Attributes;
             var values = new[] { stats?.Strength, stats?.Magic, stats?.Dexterity, stats?.Vitality };
             for (var i = 0; i < values.Length; i++) {
                 nativeStatValues[i * 2].Text = values[i]?.Base.ToString() ?? "";
                 nativeStatValues[i * 2 + 1].Text = values[i]?.Current.ToString() ?? "";
+                var available = currentClientConnected && player is { Life: > 0, StatPoints: > 0 };
+                nativeStatButtons[i].Disabled = !available;
+                nativeStatButtons[i].Visible = available;
             }
             if (player is not null) {
                 var combat = NativeCharacterSheetStats.From(player);
@@ -339,22 +340,7 @@ public partial class HudPresentation
             } else foreach (var value in nativeCombatValues) value.Text = "";
             nativeCharacterSheet.QueueRedraw();
         }
-        if (nativeInventorySheet?.IsVisibleInTree() == true) {
-            var key = new RepeatedFieldKey(player?.Equipment, selectedEquipmentSlot, nativePalette);
-            if (key != nativeEquipmentKey) {
-                nativeEquipmentKey = key;
-                for (var i = 0; i < nativeEquipmentButtons.Count; i++) {
-                    var button = nativeEquipmentButtons[i];
-                    var item = player?.Equipment.FirstOrDefault(item => item.Slot == i)?.State;
-                    button.Disabled = player is null || !currentClientConnected;
-                    button.TooltipText = item is null ? "Empty equipment slot" : DescribeItem(item);
-                    NativeCellIcon(button, item);
-                    if (itemCellIcons.TryGetValue(button, out var icon))
-                        icon.Position = (button.Size - icon.Size) / 2;
-                }
-                nativeInventorySheet.QueueRedraw();
-            }
-        }
+        ApplyNativeInventoryEquipment(player);
         if (nativeQuestLog?.IsVisibleInTree() == true)
             nativeQuestText!.Text = string.Join("\n\n", snapshot?.Quests.Where(quest => quest.Logged && !quest.Unavailable)
                 .OrderBy(quest => quest.Completed).ThenBy(quest => quest.LevelId).ThenBy(quest => quest.QuestId)
@@ -369,8 +355,14 @@ public partial class HudPresentation
         nativeLastDialogue = latest;
         nativeTalkText = AuthoritativeDialoguePresentation.Format(latest.Dialogue);
         if (nativeTalkOpen) nativePanel!.QueueRedraw();
-        if (player.ActiveStoreId != 0 || nativeDialogue is null) return;
-        nativeDialogueText!.Text = nativeTalkText;
+        if (TryShowNativeResidentMenu(snapshot, player, latest.Dialogue) || player.ActiveStoreId != 0) return;
+        ShowNativeDialogue(nativeTalkText);
+    }
+
+    private void ShowNativeDialogue(string text)
+    {
+        if (nativeDialogue is null) return;
+        nativeDialogueText!.Text = text;
         if (nativeUi?.Font(30, nativePalette) is { } font)
             nativeDialogueText.AddThemeFontOverride("font", font);
         nativeDialogue.Show();

@@ -20,10 +20,12 @@ public partial class HudPresentation
     {
         if (nativeItemIconBinding == (hash, level)) return;
         nativeItemIconBinding = (hash, level); nativeItemIcons.Bind(hash, level);
-        inventoryChanges.Invalidate(); beltChanges.Invalidate(); equipmentChanges.Invalidate();
+        inventoryChanges.Invalidate(); InvalidateNativeInventoryIcons(); beltChanges.Invalidate(); equipmentChanges.Invalidate();
         storeChanges.Invalidate(); stashChanges.Invalidate(); quickBeltChanges.Invalidate();
         heldNativeNeedsRefresh = true;
     }
+    partial void InvalidateNativeInventoryIcons();
+
     private void UpdateNativeHeldPosition()
     {
         if (heldNativeIcon is { Visible: true }) {

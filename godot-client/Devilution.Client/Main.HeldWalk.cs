@@ -41,7 +41,7 @@ public partial class Main
         if (!Input.IsMouseButtonPressed(MouseButton.Left))
             heldMouseWalk = false;
         if (NativeScreensBlockGameplay || NativeMenuScreenOpen || OptionsOpen || SessionMenuBlocksGameInput
-            || client?.IsConnected != true || clientBindings.Held(ClientAction.StandGround)
+            || hud?.NativeTownStoreVisible == true || client?.IsConnected != true || clientBindings.Held(ClientAction.StandGround)
             || model.Snapshot?.Players.FirstOrDefault() is not { Life: > 0, ActiveStoreId: 0 } player
             || GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit)
             return;

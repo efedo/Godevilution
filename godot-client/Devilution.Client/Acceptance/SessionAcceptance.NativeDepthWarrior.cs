@@ -357,10 +357,7 @@ public partial class SessionAcceptance
         using var timed = NativeWarriorStep("town", "healer and restock");
         await HealNativeWarriorInTownAsync(main);
         var sections = (TabContainer)main.FindChild("HudSections", true, false);
-        var openSequence = main.ObservedCommandResult?.ClientSequence ?? 0;
-        await ClickControl(main, sections, 2, "OpenHealer4");
-        await AcceptedAndSettled(main, openSequence, "Open Pepin's native Healer stock");
-        await Until(() => main.ObservedSnapshot!.ActiveStore?.StoreId == 4, "Pepin's native Healer stock did not open.", 5);
+        await OpenNativeJourneyShopAsync(main, sections, 1, 4, "OpenHealer4");
         for (var purchases = 0; purchases < 2 * NativeWarriorPotionSupply; purchases++) {
             var player = main.ObservedSnapshot!.Players.Single();
             var rows = main.ObservedSnapshot!.ActiveStore!.Items.OrderBy(item => item.StoreSlot).ToArray();
@@ -369,9 +366,9 @@ public partial class SessionAcceptance
             if (supply >= NativeWarriorPotionSupply || index < 0 || player.Gold < rows[index].Price)
                 break;
             var sequence = main.ObservedCommandResult?.ClientSequence ?? 0;
-            await ClickListItem(sections, 2, (ItemList)main.FindChild("StoreItems", true, false), index);
+            await SelectNativeJourneyOfferAsync(main, sections, index);
             sequence = main.ObservedCommandResult?.ClientSequence ?? sequence;
-            await ClickControl(main, sections, 2, "BuySelected");
+            await SubmitNativeJourneyOfferAsync(main, sections);
             await Until(() => main.ObservedCommandResult is { } result && result.ClientSequence > sequence
                 && main.ObservedSnapshot!.Tick >= result.AppliedTick && Settled(main),
                 "Pepin's healing potion purchase did not settle.", 10);
@@ -384,7 +381,7 @@ public partial class SessionAcceptance
                 "Pepin's healing potion purchase did not add a potion.", 5);
         }
         var closeSequence = main.ObservedCommandResult?.ClientSequence ?? 0;
-        await ClickControl(main, sections, 2, "CloseStore");
+        await CloseNativeJourneyShopAsync(main, sections);
         await AcceptedAndSettled(main, closeSequence, "Close Pepin's Healer store");
         var restocked = main.ObservedSnapshot!.Players.Single();
         var supplyAfter = NativeHealingSupply(restocked);

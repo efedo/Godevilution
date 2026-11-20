@@ -24,7 +24,7 @@ public partial class HudPresentation
         if (scroll is null || !scroll.IsCurrent(currentPlayer)) return false;
         ClearSelectedItem();
         nativeIdentifyScroll = scroll;
-        OpenNativeHudPage(1);
+        ShowNativeRightSheet(nativeInventorySheet!);
         NativeItemTargetFinished?.Invoke();
         return true;
     }
