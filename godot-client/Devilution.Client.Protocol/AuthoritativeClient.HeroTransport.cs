@@ -9,6 +9,7 @@ namespace Devilution.Client.Protocol;
 public sealed partial class AuthoritativeClient
 {
     internal string? VerifiedMultiplayerHeroGroupId { get; private set; }
+    internal RosterHandoff? AdmittedRosterHandoff { get; private set; }
     private MultiplayerHeroChannel? heroChannel;
 
     private async Task OpenTcpTransportAsync(CancellationToken cancellationToken)

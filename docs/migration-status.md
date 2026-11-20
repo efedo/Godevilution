@@ -27,9 +27,9 @@ copies, per-run diaries or repeated verification transcripts here.
 - C2 supplies temporary roster, difficulty, host/join and game menus. A local single-player Save Game captures the
   authoritative cohort and viewer map. Load starts a fresh host from that save, and New Game retains the saved hero.
   Multiplayer saves heroes and stash between local games and between dedicated hosts in a configured trust group.
-  Roster hosts are pinned on first verified use and every reconnect proves its roster key. Rejoining an earlier
-  game refreshes a descendant save. Divergent client and shutdown saves are preserved and reported as a conflict.
-  Command logs retain packed arrivals.
+  Roster key pinning is trust-on-first-use. Gameplay frames use unauthenticated plain TCP.
+  Rejoining refreshes descendant saves, including legacy receipts traced from their admission. Cohort commits
+  recover interrupted archive writes. Divergent copies are preserved, and command logs retain packed arrivals.
   Nightmare and Hell require hero levels 20 and 30
   where the profile supports them. The native Town profile offers Normal only.
   The direct-connect form retains existing session bookmarks.

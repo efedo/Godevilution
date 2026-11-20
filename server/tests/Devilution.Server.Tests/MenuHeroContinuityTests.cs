@@ -86,7 +86,9 @@ public sealed partial class MenuHeroContinuityTests : IDisposable
             Assert.Equal(1UL, export.Revision);
             if (hero == owner) {
                 // The previous signed format includes the owner's proof in the envelope only.
-                var legacy = export with { Hero = export.Hero with { OwnerKeyId = null, HandoffAncestors = null } };
+                var legacy = export with {
+                    Hero = export.Hero with { OwnerKeyId = null, HandoffAncestors = null, HandoffEarlierAncestors = null },
+                };
                 var path = Path.Combine(LocalMultiplayerHeroCheckpoint.DirectoryFor(root), $"{hero.Id:N}.{group}.handoff");
                 File.WriteAllBytes(path, legacy.Seal(key).ToByteArray());
             }

@@ -52,14 +52,17 @@ Windows toolchain command.
   `expected_game_mode` and `game_password` are optional admission inputs.
 - Roster multiplayer uses a credential-free probe, a signed P-256 agreement and AES-GCM for the hellos and
   packed Leave Game receipt. The client pins the first proved host key to the endpoint or local realm and
-  checks it before sending the resume token, password or saved hero. Hosts may share a private, random
+  checks it before sending the resume token, password or saved hero. Roster pinning is trust-on-first-use.
+  Gameplay frames remain on unauthenticated plain TCP. Hosts may share a private, random
   64-hex-character `GODEVILUTION_MULTIPLAYER_HERO_KEY` for transfers. Otherwise they persist their own key with the
   cohort or local hero archive. Every owner-bound reconnect proves the roster key, host instance, challenge,
   resume token and handoff digest. The owner binding survives in the cohort and local hero archive.
   Explicit direct-connect remains available for unbound sessions.
   An import checks the authenticated owner key, group, content and ruleset, then compares saved content and
-  ancestry. Client handoffs and local shutdown archives keep divergent copies and report a conflict.
-  Older same-group handoffs and legacy peers keep their wire label. Command-log joins retain only the validated
+  ancestry. Earlier hashes travel in an additive receipt field within the existing size limit. For legacy
+  receipts, the authenticated roster can carry the ancestry observed from the save used at admission.
+  The cohort commits before a staged local archive becomes current. Its pending reference lets a restart
+  complete the promotion. Divergent copies are kept. Legacy peers retain their wire label. Command-log joins retain only the validated
   packed player, so replay reproduces its checkpoint bytes.
 - `ClientHello.supports_native_player_names` opts into native single-player display names. Peers without it
   receive an empty optional name when the name falls outside the original printable ASCII range. Canonical state is unchanged.

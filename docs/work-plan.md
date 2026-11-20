@@ -234,7 +234,8 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
   C3 adds native Help, Support and Credits, persistent keyboard/gamepad bindings,
   language selection from the public catalogs and additional local settings. Unsupported rules display
   their host requirement. C3 review covers focus-pause recovery, spell hotkeys and native input, audio and startup edge cases.
-  Menu verification covers pinned host keys, roster-owner proof on reconnect, divergent save preservation, packed-hero replay and legacy names.
+  Menu verification covers legacy receipts, interrupted archive publication, long save chains, roster-owner proof, replay and legacy names.
+  Multiplayer transport limitations are recorded in the [feature-gap inventory](feature-gap-inventory.md).
   Full menu styling and live Godot checks remain open.
 
 - Remaining UI work includes quest and store flows, belt and spellbook details, live HUD and automap

@@ -557,6 +557,8 @@ public sealed class AuthoritativeCohortStore : IDisposable
                 || hero.OwnerKeyId is not null && (hero.HandoffId is null || hero.HandoffGroupId is null || !IsSha256(hero.OwnerKeyId))
                 || hero.HandoffId is null && hero.HandoffGroupId is null && hero.HandoffRevision != 0
                 || hero.History is { } history && !history.IsValid()
+                || hero.PendingArchiveRevision is { } pending
+                    && (pending == Guid.Empty || pending == hero.ArchiveRevision || hero.History is null)
                 || hero.HandoffRevision == ulong.MaxValue))
                 throw new InvalidDataException("The cohort contains an invalid multiplayer hero binding.");
             if (participant.EntityId == 0 || !entityIds.Add(participant.EntityId))
@@ -948,7 +950,7 @@ public sealed class AuthoritativeCohortStore : IDisposable
         "ArchiveRevision", "HandoffId", "HandoffRevision", "Departed",
     };
 
-    private static readonly string[] OptionalMenuHeroFields = ["HandoffGroupId", "OwnerKeyId", "History"];
+    private static readonly string[] OptionalMenuHeroFields = ["HandoffGroupId", "OwnerKeyId", "History", "PendingArchiveRevision"];
     private static readonly IReadOnlySet<string> MenuHeroHistoryFields = new HashSet<string>(StringComparer.Ordinal) {
         "Head", "Ancestors",
     };

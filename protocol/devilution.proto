@@ -152,6 +152,9 @@ message ClientHello {
 	bytes multiplayer_hero_handoff = 19;
 	bytes multiplayer_hero_owner_key = 20;
 	bytes multiplayer_hero_owner_proof = 21;
+	// Earlier hashes observed by this roster when a legacy host omitted them.
+	// Used only with a verified owner and a signed handoff in the protected hello.
+	repeated string multiplayer_hero_observed_ancestors = 22;
 }
 
 message ServerHello {

@@ -37,6 +37,8 @@ public sealed record AuthoritativeMenuHeroBinding(Guid? ArchiveRevision, string?
     public string? OwnerKeyId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public MultiplayerHeroHistory? History { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? PendingArchiveRevision { get; init; }
 }
 
 /** One complete, versioned host recovery document. */

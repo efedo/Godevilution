@@ -69,18 +69,29 @@ public sealed partial class AuthoritativeTcpServer
             // An older cohort has no parent hashes. Exact saved content can establish the starting point.
             if (history is null && session.ParticipantInitialized)
                 history = CaptureMultiplayerHero(session).History();
-            Consider(handoff.Hero);
+            if (handoff.Hero.HandoffEarlierAncestors is not null && peer.MultiplayerHeroObservedAncestors.Count != 0)
+                throw new InvalidDataException("Only a legacy multiplayer handoff can carry roster-observed ancestry.");
+            var incoming = handoff.Hero.History();
+            // A legacy observation can bridge forward from the admitted save, but cannot make an old signed
+            // revision supersede this game's newer state. Modern receipts carry the whole signed lineage.
+            if (handoff.Revision > binding.HandoffRevision || history is null || incoming.Head == history.Head)
+                incoming = incoming.WithEarlierAncestors(peer.MultiplayerHeroObservedAncestors);
+            Consider(handoff.Hero, incoming);
             binding = binding with { HandoffRevision = Math.Max(binding.HandoffRevision, handoff.Revision) };
         }
 
         next = binding with { Departed = false, History = history };
         return selected is null ? null : new(session.Id, selected.ModuleId, selected.PackedPlayer) { PackedPlayer = true };
 
-        void Consider(LocalMultiplayerHeroCheckpoint candidate)
+        void Consider(LocalMultiplayerHeroCheckpoint candidate, MultiplayerHeroHistory? importedHistory = null)
         {
             ValidateMenuHeroIdentity(candidate);
-            var incoming = candidate.History();
+            var incoming = importedHistory ?? candidate.History();
             switch (history?.CompareIncoming(incoming) ?? MultiplayerHeroProgress.Later) {
+            case MultiplayerHeroProgress.Same:
+                // Two copies of this receipt can carry different amounts of proven earlier history.
+                history = history!.WithEarlierAncestors(incoming.Ancestors.Except(history.Ancestors, StringComparer.Ordinal).ToArray());
+                break;
             case MultiplayerHeroProgress.Conflict:
                 throw new InvalidDataException(MultiplayerHeroHistory.ConflictMessage);
             case MultiplayerHeroProgress.Later:
@@ -118,13 +129,7 @@ public sealed partial class AuthoritativeTcpServer
                 handoff = new MultiplayerHeroHandoff(wireHeroId, binding.HandoffRevision, checkpoint) {
                     GroupId = binding.HandoffGroupId, OwnerKeyId = binding.OwnerKeyId,
                 }.Seal(GetMultiplayerHeroKey());
-            if (SupportsMultiplayerHeroSaves) {
-                checkpoint.Publish(MenuHeroPath(session), binding.ArchiveRevision);
-                binding = binding with { ArchiveRevision = checkpoint.Revision };
-            }
-            session.MenuHero = binding with { Departed = lastTransport };
-            // Keep the departure and revision ahead of any ACK visible to the client.
-            PublishCohortCore(force: true);
+            PublishMultiplayerMenuHero(session, checkpoint, binding with { Departed = lastTransport });
             if (handoff is not null) ack.MultiplayerHeroHandoff = handoff;
             return null;
         } catch (Exception error) when (error is IOException or InvalidDataException
@@ -141,8 +146,7 @@ public sealed partial class AuthoritativeTcpServer
             if (!session.ParticipantInitialized || session.MenuHero?.Departed == true) continue;
             try {
                 var (checkpoint, binding) = CaptureNextMultiplayerHero(session);
-                checkpoint.Publish(MenuHeroPath(session), binding.ArchiveRevision);
-                session.MenuHero = binding with { ArchiveRevision = checkpoint.Revision, Departed = true };
+                PublishMultiplayerMenuHero(session, checkpoint, binding with { Departed = true });
             } catch (Exception error) when (error is IOException or InvalidDataException
                 or UnauthorizedAccessException or NotSupportedException or OverflowException) {
                 (failures ??= []).Add(error);
@@ -151,6 +155,33 @@ public sealed partial class AuthoritativeTcpServer
         if (failures is not null)
             throw new IOException("Could not save every multiplayer hero. The live checkpoint remains available.",
                 new AggregateException(failures));
+    }
+
+    private void PublishMultiplayerMenuHero(SessionState session, LocalMultiplayerHeroCheckpoint checkpoint,
+        AuthoritativeMenuHeroBinding binding)
+    {
+        RequireCohortHealthy();
+        using var archive = SupportsMultiplayerHeroSaves
+            ? checkpoint.PreparePublication(MenuHeroPath(session), binding.ArchiveRevision) : null;
+        // The cohort is the commit point for the player, departure, and archive stage.
+        session.MenuHero = archive is null ? binding : binding with { PendingArchiveRevision = checkpoint.Revision };
+        PublishCohortCore(force: true);
+        if (archive is null) return;
+        try {
+            archive.Commit();
+        } catch (Exception error) {
+            FenceCohort(error);
+            throw;
+        }
+        session.MenuHero = binding with { ArchiveRevision = checkpoint.Revision };
+    }
+
+    private void RecoverMultiplayerMenuHeroArchive(SessionState session)
+    {
+        var binding = session.MenuHero;
+        if (!SupportsMultiplayerHeroSaves || binding?.PendingArchiveRevision is not { } pending) return;
+        LocalMultiplayerHeroCheckpoint.RecoverPublication(MenuHeroPath(session), binding.ArchiveRevision, pending, binding.History!.Head);
+        session.MenuHero = binding with { ArchiveRevision = pending, PendingArchiveRevision = null };
     }
 
     /** Local recovery and roster receipt saves descend from the same admitted commit. */
@@ -164,8 +195,8 @@ public sealed partial class AuthoritativeTcpServer
         var revision = binding.HandoffGroupId is null ? 0 : binding.HandoffRevision + 1;
         var checkpoint = CaptureMultiplayerHero(session) with {
             HandoffGroupId = binding.HandoffGroupId, HandoffRevision = revision, OwnerKeyId = binding.OwnerKeyId,
-            HandoffAncestors = binding.History?.ChildAncestors(),
         };
+        checkpoint = checkpoint.WithParentHistory(binding.History);
         return (checkpoint, binding with { HandoffRevision = revision, History = checkpoint.History() });
     }
 

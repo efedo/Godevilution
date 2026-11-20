@@ -96,14 +96,15 @@ public sealed partial class AuthoritativeTcpServer
                 foreach (var participant in document.Participants) {
                     // A checkpoint resumes this session exactly; it is not a native level-entry/load event.
                     CommandLog?.RecordJoin(participant.SessionId, participant.EntityId, document.Tick, null, restored: true);
-                    cohortSessionsById.Add(participant.SessionId,
-                        new SessionState(participant.SessionId, string.Empty, participant.EntityId) {
-                            ParticipantInitialized = true,
-                            SaveLoaded = true,
-                            CommandReceiptsLoaded = true,
-                            SessionDocumentLoaded = true,
-                            MenuHero = participant.MenuHero,
-                        });
+                    var session = new SessionState(participant.SessionId, string.Empty, participant.EntityId) {
+                        ParticipantInitialized = true,
+                        SaveLoaded = true,
+                        CommandReceiptsLoaded = true,
+                        SessionDocumentLoaded = true,
+                        MenuHero = participant.MenuHero,
+                    };
+                    RecoverMultiplayerMenuHeroArchive(session);
+                    cohortSessionsById.Add(participant.SessionId, session);
                 }
                 if (clock is IResumableAuthoritativeClock resumableClock)
                     resumableClock.RestoreAtTick(document.Tick);
