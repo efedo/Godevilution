@@ -1325,12 +1325,13 @@ try {
     Write-ProjectStageEvidence $staging $engineVersion $projectStageEvidencePath $null
     & dotnet build $serverProject -c $ServerBuildConfiguration --nologo -m:1 -nodeReuse:false -p:UseSharedCompilation=false
     if ($LASTEXITCODE -ne 0) { throw 'Could not build the authoritative server.' }
-    # Import the isolated SVG assets before building the staged client project.
+    # Import the isolated assets before building the staged client project.
+    # The staged native packs (UI, players, monsters, scenes) take well over a minute to import.
     $importLogPath = Join-Path $captureRoot 'import.log'
     $importArguments = '--headless --editor --import --path "{0}" --log-file "{1}"' -f $clientProject, $importLogPath
     $importTracked = New-GodotProcess 'import' $importArguments @{} $true $true
     $importProcess = $importTracked.Process
-    Complete-GodotProcess $importTracked 60000 'Godot asset import'
+    Complete-GodotProcess $importTracked 300000 'Godot asset import'
     Assert-GodotImportLog $importTracked $importLogPath
     $staging = Complete-IsolatedGodotProject $staging $engineVersion
     Write-ProjectStageEvidence $staging $engineVersion $projectStageEvidencePath $null
