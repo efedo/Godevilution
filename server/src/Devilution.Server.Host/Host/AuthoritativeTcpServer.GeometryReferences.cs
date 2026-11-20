@@ -8,9 +8,19 @@ public sealed partial class AuthoritativeTcpServer
 {
     // The existing connection writer owns each cache. Weak keys release large baselines after disconnect.
     private readonly ConditionalWeakTable<Stream, AuthoritativeSnapshotGeometryCache> snapshotGeometryCaches = new();
+    private readonly ConditionalWeakTable<Stream, object> legacySnapshotNames = new();
+    private static readonly object LegacySnapshotNameMarker = new();
 
     private Envelope ProjectSnapshotGeometry(Stream stream, Envelope envelope)
     {
+        if (envelope.Snapshot is { } body && legacySnapshotNames.TryGetValue(stream, out _)
+            && body.Players.Any(player => !AuthoritativePlayerNameRules.IsLegacyWireName(player.CharacterName))) {
+            // Scope the fallback to this writer. Other viewers and the canonical hash keep the real name.
+            envelope.Snapshot = body.Clone();
+            foreach (var player in envelope.Snapshot.Players)
+                if (!AuthoritativePlayerNameRules.IsLegacyWireName(player.CharacterName))
+                    player.CharacterName = "";
+        }
         if (!snapshotGeometryCaches.TryGetValue(stream, out var cache)) return envelope;
         if (envelope.ServerHello is { } hello) {
             hello.SupportsSnapshotReferences = cache.UseSnapshotReferences;

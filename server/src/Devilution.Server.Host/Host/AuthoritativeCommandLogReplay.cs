@@ -104,11 +104,21 @@ public static class AuthoritativeCommandLogReplay
                 && !record.ParticipantJoined.Restored) {
                 var joined = record.ParticipantJoined;
                 commandServer.AdvanceTo(joined.Tick);
-                participants.InitializeParticipant(joined.SessionId,
-                    new AuthoritativeParticipantSelection(joined.HasRequestedClassId ? joined.RequestedClassId : null) {
-                        CharacterName = joined.HasCharacterName ? joined.CharacterName : null,
-                        EntityId = joined.EntityId,
-                    });
+                var packed = joined.PackedHero;
+                var hero = packed is null ? null
+                    : new AuthoritativeMenuHero(joined.SessionId, packed.ModuleId, packed.PackedPlayer) { PackedPlayer = true };
+                if (packed?.ReplacesCurrentHero == true) {
+                    var provider = participants as IAuthoritativeMenuHeroProvider ?? adapter as IAuthoritativeMenuHeroProvider
+                        ?? throw new InvalidDataException("The replay adapter cannot refresh a packed multiplayer hero.");
+                    provider.RefreshMenuHero(joined.SessionId, hero!);
+                } else {
+                    participants.InitializeParticipant(joined.SessionId,
+                        new AuthoritativeParticipantSelection(joined.HasRequestedClassId ? joined.RequestedClassId : null) {
+                            CharacterName = joined.HasCharacterName ? joined.CharacterName : null,
+                            EntityId = joined.EntityId,
+                            MenuHero = hero,
+                        });
+                }
             }
         }
 
@@ -120,7 +130,9 @@ public static class AuthoritativeCommandLogReplay
             commandServer.CaptureCohortState(),
             expected.NextEntityId,
             expected.Participants.Select(participant =>
-                new AuthoritativeModuleCohortParticipant(participant.SessionId, participant.EntityId)).ToArray());
+                new AuthoritativeModuleCohortParticipant(participant.SessionId, participant.EntityId)).ToArray(),
+            expected.Participants.Where(participant => participant.MenuHero is not null)
+                .ToDictionary(participant => participant.SessionId, participant => participant.MenuHero!, StringComparer.Ordinal));
         var actualBytes = AuthoritativeCohortStore.SerializeDocument(document);
         if (actualBytes.AsSpan().SequenceEqual(expectedBytes))
             return Result($"Replayed {applied} commands to the same {actualBytes.Length} checkpoint bytes.", matches: true);

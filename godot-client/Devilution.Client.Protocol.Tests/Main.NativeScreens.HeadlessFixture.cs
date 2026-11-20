@@ -55,6 +55,7 @@ namespace Devilution.Client
         private object? sessionMenus;
         private bool menuBusy;
         private LocalMenuHero? activeMenuHero;
+        private LocalHeroRoster? heroRoster = null;
         private IAsyncDisposable? ownedMenuHost;
         private IDisposable? heroLease;
         internal Task? ScreenMenuExit { get; private set; }

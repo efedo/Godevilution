@@ -267,6 +267,7 @@ internal static class Program
             MenuDifficulty = options.Difficulty,
             MenuHero = menuHero,
             MultiplayerMenuHeroesDirectory = menuHost?.MultiplayerHeroesDirectory,
+            MultiplayerHeroSigningKey = options.LoadMultiplayerHeroSigningKey(),
             GamePassword = menuHost?.Password,
             CommandLog = commandLog,
             // Immediate scheduling keeps its per-mutation checkpoints.

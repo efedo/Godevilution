@@ -505,7 +505,7 @@ public partial class Main : Node2D
                 return;
             }
             if (!admittedBatch) {
-                if (activeClient.RequiresCompleteSnapshotAdmission) StartReconnect(force: true);
+                if (!leavingGame && activeClient.RequiresCompleteSnapshotAdmission) StartReconnect(force: true);
                 UpdateNativeAudioScene();
                 return;
             }
@@ -521,15 +521,15 @@ public partial class Main : Node2D
                 var pollFailed = pollTask.IsFaulted;
                 if (pollTask.Exception is { } failure) ReportConnectionRecoveryFailure(failure.GetBaseException());
                 pollTask = null;
-                if (pollFailed)
+                if (pollFailed && !leavingGame)
                     StartReconnect(force: true);
             }
 
-            if (NeedsTransportReconnect(activeClient, connectionTask, reconnectTask)) {
+            if (!leavingGame && NeedsTransportReconnect(activeClient, connectionTask, reconnectTask)) {
                 GD.PushWarning($"Authoritative transport closed at snapshot tick {model.Snapshot?.Tick}: "
                     + (model.LastError ?? "The peer closed the stream without an error.") + " Reconnecting.");
                 StartReconnect(force: false);
-            } else if (activeClient.RequiresCompleteSnapshotAdmission && (reconnectTask?.IsCompleted ?? true))
+            } else if (!leavingGame && activeClient.RequiresCompleteSnapshotAdmission && (reconnectTask?.IsCompleted ?? true))
                 StartReconnect(force: false);
         }
 
@@ -642,14 +642,7 @@ public partial class Main : Node2D
             world?.SetTargetPreview(target);
 
             if (mouse.ButtonIndex == MouseButton.Right) {
-                if (!BeginCombatTargetAttack(world?.CombatTargetEntityIdAt(target))) {
-                    if (CreateCastRequest(target) is { } readiedCast) {
-                        // Native right click casts the readied spell where no monster stands.
-                        Queue(new Command { CastRequested = readiedCast });
-                    } else {
-                        hud?.SetStatus("No authoritative combat target at that tile.");
-                    }
-                }
+                HandleRightWorldClick(target);
                 GetViewport().SetInputAsHandled();
                 return;
             }
@@ -942,47 +935,15 @@ public partial class Main : Node2D
         };
     }
 
-    private CastRequested? CreateCastRequest(Vector2I target)
-    {
-        var source = AuthoritativeSpellSourceSelector.Select(
-            AuthoritativeSpellSourceSelector.GetSources(model.Snapshot),
-            selectedSpellSourceKey);
-        if (source is null)
-            return null;
-        var player = model.Snapshot!.Players.First();
-        return CreateCastRequest(
-            target,
-            source,
-            ResolveVisibleCastTargetEntityId(target, player, source.TargetingKind));
-    }
-
-    private static CastRequested CreateCastRequest(
-        Vector2I target,
-        AuthoritativeSpellSource source,
-        uint targetEntityId)
-    {
-        return new CastRequested {
-            SpellId = source.SpellId,
-            TargetEntityId = targetEntityId,
-            TargetX = target.X,
-            TargetY = target.Y,
-            Source = source.Kind,
-            SourceItem = source.SourceItem,
-        };
-    }
-
     private void CycleSpellSource(int direction)
     {
         var source = AuthoritativeSpellSourceSelector.Cycle(
             AuthoritativeSpellSourceSelector.GetSources(model.Snapshot),
             selectedSpellSourceKey,
             direction);
-        selectedSpellSourceKey = source?.Key;
-        spellSourceArmed = source is not null;
-        if (source is not null) {
-            hud?.ClearItemSelection();
+        ReadySpellSource(source, armLeftClick: true);
+        if (source is not null)
             hud?.SetStatus($"Selected {source.DisplayName} (left click casts; Q/E cycles; Escape walks)");
-        }
     }
 
     private void SelectSpellSource(string sourceKey)
@@ -991,43 +952,6 @@ public partial class Main : Node2D
             AuthoritativeSpellSourceSelector.GetSources(model.Snapshot),
             sourceKey);
         ReadySpellSource(source, armLeftClick: true);
-    }
-
-    private void ReadySpellSource(AuthoritativeSpellSource? source, bool armLeftClick)
-    {
-        selectedSpellSourceKey = source?.Key;
-        spellSourceArmed = source is not null && armLeftClick;
-        if (source is not null) {
-            if (armLeftClick) hud?.ClearItemSelection();
-            var hint = armLeftClick ? "left click casts; Escape walks" : "right click casts";
-            hud?.SetStatus($"Selected {source.DisplayName} ({hint})");
-        }
-    }
-
-    private uint ResolveVisibleCastTargetEntityId(
-        Vector2I target,
-        PlayerSnapshot localPlayer,
-        SpellTargetingKind targetingKind)
-    {
-        if (targetingKind == SpellTargetingKind.CombatEntity) {
-            return AuthoritativeTargetSelector.SelectCombatTarget(
-                model.Snapshot,
-                localPlayer.EntityId,
-                target.X,
-                target.Y)
-                ?? 0;
-        }
-        if (targetingKind is SpellTargetingKind.Player
-            or SpellTargetingKind.Unspecified) {
-            return AuthoritativeTargetSelector.SelectRemotePlayerTarget(
-                model.Snapshot,
-                localPlayer.EntityId,
-                target.X,
-                target.Y,
-                includeDead: true)
-                ?? 0;
-        }
-        return 0;
     }
 
     public override async void _ExitTree()

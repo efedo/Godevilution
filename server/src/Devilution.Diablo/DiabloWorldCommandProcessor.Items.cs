@@ -154,8 +154,7 @@ public sealed partial class DiabloWorldCommandProcessor
             itemState.InventoryWidth,
             itemState.InventoryHeight);
         // Native AutoGetItem plays GrabItem for a successful auto-placement.
-        if (world.IsNativeWorldItem(itemEntityId))
-            world.PlayNativeEffect("GrabItem", item.LevelId, item.PositionX, item.PositionY, itemEntityId, player.EntityId);
+        world.PlayNativeEffect("GrabItem", item.LevelId, item.PositionX, item.PositionY, itemEntityId, player.EntityId);
         world.RemoveWorldItem(itemEntityId, itemState);
         ApplyItemQuestEffects(itemState);
         ApplyItemCombinations(player, appliedTick);

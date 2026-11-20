@@ -1054,6 +1054,7 @@ public sealed partial class StoreSimulationExecutorTests
             startingGold: 100,
             startingInventoryGrid: Enumerable.Repeat(-1, 40).ToArray(),
             startingWorldItems: [new AuthoritativeWorldItem(20, 0, 1, 0, 42, 75, itemState)]);
+        executor.InitializeParticipant("player-a", new Devilution.Server.Host.AuthoritativeParticipantSelection(null) { EntityId = 7 });
         var server = new AuthoritativeCommandServer(executor);
 
         var result = server.Process("player-a", new Command {
@@ -1067,7 +1068,13 @@ public sealed partial class StoreSimulationExecutorTests
         var item = Assert.Single(player.Inventory);
         Assert.Equal(42U, item.ItemSeed);
         Assert.Equal(0, player.InventoryGrid[0]);
-        Assert.Empty(executor.CreateSnapshot("player-a", 7, 1).WorldItems);
+        var snapshot = executor.CreateSnapshot("player-a", 7, 1);
+        Assert.Empty(snapshot.WorldItems);
+        var events = executor.DrainEvents("player-a", snapshot.Players[0].EntityId, 1);
+        Assert.NotNull(events);
+        var cue = Assert.Single(events.AudioEvents);
+        Assert.Equal("sfx/GrabItem", cue.SoundId);
+        Assert.Equal(7U, cue.RecipientEntityId);
     }
 
     [Fact]

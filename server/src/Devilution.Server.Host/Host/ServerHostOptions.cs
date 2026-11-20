@@ -35,6 +35,11 @@ public sealed record ServerHostOptions(
     /** Dedicated-root opt-in; existing per-session saves are never migrated implicitly. */
     public bool UseCohortPersistence { get; init; }
 
+    public byte[]? LoadMultiplayerHeroSigningKey()
+        => GameMode == AuthoritativeGameMode.Multiplayer && UseCohortPersistence && UseClockGatedCommandScheduling
+            ? MultiplayerHeroHandoff.ReadSigningKey(Environment.GetEnvironmentVariable(MultiplayerHeroHandoff.KeyVariable))
+            : null;
+
     /**
      * Clock-gated cohort checkpoint spacing in seconds. The world advances every tick
      * in memory, so a crash loses at most this much play; a checkpoint costs about

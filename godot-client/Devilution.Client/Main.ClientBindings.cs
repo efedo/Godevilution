@@ -114,13 +114,14 @@ public partial class Main
 
         var target = world.ScreenToTile(pointer);
         if (controller) {
-            if (action == ClientAction.Interact && TryTalkToAdjacentQuestMonster(snapshot, player)) return;
             if (action is ClientAction.Attack or ClientAction.Cast
                 && NearbyCombatTile(snapshot, player, out var combat)) target = combat;
             else if (action == ClientAction.Cast) {
                 var reserved = AuthoritativePlayerPositionProjection.Resolve(player);
                 target = new(reserved.X, reserved.Y);
-            } else if (!NearbyInteractionTile(player, secondary: action == ClientAction.Interact, out target)) {
+            } else if (action == ClientAction.Interact) {
+                if (!TrySelectControllerSecondary(snapshot, player, out target)) return;
+            } else if (!NearbyInteractionTile(player, secondary: false, out target)) {
                 return;
             }
             pointer = world.ScreenPositionForTile(target.X, target.Y);
@@ -157,20 +158,6 @@ public partial class Main
             target = new(monster.PositionX, monster.PositionY);
         }
         return distance < int.MaxValue;
-    }
-
-    private bool NearbyInteractionTile(PlayerSnapshot player, bool secondary, out Vector2I target)
-    {
-        for (var dy = -1; dy <= 1; dy++)
-        for (var dx = -1; dx <= 1; dx++) {
-            target = new(player.PositionX + dx, player.PositionY + dy);
-            if (secondary ? world?.ObjectEntityIdAt(target) is not null || world?.WorldItemEntityIdAt(target) is not null
-                    || world?.PortalEntityIdAt(target) is not null || model.WarpTriggerAt(target.X, target.Y)?.Available == true
-                : model.TownerGreetingAt(target.X, target.Y) is not null || model.QuestTownerInteractionAt(target.X, target.Y) is not null)
-                return true;
-        }
-        target = default;
-        return false;
     }
 
     private void UseQuickSpell(int slot, bool controller)

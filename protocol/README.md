@@ -48,8 +48,16 @@ Windows toolchain command.
 - `ClientHello.supports_session_menu` negotiates correlated menu requests outside gameplay command sequencing.
   Clock-gated single-player hosts offer Pause and Resume. Save Game requires the local hero's slot.
   Peers with `supports_persistent_session_menu` receive `session_paused` on reconnect and may use Leave Game when
-  advertised. Leave Game releases the session's pause or saves a local multiplayer hero and stash before closing.
-  `expected_game_mode` and `game_password` are optional admission inputs. Existing checkpoint payloads and hashes are unchanged.
+  advertised. Leave Game releases the session's pause or saves a multiplayer hero and stash before closing.
+  `expected_game_mode` and `game_password` are optional admission inputs.
+- Clock-gated multiplayer cohort hosts configured with the same private, random 64-hex-character
+  `GODEVILUTION_MULTIPLAYER_HERO_KEY` can offer signed roster hero transfers. A capable client sends a separate
+  `multiplayer_hero_id` and its last `multiplayer_hero_handoff` in ClientHello, and saves the new handoff from
+  an accepted Leave Game. Import verifies the signature, roster, content and ruleset. Other hosts keep endpoint
+  resume behavior. Checkpoints may carry optional hero revision bindings. Command-log joins record the
+  server-validated packed player so replay reproduces first joins and refreshes with the same world and ledger.
+- `ClientHello.supports_native_player_names` opts into native single-player display names. Peers without it
+  receive an empty optional name when the name falls outside the original printable ASCII range. Canonical state is unchanged.
 - `ServerHello.supports_target_cell_pathing` enables realtime
   `MoveRequested.follow_path` only for the explicit native depth-progression
   profile. Unsupported flagged commands are refused; unflagged/directional

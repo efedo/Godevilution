@@ -686,6 +686,8 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                 return;
             }
 
+            if (!helloEnvelope.ClientHello.SupportsNativePlayerNames)
+                legacySnapshotNames.Add(stream, LegacySnapshotNameMarker);
             if (helloEnvelope.ClientHello.SupportsSnapshotReferences || helloEnvelope.ClientHello.SupportsLevelScopedSnapshots)
                 snapshotGeometryCaches.Add(stream, new Devilution.Protocol.AuthoritativeSnapshotGeometryCache(
                     helloEnvelope.ClientHello.SupportsSnapshotReferences && helloEnvelope.ClientHello.SupportsLevelScopedIdleReferences,
@@ -808,6 +810,9 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                 if (decoratedStream is not null && !ReferenceEquals(decoratedStream, stream)
                     && snapshotGeometryCaches.TryGetValue(stream, out var snapshotCache))
                     snapshotGeometryCaches.Add(decoratedStream, snapshotCache);
+                if (decoratedStream is not null && !ReferenceEquals(decoratedStream, stream)
+                    && legacySnapshotNames.TryGetValue(stream, out var nameMarker))
+                    legacySnapshotNames.Add(decoratedStream, nameMarker);
                 await HandleClockGatedConnectionAsync(
                     decoratedStream ?? stream,
                     sessionId,
@@ -1361,8 +1366,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
         public string Id { get; } = id;
         public string Token { get; set; } = token;
         public uint EntityId { get; } = entityId;
-        public Guid? MenuHeroRevision { get; set; }
-        public bool MenuHeroPackedOnExit { get; set; }
+        public AuthoritativeMenuHeroBinding? MenuHero { get; set; }
         public bool SaveLoaded { get; set; }
         public bool CommandReceiptsLoaded { get; set; }
         public bool SessionDocumentLoaded { get; set; }

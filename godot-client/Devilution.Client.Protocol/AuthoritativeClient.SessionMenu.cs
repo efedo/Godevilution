@@ -11,6 +11,7 @@ public sealed partial class AuthoritativeClient
     public bool CanPauseSession { get; private set; }
     public bool CanSaveGame { get; private set; }
     public bool CanLeaveGame { get; private set; }
+    public bool CanHandOffMultiplayerHero { get; private set; }
     public bool SessionPaused { get; private set; }
     public bool SessionMenuRequestPending
     {
@@ -63,6 +64,7 @@ public sealed partial class AuthoritativeClient
             CanPauseSession = hello.GameMode == GameMode.SinglePlayer && hello.SupportsSessionPause;
             CanSaveGame = CanPauseSession && hello.SupportsSaveGame;
             CanLeaveGame = hello.SupportsLeaveGame;
+            CanHandOffMultiplayerHero = hello.SupportsMultiplayerHeroHandoff;
             SessionPaused = CanPauseSession && hello.SessionPaused;
         }
     }
@@ -70,7 +72,7 @@ public sealed partial class AuthoritativeClient
     private void ResetSessionMenuNegotiation()
     {
         lock (sessionMenuGate) {
-            CanPauseSession = CanSaveGame = CanLeaveGame = SessionPaused = false;
+            CanPauseSession = CanSaveGame = CanLeaveGame = CanHandOffMultiplayerHero = SessionPaused = false;
             menuCompletion?.TrySetException(new IOException("The connection ended during the session menu operation."));
             menuCompletion = null;
         }

@@ -53,8 +53,9 @@ public sealed partial class AuthoritativeTcpServer
     private void ApplySessionMenuHello(ServerHello hello, ClientHello peer)
     {
         if (!peer.SupportsSessionMenu) return;
+        hello.SupportsMultiplayerHeroHandoff = OffersMultiplayerHeroHandoff(peer);
         hello.SupportsLeaveGame = peer.SupportsPersistentSessionMenu
-            && (SupportsSessionPause || SupportsMultiplayerHeroSaves);
+            && (SupportsSessionPause || SupportsMultiplayerHeroSaves || hello.SupportsMultiplayerHeroHandoff);
         if (!SupportsSessionPause) return;
         hello.SupportsSessionPause = true;
         hello.SessionPaused = peer.SupportsPersistentSessionMenu
@@ -87,8 +88,9 @@ public sealed partial class AuthoritativeTcpServer
             failure = "This connection has no session menu capability.";
         } else if (request.Operation == SessionMenuOperation.LeaveGame && !lane.SupportsPersistentSessionMenu) {
             failure = "This connection has no Leave Game capability.";
-        } else if (request.Operation == SessionMenuOperation.LeaveGame && SupportsMultiplayerHeroSaves) {
-            failure = TryPackMultiplayerMenuHero(sessionId);
+        } else if (request.Operation == SessionMenuOperation.LeaveGame && (SupportsMultiplayerHeroSaves
+                    || CanHandOffMultiplayerHeroes && cohortSessionsById[sessionId].MenuHero?.HandoffId is not null)) {
+            failure = TryPackMultiplayerMenuHero(sessionId, ack);
         } else if (!SupportsSessionPause || MenuOwnerToken is not null && !IsMenuOwner(sessionId)
             || sessionMenuOwner is not null && sessionMenuOwner != sessionId) {
             failure = "Only the active single-player session may control pause and save.";

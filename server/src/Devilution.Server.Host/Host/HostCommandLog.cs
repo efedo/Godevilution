@@ -62,7 +62,8 @@ public sealed class HostCommandLog : IDisposable
         uint entityId,
         ulong tick,
         AuthoritativeParticipantSelection? selection,
-        bool restored = false)
+        bool restored = false,
+        bool refreshMenuHero = false)
     {
         var joined = new ParticipantJoinedRecord {
             SessionId = sessionId,
@@ -74,6 +75,12 @@ public sealed class HostCommandLog : IDisposable
             joined.RequestedClassId = classId;
         if (selection?.CharacterName is { } name)
             joined.CharacterName = name;
+        if (selection?.MenuHero is { PackedPlayer: true } hero)
+            joined.PackedHero = new PackedHeroJoinRecord {
+                ModuleId = hero.ModuleId,
+                PackedPlayer = hero.SerializedModuleState,
+                ReplacesCurrentHero = refreshMenuHero,
+            };
         appender.Append(new CommandLogRecord { ParticipantJoined = joined });
     }
 

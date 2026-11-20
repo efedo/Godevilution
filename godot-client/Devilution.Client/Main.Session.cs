@@ -228,6 +228,7 @@ public partial class Main
         observedEventBatchCount = 0;
         snapshotRevision = 0;
         selectedSpellSourceKey = null;
+        readiedPointerSpell = null;
         spellSourceArmed = false;
         heldMouseWalk = false;
         ObservedLastQueuedSequence = 0;

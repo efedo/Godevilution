@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Devilution.Protocol;
 using Devilution.Protocol.V1;
 using Devilution.Server.Host;
 using Microsoft.Win32.SafeHandles;
@@ -510,6 +511,7 @@ public sealed class AuthoritativeCohortStore : IDisposable
                                 .Select(receipt => receipt is null ? null! : receipt.Clone())
                                 .ToArray()) {
                         RetiredThroughClientSequence = participant.RetiredThroughClientSequence,
+                        MenuHero = participant.MenuHero,
                     })
                 .ToArray();
         var detached = document with {
@@ -549,6 +551,10 @@ public sealed class AuthoritativeCohortStore : IDisposable
             if (participant is null)
                 throw new InvalidDataException("The cohort roster contains a null participant.");
             ValidateSessionId(participant.SessionId);
+            if (participant.MenuHero is { } hero && (document.Identity.GameMode != AuthoritativeGameMode.Multiplayer
+                || hero.ArchiveRevision == Guid.Empty || hero.HandoffId is not null && !IsSha256(hero.HandoffId)
+                || hero.HandoffId is null && hero.HandoffRevision != 0 || hero.HandoffRevision == ulong.MaxValue))
+                throw new InvalidDataException("The cohort contains an invalid multiplayer hero binding.");
             if (participant.EntityId == 0 || !entityIds.Add(participant.EntityId))
                 throw new InvalidDataException("The cohort roster contains a duplicate or zero entity ID.");
             maximumEntity = Math.Max(maximumEntity, participant.EntityId);
@@ -684,7 +690,7 @@ public sealed class AuthoritativeCohortStore : IDisposable
                 participant.SessionId,
                 participant.EntityId,
                 participant.RetiredThroughClientSequence,
-                participant.CommandReceipts.Select(ToPersistedReceipt).ToArray()))
+                participant.CommandReceipts.Select(ToPersistedReceipt).ToArray()) { MenuHero = participant.MenuHero })
             .ToArray();
         return new PersistedPayload(
             document.FormatVersion,
@@ -731,6 +737,7 @@ public sealed class AuthoritativeCohortStore : IDisposable
                 participant.EntityId,
                 participant.CommandReceipts.Select(ToCommandResult).ToArray()) {
                 RetiredThroughClientSequence = participant.RetiredThroughClientSequence,
+                MenuHero = participant.MenuHero,
             })
             .ToArray();
         var document = new AuthoritativeCohortDocument(
@@ -898,7 +905,12 @@ public sealed class AuthoritativeCohortStore : IDisposable
         if (participants.ValueKind != JsonValueKind.Array)
             throw new InvalidDataException("The cohort participants must be an array.");
         foreach (var participant in participants.EnumerateArray()) {
-            ValidateObjectShape(participant, ParticipantFields, "cohort participant");
+            if (participant.ValueKind == JsonValueKind.Object && participant.TryGetProperty("MenuHero", out var menuHero)) {
+                ValidateObjectShape(participant, MenuParticipantFields, "cohort participant");
+                ValidateObjectShape(menuHero, MenuHeroFields, "cohort multiplayer hero binding");
+            } else {
+                ValidateObjectShape(participant, ParticipantFields, "cohort participant");
+            }
             var receipts = participant.GetProperty("CommandReceipts");
             if (receipts.ValueKind != JsonValueKind.Array)
                 throw new InvalidDataException("The participant receipts must be an array.");
@@ -919,6 +931,12 @@ public sealed class AuthoritativeCohortStore : IDisposable
 
     private static readonly IReadOnlySet<string> ParticipantFields = new HashSet<string>(StringComparer.Ordinal) {
         "SessionId", "EntityId", "RetiredThroughClientSequence", "CommandReceipts",
+    };
+
+    private static readonly IReadOnlySet<string> MenuParticipantFields = ParticipantFields.Append("MenuHero").ToHashSet(StringComparer.Ordinal);
+
+    private static readonly IReadOnlySet<string> MenuHeroFields = new HashSet<string>(StringComparer.Ordinal) {
+        "ArchiveRevision", "HandoffId", "HandoffRevision", "Departed",
     };
 
     private static readonly IReadOnlySet<string> ReceiptFields = new HashSet<string>(StringComparer.Ordinal) {
@@ -971,7 +989,11 @@ public sealed class AuthoritativeCohortStore : IDisposable
         string SessionId,
         uint EntityId,
         ulong RetiredThroughClientSequence,
-        IReadOnlyList<PersistedReceipt> CommandReceipts);
+        IReadOnlyList<PersistedReceipt> CommandReceipts)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public AuthoritativeMenuHeroBinding? MenuHero { get; init; }
+    }
 
     private sealed record PersistedReceipt(
         ulong ClientSequence,
