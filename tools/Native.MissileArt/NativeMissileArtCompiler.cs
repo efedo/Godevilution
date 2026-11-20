@@ -28,8 +28,10 @@ public static class NativeMissileArtCompiler
         return null;
     }
     public static NativeMissileImportResult Import(NativeMissileImportOptions o)
+        => Import(o, NativeMonsterArtProfiles.Load(o.ProfileDirectories));
+
+    internal static NativeMissileImportResult Import(NativeMissileImportOptions o, NativeMonsterProfileSelection selection)
     {
-        var selection = NativeMonsterArtProfiles.Load(o.ProfileDirectories);
         var table = TsvTable.Parse("monsters/unique_monstdat.tsv", File.ReadAllText(Path.Combine(o.TextDataRoot, "monsters", "unique_monstdat.tsv"))).Rows;
         var monsters = TsvTable.Parse("monsters/monstdat.tsv", File.ReadAllText(Path.Combine(o.TextDataRoot, "monsters", "monstdat.tsv"))).Rows;
         var bindingFile = o.MonsterMissilesTable ?? Path.GetFullPath(Path.Combine(o.TextDataRoot, "..", "..", "server", "content", "base", "monster_missiles.tsv"));
@@ -41,7 +43,13 @@ public static class NativeMissileArtCompiler
             var ai = table[u.UniqueType]["ai"] is { Length: > 0 } uniqueAi ? uniqueAi : monsters[u.Type].Required("ai");
             var baseAi = monsters[u.Type].Required("ai");
             var graphics = new HashSet<int>(); var included = new HashSet<string>(StringComparer.Ordinal); var active = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var emitter in emitters.Where(row => row.Required("native_ai") == ai || row.Required("native_ai") == baseAi)) Include(emitter.Required("missile_id"));
+            foreach (var emitter in emitters.Where(row => row.Required("native_ai") == ai || row.Required("native_ai") == baseAi))
+                Include(emitter.Required("missile_id"));
+            // CounselorAi casts both halves directly on an adjacent target.
+            if (ai == "Counselor" || baseAi == "Counselor") {
+                Include("FlashBottom");
+                Include("FlashTop");
+            }
             if (graphics.Count == 0) return null;
             var trn = table[u.UniqueType].Required("trn").Replace('\\', '/');
             if (!NativeSpriteCatalogFormat.IsPath(trn)) throw new InvalidDataException("Unsafe unique missile TRN path.");
@@ -59,10 +67,15 @@ public static class NativeMissileArtCompiler
                     if (symbol == "ChargedBolt") graphics.Add((int)NativeMissileGraphic.Lightning);
                 }
                 if (data["onExpiryMissile"] is { Length: > 0 } expiry) Include(expiry);
+                // These native processors call AddMissile with the original monster source.
+                // The resulting unique translation must be imported even without an expiry-table entry.
+                if (data["processFn"] == "ProcessAcidSplate") Include("AcidPuddle");
+                if (data["processFn"] == "ProcessInfernoControl") Include("Inferno");
                 active.Remove(missile);
             }
         }).Where(t => t is not null).Select(t => t!).ToArray();
-        return Import(o with { MonsterMissilesTable = bindingFile }, NativeSpritePackWriter.Bindings(o.ProfileDirectories), translations);
+        var bindings = selection.Bindings.Select(b => new NativeSpriteBinding(b.ContentManifestHash, b.LevelId, b.Location)).ToArray();
+        return Import(o with { MonsterMissilesTable = bindingFile }, bindings, translations);
     }
     /** missiles.cpp AddGenericMagicMissile/AddMissileExplosion choose colour by the source's base type. */
     internal static string NativeMonsterGraphic(int type, string graphic)

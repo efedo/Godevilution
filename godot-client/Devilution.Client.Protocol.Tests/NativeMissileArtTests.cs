@@ -3,6 +3,7 @@ using Google.Protobuf;
 using Devilution.Client.PresentationAssets;
 using Devilution.Protocol.V1;
 using Devilution.Tools.NativeMissileArt;
+using Devilution.Tools.NativeMonsterArt;
 using Xunit;
 
 namespace Devilution.Client.Protocol.Tests;
@@ -82,6 +83,57 @@ public sealed class NativeMissileArtTests
         Assert.True(NativeMissilePresentation.TryResolve(catalog, p, ItemArtFixture.Hash, 1, 0, 0, out var selected, nativeUniqueType: 0));
         Assert.Equal("missile-unique", selected.Clip.Kind); Assert.False(NativeMissilePresentation.TryResolve(catalog, p, ItemArtFixture.Hash, 1, 0, 0, out _, nativeUniqueType: 1));
     }
+    [Fact]
+    public void ProcedurallySpawnedMissilesUseTheirUniqueSourcesTranslatedArt()
+    {
+        using var f = new MissileArtFixture();
+        var trn = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray();
+        trn[1] = 42;
+        f.Write("monsters/monsters/bfds.trn", trn);
+        f.Write("monsters/monsters/general.trn", trn);
+        var cases = new (int Unique, int Type, uint Level, NativeMissileGraphic Graphic, NativeProjectileVisual Visual)[] {
+            (42, 46, 6, NativeMissileGraphic.AcidPuddle, NativeProjectileVisual.AcidPuddle), // Deathspit
+            (55, 47, 8, NativeMissileGraphic.AcidPuddle, NativeProjectileVisual.AcidPuddle), // Chaoshowler
+            (66, 47, 10, NativeMissileGraphic.AcidPuddle, NativeProjectileVisual.AcidPuddle), // Plaguewrath
+            (80, 87, 12, NativeMissileGraphic.Inferno, NativeProjectileVisual.Inferno), // Windspawn's base type
+            (89, 106, 14, NativeMissileGraphic.FlashBottom, NativeProjectileVisual.FlashBottom), // Dreadjudge
+            (89, 106, 14, NativeMissileGraphic.FlashTop, NativeProjectileVisual.FlashTop),
+            (93, 107, 15, NativeMissileGraphic.FlashBottom, NativeProjectileVisual.FlashBottom), // The Vizier
+            (93, 107, 15, NativeMissileGraphic.FlashTop, NativeProjectileVisual.FlashTop),
+        };
+        var selection = new NativeMonsterProfileSelection(
+            Enumerable.Range(1, 16).Select(level => new NativeMonsterProfileBinding(
+                ItemArtFixture.Hash, (uint)level, Devilution.Domain.NativeDungeonFamilies.Location((uint)level))).ToArray(),
+            [],
+            cases.Select(c => new NativeMonsterUniqueBinding(c.Unique, c.Type,
+                Devilution.Domain.NativeDungeonFamilies.Location(c.Level))).Distinct().ToArray());
+        var data = f.Import(selection);
+        var catalog = NativeItemArtTests.Parse(data);
+
+        foreach (var (unique, _, level, graphic, visual) in cases) {
+            Assert.True(NativeMissileGraphics.TryGet((int)graphic, out var definition));
+            for (var direction = 0; direction < definition.Groups; direction++) {
+                var projectile = new ProjectileSnapshot {
+                    LevelId = level, RemainingTicks = 1, Phase = direction == 1 ? 1 : 0, NativeVisual = visual,
+                };
+                Assert.True(NativeMissilePresentation.TryResolve(catalog, projectile, ItemArtFixture.Hash, level, 100, 100,
+                    out var restored, (uint)unique), $"Missing unique {unique} art for {graphic} on L{level}.");
+                projectile.NativeAnimation = new() {
+                    Graphic = (uint)graphic, Direction = (uint)direction, FrameCount = (uint)definition.Lengths[direction],
+                };
+                Assert.True(NativeMissilePresentation.TryResolve(catalog, projectile, ItemArtFixture.Hash, level, 100, 100,
+                    out var live, (uint)unique));
+                Assert.Equal(restored, live);
+                Assert.Equal("missile-unique", live.Clip.Kind);
+                Assert.Equal((unique + 1) * 64 + (int)graphic, live.Clip.Id);
+                Assert.Equal(direction, live.Region.Direction);
+                var atlas = data.Atlases.Single(a => a.Id == live.Region.AtlasId);
+                var (width, _, rgba) = NativeMonsterArtFixture.Png(File.ReadAllBytes(Path.Combine(f.Output, atlas.Path)));
+                Assert.Equal(42, rgba[(live.Region.Y * width + live.Region.X) * 4]);
+            }
+        }
+    }
+
     [Theory]
     [InlineData(0)] [InlineData(255)]
     public void RequiredUniqueTranslationsMustExistAndContainExactly256Bytes(int size)
@@ -246,24 +298,34 @@ internal sealed class MissileArtFixture : IDisposable
     internal string Root { get; } = Directory.CreateTempSubdirectory("native-missile-art-").FullName;
     internal string Output => Path.Combine(Root, "output");
     internal string Metadata => Path.Combine(Root, "metadata");
+    private string RepositoryRoot { get; }
     internal MissileArtFixture()
     {
         var repo = new DirectoryInfo(AppContext.BaseDirectory); while (repo is not null && !File.Exists(Path.Combine(repo.FullName, "AGENTS.md"))) repo = repo.Parent;
         var table = Path.Combine(Metadata, "missiles/missile_sprites.tsv"); Directory.CreateDirectory(Path.GetDirectoryName(table)!);
-        File.Copy(Path.Combine(repo!.FullName, "assets/txtdata/missiles/missile_sprites.tsv"), table);
+        RepositoryRoot = repo!.FullName;
+        File.Copy(Path.Combine(RepositoryRoot, "assets/txtdata/missiles/missile_sprites.tsv"), table);
         Write("plrgfx/infra.trn", Enumerable.Range(0, 256).Select(i => (byte)i).ToArray());
         foreach (var d in NativeMissileGraphics.All.Where(d => d.Name.Length != 0))
             for (var direction = 0; direction < d.Groups; direction++)
                 Write($"missiles/{d.Name}{(d.Groups == 1 ? "" : (direction + 1).ToString())}.cl2", List(d.Width, d.Lengths[direction]));
-        foreach (var path in new[] { "levels/towndata/town.pal", "levels/l1data/l1_1.pal", "levels/l2data/l2_1.pal" }) {
+        foreach (var path in new[] { "levels/towndata/town.pal", "levels/l1data/l1_1.pal", "levels/l2data/l2_1.pal",
+                     "levels/l3data/l3_1.pal", "levels/l4data/l4_1.pal" }) {
             var palette = new byte[768]; for (var i = 0; i < 256; i++) palette[i * 3] = (byte)i; Write(path, palette);
         }
     }
     internal NativeSpriteCatalogData Import(IReadOnlyList<NativeMissileUniqueTranslation>? uniques = null)
     {
         NativeMissileArtCompiler.Import(new(Root, Metadata, [], Output), ItemArtFixture.Bindings, uniques);
-        return JsonSerializer.Deserialize<NativeSpriteCatalogData>(File.ReadAllText(Path.Combine(Output, NativeMissileArtCompiler.CatalogFileName)), NativeSpriteCatalogFormat.Json)!;
+        return ReadCatalog();
     }
+    internal NativeSpriteCatalogData Import(NativeMonsterProfileSelection selection)
+    {
+        NativeMissileArtCompiler.Import(new(Root, Path.Combine(RepositoryRoot, "assets/txtdata"), [], Output), selection);
+        return ReadCatalog();
+    }
+    private NativeSpriteCatalogData ReadCatalog()
+        => JsonSerializer.Deserialize<NativeSpriteCatalogData>(File.ReadAllText(Path.Combine(Output, NativeMissileArtCompiler.CatalogFileName)), NativeSpriteCatalogFormat.Json)!;
     internal void Write(string path, byte[] bytes) { var file = Path.Combine(Root, path); Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllBytes(file, bytes); }
     internal static byte[] List(int width, int count)
     {
