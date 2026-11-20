@@ -268,9 +268,10 @@ internal static class NativeCavesExitDefense
             || !fleeing && NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) return null;
         return snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden
                 && monster.LevelId == player.LevelId
-                && Math.Max(Math.Abs(monster.PositionX - player.PositionX), Math.Abs(monster.PositionY - player.PositionY)) <= 1
+                && RemainsAdjacent(player, monster)
                 && AuthoritativeTargetSelector.SelectCombatTarget(snapshot, player.EntityId, monster.PositionX, monster.PositionY) == monster.EntityId)
-            .OrderBy(Life).ThenBy(monster => monster.EntityId)
+            .OrderBy(monster => player.LevelId <= 8 && monster.Moving)
+            .ThenBy(Life).ThenBy(monster => monster.EntityId)
             .Select(monster => (uint?)monster.EntityId).FirstOrDefault();
     }
 
@@ -351,8 +352,13 @@ internal static class NativeCavesExitDefense
     internal static MonsterSnapshot? FocusedTarget(Snapshot snapshot, PlayerSnapshot player, uint target)
         => snapshot.Monsters.FirstOrDefault(monster => monster.EntityId == target && monster.Alive && !monster.IsPlayerMinion
             && !monster.SneakHidden && monster.LevelId == player.LevelId
-            && Math.Max(Math.Abs(monster.PositionX - player.PositionX), Math.Abs(monster.PositionY - player.PositionY)) <= 1
+            && RemainsAdjacent(player, monster)
             && AuthoritativeTargetSelector.SelectCombatTarget(snapshot, player.EntityId, monster.PositionX, monster.PositionY) == target);
+
+    /** During retreat, only engage a current neighbor whose native reservation is also in reach. */
+    internal static bool RemainsAdjacent(PlayerSnapshot player, MonsterSnapshot monster)
+        => Math.Max(Math.Abs(monster.PositionX - player.PositionX), Math.Abs(monster.PositionY - player.PositionY)) <= 1
+            && NativeMeleePursuit.IsAttackInRange(player, monster);
 
     private static long Life(MonsterSnapshot monster) => monster.HitPointsQ6 > 0 ? monster.HitPointsQ6 : (long)monster.HitPoints * 64;
 

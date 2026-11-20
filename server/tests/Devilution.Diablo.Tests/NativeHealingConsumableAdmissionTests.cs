@@ -40,6 +40,30 @@ public sealed class NativeHealingConsumableAdmissionTests
     }
 
     [Theory]
+    [InlineData(6498, DiabloPlayerCombatMode.Stand, true)]
+    [InlineData(6498, DiabloPlayerCombatMode.GotHit, true)]
+    [InlineData(0, DiabloPlayerCombatMode.Death, false)]
+    public void RecordedThemeBeltHealIsAllowedUntilTheDeathTick(int life, DiabloPlayerCombatMode mode, bool accepted)
+    {
+        const uint itemId = 105, seed = 2095323838;
+        var state = Items.Value.Generate(itemId, seed);
+        var player = new AuthoritativePlayerState(0, 0, life, 0, 0, PlayerAttributesState.Zero, [],
+            Enumerable.Repeat(-1, 40).ToArray(), [new BeltStoreItem(5, seed, state)],
+            49, 47, 11776, 18, 6, 0) { CombatMode = mode };
+        var processor = new DiabloStoreCommandProcessor(new StoreCatalog(), items: Items.Value);
+        var result = processor.Execute(player, new DiabloUseConsumableIntent(new(DiabloPlayerItemLocation.Belt, 5, itemId)), 43410);
+        Assert.Equal(accepted, result.Succeeded);
+        if (accepted) {
+            Assert.Empty(player.Belt);
+            Assert.InRange(player.Life, life + 1, 11776);
+        } else {
+            Assert.Equal(DiabloRuleFailure.NotAllowed, result.Failure);
+            Assert.Equal(seed, Assert.Single(player.Belt).ItemSeed);
+            Assert.Equal(0, player.Life);
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void LethalDamageOneTickBeforePotionAdmissionRefusesWithoutConsumption(bool belt)

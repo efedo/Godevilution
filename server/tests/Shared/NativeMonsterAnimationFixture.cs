@@ -13,7 +13,7 @@ internal sealed class NativeMonsterAnimationFixture
     internal AuthoritativePlayerState Player { get; }
     internal AuthoritativeMonsterMissileDefinition? Missile { get; }
 
-    internal NativeMonsterAnimationFixture(uint level = 5, bool unique = false, int? nativeType = null, bool emerging = false, DiabloGameMode mode = DiabloGameMode.SinglePlayer, bool combatStats = false, int? nativeUniqueId = null, bool exactNativeStats = false, bool nativeVision = false, IReadOnlyList<AuthoritativeNativeMonsterPhase>? restoredPhases = null, IReadOnlyList<int>? nativeSolidCells = null)
+    internal NativeMonsterAnimationFixture(uint level = 5, bool unique = false, int? nativeType = null, bool emerging = false, DiabloGameMode mode = DiabloGameMode.SinglePlayer, bool combatStats = false, int? nativeUniqueId = null, bool exactNativeStats = false, bool nativeVision = false, IReadOnlyList<AuthoritativeNativeMonsterPhase>? restoredPhases = null, IReadOnlyList<int>? nativeSolidCells = null, bool nativeMovement = false)
     {
         var type = unique ? 34 : nativeType ?? (level >= 5 ? 52 : 0);
         string[]? uniqueNames = null, uniqueFields = null;
@@ -82,7 +82,7 @@ internal sealed class NativeMonsterAnimationFixture
                 .Definitions.Single(value => value.NativeAi == aiName) with { MonsterId = 999 },
             _ => null,
         };
-        NativeWorld = new NativeShrineTestFixture((int)level, 0, mode: mode, nativeActor: Target, nativeMissile: Missile, nativeVision: nativeVision, restoredMonsterPhases: restoredPhases, nativeSolidCells: nativeSolidCells);
+        NativeWorld = new NativeShrineTestFixture((int)level, 0, mode: mode, nativeActor: Target, nativeMissile: Missile, nativeVision: nativeVision, restoredMonsterPhases: restoredPhases, nativeSolidCells: nativeSolidCells, nativeMovement: nativeMovement);
         Simulation = NativeWorld.Simulation;
         Player = DiabloPlayerTemplate.CreateDefault(0, 6400, 0, level).CreatePlayer();
         Player.EntityId = 7; Player.PositionX = 40; Player.PositionY = 41;

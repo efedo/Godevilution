@@ -59,7 +59,7 @@ public sealed partial class DiabloWorldState
     /** The native monster and player on a tile, with the signed dMonster ^ dPlayer collision hash. */
     internal (AuthoritativeCombatTarget? Monster, AuthoritativePlayerState? Player, short Hash)
         NativeActorOccupants(uint levelId, int x, int y,
-            IReadOnlyList<AuthoritativePlayerState> players)
+            IReadOnlyList<AuthoritativePlayerState> players, bool includeMovingMonsters = false)
     {
         if ((uint)x >= 112 || (uint)y >= 112)
             return (null, null, 0);
@@ -69,7 +69,7 @@ public sealed partial class DiabloWorldState
         var playerRef = playerRefs[index];
         var monster = monsterRef != 0 ? CombatTargets.Values.SingleOrDefault(value =>
             value.LevelId == levelId && value.NativeInitialization?.Binding.NativeSlot == Math.Abs(monsterRef) - 1
-            && (monsterRef > 0 || value.IsPetrified)) : null;
+            && (monsterRef > 0 || includeMovingMonsters || value.IsPetrified)) : null;
         var player = playerRef > 0 ? players.SingleOrDefault(value => value.LevelId == levelId
             && value.Life > 0 && value.PositionX == x && value.PositionY == y) : null;
         return (monster, player, checked((short)(monsterRef ^ playerRef)));

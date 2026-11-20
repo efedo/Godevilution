@@ -40,7 +40,7 @@ public partial class SessionAcceptance
         }
         try {
             var chaseMoves = 0;
-            var hardBoundaryLimit = pursuit.CanExplore(levelId) ? maximumMoves + 2 * NativeMeleePursuit.MaximumExplorationSteps : maximumMoves;
+            var hardBoundaryLimit = pursuit.CanExplore(levelId, preferredTarget) ? maximumMoves + 2 * NativeMeleePursuit.MaximumExplorationSteps : maximumMoves;
             for (var boundaryPass = 0; boundaryPass < hardBoundaryLimit; boundaryPass++) {
                 CheckHealingBudget();
                 await CheckNativeJourneySafetyAsync(main);
@@ -49,11 +49,13 @@ public partial class SessionAcceptance
                 var snapshot = main.ObservedSnapshot!;
                 var player = snapshot.Players.Single();
                 Require(player.Life > 0 && player.LevelId == levelId, $"Native melee pursuit left its living L{levelId} context.");
-                var decision = PlanNativeMeleePursuit(main, snapshot, player, pursuit);
-                (int X, int Y)? exploration = null;
-                if (decision is null) {
-                    exploration = pursuit.ExploreAfterSearch(snapshot, player, DepthGeometry(main, levelId),
-                        cell => main.IsWorldPointer(main.ObservedTileScreenPosition(cell.X, cell.Y)));
+                var geometry = DepthGeometry(main, levelId);
+                bool Clickable((int X, int Y) cell) => main.IsWorldPointer(main.ObservedTileScreenPosition(cell.X, cell.Y));
+                var acidExit = pursuit.TryLeaveShallowAcid(snapshot, player, geometry, Clickable);
+                var decision = acidExit is null ? PlanNativeMeleePursuit(main, snapshot, player, pursuit) : null;
+                var exploration = acidExit;
+                if (decision is null && exploration is null) {
+                    exploration = pursuit.ExploreAfterSearch(snapshot, player, geometry, Clickable, requiredTarget: preferredTarget);
                     if (exploration is null)
                         throw new InvalidOperationException($"Native L{levelId} directed exploration exhausted reachable frontiers or visible waypoints "
                             + $"at ({player.PositionX},{player.PositionY}); {pursuit.ExplorationProgress}.");
@@ -75,7 +77,7 @@ public partial class SessionAcceptance
                     if (exploration is not null) pursuit.ObserveMap(current, now, DepthGeometryFromSnapshot(current, now.LevelId));
                     var attackAvailable = current.Monsters.Any(target => target.Alive && !target.IsPlayerMinion && target.LevelId == levelId
                         && pursuit.AcceptsAttackBoundary(target.EntityId)
-                        && NativeDistance(now.PositionX, now.PositionY, target.PositionX, target.PositionY) <= 1
+                        && NativeMeleePursuit.IsAttackInRange(now, target)
                         && AuthoritativeTargetSelector.SelectCombatTarget(current, now.EntityId, target.PositionX, target.PositionY) == target.EntityId);
                     return NativeMeleePursuit.WalkBoundary(now, main.ObservedPendingCommandCount, attackAvailable,
                         Withdraw(current, attackAvailable), explorationOrigin);
@@ -91,7 +93,9 @@ public partial class SessionAcceptance
                     continue;
                 }
                 var step = exploration ?? decision!.ClickPoint(cell => main.IsWorldPointer(main.ObservedTileScreenPosition(cell.X, cell.Y)));
-                if (exploration is not null)
+                if (acidExit is not null)
+                    Godot.GD.Print($"Native L{levelId} melee search: leaving acid at ({player.PositionX},{player.PositionY}) for ({step.X},{step.Y}).");
+                else if (exploration is not null)
                     Godot.GD.Print($"Native L{levelId} melee search: exploring from ({player.PositionX},{player.PositionY}) to ({step.X},{step.Y}); {pursuit.ExplorationProgress}.");
                 var sequence = main.ObservedLastQueuedSequence;
                 await ClickNativePlayfieldAsync(main, step.X, step.Y, walk: true);
@@ -124,7 +128,7 @@ public partial class SessionAcceptance
         var blocked = NativeMeleePursuit.BlockedCells(snapshot, player, geometry,
             visibleActorsOnly: deep, includeItems: !deep, avoidAcid: shallowJourney);
         bool Open(int x, int y) => (uint)x < geometry.Width && (uint)y < geometry.Height && !blocked.Contains(y * geometry.Width + x);
-        bool Attackable(MonsterSnapshot target) => NativeDistance(player.PositionX, player.PositionY, target.PositionX, target.PositionY) <= 1
+        bool Attackable(MonsterSnapshot target) => NativeMeleePursuit.IsAttackInRange(player, target)
             && AuthoritativeTargetSelector.SelectCombatTarget(snapshot, player.EntityId, target.PositionX, target.PositionY) == target.EntityId;
         return pursuit.Choose(snapshot, player, geometry, Open, Attackable, avoidPacks: shallowJourney);
     }

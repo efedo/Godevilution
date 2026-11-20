@@ -9,6 +9,8 @@ contracts stay in their existing guides.
 
 ## 2026-11-20
 
+- Native timed melee aims at the reserved tile and standing on a Town Portal activates it. Shallow journeys leave acid and finish door approaches without restarting a floor survey.
+
 - Shallow journeys explore quiet floors, regroup before pursuing new packs, and reach rejected long return routes through bounded steps to the same stairs.
 
 - Armed acid specials keep their aim after the target dies, shallow descent stops for emergency defense, and movie capture measures decoded playback through the mixer.

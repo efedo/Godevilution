@@ -124,6 +124,39 @@ public sealed class NativeCavesCombatTacticsTests
     }
 
     [Fact]
+    public async Task RecordedShrineRetreatTakesTheReachedPortalWithoutSpendingAnotherSwing()
+    {
+        var scene = Scene(7); scene.Tick = 20319;
+        var player = scene.Players[0];
+        (player.PositionX, player.PositionY, player.Life, player.LifeMaximum) = (55, 55, 9261, 11648);
+        scene.LevelGeometry[0].Width = scene.LevelGeometry[0].Height = 112;
+        var portal = new PortalSnapshot { PortalId = 536870912, SourceLevelId = 7, SourcePositionX = 55, SourcePositionY = 55,
+            DestinationPositionX = 57, DestinationPositionY = 40, OwnerEntityId = player.EntityId, Bidirectional = true, RemainingTicks = 1 };
+        scene.Portals.Add(portal);
+        var adjacent = new MonsterSnapshot { EntityId = 151392325, NativeMonsterType = 41, LevelId = 7, Alive = true,
+            PositionX = 55, PositionY = 54, HitPoints = 18 };
+        var drifting = new MonsterSnapshot { EntityId = 151392328, NativeMonsterType = 41, LevelId = 7, Alive = true,
+            PositionX = 57, PositionY = 57, Moving = true, FuturePositionX = 56, FuturePositionY = 57, HitPoints = 12 };
+        scene.Monsters.Add([adjacent, drifting]);
+        Assert.True(NativeTownPortalRetreat.CanEnterAdjacentPortal(scene, portal));
+        Assert.False(NativeCavesExitDefense.RemainsAdjacent(player, drifting));
+        var approaching = new MonsterSnapshot { EntityId = 151392326, NativeMonsterType = 41, LevelId = 7, Alive = true,
+            PositionX = 54, PositionY = 57, Moving = true, FuturePositionX = 55, FuturePositionY = 56, HitPoints = 23 };
+        Assert.True(NativeMeleePursuit.IsAttackInRange(player, approaching));
+        // The old attack uses the now-out-of-range reservation, even while the monster's old tile is adjacent.
+        (approaching.PositionX, approaching.PositionY, approaching.FuturePositionY) = (55, 56, 57);
+        Assert.False(NativeMeleePursuit.IsAttackInRange(player, approaching));
+        await NativeCavesExitDefense.ClearAsync(() => scene, true, true, () => Task.CompletedTask,
+            (_, _) => throw new InvalidOperationException("The open exit must be taken before another melee."),
+            canWalk: snapshot => NativeTownPortalRetreat.CanEnterAdjacentPortal(snapshot, portal));
+        string? destination = null;
+        await NativeTownPortalRetreat.RequestEntryAsync(scene, portal,
+            (_, _, _) => throw new InvalidOperationException("The Warrior has already walked onto the exact endpoint."),
+            key => { destination = key; return Task.CompletedTask; });
+        Assert.Equal($"portal:{portal.PortalId}", destination);
+    }
+
+    [Fact]
     public void ShallowWithdrawalRevalidatesTheRecordedClearedPointAtTheActualClickBoundary()
     {
         var scene = Scene(7);

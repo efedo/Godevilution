@@ -166,6 +166,30 @@ public sealed class NativeTownPortalRetreatTests
         Assert.True(checks >= 6); Assert.Equal(level, scene.Players[0].LevelId); Assert.Empty(scene.Portals);
     }
 
+    [Theory]
+    [InlineData(false, true)] [InlineData(true, true)] [InlineData(false, false)]
+    public async Task RecordedShrineEscapeAcceptsAutomaticTownArrivalOnlyThroughItsPortal(bool alreadyOpen, bool exactEndpoint)
+    {
+        var scene = Scene(); var player = scene.Players.Single();
+        (player.LevelId, player.PositionX, player.PositionY, player.Life, player.LifeMaximum) = (7U, 55, 55, 9261, 11648);
+        var portal = Portal();
+        (portal.PortalId, portal.SourceLevelId, portal.SourcePositionX, portal.SourcePositionY) =
+            (536870912U, 7U, 55, exactEndpoint ? 55 : 54);
+        if (alreadyOpen) scene.Portals.Add(portal);
+        void Arrive() => (player.LevelId, player.PositionX, player.PositionY) = (0U, 58, 41);
+        Task Safety() { if (alreadyOpen) Arrive(); return Task.CompletedTask; }
+        Task Cast() {
+            Assert.False(alreadyOpen); player.Inventory.Clear(); scene.Portals.Add(portal); Arrive();
+            return Task.CompletedTask;
+        }
+        Task<PortalSnapshot?> Escape() => NativeTownPortalRetreat.EscapeAsync(() => scene, Safety, Cast,
+            _ => throw new InvalidOperationException("Automatic arrival must not click the Town-side return."));
+        if (exactEndpoint)
+            Assert.Equal(portal.PortalId, (await Escape())!.PortalId);
+        else
+            Assert.Contains("before entering its portal", (await Assert.ThrowsAsync<InvalidOperationException>(Escape)).Message);
+    }
+
     [Fact]
     public async Task ExistingOwnedPortalIsPreferredEvenWithoutAnotherScroll()
     {

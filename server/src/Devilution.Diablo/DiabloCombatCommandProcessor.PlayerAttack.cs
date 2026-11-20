@@ -66,18 +66,21 @@ public sealed partial class DiabloCombatCommandProcessor
                 }
                 break;
             case DiabloPlayerActionKind.Attack:
+                var ranged = player.CombatMode == DiabloPlayerCombatMode.RangedAttack;
+                var nativeMeleeAim = !ranged && action.TargetEntityId != 0 && (action.TargetX != 0 || action.TargetY != 0);
                 AddDirectedEvents(
                     player,
-                    action.TargetCell
+                    action.TargetCell || nativeMeleeAim
                         ? ResolveAttackAt(
                             player,
                             action.TargetX,
                             action.TargetY,
                             action.StartedAtTick,
-                            player.CombatMode == DiabloPlayerCombatMode.RangedAttack,
+                            ranged,
                             players,
-                            effectTick: tick)
-                        : player.CombatMode == DiabloPlayerCombatMode.RangedAttack
+                            effectTick: tick,
+                            nativeMonsterMarker: nativeMeleeAim)
+                        : ranged
                             && world.OwnsNativePopulationLevel(player.LevelId)
                             && (action.TargetX != 0 || action.TargetY != 0)
                             ? ResolveNativeWeaponArrowVolley(
@@ -183,6 +186,12 @@ public sealed partial class DiabloCombatCommandProcessor
         var ranged = profile == DiabloPlayerAttackAnimationProfile.Bow;
         var nativePopulationBow = ranged
             && world.OwnsNativePopulationLevel(player.LevelId);
+        // players.cpp CheckNewPath starts ACTION_ATTACKMON against the reserved future tile.
+        // Preserve the old command-log outcomes and any already armed actions with no saved aim.
+        (int X, int Y)? meleeAim = !ranged && SoundRandomReplayVersion is not < 5
+                && world.OwnsNativePopulationLevel(player.LevelId)
+                && world.CombatTargets.TryGetValue(targetEntityId, out var aimingAt)
+            ? (aimingAt.FuturePositionX, aimingAt.FuturePositionY) : null;
         AuthoritativeCombatTarget? target = null;
         AuthoritativePlayerState? playerTarget = null;
         if (!TryGetAttackTarget(
@@ -190,7 +199,8 @@ public sealed partial class DiabloCombatCommandProcessor
                 targetEntityId,
                 ranged,
                 out target,
-                requireMissileLineOfSight: !nativePopulationBow)
+                requireMissileLineOfSight: !nativePopulationBow,
+                meleeTargetTile: meleeAim)
             && !TryGetPlayerAttackTarget(
                 player,
                 targetEntityId,
@@ -198,7 +208,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 players,
                 out playerTarget))
             return DiabloCombatIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
-        var hasNativeAim = nativePopulationBow && target is not null;
+        var hasNativeAim = target is not null && (nativePopulationBow || meleeAim.HasValue);
         var targetX = hasNativeAim
             ? target!.FuturePositionX
             : target?.PositionX ?? playerTarget!.PositionX;
@@ -294,10 +304,11 @@ public sealed partial class DiabloCombatCommandProcessor
         ulong appliedTick,
         bool ranged = false,
         IReadOnlyList<AuthoritativePlayerState>? players = null,
-        ulong? effectTick = null)
+        ulong? effectTick = null,
+        (int X, int Y)? meleeTargetTile = null)
     {
         players ??= [player];
-        if (!TryGetAttackTarget(player, targetEntityId, ranged, out var target)) {
+        if (!TryGetAttackTarget(player, targetEntityId, ranged, out var target, meleeTargetTile: meleeTargetTile)) {
             if (TryGetPlayerAttackTarget(
                     player,
                     targetEntityId,
@@ -319,7 +330,7 @@ public sealed partial class DiabloCombatCommandProcessor
             return DiabloCombatIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
         }
 
-        UpdateFacingToward(player, target.PositionX, target.PositionY);
+        UpdateFacingToward(player, meleeTargetTile?.X ?? target.PositionX, meleeTargetTile?.Y ?? target.PositionY);
         if (ranged) {
             var arrowCount = HasUsableEquipmentFlag(
                 player,
@@ -509,8 +520,14 @@ public sealed partial class DiabloCombatCommandProcessor
         ulong appliedTick,
         bool ranged,
         IReadOnlyList<AuthoritativePlayerState> players,
-        ulong? effectTick = null)
+        ulong? effectTick = null,
+        bool nativeMonsterMarker = false)
     {
+        // DoAttack looks at the aimed tile and accepts the signed dMonster marker of a moving monster.
+        if (nativeMonsterMarker && world.NativeActorOccupants(player.LevelId, targetX, targetY, players,
+                includeMovingMonsters: true).Monster is { } occupant)
+            return ResolveAttack(player, occupant.EntityId, appliedTick, players: players, effectTick: effectTick,
+                meleeTargetTile: (targetX, targetY));
         if (ranged && world.SupportsNativeTargetCellPathing
             && world.OwnsNativePopulationLevel(player.LevelId))
             return ResolveNativeWeaponArrowVolley(player, 0, targetX, targetY, effectTick ?? appliedTick);

@@ -138,8 +138,8 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         return best;
     }
 
-    internal bool CanExplore(uint levelId) => NativeCavesCombatRecovery.SupportsLevel(levelId)
-        || exploreShallow && levelId is > 0 and <= 8;
+    internal bool CanExplore(uint levelId, uint? requiredTarget = null) => NativeCavesCombatRecovery.SupportsLevel(levelId)
+        || exploreShallow && requiredTarget is null && levelId is > 0 and <= 8;
 
     /** Remember only native-visible terrain (or a legitimately revealed automap), never hidden actor positions. */
     internal void ObserveMap(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry)
@@ -177,8 +177,10 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
 
     /** Search failure is terminal only after the bounded map search has no useful frontier left. */
     internal (int X, int Y)? ExploreAfterSearch(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry,
-        Func<(int X, int Y), bool>? visible = null)
+        Func<(int X, int Y), bool>? visible = null, uint? requiredTarget = null)
     {
+        // A named target behind a closed door must not restart the floor-wide survey during door recovery.
+        if (!CanExplore(player.LevelId, requiredTarget)) return null;
         var exploration = Explore(snapshot, player, geometry, visible);
         if (exploration is null && LastSearchExhausted)
             throw new NativeMeleeChaseBudgetException("All reachable native melee targets exhausted their bounded chases and no other frontier remains.");
@@ -373,6 +375,34 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         return blocked;
     }
 
+    internal (int X, int Y)? TryLeaveShallowAcid(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry,
+        Func<(int X, int Y), bool>? visible = null)
+    {
+        if (!exploreShallow || player.LevelId is 0 or > 8
+            || AcidAt(snapshot, player.LevelId, player.PositionX, player.PositionY) == 0)
+            return null;
+        ObserveMap(snapshot, player, geometry);
+        var blocked = BlockedCells(snapshot, player, geometry, visibleActorsOnly: true, includeItems: false, avoidAcid: true);
+        // A known, dry adjacent tile is immediate progress while the current tile is taking acid damage.
+        foreach (var step in Steps.Take(4)) {
+            var point = (X: player.PositionX + step.X, Y: player.PositionY + step.Y);
+            if ((uint)point.X < geometry.Width && (uint)point.Y < geometry.Height
+                && !blocked.Contains(point.Y * geometry.Width + point.X)
+                && visible?.Invoke(point) != false
+                && AuthoritativeNativeVisionVisibility.IsVisible(player.LevelId, point.X, point.Y, player.LevelId, geometry,
+                    player.PositionX, player.PositionY, player.LightRadius)) {
+                explorationOrigin = (player.PositionX, player.PositionY);
+                explorationGoal = null;
+                explorationRoute.Clear();
+                return point;
+            }
+        }
+        return null;
+    }
+
+    internal static int AcidAt(Snapshot snapshot, uint level, int x, int y)
+        => snapshot.Projectiles.Count(missile => missile.PositionX == x && missile.PositionY == y && IsAcidHazard(missile, level));
+
     /** AcidSplat stays in place and becomes a damaging AcidPuddle in ProcessAcidSplat. */
     internal static bool IsAcidHazard(ProjectileSnapshot missile, uint level)
         => missile.LevelId == level && (AuthoritativeProjectileBehavior)missile.Behavior
@@ -393,6 +423,12 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
 
     internal static (int X, int Y) Future(MonsterSnapshot monster)
         => monster.Moving ? (monster.FuturePositionX, monster.FuturePositionY) : (monster.PositionX, monster.PositionY);
+
+    internal static bool IsAttackInRange(PlayerSnapshot player, MonsterSnapshot monster)
+    {
+        var (x, y) = Future(monster);
+        return Distance(player.PositionX, player.PositionY, x, y) <= 1;
+    }
 
     private static bool IsHellCaster(MonsterSnapshot monster, PlayerSnapshot player)
         => NativeHellTravelPolicy.Applies(player.LevelId) && monster.LevelId == player.LevelId
