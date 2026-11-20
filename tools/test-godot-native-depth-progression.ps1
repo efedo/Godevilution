@@ -23,7 +23,8 @@ param(
     # All-class profile only: run windowed and capture each floor, fight target and its corpse.
     [switch]$Visible,
     # Development runs: server simulation rate for both phases; acceptance evidence uses the default 20 Hz.
-    [ValidateRange(1, 200)] [int]$TickRateHz = 20
+    [ValidateRange(1, 200)] [int]$TickRateHz = 20,
+    [switch]$TownSmoke
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,6 +33,14 @@ $profileRoot = (Resolve-Path -LiteralPath $ProfileDirectory).ProviderPath
 # The separate Rogue depth profile (format 3) or the default all-class Town profile (format 6), played as the Warrior.
 $allClassPath = Join-Path $profileRoot 'cathedral-native-all-class-town-playtest.json'
 $allClass = Test-Path -LiteralPath $allClassPath -PathType Leaf
+if ($TownSmoke) {
+    if (-not $allClass -or $Visible -or $RequireTrappedDoor -or $RequireTrappedSarcophagus -or $RequireShrine -or $RequireThemeObject) {
+        throw '-TownSmoke requires the all-class Town profile, headless, without required dungeon checks.'
+    }
+    if ($PSBoundParameters.ContainsKey('TickRateHz') -and $TickRateHz -ne 200) { throw '-TownSmoke runs at 200 Hz.' }
+    $TickRateHz = 200
+    $QuitAfterSeconds = [Math]::Min($QuitAfterSeconds, 120)
+}
 $profileMetadataPath = if ($allClass) { $allClassPath } else { Join-Path $profileRoot 'cathedral-native-depth-progression-playtest.json' }
 $profileMetadata = Get-Content -LiteralPath $profileMetadataPath -Raw -ErrorAction Stop | ConvertFrom-Json
 $depthProfileMetadata = if ($allClass) { $profileMetadata.classProfile } else { $profileMetadata }
@@ -58,6 +67,13 @@ function Resolve-NativeDepthJourneySection([string]$Section, [uint32]$Target, [b
     }
     [Devilution.Client.Acceptance.NativeDepthJourneySection]::Resolve($Section, $Target, $ExplicitTarget,
         $FirstFight, $ExplicitFirstFight, $Sarc, $Door, $Shrine, $Theme)
+}
+# Town Smoke uses the standard Cathedral test hero and does not stage deeper server content.
+if ($TownSmoke) {
+    $Section = 'Cathedral'
+    $TargetDepth = 4
+    $FirstFightDepth = 1
+    $IncludeCaves = $false
 }
 $sectionPlan = Resolve-NativeDepthJourneySection $Section $TargetDepth ($PSBoundParameters.ContainsKey('TargetDepth')) `
     $FirstFightDepth ($PSBoundParameters.ContainsKey('FirstFightDepth')) ([bool]$RequireTrappedSarcophagus) `
@@ -118,7 +134,7 @@ if (-not $allClass -and ($TestParticipant -or $TargetDepth -ne 4 -or $Visible)) 
 }
 if ($allClass) {
     $arguments.CathedralNativeTownProfileDirectory = $profileRoot
-    if (-not $TestParticipant -and ($StartDepth -gt 1 -or $PSBoundParameters.ContainsKey('Section'))) {
+    if (-not $TestParticipant -and ($TownSmoke -or $StartDepth -gt 1 -or $PSBoundParameters.ContainsKey('Section'))) {
         $TestParticipant = Join-Path $PSScriptRoot ('native-test-heroes/' + $sectionPlan.HeroFile)
     }
     if ($TestParticipant) {
@@ -190,7 +206,7 @@ $env:GODEVILUTION_NATIVE_DEPTH_CAVES = if ($IncludeCaves) { '1' } else { $null }
 $env:GODEVILUTION_NATIVE_DEPTH_TARGET = [string]$TargetDepth
 $env:GODEVILUTION_NATIVE_DEPTH_FIRST_FIGHT = [string]$FirstFightDepth
 $env:GODEVILUTION_NATIVE_DEPTH_SECTION = $Section
-$journeyPhase = if ($allClass) { 'NativeDepthJourney' } else { 'CathedralNativeDepthProgressionJourney' }
+$journeyPhase = if ($TownSmoke) { 'TownSmoke' } elseif ($allClass) { 'NativeDepthJourney' } else { 'CathedralNativeDepthProgressionJourney' }
 $resumePhase = if ($allClass) { 'NativeDepthResume' } else { 'CathedralNativeDepthProgressionResume' }
 if ($GodotExecutable) { $arguments.GodotExecutable = $GodotExecutable }
 if ($CommandTimingTrace) { $arguments.CommandTimingTrace = $true }
@@ -268,14 +284,23 @@ function Assert-NativeDepthObjectEvidence($journey, [int]$TargetDepth, [bool]$Ha
     }
 }
 
-Write-Output "Native $Section L$StartDepth-L$TargetDepth Journey session: $sessionDirectory"
+if ($TownSmoke) { Write-Output "Native Town Smoke session: $sessionDirectory" }
+else { Write-Output "Native $Section L$StartDepth-L$TargetDepth Journey session: $sessionDirectory" }
 $journeyArguments = $arguments.Clone()
 if ($Visible) { $journeyArguments.Headless = $false }
 Invoke-TimedLauncher $sessionDirectory $journeyPhase $journeyArguments
-if ($LASTEXITCODE -ne 0) { throw "Native $Section L$StartDepth-L$TargetDepth Journey failed with exit $LASTEXITCODE." }
+if ($LASTEXITCODE -ne 0) { throw "Native $journeyPhase failed with exit $LASTEXITCODE." }
 $journeyPath = Join-Path $sessionDirectory ($journeyPhase.ToLowerInvariant() + '.json')
 $journey = Get-Content -LiteralPath $journeyPath -Raw -ErrorAction Stop | ConvertFrom-Json
 Assert-NativeHudEvidence (Get-Content -LiteralPath (Join-Path $sessionDirectory ($journeyPhase.ToLowerInvariant() + '-native-hud.json')) -Raw | ConvertFrom-Json)
+if ($TownSmoke) {
+    if ($journey.Passed -ne $true -or $journey.LevelId -ne 0 -or $journey.ClassId -ne 0 -or $journey.TickRateHz -ne 200 -or
+        $null -eq $journey.NativePanels.SmithItemSeed -or $journey.NativePanels.GoldAfterSell -le $journey.NativePanels.GoldAfterBuy) {
+        throw 'Town Smoke lacks its 200 Hz Town and Smith buy/sell evidence.'
+    }
+    Write-Output "Native Town Smoke passed: $journeyPath"
+    return
+}
 if ($allClass) {
     # Entry and retained floors belong to this section, including after the fresh-host resume.
     [Devilution.Client.Acceptance.NativeDepthJourneySection]::VerifyFloors([uint32]$StartDepth, [uint32]$TargetDepth,

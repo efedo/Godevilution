@@ -17,7 +17,7 @@ param(
     [string]$CathedralDoorProfileDirectory,
     [string]$CathedralNativeProfileDirectory,
     [ValidateSet(1, 4)] [int]$PerformanceParticipants = 1,
-    [ValidateSet('Create', 'Resume', 'Recovery', 'Journey', 'JourneyResume', 'TownLoop', 'TownLoopResume', 'Lifecycle', 'LifecycleResume', 'MultiplayerCreate', 'MultiplayerResume', 'MultiplayerRecovery', 'MultiplayerPendingRecovery', 'CooperativeJourney', 'CooperativeResume', 'Performance', 'PerformanceCreate', 'PerformanceResume', 'CathedralJourney', 'CathedralResume', 'CathedralDepthJourney', 'CathedralDepthResume', 'CathedralDoorJourney', 'CathedralDoorResume', 'CathedralNativeJourney', 'CathedralNativeResume', 'CathedralNativeChestJourney', 'CathedralNativeChestResume', 'CathedralNativeSarcophagusJourney', 'CathedralNativeSarcophagusResume', 'CathedralNativeBarrelJourney', 'CathedralNativeBarrelResume', 'CathedralNativeTrapJourney', 'CathedralNativeTrapResume', 'CathedralNativeProgressionJourney', 'CathedralNativeProgressionResume', 'CathedralNativeDepthProgressionJourney', 'CathedralNativeDepthProgressionResume', 'NativeWarriorJourney', 'NativeWarriorResume', 'NativeSorcererJourney', 'NativeSorcererResume', 'NativeRogueJourney', 'NativeRogueResume', 'NativeDepthJourney', 'NativeDepthResume', 'NativeMultiplayerCreate', 'NativeMultiplayerJourney', 'NativeMultiplayerResume', 'TownCapture', 'PresentationCapture')] [string]$AcceptancePhase,
+    [ValidateSet('Create', 'Resume', 'Recovery', 'Journey', 'JourneyResume', 'TownLoop', 'TownLoopResume', 'Lifecycle', 'LifecycleResume', 'MultiplayerCreate', 'MultiplayerResume', 'MultiplayerRecovery', 'MultiplayerPendingRecovery', 'CooperativeJourney', 'CooperativeResume', 'Performance', 'PerformanceCreate', 'PerformanceResume', 'CathedralJourney', 'CathedralResume', 'CathedralDepthJourney', 'CathedralDepthResume', 'CathedralDoorJourney', 'CathedralDoorResume', 'CathedralNativeJourney', 'CathedralNativeResume', 'CathedralNativeChestJourney', 'CathedralNativeChestResume', 'CathedralNativeSarcophagusJourney', 'CathedralNativeSarcophagusResume', 'CathedralNativeBarrelJourney', 'CathedralNativeBarrelResume', 'CathedralNativeTrapJourney', 'CathedralNativeTrapResume', 'CathedralNativeProgressionJourney', 'CathedralNativeProgressionResume', 'CathedralNativeDepthProgressionJourney', 'CathedralNativeDepthProgressionResume', 'NativeWarriorJourney', 'NativeWarriorResume', 'NativeSorcererJourney', 'NativeSorcererResume', 'NativeRogueJourney', 'NativeRogueResume', 'NativeDepthJourney', 'NativeDepthResume', 'TownSmoke', 'NativeMultiplayerCreate', 'NativeMultiplayerJourney', 'NativeMultiplayerResume', 'TownCapture', 'PresentationCapture')] [string]$AcceptancePhase,
     [switch]$CommandTimingTrace,
     [switch]$Automated,
     [string]$PerformanceResumeBaselinePath,
@@ -52,6 +52,17 @@ if ($AcceptancePhase -eq 'TownCapture' -and ($Headless -or $TickRateHz -ne 20 -o
     [string]::IsNullOrWhiteSpace($CathedralNativeTownProfileDirectory) -or
     [string]::IsNullOrWhiteSpace($env:GODEVILUTION_CLIENT_FRAME_CAPTURE) -or $env:GODEVILUTION_CLIENT_PERFORMANCE_OUTPUT)) {
     throw 'TownCapture requires an automated windowed native Town, 20 Hz, and the normal frame capture output.'
+}
+if ($AcceptancePhase -eq 'TownSmoke') {
+    if (-not $Headless -or -not $Automated -or $PersistenceMode -ne 'cohort' -or
+        [string]::IsNullOrWhiteSpace($CathedralNativeTownProfileDirectory)) {
+        throw 'TownSmoke requires an isolated headless all-class native Town cohort.'
+    }
+    if ($PSBoundParameters.ContainsKey('TickRateHz') -and $TickRateHz -ne 200) {
+        throw 'TownSmoke runs at 200 Hz.'
+    }
+    $TickRateHz = 200
+    $QuitAfterSeconds = [Math]::Min($QuitAfterSeconds, 120)
 }
 if ($TownCaptureSmoke -and $AcceptancePhase -ne 'TownCapture') { throw '-TownCaptureSmoke requires -AcceptancePhase TownCapture.' }
 
@@ -174,7 +185,7 @@ if (($AcceptancePhase -in @('CathedralDoorJourney', 'CathedralDoorResume')) -and
     throw 'Cathedral door acceptance requires an explicit compiled -CathedralDoorProfileDirectory.'
 }
 # NativeDepth* is the Warrior Town-L1-L4 journey on the all-class Town profile.
-$nativeClassPhases = @('NativeWarriorJourney', 'NativeWarriorResume', 'NativeSorcererJourney', 'NativeSorcererResume', 'NativeRogueJourney', 'NativeRogueResume', 'NativeDepthJourney', 'NativeDepthResume')
+$nativeClassPhases = @('NativeWarriorJourney', 'NativeWarriorResume', 'NativeSorcererJourney', 'NativeSorcererResume', 'NativeRogueJourney', 'NativeRogueResume', 'NativeDepthJourney', 'NativeDepthResume', 'TownSmoke')
 $nativeClassPhase = $AcceptancePhase -in $nativeClassPhases
 $nativeMultiplayerPhase = $AcceptancePhase -cin @('NativeMultiplayerCreate', 'NativeMultiplayerJourney', 'NativeMultiplayerResume')
 # Batch 1.5b: these phases may also run windowed, so each client's capture shows its peer.
@@ -274,6 +285,9 @@ if ($PersistenceMode -eq 'cohort' -and [string]::IsNullOrWhiteSpace($SessionDire
     throw 'Cohort persistence requires an explicit nonempty -SessionDirectory; it never adopts a legacy default profile.'
 }
 $repositoryRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+if ($AcceptancePhase -eq 'TownSmoke' -and -not $TestParticipantPath) {
+    $TestParticipantPath = Join-Path $repositoryRoot 'tools/native-test-heroes/warrior-l4.json'
+}
 $serverProject = Join-Path $repositoryRoot 'server/src/Devilution.Server/Devilution.Server.csproj'
 $serverExecutable = Join-Path $repositoryRoot "server/src/Devilution.Server/bin/$ServerBuildConfiguration/net10.0/Devilution.Server.exe"
 $clientSourceProject = Join-Path $repositoryRoot 'godot-client/Devilution.Client'
@@ -351,6 +365,7 @@ foreach ($name in $environmentNames) {
 }
 
 . (Join-Path $PSScriptRoot 'LocalClient.ProfileHelpers.ps1')
+. (Join-Path $PSScriptRoot 'LocalClient.ImportCache.ps1')
 
 function Read-ProjectXml([string]$Path) {
     $xml = [Xml.XmlDocument]::new()
@@ -597,12 +612,15 @@ function Write-ProjectStageEvidence($Staging, [string]$EngineVersion, [string]$E
         catch { $importedSdk = $null }
     }
     $stageHash = $Staging.StageHash
-    try { $stageHash = Get-ProjectTreeHash $Staging.DestinationDirectory }
-    catch { }
+    if ($ErrorMessage) {
+        try { $stageHash = Get-ProjectTreeHash $Staging.DestinationDirectory }
+        catch { }
+    }
     $record = [ordered]@{
         SourceSdk = $Staging.SourceSdk
         ImportedSdk = $importedSdk
         EngineVersion = $EngineVersion
+        Import = $Staging.Import
         SourceHash = $Staging.SourceHash
         StageHash = $stageHash
         StagePath = $Staging.DestinationDirectory
@@ -1166,7 +1184,10 @@ function Get-GodotEngineVersion {
     $script:versionTracked = $tracked
     Complete-GodotProcess $tracked 30000 'Godot version probe'
     $versionText = [IO.File]::ReadAllText($stdoutPath) + [Environment]::NewLine + [IO.File]::ReadAllText($stderrPath)
-    return Parse-SupportedGodotEngineVersion $versionText
+    return [pscustomobject]@{
+        Version = Parse-SupportedGodotEngineVersion $versionText
+        Build = $versionText.Trim()
+    }
 }
 
 function Write-GodotRedirectedOutput($Tracked) {
@@ -1289,7 +1310,7 @@ try {
     if ($nativeMultiplayer -and -not $allClassNativeTown) {
         throw 'Native multiplayer requires the all-class native Town profile.'
     }
-    $phaseClassId = if ($AcceptancePhase -like 'NativeWarrior*' -or $AcceptancePhase -like 'NativeDepth*') { 0 } elseif ($AcceptancePhase -like 'NativeRogue*') { 1 } elseif ($AcceptancePhase -like 'NativeSorcerer*') { 2 } else { -1 }
+    $phaseClassId = if ($AcceptancePhase -like 'NativeWarrior*' -or $AcceptancePhase -like 'NativeDepth*' -or $AcceptancePhase -eq 'TownSmoke') { 0 } elseif ($AcceptancePhase -like 'NativeRogue*') { 1 } elseif ($AcceptancePhase -like 'NativeSorcerer*') { 2 } else { -1 }
     # The all-class profile starts the class the player (or the acceptance phase) picks.
     $boundNativeClassId = if ($allClassNativeTown) { if ($phaseClassId -ge 0) { $phaseClassId } else { $CharacterClassId } }
         elseif ($cathedralNativeTown) { $cathedralNativeTownProfile.ClassId } else { $cathedralNativeClassProfile.ClassId }
@@ -1327,20 +1348,23 @@ try {
     $staging = New-IsolatedGodotProject $clientSourceProject (Join-Path $captureRoot 'godot/Devilution.Client')
     $clientProject = $staging.DestinationDirectory
     Write-ProjectStageEvidence $staging $null $projectStageEvidencePath $null
-    $engineVersion = Get-GodotEngineVersion
-    Write-ProjectStageEvidence $staging $engineVersion $projectStageEvidencePath $null
+    $engine = Get-GodotEngineVersion
+    $engineVersion = $engine.Version
     & dotnet build $serverProject -c $ServerBuildConfiguration --nologo -m:1 -nodeReuse:false -p:UseSharedCompilation=false
     if ($LASTEXITCODE -ne 0) { throw 'Could not build the authoritative server.' }
-    # Import the isolated assets before building the staged client project.
-    # The staged native packs (UI, players, monsters, scenes) take well over a minute to import.
-    $importLogPath = Join-Path $captureRoot 'import.log'
-    $importArguments = '--headless --editor --import --path "{0}" --log-file "{1}"' -f $clientProject, $importLogPath
-    $importTracked = New-GodotProcess 'import' $importArguments @{} $true $true
-    $importProcess = $importTracked.Process
-    Complete-GodotProcess $importTracked 300000 'Godot asset import'
-    Assert-GodotImportLog $importTracked $importLogPath
-    $staging = Complete-IsolatedGodotProject $staging $engineVersion
+    Invoke-GodotImportWithCache $repositoryRoot $staging $engineVersion $engine.Build ($Headless -and $Automated -and $AcceptancePhase) {
+        $importLogPath = Join-Path $captureRoot 'import.log'
+        $importArguments = '--headless --editor --import --path "{0}" --log-file "{1}"' -f $clientProject, $importLogPath
+        $script:importTracked = New-GodotProcess 'import' $importArguments @{} $true $true
+        $script:importProcess = $importTracked.Process
+        Complete-GodotProcess $importTracked 300000 'Godot asset import'
+        Assert-GodotImportLog $importTracked $importLogPath
+    } {
+        Complete-IsolatedGodotProject $staging $engineVersion | Out-Null
+    }
     Write-ProjectStageEvidence $staging $engineVersion $projectStageEvidencePath $null
+    Write-Output ("Godot import: {0}, editor {1} ms, cache {2} ms ({3})" -f
+        $staging.Import.Status, $staging.Import.ImportMilliseconds, $staging.Import.CacheMilliseconds, $projectStageEvidencePath)
     $clientBuildArguments = Get-GodotClientBuildArguments $clientProject $ClientBuildConfiguration
     & dotnet @clientBuildArguments
     if ($LASTEXITCODE -ne 0) { throw 'Could not build the staged Godot client.' }

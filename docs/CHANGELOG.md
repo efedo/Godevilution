@@ -10,6 +10,7 @@ contracts stay in their existing guides.
 ## 2026-11-20
 
 - Depth journeys refresh melee aim before spending a swing, credit new ground on detours, and fight from cover instead of advancing into packs or incoming acid.
+- Headless journeys reuse locked Godot imports. Town Smoke exercises the shared Town controls at 200 Hz before a section run.
 
 - Native melee publishes during swings and retains its aim through cohort restore. Deathspit keeps its selected enemy, elemental melee uses the swing cell, portals enter before missile advancement, and blocked short returns resume stair recovery.
 

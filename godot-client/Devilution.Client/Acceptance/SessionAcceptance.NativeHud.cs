@@ -131,7 +131,7 @@ public partial class SessionAcceptance
 
     private async Task VerifyNativeDepthHudAsync(Main main, string directory, string phase)
     {
-        if (System.Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_DEPTH_REQUIRE_UI") != "1") return;
+        if (phase != "TownSmoke" && System.Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_DEPTH_REQUIRE_UI") != "1") return;
         var hud = main.GetChildren().OfType<HudPresentation>().Single();
         Require(hud.HasNativeHud, "The depth journey requires the imported native HUD.");
         var character = (Button)hud.FindChild("NativeCharacterButton", true, false);

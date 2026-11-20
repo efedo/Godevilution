@@ -107,7 +107,7 @@ public partial class SessionAcceptance
      * pick the class skill, move the weapon to the inventory and back, and buy then sell the
      * Smith's cheapest affordable item.
      */
-    private async Task<NativeWarriorPanels> VerifyNativeWarriorPanelsAsync(Main main, string directory)
+    private async Task<NativeWarriorPanels> VerifyNativeWarriorPanelsAsync(Main main, string directory, bool smoke)
     {
         using var timed = NativeWarriorStep("checks", "panels");
         var sections = (TabContainer)main.FindChild("HudSections", true, false);
@@ -186,7 +186,7 @@ public partial class SessionAcceptance
             "The weapon did not return to the hand slot.", 5);
 
         // Trade: buy the Smith's cheapest affordable item, then sell it back to him.
-        await OpenNativeJourneyShopAsync(main, sections, 0, 1, "OpenSmith");
+        await OpenNativeJourneyShopAsync(main, sections, 0, 1, "OpenSmith", verifyDialogue: smoke);
         // Standing at the Smith, he and his neighbours are drawn with native resident art when its pack is set.
         var residentArt = !string.IsNullOrWhiteSpace(System.Environment.GetEnvironmentVariable(NativeTownerAssets.ManifestEnvironmentVariable));
         var residents = 0;
@@ -196,6 +196,7 @@ public partial class SessionAcceptance
         var stock = main.ObservedSnapshot.ActiveStore!.Items.OrderBy(item => item.StoreSlot).ToArray();
         var cheapest = stock.Select((item, index) => (Item: item, Index: index))
             .Where(entry => entry.Item.Price <= goldBefore).OrderBy(entry => entry.Item.Price).FirstOrDefault();
+        Require(!smoke || cheapest.Item is not null, "Town Smoke needs an affordable Smith offer to verify a buy and sell.");
         uint? bought = null;
         var goldAfterBuy = goldBefore;
         var goldAfterSell = goldBefore;
