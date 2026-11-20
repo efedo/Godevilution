@@ -636,7 +636,7 @@ public sealed partial class DiabloSimulation
         QuestTownerInteractions = questTownerInteractions;
         QuestDialogueStages = questDialogueStages;
         TownerGreetings = townerGreetings;
-        DialogueMessages = dialogueMessages;
+        DialogueMessages = DiabloNativeAudioCatalog.IncludeTownGreetings(dialogueMessages, townerGreetings);
         SetLevelObjects = setLevelObjects;
         if (proceduralSetPieceOrigins is not null) {
             foreach (var (setLevelId, origin) in proceduralSetPieceOrigins) {

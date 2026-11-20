@@ -29,10 +29,12 @@ public partial class SessionAcceptance
                     stream.GetPlaybackPosition());
         }
         Dictionary<string, int> Audio() => audio.ToDictionary(pair => pair.Key, pair => pair.Value.Counter.AdvancingSamples);
-        async Task Save(string step)
+        async Task Save(string step) => await SaveFrame(step, requireMoviePicture: false);
+
+        async Task SaveFrame(string step, bool requireMoviePicture)
         {
             var filename = $"{steps.Count + 1:00}-{step}.png";
-            await Capture(IOPath.Combine(directory, filename));
+            await Capture(IOPath.Combine(directory, filename), requireMoviePicture);
             var snapshot = main!.ObservedSnapshot;
             steps.Add(new(step, filename, snapshot?.Players.FirstOrDefault()?.LevelId, snapshot?.Tick, Audio()));
             GD.Print($"Presentation capture: {step}");
@@ -60,14 +62,19 @@ public partial class SessionAcceptance
 
             current = "intro";
             Require(main.ObservedIntroOption == ClientIntro.Once, "The isolated capture must start with Intro Once.");
-            await Until(() => screens.ObservedMovie == NativeMovie.Logo, "The native logo movie did not start.", 10);
-            await Save("logo");
-            await PressAcceptanceKey(Key.Escape);
-            await Until(() => screens.ObservedMovie == NativeMovie.Diablo1, "The native intro movie did not start.", 10);
-            var introAudio = audio["MovieAudio"].Counter.AdvancingSamples;
-            await Until(() => audio["MovieAudio"].Counter.AdvancingSamples > introAudio, "The intro movie mixer did not play.", 10);
-            await Save("intro");
-            await PressAcceptanceKey(Key.Escape);
+            await CaptureMovieAsync(NativeMovie.Logo, "logo");
+            await CaptureMovieAsync(NativeMovie.Diablo1, "intro");
+            async Task CaptureMovieAsync(NativeMovie movie, string step)
+            {
+                await Until(() => screens.ObservedMovie == movie, $"The native {step} movie did not start.", 10);
+                var playback = audio["MovieAudio"].Counter;
+                var audioStart = playback.AdvancingSeconds;
+                await Until(() => screens.ObservedMovie == movie && PresentationCaptureEvidence.CanCaptureMovie(
+                    screens.ObservedMovieHasPicture, audioStart, playback),
+                    $"The native {step} movie did not produce a visible frame with sustained audio.", 10);
+                await SaveFrame(step, requireMoviePicture: true);
+                await PressAcceptanceKey(Key.Escape);
+            }
             await Until(() => overlays.Visible && overlays.CanDrawTitle() && main.ObservedIntroOption == ClientIntro.Off,
                 "The native title did not follow the Intro Once movie.", 10);
             await Save("title");
@@ -129,7 +136,9 @@ public partial class SessionAcceptance
                 if (main.ObservedRecentEventSequenceEnd <= evidenceCursor) return false;
                 narration = main.ObservedRecentEvents.Select(message => message.Dialogue)
                     .LastOrDefault(dialogue => dialogue is { MessageId: > 0 } && dialogue.QuestId == questId);
-                return narration is not null && IsPresentationControlVisible(main, "NativeDialogue")
+                return narration is { Text.Length: > 0 }
+                    && main.FindChild("NativeDialogueText", true, false) is Label text
+                    && text.IsVisibleInTree() && text.Text == narration.Text
                     && audio["Speech"].Counter.AdvancingSamples > speechStart;
             }, "Cain's native dialogue text and speech did not play.", 15);
             await Save("quest-text");

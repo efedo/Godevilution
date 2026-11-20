@@ -1,4 +1,5 @@
 using Devilution.Engine;
+using Devilution.Server.Protocol;
 using Devilution.Tests;
 using Xunit;
 
@@ -218,6 +219,49 @@ public sealed class NativeGameplayAudioTests
         Assert.Equal((5, 5), (cue.X, cue.Y));
         Assert.Equal(hero.EntityId, cue.RecipientId);
         Assert.Empty(simulation.WorldState.DrainNativeAudio(other.EntityId));
+    }
+
+    [Theory]
+    [InlineData(0, 188, "Griswold44")]
+    [InlineData(1, 169, "Pepin37")]
+    [InlineData(3, 160, "Ogden36")]
+    [InlineData(4, 150, "Cain25")]
+    [InlineData(5, 200, "Farnham27")]
+    [InlineData(6, 212, "Adria38")]
+    [InlineData(7, 179, "Gillian31")]
+    [InlineData(8, 224, "Wirt32")]
+    public void QuestDisabledTownGreetingsSupplyTextAndNativeSpeech(int townerId, int messageId, string voice)
+    {
+        var town = new AuthoritativeWorld();
+        town.AddLevel(new(0, 12, 12));
+        var simulation = DiabloSimulationFactory.Instance.Create(new(new StoreCatalog(), DiabloModule.Instance.Rules) {
+            World = town,
+            TownerGreetings = new([new(townerId, 0, 5, 5, messageId)]),
+            // Like the shipped profile, the authored quest text need not contain a Town greeting.
+            DialogueMessages = new([new(11, "TEXT_KING11", "Prepare yourself, mortal.")]),
+        });
+        var hero = DiabloPlayerTemplate.CreateDefault(0, 200, 0, 0).CreatePlayer();
+        hero.EntityId = 7;
+        hero.PositionX = 4;
+        hero.PositionY = 5;
+        simulation.WorldState.EnableNativeAudio();
+
+        var result = simulation.Execute(hero, new DiabloTalkToTownerIntent(townerId), 4, [hero]);
+        Assert.True(result.Succeeded);
+        var dialogue = Assert.Single(result.Events);
+        Assert.Equal(DiabloGameplayEventKind.Dialogue, dialogue.Kind);
+        Assert.Equal(messageId, dialogue.MessageId);
+        var batch = DiabloProtocolMapper.ToProtocolEventBatch(result.Events, hero.EntityId, 4,
+            simulation.DialogueMessages);
+        var published = Assert.Single(batch!.Events).Dialogue;
+        Assert.Equal(messageId, published.MessageId);
+        Assert.False(string.IsNullOrWhiteSpace(published.Text));
+        if (townerId == 4)
+            Assert.Equal("Hello, my friend. Stay awhile and listen...", published.Text);
+        var cue = Assert.Single(simulation.WorldState.DrainNativeAudio(hero.EntityId));
+        Assert.Equal($"sfx/{voice}", cue.SoundId);
+        Assert.Equal((5, 5), (cue.X, cue.Y));
+        Assert.Equal(hero.EntityId, cue.RecipientId);
     }
 
     private static AuthoritativePlayerState Player(NativeShrineTestFixture fixture, uint level, uint id)

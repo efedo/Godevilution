@@ -294,7 +294,7 @@ public partial class HudPresentation
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         Place(scroll, new(25, 21, 541, 250));
         nativeDialogueText = new Label {
-            AutowrapMode = TextServer.AutowrapMode.WordSmart, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            Name = "NativeDialogueText", AutowrapMode = TextServer.AutowrapMode.WordSmart, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             MouseFilter = Control.MouseFilterEnum.Ignore, Modulate = new Color("f0cc70"),
         };
         nativeDialogueText.AddThemeFontSizeOverride("font_size", 30);

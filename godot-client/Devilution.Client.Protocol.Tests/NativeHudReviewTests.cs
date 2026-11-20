@@ -22,6 +22,16 @@ public sealed class NativeHudReviewTests
     }
 
     [Fact]
+    public void NativeInfoOnlyShowsTransportStatusDuringAReconnect()
+    {
+        Assert.Null(NativeHudGeometry.ReconnectInfo(hasWorld: false, connected: false, leaving: false));
+        Assert.Null(NativeHudGeometry.ReconnectInfo(hasWorld: true, connected: null, leaving: false));
+        Assert.Null(NativeHudGeometry.ReconnectInfo(hasWorld: true, connected: false, leaving: true));
+        Assert.Contains("reconnecting", NativeHudGeometry.ReconnectInfo(hasWorld: true, connected: false, leaving: false));
+        Assert.Null(NativeHudGeometry.ReconnectInfo(hasWorld: true, connected: true, leaving: false));
+    }
+
+    [Fact]
     public void OpenNativeMapClaimsKeypadZoomBeforeGameSpeed()
     {
         Assert.True(NativeHudInput.ZoomsMap(open: true, keypad: true, editingText: false, modified: false));

@@ -38,7 +38,11 @@ internal sealed partial class NativeAudioMixer
             moviePosition = new(0, 1, 0);
             movieQueuedFrame = 0;
             movieFramesPerLoop = clock.AudioFramesPerLoop(movie.SampleRate);
-            if (StartOutputLocked(movieOutput, movie.SampleRate, "native movie")) return true;
+            if (StartOutputLocked(movieOutput, movie.SampleRate, "native movie")) {
+                // Start the video timeline after priming PCM, before returning to the screen.
+                clock.Start();
+                return true;
+            }
             StopMovieStream();
             return false;
         }

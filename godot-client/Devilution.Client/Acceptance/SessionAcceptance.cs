@@ -639,10 +639,15 @@ public partial class SessionAcceptance : Node
         nativeObjectStageBudget?.Check();
     }
 
-    private async Task Capture(string path)
+    private async Task Capture(string path, bool requireMoviePicture = false)
     {
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         using var image = GetViewport().GetTexture().GetImage();
+        if (requireMoviePicture) {
+            image.Convert(Image.Format.Rgb8);
+            Require(PresentationCaptureEvidence.HasMoviePicture(image.GetData()),
+                "The native movie texture did not render to the viewport.");
+        }
         Require(image.SavePng(path) == Error.Ok, "Could not save visible acceptance evidence.");
     }
 

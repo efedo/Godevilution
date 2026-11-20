@@ -17,6 +17,25 @@ public sealed class PresentationCaptureEvidenceTests
     }
 
     [Fact]
+    public void MovieCaptureWaitsForItsOwnAudioAndAVisibleFrame()
+    {
+        var playback = new PresentationCaptureEvidence.Playback();
+        playback.Observe(true, 0);
+        playback.Observe(true, 1);
+        var audioStart = playback.AdvancingSeconds;
+        playback.Observe(true, 0); // Next movie starts.
+        playback.Observe(true, 0.04);
+        playback.Observe(true, 0.08);
+        Assert.False(PresentationCaptureEvidence.CanCaptureMovie(true, audioStart, playback));
+        playback.Observe(true, 0.8);
+        Assert.False(PresentationCaptureEvidence.CanCaptureMovie(false, audioStart, playback));
+        Assert.True(PresentationCaptureEvidence.CanCaptureMovie(true, audioStart, playback));
+
+        Assert.False(PresentationCaptureEvidence.HasMoviePicture([0, 0, 0, 0, 0, 0]));
+        Assert.True(PresentationCaptureEvidence.HasMoviePicture([0, 0, 0, 0, 0, 1]));
+    }
+
+    [Fact]
     public void PausedMutedAndRestartedOutputsDoNotLookLikeProgress()
     {
         var playback = new PresentationCaptureEvidence.Playback();
