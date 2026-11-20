@@ -33,16 +33,7 @@ public static class AuthoritativeSpellSourceSelector
                      .Where(spell => spell.SpellId != 0 && (long)spell.Level + levelBonus > 0)
                      .OrderBy(spell => spell.SpellId)
                      .ThenBy(spell => spell.Level)) {
-            sources.Add(new AuthoritativeSpellSource(
-                $"memorized:{spell.SpellId}:{spell.Level}",
-                string.IsNullOrWhiteSpace(spell.DisplayName)
-                    ? $"Spell {spell.SpellId} (level {spell.Level})"
-                    : $"{spell.DisplayName} (level {spell.Level})",
-                spell.SpellId,
-                spell.Level,
-                CastSourceKind.MemorizedSpell,
-                null,
-                spell.TargetingKind));
+            sources.Add(MemorizedSource(spell));
         }
 
         foreach (var staff in player.Equipment
@@ -143,6 +134,29 @@ public static class AuthoritativeSpellSourceSelector
         return sources;
     }
 
+    // spell_book.cpp::DrawSpellBook draws known spells even when their effective level is zero.
+    public static AuthoritativeSpellSource? GetSpellbookSource(
+        PlayerSnapshot? player,
+        IReadOnlyList<AuthoritativeSpellSource> castSources,
+        uint spellId)
+    {
+        if (player is null) return null;
+        if (spellId == 0) spellId = player.AbilitySpellId;
+        if (spellId == 0) return null;
+
+        AuthoritativeSpellSource? memorized = null;
+        foreach (var source in castSources) {
+            if (source.SpellId != spellId) continue;
+            if (source.Kind is CastSourceKind.Ability or CastSourceKind.ChargedItem) return source;
+            if (source.Kind == CastSourceKind.MemorizedSpell) memorized = source;
+        }
+        if (memorized is not null) return memorized;
+
+        var known = player.MemorizedSpells.FirstOrDefault(spell => spell.SpellId == spellId)
+            ?? player.ZeroLevelMemorizedSpells.FirstOrDefault(spell => spell.SpellId == spellId);
+        return known is null ? null : MemorizedSource(known);
+    }
+
     /** Keeps the selected source stable across snapshots, falling back safely. */
     public static AuthoritativeSpellSource? Select(
         IReadOnlyList<AuthoritativeSpellSource> sources,
@@ -172,6 +186,13 @@ public static class AuthoritativeSpellSourceSelector
         var next = (index + Math.Sign(direction) + sources.Count) % sources.Count;
         return sources[next];
     }
+
+    private static AuthoritativeSpellSource MemorizedSource(PlayerSpellLevelSnapshot spell)
+        => new($"memorized:{spell.SpellId}:{spell.Level}",
+            string.IsNullOrWhiteSpace(spell.DisplayName)
+                ? $"Spell {spell.SpellId} (level {spell.Level})"
+                : $"{spell.DisplayName} (level {spell.Level})",
+            spell.SpellId, spell.Level, CastSourceKind.MemorizedSpell, null, spell.TargetingKind);
 
     private static void AddItemSource(
         ICollection<AuthoritativeSpellSource> sources,

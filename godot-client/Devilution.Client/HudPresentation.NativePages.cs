@@ -33,7 +33,8 @@ public partial class HudPresentation
     private IReadOnlyList<AuthoritativeSpellSource> nativeSpellSources = [];
     private AuthoritativeSpellSource? nativeSelectedSpell;
     private (object Sources, string? Selected, int Page, uint Ability, bool Visible, bool Connected, string Palette,
-        uint Level, uint CharacterLevel, int Mana, object? Equipment, bool SourcesVisible)? spellFrameKey;
+        uint Level, uint CharacterLevel, int Mana, object? Equipment, object? Memorized, object? ZeroLevelMemorized,
+        bool SourcesVisible)? spellFrameKey;
     private GameEvent? nativeLastDialogue;
     private ulong nativeEventEnd;
     private static readonly uint[][] NativeSpellPages = [
@@ -215,17 +216,7 @@ public partial class HudPresentation
     }
 
     private AuthoritativeSpellSource? NativeBookSource(int row)
-    {
-        var id = NativeSpellPages[nativeSpellPage][row];
-        if (id == 0) id = currentPlayer?.AbilitySpellId ?? 0;
-        AuthoritativeSpellSource? remembered = null;
-        foreach (var source in nativeSpellSources) {
-            if (source.SpellId != id) continue;
-            if (source.Kind is CastSourceKind.Ability or CastSourceKind.ChargedItem) return source;
-            if (source.Kind == CastSourceKind.MemorizedSpell) remembered = source;
-        }
-        return remembered;
-    }
+        => AuthoritativeSpellSourceSelector.GetSpellbookSource(currentPlayer, nativeSpellSources, NativeSpellPages[nativeSpellPage][row]);
 
     private void ObserveNativeSpellSources(IReadOnlyList<AuthoritativeSpellSource> sources, string? activeKey)
     {
@@ -241,7 +232,8 @@ public partial class HudPresentation
         var key = ((object)nativeSpellSources, nativeSelectedSpell?.Key, nativeSpellPage, currentPlayer?.AbilitySpellId ?? 0,
             nativeSpellbook?.IsVisibleInTree() == true, currentClientConnected, nativePalette, currentPlayer?.LevelId ?? 0,
             currentPlayer?.CharacterLevel ?? 0, currentPlayer is { HasNativeMana: true } p ? p.NativeMana : currentPlayer?.Mana ?? 0,
-            (object?)currentPlayer?.Equipment, spellSources.IsVisibleInTree());
+            (object?)currentPlayer?.Equipment, (object?)currentPlayer?.MemorizedSpells,
+            (object?)currentPlayer?.ZeroLevelMemorizedSpells, spellSources.IsVisibleInTree());
         if (spellFrameKey == key) return;
         spellFrameKey = key;
         nativeSpellIcon = NativeSpellIcon(catalog, "data/spelicon", nativeSelectedSpell, spellbook: false);
@@ -262,17 +254,20 @@ public partial class HudPresentation
             var level = nativeSpellLevels[i];
             var power = nativeSpellPower[i];
             button.Visible = title.Visible = detail.Visible = level.Visible = power.Visible = source is not null;
-            button.Disabled = source is null || !currentClientConnected;
-            if (source is not null && currentPlayer is { } player) {
-                var info = catalog.SpellInfo(source.SpellId);
-                var lines = NativeSpellbookDetails.Describe(source, player, info);
-                title.Text = NativeSpellbookDetails.Title(source);
-                (detail.Text, level.Text, power.Text) = lines;
-                nativeBookIcons[i] = NativeSpellIcon(catalog, "data/spelli2", source, spellbook: true);
-                nativeBookHighlighted[i] = source.Key == nativeSelectedSpell?.Key;
-                button.TooltipText = title.Text;
-                button.QueueRedraw();
+            if (source is null || currentPlayer is not { } player) {
+                button.Disabled = true;
+                continue;
             }
+            button.Disabled = !currentClientConnected
+                || source.Kind == CastSourceKind.MemorizedSpell && NativeSpellbookDetails.EffectiveLevel(source, player) == 0;
+            var info = catalog.SpellInfo(source.SpellId);
+            var lines = NativeSpellbookDetails.Describe(source, player, info);
+            title.Text = NativeSpellbookDetails.Title(source);
+            (detail.Text, level.Text, power.Text) = lines;
+            nativeBookIcons[i] = NativeSpellIcon(catalog, "data/spelli2", source, spellbook: true);
+            nativeBookHighlighted[i] = source.Key == nativeSelectedSpell?.Key;
+            button.TooltipText = title.Text;
+            button.QueueRedraw();
         }
         nativeSpellbook.QueueRedraw();
     }

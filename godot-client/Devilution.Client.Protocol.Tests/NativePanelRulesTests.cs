@@ -1,6 +1,7 @@
 using Devilution.Client.PresentationAssets;
 using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
+using Google.Protobuf;
 using Xunit;
 
 namespace Devilution.Client.Protocol.Tests;
@@ -83,6 +84,40 @@ public sealed class NativePanelRulesTests
     }
 
     [Fact]
+    public void EnchantedLearnedSpellStaysVisibleAtZeroAndEquipmentCanRestoreIt()
+    {
+        var spell = new PlayerSpellLevelSnapshot { SpellId = 1, DisplayName = "Firebolt", Level = 1 };
+        var player = new PlayerSnapshot { LevelId = 1, NativeMana = 6400, MemorizedSpells = { spell } };
+        var snapshot = new Snapshot { Players = { player } };
+        var data = new NativeUiSpellInfo(false, 12, 2, 1);
+
+        var castSources = AuthoritativeSpellSourceSelector.GetSources(snapshot);
+        var castSource = Assert.Single(castSources);
+        Assert.Same(castSource, AuthoritativeSpellSourceSelector.GetSpellbookSource(player, castSources, 1));
+
+        player.MemorizedSpells.Clear();
+        spell.Level = 0;
+        player.ZeroLevelMemorizedSpells.Add(spell);
+        castSources = AuthoritativeSpellSourceSelector.GetSources(snapshot);
+        Assert.Empty(castSources);
+        var row = Assert.IsType<AuthoritativeSpellSource>(AuthoritativeSpellSourceSelector.GetSpellbookSource(player, castSources, 1));
+        Assert.Equal("Firebolt", NativeSpellbookDetails.Title(row));
+        Assert.Equal(("Mana: 12", "Level 0", "Unusable"), NativeSpellbookDetails.Describe(row, player, data));
+        Assert.Equal(NativeSpellColor.Invalid, NativeSpellIconPresentation.Color(row, player, data, spellbook: true));
+        Assert.Null(AuthoritativeSpellSourceSelector.GetSpellbookSource(player, castSources, 2));
+
+        var bonus = new EquippedItemSnapshot { State = new() { StatFlag = true, SpellLevelAdd = 1 } };
+        player.Equipment.Add(bonus);
+        castSources = AuthoritativeSpellSourceSelector.GetSources(snapshot);
+        castSource = Assert.Single(castSources);
+        Assert.Same(castSource, AuthoritativeSpellSourceSelector.GetSpellbookSource(player, castSources, 1));
+        Assert.Equal("Level 1", NativeSpellbookDetails.Describe(castSource, player, data).Level);
+
+        bonus.State.SpellLevelAdd = -1;
+        Assert.Equal("Level 0", NativeSpellbookDetails.Describe(row, player, data).Level);
+    }
+
+    [Fact]
     public void TownGreetingOpensTheRightMenuForTheLocalAdjacentResident()
     {
         var scene = new Snapshot();
@@ -146,14 +181,20 @@ public sealed class NativePanelRulesTests
     }
 
     [Fact]
-    public void SellUsesTheAuthoritativePriceAndAOneShotConfirmation()
+    public void SellMatchesTheWireQuoteByItemIdentityAndUsesAOneShotConfirmation()
     {
         var reference = new PlayerItemReference { Location = PlayerItemLocation.Inventory, Slot = 1, StableItemId = 200 };
         var item = new ItemStateSnapshot { ItemType = 1, Value = 110, Identified = true, Magical = 1, IdentifiedValue = 180 };
         var stock = new StoreSnapshot { StoreId = 1 };
         Assert.Equal(45U, NativeTownStorePresentation.SalePrice(stock, reference, item));
         stock.Quotes = new() { Items = { new StoreItemServiceQuotes { Item = reference, Sell = new() { Price = 37 } } } };
+        stock = StoreSnapshot.Parser.ParseFrom(stock.ToByteArray());
+        Assert.NotSame(reference, stock.Quotes.Items[0].Item);
         Assert.Equal(37U, NativeTownStorePresentation.SalePrice(stock, reference, item));
+        Assert.Null(NativeTownStorePresentation.SalePrice(stock, new PlayerItemReference(reference) { Slot = 2 }, item));
+        Assert.Null(NativeTownStorePresentation.SalePrice(stock, new PlayerItemReference(reference) { StableItemId = 201 }, item));
+        Assert.Null(NativeTownStorePresentation.SalePrice(stock, new PlayerItemReference(reference) { Location = PlayerItemLocation.Belt }, item));
+        Assert.Null(NativeTownStorePresentation.SalePrice(stock, new PlayerItemReference(reference) { Page = 1 }, item));
         stock.Quotes.Items[0].Sell.RejectReason = CommandRejectReason.NotAllowed;
         Assert.Null(NativeTownStorePresentation.SalePrice(stock, reference, item));
         Assert.Equal(new(431, 74, 86, 33), NativeTownStorePresentation.PriceColumn(new(0, 74, 537, 33), 12));
@@ -196,6 +237,27 @@ public sealed class NativePanelRulesTests
         Assert.Single(NativeTownDialogue.Topics(6, [mushroom], 1));
         mushroom.Variable1 = 7;
         Assert.Single(NativeTownDialogue.Topics(1, [mushroom], 1));
+    }
+
+    [Fact]
+    public void TownGossipRollsInNativeOrderAndSupportsEveryGriswoldAdriaPair()
+    {
+        int[] limits = [11, 9, 8, 9, 11, 11, 8, 10];
+        var pairings = new HashSet<(int Griswold, int Adria)>();
+        for (var griswold = 0; griswold < 11; griswold++) {
+            for (var adria = 0; adria < 11; adria++) {
+                var draw = 0;
+                var choices = NativeTownDialogue.RollGossipChoices(count => {
+                    Assert.Equal(limits[draw], count);
+                    return draw++ switch { 0 => griswold, 5 => adria, _ => 0 };
+                });
+                Assert.Equal(limits.Length, draw);
+                var smithTopic = Assert.Single(NativeTownDialogue.Topics(0, [], choices[0]));
+                var witchTopic = Assert.Single(NativeTownDialogue.Topics(6, [], choices[6]));
+                pairings.Add((smithTopic.Speech.MessageId, witchTopic.Speech.MessageId));
+            }
+        }
+        Assert.Equal(121, pairings.Count);
     }
 
     [Fact]

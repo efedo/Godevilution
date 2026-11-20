@@ -19,7 +19,7 @@ public partial class HudPresentation
     private VBoxContainer? nativeTownTopicRows;
     private IReadOnlyList<QuestSnapshot> nativeTownQuests = [];
     private (int Resident, object Quests)? nativeTopicKey;
-    private uint nativeGossipSeed;
+    private IReadOnlyList<uint> nativeGossipChoices = [];
     private uint? nativeGossipViewer;
     private bool NativeStoreIsList => nativeStoreMode is not (NativeStoreAction.Menu or NativeStoreAction.Talk);
     private uint nativeStoreId;
@@ -298,7 +298,7 @@ public partial class HudPresentation
         uint? viewer = player?.LevelId == 0 ? player.EntityId : null;
         if (nativeGossipViewer == viewer) return;
         nativeGossipViewer = viewer;
-        nativeGossipSeed = (uint)Random.Shared.Next();
+        nativeGossipChoices = viewer is null ? [] : NativeTownDialogue.RollGossipChoices(Random.Shared.Next);
         nativeTopicKey = null;
     }
 
@@ -311,8 +311,8 @@ public partial class HudPresentation
             nativeTownTopicRows.RemoveChild(child);
             child.QueueFree();
         }
-        // Native draws one gossip choice when Town residents initialize and reuses it on later visits to Talk.
-        foreach (var topic in NativeTownDialogue.Topics(resident.Towner, nativeTownQuests, nativeGossipSeed + (uint)resident.Towner)) {
+        foreach (var topic in NativeTownDialogue.Topics(resident.Towner, nativeTownQuests,
+                     nativeGossipChoices.ElementAtOrDefault(resident.Towner))) {
             var button = new Button { Name = topic.Gossip ? "NativeStoreGossip" : $"NativeStoreTopic{topic.Speech.MessageId}",
                 Text = topic.Caption, Flat = true, ClipText = true, CustomMinimumSize = new Vector2(0, 24) };
             button.Pressed += () => PlayNativeTownTopic(topic.Speech);
@@ -428,7 +428,9 @@ public partial class HudPresentation
         => item is null ? "Item" : ItemPresentationStyle.ResolveName(item) ?? "Item";
 
     internal int NativeShopCarriedItemRow(uint seed, uint stableId)
-        => nativeStoreRows.FindIndex(row => row.Seed == seed && row.Item?.StableItemId == stableId);
+        => nativeStoreMode == NativeStoreAction.Sell && nativeStoreItems?.IsVisibleInTree() == true
+            ? nativeStoreRows.FindIndex(row => row.Seed == seed && row.Item?.StableItemId == stableId)
+            : -1;
 
 
     private void UpdateNativeStoreSubmit()

@@ -32,6 +32,10 @@ contracts stay in their existing guides.
 
 - Presentation capture seeks native monster damage with a bounded passive walk, records life samples, and verifies the Town restart before opening menus.
 
+- The native spellbook shows learned level-zero spells as Unusable, and each Town resident rolls their own gossip.
+
+- Native vendor sell lists match server quotes to the carried item's location, slot and stable ID.
+
 ## 2026-11-19
 
 - The opt-in presentation capture drives the native roster and Town/L1 UI, saving private step screenshots and mixer playback counts.
