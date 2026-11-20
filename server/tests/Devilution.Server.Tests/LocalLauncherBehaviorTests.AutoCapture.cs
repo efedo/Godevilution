@@ -52,6 +52,60 @@ public sealed partial class LocalLauncherBehaviorTests
     }
 
     [Fact]
+    public void PresentationCaptureUsesAFreshWindowedRosterSessionInTheOutputDirectory()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var script = BuildPowerShellHarness(["Resolve-PresentationCaptureOutputDirectory", "Get-PresentationCaptureLaunchArguments"], """
+            $root = Split-Path (Split-Path $launcherPath -Parent) -Parent
+            [Environment]::CurrentDirectory = $root
+            Push-Location (Join-Path $root 'tools')
+            try {
+                $output = Resolve-PresentationCaptureOutputDirectory $root '..\.local\windowed-evidence\debug'
+                $outside = $null
+                try { $outside = Resolve-PresentationCaptureOutputDirectory $root '..\elsewhere' }
+                catch { if ($_.Exception.Message -ne 'Choose a presentation evidence directory under .local.') { throw } }
+                if ($null -ne $outside -or $output -ne (Join-Path $root '.local\windowed-evidence\debug')) {
+                    throw 'Capture paths must resolve from the PowerShell location and remain under .local.'
+                }
+            } finally { Pop-Location }
+            $launch = Get-PresentationCaptureLaunchArguments 'native-profile' 'Debug' $output
+            if ($launch.Headless -or $launch.Multiplayer -or -not $launch.Automated -or
+                $launch.AcceptancePhase -ne 'PresentationCapture' -or $launch.PersistenceMode -ne 'cohort' -or
+                $launch.CathedralNativeTownProfileDirectory -ne 'native-profile' -or $launch.SessionDirectory -ne $output -or
+                $launch.TickRateHz -ne 20 -or $launch.QuitAfterSeconds -le 0) {
+                throw 'Presentation capture must use a bounded native roster session in its private output root.'
+            }
+            'PASS'
+            """, "tools/run-auto-capture.ps1");
+        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PresentationCaptureGuardRejectsAHeadlessOrNonIsolatedHost()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var script = BuildPowerShellHarness([], """
+            $guard = $launcherAst.FindAll({ param($node)
+                $node -is [System.Management.Automation.Language.IfStatementAst] -and
+                $node.Extent.Text.Contains("throw 'PresentationCapture requires") }, $true) | Select-Object -First 1
+            if ($null -eq $guard) { throw 'Presentation capture launch guard is missing.' }
+            $presentationCapture = $true; $Automated = $true; $Headless = $false; $Multiplayer = $false
+            $PersistenceMode = 'cohort'; $CharacterClassId = -1; $TickRateHz = 20
+            $CathedralNativeTownProfileDirectory = 'profile'; $TestParticipantPath = $null
+            . ([scriptblock]::Create($guard.Extent.Text))
+            foreach ($invalid in @('headless', 'manual', 'multiplayer', 'legacy', 'test-participant')) {
+                $Headless = $invalid -eq 'headless'; $Automated = $invalid -ne 'manual'; $Multiplayer = $invalid -eq 'multiplayer'
+                $PersistenceMode = if ($invalid -eq 'legacy') { 'legacy' } else { 'cohort' }
+                $TestParticipantPath = if ($invalid -eq 'test-participant') { 'fixture.json' } else { $null }
+                try { . ([scriptblock]::Create($guard.Extent.Text)); throw "Accepted $invalid." }
+                catch { if ($_.Exception.Message -eq "Accepted $invalid.") { throw } }
+            }
+            'PASS'
+            """);
+        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AutoCaptureUsesIsolatedNormalWindowedTwentyHzLaunchesInEitherBuildConfiguration()
     {
         if (!OperatingSystem.IsWindows()) return;

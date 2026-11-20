@@ -22,13 +22,18 @@ public partial class Main
 
     private void LoadClientOptions()
     {
+        var acceptancePhase = System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE");
+        var presentationCapture = acceptancePhase == Acceptance.PresentationCaptureEvidence.Phase;
         persistentOptions = DisplayServer.GetName() != "headless"
-            && string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE"));
+            && (string.IsNullOrEmpty(acceptancePhase) || presentationCapture);
         if (persistentOptions) {
             using var config = new ConfigFile();
             if (config.Load(SettingsPath) == Error.Ok)
                 options = ClientOptions.Load(new ConfigFileSettingsStore(config));
         }
+        // The presentation capture gets fresh, launcher-isolated user data.
+        // A focus change must not mute the evidence while the scenario runs unattended.
+        if (presentationCapture) options = options with { MuteOnFocusLoss = false };
         savedOptions = options;
         ApplyLocalOptions(null);
         LoadGameSpeed();

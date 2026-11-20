@@ -16,12 +16,14 @@ public partial class Main
 
     internal bool NativeScreensBlockGameplay => nativeScreens?.BlocksGameplay == true;
     internal bool ShowNativeTitleSplash => options.Splash != ClientSplash.None;
+    internal ClientIntro ObservedIntroOption => options.Intro;
 
     private void InstallNativeScreens()
     {
-        // Native skips fades in headless mode and suppresses movies during scripted playback.
+        // Gameplay acceptance suppresses these screens; the windowed presentation run exercises them.
+        var phase = System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE");
         if (DisplayServer.GetName() == "headless"
-            || !string.IsNullOrWhiteSpace(System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE"))
+            || (!string.IsNullOrWhiteSpace(phase) && phase != Acceptance.PresentationCaptureEvidence.Phase)
             || !string.IsNullOrWhiteSpace(System.Environment.GetEnvironmentVariable("GODEVILUTION_CLIENT_FRAME_CAPTURE")))
             return;
         nativeScreens = new NativeScreenPresentation { Name = "NativeScreens" };

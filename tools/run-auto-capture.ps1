@@ -6,7 +6,9 @@ param(
     [string]$SetupStatePath,
     [string]$GodotExecutable,
     # Short visible validation, not a substitute for the full 45 s idle / 60 s walking comparison.
-    [switch]$Smoke
+    [switch]$Smoke,
+    # Walk the normal roster and in-game UI. Outputs are private under .local.
+    [switch]$Presentation
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,6 +24,23 @@ function Get-AutoCaptureLaunchArguments([string]$Profile, [string]$Configuration
         ClientBuildConfiguration = $Configuration; TickRateHz = 20; QuitAfterSeconds = 360
         TownCaptureSmoke = $ShortRun
     }
+}
+
+function Get-PresentationCaptureLaunchArguments([string]$Profile, [string]$Configuration, [string]$Destination) {
+    @{
+        Automated = $true; AcceptancePhase = 'PresentationCapture'; PersistenceMode = 'cohort'
+        CathedralNativeTownProfileDirectory = $Profile; SessionDirectory = $Destination
+        ClientBuildConfiguration = $Configuration; TickRateHz = 20; QuitAfterSeconds = 360
+    }
+}
+
+function Resolve-PresentationCaptureOutputDirectory([string]$RepositoryRoot, [string]$EvidenceDirectory) {
+    $destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($EvidenceDirectory)
+    $localRoot = [IO.Path]::GetFullPath((Join-Path $RepositoryRoot '.local')) + [IO.Path]::DirectorySeparatorChar
+    if (-not $destination.StartsWith($localRoot, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Choose a presentation evidence directory under .local.'
+    }
+    return $destination
 }
 
 function Get-AutoCaptureComparisonRow([string]$Configuration, $Evidence) {
@@ -42,12 +61,17 @@ function Get-AutoCaptureComparisonRow([string]$Configuration, $Evidence) {
 
 if (-not $SetupStatePath) {
     $SetupStatePath = Join-Path $repositoryRoot '.local/godot/native/current.json'
-    if (-not (Test-Path -LiteralPath $SetupStatePath -PathType Leaf)) {
+    if ($Presentation -or -not (Test-Path -LiteralPath $SetupStatePath -PathType Leaf)) {
         & (Join-Path $repositoryRoot 'run-godot-client.ps1') -SetupOnly
         if ($LASTEXITCODE -ne 0) { throw 'Native setup failed. Run run-godot-client.ps1 -SetupOnly first.' }
     }
 }
-$outputRoot = [IO.Path]::GetFullPath($OutputDirectory)
+if ($Presentation) {
+    if ($Smoke) { throw '-Smoke applies to the Town performance capture.' }
+    $outputRoot = Resolve-PresentationCaptureOutputDirectory $repositoryRoot $OutputDirectory
+} else {
+    $outputRoot = [IO.Path]::GetFullPath($OutputDirectory)
+}
 if (@($ClientBuildConfiguration | Select-Object -Unique).Count -ne $ClientBuildConfiguration.Count) { throw 'Build configurations must be distinct.' }
 foreach ($configuration in $ClientBuildConfiguration) {
     if (Test-Path -LiteralPath (Join-Path $outputRoot $configuration.ToLowerInvariant())) { throw "Capture output must be fresh: $outputRoot / $configuration" }
@@ -81,12 +105,20 @@ try {
     foreach ($name in $settings.Keys) { [Environment]::SetEnvironmentVariable($name, $settings[$name]) }
     foreach ($configuration in $ClientBuildConfiguration) {
         $destination = Join-Path $outputRoot $configuration.ToLowerInvariant()
-        $env:GODEVILUTION_CLIENT_FRAME_CAPTURE = $destination
-        $launch = Get-AutoCaptureLaunchArguments $state.profileDirectory $configuration $Smoke.IsPresent
+        if ($Presentation) {
+            $launch = Get-PresentationCaptureLaunchArguments $state.profileDirectory $configuration $destination
+        } else {
+            $env:GODEVILUTION_CLIENT_FRAME_CAPTURE = $destination
+            $launch = Get-AutoCaptureLaunchArguments $state.profileDirectory $configuration $Smoke.IsPresent
+        }
         if ($GodotExecutable) { $launch.GodotExecutable = $GodotExecutable }
         Write-Host "Capturing $configuration in a normal window (60 FPS + VSync); please leave its controls alone."
         & (Join-Path $repositoryRoot 'godot-client/run-local-client.ps1') @launch
-        if ($LASTEXITCODE -ne 0) { throw "$configuration Town capture failed with exit $LASTEXITCODE." }
+        if ($LASTEXITCODE -ne 0) { throw "$configuration capture failed with exit $LASTEXITCODE." }
+        if ($Presentation) {
+            Write-Host "Presentation evidence: $(Join-Path $destination 'presentationcapture.json')"
+            continue
+        }
         $evidence = Get-Content -LiteralPath (Join-Path $destination 'client-frame-evidence.json') -Raw | ConvertFrom-Json
         if (-not $evidence.Outcome.Succeeded -or -not $evidence.Quality.IsValid -or $evidence.Configuration.Headless -or
             $evidence.Configuration.FrameCap -ne 60 -or -not $evidence.Configuration.VsyncEnabled) {
@@ -98,6 +130,8 @@ try {
     $setup.Lease.Dispose()
     foreach ($name in $previous.Keys) { [Environment]::SetEnvironmentVariable($name, $previous[$name]) }
 }
-$comparison | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $outputRoot 'comparison.json') -Encoding UTF8
-$comparison | Format-Table -AutoSize | Out-Host
+if (-not $Presentation) {
+    $comparison | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $outputRoot 'comparison.json') -Encoding UTF8
+    $comparison | Format-Table -AutoSize | Out-Host
+}
 Write-Host "Evidence: $outputRoot"
