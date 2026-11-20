@@ -46,11 +46,15 @@ public partial class SessionAcceptance
     {
         using var escape = nativeCavesCombatRecovery.BeginEscape(true);
         GD.Print($"Native Warrior regrouping from L{depth}: {reason}");
-        await ReturnNativeWarriorSectionToTownAsync(main, directory, flee: true);
-        await VisitNativeWarriorTownAsync(main);
+        var returnedByPortal = await RestockViaNativeTownPortalAsync(main);
+        if (!returnedByPortal) {
+            await ReturnNativeWarriorSectionToTownAsync(main, directory, flee: true);
+            await VisitNativeWarriorTownAsync(main);
+        }
         Require(NativeHealingSupply(main.ObservedSnapshot!.Players.Single()) > NativeWarriorPotionReserveOn(depth),
             $"Town could not replenish the Warrior's L{depth} healing reserve.");
-        await ReturnNativeWarriorToSectionFloorAsync(main, directory, depth, flee: true);
+        if (!returnedByPortal)
+            await ReturnNativeWarriorToSectionFloorAsync(main, directory, depth, flee: true);
     }
 
     private async Task WithNativeObjectRecoveryAsync(Main main, string directory, Func<Task> approach)

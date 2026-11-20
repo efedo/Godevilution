@@ -59,7 +59,8 @@ internal sealed class NativeRetreatRoute
             && (destination is { } target ? route.TargetLevelId == target : route.TargetLevelId < player.LevelId))
             .OrderBy(route => route.WarpId).ToArray();
         if (exits.Length == 0) return null;
-        var blocked = NativeMeleePursuit.BlockedCells(snapshot, player, geometry, visibleActorsOnly: true, includeItems: false);
+        var blocked = NativeMeleePursuit.BlockedCells(snapshot, player, geometry, visibleActorsOnly: true, includeItems: false,
+            avoidAcid: player.LevelId is > 0 and <= 8);
         var size = checked(geometry.Width * geometry.Height);
         var danger = new long[size];
         foreach (var threat in known.Values) {

@@ -9,6 +9,8 @@ contracts stay in their existing guides.
 
 ## 2026-11-20
 
+- Deathspit and its pack cast through the native Acid special attack. Shallow journeys disengage earlier, keep Town Portal scrolls, and route around visible acid.
+
 - Native inventory, spellbook and Town shop panels use the imported artwork and drive authoritative item and trade actions. The character sheet wraps labels beside their native stat fields.
 
 - Depth journeys reserve healing for Town recovery, clear object-route blockers one at a time, and replan Hell revisits as they walk.

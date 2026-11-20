@@ -8,13 +8,14 @@ public partial class SessionAcceptance
 {
     private async Task BuyNativeTownPortalScrollsAsync(Main main)
     {
-        if (NativeWarriorDeepestFloor < 9 || NativeTownPortalRetreat.Scrolls(main.ObservedSnapshot!.Players.Single()) >= NativeTownPortalRetreat.DesiredScrolls) return;
+        var target = NativeTownPortalRetreat.DesiredScrolls(NativeWarriorDeepestFloor);
+        if (NativeTownPortalRetreat.Scrolls(main.ObservedSnapshot!.Players.Single()) >= target) return;
         var sections = (TabContainer)main.FindChild("HudSections", true, false);
         await OpenNativeJourneyShopAsync(main, sections, 6, AuthoritativeWitchStore.StoreId, "OpenAdria");
         var before = NativeTownPortalRetreat.Scrolls(main.ObservedSnapshot!.Players.Single());
-        for (var attempt = 0; attempt < NativeTownPortalRetreat.DesiredScrolls * 2; attempt++) {
+        for (var attempt = 0; attempt < target * 2; attempt++) {
             var scene = main.ObservedSnapshot!; var player = scene.Players.Single();
-            if (NativeTownPortalRetreat.Scrolls(player) >= NativeTownPortalRetreat.DesiredScrolls) break;
+            if (NativeTownPortalRetreat.Scrolls(player) >= target) break;
             Require(scene.ActiveStore?.StoreId == AuthoritativeWitchStore.StoreId, "Adria's native shop closed before buying escape scrolls.");
             var rows = scene.ActiveStore!.Items.OrderBy(item => item.StoreSlot).ToArray();
             var index = NativeTownPortalRetreat.Offer(rows, player.Gold);
@@ -42,7 +43,8 @@ public partial class SessionAcceptance
     private async Task CastNativeEscapePortalAsync(Main main)
     {
         await CheckNativeJourneySafetyAsync(main);
-        if (NativePackWithdrawal.NeedsServerStop(main.ObservedSnapshot!.Players.Single())) await CancelNativeCavesRouteAsync(main, null);
+        if (NativePackWithdrawal.NeedsServerStop(main.ObservedSnapshot!.Players.Single()))
+            await CancelNativeCavesRouteAsync(main, null, stopShallowWalk: true);
         await WaitForNativeCommandBoundaryAsync(main, "Native Town Portal before selecting its scroll", settlePlayer: false);
         var scene = main.ObservedSnapshot!; var player = scene.Players.Single();
         var index = NativeTownPortalRetreat.SourceIndex(scene);
@@ -86,7 +88,8 @@ public partial class SessionAcceptance
     {
         await CheckNativeJourneySafetyAsync(main);
         await DisarmNativeJourneySpellAsync(main);
-        if (NativePackWithdrawal.NeedsServerStop(main.ObservedSnapshot!.Players.Single())) await CancelNativeCavesRouteAsync(main, null);
+        if (NativePackWithdrawal.NeedsServerStop(main.ObservedSnapshot!.Players.Single()))
+            await CancelNativeCavesRouteAsync(main, null, stopShallowWalk: true);
         await WaitForNativeDeepCombatAsync(main, "Native Town Portal entry action boundary");
         if (main.ObservedSnapshot!.Players.Single().LevelId == 0) {
             await ApproachDeclaredDestination(main, $"portal:{portal.PortalId}", distanceBoundedApproachDeadline: true);

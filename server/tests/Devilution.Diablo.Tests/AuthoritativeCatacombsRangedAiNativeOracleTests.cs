@@ -9,7 +9,7 @@ public sealed class AuthoritativeCatacombsRangedAiNativeOracleTests
 {
     private const string Policy = "prepared-original-diablo-catacombs-ranged-ai-free-run";
     private static readonly string[] LaneNames =
-        ["skeleton-archer", "goat-archer", "acid", "poison-spitter", "magma", "blood-stone", "familiar"];
+        ["skeleton-archer", "goat-archer", "deathspit", "acid", "poison-spitter", "magma", "blood-stone", "familiar"];
     private static readonly Lazy<JsonDocument> Corpus = new(() => ReadCorpus("GODEVILUTION_CATACOMBS_RANGED_AI_ORACLE_DIRECTORY",
         "native-catacombs-ranged-ai.json", "godevilution-catacombs-ranged-ai", Policy, LaneNames));
     // Native MissileID values of the missiles these families create.

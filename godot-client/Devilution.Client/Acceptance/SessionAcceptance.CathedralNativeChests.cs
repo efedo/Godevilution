@@ -405,6 +405,17 @@ public partial class SessionAcceptance
             if (path is not { Count: > 0 })
                 throw new NativeObjectApproachUnavailableException($"No ordinary walk path reaches native target {chest.PositionX},{chest.PositionY}.");
             var step = path![0];
+            if (nativeWarriorTiming is not null && !nativeCavesCombatRecovery.IsEscaping) {
+                var safety = NativeCavesExitDefense.ShallowApproach(snapshot, player, step.X, step.Y);
+                if (safety == NativeCavesExitDefense.ShallowApproachDecision.Regroup)
+                    throw new NativeWarriorRetreatException("Native object approach would advance into a converging pack; "
+                        + DescribeNativeWarriorSurroundings(main));
+                if (safety == NativeCavesExitDefense.ShallowApproachDecision.Fight) {
+                    GD.Print($"Native L{player.LevelId} object approach: fighting at ({player.PositionX},{player.PositionY}) before entering a pack.");
+                    await ClearNativeWarriorThreatsAsync(main, player.LevelId, adjacentOnly: true, killLimit: 1);
+                    continue;
+                }
+            }
             var dx = step.X - player.PositionX;
             var dy = step.Y - player.PositionY;
             Require(Math.Abs(dx) + Math.Abs(dy) == 1,

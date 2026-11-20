@@ -6,7 +6,7 @@ public sealed record AuthoritativeNativeWalkCursor(int FrameIndex, int TickCount
 
 public sealed partial class DiabloCombatCommandProcessor
 {
-    private static void BeginNativeWalk(AuthoritativeCombatTarget target, ulong tick)
+    private void BeginNativeWalk(AuthoritativeCombatTarget target, ulong tick)
     {
         if (!target.IsMoving || target.NativeWalkCursor is not null)
             throw new InvalidOperationException("Native walking requires a newly reserved adjacent tile.");
@@ -15,7 +15,7 @@ public sealed partial class DiabloCombatCommandProcessor
     }
 
     /** Commits the reserved tile only when the source's pre-advance frame is terminal. */
-    private static bool AdvanceNativeWalk(AuthoritativeCombatTarget target, ulong tick)
+    private bool AdvanceNativeWalk(AuthoritativeCombatTarget target, ulong tick)
     {
         var cursor = target.NativeWalkCursor
             ?? throw new InvalidDataException("An owned native walk lost its animation cursor.");
@@ -48,7 +48,7 @@ public sealed partial class DiabloCombatCommandProcessor
      * same update, so their managed var1/var2 mirrors switch from the walk's
      * displacement to its mode here.
      */
-    private static void RecordNativeWalkStand(AuthoritativeCombatTarget target)
+    private void RecordNativeWalkStand(AuthoritativeCombatTarget target)
     {
         var mode = NativeMovementMode(
             target.FuturePositionX - target.PositionX, target.FuturePositionY - target.PositionY);

@@ -144,22 +144,26 @@ public sealed class NativeTownPortalRetreatTests
         Assert.Equal((20, boxed ? 30 : 29), NativeTownPortalRetreat.CastTarget(scene));
     }
 
-    [Fact]
-    public async Task InterruptedCastRetriesTheRetainedScrollThenRestocksAndReturnsThroughTheSamePortal()
+    [Theory]
+    [InlineData(4U)] [InlineData(7U)] [InlineData(14U)]
+    public async Task InterruptedCastRetriesTheRetainedScrollThenRestocksAndReturnsThroughTheSamePortal(uint level)
     {
-        var scene = Scene(); var calls = new List<string>(); var attempts = 0; var checks = 0;
+        var scene = Scene(); scene.Players[0].LevelId = level;
+        var calls = new List<string>(); var attempts = 0; var checks = 0;
         Task Safety() { checks++; new NativeJourneySafety().Observe(scene, false, true); return Task.CompletedTask; }
         var result = await NativeTownPortalRetreat.RoundTripAsync(() => scene, Safety, () => {
             calls.Add("cast"); attempts++;
             if (attempts == 1) { scene.Players[0].CombatMode = PlayerCombatMode.GotHit; return Task.CompletedTask; }
-            scene.Players[0].Inventory.Clear(); scene.Players[0].CombatMode = PlayerCombatMode.Stand; scene.Portals.Add(Portal()); return Task.CompletedTask;
+            scene.Players[0].Inventory.Clear(); scene.Players[0].CombatMode = PlayerCombatMode.Stand;
+            var portal = Portal(); portal.SourceLevelId = level; scene.Portals.Add(portal);
+            return Task.CompletedTask;
         }, portal => {
             Assert.Equal(7U, portal.PortalId); calls.Add(scene.Players[0].LevelId == 0 ? "return" : "enter");
-            scene.Players[0].LevelId = scene.Players[0].LevelId == 0 ? 14U : 0U;
-            if (scene.Players[0].LevelId == 14) scene.Portals.Clear(); return Task.CompletedTask;
+            scene.Players[0].LevelId = scene.Players[0].LevelId == 0 ? level : 0U;
+            if (scene.Players[0].LevelId == level) scene.Portals.Clear(); return Task.CompletedTask;
         }, () => { calls.Add("restock"); scene.Players[0].Life = 15488; return Task.CompletedTask; });
         Assert.True(result); Assert.Equal(new[] { "cast", "cast", "enter", "restock", "return" }, calls);
-        Assert.True(checks >= 6); Assert.Equal(14U, scene.Players[0].LevelId); Assert.Empty(scene.Portals);
+        Assert.True(checks >= 6); Assert.Equal(level, scene.Players[0].LevelId); Assert.Empty(scene.Portals);
     }
 
     [Fact]

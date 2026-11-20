@@ -24,10 +24,12 @@ public sealed partial class DiabloCombatCommandProcessor
 
     private static readonly AuthoritativeNativeAiVars InitialNativeAiVars = new(NativeStandMode, 0, false, NativeNormalGoal, 0, 0);
 
-    private static bool IsNativeRangedFamily(AuthoritativeCombatTarget target)
+    private bool IsNativeRangedFamily(AuthoritativeCombatTarget target)
         => IsNativeCatacombsActor(target)
             && (target.NativeAi is "SkeletonRanged" or "GoatRanged" or "Acid" or "Magma"
                 or "Storm" or "Succubus" or "LazarusSuccubus" or "Mega" or "Snake" or "Counselor" or "Gargoyle" || IsNativeFamiliar(target)
+                // Replay versions 0 through 2 recorded this unique on the compatibility controller.
+                || target.NativeAi == "AcidUnique" && SoundRandomReplayVersion is not < 3
                 || target.NativeAi == "SkeletonMelee" && target.NativeInitialization!.DungeonDepth >= 13);
 
     private static bool IsNativeFamiliar(AuthoritativeCombatTarget target)
@@ -183,6 +185,7 @@ public sealed partial class DiabloCombatCommandProcessor
         case "Succubus":
         case "LazarusSuccubus":
         case "GoatRanged":
+        case "AcidUnique":
             NativeAiRanged(context);
             break;
         case "SkeletonMelee":
@@ -226,7 +229,7 @@ public sealed partial class DiabloCombatCommandProcessor
             StartNativeRangedAttack(context, "Arrow", 4, special: false);
     }
 
-    /** AiRanged (GoatRanged/Succubus): pause after each shot, back away from a close enemy, then shoot. */
+    /** AiRanged delays after regular shots; AcidUnique uses RangedSpecialAttack instead. */
     private void NativeAiRanged(NativeRangedAiContext context)
     {
         var target = context.Target;
@@ -239,8 +242,10 @@ public sealed partial class DiabloCombatCommandProcessor
                 if (random.GenerateRnd(100) < 10 * (target.Intelligence + 7))
                     NativeRandomWalk(context, Opposite(md));
             }
-            if (IsNativeStanding(context) && NativeLineClearMovingMissile(context))
-                StartNativeRangedAttack(context, target.NativeAi == "GoatRanged" ? "Arrow" : "BloodStar", 0, special: false);
+            if (IsNativeStanding(context) && NativeLineClearMovingMissile(context)) {
+                var missile = target.NativeAi switch { "GoatRanged" => "Arrow", "AcidUnique" => "Acid", _ => "BloodStar" };
+                StartNativeRangedAttack(context, missile, 0, special: target.NativeAi == "AcidUnique");
+            }
             return;
         }
         if (target.ActiveForTicks != 0)

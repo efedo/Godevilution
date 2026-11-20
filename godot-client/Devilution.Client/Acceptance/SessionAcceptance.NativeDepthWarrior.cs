@@ -470,7 +470,9 @@ public partial class SessionAcceptance
                             GD.Print($"Native L{player.LevelId} rejected route: clearing visible corridor blocker {entity} before retrying.");
                     }
                     await ClearNativeWarriorThreatsAsync(main, player.LevelId, preferredThreat: routeBlocker,
-                        adjacentOnly: NativeHellTravelPolicy.AdjacentOnlyBeforeTravel(player.LevelId, routeBlocked));
+                        adjacentOnly: NativeHellTravelPolicy.AdjacentOnlyBeforeTravel(player.LevelId, routeBlocked)
+                            || !NativeCavesCombatRecovery.SupportsLevel(player.LevelId) && routeBlocker is null,
+                        killLimit: NativeCavesCombatRecovery.SupportsLevel(player.LevelId) ? int.MaxValue : 1);
                 }
                 await UseNativeHealingPotionIfNeeded(main);
                 if (player.LevelId >= NativeWarriorTownWarpDepth)
@@ -491,8 +493,10 @@ public partial class SessionAcceptance
                 var position = main.ObservedSnapshot!.Players.Single();
                 GD.Print($"Native Warrior route L{player.LevelId}->L{destination} attempt {attempt + 1} from ({position.PositionX},{position.PositionY}) "
                     + $"to ({route.TriggerX},{route.TriggerY})");
-                var cavesGuard = !flee && NativeCavesCombatRecovery.SupportsLevel(player.LevelId) && !NativeHellTravelPolicy.Applies(player.LevelId)
-                    ? new NativeCavesTravelGuard() : null;
+                var shallowDescent = player.LevelId is > 0 and <= 8 && destination > player.LevelId;
+                var cavesGuard = !flee && !NativeHellTravelPolicy.Applies(player.LevelId)
+                    && (NativeCavesCombatRecovery.SupportsLevel(player.LevelId) || shallowDescent)
+                    ? new NativeCavesTravelGuard(protectShallow: shallowDescent) : null;
                 cavesGuard?.Observe(main.ObservedSnapshot!, position);
                 var shallowDefenseInterrupted = false;
                 var healingInterrupted = false;
@@ -515,7 +519,7 @@ public partial class SessionAcceptance
                             return cavesGuard.Observe(current, actor)
                                 || NativeJourneyNeedsPause(main, destination);
                         }, cancelInterruptedTravel: () => CancelNativeCavesRouteAsync(main, cavesGuard,
-                            stopShallowWalk: shallowDefenseInterrupted || regroupInterrupted));
+                            stopShallowWalk: shallowDefenseInterrupted || regroupInterrupted || cavesGuard?.Encounter is not null));
                     Require(main.ObservedSnapshot!.Players.Single().LevelId == destination,
                         $"The ordinary route did not reach level {destination}.");
                     // An interrupt can finish on the trigger; still perform the healing it requested.

@@ -391,9 +391,13 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsRangedAi)
 	const std::filesystem::path root = std::filesystem::absolute(directory);
 	ASSERT_TRUE(std::filesystem::is_directory(root));
 	ASSERT_TRUE(std::filesystem::is_empty(root)) << "Never overwrite retained native AI evidence.";
-	const std::array<CatacombsAiLane, 7> lanes { {
+	const auto deathspit = std::find_if(UniqueMonstersData.begin(), UniqueMonstersData.end(),
+	    [](const UniqueMonsterData &entry) { return entry.mName == "Deathspit"; });
+	ASSERT_NE(deathspit, UniqueMonstersData.end());
+	const std::array<CatacombsAiLane, 8> lanes { {
 		{ "skeleton-archer", 5, MT_XSKELBW },
 		{ "goat-archer", 6, MT_BGOATBW },
+		{ "deathspit", 6, MT_NACID, 50, static_cast<int>(deathspit - UniqueMonstersData.begin()) },
 		{ "acid", 7, MT_NACID },
 		{ "poison-spitter", 8, MT_RACID },
 		{ "magma", 8, MT_NMAGMA },
@@ -401,7 +405,10 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsRangedAi)
 		{ "familiar", 7, MT_FAMILIAR },
 	} };
 	CaptureNativeCatacombsAiLanes(
-	    [this](const CatacombsAiLane &lane) { return PrepareCatacombsActor(lane.depth, lane.type, nullptr, lane.x); },
+	    [this](const CatacombsAiLane &lane) {
+		    return PrepareCatacombsActor(lane.depth, lane.type,
+		        lane.uniqueId < 0 ? nullptr : &UniqueMonstersData[lane.uniqueId], lane.x);
+	    },
 	    root, "native-catacombs-ranged-ai.json", "godevilution-catacombs-ranged-ai",
 	    "prepared-original-diablo-catacombs-ranged-ai-free-run", lanes, true);
 }

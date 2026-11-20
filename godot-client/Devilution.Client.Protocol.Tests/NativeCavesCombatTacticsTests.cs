@@ -105,6 +105,46 @@ public sealed class NativeCavesCombatTacticsTests
     }
 
     [Fact]
+    public void ShallowDescentWithdrawsBeforeTheRangedCrossfireAroundTheCorner()
+    {
+        var scene = Scene(); var player = scene.Players[0]; var guard = new NativeCavesTravelGuard(protectShallow: true);
+        player.LevelId = scene.LevelGeometry[0].LevelId = 7;
+        (player.PositionX, player.PositionY) = (10, 5);
+        Assert.False(guard.Observe(scene, player));
+        player.PositionY = 9;
+        for (var index = 0; index < 6; index++) {
+            scene.Monsters.Add(new MonsterSnapshot { EntityId = (uint)(100 + index), LevelId = 7, Alive = true,
+                NativeAi = "GoatRanged", PositionX = 9 + index % 3, PositionY = 14 + index / 3 });
+        }
+        Assert.True(guard.Observe(scene, player));
+        Assert.Equal((10, 5), guard.Retreat);
+        Assert.Null(NativeCavesExitDefense.Target(scene, player, true)); // Still has room to leave.
+        scene.Monsters.RemoveAt(5); scene.Monsters.RemoveAt(4);
+        Assert.False(guard.Observe(scene, player)); // Do not pull back from every shallow encounter.
+    }
+
+    [Fact]
+    public void AConvergingPackMustBeFoughtBeforeTakingTheNextObjectApproachStep()
+    {
+        var scene = Scene(); var player = scene.Players[0];
+        player.LevelId = scene.LevelGeometry[0].LevelId = 4;
+        (player.PositionX, player.PositionY) = (10, 10);
+        player.Life = 5902; player.LifeMaximum = 7808;
+        scene.Monsters.Add(new[] {
+            new MonsterSnapshot { EntityId = 200, LevelId = 4, Alive = true, PositionX = 10, PositionY = 11, HitPoints = 8 },
+            new MonsterSnapshot { EntityId = 201, LevelId = 4, Alive = true, PositionX = 12, PositionY = 12, HitPoints = 22 },
+            new MonsterSnapshot { EntityId = 202, LevelId = 4, Alive = true, PositionX = 13, PositionY = 10, HitPoints = 24 },
+        });
+        Assert.Equal(NativeCavesExitDefense.ShallowApproachDecision.Fight,
+            NativeCavesExitDefense.ShallowApproach(scene, player, 11, 10));
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 203, LevelId = 4, Alive = true, PositionX = 12, PositionY = 9 });
+        Assert.Equal(NativeCavesExitDefense.ShallowApproachDecision.Regroup,
+            NativeCavesExitDefense.ShallowApproach(scene, player, 11, 10));
+        Assert.Equal(NativeCavesExitDefense.ShallowApproachDecision.Walk,
+            NativeCavesExitDefense.ShallowApproach(scene, player, 10, 9));
+    }
+
+    [Fact]
     public void GuardDoesNotInventClearedGroundOrUseAnotherFloorsHistory()
     {
         var scene = Scene(); var player = scene.Players[0]; var guard = new NativeCavesTravelGuard();
