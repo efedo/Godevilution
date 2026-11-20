@@ -94,7 +94,7 @@ internal static class NativeSpellbookDetails
         var level = (long)source.Level;
         foreach (var slot in player.Equipment)
             if (IsUsableEquipment(slot.State)) level += slot.State.SpellLevelAdd;
-        return level;
+        return Math.Max(0, level);
     }
 
     // spells.cpp::GetManaAmount, in native Q6 so the icon and the displayed cost use the same calculation.

@@ -217,9 +217,12 @@ public partial class SessionAcceptance
                     await ClickPresentationControl(main, "NativeStoreBack");
                     await ClickPresentationControl(main, "NativeStoreSell");
                     var hud = main.GetChildren().OfType<HudPresentation>().Single();
-                    var index = hud.NativeShopCarriedItemRow(purchased.ItemSeed, purchased.State.StableItemId);
-                    Require(index >= 0, "The purchased item was missing from the native Smith's sell list.");
-                    await ClickVisibleListItem((ItemList)main.FindChild("NativeStoreItems", true, false), index);
+                    var list = (ItemList)main.FindChild("NativeStoreItems", true, false);
+                    var index = -1;
+                    await Until(() => (index = hud.NativeShopCarriedItemRow(purchased.ItemSeed, purchased.State.StableItemId))
+                            >= 0 && index < list.ItemCount,
+                        $"The native Smith's sell list did not show item {purchased.State.StableItemId} (seed {purchased.ItemSeed}).", 5);
+                    await ClickVisibleListItem(list, index);
                     await ClickPresentationControl(main, "NativeStoreSubmit");
                     await ClickPresentationControl(main, "NativeStoreConfirmSale");
                 } else {
@@ -230,7 +233,7 @@ public partial class SessionAcceptance
                     await Until(() => !sell.Disabled, "Selling the selected item stayed disabled.", 5);
                     await Click(sell.GetGlobalRect().GetCenter());
                 }
-            });
+            }, Command.IntentOneofCase.SellItemRequested);
             await Until(() => main.ObservedSnapshot!.Players.Single() is { } seller
                     && seller.Gold > goldAfterBuy && seller.Inventory.All(item => item.ItemSeed != purchased.ItemSeed),
                 "The Smith did not buy the item back.", 5);

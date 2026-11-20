@@ -9,6 +9,7 @@ using Devilution.Server.Host;
 using Devilution.Server.Protocol;
 using Devilution.Server.Snapshots;
 using Devilution.Server.Stores;
+using Devilution.Tests;
 using Xunit;
 
 namespace Devilution.Server.Tests;
@@ -169,6 +170,58 @@ public sealed class StoreServiceCapabilitiesProjectionTests
             Assert.Null(item.Recharge);
             Assert.Null(item.Identify);
         });
+    }
+
+    [Fact]
+    public void NativeSmithPublishesTheBucklerSaleQuoteOnThePurchaseTick()
+    {
+        const string sessionId = "smith-purchase";
+        var activation = CavesRunTestFixture.Activate();
+        var adapter = new StoreSimulationExecutor(activation,
+            (id, _) => activation.PlayerLoadouts.CreateTemplate(id, 0, 1000, null, null,
+                0, startingPositionX: 61, startingPositionY: 63));
+        adapter.InitializeParticipant(sessionId, new AuthoritativeParticipantSelection(0) { EntityId = 1 });
+        var commands = new AuthoritativeCommandServer(adapter);
+        var start = adapter.CreateSnapshot(sessionId, entityId: 1, tick: 0);
+        var opened = commands.Process(sessionId, new Command {
+            ClientSequence = 1,
+            RequestedTick = 0,
+            OpenStoreRequested = new OpenStoreRequested { StoreId = 1 },
+        }, currentTick: 0);
+        Assert.Equal(CommandStatus.Accepted, opened.Status);
+        var store = Assert.IsType<StoreSnapshot>(adapter.CreateSnapshot(sessionId, entityId: 1, tick: 0).ActiveStore);
+        var offer = store.Items.MinBy(item => item.Price)!;
+        Assert.Equal((25U, 43U, 101U), (offer.Price, offer.ItemSeed, offer.State.StableItemId));
+        var purchase = commands.Process(sessionId, new Command {
+            ClientSequence = 2,
+            RequestedTick = 1,
+            PurchaseRequested = new PurchaseRequested { StoreId = store.StoreId, StoreSlot = offer.StoreSlot, OfferId = offer.OfferId },
+        }, currentTick: 1);
+        Assert.Equal(CommandStatus.Accepted, purchase.Status);
+
+        var bought = Snapshot.Parser.ParseFrom(adapter.CreateSnapshot(sessionId, entityId: 1, tick: purchase.AppliedTick).ToByteArray());
+        AuthoritativeSnapshotValidator.Validate(bought);
+        var buyer = Assert.Single(bought.Players);
+        Assert.Equal(start.Players[0].Gold - offer.Price, buyer.Gold);
+        var (carried, index) = Assert.Single(buyer.Inventory.Select((item, index) => (item, index)),
+            row => row.item.ItemSeed == offer.ItemSeed && row.item.State.StableItemId == offer.State.StableItemId);
+        var reference = new PlayerItemReference {
+            Location = PlayerItemLocation.Inventory, Slot = (uint)index, StableItemId = carried.State.StableItemId,
+        };
+        var saleQuote = Assert.Single(bought.ActiveStore.Quotes.Items, row => row.Item.Equals(reference)).Sell;
+        Assert.NotNull(saleQuote);
+        Assert.Equal(CommandRejectReason.Unspecified, saleQuote.RejectReason);
+        Assert.Equal(7U, saleQuote.Price);
+
+        var sale = commands.Process(sessionId, new Command {
+            ClientSequence = 3,
+            RequestedTick = 2,
+            SellItemRequested = new SellItemRequested { Item = reference },
+        }, currentTick: 2);
+        Assert.Equal(CommandStatus.Accepted, sale.Status);
+        var seller = Assert.Single(adapter.CreateSnapshot(sessionId, entityId: 1, tick: sale.AppliedTick).Players);
+        Assert.Equal(buyer.Gold + saleQuote.Price, seller.Gold);
+        Assert.DoesNotContain(seller.Inventory, item => item.ItemSeed == offer.ItemSeed);
     }
 
     private static string FindRepositoryRoot()

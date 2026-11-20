@@ -16,6 +16,17 @@ public static class NativeTownDialogue
     public static NativeTownSpeech? Speech(int message)
         => (uint)message < Data.Value.Lines.Length ? Data.Value.Lines[message] : null;
 
+    // towners.cpp::InitTownerInfo draws separately for each resident with gossip. GossipEnter plays that saved line.
+    public static IReadOnlyList<uint> RollGossipChoices(Func<int, int> next)
+    {
+        var speakers = Data.Value.Speakers;
+        var choices = new uint[speakers.Length];
+        for (var i = 0; i < speakers.Length; i++)
+            if (speakers[i].Gossip.Length > 0)
+                choices[i] = (uint)next(speakers[i].Gossip.Length);
+        return choices;
+    }
+
     public static IReadOnlyList<NativeTownTopic> Topics(int towner, IEnumerable<QuestSnapshot> quests, uint gossipSeed)
     {
         var data = Data.Value;

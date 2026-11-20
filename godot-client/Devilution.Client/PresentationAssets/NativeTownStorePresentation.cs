@@ -79,7 +79,9 @@ internal static class NativeTownStorePresentation
     internal static uint? SalePrice(StoreSnapshot stock, PlayerItemReference reference, ItemStateSnapshot item)
     {
         if (stock.Quotes?.Items.Any(row => row.Sell is not null) == true) {
-            var price = stock.Quotes.Items.FirstOrDefault(row => row.Item == reference)?.Sell;
+            var price = stock.Quotes.Items.FirstOrDefault(row => row.Item is { } quotedItem
+                && quotedItem.Page == reference.Page
+                && AuthoritativeItemActionRules.AreSameReference(quotedItem, reference))?.Sell;
             return price is { RejectReason: CommandRejectReason.Unspecified } ? price.Price : null;
         }
         // Older servers have no sale quote. The vanilla store uses base or identified value divided by four.
