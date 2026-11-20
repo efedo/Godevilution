@@ -45,6 +45,22 @@ public sealed class NativeRouteHealingPolicyTests
         Assert.True(20111UL + inventoryInputAndCommandTicks > deathTick);
     }
 
+    [Fact]
+    public void ThemeAcidPressureMakesTheRealHealingThresholdEarlyEnoughBeforeTheRecordedDeath()
+    {
+        var player = new PlayerSnapshot { LevelId = 6, PositionX = 49, PositionY = 48, Life = 8866, LifeMaximum = 11776 };
+        var scene = new Snapshot { Tick = 43324, Players = { player } };
+        scene.Projectiles.Add(Enumerable.Range(0, 2).Select(_ => new ProjectileSnapshot {
+            LevelId = 6, PositionX = 49, PositionY = 48, Behavior = (int)Devilution.Protocol.AuthoritativeProjectileBehavior.AcidPuddle,
+        }));
+        Assert.False(NativeRouteHealingPolicy.ThresholdReached(player, false));
+        Assert.True(NativeRouteHealingPolicy.ThresholdReachedInSnapshot(scene, false));
+        const ulong recordedInputLead = 43410 - 43360;
+        Assert.True(scene.Tick + recordedInputLead < 43409);
+        scene.Projectiles.RemoveAt(1);
+        Assert.False(NativeRouteHealingPolicy.ThresholdReachedInSnapshot(scene, false));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(4)]

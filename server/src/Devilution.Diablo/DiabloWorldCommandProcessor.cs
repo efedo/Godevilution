@@ -982,6 +982,31 @@ public sealed partial class DiabloWorldCommandProcessor
         };
     }
 
+    /** missiles.cpp ProcessTownPortal: a living standing player on an owned endpoint clears the path and warps. */
+    internal DiabloWorldIntentResult ExecuteNativePortalEntry(AuthoritativePlayerState player, ulong tick,
+        IReadOnlyList<AuthoritativePlayerState> players)
+    {
+        if (!useNativePlayerActionTiming || player.Life <= 0 || player.CombatMode != DiabloPlayerCombatMode.Stand
+            || player.CurrentAction is not null)
+            return DiabloWorldIntentResult.Accepted;
+
+        foreach (var portal in world.Portals.Values) {
+            if (portal.OwnerEntityId == 0 || !portal.Bidirectional || portal.RemainingTicks == 0
+                || portal.DestinationLevelId != combatRules.TownLevelId || !world.OwnsNativePopulationLevel(portal.SourceLevelId))
+                continue;
+            if (player.LevelId == portal.SourceLevelId && (player.PositionX, player.PositionY) == (portal.SourcePositionX, portal.SourcePositionY)
+                || player.LevelId == portal.DestinationLevelId && (player.PositionX, player.PositionY) == (portal.DestinationPositionX, portal.DestinationPositionY)) {
+                var result = UsePortal(player, portal.PortalId, tick, players);
+                if (result.Succeeded) {
+                    player.NativeWalkPath = null;
+                    player.NativeQueuedRangedAttack = null;
+                }
+                return AttachPendingEntryEvents(result);
+            }
+        }
+        return DiabloWorldIntentResult.Accepted;
+    }
+
     private DiabloWorldIntentResult UsePortal(
         AuthoritativePlayerState player,
         uint portalId,

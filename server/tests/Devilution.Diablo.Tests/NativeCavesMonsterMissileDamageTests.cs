@@ -7,6 +7,35 @@ namespace Devilution.Diablo.Tests;
 /** missiles.cpp CheckMissileCol/PlayerMHit/MonsterTrapHit: Lightning and Inferno carry Q6, Blood Star whole HP. */
 public sealed class NativeCavesMonsterMissileDamageTests
 {
+    [Fact]
+    public void RecordedThemeAcidStackRollsEachPuddleForOneQ6HpEvenWithoutTheCaster()
+    {
+        var f = new NativeMonsterAnimationFixture(6, nativeType: 46, nativeUniqueId: 42, exactNativeStats: true);
+        var player = DiabloPlayerTemplate.CreateDefault(0, 11776, 0, 6).CreatePlayer();
+        player.CharacterLevel = 18;
+        (player.EntityId, player.PositionX, player.PositionY, player.Life) = (7U, 49, 47, 6498);
+        var world = f.Simulation.WorldState;
+        world.CombatTargets.Clear();
+        var state = AuthoritativeNativeMonsterMissileState.Create(AuthoritativeNativeMonsterMissileKind.AcidPuddle, f.Target);
+        var index = 0U;
+        foreach (var duration in new[] { 5U, 14U, 25U, 40U, 34U }) {
+            var p = new AuthoritativeProjectile(2147485089U + index++, 151326730, 0, 1, 6, 49, 47, 49, 47,
+                2, AuthoritativeDamageType.Acid, 0, duration) {
+                Behavior = AuthoritativeProjectileBehavior.AcidPuddle, NativeMissileId = "AcidPuddle",
+                NativeMonsterMissile = state,
+            };
+            world.Projectiles.Add(p.EntityId, p);
+        }
+        var processor = new DiabloCombatCommandProcessor(world, f.NativeWorld.Spells, new AuthoritativeCombatRules(10, 1, 100),
+            new DeterministicLegacyRandom(0), playerClasses: f.NativeWorld.Classes);
+        var damage = processor.AdvanceTick(43361, [player]).Where(e => e.Event.Kind == DiabloGameplayEventKind.Damage).ToArray();
+        // With actor updates removed, the native hit rolls are 0, 85, 90, 11, 15.
+        Assert.Equal(3, damage.Length);
+        Assert.All(damage, hit => Assert.Equal(64, hit.Event.AmountQ6));
+        Assert.Equal(6306, player.Life);
+        Assert.Equal(5, world.Projectiles.Count);
+    }
+
     [Theory]
     [InlineData(76)] [InlineData(85)] [InlineData(101)]
     public void FrozenMonsterSourceStillHitsAPlayerUsingTheNativeDamageUnit(int type)

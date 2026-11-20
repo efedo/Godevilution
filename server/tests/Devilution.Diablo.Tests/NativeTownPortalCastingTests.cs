@@ -27,6 +27,40 @@ public sealed class NativeTownPortalCastingTests
         Assert.Equal(1U, portal.RemainingTicks);
     }
 
+    [Theory]
+    [InlineData(4U, false)]
+    [InlineData(5U, true)]
+    public void RecordedShrinePortalWarpsOnStandWithoutAnotherCommand(uint replayVersion, bool automatic)
+    {
+        var f = new NativeShrineTestFixture(7, 0, nativeMovement: true);
+        f.World.AddLevel(new(0, 112, 112));
+        var hero = DiabloPlayerTemplate.CreateDefault(0, 11648, 0, 7).CreatePlayer();
+        (hero.EntityId, hero.PositionX, hero.PositionY, hero.Life, hero.CharacterLevel) = (1U, 55, 55, 9261, 18U);
+        hero.CombatMode = DiabloPlayerCombatMode.GotHit;
+        hero.CombatModeEndTick = 20319;
+        var portal = new AuthoritativePortal(536870912, 7, 55, 55, 0, 57, 40) {
+            OwnerEntityId = 1, Bidirectional = true, RemainingTicks = 1,
+        };
+        f.World.Portals.Add(portal.PortalId, portal);
+        var combat = new DiabloCombatCommandProcessor(f.World, f.Spells, new(10, 1, 100), playerClasses: f.Classes,
+            playerAnimations: f.Simulation.PlayerAnimations, worldCommands: f.Rules,
+            useNativePlayerActionTiming: true) { SoundRandomReplayVersion = replayVersion };
+        combat.AdvanceTick(20318, [hero]);
+        Assert.Equal(7U, hero.LevelId);
+        combat.AdvanceTick(20319, [hero]);
+        if (automatic) {
+            Assert.Equal((0U, 58, 41), (hero.LevelId, hero.PositionX, hero.PositionY));
+            var action = Assert.IsType<AuthoritativePlayerActionState>(hero.CurrentAction);
+            Assert.Equal(DiabloPlayerActionKind.LevelTransition, action.Kind);
+            Assert.Equal(portal.PortalId, action.TargetEntityId);
+        } else {
+            Assert.Equal(7U, hero.LevelId);
+            Assert.True(f.Rules.Execute(hero, new DiabloUsePortalIntent(portal.PortalId), 20319, [hero]).Succeeded);
+        }
+        Assert.Equal(1U, portal.RemainingTicks);
+        Assert.Equal(9261, hero.Life);
+    }
+
     [Fact]
     public void NativePlacementAllowsAMonsterButRejectsNonsolidObjectAndLiveMissileMarkers()
     {

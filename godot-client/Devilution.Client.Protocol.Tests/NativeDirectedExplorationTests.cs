@@ -66,6 +66,52 @@ public sealed class NativeDirectedExplorationTests
         Assert.Null(pursuit.Explore(scene, player, geometry));
     }
 
+    [Theory]
+    [InlineData(43324UL, 48, 8866, 4, 49, 49)]
+    [InlineData(43360UL, 47, 6498, 7, 50, 47)]
+    public void StandingInTheRecordedThemeAcidStackLeavesForDryGroundInsteadOfContinuingTheSearch(
+        ulong tick, int y, int life, int pools, int exitX, int exitY)
+    {
+        var scene = Scene(6); scene.Tick = tick;
+        var player = scene.Players[0];
+        (player.PositionX, player.PositionY, player.Life, player.LifeMaximum) = (49, y, life, 11776);
+        var geometry = scene.LevelGeometry[0]; geometry.Width = geometry.Height = 112;
+        for (var dy = 46; dy <= 49; dy++)
+            for (var dx = 48; dx <= 50; dx++)
+                if ((dx, dy) is (48, 48) or (48, 49)) geometry.BlockedCells.Add(dy * 112 + dx);
+        foreach (var (x, poolY, count) in new[] { (49, y, pools), (49, y + (y == 48 ? -1 : 1), 2), (49, 46, 2), (48, 47, 4) })
+            scene.Projectiles.Add(Enumerable.Range(0, count).Select(_ => new ProjectileSnapshot {
+                LevelId = 6, PositionX = x, PositionY = poolY, Behavior = (int)Devilution.Protocol.AuthoritativeProjectileBehavior.AcidPuddle,
+            }));
+        var pursuit = new NativeMeleePursuit(200, exploreShallow: true);
+        Assert.Equal((exitX, exitY), pursuit.TryLeaveShallowAcid(scene, player, geometry));
+        Assert.Null(pursuit.ExplorationGoal);
+    }
+
+    [Fact]
+    public void RecordedSarcophagusRoomApproachesItsClosedDoorWithoutRestartingTheUnreachableTargetSurvey()
+    {
+        var scene = Scene(2); scene.Tick = 36933;
+        var player = scene.Players[0];
+        (player.PositionX, player.PositionY, player.Life, player.LifeMaximum) = (83, 71, 7808, 7808);
+        var geometry = scene.LevelGeometry[0]; geometry.Width = geometry.Height = 112;
+        var door = new ObjectSnapshot { EntityId = 1778418127, LevelId = 2, PositionX = 79, PositionY = 72, NativeObjectId = 2,
+            CathedralDoor = new() { DoorState = 0 } };
+        scene.Objects.Add(door);
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 151064723, LevelId = 2, PositionX = 81, PositionY = 75, Alive = true });
+        for (var y = 0; y < 112; y++)
+            for (var x = 0; x < 112; x++)
+                if (!(y == 71 && x is >= 79 and <= 83 || (x, y) == (81, 75)))
+                    geometry.BlockedCells.Add(y * 112 + x);
+        var pursuit = new NativeMeleePursuit(200, 151064723, exploreShallow: true);
+        Assert.Null(Choose(pursuit, scene));
+        Assert.Null(pursuit.ExploreAfterSearch(scene, player, geometry, requiredTarget: 151064723));
+        var approach = Assert.IsType<List<(int X, int Y)>>(NativeObjectApproachPath.Find(scene, geometry, door));
+        Assert.Equal((82, 71), approach[0]);
+        Assert.Equal((79, 71), approach[^1]);
+        Assert.Equal(0, pursuit.ExplorationSteps);
+    }
+
     [Fact]
     public void ARevealedGoalPersistsWhileCasterExposureChangesInsteadOfRepeatingTheRecordedTwoCellOscillation()
     {

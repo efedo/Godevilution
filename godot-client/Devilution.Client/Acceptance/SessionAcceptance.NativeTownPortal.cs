@@ -86,12 +86,17 @@ public partial class SessionAcceptance
 
     private async Task EnterNativeEscapePortalAsync(Main main, PortalSnapshot portal)
     {
+        var origin = main.ObservedSnapshot!.Players.Single().LevelId;
+        var destination = origin == 0 ? portal.SourceLevelId : 0U;
         await CheckNativeJourneySafetyAsync(main);
         await DisarmNativeJourneySpellAsync(main);
         if (NativePackWithdrawal.NeedsServerStop(main.ObservedSnapshot!.Players.Single()))
             await CancelNativeCavesRouteAsync(main, null, stopShallowWalk: true);
         await WaitForNativeDeepCombatAsync(main, "Native Town Portal entry action boundary");
-        if (main.ObservedSnapshot!.Players.Single().LevelId == 0) {
+        var level = main.ObservedSnapshot!.Players.Single().LevelId;
+        if (level == destination) return;
+        Require(level == origin, $"Native Town Portal {portal.PortalId} entry arrived on unrelated L{level}.");
+        if (origin == 0) {
             await ApproachDeclaredDestination(main, $"portal:{portal.PortalId}", distanceBoundedApproachDeadline: true);
             await WaitForNativeDeepCombatAsync(main, "Native Town Portal return arrival");
             return;
@@ -104,7 +109,8 @@ public partial class SessionAcceptance
             await NativeTownPortalRetreat.RequestEntryAsync(main.ObservedSnapshot!, portal,
                 (x, y, walk) => ClickNativePlayfieldAsync(main, x, y, walk), async key => {
                     await SelectDeclaredDestinationAsync(main, key);
-                    await ClickControl(main, (TabContainer)main.FindChild("HudSections", true, false), 4, "ApproachDestination");
+                    if (main.ObservedSnapshot!.Players.Single().LevelId == origin)
+                        await ClickControl(main, (TabContainer)main.FindChild("HudSections", true, false), 4, "ApproachDestination");
                 });
             if (main.ObservedLastQueuedSequence == sequence) { await Frame(); continue; }
             Require(main.ObservedLastQueuedIntent is Command.IntentOneofCase.MoveRequested or Command.IntentOneofCase.UsePortalRequested,
@@ -112,11 +118,13 @@ public partial class SessionAcceptance
             var receipt = await WaitForNativeDeepCombatAsync(main, "Step into native escape portal", sequence + 1,
                 reached: snapshot => snapshot.Players.Single().LevelId == 0 || Settled(main));
             if (main.ObservedSnapshot!.Players.Single().LevelId == 0) continue;
-            if (receipt is { Status: CommandStatus.Rejected } || attempt > 0)
+            var shallow = player.LevelId is > 0 and <= 8;
+            if (receipt is { Status: CommandStatus.Rejected } || attempt > 0) {
                 await NativeCavesExitDefense.ClearAsync(() => main.ObservedSnapshot!, true, true,
                     () => CheckNativeJourneySafetyAsync(main, adjacentOnly: true), async (target, attacks) => {
                         var (_, used) = await AttackNativeWarriorTargetAsync(main, player.LevelId, target, attacks, adjacentOnly: true); return used;
-                    });
+                    }, canWalk: shallow ? current => NativeTownPortalRetreat.CanEnterAdjacentPortal(current, portal) : null);
+            }
         }
         throw new InvalidOperationException($"Native Town Portal {portal.PortalId} could not be entered after 12 checked approaches.");
     }

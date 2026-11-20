@@ -1027,7 +1027,8 @@ public sealed partial class DiabloCombatCommandProcessor
         uint targetEntityId,
         bool ranged,
         out AuthoritativeCombatTarget target,
-        bool requireMissileLineOfSight = true)
+        bool requireMissileLineOfSight = true,
+        (int X, int Y)? meleeTargetTile = null)
     {
         if (!world.CombatTargets.TryGetValue(targetEntityId, out target!)
             || target.HitPoints <= 0
@@ -1039,8 +1040,8 @@ public sealed partial class DiabloCombatCommandProcessor
             return false;
         }
         var distance = DeterministicGridMetrics.ChebyshevDistance(
-            target.PositionX,
-            target.PositionY,
+            meleeTargetTile?.X ?? target.PositionX,
+            meleeTargetTile?.Y ?? target.PositionY,
             player.PositionX,
             player.PositionY);
         if (!ranged)

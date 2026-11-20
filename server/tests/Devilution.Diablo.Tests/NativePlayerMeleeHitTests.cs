@@ -6,6 +6,45 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class NativePlayerMeleeHitTests
 {
+    [Theory]
+    [InlineData(4U, 54, 57, 55, 56, false)]
+    [InlineData(5U, 54, 57, 55, 56, true)]
+    [InlineData(5U, 57, 57, 56, 57, false)]
+    public void RecordedShrineMeleeTestsTheReservedFamiliarTileAtAdmission(
+        uint replayVersion, int x, int y, int futureX, int futureY, bool accepted)
+    {
+        var f = new NativeMonsterAnimationFixture(7, nativeType: 41, combatStats: true, exactNativeStats: true, nativeMovement: true);
+        var player = DiabloPlayerTemplate.CreateDefault(0, 11648, 0, 7).CreatePlayer();
+        (player.EntityId, player.PositionX, player.PositionY, player.Life, player.CharacterLevel) =
+            (7U, 55, 55, x == 54 ? 9261 : 1540, 18U);
+        f.Target.ApplyKnockback(x, y);
+        f.Target.BeginMovement(futureX, futureY);
+        var processor = new DiabloCombatCommandProcessor(f.Simulation.WorldState, f.NativeWorld.Spells,
+            new AuthoritativeCombatRules(10, 1, 100), new DeterministicLegacyRandom(0),
+            playerClasses: f.NativeWorld.Classes, playerAnimations: f.Simulation.PlayerAnimations,
+            useNativePlayerActionTiming: true) { SoundRandomReplayVersion = replayVersion };
+        var result = processor.Execute(player, new DiabloAttackIntent(f.Target.EntityId) { QueueDuringMove = true },
+            x == 54 ? 20319UL : 20604UL, [player]);
+
+        Assert.Equal(accepted, result.Succeeded);
+        if (accepted) {
+            var action = Assert.IsType<AuthoritativePlayerActionState>(player.CurrentAction);
+            Assert.Equal((futureX, futureY), (action.TargetX, action.TargetY));
+            Assert.Equal(f.Target.EntityId, action.TargetEntityId);
+            Assert.Same(f.Target, f.Simulation.WorldState.NativeActorOccupants(7, futureX, futureY, [player],
+                includeMovingMonsters: true).Monster);
+            // DoAttack checks its aimed tile. A different adjacent cell occupied later is not a hit.
+            var life = f.Target.HitPointsQ6;
+            f.Target.ApplyKnockback(54, 55);
+            f.Target.RestoreNativeAiVars(new(13, 1, true, 1, 0, 0));
+            processor.AdvanceTick(action.EffectTick, [player]);
+            Assert.Equal(life, f.Target.HitPointsQ6);
+        } else {
+            Assert.Equal(DiabloRuleFailure.InvalidTarget, result.Failure);
+            Assert.Null(player.CurrentAction);
+        }
+    }
+
     [Fact]
     public void NativeAttackCommandUsesAnRngMissEvenWhenTheLegacyTickHashWouldHit()
     {

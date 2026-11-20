@@ -1002,7 +1002,7 @@ public partial class SessionAcceptance
             if (snapshot.Corpses.FirstOrDefault(corpse => attacked.Contains(corpse.EntityId)) is { } corpse)
                 return (corpse.EntityId, attacks);
             var adjacentMonsters = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && monster.LevelId == levelId
-                    && NativeDistance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY) <= 1).ToArray();
+                    && NativeMeleePursuit.IsAttackInRange(player, monster)).ToArray();
             // Focus the weakest attacker so a pack loses members before its regeneration catches up.
             MonsterSnapshot? adjacent;
             if (adjacentOnly && NativeCavesCombatRecovery.SupportsLevel(levelId))
@@ -1014,9 +1014,8 @@ public partial class SessionAcceptance
                 if (planned is not null) targetId = planned.Target.EntityId;
             } else
                 adjacent = adjacentMonsters.Where(monster => !unattackable.Contains(monster.EntityId)
-                        && (!adjacentOnly || Devilution.Client.Protocol.AuthoritativeTargetSelector.SelectCombatTarget(snapshot,
-                            player.EntityId, monster.PositionX, monster.PositionY) == monster.EntityId))
-                    .OrderBy(monster => monster.HitPointsQ6)
+                        && (!adjacentOnly || NativeCavesExitDefense.FocusedTarget(snapshot, player, monster.EntityId) is not null))
+                    .OrderBy(monster => adjacentOnly && monster.Moving).ThenBy(monster => monster.HitPointsQ6)
                     .ThenBy(monster => monster.EntityId == targetId ? 0 : 1).ThenBy(monster => monster.EntityId).FirstOrDefault();
             if (adjacent is null) {
                 if (adjacentOnly) return (null, attacks);
@@ -1039,8 +1038,9 @@ public partial class SessionAcceptance
             await RequireNativeMonsterArtBeforeClickAsync(main, adjacent.PositionX, adjacent.PositionY);
             var aiming = main.ObservedSnapshot!;
             var attacker = aiming.Players.Single();
-            if (Devilution.Client.Protocol.AuthoritativeTargetSelector.SelectMonsterTarget(aiming, attacker.EntityId,
-                adjacent.PositionX, adjacent.PositionY) != adjacent.EntityId) continue;
+            if (!aiming.Monsters.Any(target => target.EntityId == adjacent.EntityId && NativeMeleePursuit.IsAttackInRange(attacker, target))
+                || Devilution.Client.Protocol.AuthoritativeTargetSelector.SelectMonsterTarget(aiming, attacker.EntityId,
+                    adjacent.PositionX, adjacent.PositionY) != adjacent.EntityId) continue;
             Require(!main.ObservedSpellSourceArmed && attacker.HeldItem is null
                 && main.GetChildren().OfType<HudPresentation>().Single().SelectedItemReference is null,
                 "Native melee requires the ordinary primary pointer and empty hands.");

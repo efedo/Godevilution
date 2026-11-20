@@ -29,6 +29,10 @@ internal static class NativeRouteHealingPolicy
         var closeThreat = snapshot.Monsters.Any(monster => monster.Alive && !monster.IsPlayerMinion
             && !monster.SneakHidden && (monster.LevelId == player.LevelId || monster.LevelId == 0)
             && Math.Max(Math.Abs((long)monster.PositionX - player.PositionX), Math.Abs((long)monster.PositionY - player.PositionY)) <= 1);
-        return ThresholdReached(player, progressionCombatFloor, closeThreat);
+        // Several independent puddles can drain a quarter of maximum life during command admission.
+        var acidPressure = player.LevelId is > 0 and <= 8 && player.Life > 0
+            && (long)player.Life * 5 <= (long)player.LifeMaximum * 4
+            && NativeMeleePursuit.AcidAt(snapshot, player.LevelId, player.PositionX, player.PositionY) >= 2;
+        return acidPressure || ThresholdReached(player, progressionCombatFloor, closeThreat);
     }
 }

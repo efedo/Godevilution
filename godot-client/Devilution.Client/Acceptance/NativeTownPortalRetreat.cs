@@ -61,6 +61,14 @@ internal static class NativeTownPortalRetreat
         return target;
     }
 
+    internal static bool CanEnterAdjacentPortal(Snapshot scene, PortalSnapshot portal)
+    {
+        var player = scene.Players.Single();
+        return player.LevelId == portal.SourceLevelId
+            && Math.Max(Math.Abs(player.PositionX - portal.SourcePositionX), Math.Abs(player.PositionY - portal.SourcePositionY)) <= 1
+            && !NativeObjectApproachPath.IsActorOccupied(scene, player.LevelId, portal.SourcePositionX, portal.SourcePositionY);
+    }
+
     /** Drive an entry step through real controls; portal identity comes from the declared destination. */
     internal static async Task RequestEntryAsync(Snapshot scene, PortalSnapshot portal,
         Func<int, int, bool, Task> clickWorld, Func<string, Task> chooseDestination)
@@ -87,14 +95,31 @@ internal static class NativeTownPortalRetreat
     {
         var level = observe().Players.Single().LevelId;
         if (level is 0 or > 16) return null;
+        (uint? PortalId, int X, int Y, int Scrolls)? castFrom = null;
         for (var attempt = 0; attempt <= CastAttempts; attempt++) {
+            var before = observe();
+            var beforePlayer = before.Players.Single();
+            var standingPortalId = beforePlayer.LevelId == level && OwnedPortal(before, level) is { } standing
+                && (standing.SourcePositionX, standing.SourcePositionY) == (beforePlayer.PositionX, beforePlayer.PositionY)
+                ? standing.PortalId : (uint?)null;
             await safety();
             var scene = observe();
-            if (scene.Players.Single().LevelId != level) throw new InvalidOperationException("Town Portal escape left its source floor before entering its portal.");
-            var scrolls = Scrolls(scene.Players.Single());
-            if (OwnedPortal(scene, level) is { } portal && (scrolls == 0
-                || Math.Max(Math.Abs((long)portal.SourcePositionX - scene.Players.Single().PositionX),
-                    Math.Abs((long)portal.SourcePositionY - scene.Players.Single().PositionY)) <= 5)) {
+            var player = scene.Players.Single();
+            var portal = OwnedPortal(scene, level);
+            var scrolls = Scrolls(player);
+            if (player.LevelId != level) {
+                // ProcessTownPortal can carry us away during the cast or as a hit recovers.
+                if (player.LevelId == 0 && portal is not null && (
+                    standingPortalId == portal.PortalId
+                    || player.CurrentAction is { Kind: PlayerActionKind.LevelTransition } action && action.TargetEntityId == portal.PortalId
+                    || castFrom is { } castAttempt && castAttempt.PortalId != portal.PortalId && scrolls < castAttempt.Scrolls
+                        && (portal.SourcePositionX, portal.SourcePositionY) == (castAttempt.X, castAttempt.Y)))
+                    return portal.Clone();
+                throw new InvalidOperationException("Town Portal escape left its source floor before entering its portal.");
+            }
+            if (portal is not null && (scrolls == 0
+                || Math.Max(Math.Abs((long)portal.SourcePositionX - player.PositionX),
+                    Math.Abs((long)portal.SourcePositionY - player.PositionY)) <= 5)) {
                 var retained = portal.Clone();
                 await enter(retained);
                 if (observe().Players.Single().LevelId != 0 || !observe().Portals.Any(value => value.PortalId == retained.PortalId
@@ -104,6 +129,7 @@ internal static class NativeTownPortalRetreat
                 return retained;
             }
             if (attempt == CastAttempts || scrolls == 0) return null;
+            castFrom = (portal?.PortalId, player.PositionX, player.PositionY, scrolls);
             await cast(); // A hit-interrupted cast retains the scroll; re-read both source and portal on the next pass.
         }
         return null;
