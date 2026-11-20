@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Devilution.Client.PresentationAssets;
 using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
@@ -19,6 +20,7 @@ public partial class SessionAcceptance
         AuthoritativeServerIdentity? identity = null;
         PlayerSnapshot? hero = null;
         DialogueEvent? narration = null;
+        PresentationCaptureDeath? death = null;
         var steps = new List<PresentationStep>();
         var audio = new Dictionary<string, (AudioStreamPlayer Output, PresentationCaptureEvidence.Playback Counter)>();
         var current = "initialize";
@@ -52,6 +54,7 @@ public partial class SessionAcceptance
             RulesetHash = identity?.RulesetIdentityHash, EntityId = hero?.EntityId, Hero = hero?.CharacterName,
             Visible = DisplayServer.GetName() != "headless", Steps = steps, Audio = Audio(),
             Dialogue = narration is null ? null : new { narration.QuestId, narration.MessageId },
+            DeathLifeSamples = death?.Samples,
             AudioUnits = "Render-frame observations of progressing unmuted mixer playback, excluding movie padding",
         });
 
@@ -192,45 +195,66 @@ public partial class SessionAcceptance
             await ClickPresentationControl(main, "NativeAutomapButton");
 
             current = "death";
-            // The native profile has no direct kill hook. Approach a normal
-            // encounter and let the fresh hero die to authoritative damage.
-            try {
-                if (main.ObservedSnapshot!.Players[0].Life > 0)
-                    await FindNativeClassTargetAsync(main, ranged: false, maximumMoves: 24);
-            } catch (InvalidOperationException) when (main.ObservedSnapshot?.Players.FirstOrDefault()?.Life == 0) { }
-            await Until(() => screens.DeathRestartVisible && main.ObservedSnapshot?.Players[0].Life == 0,
-                "The Cathedral encounter did not reach the native death prompt.", 75);
+            await Until(() => !IsPresentationControlVisible(main, "NativeAutomap"), "The Cathedral automap did not close.", 5);
+            death = new(identity!.TickRateHz);
+            await ReachPresentationDeathPromptAsync(main, screens, death);
             await Save("death");
+
+            current = "restart-in-town";
+            var restartSequence = main.ObservedLastQueuedSequence + 1;
             await ClickPresentationButton(screens, "Press ESC to restart in town.");
-            await Until(() => main.ObservedSnapshot?.Players[0] is { LevelId: 0, Life: > 0 } && !screens.BlocksGameplay,
-                "The native death prompt did not restart the hero in Town.", 20);
+            await Until(() => {
+                var state = ObserveNativeCommandBoundary(main);
+                if (!AcceptanceCommandBoundary.CommandApplied(state, main.ObservedLastQueuedIntentSequence,
+                    restartSequence, main.ObservedCommandWasApplied, "Restart in Town")) return false;
+                Require(main.ObservedLastQueuedIntent == Command.IntentOneofCase.RestartTownRequested,
+                    $"The native death prompt queued {main.ObservedLastQueuedIntent}.");
+                return state.Player is { LevelId: 0, Life: > 0 } revived && revived.EntityId == hero.EntityId
+                    && AuthoritativePlayerSettlement.IsSettled(revived, state.PendingCount)
+                    && main.TransportConnected && !screens.BlocksGameplay && !screens.DeathRestartVisible
+                    && IsNativeSceneViewportActive(main, 0);
+            }, "The restart receipt did not settle the same living hero in the rendered Town.", 25);
 
             current = "game-menu";
+            bool GameMenuReady() => menus.Visible && !menus.AtMain && !menus.Confirming
+                && !main.ObservedMenuOperationPending;
             await PressAcceptanceKey(Key.Escape);
-            await Until(() => menus.Visible && !menus.AtMain && !menus.Confirming, "The game menu did not open.", 10);
+            await Until(GameMenuReady, "The game menu did not open and settle its host operation.", 20);
             await Save("game-menu");
+
+            current = "options";
             var options = main.GetNode<OptionsPresentation>("GameOptions");
             await ClickPresentationButton(menus, "Options");
-            await Until(() => options.Visible, "The game Options did not open.", 10);
+            await Until(() => options.Visible && !menus.Visible, "The game Options did not open.", 10);
             await Save("options");
+
+            current = "key-bindings";
             await ClickPresentationButton(options, "Keyboard and Gamepad");
             var bindings = main.GetChildren().OfType<ClientBindingsPresentation>().Single();
-            Require(bindings.Visible, "The key bindings panel did not open.");
+            await Until(() => bindings.Visible, "The key bindings panel did not open.", 5);
             await Save("key-bindings");
             await ClickPresentationButton(bindings, "Back");
+            await Until(() => !bindings.Visible && options.Visible, "Key bindings did not return to Options.", 5);
             await ClickPresentationControl(options, "PreviousMenu");
+            await Until(() => !options.Visible && GameMenuReady(), "Options did not return to the game menu.", 5);
+
+            current = "help";
             await ClickPresentationButton(menus, "Help");
-            Require(overlays.Visible && PresentationNodes<Label>(overlays).Any(label =>
-                label.IsVisibleInTree() && label.Text == "Diablo Help"), "The native Help screen did not open.");
+            await Until(() => overlays.Visible && PresentationNodes<Label>(overlays).Any(label =>
+                label.IsVisibleInTree() && label.Text == "Diablo Help"), "The native Help screen did not open.", 5);
             await Save("help");
             await ClickPresentationButton(overlays, "Back");
+            await Until(() => !overlays.Visible && GameMenuReady(), "Help did not return to the game menu.", 5);
 
             current = "exit";
             await ClickPresentationButton(menus, "Exit to Main Menu");
             var confirm = PresentationNodes<ConfirmationDialog>(menus).Single();
-            await Until(() => confirm.Visible, "Exit did not open its confirmation.", 5);
+            var confirmExit = confirm.GetOkButton();
+            await Until(() => confirm.Visible && confirmExit.IsVisibleInTree() && !confirmExit.Disabled,
+                "Exit did not open an actionable confirmation.", 5);
             await Save("exit-confirmation");
-            confirm.GetOkButton().GrabFocus();
+            confirmExit.GrabFocus();
+            await Until(() => confirmExit.HasFocus(), "The Exit confirmation did not receive focus.", 5);
             await PressControlKey(confirm, Key.Enter);
             await Until(() => menus.AtMain && !main.TransportConnected && main.ObservedSnapshot is null && main.ObservedRosterGameClosed,
                 "Exit did not release the roster host and return to the menu.", 25);
@@ -249,6 +273,54 @@ public partial class SessionAcceptance
             if (!exited && main is not null)
                 await main.CleanupPresentationCaptureAsync();
         }
+    }
+
+    private async Task ReachPresentationDeathPromptAsync(Main main, NativeScreenPresentation screens, PresentationCaptureDeath death)
+    {
+        var clock = Stopwatch.StartNew();
+        var nextPlan = TimeSpan.Zero;
+        ulong? revision = null;
+        var dead = false;
+        var activity = "waiting for a Cathedral snapshot";
+        while (clock.Elapsed < TimeSpan.FromSeconds(PresentationCaptureDeath.TimeoutSeconds)) {
+            if (revision != main.ObservedSnapshotRevision) {
+                revision = main.ObservedSnapshotRevision;
+                dead = false;
+                if (main.ObservedSnapshot is { } snapshot && snapshot.Players.SingleOrDefault() is { } player) {
+                    var previousSamples = death.Samples.Count;
+                    var waitForDamage = death.Observe(snapshot, player, clock.Elapsed);
+                    if (death.Samples.Count > previousSamples) GD.Print($"Presentation death: {death.Samples[^1]}.");
+                    dead = player.Life == 0;
+                    if (dead) {
+                        activity = "waiting for the native restart prompt after lethal damage";
+                    } else if (waitForDamage) {
+                        activity = "waiting in enemy contact or after a hit";
+                    } else if (main.TransportConnected && !screens.BlocksGameplay && clock.Elapsed >= nextPlan
+                        && AuthoritativePlayerSettlement.IsSettled(player, main.ObservedPendingCommandCount)
+                        && snapshot.LevelGeometry.FirstOrDefault(level => level.LevelId == player.LevelId) is { } geometry) {
+                        nextPlan = clock.Elapsed + TimeSpan.FromMilliseconds(250);
+                        var walk = death.ChooseWalk(snapshot, player, geometry,
+                            cell => main.IsWorldPointer(main.ObservedTileScreenPosition(cell.X, cell.Y)));
+                        activity = "no reachable new enemy contact or down stairs";
+                        if (walk is { } plan) {
+                            activity = $"walking toward L{plan.Level} ({plan.Goal.X},{plan.Goal.Y}), attackers={plan.Attackers}";
+                            var before = main.ObservedLastQueuedSequence;
+                            // Ctrl-click always walks, even if the mouse would otherwise target a monster or a floor item.
+                            await Click(() => main.ObservedTileScreenPosition(plan.Step.X, plan.Step.Y), walk: true);
+                            Require(main.ObservedLastQueuedSequence == before || main.ObservedLastQueuedIntent == Command.IntentOneofCase.MoveRequested,
+                                $"Death capture issued {main.ObservedLastQueuedIntent}; life (Q6): {death.LifeHistory()}.");
+                        }
+                    }
+                }
+            }
+            if (dead && screens.DeathRestartVisible && main.TransportConnected && main.ObservedPendingCommandCount == 0)
+                return;
+            await Frame();
+        }
+        var receipt = main.ObservedCommandResult;
+        throw new InvalidOperationException($"Native death capture exceeded {PresentationCaptureDeath.TimeoutSeconds}s while {activity}. "
+            + $"Connected={main.TransportConnected}, pending={main.ObservedPendingCommandCount}, last receipt={receipt?.Status}/{receipt?.RejectReason}. "
+            + $"Life (Q6): {death.LifeHistory()}.");
     }
 
     private async Task CapturePanelAsync(Main main, string button, string panel, string step, Func<string, Task> save)
@@ -285,8 +357,14 @@ public partial class SessionAcceptance
         => ClickPresentationButton((Button)(root.FindChild(name, true, false)
             ?? throw new InvalidOperationException($"Missing presentation control {name}.")));
 
-    private Task ClickPresentationButton(Node root, string text)
-        => ClickPresentationButton(PresentationNodes<Button>(root).Single(button => button.IsVisibleInTree() && button.Text == text));
+    private async Task ClickPresentationButton(Node root, string text)
+    {
+        Button? target = null;
+        await Until(() => (target = PresentationNodes<Button>(root)
+                .SingleOrDefault(button => button.IsVisibleInTree() && button.Text == text)) is not null,
+            $"Presentation button '{text}' did not become visible.", 5);
+        await ClickPresentationButton(target!);
+    }
 
     private async Task ClickPresentationButton(Button button)
     {

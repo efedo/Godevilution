@@ -40,7 +40,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
     private readonly ulong maximumChaseTicks = Math.Max(1U, tickRate) * 6UL;
     private sealed class Chase(ulong tick, int distance) { internal ulong Started = tick; internal readonly int InitialDistance = distance; internal int Steps; }
     private readonly record struct Observation(ulong Tick, int X, int Y, int PlayerX, int PlayerY, int Dx, int Dy);
-    private readonly record struct Reach(int Distance, (int X, int Y) First);
+    internal readonly record struct Reach(int Distance, (int X, int Y) First);
     internal sealed record Decision(MonsterSnapshot Target, bool Attack, (int X, int Y)? Step, (int X, int Y) Goal, bool Retreating, bool Cornered, int Distance)
     {
         internal (int X, int Y)? FirstStep { get; init; }
@@ -303,7 +303,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         level = currentLevel;
     }
 
-    private static Dictionary<(int X, int Y), Reach> Reachable((int X, int Y) origin, LevelGeometrySnapshot geometry,
+    internal static Dictionary<(int X, int Y), Reach> Reachable((int X, int Y) origin, LevelGeometrySnapshot geometry,
         Func<int, int, bool> open, Func<(int X, int Y), bool>? firstStepAllowed = null)
     {
         var reached = new Dictionary<(int X, int Y), Reach> { [origin] = new(0, origin) };
@@ -335,7 +335,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
 
     /** Same conservative click-walk occupancy as the acceptance approach, materialized once per snapshot search. */
     internal static HashSet<int> BlockedCells(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry,
-        bool visibleActorsOnly = false, bool includeItems = true, bool avoidAcid = false)
+        bool visibleActorsOnly = false, bool includeItems = true, bool avoidAcid = false, uint? walkableWarpId = null)
     {
         var blocked = geometry.BlockedCells.Concat(geometry.StaticObjectBlockedCells).ToHashSet();
         bool Door(ObjectSnapshot value) => value.CathedralDoor is { DoorState: 1 or 2 }
@@ -362,7 +362,8 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
                 blocked.Add((value.PositionY + sign * move.DirectionY) * geometry.Width + value.PositionX + sign * move.DirectionX);
             }
         }
-        foreach (var trigger in geometry.WarpTriggers) blocked.Add(trigger.TriggerY * geometry.Width + trigger.TriggerX);
+        foreach (var trigger in geometry.WarpTriggers)
+            if (trigger.WarpId != walkableWarpId) blocked.Add(trigger.TriggerY * geometry.Width + trigger.TriggerX);
         if (avoidAcid)
             foreach (var missile in snapshot.Projectiles)
                 if (IsAcidHazard(missile, player.LevelId) && (uint)missile.PositionX < geometry.Width && (uint)missile.PositionY < geometry.Height

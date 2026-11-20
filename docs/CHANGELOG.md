@@ -28,6 +28,8 @@ contracts stay in their existing guides.
 
 - Native panels use the original character fields, show spell power and shop prices, confirm sales, and open resident topics in a dedicated scrolling dialogue. Generated dungeon automaps receive their tile grid.
 
+- Presentation capture seeks native monster damage with a bounded passive walk, records life samples, and verifies the Town restart before opening menus.
+
 ## 2026-11-19
 
 - The opt-in presentation capture drives the native roster and Town/L1 UI, saving private step screenshots and mixer playback counts.

@@ -8,6 +8,7 @@ public partial class Main
     private bool leavingGame;
 
     internal bool ObservedRosterGameClosed => !menuBusy && ownedMenuHost is null && heroLease is null;
+    internal bool ObservedMenuOperationPending => menuBusy || client?.SessionMenuRequestPending == true;
 
     internal async Task CleanupPresentationCaptureAsync()
     {
