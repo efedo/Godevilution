@@ -533,6 +533,7 @@ public partial class Main : Node2D
                 StartReconnect(force: false);
         }
 
+        ObserveNativeScreenTravel();
         UpdateNativeAudioScene();
         RestoreGameMenuPauseAfterReconnect();
         ReportGameSpeed();
@@ -584,17 +585,6 @@ public partial class Main : Node2D
             hud?.SetStatus(sessionStatusOverride);
         hudMilliseconds += FrameCostElapsed(hudStarted);
         hudAllocated += FrameCostAllocationSince(hudAllocationStart);
-    }
-
-    private bool RequestTownRestart()
-    {
-        if (client?.IsConnected != true
-            || !AuthoritativeDeathRecoveryRules.CanRequestTownRestart(model.Snapshot?.Players.FirstOrDefault()))
-            return false;
-        routeTravel.Cancel();
-        interactionTravel.Cancel();
-        Queue(new Command { RestartTownRequested = new RestartTownRequested() });
-        return true;
     }
 
     public override void _UnhandledInput(InputEvent @event)

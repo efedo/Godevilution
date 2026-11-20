@@ -452,18 +452,6 @@ public partial class Main
         RenderSessionMenu();
     }
 
-    private bool ConfirmTownRestart()
-    {
-        if (sessionMenus is null) return RequestTownRestart();
-        if (!AuthoritativeDeathRecoveryRules.CanRequestTownRestart(model.Snapshot?.Players.FirstOrDefault())
-            || client?.IsConnected != true) return false;
-        ConfirmMenuAction(SessionMenuConfirmation.RestartTown, "Restart in Town", "Return this hero to Town?", () => {
-            RequestTownRestart();
-            return Task.CompletedTask;
-        });
-        return true;
-    }
-
     private void OnHudSessionMenu()
     {
         if (sessionMenus is null) {
@@ -488,36 +476,6 @@ public partial class Main
         sessionMenus.Confirm(title, message, confirmed => {
             if (menuFlow.ResolveConfirmation(confirmed) == action) RunMenuOperation(execute);
         });
-    }
-
-    private async Task ExitCurrentGameAsync()
-    {
-        if (client is not null || cleanupClient is not null) {
-            if (client is { IsConnected: true, PendingCommandCount: 0 } active
-                && !sessionTransition && cleanupClient is null && localSessionWarning is null) {
-                if (active.CanLeaveGame)
-                    await ApplyMenuOperationAsync(SessionMenuOperation.LeaveGame);
-                else if (active is { CanPauseSession: true, SessionPaused: true })
-                    await ApplyMenuOperationAsync(SessionMenuOperation.Resume);
-            }
-            await BeginTrackedSessionReturn();
-            if (client is not null || cleanupClient is not null)
-                throw new InvalidOperationException(sessionStatusOverride ?? "The current session has not finished closing.");
-        }
-        await CloseOwnedMenuHostAsync();
-    }
-
-    private async Task CloseOwnedMenuHostAsync()
-    {
-        var host = ownedMenuHost;
-        ownedMenuHost = null;
-        try {
-            if (host is not null) await host.DisposeAsync();
-        } finally {
-            activeMenuHero = null;
-            heroLease?.Dispose();
-            heroLease = null;
-        }
     }
 
     private async void RunMenuOperation(Func<Task> operation)

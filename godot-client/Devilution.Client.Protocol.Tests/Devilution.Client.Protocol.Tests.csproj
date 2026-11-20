@@ -50,6 +50,8 @@
              Link="Presentation/Main.AuthoritativeAdmission.cs" />
     <Compile Include="../Devilution.Client/Main.Session.cs"
              Link="Presentation/Main.Session.cs" />
+    <Compile Include="../Devilution.Client/Main.SessionExit.cs" Link="Presentation/Main.SessionExit.cs" />
+    <Compile Include="../Devilution.Client/Main.NativeScreens.cs" Link="Presentation/Main.NativeScreens.cs" />
     <Compile Include="../Devilution.Client/HudPresentation.NativeItems.cs" Link="Presentation/HudPresentation.NativeItems.cs" />
     <Compile Include="../Devilution.Client/HudPresentation.ItemSelection.cs"
              Link="Presentation/HudPresentation.ItemSelection.cs" />

@@ -75,7 +75,9 @@ public sealed class NativeAudioOptionsIntegrationTests : IDisposable
         var movie = town with { Movie = true };
         mixer.SetScene(movie);
         Assert.False(Music.Playing);
-        Assert.True(mixer.StartMovieStream(NativeWaveReader.Open(File.OpenRead(wave)), loop: true));
+        var clock = new NativeMovieClock(new(4, 4, 9, 10000), loop: true, new ManualTimeProvider());
+        clock.Start();
+        Assert.True(mixer.StartMovieStream(NativeWaveReader.Open(File.OpenRead(wave)), clock));
         var output = mixer.Children.OfType<AudioStreamPlayer>().Single(player => player.Name == "MovieAudio");
         Tick();
         Assert.True(output.Playing);
@@ -94,6 +96,71 @@ public sealed class NativeAudioOptionsIntegrationTests : IDisposable
         Tick();
         Assert.False(output.Playing);
         Assert.True(Music.Playing);
+    }
+
+    [Fact]
+    public void MovieVolumeUsesNativeLinearGainOnItsOwnBus()
+    {
+        InstallPack();
+        mixer.SetSettings(mixer.Settings with { SfxVolume = -800 });
+        var movie = AudioServer.GetBusIndex("Movies");
+        var sfx = AudioServer.GetBusIndex(NativeAudioMixer.SoundEffectsBus);
+        Assert.Equal(-6.0206f, AudioServer.GetBusVolumeDb(movie), 4);
+        Assert.Equal(NativeAudioSettings.BusDecibels(-800), AudioServer.GetBusVolumeDb(sfx));
+        Assert.False(AudioServer.IsBusMute(movie));
+        mixer.SetSettings(mixer.Settings with { SfxVolume = NativeAudioSettings.MinVolume });
+        Assert.True(AudioServer.IsBusMute(movie));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MoviePcmDiscardsStaleAudioAfterSkippingVideoAndWrapsOnTheVideoClock(bool drained)
+    {
+        InstallPack();
+        var output = mixer.Children.OfType<AudioStreamPlayer>().Single(player => player.Name == "MovieAudio");
+        output.TestBufferCapacity = 960; // 120 ms at 8 kHz.
+        output.TrackBuffer = true;
+        var time = new ManualTimeProvider();
+        var clock = new NativeMovieClock(new(4, 4, 10, 10000), loop: true, time);
+        clock.Start();
+        Assert.True(mixer.StartMovieStream(NativeWaveReader.Open(MovieWave()), clock));
+        Tick();
+        Assert.Equal(960, output.Playback!.BufferedFrames);
+        Assert.Equal(0f, output.Playback.FirstPushed!.Value.X);
+
+        if (drained) output.Playback.Drain();
+        time.AdvanceMilliseconds(375); // Frame 4 and PCM frame 3000, past the old buffer.
+        Assert.Equal(4, clock.Position()!.Value.Frame);
+        Tick();
+        Assert.Equal(3000 / 32768f, output.Playback!.FirstPushed!.Value.X);
+        Assert.Equal(drained ? 1 : 2, output.Starts);
+
+        time.AdvanceMilliseconds(750); // The video is 1 s long, the PCM track is longer.
+        Assert.Equal(new NativeMoviePosition(1, 2, 12500), clock.Position());
+        Tick();
+        Assert.Equal(1000 / 32768f, output.Playback!.FirstPushed!.Value.X);
+    }
+
+    private static MemoryStream MovieWave()
+    {
+        const int frames = 12000;
+        var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+        writer.Write("RIFF"u8);
+        writer.Write(36 + frames * 2);
+        writer.Write("WAVEfmt "u8);
+        writer.Write(16);
+        writer.Write((short)1);
+        writer.Write((short)1);
+        writer.Write(8000);
+        writer.Write(16000);
+        writer.Write((short)2);
+        writer.Write((short)16);
+        writer.Write("data"u8);
+        writer.Write(frames * 2);
+        for (var index = 0; index < frames; index++) writer.Write((short)index);
+        return stream;
     }
 
     [Fact]

@@ -278,6 +278,8 @@ public static partial class NativeSetupBuilder
     /** The --native-cathedral-depth-progression path of Cathedral.Playtest, starting every base-game class. */
     private static string ValidateMoviePack(string catalog, string? expected = null)
     {
+        if (!File.Exists(Path.Combine(Path.GetDirectoryName(catalog)!, ".gdignore")))
+            throw new InvalidDataException("The native movie pack is missing its raw media import marker.");
         var pack = NativeMoviePack.Open(catalog);
         if (expected is not null && pack.Data.PackId != expected)
             throw new InvalidDataException("Native movie pack identity disagrees with current.json.");

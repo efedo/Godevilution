@@ -136,6 +136,7 @@ public partial class Main : IAsyncDisposable
         public void Apply(Snapshot? snapshot, double delta, ClientPosition? predicted, uint rate) { }
         public void MarkPresentationEpochPending(ulong revision) { }
         public uint? CombatTargetEntityIdAt(Vector2I _) => 18;
+        public bool SetNativeDeathPalette(bool show, bool hell, ReadOnlyMemory<byte> translation) => false;
     }
 }
 internal sealed class PresentationFeedback { public void QueueFree() { } }

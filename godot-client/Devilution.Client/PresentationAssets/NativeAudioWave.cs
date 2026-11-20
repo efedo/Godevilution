@@ -31,7 +31,11 @@ public sealed class NativeWaveReader : IDisposable
         this.dataOffset = dataOffset;
         Format = format;
     }
-    public bool AtEnd => stream.Position >= dataOffset + (long)Format.Frames * Format.FrameBytes;
+    public int Position => (int)((stream.Position - dataOffset) / Format.FrameBytes);
+    public bool AtEnd => Position >= Format.Frames;
+
+    internal void SeekFrame(int frame)
+        => stream.Position = dataOffset + (long)Math.Clamp(frame, 0, Format.Frames) * Format.FrameBytes;
 
     public static NativeWaveReader Open(Stream input)
     {

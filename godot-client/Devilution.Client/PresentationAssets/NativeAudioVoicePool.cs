@@ -96,6 +96,9 @@ internal sealed class NativeAudioStreamVoice : IDisposable
     private bool loop;
 
     public int SampleRate => reader?.Format.SampleRate ?? 0;
+    public int Position => reader?.Position ?? 0;
+    public int Length => reader?.Format.Frames ?? 0;
+    public void SeekFrame(int frame) => reader?.SeekFrame(frame);
     public bool AtEnd => reader is null || (!loop && reader.AtEnd);
 
     public void Replace(NativeWaveReader? source, Vector2 gain, bool loop)

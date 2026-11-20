@@ -21,20 +21,21 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
     private Label deathText = null!;
     private Button restart = null!;
     private NativeCutscene? boundCutscene;
-    private NativeLoadRoute? route;
     private NativeMovieReader? reader;
     private byte[] rgb = [];
     private ImageTexture? movieTexture;
     private NativeMovieStep[] program = [];
     private int nextMovie;
     private double time;
+    private NativeMovieClock? mediaClock;
+    private long mediaLoop;
     private TaskCompletionSource? movieDone;
     private Action<NativeMovie>? completedMovie;
     private bool sceneFade;
     private MoviePhase moviePhase;
     private Input.MouseModeEnum? savedMouseMode;
     private Rect2 deathWorld;
-    private bool death, fallbackRed, rendering, deathFontsSet;
+    private bool death, restartReady, fallbackRed, rendering, deathFontsSet;
 
     public ClientScaling Scaling { get; set; }
     public bool HasMovies => pack is not null;
@@ -75,26 +76,11 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
 
     public void ObserveLoad(NativeLoadObservation observation)
     {
-        if (ui.Catalog is null) return;
-        if (observation.Admitted is { } arrival) {
-            if (route is not { } prior || NativeCutscene.Select(prior) != NativeCutscene.Select(arrival)) {
-                loading.Start(arrival, alreadyAdmitted: true);
-            } else {
-                loading.Admit();
-            }
-            route = null;
-        } else if (observation.Pending is { } pending) {
-            if (route != pending) loading.Start(pending, alreadyAdmitted: false);
-            route = pending;
-            if (observation.Acknowledged) loading.Acknowledge();
-        } else if (route is not null) {
-            loading.Cancel();
-            route = null;
-        }
+        if (ui.Catalog is not null) loading.Observe(observation);
     }
 
-    public void ShowDeath(bool visible, Rect2 worldBounds, bool tintedByWorld)
-        => (death, deathWorld, fallbackRed) = (visible, worldBounds, !tintedByWorld);
+    public void ShowDeath(bool visible, bool ready, Rect2 worldBounds, bool tintedByWorld)
+        => (death, restartReady, deathWorld, fallbackRed) = (visible, ready, worldBounds, !tintedByWorld);
 
     public Task Play(NativeMovieStep[] steps, bool fadeWorld = false, Action<NativeMovie>? completed = null)
     {
@@ -165,8 +151,12 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
                 movieTexture = ImageTexture.CreateFromImage(image);
                 picture.Texture = movieTexture;
                 movieAudio(true);
+                var clock = new NativeMovieClock(reader.Video, step.Loop);
                 if (pack.OpenAudio(step.Id) is { } wave)
-                    audio.StartMovieStream(wave, step.Loop);
+                    audio.StartMovieStream(wave, clock);
+                mediaClock = clock;
+                mediaLoop = 0;
+                clock.Start();
                 SetMoviePhase(MoviePhase.Playing);
                 return;
             } catch (Exception error) when (IsMovieFileError(error)) {
@@ -193,19 +183,16 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
         }
 
         var current = reader!;
-        var frameSeconds = current.Video.FrameSeconds;
-        var duration = frameSeconds * current.Video.Frames;
         try {
-            if (time >= duration) {
-                if (!program[nextMovie - 1].Loop) {
-                    EndCurrentMovie(completed: true);
-                    return;
-                }
-                time %= duration;
+            if (mediaClock!.Position() is not { } position) {
+                EndCurrentMovie(completed: true);
+                return;
+            }
+            if (position.Loop != mediaLoop) {
+                mediaLoop = position.Loop;
                 current.Rewind();
             }
-            var frame = Math.Min((int)(time / frameSeconds) + 1, current.Video.Frames);
-            if (ReadPicture(frame)) {
+            if (ReadPicture(position.Frame)) {
                 using var image = Image.CreateFromData(current.Video.Width, current.Video.Height, false, Image.Format.Rgb8, rgb);
                 movieTexture!.Update(image);
             }
@@ -234,6 +221,7 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
     private void CloseMovie()
     {
         audio.StopMovieStream();
+        mediaClock = null;
         picture.Texture = null;
         movieTexture?.Dispose();
         movieTexture = null;
@@ -304,7 +292,9 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
 
     private void RenderDeath(Vector2 size)
     {
-        deathText.Visible = restart.Visible = death && !BlocksGameplay;
+        deathText.Visible = death && !BlocksGameplay;
+        restart.Visible = deathText.Visible && restartReady;
+        restart.Disabled = !restart.Visible;
         deathTint.Visible = deathText.Visible && fallbackRed;
         if (!deathText.Visible) return;
         if (!deathFontsSet) {
