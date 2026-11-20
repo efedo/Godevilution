@@ -123,6 +123,30 @@ public sealed class NativeCavesCombatTacticsTests
         Assert.False(guard.Observe(scene, player)); // Do not pull back from every shallow encounter.
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    public void ExhaustedShallowDescentChoosesEmergencyCancellationBeforeThePackGuard(int nearby)
+    {
+        var scene = Scene(); var player = scene.Players[0];
+        player.LevelId = scene.LevelGeometry[0].LevelId = 7;
+        (player.PositionX, player.PositionY) = (10, 9);
+        player.Life = 5999; player.LifeMaximum = 10000;
+        player.NativeWalkPathPending = true;
+        for (var index = 0; index < nearby; index++)
+            scene.Monsters.Add(new MonsterSnapshot { EntityId = (uint)(100 + index), LevelId = 7, Alive = true,
+                PositionX = 10, PositionY = 10 + index });
+
+        var guard = new NativeCavesTravelGuard(protectShallow: true);
+        Assert.Equal(NativeJourneySafety.TravelPause.Emergency,
+            NativeJourneySafety.ObserveTravel(scene, guard, () => throw new InvalidOperationException("Emergency must win.")));
+        Assert.Null(guard.Encounter);
+
+        player.Life = 6000;
+        Assert.Equal(nearby == 5 ? NativeJourneySafety.TravelPause.Pack : NativeJourneySafety.TravelPause.None,
+            NativeJourneySafety.ObserveTravel(scene, guard, () => NativeJourneySafety.Decision.Continue));
+    }
+
     [Fact]
     public void AConvergingPackMustBeFoughtBeforeTakingTheNextObjectApproachStep()
     {

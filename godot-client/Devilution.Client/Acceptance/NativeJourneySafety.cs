@@ -6,6 +6,22 @@ namespace Devilution.Client.Acceptance;
 internal sealed class NativeJourneySafety
 {
     internal enum Decision { Continue, Heal, Restock }
+    internal enum TravelPause { None, Emergency, Pack, Heal, Restock }
+
+    /** An adjacent threat can require a server walk cancellation even below the pack threshold. */
+    internal static TravelPause ObserveTravel(Snapshot snapshot, NativeCavesTravelGuard? guard, Func<Decision> observeSafety)
+    {
+        var player = snapshot.Players.Single();
+        if (NativeCavesExitDefense.InterruptShallowTravel(snapshot, player, NativeHealingBeltRefill.Supply(player)))
+            return TravelPause.Emergency;
+        if (guard?.Observe(snapshot, player) == true) return TravelPause.Pack;
+        return observeSafety() switch {
+            Decision.Heal => TravelPause.Heal,
+            Decision.Restock => TravelPause.Restock,
+            _ => TravelPause.None,
+        };
+    }
+
     private bool attackChecked;
     private int shallowObjectives;
 

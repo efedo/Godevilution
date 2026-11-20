@@ -19,6 +19,7 @@ public sealed class NativeCavesMonsterPublicationTests
     public static IEnumerable<object[]> Families => new[] { 64, 76, 77, 78, 79, 85, 86, 87, 88, 89, 90, 91, 92, 101, 102, 103, 104 }
         .Select(type => new object[] { type, null! }).Concat(new[] {
             new object[] { 44, 47 },
+            new object[] { 46, 42 },
         });
 
     [Theory]
@@ -33,6 +34,7 @@ public sealed class NativeCavesMonsterPublicationTests
         var model = new AuthoritativeClientModel();
         var checkpointed = new HashSet<(AuthoritativeNativeMonsterMissileKind, AuthoritativeProjectilePhase)>();
         var heldRestored = false;
+        var aimRestored = false;
         (NativeMonsterAnimationFixture Fixture, AuthoritativePlayerState Player)? continuation = null;
         for (ulong tick = 1; tick <= 300; tick++) {
             f.Simulation.AdvanceTick(tick, [f.Player]);
@@ -53,9 +55,12 @@ public sealed class NativeCavesMonsterPublicationTests
             AuthoritativeSnapshotValidator.Validate(wire);
             model.Apply(new AuthoritativeClientMessage(Snapshot: wire));
             Assert.Equal(tick, model.Snapshot!.Tick);
+            var holding = f.Target.NativeMeleeCursor?.SpecialHoldTicks is > 0 and < 15;
+            var aiming = f.Target.NativeMeleeCursor?.RangedAim is not null;
             if (!source.Projectiles.Any(p => checkpointed.Add((p.NativeMonsterMissile!.Kind, p.Phase)))
-                && (heldRestored || f.Target.NativeMeleeCursor?.SpecialHoldTicks is not (> 0 and < 15))) continue;
-            heldRestored |= f.Target.NativeMeleeCursor?.SpecialHoldTicks is > 0 and < 15;
+                && (heldRestored || !holding) && (aimRestored || !aiming)) continue;
+            heldRestored |= holding;
+            aimRestored |= aiming;
             var checkpoint = NativeShrineHostPublicationTests.Checkpoint(f.NativeWorld, f.Player, source, 5) with {
                 CombatTargets = [new(f.Target.CaptureCohortState(), null, false) { NativeInitialization = f.Target.NativeInitialization }],
                 Corpses = source.Corpses, RandomState = source.RandomState,
@@ -81,6 +86,7 @@ public sealed class NativeCavesMonsterPublicationTests
         }
         Assert.NotEmpty(checkpointed);
         if (type is >= 85 and <= 88) Assert.True(heldRestored);
+        if (uniqueId == 42) Assert.True(aimRestored);
     }
 
     [Theory]

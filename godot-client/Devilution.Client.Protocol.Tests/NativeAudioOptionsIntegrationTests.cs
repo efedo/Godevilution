@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Devilution.Client.Acceptance;
 using Devilution.Client.PresentationAssets;
 using Devilution.Protocol.V1;
 using Godot;
@@ -125,6 +126,7 @@ public sealed class NativeAudioOptionsIntegrationTests : IDisposable
         Tick();
         Assert.InRange(output.Playback!.BufferedFrames, 2400, 2999);
         Assert.Equal(0f, output.Playback.FirstPushed!.Value.X);
+        var initial = mixer.ObserveMoviePlayback()!.Value;
 
         if (drained) output.Playback.Consume(output.Playback.BufferedFrames);
         time.AdvanceMilliseconds(375); // Frame 4 and PCM frame 3000, past the old buffer.
@@ -132,6 +134,9 @@ public sealed class NativeAudioOptionsIntegrationTests : IDisposable
         mixer._Process(0);
         Assert.Equal(3000 / 32768f, output.Playback!.FirstPushed!.Value.X);
         Assert.Equal(2, output.Starts);
+        var restarted = mixer.ObserveMoviePlayback()!.Value;
+        Assert.NotEqual(initial.OutputGeneration, restarted.OutputGeneration);
+        Assert.Equal(0, restarted.DecodedSeconds); // Submitting the seek buffer earns no playback credit.
 
         time.AdvanceMilliseconds(750); // The video is 1 s long, the PCM track is longer.
         Assert.Equal(new NativeMoviePosition(1, 2, 12500), clock.Position());
@@ -246,12 +251,44 @@ public sealed class NativeAudioOptionsIntegrationTests : IDisposable
 
         playback.Consume(2016);
         mixer.RefillAudio();
+        Assert.Equal(4d / 8000, mixer.ObserveMoviePlayback()!.Value.DecodedSeconds);
         Assert.Equal(0.25f, playback.Submitted[3200].X);
         Assert.Equal(0, playback.Skips);
         time.AdvanceMilliseconds(250);
         mixer._Process(0);
         Assert.Same(playback, output.Playback);
         Assert.Equal(1, output.Starts);
+    }
+
+    [Fact]
+    public void ASecondOfMoviePaddingCannotSatisfyTheCaptureAudioRequirement()
+    {
+        InstallPack();
+        var output = mixer.Children.OfType<AudioStreamPlayer>().Single(player => player.Name == "MovieAudio");
+        output.TrackBuffer = true;
+        var clock = new NativeMovieClock(new(4, 4, 20, 10000), loop: false, new ManualTimeProvider());
+        var wave = NativeAudioTestWave.Pcm([160, 192], rate: 8000);
+        Assert.True(mixer.StartMovieStream(NativeWaveReader.Open(new MemoryStream(wave)), clock));
+        var playback = output.Playback!;
+        var evidence = new PresentationCaptureEvidence.Playback();
+        void Sample() {
+            var observed = mixer.ObserveMoviePlayback()!.Value;
+            evidence.Observe(true, observed.DecodedSeconds, observed.OutputGeneration);
+        }
+
+        Sample(); // Only primed, nothing has played.
+        Assert.Equal(0, mixer.ObserveMoviePlayback()!.Value.DecodedSeconds);
+        playback.Consume(2);
+        Sample();
+        for (var quarter = 0; quarter < 4; quarter++) {
+            playback.Consume(2000);
+            mixer.RefillAudio();
+            Sample();
+        }
+        Assert.Equal(0, playback.Skips);
+        Assert.Equal(2d / 8000, evidence.AdvancingSeconds);
+        Assert.Equal(1, evidence.AdvancingSamples);
+        Assert.False(PresentationCaptureEvidence.CanCaptureMovie(true, 0, evidence));
     }
 
     [Fact]

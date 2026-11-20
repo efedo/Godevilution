@@ -9,6 +9,8 @@ contracts stay in their existing guides.
 
 ## 2026-11-20
 
+- Armed acid specials keep their aim after the target dies, shallow descent stops for emergency defense, and movie capture measures decoded playback through the mixer.
+
 - Deathspit and its pack cast through the native Acid special attack. Shallow journeys disengage earlier, keep Town Portal scrolls, and route around visible acid.
 
 - Native inventory, spellbook and Town shop panels use the imported artwork and drive authoritative item and trade actions. The character sheet wraps labels beside their native stat fields.

@@ -22,9 +22,6 @@ public partial class SessionAcceptance
                 + DescribeNativeWarriorSurroundings(main));
     }
 
-    private bool NativeJourneyNeedsPause(Main main, uint? destination = null)
-        => ObserveNativeJourneySafety(main, destination: destination) != NativeJourneySafety.Decision.Continue;
-
     private async Task CheckNativeJourneySafetyAsync(Main main, int reserve = 0, uint? destination = null, bool adjacentOnly = false)
     {
         var decision = ObserveNativeJourneySafety(main, reserve: reserve, destination: destination, adjacentOnly: adjacentOnly);

@@ -36,6 +36,17 @@ public sealed class PresentationCaptureEvidenceTests
     }
 
     [Fact]
+    public void AReplacementGeneratorDoesNotCreditMovementAcrossTheRestart()
+    {
+        var playback = new PresentationCaptureEvidence.Playback();
+        playback.Observe(true, 0.1, generation: 1);
+        playback.Observe(true, 1, generation: 2);
+        Assert.Equal(0, playback.AdvancingSeconds);
+        playback.Observe(true, 1.25, generation: 2);
+        Assert.Equal(0.25, playback.AdvancingSeconds);
+    }
+
+    [Fact]
     public void PausedMutedAndRestartedOutputsDoNotLookLikeProgress()
     {
         var playback = new PresentationCaptureEvidence.Playback();

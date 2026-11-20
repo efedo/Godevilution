@@ -1,3 +1,4 @@
+using Devilution.Engine;
 using Devilution.Tests;
 using Xunit;
 
@@ -69,6 +70,43 @@ public sealed class NativeCavesMonsterAiTests
             Assert.Empty(f.Simulation.WorldState.Projectiles);
         }
         Assert.NotNull(f.Target.NativeAiVars);
+    }
+
+    [Theory]
+    [InlineData(3U, false)]
+    [InlineData(4U, true)]
+    public void ArmedDeathspitReleasesAfterItsOnlyTargetDies(uint replayVersion, bool releases)
+    {
+        var f = new NativeMonsterAnimationFixture(level: 6, nativeType: 46, nativeUniqueId: 42, combatStats: true);
+        Assert.Equal("AcidUnique", f.Target.NativeAi);
+        (f.Player.PositionX, f.Player.PositionY) = (50, 40);
+        var random = new DeterministicLegacyRandom(2588);
+        var expected = new DeterministicLegacyRandom(random.State);
+        var processor = new DiabloCombatCommandProcessor(f.Simulation.WorldState, f.NativeWorld.Spells, new(10, 1, 100), random,
+            monsterMissiles: new AuthoritativeMonsterMissileCatalog([f.Missile!])) { SoundRandomReplayVersion = replayVersion };
+        processor.AdvanceTick(1, [f.Player]);
+        Assert.True(f.Target.NativeMeleeCursor is { RangedMissile: "Acid", UsesSpecialAttack: true });
+        Assert.Empty(f.Simulation.WorldState.Projectiles);
+        Assert.Equal(expected.State, random.State);
+
+        // ProcessMonsters still updates enemyPosition from the dead player's future tile.
+        (f.Player.PositionX, f.Player.PositionY) = (49, 43);
+        f.Player.Life = 0;
+        f.Player.CombatMode = DiabloPlayerCombatMode.Death;
+        for (ulong tick = 2; tick <= 64 && f.Target.NativeMeleeCursor is not null; tick++)
+            processor.AdvanceTick(tick, [f.Player]);
+        Assert.Null(f.Target.NativeMeleeCursor);
+        if (releases) {
+            var acid = Assert.Single(f.Simulation.WorldState.Projectiles.Values);
+            Assert.Equal(AuthoritativeNativeMonsterMissileKind.Acid, acid.NativeMonsterMissile?.Kind);
+            Assert.Equal((f.Player.EntityId, 49, 43), (acid.TargetEntityId, acid.TargetX, acid.TargetY));
+            expected.GenerateRnd(2); // AddMissile: Acid cast sound.
+            Assert.Equal(expected.RandomIntBetween(f.Target.MinDamage, f.Target.MaxDamage), acid.Damage);
+            expected.GenerateRnd(2); // MonsterRangedSpecialAttack: special sound.
+        } else {
+            Assert.Empty(f.Simulation.WorldState.Projectiles);
+        }
+        Assert.Equal(expected.State, random.State);
     }
 
     [Fact]
