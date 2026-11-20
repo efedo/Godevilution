@@ -34,7 +34,8 @@ contracts stay in their existing guides.
   Single-player New Game reconnects from existing saves and a spent scroll clears spell readiness.
 - Roster reconnects require a pinned host key and owner proof. Multiplayer saves use their ancestry to detect and retain divergent progress.
 - Cohort commits recover interrupted multiplayer archive writes.
-- Legacy handoffs require ancestry proof to replace progress, pending archives block fresh games, and bounded histories leave room for hero saves.
+- Legacy handoffs require ancestry proof to replace progress, and bounded histories leave room for hero saves.
+- Create Game recovers interrupted multiplayer archives. The menu can keep an unavailable game's copy separately and use the last save.
 
 - Worker policy: implementers and reviewer move from Sol 6.1 to Sol 6.2, still at `max`
   reasoning through the Codex CLI.

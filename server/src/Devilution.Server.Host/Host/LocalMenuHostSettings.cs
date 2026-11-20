@@ -1,4 +1,5 @@
 using System.Net;
+using Devilution.Protocol;
 using Devilution.Server.Stores;
 
 namespace Devilution.Server.Host;
@@ -32,6 +33,32 @@ public sealed record LocalMenuHostSettings(string? Slot, string? Owner, bool Loa
             || password is { Length: > 15 } || single && !string.IsNullOrEmpty(password))
             throw new InvalidDataException("The local menu host configuration is invalid.");
         return new(slot, owner, load, password) { MultiplayerHeroesDirectory = heroes };
+    }
+
+    /** Resolve the archive against the original committed cohort without loading its world. */
+    public static void RecoverMultiplayerHero(string storageDirectory, string sessionId)
+    {
+        if (!Path.IsPathFullyQualified(storageDirectory))
+            throw new InvalidDataException("The local multiplayer profile path is invalid.");
+        var archive = LocalMultiplayerHeroCheckpoint.PathForSession(
+            LocalMultiplayerHeroCheckpoint.DirectoryFor(storageDirectory), sessionId);
+        foreach (var origin in LocalMultiplayerHeroCheckpoint.GetPendingCohorts(archive)) {
+            var original = Directory.EnumerateDirectories(storageDirectory, "live-*")
+                .Where(directory => Guid.TryParseExact(Path.GetFileName(directory).AsSpan(5), "N", out _)
+                    && (File.GetAttributes(directory) & FileAttributes.ReparsePoint) == 0)
+                .Select(directory => Path.Combine(directory, "save"))
+                .FirstOrDefault(directory => LocalMultiplayerHeroCheckpoint.RealmFor(directory) == origin);
+            if (original is null || !File.Exists(Path.Combine(original, AuthoritativeCohortStore.CheckpointFileName)))
+                throw new InvalidDataException("The original multiplayer game's checkpoint is unavailable.");
+
+            using var store = new AuthoritativeCohortStore(original);
+            var participant = store.Load()?.Participants.SingleOrDefault(player => player.SessionId == sessionId);
+            if (participant is null)
+                throw new InvalidDataException("The original multiplayer checkpoint does not contain this hero.");
+            var binding = participant.MenuHero;
+            LocalMultiplayerHeroCheckpoint.RecoverPublication(archive, binding?.ArchiveRevision,
+                binding?.PendingArchiveRevision, binding?.History?.Head, store.RootDirectory);
+        }
     }
 
     public AuthoritativeMenuSaveSelection? Restore(AuthoritativeCohortStore freshStore)

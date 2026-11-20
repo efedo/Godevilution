@@ -28,9 +28,9 @@ copies, per-run diaries or repeated verification transcripts here.
   authoritative cohort and viewer map. Load starts a fresh host from that save, and New Game retains the saved hero.
   Multiplayer saves heroes and stash between local games and between dedicated hosts in a configured trust group.
   Roster key pinning is trust-on-first-use. Gameplay frames use unauthenticated plain TCP.
-  Rejoining refreshes proven descendants. Divergent legacy receipts are kept as conflicts. Local Create Game
-  checks for pending archives, and the original cohort can finish publication. Save history keeps recent links
-  and an older checkpoint within the receipt budget. Command logs retain packed arrivals.
+  Rejoining refreshes proven descendants. Divergent legacy receipts are kept as conflicts. Create Game recovers
+  pending archives from the original cohort. The menu can keep an unavailable game's interrupted copy separately.
+  Save history keeps recent links and an older checkpoint within the receipt budget. Command logs retain packed arrivals.
   Nightmare and Hell require hero levels 20 and 30
   where the profile supports them. The native Town profile offers Normal only.
   The direct-connect form retains existing session bookmarks.

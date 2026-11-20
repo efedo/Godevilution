@@ -115,12 +115,12 @@ public sealed partial class MenuHeroContinuityTests
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task InterruptedArchivePublicationRecoversExactlyTheCommittedCohort(bool committed, bool legacyStage)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateGameRecoversTheOriginalCohortsInterruptedArchive(bool committed)
     {
-        using var deadline = Deadline();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(55));
         var token = deadline.Token;
         var key = MultiplayerHeroHandoff.ReadSigningKey(new string('b', 64))!;
         var roster = new LocalHeroRoster(root);
@@ -131,7 +131,8 @@ public sealed partial class MenuHeroContinuityTests
         var fault = new IOException("Interrupted during the Leave Game cohort publication.");
         Guid before;
         PlayerSnapshot progressed;
-        var interrupted = Start("interrupted", Multiplayer(stashGold: 37), directory, signingKey: key);
+        var original = Path.Combine($"live-{Guid.NewGuid():N}", "save");
+        var interrupted = Start(original, Multiplayer(stashGold: 37), directory, signingKey: key);
         try {
             var options = Join(interrupted, hero, roster) with { ResumeToken = resume };
             await using (var first = new AuthoritativeClient(options)) {
@@ -159,35 +160,30 @@ public sealed partial class MenuHeroContinuityTests
             if (shutdown is not null) Assert.Same(fault, shutdown);
         }
 
-        var stage = Assert.Single(Directory.GetFiles(directory, "*.pending"));
-        if (legacyStage) {
-            var stagedRevision = LocalMultiplayerHeroCheckpoint.Read(stage)!.Revision;
-            File.Move(stage, path + "." + stagedRevision.ToString("N") + ".pending");
-        }
-        if (committed) {
-            var recipe = LocalMenuHostTests.Recipe(root) with { StorageDirectory = root };
-            var refused = await Assert.ThrowsAsync<InvalidDataException>(async () => {
-                await using var fresh = await LocalMenuHost.StartAsync(recipe, LocalMenuHostTests.Defaults(), hero,
-                    null, LocalGameStart.New, GameDifficulty.Normal, "Fresh game", "", root, token);
-            });
-            Assert.Contains("unfinished save", refused.Message);
-            Assert.Empty(Directory.EnumerateDirectories(root, "live-*"));
-
-            // A launcher can pass its first check before another game begins saving. The host must also refuse.
-            await using var competing = Start("competing", Multiplayer(), directory, signingKey: key);
+        var stage = LocalMultiplayerHeroCheckpoint.Read(Assert.Single(Directory.GetFiles(directory, "*.pending")))!;
+        // Direct admission still refuses a stage that starts after the launcher check.
+        await using (var competing = Start("competing", Multiplayer(), directory, signingKey: key)) {
             await using var blocked = new AuthoritativeClient(Join(competing, hero, roster) with { ResumeToken = resume });
             var blockedJoin = await Assert.ThrowsAsync<InvalidDataException>(() => blocked.ConnectAsync(token));
             Assert.Contains("unfinished save", blockedJoin.Message);
             Assert.Empty(competing.ActiveSessionIds);
         }
 
-        await using var recovered = Start("interrupted", Multiplayer(), directory, signingKey: key);
-        Assert.Empty(Directory.GetFiles(directory, "*.pending"));
+        var originalCheckpoint = Path.Combine(root, original, AuthoritativeCohortStore.CheckpointFileName);
+        var originalBytes = File.ReadAllBytes(originalCheckpoint);
+        var recipe = LocalMenuHostTests.Recipe(root) with { StorageDirectory = root };
+        Assert.True(recipe.HasInterruptedSave(hero));
+        await using (var fresh = await LocalMenuHost.StartAsync(recipe, LocalMenuHostTests.Defaults(), hero,
+            null, LocalGameStart.New, GameDifficulty.Normal, "Fresh game", "", root, token)) {
+            Assert.Equal(resume, fresh.Connection.ResumeToken);
+            Assert.False(recipe.HasInterruptedSave(hero));
+            Assert.Equal(originalBytes, File.ReadAllBytes(originalCheckpoint));
+        }
         var published = LocalMultiplayerHeroCheckpoint.Read(path)!;
-        if (committed)
-            Assert.NotEqual(before, published.Revision);
-        else
-            Assert.Equal(before, published.Revision);
+        Assert.Equal(committed ? stage.Revision : before, published.Revision);
+
+        await using var recovered = Start(original, Multiplayer(), directory, signingKey: key);
+        Assert.Empty(Directory.GetFiles(directory, "*.pending"));
         await using var resumed = new AuthoritativeClient(Join(recovered, hero, roster) with { ResumeToken = resume });
         await resumed.ConnectAsync(token);
         var current = (await SnapshotWhen(resumed, _ => true, token)).Players[0];
@@ -196,6 +192,49 @@ public sealed partial class MenuHeroContinuityTests
         Assert.Equal(37U, current.StashGold);
         Assert.Null(await roster.LeaveWithHandoffAsync(hero, resumed, token));
         Assert.NotEqual(published.Revision, LocalMultiplayerHeroCheckpoint.Read(path)!.Revision);
+    }
+
+    [Fact]
+    public async Task MissingOriginalCohortCanKeepItsInterruptedCopyAndCreateFromTheLastSave()
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(55));
+        var token = deadline.Token;
+        var key = MultiplayerHeroHandoff.ReadSigningKey(new string('b', 64))!;
+        var roster = new LocalHeroRoster(root);
+        var hero = roster.Create("MissingWorld", 0, GameMode.Multiplayer);
+        await SaveFromHostAsync(roster, hero, key, token);
+        var recipe = LocalMenuHostTests.Recipe(root) with { StorageDirectory = root };
+        var archive = LocalMultiplayerHeroCheckpoint.PathForSession(LocalMultiplayerHeroCheckpoint.DirectoryFor(root),
+            LocalMultiplayerHeroCheckpoint.Hash(hero.TokenForLocalMultiplayer(recipe.MultiplayerRealm)));
+        var last = ReadExport(roster, hero, key).Hero;
+        last.Publish(archive, null);
+        // Older, unstamped stages carry no origin. They have no role in menu recovery.
+        var unstamped = archive + "." + Guid.NewGuid().ToString("N") + ".pending";
+        File.Copy(archive, unstamped);
+        Assert.False(recipe.HasInterruptedSave(hero));
+
+        var interrupted = last with { Revision = Guid.NewGuid() };
+        var missing = Path.Combine(root, $"live-{Guid.NewGuid():N}", "save");
+        using (interrupted.PreparePublication(archive, last.Revision, missing)) { }
+        var stage = Assert.Single(Directory.EnumerateFiles(Path.GetDirectoryName(archive)!, "*.pending"),
+            file => file != unstamped);
+        var interruptedBytes = File.ReadAllBytes(stage);
+        var error = await Assert.ThrowsAsync<IOException>(async () => {
+            await using var ignored = await CreateAsync();
+        });
+        Assert.Contains("Use Last Saved Hero", error.Message);
+        Assert.Contains("checkpoint is unavailable", error.Message);
+
+        recipe.KeepInterruptedSave(hero);
+        Assert.Equal(interruptedBytes, File.ReadAllBytes(Path.ChangeExtension(stage, ".kept")));
+        Assert.True(File.Exists(unstamped));
+        Assert.Equal(last.Revision, LocalMultiplayerHeroCheckpoint.Read(archive)!.Revision);
+        await using var fresh = await CreateAsync();
+        Assert.False(recipe.HasInterruptedSave(hero));
+
+        Task<LocalMenuHost> CreateAsync() => LocalMenuHost.StartAsync(recipe, LocalMenuHostTests.Defaults(), hero,
+            null, LocalGameStart.New, GameDifficulty.Normal, "Fresh game", "", root, token);
     }
 
     [Fact]

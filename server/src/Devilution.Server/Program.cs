@@ -19,14 +19,17 @@ internal static class Program
 
     public static async Task<int> Main(string[] args)
     {
-        if (!ServerHostOptions.TryParse(args, out var options, out var error)) {
-            if (!string.IsNullOrEmpty(error))
-                Console.Error.WriteLine(error);
-            Console.WriteLine(ServerHostOptions.Usage);
-            return string.IsNullOrEmpty(error) ? 0 : 2;
-        }
-
         try {
+            if (args is [Devilution.Protocol.LocalMultiplayerHeroCheckpoint.RecoveryCommand, var profile, var hero]) {
+                LocalMenuHostSettings.RecoverMultiplayerHero(profile, hero);
+                return 0;
+            }
+            if (!ServerHostOptions.TryParse(args, out var options, out var error)) {
+                if (!string.IsNullOrEmpty(error))
+                    Console.Error.WriteLine(error);
+                Console.WriteLine(ServerHostOptions.Usage);
+                return string.IsNullOrEmpty(error) ? 0 : 2;
+            }
             if (options.CompareClientCommandLog is not null)
                 return CompareCommandLogs(options);
             return options.ReplayCommandLog is null

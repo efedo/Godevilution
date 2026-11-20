@@ -218,12 +218,23 @@ public partial class Main
     private void RenderMultiplayerCreate(SessionMenuPresentation view)
     {
         view.Begin("Create Game");
-        var title = $"{selectedHero!.Name}'s Game";
+        var hero = selectedHero!;
+        var title = $"{hero.Name}'s Game";
         var name = view.AddField("Game name", title[..Math.Min(title.Length, 31)], 31);
         var difficulty = AddDifficulties(view, GameMode.Multiplayer);
         var password = view.AddField("Password (optional)", "", 15, secret: true);
         view.AddButton("Create Game", () => StartRosterGame(LocalGameStart.New, (GameDifficulty)difficulty.GetSelectedId(),
             name.Text, password.Text), menuHostRecipe?.SupportsMultiplayer == true);
+        if (menuHostRecipe is { SupportsMultiplayer: true } recipe && recipe.HasInterruptedSave(hero))
+            view.AddButton("Use Last Saved Hero", () => ConfirmMenuAction(SessionMenuConfirmation.UseLastSavedHero,
+                "Use Last Saved Hero",
+                "Keep the interrupted copy separately and use the last available save? A hero without an earlier save starts fresh.", () => {
+                    using var lease = activeMenuHero == hero ? null : heroRoster!.Lease(hero);
+                    recipe.KeepInterruptedSave(hero);
+                    RenderSessionMenu();
+                    sessionMenus!.SetStatus("Interrupted copy kept. Create Game will use the last available save.");
+                    return Task.CompletedTask;
+                }));
         AddMenuBack(view);
     }
 

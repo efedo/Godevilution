@@ -4,7 +4,7 @@ using Devilution.Protocol.V1;
 namespace Devilution.Client.Protocol;
 
 public enum SessionMenuPage { Main, Heroes, CreateHero, SinglePlayerGame, MultiplayerGame, CreateGame, JoinGame }
-public enum SessionMenuConfirmation { None, DeleteHero, RestartTown, LoadGame, ExitToMainMenu, QuitGame }
+public enum SessionMenuConfirmation { None, DeleteHero, RestartTown, LoadGame, ExitToMainMenu, QuitGame, UseLastSavedHero }
 public enum LocalGameStart { New, Load }
 
 public readonly record struct GameMenuAvailability(

@@ -25,12 +25,23 @@ public sealed record LocalMenuHostRecipe(string Executable, string WorkingDirect
     internal uint GetHeroLevel(LocalMenuHero hero, bool requireSettledArchive)
     {
         if (hero.Mode != GameMode.Multiplayer) return 1;
-        var id = LocalMultiplayerHeroCheckpoint.Hash(hero.TokenForLocalMultiplayer(MultiplayerRealm));
-        var path = LocalMultiplayerHeroCheckpoint.PathForSession(LocalMultiplayerHeroCheckpoint.DirectoryFor(StorageDirectory), id);
+        var path = ArchivePath(hero);
         var local = requireSettledArchive ? LocalMultiplayerHeroCheckpoint.ReadSettled(path)
             : LocalMultiplayerHeroCheckpoint.Read(path);
         return Math.Max(local?.CharacterLevel ?? 1, new LocalHeroRoster(StorageDirectory).HandoffCharacterLevel(hero));
     }
+
+    public bool HasInterruptedSave(LocalMenuHero hero)
+        => hero.Mode == GameMode.Multiplayer && LocalMultiplayerHeroCheckpoint.GetPendingCohorts(ArchivePath(hero)).Count > 0;
+
+    public void KeepInterruptedSave(LocalMenuHero hero)
+        => LocalMultiplayerHeroCheckpoint.KeepPendingCopies(ArchivePath(hero));
+
+    private string ArchivePath(LocalMenuHero hero) => LocalMultiplayerHeroCheckpoint.PathForSession(
+        LocalMultiplayerHeroCheckpoint.DirectoryFor(StorageDirectory), ArchiveSessionId(hero));
+
+    internal string ArchiveSessionId(LocalMenuHero hero)
+        => LocalMultiplayerHeroCheckpoint.Hash(hero.TokenForLocalMultiplayer(MultiplayerRealm));
 }
 
 public sealed record LocalListedGame(string Name, int Port, GameDifficulty Difficulty, bool Private,
@@ -59,9 +70,15 @@ public sealed class LocalMenuHost : IAsyncDisposable
         string password, string discoveryDirectory, CancellationToken cancellationToken)
     {
         var solo = hero.Mode == GameMode.SinglePlayer;
-        if (!recipe.Allows(difficulty, hero.Mode, recipe.GetHeroLevel(hero, requireSettledArchive: true))
-            || solo != (savePath is not null) || !solo && start == LocalGameStart.Load
-            || !solo && !IsGameName(gameName) || !IsPassword(password) || solo && password.Length != 0)
+        if (solo != (savePath is not null) || !solo && start == LocalGameStart.Load
+            || !solo && (!recipe.SupportsMultiplayer || !IsGameName(gameName))
+            || !IsPassword(password) || solo && password.Length != 0)
+            throw new InvalidDataException("The game settings are not supported.");
+
+        if (recipe.HasInterruptedSave(hero))
+            await RecoverArchiveAsync(recipe, hero, cancellationToken).ConfigureAwait(false);
+
+        if (!recipe.Allows(difficulty, hero.Mode, recipe.GetHeroLevel(hero, requireSettledArchive: true)))
             throw new InvalidDataException("The game settings are not supported.");
 
         var liveParent = Path.GetFullPath(recipe.StorageDirectory);
@@ -119,6 +136,34 @@ public sealed class LocalMenuHost : IAsyncDisposable
         } catch {
             await host.DisposeAsync().ConfigureAwait(false);
             throw;
+        }
+    }
+
+    private static async Task RecoverArchiveAsync(LocalMenuHostRecipe recipe, LocalMenuHero hero, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var start = new ProcessStartInfo(recipe.Executable) {
+            WorkingDirectory = recipe.WorkingDirectory, UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardError = true, RedirectStandardOutput = true,
+        };
+        start.ArgumentList.Add(LocalMultiplayerHeroCheckpoint.RecoveryCommand);
+        start.ArgumentList.Add(Path.GetFullPath(recipe.StorageDirectory));
+        start.ArgumentList.Add(recipe.ArchiveSessionId(hero));
+        using var process = Process.Start(start) ?? throw new IOException("Could not start multiplayer save recovery.");
+        var errors = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEndAsync();
+        try {
+            await process.WaitForExitAsync(token).WaitAsync(TimeSpan.FromSeconds(45), token).ConfigureAwait(false);
+            await output.ConfigureAwait(false);
+            var detail = (await errors.ConfigureAwait(false)).Trim();
+            if (process.ExitCode != 0)
+                throw new IOException(detail + " Choose Use Last Saved Hero if the original game is unavailable.");
+        } finally {
+            if (!process.HasExited) {
+                try { process.Kill(entireProcessTree: true); }
+                catch (InvalidOperationException) when (process.HasExited) { }
+                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            }
         }
     }
 
