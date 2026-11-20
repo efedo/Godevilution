@@ -28,6 +28,7 @@ contracts stay in their existing guides.
   replay, legacy name projection, spell and controller targeting, and authored pickup audio.
 - Hero handoffs now authenticate the trust group and roster, preserve newer shutdown saves, and keep endpoint resume.
   Single-player New Game reconnects from existing saves and a spent scroll clears spell readiness.
+- Roster reconnects require a pinned host key and owner proof. Multiplayer saves use their ancestry to detect and retain divergent progress.
 
 - Worker policy: implementers and reviewer move from Sol 6.1 to Sol 6.2, still at `max`
   reasoning through the Codex CLI.

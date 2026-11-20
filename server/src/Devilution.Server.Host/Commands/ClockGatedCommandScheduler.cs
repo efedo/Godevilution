@@ -892,6 +892,8 @@ internal sealed class ClockGatedCommandLane
     internal bool SupportsSessionMenu { get; init; }
     internal bool SupportsPersistentSessionMenu { get; init; }
     internal Devilution.Protocol.MultiplayerHeroChannel? HeroChannel { get; init; }
+    // Legacy clients compare this label on the receipt. It grants no roster ownership.
+    internal string? HeroWireId { get; init; }
     private Exception? failure;
     private Task<CommandAck>? tail;
     private int transportClosed;

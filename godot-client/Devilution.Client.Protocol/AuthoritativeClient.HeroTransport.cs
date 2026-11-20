@@ -26,27 +26,18 @@ public sealed partial class AuthoritativeClient
 
     private async Task<MultiplayerHeroOffer?> NegotiateHeroTransportAsync(CancellationToken cancellationToken)
     {
-        if (options.MultiplayerHeroProofSeed == Guid.Empty) return null;
+        if (options.MultiplayerRoster is not { } roster) return null;
 
         using var agreement = MultiplayerHeroTransport.CreateAgreement();
         var probe = MultiplayerHeroTransport.Probe(agreement);
         await WriteEnvelopeAsync(new Envelope { MultiplayerHeroProbe = probe }, cancellationToken);
         var reply = await ReadEnvelopeAsync(stream!, cancellationToken);
-        // Older hosts expect ClientHello as their first envelope and close the probe connection.
-        if (reply is null || reply.PayloadCase == Envelope.PayloadOneofCase.Error) {
-            stream!.Dispose();
-            tcpClient!.Dispose();
-            await OpenTcpTransportAsync(cancellationToken);
-            return null;
-        }
-        if (reply.PayloadCase != Envelope.PayloadOneofCase.MultiplayerHeroOffer)
-            throw new InvalidDataException("Unexpected response to the multiplayer hero-transfer probe.");
-        var offer = reply.MultiplayerHeroOffer;
-        if (offer.GroupId.Length == 0 && offer.Challenge.IsEmpty && offer.HostInstanceId.Length == 0)
-            return null;
+        if (reply?.MultiplayerHeroOffer is not { GroupId.Length: > 0 } offer)
+            throw new InvalidDataException("The host did not authenticate for roster play.");
 
-        // Select an archive only after verifying the group key and its fresh proof.
+        // Check both possession of the offered key and continuity with earlier visits, before sending credentials.
         heroChannel = MultiplayerHeroTransport.VerifyHost(agreement, probe, offer);
+        roster.VerifyHost(offer.GroupId);
         return offer;
     }
 }

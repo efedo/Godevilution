@@ -121,6 +121,7 @@ public static class MultiplayerHeroTransport
         return KeyId(key.ExportSubjectPublicKeyInfo());
     }
 
+    /** The wire label is signed for older peers. Only the proved key fingerprint identifies its owner. */
     public static string VerifyAdmission(MultiplayerHeroOffer offer, ClientHello hello)
     {
         if (!LocalMultiplayerHeroCheckpoint.IsDigest(hello.MultiplayerHeroId) || string.IsNullOrWhiteSpace(hello.ResumeToken)

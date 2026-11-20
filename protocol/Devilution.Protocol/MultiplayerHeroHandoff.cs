@@ -27,8 +27,7 @@ public sealed record MultiplayerHeroHandoff(string HeroId, ulong Revision, Local
         return ByteString.CopyFrom(signed);
     }
 
-    public static MultiplayerHeroHandoff Open(ByteString envelope, ReadOnlySpan<byte> key, string heroId,
-        string groupId, string ownerKeyId)
+    public static MultiplayerHeroHandoff Open(ByteString envelope, ReadOnlySpan<byte> key, string groupId, string ownerKeyId)
     {
         if (envelope.Length is <= SignatureBytes or > MaximumBytes)
             throw new InvalidDataException("The multiplayer hero handoff has an invalid size.");
@@ -38,7 +37,7 @@ public sealed record MultiplayerHeroHandoff(string HeroId, ulong Revision, Local
         if (!CryptographicOperations.FixedTimeEquals(hash, envelope.Span[..SignatureBytes]))
             throw new InvalidDataException("The multiplayer hero was signed by a host outside this trust group.");
         var handoff = ReadPayload(envelope);
-        if (handoff.HeroId != heroId || handoff.OwnerKeyId != ownerKeyId || handoff.GroupId != groupId)
+        if (handoff.OwnerKeyId != ownerKeyId || handoff.GroupId != groupId)
             throw new InvalidDataException("The multiplayer hero handoff belongs to a different roster owner or trust group.");
         return handoff;
     }
@@ -56,7 +55,9 @@ public sealed record MultiplayerHeroHandoff(string HeroId, ulong Revision, Local
                 && (!LocalMultiplayerHeroCheckpoint.IsDigest(handoff.GroupId)
                     || !LocalMultiplayerHeroCheckpoint.IsDigest(handoff.OwnerKeyId)))
                 throw new InvalidDataException("The multiplayer hero handoff is invalid.");
-            _ = LocalMultiplayerHeroCheckpoint.Validate(handoff.Hero);
+            var hero = LocalMultiplayerHeroCheckpoint.Validate(handoff.Hero);
+            if (hero.OwnerKeyId is { } owner && owner != handoff.OwnerKeyId)
+                throw new InvalidDataException("The multiplayer handoff archive has a different roster owner.");
             return handoff;
         } catch (JsonException error) {
             throw new InvalidDataException("The multiplayer hero handoff is invalid.", error);

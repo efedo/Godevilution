@@ -92,7 +92,7 @@ public sealed partial class AuthoritativeTcpServer
             failure = "This connection has no Leave Game capability.";
         } else if (request.Operation == SessionMenuOperation.LeaveGame && (SupportsMultiplayerHeroSaves
                     || lane.HeroChannel is not null)) {
-            failure = TryPackMultiplayerMenuHero(sessionId, ack, lane.HeroChannel is not null);
+            failure = TryPackMultiplayerMenuHero(sessionId, ack, lane.HeroWireId);
         } else if (!SupportsSessionPause || MenuOwnerToken is not null && !IsMenuOwner(sessionId)
             || sessionMenuOwner is not null && sessionMenuOwner != sessionId) {
             failure = "Only the active single-player session may control pause and save.";

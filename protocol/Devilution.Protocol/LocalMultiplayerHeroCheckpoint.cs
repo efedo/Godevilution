@@ -14,8 +14,28 @@ public sealed record LocalMultiplayerHeroCheckpoint(Guid Revision, string Module
     public int Format { get; init; } = CurrentFormat;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? HandoffGroupId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OwnerKeyId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public ulong HandoffRevision { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? HandoffAncestors { get; init; }
+
+    public MultiplayerHeroHistory History()
+    {
+        var ancestors = HandoffAncestors ?? [];
+        using var buffer = new MemoryStream();
+        using var fields = new BinaryWriter(buffer, Encoding.UTF8);
+        fields.Write("godevilution/multiplayer-hero-save/v1");
+        fields.Write(ancestors.FirstOrDefault() ?? "");
+        fields.Write(ModuleId);
+        fields.Write(ContentHash);
+        fields.Write(RulesetHash);
+        fields.Write(CharacterLevel);
+        fields.Write(PackedPlayer);
+        var hash = SHA256.HashData(buffer.GetBuffer().AsSpan(0, checked((int)buffer.Length)));
+        return new(Convert.ToHexString(hash).ToLowerInvariant(), ancestors);
+    }
 
     public static string DirectoryFor(string storageDirectory) => Path.Combine(storageDirectory, "multiplayer-heroes");
 
@@ -52,6 +72,8 @@ public sealed record LocalMultiplayerHeroCheckpoint(Guid Revision, string Module
         if (saved is not { Format: CurrentFormat, CharacterLevel: >= 1 and <= 50 } || saved.Revision == Guid.Empty
             || string.IsNullOrEmpty(saved.ModuleId) || !IsDigest(saved.ContentHash) || !IsDigest(saved.RulesetHash)
             || string.IsNullOrEmpty(saved.PackedPlayer)
+            || saved.OwnerKeyId is not null && (!IsDigest(saved.OwnerKeyId) || saved.HandoffGroupId is null)
+            || saved.HandoffAncestors is not null && !MultiplayerHeroHistory.ValidAncestors(saved.HandoffAncestors)
             || (saved.HandoffGroupId is null ? saved.HandoffRevision != 0
                 : !IsDigest(saved.HandoffGroupId) || saved.HandoffRevision is 0 or ulong.MaxValue))
             throw new InvalidDataException("The multiplayer hero archive is invalid.");

@@ -17,7 +17,9 @@ public sealed partial class MenuHeroContinuityTests : IDisposable
 {
     private const string IdentityHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     private const string Schema = ProtocolSchemaVersions.Legacy;
+    private const int TickRate = 20;
     private readonly string root = Directory.CreateTempSubdirectory("menu-hero-continuity-").FullName;
+    private readonly Dictionary<AuthoritativeTcpServer, ManualClockTimeProvider> clocks = [];
 
     public void Dispose() => Directory.Delete(root, recursive: true);
 
@@ -37,7 +39,7 @@ public sealed partial class MenuHeroContinuityTests : IDisposable
         PlayerSnapshot first;
         await using (var clientA = new AuthoritativeClient(optionsA)) {
             await clientA.ConnectAsync(token);
-            first = await SpendPoint(clientA, token);
+            first = await SpendPoint(gameA, clientA, token);
             Assert.True((await clientA.RequestSessionMenuAsync(SessionMenuOperation.LeaveGame, token)).Accepted);
         }
 
@@ -45,7 +47,7 @@ public sealed partial class MenuHeroContinuityTests : IDisposable
         await using (var clientB = new AuthoritativeClient(optionsB)) {
             await clientB.ConnectAsync(token);
             Assert.Equal(first.Attributes, (await SnapshotWhen(clientB, _ => true, token)).Players[0].Attributes);
-            newest = await SpendPoint(clientB, token);
+            newest = await SpendPoint(gameB, clientB, token);
             Assert.True((await clientB.RequestSessionMenuAsync(SessionMenuOperation.LeaveGame, token)).Accepted);
         }
 
@@ -78,9 +80,16 @@ public sealed partial class MenuHeroContinuityTests : IDisposable
             await using var client = new AuthoritativeClient(Join(first, hero));
             await client.ConnectAsync(token);
             Assert.True(client.CanHandOffMultiplayerHero);
-            var player = await SpendPoint(client, token);
-            await roster.LeaveWithHandoffAsync(hero, client, token);
-            Assert.Equal(1UL, ReadExport(roster, hero, key).Revision);
+            var player = await SpendPoint(first, client, token);
+            Assert.Null(await roster.LeaveWithHandoffAsync(hero, client, token));
+            var export = ReadExport(roster, hero, key);
+            Assert.Equal(1UL, export.Revision);
+            if (hero == owner) {
+                // The previous signed format includes the owner's proof in the envelope only.
+                var legacy = export with { Hero = export.Hero with { OwnerKeyId = null, HandoffAncestors = null } };
+                var path = Path.Combine(LocalMultiplayerHeroCheckpoint.DirectoryFor(root), $"{hero.Id:N}.{group}.handoff");
+                File.WriteAllBytes(path, legacy.Seal(key).ToByteArray());
+            }
             saved.Add((hero, player));
         }
 
@@ -188,21 +197,23 @@ public sealed partial class MenuHeroContinuityTests : IDisposable
 
     private AuthoritativeTcpServer Start(string directory, StoreSimulationExecutor module, string? archives = null,
         byte[]? signingKey = null, HostCommandLog? log = null, bool multiplayer = true, bool clockGated = true,
-        TimeProvider? time = null)
+        ManualClockTimeProvider? time = null)
     {
         var store = new AuthoritativeCohortStore(Path.Combine(root, directory));
         AuthoritativeTcpServer.ValidateCohortRootForStartup(store);
         _ = store.CreateWorldSeedStore().LoadOrCreate(1);
-        var identity = new ProtocolServerIdentity("menu-hero-continuity", Schema, IdentityHash, 20) {
+        var identity = new ProtocolServerIdentity("menu-hero-continuity", Schema, IdentityHash, TickRate) {
             GameMode = multiplayer ? AuthoritativeGameMode.Multiplayer : AuthoritativeGameMode.SinglePlayer,
         };
-        var clock = new RealtimeAuthoritativeClock(20, time ?? TimeProvider.System);
+        time ??= new ManualClockTimeProvider();
+        var clock = new RealtimeAuthoritativeClock(TickRate, time);
         var server = new AuthoritativeTcpServer(new AuthoritativeCommandServer(module) { CommandLog = log },
             new ProtocolHandshake(identity), clock, module, port: 0) {
             CohortStore = store, UseClockGatedCommandScheduling = clockGated, CommandLog = log,
             MultiplayerMenuHeroesDirectory = archives, MultiplayerHeroSigningKey = signingKey,
         };
         server.Start();
+        clocks.Add(server, time);
         return server;
     }
 
@@ -217,15 +228,15 @@ public sealed partial class MenuHeroContinuityTests : IDisposable
             SnapshotPollInterval = TimeSpan.FromMilliseconds(30),
         };
 
-    private static ClientConnectionOptions Join(AuthoritativeTcpServer server, LocalMenuHero hero, LocalHeroRoster? roster = null)
-        => LocalMenuHost.JoinOptions(Options(server), hero, "127.0.0.1", server.Port, "", null, roster);
+    private ClientConnectionOptions Join(AuthoritativeTcpServer server, LocalMenuHero hero, LocalHeroRoster? roster = null)
+        => LocalMenuHost.JoinOptions(Options(server), hero, "127.0.0.1", server.Port, "", null, roster ?? new LocalHeroRoster(root));
 
     private static string GroupFor(byte[] key) => MultiplayerHeroTransport.GroupId(key);
 
     private static MultiplayerHeroHandoff ReadExport(LocalHeroRoster roster, LocalMenuHero hero, byte[] key)
     {
         var group = GroupFor(key);
-        return MultiplayerHeroHandoff.Open(roster.ReadHandoff(hero, group), key, hero.HandoffId(), group,
+        return MultiplayerHeroHandoff.Open(roster.ReadHandoff(hero, group), key, group,
             MultiplayerHeroTransport.RosterKeyId(hero.PrivateToken));
     }
 
@@ -236,13 +247,18 @@ public sealed partial class MenuHeroContinuityTests : IDisposable
         return deadline;
     }
 
-    private static async Task<PlayerSnapshot> SpendPoint(AuthoritativeClient client, CancellationToken token)
+    private async Task<PlayerSnapshot> SpendPoint(AuthoritativeTcpServer host, AuthoritativeClient client,
+        CancellationToken token, PlayerAttribute attribute = PlayerAttribute.Strength)
     {
         var first = await SnapshotWhen(client, _ => true, token);
         var before = first.Players[0].StatPoints;
-        client.QueueRealtime(new Command { AllocateAttributeRequested = new() {
-            Attribute = PlayerAttribute.Strength, Amount = 1,
-        } }, first.Tick);
+        client.Queue(new Command { AllocateAttributeRequested = new() {
+            Attribute = attribute, Amount = 1,
+        } }, first.Tick + 1);
+        await client.PollAsync(token);
+        while (host.PendingCommandCount == 0)
+            await Task.Delay(10, token);
+        clocks[host].AdvanceMilliseconds(1000 / TickRate);
         var after = await SnapshotWhen(client, snapshot => snapshot.Players[0].StatPoints == before - 1, token);
         return after.Players[0];
     }

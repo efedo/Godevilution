@@ -14,9 +14,11 @@ public sealed record LocalMenuHero(Guid Id, string Name, uint ClassId, GameMode 
         => Convert.ToHexString(HMACSHA256.HashData(PrivateToken.ToByteArray(), Encoding.UTF8.GetBytes(
             FormattableString.Invariant($"{host.Trim().ToUpperInvariant()}:{port}")))).ToLowerInvariant();
 
-    /** A roster binding for signed transfers, distinct from every endpoint resume credential. */
+    /** The legacy wire label is retained for existing keyed peers. */
     public string HandoffId()
         => Convert.ToHexString(HMACSHA256.HashData(PrivateToken.ToByteArray(), "multiplayer-hero-handoff"u8)).ToLowerInvariant();
+
+    internal string OwnerKeyId() => MultiplayerHeroTransport.RosterKeyId(PrivateToken);
 
     /** The advertised local realm remains stable when a replacement host binds a new port. */
     public string TokenForLocalMultiplayer(string realmId)
@@ -26,6 +28,12 @@ public sealed record LocalMenuHero(Guid Id, string Name, uint ClassId, GameMode 
         return Convert.ToHexString(HMACSHA256.HashData(PrivateToken.ToByteArray(),
             Encoding.UTF8.GetBytes("local-multiplayer:" + realmId))).ToLowerInvariant();
     }
+}
+
+internal sealed record MultiplayerRosterAdmission(LocalHeroRoster Roster, LocalMenuHero Hero, string Endpoint)
+{
+    internal void VerifyHost(string groupId) => Roster.VerifyHost(Endpoint, groupId);
+    internal ByteString ReadHandoff(string groupId) => Roster.ReadHandoff(Hero, groupId);
 }
 
 /** Local roster names and credentials. World and hero progress come only from authoritative saves. */
@@ -80,11 +88,25 @@ public sealed class LocalHeroRoster(string directory)
         }
     }
 
+    internal void VerifyHost(string endpoint, string groupId)
+    {
+        var path = Path.Combine(root, "multiplayer-hosts", LocalMultiplayerHeroCheckpoint.Hash(endpoint) + ".pin");
+        using var lease = ClientSettingsWriteLease.Acquire(path, TimeSpan.FromSeconds(2))
+            ?? throw new IOException("The multiplayer host identity is in use.");
+        if (File.Exists(path)) {
+            if (!string.Equals(File.ReadAllText(path), groupId, StringComparison.Ordinal))
+                throw new InvalidDataException("The roster host key differs from the key saved for this endpoint.");
+            return;
+        }
+        PublishHandoffFile(path, ByteString.CopyFromUtf8(groupId));
+    }
+
     private string HandoffDirectory => LocalMultiplayerHeroCheckpoint.DirectoryFor(root);
 
     private IEnumerable<string> HandoffPaths(LocalMenuHero hero)
         => Directory.Exists(HandoffDirectory)
-            ? Directory.EnumerateFiles(HandoffDirectory, hero.Id.ToString("N") + ".*handoff")
+            ? Directory.EnumerateFiles(HandoffDirectory, hero.Id.ToString("N") + ".*handoff*")
+                .Where(path => path.EndsWith(".handoff", StringComparison.Ordinal) || path.EndsWith(".conflict", StringComparison.Ordinal))
             : [];
 
     private string HandoffPath(LocalMenuHero hero, string groupId)
@@ -98,12 +120,13 @@ public sealed class LocalHeroRoster(string directory)
         var handoff = ReadHandoffFile(HandoffPath(hero, groupId));
         if (handoff.IsEmpty) return handoff;
         var saved = MultiplayerHeroHandoff.ReadPayload(handoff);
-        return saved.GroupId == groupId && saved.HeroId == hero.HandoffId()
+        return saved.GroupId == groupId && saved.OwnerKeyId == hero.OwnerKeyId()
             ? handoff : ByteString.Empty;
     }
 
     public uint HandoffCharacterLevel(LocalMenuHero hero)
-        => HandoffPaths(hero).Select(ReadHandoffFile).Where(handoff => !handoff.IsEmpty)
+        => HandoffPaths(hero).Where(path => path.EndsWith(".handoff", StringComparison.Ordinal))
+            .Select(ReadHandoffFile).Where(handoff => !handoff.IsEmpty)
             .Select(handoff => MultiplayerHeroHandoff.ReadPayload(handoff).Hero.CharacterLevel).DefaultIfEmpty(1U).Max();
 
     private static ByteString ReadHandoffFile(string path)
@@ -118,28 +141,43 @@ public sealed class LocalHeroRoster(string directory)
         }
     }
 
-    public async Task LeaveWithHandoffAsync(LocalMenuHero hero, AuthoritativeClient client, CancellationToken cancellationToken)
+    public async Task<string?> LeaveWithHandoffAsync(LocalMenuHero hero, AuthoritativeClient client, CancellationToken cancellationToken)
     {
         var groupId = client.VerifiedMultiplayerHeroGroupId
             ?? throw new InvalidOperationException("The multiplayer hero host is not authenticated.");
         var reply = await client.RequestSessionMenuAsync(SessionMenuOperation.LeaveGame, cancellationToken).ConfigureAwait(false);
         if (!reply.Accepted)
             throw new InvalidOperationException(reply.Detail);
-        SaveHandoff(hero, groupId, reply.MultiplayerHeroHandoff);
+        return SaveHandoff(hero, groupId, reply.MultiplayerHeroHandoff);
     }
 
     /** Called under the existing hero lease, before the client releases the departing session. */
-    private void SaveHandoff(LocalMenuHero hero, string groupId, ByteString handoff)
+    private string? SaveHandoff(LocalMenuHero hero, string groupId, ByteString handoff)
     {
         var saved = MultiplayerHeroHandoff.ReadPayload(handoff);
-        if (hero.Mode != GameMode.Multiplayer || saved.HeroId != hero.HandoffId()
-            || saved.GroupId != groupId || saved.OwnerKeyId != MultiplayerHeroTransport.RosterKeyId(hero.PrivateToken))
+        if (hero.Mode != GameMode.Multiplayer || saved.GroupId != groupId || saved.OwnerKeyId != hero.OwnerKeyId())
             throw new InvalidDataException("The multiplayer handoff does not match the selected roster hero and trust group.");
 
         var path = HandoffPath(hero, groupId);
+        using var lease = Acquire(path);
         var previous = ReadHandoffFile(path);
-        if (!previous.IsEmpty && MultiplayerHeroHandoff.ReadPayload(previous).Revision >= saved.Revision)
-            return;
+        if (!previous.IsEmpty) {
+            var incoming = saved.Hero.History();
+            switch (MultiplayerHeroHandoff.ReadPayload(previous).Hero.History().CompareIncoming(incoming)) {
+            case MultiplayerHeroProgress.Same:
+            case MultiplayerHeroProgress.Earlier:
+                return null;
+            case MultiplayerHeroProgress.Conflict:
+                PublishHandoffFile(path + "." + incoming.Head + ".conflict", handoff);
+                return MultiplayerHeroHistory.ConflictMessage;
+            }
+        }
+        PublishHandoffFile(path, handoff);
+        return null;
+    }
+
+    private static void PublishHandoffFile(string path, ByteString handoff)
+    {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var pending = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try {

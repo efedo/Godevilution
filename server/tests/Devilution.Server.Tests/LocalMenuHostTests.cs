@@ -250,31 +250,25 @@ public sealed class LocalMenuHostTests
                 originalToken = host.Connection.ResumeToken;
                 var game = Assert.Single(LocalMenuHost.Browse(root, host.Connection.ContentManifestHash));
                 await using var hostClient = new AuthoritativeClient(host.Connection);
-                var guestOptions = LocalMenuHost.JoinOptions(host.Connection, guest, "localhost", game.Port, "", game);
+                var guestOptions = LocalMenuHost.JoinOptions(host.Connection, guest, "localhost", game.Port, "", game, roster);
                 await using var guestClient = new AuthoritativeClient(guestOptions);
                 await hostClient.ConnectAsync(token);
                 await guestClient.ConnectAsync(token);
                 ownerSaved = await AdvanceHeroAndStash(hostClient, 1, 13, token);
                 guestSaved = await AdvanceHeroAndStash(guestClient, 2, 27, token);
 
-                // A reconnect can overlap the guest's old transport. Leaving saves now,
-                // but the remaining authenticated connection can still advance the hero.
+                // A second proved transport may overlap reconnect, but only the last can export.
                 await using var reconnect = new AuthoritativeClient(guestOptions);
                 await reconnect.ConnectAsync(token);
-                if (guestClient.CanLeaveGame) {
-                    Assert.True((await guestClient.RequestSessionMenuAsync(SessionMenuOperation.LeaveGame, token)).Accepted);
-                    var archive = LocalMultiplayerHeroCheckpoint.PathForSession(
-                        LocalMultiplayerHeroCheckpoint.DirectoryFor(recipe.StorageDirectory),
-                        LocalMultiplayerHeroCheckpoint.Hash(guestOptions.ResumeToken));
-                    Assert.NotNull(LocalMultiplayerHeroCheckpoint.Read(archive));
-                    var before = await PollSnapshot(reconnect, _ => true, token);
-                    var statPoints = guestSaved.StatPoints;
-                    reconnect.QueueRealtime(new Command {
-                        AllocateAttributeRequested = new() { Attribute = PlayerAttribute.Vitality, Amount = 1 },
-                    }, before.Tick);
-                    guestSaved = (await PollSnapshot(reconnect,
-                        snapshot => snapshot.Players[0].StatPoints == statPoints - 1, token)).Players[0];
-                }
+                Assert.False((await guestClient.RequestSessionMenuAsync(SessionMenuOperation.LeaveGame, token)).Accepted);
+                await guestClient.DisconnectAsync();
+                var before = await PollSnapshot(reconnect, _ => true, token);
+                var statPoints = guestSaved.StatPoints;
+                reconnect.QueueRealtime(new Command {
+                    AllocateAttributeRequested = new() { Attribute = PlayerAttribute.Vitality, Amount = 1 },
+                }, before.Tick);
+                guestSaved = (await PollSnapshot(reconnect,
+                    snapshot => snapshot.Players[0].StatPoints == statPoints - 1, token)).Players[0];
             }
 
             Assert.Empty(Directory.EnumerateDirectories(recipe.StorageDirectory, "live-*"));
@@ -283,7 +277,7 @@ public sealed class LocalMenuHostTests
                 var game = Assert.Single(LocalMenuHost.Browse(root, host.Connection.ContentManifestHash));
                 await using var first = new AuthoritativeClient(host.Connection);
                 await using var second = new AuthoritativeClient(
-                    LocalMenuHost.JoinOptions(host.Connection, guest, "127.0.0.1", game.Port, "", game));
+                    LocalMenuHost.JoinOptions(host.Connection, guest, "127.0.0.1", game.Port, "", game, roster));
                 await first.ConnectAsync(token);
                 await second.ConnectAsync(token);
                 var ownerRestored = (await PollSnapshot(first, _ => true, token)).Players[0];

@@ -669,10 +669,14 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                 using var upgrade = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 upgrade.CancelAfter(TimeSpan.FromSeconds(15));
                 try {
-                    heroOffer = new MultiplayerHeroOffer();
-                    if (CanHandOffMultiplayerHeroes)
-                        heroChannel = MultiplayerHeroTransport.AcceptProbe(helloEnvelope.MultiplayerHeroProbe,
-                            MultiplayerHeroSigningKey!, HostInstanceId, out heroOffer);
+                    if (!CanPackMultiplayerHeroes) {
+                        const string detail = "This host does not support authenticated roster play.";
+                        close.Reject(ProtocolErrorCode.UnsupportedSchema, detail);
+                        await SendErrorAsync(stream, ProtocolErrorCode.UnsupportedSchema, detail, upgrade.Token);
+                        return;
+                    }
+                    heroChannel = MultiplayerHeroTransport.AcceptProbe(helloEnvelope.MultiplayerHeroProbe,
+                        GetMultiplayerHeroKey(), HostInstanceId, out heroOffer);
                     helloEnvelope = await ReadAfterHeroProbeAsync(stream, heroChannel, heroOffer, upgrade.Token);
                 } catch (Exception error) when (error is CryptographicException or IOException or OperationCanceledException) {
                     close.Reject(ProtocolErrorCode.NotAuthenticated, "The multiplayer hero transport could not be authenticated.");
@@ -848,6 +852,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                     helloEnvelope.ClientHello.SupportsSessionMenu,
                     helloEnvelope.ClientHello.SupportsPersistentSessionMenu,
                     heroChannel,
+                    verifiedHero is null ? null : helloEnvelope.ClientHello.MultiplayerHeroId,
                     cancellationToken);
                 return;
             }

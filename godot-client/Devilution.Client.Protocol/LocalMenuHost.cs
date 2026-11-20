@@ -107,10 +107,8 @@ public sealed class LocalMenuHost : IAsyncDisposable
                 ResumeToken = token,
                 ContentManifestHash = identity.Content, RulesetIdentityHash = identity.Ruleset,
                 ExpectedGameMode = hero.Mode, GamePassword = password,
-                MultiplayerHeroId = solo ? "" : hero.HandoffId(),
-                MultiplayerHeroProofSeed = solo ? Guid.Empty : hero.PrivateToken,
-                ReadMultiplayerHeroHandoff = solo ? null : group =>
-                    new LocalHeroRoster(recipe.StorageDirectory).ReadHandoff(hero, group),
+                MultiplayerRoster = realm is null ? null
+                    : new MultiplayerRosterAdmission(new LocalHeroRoster(recipe.StorageDirectory), hero, "local:" + realm),
                 RequestedCharacterClassId = hero.ClassId, RequestedCharacterName = hero.Name,
             };
             if (realm is not null) host.Advertise(discoveryDirectory, gameName, difficulty, password.Length != 0, realm);
@@ -157,7 +155,7 @@ public sealed class LocalMenuHost : IAsyncDisposable
     }
 
     public static ClientConnectionOptions JoinOptions(ClientConnectionOptions defaults, LocalMenuHero hero,
-        string address, int port, string password, LocalListedGame? localGame, LocalHeroRoster? roster = null)
+        string address, int port, string password, LocalListedGame? localGame, LocalHeroRoster roster)
     {
         var loopback = address == "127.0.0.1" || address.Equals("localhost", StringComparison.OrdinalIgnoreCase);
         var match = loopback && localGame?.Port == port ? localGame : null;
@@ -166,9 +164,8 @@ public sealed class LocalMenuHost : IAsyncDisposable
             ResumeToken = match?.HeroRealm is { } realm
                 ? hero.TokenForLocalMultiplayer(realm) : hero.TokenForMultiplayerHost(address, port),
             GamePassword = password,
-            MultiplayerHeroId = hero.HandoffId(),
-            MultiplayerHeroProofSeed = hero.PrivateToken,
-            ReadMultiplayerHeroHandoff = roster is null ? null : group => roster.ReadHandoff(hero, group),
+            MultiplayerRoster = new MultiplayerRosterAdmission(roster, hero, match?.HeroRealm is { } localRealm
+                ? "local:" + localRealm : FormattableString.Invariant($"tcp:{address.Trim().ToUpperInvariant()}:{port}")),
             RulesetIdentityHash = match?.RulesetHash ?? defaults.RulesetIdentityHash,
             RequestedCharacterName = hero.Name, RequestedCharacterClassId = hero.ClassId,
             ExpectedGameMode = GameMode.Multiplayer,

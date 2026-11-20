@@ -50,14 +50,17 @@ Windows toolchain command.
   Peers with `supports_persistent_session_menu` receive `session_paused` on reconnect and may use Leave Game when
   advertised. Leave Game releases the session's pause or saves a multiplayer hero and stash before closing.
   `expected_game_mode` and `game_password` are optional admission inputs.
-- Clock-gated multiplayer cohort hosts configured with the same private, random 64-hex-character
-  `GODEVILUTION_MULTIPLAYER_HERO_KEY` can offer signed hero transfers. A credential-free probe establishes an ephemeral
-  P-256 agreement authenticated by the trust-group key. The two hellos and the packed Leave Game receipt use
-  AES-GCM with connection-derived keys. The roster proof covers the host instance, fresh challenge, resume token
-  and archive digest. An import also verifies group, owner, content, ruleset and revision. Ordinary direct-connect
-  stays available. Older bearer handoffs remain readable locally and can be reissued securely from the existing
-  endpoint or local save. Local shutdown advances the archive revision even without a receipt. Command-log joins
-  retain the validated packed player, without keys, so replay reproduces their checkpoint bytes.
+- Roster multiplayer uses a credential-free probe, a signed P-256 agreement and AES-GCM for the hellos and
+  packed Leave Game receipt. The client pins the first proved host key to the endpoint or local realm and
+  checks it before sending the resume token, password or saved hero. Hosts may share a private, random
+  64-hex-character `GODEVILUTION_MULTIPLAYER_HERO_KEY` for transfers. Otherwise they persist their own key with the
+  cohort or local hero archive. Every owner-bound reconnect proves the roster key, host instance, challenge,
+  resume token and handoff digest. The owner binding survives in the cohort and local hero archive.
+  Explicit direct-connect remains available for unbound sessions.
+  An import checks the authenticated owner key, group, content and ruleset, then compares saved content and
+  ancestry. Client handoffs and local shutdown archives keep divergent copies and report a conflict.
+  Older same-group handoffs and legacy peers keep their wire label. Command-log joins retain only the validated
+  packed player, so replay reproduces its checkpoint bytes.
 - `ClientHello.supports_native_player_names` opts into native single-player display names. Peers without it
   receive an empty optional name when the name falls outside the original printable ASCII range. Canonical state is unchanged.
 - `ServerHello.supports_target_cell_pathing` enables realtime

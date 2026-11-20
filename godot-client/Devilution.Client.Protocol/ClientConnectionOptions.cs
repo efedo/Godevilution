@@ -13,9 +13,7 @@ public sealed record ClientConnectionOptions(
 {
     public string ResumeToken { get; init; } = string.Empty;
     public string GamePassword { get; init; } = string.Empty;
-    internal string MultiplayerHeroId { get; init; } = string.Empty;
-    internal Guid MultiplayerHeroProofSeed { get; init; }
-    internal Func<string, Google.Protobuf.ByteString>? ReadMultiplayerHeroHandoff { get; init; }
+    internal MultiplayerRosterAdmission? MultiplayerRoster { get; init; }
     public Devilution.Protocol.V1.GameMode ExpectedGameMode { get; init; }
 
     /** Stable active-content class ID requested only when creating a session. */

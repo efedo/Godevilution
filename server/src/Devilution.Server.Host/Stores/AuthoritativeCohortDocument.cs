@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Devilution.Protocol;
 using Devilution.Protocol.V1;
 using Devilution.Server.Host;
 
@@ -34,6 +35,8 @@ public sealed record AuthoritativeMenuHeroBinding(Guid? ArchiveRevision, string?
     public string? HandoffGroupId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? OwnerKeyId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MultiplayerHeroHistory? History { get; init; }
 }
 
 /** One complete, versioned host recovery document. */

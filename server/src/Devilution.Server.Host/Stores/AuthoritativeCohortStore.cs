@@ -556,6 +556,7 @@ public sealed class AuthoritativeCohortStore : IDisposable
                 || hero.HandoffGroupId is not null && !IsSha256(hero.HandoffGroupId)
                 || hero.OwnerKeyId is not null && (hero.HandoffId is null || hero.HandoffGroupId is null || !IsSha256(hero.OwnerKeyId))
                 || hero.HandoffId is null && hero.HandoffGroupId is null && hero.HandoffRevision != 0
+                || hero.History is { } history && !history.IsValid()
                 || hero.HandoffRevision == ulong.MaxValue))
                 throw new InvalidDataException("The cohort contains an invalid multiplayer hero binding.");
             if (participant.EntityId == 0 || !entityIds.Add(participant.EntityId))
@@ -914,6 +915,8 @@ public sealed class AuthoritativeCohortStore : IDisposable
                     throw new InvalidDataException("The cohort multiplayer hero binding must be an object.");
                 var fields = MenuHeroFields.Concat(OptionalMenuHeroFields.Where(field => menuHero.TryGetProperty(field, out _)));
                 ValidateObjectShape(menuHero, fields.ToHashSet(StringComparer.Ordinal), "cohort multiplayer hero binding");
+                if (menuHero.TryGetProperty("History", out var history))
+                    ValidateObjectShape(history, MenuHeroHistoryFields, "cohort multiplayer hero history");
             } else {
                 ValidateObjectShape(participant, ParticipantFields, "cohort participant");
             }
@@ -945,7 +948,10 @@ public sealed class AuthoritativeCohortStore : IDisposable
         "ArchiveRevision", "HandoffId", "HandoffRevision", "Departed",
     };
 
-    private static readonly string[] OptionalMenuHeroFields = ["HandoffGroupId", "OwnerKeyId"];
+    private static readonly string[] OptionalMenuHeroFields = ["HandoffGroupId", "OwnerKeyId", "History"];
+    private static readonly IReadOnlySet<string> MenuHeroHistoryFields = new HashSet<string>(StringComparer.Ordinal) {
+        "Head", "Ancestors",
+    };
 
     private static readonly IReadOnlySet<string> ReceiptFields = new HashSet<string>(StringComparer.Ordinal) {
         "ClientSequence", "ServerReceiptSequence", "AppliedTick", "Status", "RejectReason",

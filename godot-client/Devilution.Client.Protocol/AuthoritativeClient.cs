@@ -289,10 +289,10 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
             if (!string.IsNullOrEmpty(options.RequestedCharacterName))
                 clientHello.RequestedCharacterName = options.RequestedCharacterName;
             if (heroOffer is not null) {
-                clientHello.MultiplayerHeroId = options.MultiplayerHeroId;
-                clientHello.MultiplayerHeroHandoff = options.ReadMultiplayerHeroHandoff?.Invoke(heroOffer.GroupId)
-                    ?? Google.Protobuf.ByteString.Empty;
-                MultiplayerHeroTransport.SignAdmission(heroOffer, clientHello, options.MultiplayerHeroProofSeed);
+                var roster = options.MultiplayerRoster!;
+                clientHello.MultiplayerHeroId = roster.Hero.HandoffId();
+                clientHello.MultiplayerHeroHandoff = roster.ReadHandoff(heroOffer.GroupId);
+                MultiplayerHeroTransport.SignAdmission(heroOffer, clientHello, roster.Hero.PrivateToken);
             }
             await WriteEnvelopeAsync(heroChannel?.ProtectClientHello(clientHello)
                 ?? new Envelope { ClientHello = clientHello }, cancellationToken);
