@@ -6,7 +6,10 @@ using Devilution.Shared;
 
 namespace Devilution.Diablo;
 
-/** Mutable native attack, ranged attack or hit-recovery cursor; the current enemy is resolved separately each tick. */
+/** The enemy and its last future tile for an armed native ranged special. */
+public readonly record struct AuthoritativeNativeRangedAim(uint EntityId, int X, int Y);
+
+/** Mutable native attack, ranged attack or hit-recovery cursor. */
 public sealed record AuthoritativeNativeMeleeCursor(int FrameIndex, int TickCounter)
 {
     public bool HitRecovery { get; init; }
@@ -33,6 +36,9 @@ public sealed record AuthoritativeNativeMeleeCursor(int FrameIndex, int TickCoun
     /** Damage passed to AddMissile (native var2, or var3 for a special ranged attack). */
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int RangedDamage { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AuthoritativeNativeRangedAim? RangedAim { get; init; }
 
     /** MonsterRangedSpecialAttack's Mega var2: fourteen held updates on the Inferno release frame. */
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -585,6 +591,8 @@ public sealed partial class AuthoritativeCombatTarget
             || cursor.RangedMissile is not null
                 && (cursor.HitRecovery || cursor.Fade != AuthoritativeNativeFade.None
                     || cursor.RangedMissile.Length is 0 or > 64)
+            || cursor.RangedAim is { } aim && (!cursor.UsesSpecialAttack || cursor.RangedMissile != "Acid"
+                || aim.EntityId == 0 || (uint)aim.X >= 112 || (uint)aim.Y >= 112)
             || cursor.RangedMissile is null && cursor.RangedDamage != 0
             || cursor.SpecialHoldTicks is < 0 or > 15
             || cursor.SpecialHoldTicks != 0 && (NativeAi != "Mega" || !cursor.UsesSpecialAttack || cursor.RangedMissile != "InfernoControl")

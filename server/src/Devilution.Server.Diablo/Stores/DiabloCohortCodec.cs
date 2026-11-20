@@ -401,6 +401,7 @@ public sealed partial class DiabloCohortCodec
         || type == typeof(AuthoritativeNativeMeleeCursor)
             && name is nameof(AuthoritativeNativeMeleeCursor.UsesSpecialAttack) or nameof(AuthoritativeNativeMeleeCursor.Fade)
                 or nameof(AuthoritativeNativeMeleeCursor.RangedMissile) or nameof(AuthoritativeNativeMeleeCursor.RangedDamage)
+                or nameof(AuthoritativeNativeMeleeCursor.RangedAim)
         || type == typeof(DiabloMonsterState)
             && name is nameof(DiabloMonsterState.NativeSneak) or nameof(DiabloMonsterState.NativeAiVars)
         || type == typeof(DiabloProjectileState) && name == nameof(DiabloProjectileState.NativeMonsterMissile)

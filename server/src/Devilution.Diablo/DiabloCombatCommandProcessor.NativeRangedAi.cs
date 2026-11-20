@@ -102,6 +102,8 @@ public sealed partial class DiabloCombatCommandProcessor
             return true;
         }
         if (target.NativeMeleeCursor is { } cursor) {
+            if (RetainsNativeAcidAim(cursor))
+                cursor = RefreshNativeAcidAim(target, cursor, enemy, players);
             if (target.NativeAi == "Snake" && !cursor.HitRecovery && cursor.RangedMissile is null && cursor.FrameIndex == 0)
                 // Native MonsterAttack: Snake's attack sound is on frame zero, before the strike.
                 world.PlayNativeMonsterSound(target, "attack", random.GenerateRnd(2));
@@ -398,6 +400,35 @@ public sealed partial class DiabloCombatCommandProcessor
         => world.HasGuardianTargetLineOfSight(context.Target.LevelId, context.Target.PositionX,
             context.Target.PositionY, context.EnemyX, context.EnemyY);
 
+    private bool RetainsNativeAcidAim(AuthoritativeNativeMeleeCursor cursor)
+        => SoundRandomReplayVersion is not < 4 && cursor is { UsesSpecialAttack: true, RangedMissile: "Acid" };
+
+    /** ProcessMonsters refreshes enemyPosition even when the selected player has died. */
+    private static AuthoritativeNativeMeleeCursor RefreshNativeAcidAim(
+        AuthoritativeCombatTarget target,
+        AuthoritativeNativeMeleeCursor cursor,
+        AuthoritativePlayerState? enemy,
+        IReadOnlyList<AuthoritativePlayerState> players)
+    {
+        var aimedAt = enemy;
+        if (aimedAt is null && cursor.RangedAim is { } saved)
+            aimedAt = players.FirstOrDefault(player => player.LevelId == target.LevelId && player.EntityId == saved.EntityId);
+        else if (aimedAt is null) {
+            // Older saves have no aim on the cursor. Use the closest player to the saved native enemy tile.
+            var last = target.NativeAiVars?.LastSeenEnemy ?? target.NativeInitialization!.InitialState.EnemyPosition;
+            aimedAt = players.Where(player => player.LevelId == target.LevelId)
+                .OrderBy(player => DeterministicGridMetrics.ChebyshevDistance(player.FuturePositionX, player.FuturePositionY, last.X, last.Y))
+                .ThenBy(player => player.EntityId).FirstOrDefault();
+        }
+        if (aimedAt is null) return cursor;
+
+        var aim = new AuthoritativeNativeRangedAim(aimedAt.EntityId, aimedAt.FuturePositionX, aimedAt.FuturePositionY);
+        if (cursor.RangedAim == aim) return cursor;
+        cursor = cursor with { RangedAim = aim };
+        target.RestoreNativeMeleeCursor(cursor);
+        return cursor;
+    }
+
     /** MonsterRangedAttack / MonsterRangedSpecialAttack on the effect frame: AddMissile, then playEffect. */
     private void ReleaseNativeRangedMissile(
         AuthoritativeCombatTarget target,
@@ -406,9 +437,15 @@ public sealed partial class DiabloCombatCommandProcessor
         string missile)
     {
         var created = false;
-        // MonsterRangedAttack emits three ChargedBolts and plays one attack sound after the volley.
-        for (var count = 0; count < (missile == "ChargedBolt" ? 3 : 1); count++)
-            created |= enemy is not null && AddNativeMonsterMissile(target, enemy, missile, cursor.RangedDamage);
+        if (enemy is not null) {
+            // MonsterRangedAttack emits three ChargedBolts and plays one attack sound after the volley.
+            for (var count = 0; count < (missile == "ChargedBolt" ? 3 : 1); count++)
+                created |= AddNativeMonsterMissile(target, enemy, missile, cursor.RangedDamage);
+        } else if (RetainsNativeAcidAim(cursor) && cursor.RangedAim is { } aim) {
+            // MonsterRangedSpecialAttack calls AddMissile at enemyPosition without reacquiring a live enemy.
+            CreateNativeMappedRangedProjectile(target, aim.EntityId, aim.X, aim.Y, missile);
+            created = true;
+        }
         if (created || !cursor.UsesSpecialAttack)
             world.PlayNativeMonsterSound(target, cursor.UsesSpecialAttack ? "special" : "attack", random.GenerateRnd(2));
     }
@@ -436,10 +473,7 @@ public sealed partial class DiabloCombatCommandProcessor
             return true;
         case "Acid":
         case "MagmaBall":
-            if (!TryGetMonsterMissile(target, out var mapping) || mapping.MissileId != missile)
-                throw new InvalidDataException($"The {target.NativeAi} actor has no {missile} missile mapping.");
-            CreateNativeMonsterProjectile(target, enemy.EntityId, enemyX, enemyY,
-                Enum.Parse<AuthoritativeNativeMonsterMissileKind>(missile), mapping);
+            CreateNativeMappedRangedProjectile(target, enemy.EntityId, enemyX, enemyY, missile);
             return true;
         case "BloodStar":
         case "ThinLightningControl":
@@ -449,6 +483,15 @@ public sealed partial class DiabloCombatCommandProcessor
         default:
             throw new NotSupportedException($"Native missile {missile} has no monster implementation.");
         }
+    }
+
+    private void CreateNativeMappedRangedProjectile(
+        AuthoritativeCombatTarget source, uint enemyId, int enemyX, int enemyY, string missile)
+    {
+        if (!TryGetMonsterMissile(source, out var mapping) || mapping.MissileId != missile)
+            throw new InvalidDataException($"The {source.NativeAi} actor has no {missile} missile mapping.");
+        CreateNativeMonsterProjectile(source, enemyId, enemyX, enemyY,
+            Enum.Parse<AuthoritativeNativeMonsterMissileKind>(missile), mapping);
     }
 
     /** Mutable AI inputs for one native ranged-AI call; Vars is written back when the AI returns. */

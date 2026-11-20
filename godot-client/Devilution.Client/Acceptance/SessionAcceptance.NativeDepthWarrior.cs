@@ -498,36 +498,29 @@ public partial class SessionAcceptance
                     && (NativeCavesCombatRecovery.SupportsLevel(player.LevelId) || shallowDescent)
                     ? new NativeCavesTravelGuard(protectShallow: shallowDescent) : null;
                 cavesGuard?.Observe(main.ObservedSnapshot!, position);
-                var shallowDefenseInterrupted = false;
-                var healingInterrupted = false;
-                var regroupInterrupted = false;
+                var pause = NativeJourneySafety.TravelPause.None;
                 if (await AcceptanceRouteRecovery.TryAsync(async () => {
                     // Walking continuity is the route tests' concern; the journey needs only the transition.
                     await TravelCathedralRoute(main, routeDirectory, route.WarpId, destination, stopEarly: false,
                         minimumDistinctPositions: 1, distanceBoundedApproachDeadline: true,
                         interrupt: () => {
                             var current = main.ObservedSnapshot!;
-                            var actor = current.Players.Single();
-                            if (cavesGuard is null) {
-                                shallowDefenseInterrupted |= NativeCavesExitDefense.InterruptShallowTravel(current, actor, NativeHealingSupply(actor));
-                                var safety = ObserveNativeJourneySafety(main, current, destination: destination);
-                                healingInterrupted |= safety == NativeJourneySafety.Decision.Heal;
-                                regroupInterrupted |= safety == NativeJourneySafety.Decision.Restock;
-                                return shallowDefenseInterrupted || regroupInterrupted
-                                    || (NativeHellTravelPolicy.Applies(player.LevelId) ? healingInterrupted : safety == NativeJourneySafety.Decision.Heal);
-                            }
-                            return cavesGuard.Observe(current, actor)
-                                || NativeJourneyNeedsPause(main, destination);
-                        }, cancelInterruptedTravel: () => CancelNativeCavesRouteAsync(main, cavesGuard,
-                            stopShallowWalk: shallowDefenseInterrupted || regroupInterrupted || cavesGuard?.Encounter is not null));
+                            pause = NativeJourneySafety.ObserveTravel(current, cavesGuard,
+                                () => ObserveNativeJourneySafety(main, current, destination: destination));
+                            return pause != NativeJourneySafety.TravelPause.None;
+                        }, cancelInterruptedTravel: () => CancelNativeCavesRouteAsync(main,
+                            pause == NativeJourneySafety.TravelPause.Pack ? cavesGuard : null,
+                            stopShallowWalk: pause is NativeJourneySafety.TravelPause.Emergency
+                                or NativeJourneySafety.TravelPause.Pack or NativeJourneySafety.TravelPause.Restock));
                     Require(main.ObservedSnapshot!.Players.Single().LevelId == destination,
                         $"The ordinary route did not reach level {destination}.");
                     // An interrupt can finish on the trigger; still perform the healing it requested.
                     await UseNativeHealingPotionIfNeeded(main);
                 }, () => ObserveNativeCommandBoundary(main), async failure => {
                     // Healing is a deliberate pause, not evidence that a distant pack blocks the route.
-                    routeBlocked = NativeHellTravelPolicy.RouteBlockedAfterInterrupt(player.LevelId, healingInterrupted, main.ObservedCommandResult);
-                    cavesEncounter = cavesGuard?.Encounter;
+                    routeBlocked = NativeHellTravelPolicy.RouteBlockedAfterInterrupt(player.LevelId,
+                        pause == NativeJourneySafety.TravelPause.Heal, main.ObservedCommandResult);
+                    cavesEncounter = pause == NativeJourneySafety.TravelPause.Pack ? cavesGuard?.Encounter : null;
                     GD.Print($"Native Warrior travel to L{destination} interrupted on L{main.ObservedSnapshot!.Players.Single().LevelId} "
                         + $"({failure.Message}); clearing and retrying; "
                         + DescribeNativeWarriorSurroundings(main));

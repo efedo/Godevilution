@@ -15,6 +15,7 @@ public partial class SessionAcceptance
     private async Task RunPresentationCaptureAsync(string directory)
     {
         Main? main = null;
+        NativeAudioMixer? mixer = null;
         AuthoritativeServerIdentity? identity = null;
         PlayerSnapshot? hero = null;
         DialogueEvent? narration = null;
@@ -24,9 +25,15 @@ public partial class SessionAcceptance
         var exited = false;
         void SampleAudio()
         {
-            foreach (var (stream, counter) in audio.Values)
-                counter.Observe(stream.Playing && !AudioServer.IsBusMute(AudioServer.GetBusIndex(stream.Bus)),
-                    stream.GetPlaybackPosition());
+            foreach (var (name, (stream, counter)) in audio) {
+                var audible = stream.Playing && !AudioServer.IsBusMute(AudioServer.GetBusIndex(stream.Bus));
+                if (name == "MovieAudio") {
+                    var playback = mixer!.ObserveMoviePlayback();
+                    counter.Observe(audible && playback.HasValue, playback?.DecodedSeconds ?? 0, playback?.OutputGeneration ?? 0);
+                } else {
+                    counter.Observe(audible, stream.GetPlaybackPosition());
+                }
+            }
         }
         Dictionary<string, int> Audio() => audio.ToDictionary(pair => pair.Key, pair => pair.Value.Counter.AdvancingSamples);
         async Task Save(string step) => await SaveFrame(step, requireMoviePicture: false);
@@ -45,7 +52,7 @@ public partial class SessionAcceptance
             RulesetHash = identity?.RulesetIdentityHash, EntityId = hero?.EntityId, Hero = hero?.CharacterName,
             Visible = DisplayServer.GetName() != "headless", Steps = steps, Audio = Audio(),
             Dialogue = narration is null ? null : new { narration.QuestId, narration.MessageId },
-            AudioUnits = "Render-frame observations of progressing unmuted mixer playback",
+            AudioUnits = "Render-frame observations of progressing unmuted mixer playback, excluding movie padding",
         });
 
         try {
@@ -55,7 +62,7 @@ public partial class SessionAcceptance
             var screens = main.GetNode<NativeScreenPresentation>("NativeScreens");
             var menus = main.GetNode<SessionMenuPresentation>("SessionMenus");
             var overlays = main.GetChildren().OfType<NativeMenuScreenPresentation>().Single();
-            var mixer = main.GetNode<NativeAudioMixer>("NativeAudio");
+            mixer = main.GetNode<NativeAudioMixer>("NativeAudio");
             foreach (var name in new[] { "Music", "Effects", "Speech", "MovieAudio" })
                 audio.Add(name, (mixer.GetNode<AudioStreamPlayer>(name), new()));
             GetTree().ProcessFrame += SampleAudio;

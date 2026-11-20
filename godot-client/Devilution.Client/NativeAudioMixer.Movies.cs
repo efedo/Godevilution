@@ -14,6 +14,7 @@ internal sealed partial class NativeAudioMixer
     private NativeMovieClock? movieClock;
     private NativeMoviePosition moviePosition;
     private long movieQueuedFrame, movieFramesPerLoop;
+    private long moviePlaybackStart, movieOutputGeneration;
 
     private void InstallMovieOutput()
     {
@@ -38,7 +39,7 @@ internal sealed partial class NativeAudioMixer
             moviePosition = new(0, 1, 0);
             movieQueuedFrame = 0;
             movieFramesPerLoop = clock.AudioFramesPerLoop(movie.SampleRate);
-            if (StartOutputLocked(movieOutput, movie.SampleRate, "native movie")) {
+            if (StartMovieOutputLocked()) {
                 // Start the video timeline after priming PCM, before returning to the screen.
                 clock.Start();
                 return true;
@@ -54,6 +55,28 @@ internal sealed partial class NativeAudioMixer
             movieClock = null;
             movieOutput.Stop();
             movie.Dispose();
+        }
+    }
+
+    private bool StartMovieOutputLocked()
+    {
+        moviePlaybackStart = movieQueuedFrame;
+        movieOutputGeneration++;
+        return StartOutputLocked(movieOutput, movie.SampleRate, "native movie");
+    }
+
+    /** Measure only consumed decoder frames in the current generator, excluding padding and seeks. */
+    internal (long OutputGeneration, double DecodedSeconds)? ObserveMoviePlayback()
+    {
+        lock (refillGate) {
+            if (movieClock is null || !movieOutput.Active || movieOutput.Failure is not null) return null;
+
+            var playedThrough = Math.Min(movieQueuedFrame, moviePlaybackStart + movieOutput.PlayedFrames);
+            var pcmFrames = Math.Min(movieFramesPerLoop, movie.Length);
+            long DecodedThrough(long frame)
+                => frame / movieFramesPerLoop * pcmFrames + Math.Min(frame % movieFramesPerLoop, pcmFrames);
+            var decoded = DecodedThrough(playedThrough) - DecodedThrough(moviePlaybackStart);
+            return (movieOutputGeneration, (double)decoded / movie.SampleRate);
         }
     }
 
@@ -89,7 +112,7 @@ internal sealed partial class NativeAudioMixer
             // the submitted timeline. An ordinary render stall leaves it queued.
             movieQueuedFrame = expected;
             movie.SeekFrame(offset);
-            if (!StartOutputLocked(movieOutput, movie.SampleRate, "native movie")) {
+            if (!StartMovieOutputLocked()) {
                 StopMovieStream();
                 return;
             }

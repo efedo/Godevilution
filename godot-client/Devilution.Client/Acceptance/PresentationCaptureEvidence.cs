@@ -14,22 +14,22 @@ internal static class PresentationCaptureEvidence
     /** Count progress across consecutive unmuted samples from a real mixer output. */
     internal sealed class Playback
     {
-        private double? previous;
+        private (long Generation, double Position)? previous;
         public int AdvancingSamples { get; private set; }
         public double AdvancingSeconds { get; private set; }
 
-        public void Observe(bool audible, double position)
+        public void Observe(bool audible, double position, long generation = 0)
         {
             if (!audible || !double.IsFinite(position) || position < 0) {
                 previous = null;
                 return;
             }
 
-            if (previous is { } last && position > last) {
+            if (previous is { } last && generation == last.Generation && position > last.Position) {
                 AdvancingSamples++;
-                AdvancingSeconds += position - last;
+                AdvancingSeconds += position - last.Position;
             }
-            previous = position;
+            previous = (generation, position);
         }
     }
 }

@@ -70,6 +70,8 @@ internal sealed class NativeMonsterAnimationFixture
                 AuthoritativeMonsterRangedAttackMode.RangedAvoidance, MonsterId: 999, SpellId: 3),
             "Acid" => new(aiName, "Acid", AuthoritativeProjectileBehavior.Acid,
                 AuthoritativeMonsterRangedAttackMode.RangedAvoidance, MonsterId: 999, SpellId: 3),
+            "AcidUnique" => new(aiName, "Acid", AuthoritativeProjectileBehavior.Acid,
+                AuthoritativeMonsterRangedAttackMode.Ranged, MonsterId: 999, SpellId: 3),
             "Counselor" => AuthoritativeMonsterMissileCatalog.LoadTsv("monster_missiles.tsv",
                 File.ReadAllText(Path.Combine(RepositoryRoot(), "server/content/base/monster_missiles.tsv")))
                 .Definitions.First(value => value.NativeAi == aiName && value.MissileId == (Target.Intelligence switch {

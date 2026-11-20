@@ -92,9 +92,8 @@ public sealed partial class DiabloCombatCommandProcessor
 	}
 
 	/**
-	 * Checks the effect on the current frame, then advances the source animation
-	 * cursor. The live current enemy is resolved by the caller when EffectFrame
-	 * is true; no victim identity is retained by the animation.
+	 * Reports an effect on the current frame, then advances the source animation.
+	 * The caller resolves the hit or releases the armed missile.
 	 */
 	internal static AuthoritativeNativeMeleeStep AdvanceNativeMelee(AuthoritativeCombatTarget target)
 	{

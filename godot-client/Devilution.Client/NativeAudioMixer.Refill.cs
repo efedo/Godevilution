@@ -123,12 +123,14 @@ internal sealed partial class NativeAudioMixer
     {
         private AudioStreamGeneratorPlayback? playback;
         private int capacity, trailingSilence;
+        private long submittedFrames;
         public ReadFrames Read { get; } = read;
         public NativeAudioRefillPlan Plan { get; private set; }
         public string Id { get; private set; } = "";
         public string? Failure { get; set; }
         public bool Active => playback is not null;
         public int PendingAudioFrames => Math.Max(0, BufferedFrames - trailingSilence);
+        public long PlayedFrames => submittedFrames - BufferedFrames;
         public int BufferedFrames {
             get {
                 if (playback is null) return 0;
@@ -158,6 +160,7 @@ internal sealed partial class NativeAudioMixer
                 capacity = playback?.GetFramesAvailable() ?? 0;
                 if (capacity >= initial.Length && playback!.PushBuffer(initial)) {
                     trailingSilence = initial.Length - audio;
+                    submittedFrames = initial.Length;
                     return true;
                 }
             } finally {
@@ -178,6 +181,7 @@ internal sealed partial class NativeAudioMixer
             } finally {
                 AudioServer.Unlock();
             }
+            submittedFrames += frames.Length;
             trailingSilence = Math.Min(Plan.TargetFrames, (audio == 0 ? trailingSilence : 0) + frames.Length - audio);
             return true;
         }
@@ -188,6 +192,7 @@ internal sealed partial class NativeAudioMixer
             playback?.Dispose();
             playback = null;
             capacity = trailingSilence = 0;
+            submittedFrames = 0;
             Failure = null;
         }
     }
