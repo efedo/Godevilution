@@ -395,23 +395,25 @@ public partial class SessionAcceptance
                 "The Town Portal did not return its owner to the authoritative town endpoint.");
     }
 
-    private async Task StashInventoryItem(Main main, TabContainer sections, uint stableId, int cell)
+    private async Task StashInventoryItem(Main main, TabContainer sections, uint stableId, int cell, uint? seed = null)
     {
-        await SelectInventoryItem(main, sections, stableId);
+        await SelectInventoryItem(main, sections, stableId, seed);
         var sequence = main.ObservedCommandResult!.ClientSequence;
         await ClickGridCell(main, sections, 3, "StashGrid", cell);
         await AcceptedAndSettled(main, sequence, "Move carried item into stash");
         await Until(() => main.ObservedSnapshot!.Players.Single().Stash.Any(item => item.Cell == cell
-            && item.Item.State.StableItemId == stableId), "Stash transfer did not reach its chosen cell.", 5);
+            && item.Item.State.StableItemId == stableId && (seed is null || item.Item.ItemSeed == seed)),
+            "Stash transfer did not reach its chosen cell.", 5);
         await Frame();
         Require(main.GetChildren().OfType<HudPresentation>().Single().SelectedItemReference is null,
             "A snapshot selected the newly stored item without user input.");
     }
 
-    private async Task SelectInventoryItem(Main main, TabContainer sections, uint stableId)
+    private async Task SelectInventoryItem(Main main, TabContainer sections, uint stableId, uint? seed = null)
     {
         var player = main.ObservedSnapshot!.Players.Single();
-        var index = player.Inventory.ToList().FindIndex(item => item.State.StableItemId == stableId);
+        var index = player.Inventory.ToList().FindIndex(item => item.State.StableItemId == stableId
+            && (seed is null || item.ItemSeed == seed));
         Require(index >= 0, "The carried item is missing.");
         var layout = InventoryLayout.Build(player.Inventory, player.InventoryGrid);
         var sequence = main.ObservedCommandResult!.ClientSequence;
@@ -534,7 +536,32 @@ public partial class SessionAcceptance
     private async Task ClickListItem(TabContainer sections, int page, ItemList list, int index)
     {
         await RevealControl(sections, page, list);
-        await Click(() => list.GetGlobalRect().Position + list.GetItemRect(index).GetCenter());
+        var horizontal = list.GetHScrollBar();
+        var vertical = list.GetVScrollBar();
+        // Godot ItemList::get_item_rect returns content coordinates before either scrollbar offset.
+        Rect2 Row() => (uint)index < (uint)list.ItemCount ? list.GetItemRect(index, expand: false) : default;
+        Vector2 LocalPoint(Rect2 row) => row.GetCenter() - new Vector2((float)horizontal.Value, (float)vertical.Value);
+        bool HitsRow(Vector2 point) => new Rect2(Vector2.Zero, list.Size).HasPoint(point)
+            && list.GetItemAtPosition(point, exact: true) == index;
+        Vector2 ScreenPoint(Vector2 point) => list.GetGlobalTransformWithCanvas() * point;
+        var deadline = System.Diagnostics.Stopwatch.StartNew();
+        await AcceptanceControlLayout.WaitAsync(() => {
+            var row = Row();
+            var point = LocalPoint(row);
+            return new(list.IsVisibleInTree() && row.HasArea() && HitsRow(point),
+                ControlBounds(new Rect2(ScreenPoint(point) - Vector2.One / 2, Vector2.One)),
+                ControlBounds(list.GetGlobalRect()), ControlBounds(GetViewport().GetVisibleRect()));
+        }, () => {
+            var row = Row();
+            if (!row.HasArea() || HitsRow(LocalPoint(row))) return;
+            if (horizontal.Visible) horizontal.Value = row.GetCenter().X - list.Size.X / 2;
+            if (vertical.Visible) vertical.Value = row.GetCenter().Y - list.Size.Y / 2;
+        }, Frame, () => deadline.Elapsed >= TimeSpan.FromSeconds(5), $"{list.Name} row {index}");
+        await Click(() => {
+            var point = LocalPoint(Row());
+            Require(HitsRow(point), $"{list.Name} row {index} moved before the click.");
+            return ScreenPoint(point);
+        });
     }
 
     private async Task RevealControl(TabContainer sections, int page, Control control)
@@ -542,6 +569,8 @@ public partial class SessionAcceptance
         Require(page >= 0 && page < sections.GetChildCount(), "The requested HUD tab does not exist.");
         var scroll = (ScrollContainer)sections.GetChild(page);
         Require(scroll.IsAncestorOf(control), $"{control.Name} does not belong to HUD tab {page}.");
+        if (timingObservedMain is { } nativeMain && nativeMain.IsAncestorOf(sections))
+            await DismissNativeDialogueForInputAsync(nativeMain);
         if (sections.CurrentTab != page || !sections.IsVisibleInTree())
             await SelectTab(sections, page);
         await WaitForHudControlLayoutAsync(control, scroll.GetGlobalRect, () => {

@@ -78,7 +78,7 @@ public partial class SessionAcceptance
         }, async step => {
             var before = main.ObservedSnapshot!;
             var sequence = main.ObservedLastQueuedSequence;
-            await Click(main.ObservedTileScreenPosition(step.X, step.Y), walk: true);
+            await ClickNativePlayfieldAsync(main, step.X, step.Y, walk: true);
             await Until(() => main.ObservedLastQueuedSequence > sequence,
                 "Native retreat click did not queue movement.", 5);
             Require(main.ObservedQueuedCommandMatchesIntent(sequence + 1)

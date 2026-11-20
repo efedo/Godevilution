@@ -23,13 +23,13 @@ internal static class NativeHudInput
     internal static bool ZoomsMap(bool open, bool keypad, bool editingText, bool modified)
         => open && keypad && !editingText && !modified;
 
-    /** A label already names its item, even when another item or resident overlaps the label. */
-    internal static (MapPoint Tile, uint? Pickup) WorldClick(NativeLootLabelHit? label,
-        Func<MapPoint> resolveWorldTile, Func<MapPoint, uint?> itemAt)
+    /** A label names its item explicitly. Native cursor.cpp's tile fallback checks monsters before floor items. */
+    internal static (MapPoint Tile, uint? Pickup, uint? Attack) WorldClick(NativeLootLabelHit? label,
+        Func<MapPoint> resolveWorldTile, Func<MapPoint, uint?> itemAt, Func<MapPoint, uint?>? nativeMonsterAt = null)
     {
-        if (label is { } hit) return (hit.Tile, hit.EntityId);
+        if (label is { } hit) return (hit.Tile, hit.EntityId, null);
         var tile = resolveWorldTile();
-        return (tile, itemAt(tile));
+        return nativeMonsterAt?.Invoke(tile) is { } monster ? (tile, null, monster) : (tile, itemAt(tile), null);
     }
 
     internal static bool BeltPressUsesItem(bool nativeHud) => !nativeHud;

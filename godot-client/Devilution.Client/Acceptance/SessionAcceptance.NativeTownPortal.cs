@@ -55,9 +55,16 @@ public partial class SessionAcceptance
         var index = NativeTownPortalRetreat.SourceIndex(scene);
         if (index < 0) return;
         var sections = (TabContainer)main.FindChild("HudSections", true, false);
+        if (main.FindChild("NativeReadiedSpell", true, false) is Button readiedSpell) {
+            await DismissNativeDialogueForInputAsync(main);
+            await WaitForHudControlLayoutAsync(readiedSpell, () => GetViewport().GetVisibleRect(), () => { },
+                "Open native readied-spell selection", requireEnabled: true);
+            await Click(() => readiedSpell.GetGlobalRect().GetCenter());
+        }
         await ClickListItem(sections, 0, (ItemList)main.FindChild("SpellSources", true, false), index);
         Require(main.ObservedSpellSourceArmed, "The real Town Portal scroll control did not arm a spell.");
         try {
+            await PrepareNativeDepthWorldInputAsync(main);
             scene = main.ObservedSnapshot!; player = scene.Players.Single();
             var previousPortal = NativeTownPortalRetreat.OwnedPortal(scene, player.LevelId)?.PortalId;
             var sequence = main.ObservedLastQueuedSequence;
@@ -78,14 +85,14 @@ public partial class SessionAcceptance
                 || receipt.RejectReason is CommandRejectReason.NotAllowed or CommandRejectReason.InvalidTarget or CommandRejectReason.TooLate),
                 $"Native Town Portal cast: {receipt?.Status}/{receipt?.RejectReason}.");
         } finally {
-            if (main.ObservedSpellSourceArmed) await PressAcceptanceKey(Key.Escape);
+            await DisarmNativeJourneySpellAsync(main);
         }
     }
 
     private async Task EnterNativeEscapePortalAsync(Main main, PortalSnapshot portal)
     {
         await CheckNativeJourneySafetyAsync(main);
-        if (main.ObservedSpellSourceArmed) await PressAcceptanceKey(Key.Escape);
+        await DisarmNativeJourneySpellAsync(main);
         if (NativePackWithdrawal.NeedsServerStop(main.ObservedSnapshot!.Players.Single())) await CancelNativeCavesRouteAsync(main, null);
         await WaitForNativeDeepCombatAsync(main, "Native Town Portal entry action boundary");
         if (main.ObservedSnapshot!.Players.Single().LevelId == 0) {
@@ -99,7 +106,7 @@ public partial class SessionAcceptance
             if (player.LevelId == 0) { await WaitForNativeDeepCombatAsync(main, "Native Town Portal Town arrival"); return; }
             var sequence = main.ObservedLastQueuedSequence;
             await NativeTownPortalRetreat.RequestEntryAsync(main.ObservedSnapshot!, portal,
-                (x, y, walk) => Click(main.ObservedTileScreenPosition(x, y), walk: walk), async key => {
+                (x, y, walk) => ClickNativePlayfieldAsync(main, x, y, walk), async key => {
                     await SelectDeclaredDestinationAsync(main, key);
                     await ClickControl(main, (TabContainer)main.FindChild("HudSections", true, false), 4, "ApproachDestination");
                 });

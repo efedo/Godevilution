@@ -47,8 +47,8 @@ internal static class AcceptanceControlLayout
         }
     }
 
-    /** Restore the original page on completion, cancellation and failed input; never leave an inventory cursor behind. */
-    internal static async Task OnPageAsync(Func<int> currentPage, Func<int, Task> selectPage, Func<Task> action, Action clearSelection)
+    /** A null page is a closed panel. Restore it and clear the item cursor even when input fails. */
+    internal static async Task OnPageAsync(Func<int?> currentPage, Func<int?, Task> selectPage, Func<Task> action, Action clearSelection)
     {
         var original = currentPage();
         try { await action(); }

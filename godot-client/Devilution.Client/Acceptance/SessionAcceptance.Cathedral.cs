@@ -206,6 +206,7 @@ public partial class SessionAcceptance
                 });
             } else {
                 Require(positions.Count >= minimumDistinctPositions, "The route boundary was reached without continuous walking.");
+                await PrepareNativeDepthWorldInputAsync(main);
             }
             WriteEvidence(directory, $"cathedral-route-{warpId}.json", new {
                 Passed = true, WarpId = warpId, SourceLevel = origin.LevelId, TargetLevel = destinationLevel,

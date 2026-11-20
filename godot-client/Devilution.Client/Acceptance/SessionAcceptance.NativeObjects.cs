@@ -80,7 +80,7 @@ public partial class SessionAcceptance
             var steps = path!.Take(12).Where(cell => IsRenderedWorldTileVisible(main, cell.X, cell.Y)).ToArray();
             Require(steps.Length > 0, "No ordinary visible waypoint reaches the native object.");
             var waypoint = steps[^1]; var sequence = main.ObservedLastQueuedSequence;
-            await Click(main.ObservedTileScreenPosition(waypoint.X, waypoint.Y), walk: true);
+            await ClickNativePlayfieldAsync(main, waypoint.X, waypoint.Y, walk: true);
             await AcceptedAndSettled(main, sequence, "Native object viewing walk");
             var arrived = main.ObservedSnapshot!.Players.Single();
             Require(main.ObservedReceiptMatchesIntent(main.ObservedCommandResult!, sequence + 1)

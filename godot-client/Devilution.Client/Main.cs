@@ -710,9 +710,16 @@ public partial class Main : Node2D
         }
         var click = NativeHudInput.WorldClick(!spellSourceArmed ? hud?.NativeGroundItemAt(pointer) : null,
             () => ResolveNativeWorldClickTile(pointer, target),
-            tile => world?.WorldItemEntityIdAt(new Vector2I(tile.X, tile.Y)));
+            tile => world?.WorldItemEntityIdAt(new Vector2I(tile.X, tile.Y)),
+            !spellSourceArmed && hud?.HasNativeHud == true
+                ? tile => AuthoritativeTargetSelector.SelectMonsterTarget(model.Snapshot, player?.EntityId ?? 0, tile.X, tile.Y) : null);
         target = new Vector2I(click.Tile.X, click.Tile.Y);
         world?.SetTargetPreview(target);
+        if (click.Attack is { } monster) {
+            if (!TryTalkToQuestMonster(target.X, target.Y)) QueuePrimaryWorldAttack(monster);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (click.Pickup is { } itemEntityId) {
             QueueInteractionAfterMove(target, new Command {
                 PickupWorldItemRequested = new PickupWorldItemRequested {
@@ -801,13 +808,17 @@ public partial class Main : Node2D
         if (cast is not null) {
             Queue(new Command { CastRequested = cast });
         } else if (world?.CombatTargetEntityIdAt(target) is { } meleeTargetEntityId) {
-            // Native left click on a monster attacks it.
-            heldEntityAttack.Reset();
-            Queue(new Command { AttackRequested = new AttackRequested { TargetEntityId = meleeTargetEntityId } });
+            QueuePrimaryWorldAttack(meleeTargetEntityId);
         } else if (walkOnEmpty && !clientBindings.Held(ClientAction.StandGround)) {
             QueueMoveTo(target);
             BeginHeldMouseWalk(target);
         }
+    }
+
+    private void QueuePrimaryWorldAttack(uint targetEntityId)
+    {
+        heldEntityAttack.Reset();
+        Queue(new Command { AttackRequested = new AttackRequested { TargetEntityId = targetEntityId } });
     }
 
     private void DropHeldItemAtPlayer()

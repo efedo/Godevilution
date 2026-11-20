@@ -557,7 +557,7 @@ public partial class SessionAcceptance
                 (x, y) => IsRenderedWorldTileVisible(main, x, y)) is not { } waypoint) return;
         GD.Print($"Native L{player.LevelId} rejected route: revealing the stair approach via ({waypoint.X},{waypoint.Y}) before retrying L{destination}.");
         var sequence = main.ObservedLastQueuedSequence;
-        await Click(main.ObservedTileScreenPosition(waypoint.X, waypoint.Y), walk: true);
+        await ClickNativePlayfieldAsync(main, waypoint.X, waypoint.Y, walk: true);
         await Until(() => main.ObservedLastQueuedSequence > sequence, "Native stair approach did not queue its ordinary walk.", 5);
         Require(main.ObservedQueuedCommandMatchesIntent(sequence + 1) && main.ObservedLastQueuedIntent == Command.IntentOneofCase.MoveRequested,
             "Native stair approach queued an unrelated action.");
@@ -950,7 +950,7 @@ public partial class SessionAcceptance
     }
 
     /**
-     * Ordinary right-click melee: always strike the weakest monster already adjacent (the ones
+     * Ordinary primary-click melee: strike the weakest monster already adjacent (the ones
      * hitting the Warrior), and otherwise close in on the target. In melee below 60% life with
      * only `reserve` potions left (kept undrunk for the walk out), or below 70% surrounded by three
      * or more attackers, it throws NativeWarriorRetreatException. Returns the
@@ -1018,9 +1018,19 @@ public partial class SessionAcceptance
                 continue;
             }
             attacks++;
-            attacked.Add(adjacent.EntityId);
+            await PrepareNativeDepthWorldInputAsync(main);
+            await RequireNativeMonsterArtBeforeClickAsync(main, adjacent.PositionX, adjacent.PositionY);
+            var aiming = main.ObservedSnapshot!;
+            var attacker = aiming.Players.Single();
+            if (Devilution.Client.Protocol.AuthoritativeTargetSelector.SelectMonsterTarget(aiming, attacker.EntityId,
+                adjacent.PositionX, adjacent.PositionY) != adjacent.EntityId) continue;
+            Require(!main.ObservedSpellSourceArmed && attacker.HeldItem is null
+                && main.GetChildren().OfType<HudPresentation>().Single().SelectedItemReference is null,
+                "Native melee requires the ordinary primary pointer and empty hands.");
             var sequence = main.ObservedLastQueuedSequence;
-            await ClickWorld(main, adjacent.PositionX, adjacent.PositionY, MouseButton.Right);
+            PressWorldClick(main, adjacent.PositionX, adjacent.PositionY, MouseButton.Left);
+            await Frame();
+            await Frame();
             // A monster that stepped off the clicked tile yields no attack command; re-observe and retry.
             for (var frame = 0; frame < 3 && main.ObservedLastQueuedSequence == sequence; frame++)
                 await Frame();
@@ -1028,6 +1038,9 @@ public partial class SessionAcceptance
                 if (!NativeCavesCombatRecovery.SupportsLevel(levelId)) unattackable.Add(adjacent.EntityId);
                 continue;
             }
+            Require(main.ObservedLastQueuedIntent == Command.IntentOneofCase.AttackRequested,
+                $"The native melee click queued {main.ObservedLastQueuedIntent}.");
+            attacked.Add(adjacent.EntityId);
             const string receiptFailure = "Native Warrior melee did not reach its authoritative receipt.";
             var clickTick = main.ObservedSnapshot!.Tick;
             var clickClock = System.Diagnostics.Stopwatch.StartNew();

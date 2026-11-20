@@ -202,6 +202,7 @@ public partial class SessionAcceptance
 
     private async Task ClickWorld(Main main, int x, int y, MouseButton button = MouseButton.Left)
     {
+        await PrepareNativeDepthWorldInputAsync(main);
         await RequireNativeMonsterArtBeforeClickAsync(main, x, y);
         PressWorldClick(main, x, y, button);
         await Frame();
@@ -214,7 +215,7 @@ public partial class SessionAcceptance
         if (nativeWarriorTiming is not null && (button == MouseButton.Right
             || AuthoritativeTargetSelector.SelectCombatTarget(main.ObservedSnapshot!, main.ObservedSnapshot!.Players.Single().EntityId, x, y) is not null))
             nativeJourneySafety.RequireAttackCheck();
-        var point = main.ObservedTileScreenPosition(x, y);
+        var point = NativePlayfieldPoint(main, x, y);
         var area = (Control)main.FindChild("WorldArea", true, false);
         Require(area.GetGlobalRect().HasPoint(point), "The observed target is outside the rendered world area.");
         // Aim, press and release in one input dispatch: a click, not a hold. A button still held

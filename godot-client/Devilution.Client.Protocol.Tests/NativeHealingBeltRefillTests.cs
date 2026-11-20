@@ -20,6 +20,26 @@ public sealed class NativeHealingBeltRefillTests
     }
 
     [Fact]
+    public void TransferEvidenceComparesThePotionByValueAcrossSnapshots()
+    {
+        var scene = Scene();
+        var before = scene.Players.Single();
+        var move = NativeHealingBeltRefill.Next(scene, true, false)!.Value;
+        var after = before.Clone();
+        var potion = after.Inventory.Single();
+        after.Inventory.Clear();
+        after.Belt.Add(new BeltItemSnapshot { Slot = move.Destination.Slot, ItemSeed = potion.ItemSeed, State = potion.State });
+
+        Assert.NotSame(before.Inventory.Single().State, after.Belt.Single().State);
+        Assert.True(NativeHealingBeltRefill.PreservedOnTransfer(before, after, move));
+        after.Belt.Single().ItemSeed++;
+        Assert.False(NativeHealingBeltRefill.PreservedOnTransfer(before, after, move));
+        after.Belt.Single().ItemSeed--;
+        after.Belt.Single().State.InventoryWidth++;
+        Assert.False(NativeHealingBeltRefill.PreservedOnTransfer(before, after, move));
+    }
+
+    [Fact]
     public void RefillUsesTheFirstActuallyEmptySlotAndNeverOverwritesAnotherKindOfItem()
     {
         var scene = Scene(); var player = scene.Players[0];
