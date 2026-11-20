@@ -142,30 +142,43 @@ public partial class SessionAcceptance
                 && attributes.Contains($"Vitality {player.Attributes.Vitality.Base}", StringComparison.Ordinal),
                 $"The Hero panel shows \"{attributes}\" for the authoritative attributes {player.Attributes}.");
         }
-        var sources = (ItemList)main.FindChild("SpellSources", true, false);
-        Require(sources.ItemCount > 0, "The Hero panel lists no class skill or spell source.");
-        await ClickListItem(sections, 0, sources, 0);
-        Require(sources.IsSelected(0), "Selecting the first Hero spell source did not select it.");
-        var skill = sources.GetItemText(0);
+        string skill;
+        if (main.FindChild("NativeSpellbookButton", true, false) is Button spellbook) {
+            await Click(() => spellbook.GetGlobalRect().GetCenter());
+            var ability = (Button)main.FindChild("NativeSpellRow0", true, false);
+            await RevealControl(sections, 0, ability);
+            Require(!ability.Disabled && ability.Text.Length > 0, "The native Spellbook did not offer the class skill.");
+            await Click(() => ability.GetGlobalRect().GetCenter());
+            skill = ability.Text;
+        } else {
+            var sources = (ItemList)main.FindChild("SpellSources", true, false);
+            Require(sources.ItemCount > 0, "The Hero panel lists no class skill or spell source.");
+            await ClickListItem(sections, 0, sources, 0);
+            Require(sources.IsSelected(0), "Selecting the first Hero spell source did not select it.");
+            skill = sources.GetItemText(0);
+        }
+        Require(main.ObservedSpellSourceArmed, "Picking the class skill did not arm left-click targeting.");
         await Snap("hero");
+        // Warrior Repair is a native item cursor. Escape must precede the first equipment click.
+        await DisarmNativeJourneySpellAsync(main);
         if (characterButton is not null)
             await Click(() => characterButton.GetGlobalRect().GetCenter());
 
         // Items: the equipped weapon moves into the inventory grid and back through the real panel.
-        var equipment = (ItemList)main.FindChild("EquipmentItems", true, false);
         var weapon = player.Equipment.Single(item => item.Slot == 4).Clone();
         await SubmitNativeWarriorCommandAsync(main, "Unequip the weapon to the inventory", async () => {
-            await ClickListItem(sections, 1, equipment, 4);
+            await SelectEquippedItemAsync(main, sections, weapon);
             await ClickGridCell(main, sections, 1, "InventoryGrid", FindInventorySpace(main.ObservedSnapshot!.Players.Single(), weapon.State));
-        });
+        }, Command.IntentOneofCase.MoveItemRequested);
         await Until(() => main.ObservedSnapshot!.Players.Single() is { } moved
-                && moved.Equipment.All(item => item.Slot != 4) && moved.Inventory.Any(item => item.ItemSeed == weapon.ItemSeed),
+                && moved.Equipment.All(item => item.Slot != 4)
+                && moved.Inventory.Any(item => item.ItemSeed == weapon.ItemSeed && item.State.StableItemId == weapon.State.StableItemId),
             "The unequipped weapon did not reach the inventory.", 5);
         await Snap("items");
         await SubmitNativeWarriorCommandAsync(main, "Re-equip the weapon", async () => {
-            await SelectInventoryItem(main, sections, weapon.State.StableItemId);
-            await ClickListItem(sections, 1, equipment, 4);
-        });
+            await SelectInventoryItem(main, sections, weapon.State.StableItemId, weapon.ItemSeed);
+            await ClickEquipmentSlotAsync(main, sections, weapon.Slot);
+        }, Command.IntentOneofCase.MoveItemRequested);
         await Until(() => main.ObservedSnapshot!.Players.Single().Equipment.Any(item => item.Slot == 4 && item.ItemSeed == weapon.ItemSeed),
             "The weapon did not return to the hand slot.", 5);
 
@@ -186,6 +199,7 @@ public partial class SessionAcceptance
         var goldAfterBuy = goldBefore;
         var goldAfterSell = goldBefore;
         if (cheapest.Item is { } row) {
+            var carriedSeeds = main.ObservedSnapshot.Players.Single().Inventory.Select(item => item.ItemSeed).ToHashSet();
             await SubmitNativeWarriorCommandAsync(main, "Buy from the Smith", async () => {
                 await ClickListItem(sections, 2, (ItemList)main.FindChild("StoreItems", true, false), cheapest.Index);
                 await ClickControl(main, sections, 2, "BuySelected");
@@ -193,13 +207,13 @@ public partial class SessionAcceptance
             await Until(() => main.ObservedSnapshot!.Players.Single().Gold == goldBefore - row.Price,
                 "The Smith purchase did not debit its price.", 5);
             var purchased = main.ObservedSnapshot!.Players.Single().Inventory
-                .Single(item => item.State.StableItemId == row.State.StableItemId && item.ItemSeed != weapon.ItemSeed);
+                .Single(item => item.State.StableItemId == row.State.StableItemId && !carriedSeeds.Contains(item.ItemSeed));
             bought = purchased.ItemSeed;
             goldAfterBuy = main.ObservedSnapshot.Players.Single().Gold;
             await Snap("trade");
             var sell = AuthoredDescendantButtons(sections.GetChild(2)).Single(button => button.Text.StartsWith("Sell", StringComparison.Ordinal));
             await SubmitNativeWarriorCommandAsync(main, "Sell to the Smith", async () => {
-                await SelectInventoryItem(main, sections, purchased.State.StableItemId);
+                await SelectInventoryItem(main, sections, purchased.State.StableItemId, purchased.ItemSeed);
                 await RevealControl(sections, 2, sell);
                 await Until(() => !sell.Disabled, "Selling the selected item stayed disabled.", 5);
                 await Click(sell.GetGlobalRect().GetCenter());
@@ -212,7 +226,7 @@ public partial class SessionAcceptance
             await Snap("trade");
         }
         await SubmitNativeWarriorCommandAsync(main, "Close the Smith", () => ClickControl(main, sections, 2, "CloseStore"));
-        await SelectTab(sections, 4);
+        await PrepareNativeDepthWorldInputAsync(main);
         GD.Print($"Native Warrior panels passed: skill={skill}; smith={bought?.ToString() ?? "none affordable"}; gold={goldBefore}->{goldAfterBuy}->{goldAfterSell}");
         return new NativeWarriorPanels(attributes, skill, weapon.ItemSeed, bought, cheapest.Item?.Price ?? 0,
             goldBefore, goldAfterBuy, goldAfterSell, residents, captures.ToArray());
@@ -222,16 +236,13 @@ public partial class SessionAcceptance
         string HeldWalkKey, int HeldWalkTiles, int Brightness, double? DarkLuminance, double? BrightLuminance);
 
     /**
-     * Plays the Town controls the user reported: Escape returns left click to walking after
-     * the Hero panel readied a skill, a floor click walks there, a held WASD key keeps walking,
+     * A floor click after the Hero step's Escape walks, held WASD keeps walking,
      * and G / Shift+G step the native brightness.
      */
     private async Task<NativeWarriorControls> VerifyNativeWarriorControlsAsync(Main main, string directory)
     {
         using var timed = NativeWarriorStep("checks", "controls");
-        Require(main.ObservedSpellSourceArmed, "Picking a Hero spell source did not arm left-click casting.");
-        await PressAcceptanceKey(Key.Escape);
-        Require(!main.ObservedSpellSourceArmed, "Escape did not return left click to walking.");
+        Require(!main.ObservedSpellSourceArmed, "Town movement still has the class skill armed.");
 
         // A floor click two or three tiles away walks there along a native path.
         var snapshot = main.ObservedSnapshot!;
@@ -326,11 +337,17 @@ public partial class SessionAcceptance
     }
 
     /** The protocol owns bounded TooLate retries; only the terminal receipt settles this input. */
-    private async Task SubmitNativeWarriorCommandAsync(Main main, string action, Func<Task> submit)
+    private async Task SubmitNativeWarriorCommandAsync(Main main, string action, Func<Task> submit,
+        Command.IntentOneofCase? expected = null)
     {
         var sequence = main.ObservedCommandResult?.ClientSequence ?? 0;
         await submit();
+        var intentSequence = main.ObservedLastQueuedIntentSequence;
+        if (expected is { } intent)
+            Require(intentSequence > sequence && main.ObservedLastQueuedIntent == intent,
+                $"{action} expected {intent}, queued {main.ObservedLastQueuedIntent} at {intentSequence}.");
         await Until(() => main.ObservedCommandResult is { } result && result.ClientSequence > sequence
+            && (expected is null || main.ObservedReceiptMatchesIntent(result, intentSequence))
             && main.ObservedPendingCommandCount == 0
             && main.ObservedSnapshot!.Tick >= result.AppliedTick && Settled(main), $"{action} did not settle.", 10);
         var receipt = main.ObservedCommandResult!;

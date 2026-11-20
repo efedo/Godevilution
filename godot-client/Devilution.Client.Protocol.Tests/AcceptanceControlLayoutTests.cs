@@ -119,13 +119,35 @@ public sealed class AcceptanceControlLayoutTests
     [InlineData(false)] [InlineData(true)]
     public async Task HealingClosesTheInventoryPageAndClearsSelectionOnSuccessOrFailure(bool fail)
     {
-        var page = 4; var cleared = false; var restored = 0;
+        int? page = 4; var cleared = false; var restored = 0;
         async Task Run() => await AcceptanceControlLayout.OnPageAsync(() => page, next => {
             restored++; page = next; return Task.CompletedTask;
         }, () => { page = 1; if (fail) throw new InvalidOperationException("Potion rejected"); return Task.CompletedTask; }, () => cleared = true);
         if (fail) Assert.Equal("Potion rejected", (await Assert.ThrowsAsync<InvalidOperationException>(Run)).Message);
         else await Run();
         Assert.Equal(4, page); Assert.Equal(1, restored); Assert.True(cleared);
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task QuickUseRestoresAClosedNativePanelEvenWhenTheActionFails(bool fail)
+    {
+        int? page = null;
+        var cleared = false;
+        Task Use() => AcceptanceControlLayout.OnPageAsync(() => page, expected => {
+            Assert.True(cleared);
+            Assert.Null(expected);
+            page = expected;
+            return Task.CompletedTask;
+        }, () => {
+            page = 1;
+            return fail ? Task.FromException(new InvalidOperationException("Potion rejected")) : Task.CompletedTask;
+        }, () => cleared = true);
+
+        if (fail) await Assert.ThrowsAsync<InvalidOperationException>(Use);
+        else await Use();
+        Assert.Null(page);
+        Assert.True(cleared);
     }
 
     [Fact]

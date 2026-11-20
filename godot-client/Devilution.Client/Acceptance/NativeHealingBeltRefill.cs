@@ -12,6 +12,15 @@ internal static class NativeHealingBeltRefill
     internal static int Supply(PlayerSnapshot player)
         => player.Inventory.Count(item => IsHealing(item.State)) + player.Belt.Count(item => IsHealing(item.State));
 
+    internal static bool PreservedOnTransfer(PlayerSnapshot before, PlayerSnapshot after, HudBeltPlacement.Move move)
+    {
+        var potion = before.Inventory[(int)move.Source.Slot];
+        return after.Belt.Any(item => item.Slot == move.Destination.Slot && item.ItemSeed == potion.ItemSeed
+                && Equals(item.State, potion.State))
+            && after.Inventory.Count == before.Inventory.Count - 1 && after.Gold == before.Gold
+            && Supply(after) == Supply(before);
+    }
+
     internal static HudBeltPlacement.Move? Next(Snapshot snapshot, bool commandsAdmitted, bool healingDue, bool continuing = false)
     {
         var player = snapshot.Players.Single();

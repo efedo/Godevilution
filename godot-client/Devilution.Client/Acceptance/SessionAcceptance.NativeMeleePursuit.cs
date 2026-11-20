@@ -44,15 +44,15 @@ public partial class SessionAcceptance
                 CheckHealingBudget();
                 await CheckNativeJourneySafetyAsync(main);
                 CheckHealingBudget();
+                await PrepareNativeDepthWorldInputAsync(main);
                 var snapshot = main.ObservedSnapshot!;
                 var player = snapshot.Players.Single();
                 Require(player.Life > 0 && player.LevelId == levelId, $"Native melee pursuit left its living L{levelId} context.");
-                var area = ((Godot.Control)main.FindChild("WorldArea", true, false)).GetGlobalRect();
                 var decision = PlanNativeMeleePursuit(main, snapshot, player, pursuit);
                 (int X, int Y)? exploration = null;
                 if (decision is null) {
                     exploration = pursuit.ExploreAfterSearch(snapshot, player, DepthGeometry(main, levelId),
-                        cell => area.HasPoint(main.ObservedTileScreenPosition(cell.X, cell.Y)));
+                        cell => main.IsWorldPointer(main.ObservedTileScreenPosition(cell.X, cell.Y)));
                     if (exploration is null)
                         throw new InvalidOperationException($"Native L{levelId} directed exploration exhausted reachable frontiers or visible waypoints "
                             + $"at ({player.PositionX},{player.PositionY}); {pursuit.ExplorationProgress}.");
@@ -89,12 +89,11 @@ public partial class SessionAcceptance
                     await Frame();
                     continue;
                 }
-                var step = exploration ?? decision!.ClickPoint(cell => area.HasPoint(main.ObservedTileScreenPosition(cell.X, cell.Y)));
-                Require(area.HasPoint(main.ObservedTileScreenPosition(step.X, step.Y)), "The native melee exploration step left the world controls.");
+                var step = exploration ?? decision!.ClickPoint(cell => main.IsWorldPointer(main.ObservedTileScreenPosition(cell.X, cell.Y)));
                 if (exploration is not null)
                     Godot.GD.Print($"Native L{levelId} melee search: exploring from ({player.PositionX},{player.PositionY}) to ({step.X},{step.Y}); {pursuit.ExplorationProgress}.");
                 var sequence = main.ObservedLastQueuedSequence;
-                await Click(main.ObservedTileScreenPosition(step.X, step.Y), walk: true);
+                await ClickNativePlayfieldAsync(main, step.X, step.Y, walk: true);
                 var receipt = await WaitForNativeDeepCombatAsync(main, "Native melee pursuit step", sequence + 1, AttackOrWalkBoundary, afterHealing: CheckHealingBudget);
                 Require(receipt is not null && Devilution.Client.Protocol.AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt),
                     $"Native melee pursuit: {receipt?.Status}/{receipt?.RejectReason}.");

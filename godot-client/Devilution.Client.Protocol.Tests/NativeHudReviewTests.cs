@@ -37,10 +37,19 @@ public sealed class NativeHudReviewTests
         var itemTile = new MapPoint(56, 40);
         var residentTile = new MapPoint(62, 28);
         var hit = new NativeLootLabelHit(itemTile, 812);
-        Assert.Equal((itemTile, (uint?)812), NativeHudInput.WorldClick(hit,
+        Assert.Equal((itemTile, (uint?)812, (uint?)null), NativeHudInput.WorldClick(hit,
             () => throw new InvalidOperationException("Label must bypass resident picking."),
-            _ => throw new InvalidOperationException("Label must bypass tile item lookup.")));
-        Assert.Equal((residentTile, (uint?)914), NativeHudInput.WorldClick(null, () => residentTile, _ => 914));
+            _ => throw new InvalidOperationException("Label must bypass tile item lookup."), _ => 42));
+        Assert.Equal((residentTile, (uint?)914, (uint?)null), NativeHudInput.WorldClick(null, () => residentTile, _ => 914));
+    }
+
+    [Fact]
+    public void NativeBareTileClickAttacksASelectedMonsterOverLootAndFallsBackToPickup()
+    {
+        var tile = new MapPoint(52, 48);
+        Assert.Equal((tile, (uint?)null, (uint?)22), NativeHudInput.WorldClick(null, () => tile,
+            _ => throw new InvalidOperationException("The selected monster owns this click."), _ => 22));
+        Assert.Equal((tile, (uint?)35, (uint?)null), NativeHudInput.WorldClick(null, () => tile, _ => 35, _ => null));
     }
 
     [Fact]

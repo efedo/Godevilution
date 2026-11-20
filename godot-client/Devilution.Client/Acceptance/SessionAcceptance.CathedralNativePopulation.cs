@@ -251,20 +251,18 @@ public partial class SessionAcceptance
 
     private async Task<NativeHealerEvidence> UseNativeTownHealer(Main main)
     {
-        await ApproachDeclaredDestination(main, "towner:1", distanceBoundedApproachDeadline: true);
-        var destination = AuthoritativeWorldDestinationSelector.GetDestinations(main.ObservedSnapshot)
-            .Single(item => item.Key == "towner:1");
         var before = main.ObservedSnapshot!.Players.Single();
         var beforeItemIdentity = CaptureNativePlayerItemIdentity(before);
-        var previousSequence = main.ObservedCommandResult?.ClientSequence ?? 0;
-        var expectedSequence = checked(previousSequence + 1);
-        await ClickWorld(main, destination.X, destination.Y);
-        await AcceptedAndSettled(main, previousSequence, "Receive ordinary healing from the Town Healer");
-
+        var previousSequence = main.ObservedLastQueuedSequence;
+        // The destination already walks to Pepin and sends TalkToTowner. His dialogue owns a second click.
+        await ApproachDeclaredDestination(main, "towner:1", distanceBoundedApproachDeadline: true);
+        var expectedSequence = main.ObservedLastQueuedIntentSequence;
         var result = main.ObservedCommandResult;
+        await DismissNativeDialogueForInputAsync(main);
         var after = main.ObservedSnapshot!.Players.Single();
         var afterItemIdentity = CaptureNativePlayerItemIdentity(after);
         Require(result is not null && IsAcceptedOrSuccessfulDuplicate(result)
+            && expectedSequence > previousSequence && main.ObservedLastQueuedIntent == Command.IntentOneofCase.TalkToTownerRequested
             && main.ObservedReceiptMatchesIntent(result, expectedSequence) && result.AppliedTick > 0
             && before.LevelId == 0 && after.LevelId == 0
             && after.Life == after.LifeMaximum && after.LifeMaximum == before.LifeMaximum

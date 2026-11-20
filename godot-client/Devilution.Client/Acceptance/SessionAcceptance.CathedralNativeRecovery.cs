@@ -140,19 +140,28 @@ public partial class SessionAcceptance
             var potion = inventoryPotion.Item!;
             var index = inventoryPotion.Index;
             var layout = InventoryLayout.Build(player.Inventory, player.InventoryGrid);
-            var selectedSequence = NativeProgressionCommandCursor(main);
-            await ClickGridCell(main, sections, 1, "InventoryGrid", layout.Anchors[index]);
-            var selected = main.GetChildren().OfType<HudPresentation>().Single().SelectedItemReference;
-            Require(selected is { Location: PlayerItemLocation.Inventory } reference
-                && reference.Slot == (uint)index && reference.StableItemId == potion.State.StableItemId
-                && main.ObservedPendingCommandCount == 0
-                && NativeProgressionCommandCursor(main) == selectedSequence,
-                "The ordinary inventory selection did not retain the exact healing potion reference: "
-                + $"selected {selected?.Location}/{selected?.Slot}/{selected?.StableItemId}, expected slot {index} "
-                + $"item {potion.State.StableItemId}, pending {main.ObservedPendingCommandCount}, "
-                + $"cursor {NativeProgressionCommandCursor(main)} vs {selectedSequence}.");
-            useButton = (Button)main.FindChild("UseConsumable", true, false);
-            await RevealControl(sections, 1, useButton);
+            if (healingHud.HasNativeHud) {
+                var cell = layout.Anchors[index];
+                Require(cell >= 0, "The exact native healing potion has no inventory cell.");
+                var grid = (GridContainer)main.FindChild("InventoryGrid", true, false);
+                useButton = grid.GetChild<Button>(cell);
+                button = MouseButton.Right;
+                await RevealControl(sections, 1, useButton);
+            } else {
+                var selectedSequence = NativeProgressionCommandCursor(main);
+                await ClickGridCell(main, sections, 1, "InventoryGrid", layout.Anchors[index]);
+                var selected = main.GetChildren().OfType<HudPresentation>().Single().SelectedItemReference;
+                Require(selected is { Location: PlayerItemLocation.Inventory } reference
+                    && reference.Slot == (uint)index && reference.StableItemId == potion.State.StableItemId
+                    && main.ObservedPendingCommandCount == 0
+                    && NativeProgressionCommandCursor(main) == selectedSequence,
+                    "The ordinary inventory selection did not retain the exact healing potion reference: "
+                    + $"selected {selected?.Location}/{selected?.Slot}/{selected?.StableItemId}, expected slot {index} "
+                    + $"item {potion.State.StableItemId}, pending {main.ObservedPendingCommandCount}, "
+                    + $"cursor {NativeProgressionCommandCursor(main)} vs {selectedSequence}.");
+                useButton = (Button)main.FindChild("UseConsumable", true, false);
+                await RevealControl(sections, 1, useButton);
+            }
         }
         await WaitForNativeCommandBoundaryAsync(main, "Native healing quick-use before clicking", settlePlayer: false);
         player = main.ObservedSnapshot!.Players.Single();
@@ -188,7 +197,8 @@ public partial class SessionAcceptance
             if (main.ObservedLastQueuedSequence == sequence && useButton.Visible && !useButton.Disabled)
                 await Click(() => useButton.GetGlobalRect().GetCenter(), button: button);
         }
-        Require(main.ObservedQueuedCommandMatchesIntent(expectedSequence)
+        Require(main.ObservedLastQueuedIntent == Command.IntentOneofCase.UseConsumableRequested
+            && main.ObservedQueuedCommandMatchesIntent(expectedSequence)
             && (main.ObservedPendingCommandCount > 0
                 || main.ObservedReceiptMatchesIntent(main.ObservedCommandResult, expectedSequence)),
             $"The ordinary consumable control did not queue the exact healing item; expected sequence={expectedSequence}, "
@@ -343,11 +353,10 @@ public partial class SessionAcceptance
     private async Task EquipNativeItem(Main main, ItemSnapshot carried, uint slot)
     {
         var sections = (TabContainer)main.FindChild("HudSections", true, false);
-        var equipment = (ItemList)main.FindChild("EquipmentItems", true, false);
         var player = main.ObservedSnapshot!.Players.Single();
         var occupant = player.Equipment.FirstOrDefault(item => item.Slot == slot);
         if (occupant is not null) {
-            await ClickListItem(sections, 1, equipment, checked((int)slot));
+            await SelectEquippedItemAsync(main, sections, occupant);
             var sequence = main.ObservedCommandResult!.ClientSequence;
             await ClickGridCell(main, sections, 1, "InventoryGrid", FindInventorySpace(player, occupant.State));
             await AcceptedAndSettled(main, sequence, "Unequip native-route replacement item");
@@ -361,7 +370,7 @@ public partial class SessionAcceptance
         var layout = Devilution.Client.Protocol.InventoryLayout.Build(player.Inventory, player.InventoryGrid);
         await ClickGridCell(main, sections, 1, "InventoryGrid", layout.Anchors[index]);
         var equipSequence = main.ObservedCommandResult!.ClientSequence;
-        await ClickListItem(sections, 1, equipment, checked((int)slot));
+        await ClickEquipmentSlotAsync(main, sections, slot);
         await AcceptedAndSettled(main, equipSequence, "Equip earned native Cathedral item");
         await Until(() => main.ObservedSnapshot!.Players.Single().Equipment.Any(item => item.Slot == slot
             && item.State.StableItemId == carried.State.StableItemId && item.ItemSeed == carried.ItemSeed),
@@ -373,14 +382,13 @@ public partial class SessionAcceptance
         NativePopulationCheckpoint expected)
     {
         var sections = (TabContainer)main.FindChild("HudSections", true, false);
-        var equipment = (ItemList)main.FindChild("EquipmentItems", true, false);
         var player = main.ObservedSnapshot!.Players.Single();
         var equipped = player.Equipment.Single(item => item.Slot == expected.EquipmentSlot
             && item.State.StableItemId == expected.StableItemId && item.ItemSeed == expected.ItemSeed).Clone();
         var itemHash = HashProto(equipped.State);
         var gold = player.Gold;
         var stashGold = player.StashGold;
-        await ClickListItem(sections, 1, equipment, checked((int)expected.EquipmentSlot));
+        await SelectEquippedItemAsync(main, sections, equipped);
         var sequence = main.ObservedCommandResult!.ClientSequence;
         await ClickGridCell(main, sections, 1, "InventoryGrid", FindInventorySpace(player, equipped.State));
         await AcceptedAndSettled(main, sequence, "Unequip native-earned equipment for Town stash");
@@ -399,7 +407,7 @@ public partial class SessionAcceptance
 
         player = main.ObservedSnapshot!.Players.Single();
         var cell = FindNativeStashCell(player, equipped.State);
-        await StashInventoryItem(main, sections, expected.StableItemId, cell);
+        await StashInventoryItem(main, sections, expected.StableItemId, cell, expected.ItemSeed);
         var stored = main.ObservedSnapshot!.Players.Single().Stash.Single(item => item.Page == 0 && item.Cell == cell);
         Require(stored.Item.State.StableItemId == expected.StableItemId
             && stored.Item.ItemSeed == expected.ItemSeed
@@ -419,7 +427,7 @@ public partial class SessionAcceptance
         await AcceptedAndSettled(main, sequence, "Withdraw native-earned equipment from Town stash");
         await Until(() => main.ObservedSnapshot!.Players.Single().Inventory.Any(item =>
             item.State.StableItemId == expected.StableItemId && item.ItemSeed == expected.ItemSeed)
-            && main.ObservedSnapshot.Players.Single().Stash.All(item => item.Item.State.StableItemId != expected.StableItemId),
+            && main.ObservedSnapshot.Players.Single().Stash.All(item => item.Item.State.StableItemId != expected.StableItemId || item.Item.ItemSeed != expected.ItemSeed),
             "The native-earned item did not return to inventory from the stash.", 5);
         Require(HashProto(main.ObservedSnapshot!.Players.Single().Inventory.Single(item =>
                 item.State.StableItemId == expected.StableItemId && item.ItemSeed == expected.ItemSeed).State) == itemHash,
@@ -427,9 +435,9 @@ public partial class SessionAcceptance
         sequence = main.ObservedCommandResult!.ClientSequence;
         await ClickControl(main, sections, 3, "CloseStash");
         await AcceptedAndSettled(main, sequence, "Close Town stash after native item withdrawal");
-        await SelectInventoryItem(main, sections, expected.StableItemId);
+        await SelectInventoryItem(main, sections, expected.StableItemId, expected.ItemSeed);
         sequence = main.ObservedCommandResult!.ClientSequence;
-        await ClickListItem(sections, 1, equipment, checked((int)expected.EquipmentSlot));
+        await ClickEquipmentSlotAsync(main, sections, expected.EquipmentSlot);
         await AcceptedAndSettled(main, sequence, "Re-equip native-earned item after stash round trip");
         await Until(() => main.ObservedSnapshot!.Players.Single().Equipment.Any(item =>
             item.Slot == expected.EquipmentSlot && item.State.StableItemId == expected.StableItemId
@@ -463,9 +471,8 @@ public partial class SessionAcceptance
         var stateBeforeHash = HashProto(stateBefore);
         var durabilityBefore = item.State.Durability;
         var maximumDurability = item.State.MaxDurability;
-        var equipment = (ItemList)main.FindChild("EquipmentItems", true, false);
         var selectionSequence = main.ObservedCommandResult!.ClientSequence;
-        await ClickListItem(sections, 1, equipment, checked((int)expected.EquipmentSlot));
+        await SelectEquippedItemAsync(main, sections, item);
         var selected = main.GetChildren().OfType<HudPresentation>().Single().SelectedItemReference?.Clone();
         Require(selected is { Location: PlayerItemLocation.Equipment }
             && selected.Slot == expected.EquipmentSlot && selected.StableItemId == expected.StableItemId,

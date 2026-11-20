@@ -1,9 +1,89 @@
+using Devilution.Protocol.V1;
 using Godot;
 
 namespace Devilution.Client.Acceptance;
 
 public partial class SessionAcceptance
 {
+    private async Task DismissNativeDialogueForInputAsync(Main main)
+    {
+        if (main.FindChild("CloseNativeDialogue", true, false) is not Button close || !close.IsVisibleInTree()) return;
+        ClickControlWithoutFrame(close);
+        await Until(() => !close.IsVisibleInTree(), "Native dialogue still covers the next control.", 5);
+    }
+
+    private async Task CloseNativeHudTabsAsync(TabContainer sections)
+    {
+        if (!sections.IsVisibleInTree() || !sections.HasMeta("native_menu_button")
+            || sections.GetMeta("native_menu_button").AsGodotObject() is not Button menu) return;
+        await WaitForHudControlLayoutAsync(menu, () => GetViewport().GetVisibleRect(), () => { },
+            "Close native HUD menu", requireEnabled: true);
+        // A service response can already have closed the menu while its layout settled.
+        if (sections.IsVisibleInTree()) ClickControlWithoutFrame(menu);
+        await Until(() => !sections.IsVisibleInTree(), "The temporary native HUD did not close.", 5);
+    }
+
+    private async Task PrepareNativeDepthWorldInputAsync(Main main)
+    {
+        if (nativeWarriorTiming is null) return;
+        await DismissNativeDialogueForInputAsync(main);
+        Require(main.ObservedSnapshot!.Players.Single() is { ActiveStoreId: 0, StashOpen: false },
+            "Close the active Town service before using the native playfield.");
+        await CloseNativeHudTabsAsync((TabContainer)main.FindChild("HudSections", true, false));
+    }
+
+    private async Task ClickNativePlayfieldAsync(Main main, int x, int y, bool walk)
+    {
+        await PrepareNativeDepthWorldInputAsync(main);
+        await Click(() => NativePlayfieldPoint(main, x, y), walk: walk);
+    }
+
+    private Vector2 NativePlayfieldPoint(Main main, int x, int y)
+    {
+        var point = main.ObservedTileScreenPosition(x, y);
+        if (nativeWarriorTiming is not null)
+            Require(main.IsWorldPointer(point), $"Native tile ({x},{y}) at {point} is covered or outside the playable viewport.");
+        return point;
+    }
+
+    private Task WithNativeItemPanelAsync(TabContainer sections, HudPresentation hud, Func<Task> use)
+        => AcceptanceControlLayout.OnPageAsync(
+            () => sections.IsVisibleInTree() || !hud.HasNativeHud ? sections.CurrentTab : null,
+            page => page is int index ? SelectTab(sections, index) : CloseNativeHudTabsAsync(sections),
+            use, hud.ClearItemSelection);
+
+    private async Task ClickEquipmentSlotAsync(Main main, TabContainer sections, uint slot)
+    {
+        if (main.FindChild($"NativeEquipment{slot}", true, false) is Button native) {
+            await RevealControl(sections, 1, native);
+            Require(!native.Disabled, $"Native equipment slot {slot} is disabled.");
+            await Click(() => native.GetGlobalRect().GetCenter());
+        } else {
+            await ClickListItem(sections, 1, (ItemList)main.FindChild("EquipmentItems", true, false), checked((int)slot));
+        }
+    }
+
+    private async Task SelectEquippedItemAsync(Main main, TabContainer sections, EquippedItemSnapshot item)
+    {
+        var sequence = main.ObservedLastQueuedSequence;
+        await ClickEquipmentSlotAsync(main, sections, item.Slot);
+        var selection = main.GetChildren().OfType<HudPresentation>().Single().SelectedItemReference;
+        Require(main.ObservedLastQueuedSequence == sequence
+            && selection is { Location: PlayerItemLocation.Equipment }
+            && selection.Slot == item.Slot && selection.StableItemId == item.State.StableItemId,
+            $"Equipped slot {item.Slot} did not select item {item.State.StableItemId} without a command. "
+            + $"Selection={selection}, queued={main.ObservedLastQueuedIntent} at {main.ObservedLastQueuedSequence}.");
+    }
+
+    private async Task DisarmNativeJourneySpellAsync(Main main)
+    {
+        for (var attempt = 0; attempt < 3 && main.ObservedSpellSourceArmed; attempt++) {
+            if (main.ObservedSnapshot?.Players.Single().Life <= 0) return;
+            await PressAcceptanceKey(Key.Escape);
+        }
+        Require(!main.ObservedSpellSourceArmed, "Escape did not return the native pointer to its ordinary action.");
+    }
+
     private async Task VerifyNativeDepthHudAsync(Main main, string directory, string phase)
     {
         if (System.Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_DEPTH_REQUIRE_UI") != "1") return;

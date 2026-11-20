@@ -62,7 +62,7 @@ public partial class SessionAcceptance
             Require(IsRenderedWorldTileVisible(main, step.Value.X, step.Value.Y), "The native pack approach step left the viewport.");
             GD.Print($"Native L{encounter.Level} pack did not follow: approaching observed edge at ({contact.X},{contact.Y}) from ({actor.PositionX},{actor.PositionY}).");
             var sequence = main.ObservedLastQueuedSequence;
-            await Click(main.ObservedTileScreenPosition(step.Value.X, step.Value.Y), walk: true);
+            await ClickNativePlayfieldAsync(main, step.Value.X, step.Value.Y, walk: true);
             var receipt = await WaitForNativeDeepCombatAsync(main, "Native pack edge approach", sequence + 1, afterHealing: CheckHealingBudget);
             Require(receipt is not null && Devilution.Client.Protocol.AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt),
                 $"Native pack edge approach: {receipt?.Status}/{receipt?.RejectReason}.");
@@ -91,19 +91,23 @@ public partial class SessionAcceptance
                     await StopNativeTravelAsync(main);
                     await WaitForNativeCommandBoundaryAsync(main, "Native pack withdrawal command admission", settlePlayer: false);
                 }, async fallback => {
+                    await PrepareNativeDepthWorldInputAsync(main);
                     (int X, int Y) Point()
                     {
                         var current = main.ObservedSnapshot!.Players.Single();
                         var future = Devilution.Client.Protocol.AuthoritativePlayerPositionProjection.Resolve(current);
                         return NativePackWithdrawal.VisiblePoint(fallback ? null : guard?.Retreat, (future.X, future.Y),
-                            cell => worldArea.GetGlobalRect().Grow(-4).HasPoint(main.ObservedTileScreenPosition(cell.X, cell.Y)));
+                            cell => {
+                                var screen = main.ObservedTileScreenPosition(cell.X, cell.Y);
+                                return worldArea.GetGlobalRect().Grow(-4).HasPoint(screen) && main.IsWorldPointer(screen);
+                            });
                     }
                     var point = Point();
                     Input.ParseInputEvent(new InputEventMouseMotion { Position = main.ObservedTileScreenPosition(point.X, point.Y) });
                     await Frame();
                     // Both the camera and admitted player can change during hover; validate the world, not the window.
                     point = Point();
-                    var position = main.ObservedTileScreenPosition(point.X, point.Y);
+                    var position = NativePlayfieldPoint(main, point.X, point.Y);
                     GD.Print($"Native pack withdrawal L{origin}: manual move to ({point.X},{point.Y}), visible-stop retry={fallback}.");
                     Input.ParseInputEvent(new InputEventMouseMotion { Position = position, GlobalPosition = position });
                     var sequence = main.ObservedLastQueuedSequence;

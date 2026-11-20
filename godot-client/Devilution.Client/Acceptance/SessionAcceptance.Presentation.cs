@@ -127,6 +127,8 @@ public partial class SessionAcceptance
     private async Task SelectTab(TabContainer sections, int index)
     {
         Require(index >= 0 && index < sections.GetTabCount(), $"HUD tab {index} does not exist.");
+        if (timingObservedMain is { } nativeMain && nativeMain.IsAncestorOf(sections))
+            await DismissNativeDialogueForInputAsync(nativeMain);
         if (!sections.IsVisibleInTree() && sections.HasMeta("native_menu_button")
             && sections.GetMeta("native_menu_button").AsGodotObject() is Button menu) {
             await WaitForHudControlLayoutAsync(menu, () => GetViewport().GetVisibleRect(), () => { },

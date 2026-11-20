@@ -37,8 +37,7 @@ public partial class SessionAcceptance
         if (decision != NativeJourneySafety.Decision.Heal) return;
         var sections = (TabContainer)main.FindChild("HudSections", true, false);
         var hud = main.GetChildren().OfType<HudPresentation>().Single();
-        await AcceptanceControlLayout.OnPageAsync(() => sections.CurrentTab, page => SelectTab(sections, page),
-            () => UseNativeHealingPotionAsync(main), hud.ClearItemSelection);
+        await WithNativeItemPanelAsync(sections, hud, () => UseNativeHealingPotionAsync(main));
         // Return the new admitted position/resources to the caller, including a newly reached escape reserve.
         ObserveNativeJourneySafety(main, reserve: reserve, destination: destination, adjacentOnly: adjacentOnly);
     }
