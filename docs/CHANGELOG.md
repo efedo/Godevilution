@@ -9,6 +9,8 @@ contracts stay in their existing guides.
 
 ## 2026-11-19
 
+- The art, sound and menu batches (A1–A4, B1–B4, C1–C3) and their review fixes are merged; the temporary batch plan is removed and the combined Godot test pass follows.
+
 - A4 keeps restored victory banners on reconnect, protects the death countdown from menu pause, and primes movie audio at handoff. The Lazarus movie awaits the quest encounter and greeting completion.
 
 - The front end plays the native intro, title and attract movie, opens Help, Support and Credits, and saves remapped keyboard/gamepad controls, language and additional local options.
