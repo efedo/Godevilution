@@ -10,13 +10,13 @@ public partial class HudPresentation
     private readonly AssetPalette hudAssets = new();
     private readonly PanelContainer statusPanel = new() { Name = "StatusPanel" };
     private readonly HBoxContainer combatBeltQuickUseRow = new() { Name = "CombatBeltQuickUse" };
-    private readonly TabContainer sections = new() { Name = "HudSections" };
-    private readonly OptionButton routes = new() { Name = "Routes", ClipText = true };
+    private readonly TabContainer sections = new() { Name = "HudSections", ClipTabs = false };
+    private readonly OptionButton routes = new() { Name = "Routes", ClipText = true, FitToLongestItem = false };
     private readonly Button travel = new() { Name = "Travel", Text = "Travel to route" };
     private readonly Button cancelTravel = new() { Name = "CancelTravel", Text = "Cancel travel", Disabled = true };
     private readonly Label travelStatus = new() { Name = "TravelStatus" };
     private WarpTriggerSnapshot[] displayedRoutes = [];
-    private readonly OptionButton destinations = new() { Name = "WorldDestinations", ClipText = true };
+    private readonly OptionButton destinations = new() { Name = "WorldDestinations", ClipText = true, FitToLongestItem = false };
     private readonly Button approachDestination = new() { Name = "ApproachDestination", Text = "Approach and interact" };
     private AuthoritativeWorldDestination[] displayedDestinations = [];
 

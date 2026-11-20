@@ -1,4 +1,5 @@
 using Devilution.Client.Acceptance;
+using Devilution.Client.PresentationAssets;
 using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
 using Xunit;
@@ -146,6 +147,22 @@ public sealed class AcceptanceControlLayoutTests
             var cellCenter = x + 8 + (column + 0.5f) * (actualWidth - 16) / 10;
             Assert.InRange(cellCenter, 0, viewport - 1);
         }
+    }
+
+    [Theory]
+    [InlineData(960, 600, 420, 1f, 540)]
+    [InlineData(1028, 720, 480, 1f, 548)]
+    [InlineData(1280, 720, 640, 1f, 640)]
+    [InlineData(800, 360, 420, 0.75f, 485)]
+    [InlineData(1920, 1080, 420, 1f, 1280)]
+    public void NativeTabPanelUsesItsScaledMinimumWidthToKeepControlsInsideTheViewport(int viewportWidth,
+        int viewportHeight, float contentWidth, float scale, float expectedX)
+    {
+        var (_, _, right) = NativeHudGeometry.Calculate((int)(viewportWidth / scale), (int)(viewportHeight / scale));
+        var actualWidth = contentWidth * scale;
+        var x = HudViewportLayout.NativeSidePanelX(viewportWidth, right.X * scale, actualWidth);
+        Assert.Equal(expectedX, x);
+        Assert.InRange(x + actualWidth, 0, viewportWidth);
     }
 
     [Fact]

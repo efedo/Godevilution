@@ -252,9 +252,11 @@ public partial class HudPresentation
             var tabHeight = Math.Max(0, sections.GetTabBar().GetCombinedMinimumSize().Y + 4);
             sidePanel.Scale = nativePanel.Scale;
             var top = Math.Max(0f, side.Position.Y - tabHeight * scale);
-            sidePanel.Position = new Vector2(Math.Min(side.Position.X, size.X - side.Size.X), top);
             sidePanel.Size = new Vector2(NativeHudGeometry.SideWidth,
                 Math.Max(1, Math.Min(NativeHudGeometry.SideHeight + tabHeight, (main.Position.Y - top) / scale)));
+            // The active tab's minimum can widen the panel beyond the native sheet.
+            sidePanel.Position = new Vector2(HudViewportLayout.NativeSidePanelX(size.X, side.Position.X,
+                sidePanel.Size.X * scale), top);
         } else {
             sidePanel.Position = new Vector2(size.X, 0);
             sidePanel.Size = Vector2.Zero;

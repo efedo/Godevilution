@@ -7,6 +7,10 @@ contracts stay in their existing guides.
 
 - Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
 
+## 2026-11-20
+
+- Native HUD tabs stay inside the viewport, and depth journeys verify stats on the visible character sheet.
+
 ## 2026-11-19
 
 - The opt-in presentation capture drives the native roster and Town/L1 UI, saving private step screenshots and mixer playback counts.

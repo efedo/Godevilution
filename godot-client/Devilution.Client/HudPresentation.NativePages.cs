@@ -62,6 +62,7 @@ public partial class HudPresentation
             var y = pointsY[i];
             NativeField(nativeCharacterSheet, new(0, y, 88, 24)).Text = attributeNames[i];
             nativeStatValues[2 * i] = NativeField(nativeCharacterSheet, new(88, y, 45, 24));
+            nativeStatValues[2 * i].Name = $"Native{attributeNames[i]}Base";
             nativeStatValues[2 * i + 1] = NativeField(nativeCharacterSheet, new(135, y, 45, 24));
             var button = statButtons[i];
             button.Reparent(nativeCharacterSheet, keepGlobalTransform: false);

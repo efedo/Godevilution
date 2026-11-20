@@ -124,17 +124,32 @@ public partial class SessionAcceptance
         // Hero: the attributes match the authoritative player and the class skill is selectable.
         await SelectTab(sections, 0);
         var player = main.ObservedSnapshot!.Players.Single();
-        var attributes = sections.GetChild(0).FindChildren("*", nameof(Label), true, false).OfType<Label>()
-            .Single(label => label.Text.StartsWith("Attributes", StringComparison.Ordinal)).Text;
-        Require(attributes.Contains($"Strength {player.Attributes.Strength.Base}", StringComparison.Ordinal)
-            && attributes.Contains($"Vitality {player.Attributes.Vitality.Base}", StringComparison.Ordinal),
-            $"The Hero panel shows \"{attributes}\" for the authoritative attributes {player.Attributes}.");
+        var nativeSheet = main.FindChild("NativeCharacterSheet", true, false) as Control;
+        var characterButton = nativeSheet is null ? null : (Button)main.FindChild("NativeCharacterButton", true, false);
+        string attributes;
+        if (nativeSheet is not null) {
+            await Click(() => characterButton!.GetGlobalRect().GetCenter());
+            var strength = nativeSheet.GetNode<Label>("NativeStrengthBase");
+            var vitality = nativeSheet.GetNode<Label>("NativeVitalityBase");
+            await Until(() => nativeSheet.IsVisibleInTree() && strength.Text == player.Attributes.Strength.Base.ToString()
+                && vitality.Text == player.Attributes.Vitality.Base.ToString(),
+                "The native character sheet did not show the authoritative base Strength and Vitality.", 5);
+            attributes = $"Strength {strength.Text}  Vitality {vitality.Text}";
+        } else {
+            attributes = sections.GetChild(0).FindChildren("*", nameof(Label), true, false).OfType<Label>()
+                .Single(label => label.Text.StartsWith("Attributes", StringComparison.Ordinal)).Text;
+            Require(attributes.Contains($"Strength {player.Attributes.Strength.Base}", StringComparison.Ordinal)
+                && attributes.Contains($"Vitality {player.Attributes.Vitality.Base}", StringComparison.Ordinal),
+                $"The Hero panel shows \"{attributes}\" for the authoritative attributes {player.Attributes}.");
+        }
         var sources = (ItemList)main.FindChild("SpellSources", true, false);
         Require(sources.ItemCount > 0, "The Hero panel lists no class skill or spell source.");
         await ClickListItem(sections, 0, sources, 0);
         Require(sources.IsSelected(0), "Selecting the first Hero spell source did not select it.");
         var skill = sources.GetItemText(0);
         await Snap("hero");
+        if (characterButton is not null)
+            await Click(() => characterButton.GetGlobalRect().GetCenter());
 
         // Items: the equipped weapon moves into the inventory grid and back through the real panel.
         var equipment = (ItemList)main.FindChild("EquipmentItems", true, false);
@@ -233,7 +248,8 @@ public partial class SessionAcceptance
         var walk = Enumerable.Range(-3, 7)
             .SelectMany(dx => Enumerable.Range(-3, 7).Select(dy => (X: player.PositionX + dx, Y: player.PositionY + dy)))
             .Where(cell => Math.Max(Math.Abs(cell.X - player.PositionX), Math.Abs(cell.Y - player.PositionY)) >= 2
-                && Open(cell.X, cell.Y) && Open((cell.X + player.PositionX) / 2, (cell.Y + player.PositionY) / 2))
+                && Open(cell.X, cell.Y) && Open((cell.X + player.PositionX) / 2, (cell.Y + player.PositionY) / 2)
+                && main.IsWorldPointer(main.ObservedTileScreenPosition(cell.X, cell.Y)))
             .OrderByDescending(cell => Math.Abs(cell.X - player.PositionX) + Math.Abs(cell.Y - player.PositionY)).First();
         await SubmitNativeWarriorCommandAsync(main, "Walk to a clicked floor tile", () => ClickWorld(main, walk.X, walk.Y));
         await Until(() => main.ObservedSnapshot!.Players.Single() is { } walker
