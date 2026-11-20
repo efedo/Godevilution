@@ -8,6 +8,8 @@ public partial class HudPresentation
 {
     private NativeUiAssets? nativeUi;
     private Control? nativePanel, nativeLeftPanel;
+    private Label? nativeReconnectInfo;
+    private string? nativeReconnectMessage;
     private readonly List<Button> nativePanelButtons = [];
     private string nativePalette = NativeUiCatalogFormat.TownPalette;
     private FontFile? nativeFont;
@@ -70,18 +72,19 @@ public partial class HudPresentation
             button.GuiInput += input => HandleNativeBeltPointer(button, input);
         }
 
-        statusPanel.ZIndex = 2;
-        statusPanel.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
-        statusPanel.MouseFilter = Control.MouseFilterEnum.Ignore;
-        statusPanel.ClipContents = true;
-        state.Hide();
-        statusEffects.Hide();
-        clock.Hide();
-        commandFeedback.Hide();
-        status.AutowrapMode = TextServer.AutowrapMode.Off;
-        status.ClipText = true;
-        status.MouseFilter = Control.MouseFilterEnum.Ignore;
-        status.TooltipText = status.Text;
+        // The native info box has its own label. Generic session and command status cannot overwrite it.
+        statusPanel.Hide();
+        nativeReconnectInfo = new Label {
+            Name = "NativeReconnectInfo", MouseFilter = Control.MouseFilterEnum.Ignore,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart, HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center, Visible = false,
+        };
+        Place(nativeReconnectInfo, NativeHudGeometry.Info);
+        nativePanel.AddChild(nativeReconnectInfo);
+
+        sessionWarning.Reparent(this, keepGlobalTransform: false);
+        sessionWarning.MouseFilter = Control.MouseFilterEnum.Ignore;
+        sessionWarning.ZIndex = 2;
         sidePanel!.Hide();
         sidePanel.ZIndex = 2;
         sidePanel.ClipContents = true;
@@ -96,6 +99,14 @@ public partial class HudPresentation
         InstallNativeHudPages();
         InstallNativeMapAndPointer();
         ApplyNativeUiTheme();
+    }
+
+    private void ApplyNativeReconnectInfo(string? reconnect)
+    {
+        if (nativeReconnectInfo is not { } info || reconnect == nativeReconnectMessage) return;
+        nativeReconnectMessage = reconnect;
+        info.Text = reconnect ?? "";
+        info.Visible = reconnect is not null;
     }
 
     private void ApplyNativeUiTheme()
@@ -126,7 +137,7 @@ public partial class HudPresentation
         nativePanel.Theme = theme;
         sidePanel!.Theme = theme;
         if (nativeLeftPanel is not null) nativeLeftPanel.Theme = theme;
-        statusPanel.Theme = theme;
+        sessionWarning.Theme = theme;
         victory.Theme = theme;
         if (nativeGoldSplit is not null) nativeGoldSplit.Theme = theme;
         if (nativeDialogue is not null) nativeDialogue.Theme = theme;
@@ -239,9 +250,8 @@ public partial class HudPresentation
         nativePanel!.Position = main.Position;
         nativePanel.Scale = new Vector2(scale, scale);
         nativePanel.Size = new Vector2(NativeHudGeometry.PanelWidth, NativeHudGeometry.PanelHeight);
-        statusPanel.Position = main.Position + new Vector2(NativeHudGeometry.Info.X, NativeHudGeometry.Info.Y) * scale;
-        statusPanel.Scale = nativePanel.Scale;
-        statusPanel.Size = new Vector2(NativeHudGeometry.Info.Width, NativeHudGeometry.Info.Height);
+        sessionWarning.Position = new(12, 12);
+        sessionWarning.Size = new(Math.Max(1, size.X - 24), 0);
         if (leftOpen) {
             var left = ToRect(geometry.Left, scale);
             nativeLeftPanel.Position = left.Position;

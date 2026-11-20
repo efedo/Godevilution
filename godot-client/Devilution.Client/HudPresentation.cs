@@ -367,7 +367,6 @@ public partial class HudPresentation : CanvasLayer
         lastStatusText = value;
         layoutDirty = true;
         status.Text = value;
-        if (HasNativeHud) status.TooltipText = value;
     }
 
     /** Prevents repeated return requests while the previous connection is being disposed. */
@@ -452,8 +451,11 @@ public partial class HudPresentation : CanvasLayer
         if (!NeedsHudApply(model, client, connectionTask, worldPalette)) return;
         currentClientConnected = client?.IsConnected == true;
         currentClient = client;
-        if (client is { IsConnected: false } && model.Snapshot is not null)
-            SetStatus("Connection lost - reconnecting. Gameplay input disabled.");
+        var reconnect = NativeHudGeometry.ReconnectInfo(model.Snapshot is not null, client?.IsConnected,
+            sessionMenuTransition);
+        ApplyNativeReconnectInfo(reconnect);
+        if (reconnect is not null)
+            SetStatus(reconnect);
         else if (!string.IsNullOrWhiteSpace(model.LastError))
             SetStatus(model.LastError);
         else if (client?.IsConnected == true)

@@ -42,6 +42,7 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
     public ReadOnlyMemory<byte> DeathTranslation => ui.Catalog?.Translation("gendata/pause.trn") ?? default;
     public bool IsPlayingMovie => movieDone is not null;
     internal NativeMovie? ObservedMovie => moviePhase == MoviePhase.Playing ? program[nextMovie - 1].Id : null;
+    internal bool ObservedMovieHasPicture => ObservedMovie is not null && rgb.AsSpan().ContainsAnyExcept((byte)0);
     internal bool LoadingArtVisible => cutscene.Visible && backdrop.Texture is not null && !cover.Visible;
     internal bool DeathRestartVisible => restart.Visible;
     public bool BlocksGameplay => IsPlayingMovie || loading.Phase != NativeLoadPhase.Idle;
@@ -155,11 +156,10 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
                 picture.Texture = movieTexture;
                 movieAudio(true);
                 var clock = new NativeMovieClock(reader.Video, step.Loop);
-                if (pack.OpenAudio(step.Id) is { } wave)
-                    audio.StartMovieStream(wave, clock);
+                if (pack.OpenAudio(step.Id) is not { } wave || !audio.StartMovieStream(wave, clock))
+                    clock.Start();
                 mediaClock = clock;
                 mediaLoop = 0;
-                clock.Start();
                 SetMoviePhase(MoviePhase.Playing);
                 return;
             } catch (Exception error) when (IsMovieFileError(error)) {

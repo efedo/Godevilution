@@ -76,7 +76,6 @@ public sealed class NativeAudioOptionsIntegrationTests : IDisposable
         mixer.SetScene(movie);
         Assert.False(Music.Playing);
         var clock = new NativeMovieClock(new(4, 4, 9, 10000), loop: true, new ManualTimeProvider());
-        clock.Start();
         Assert.True(mixer.StartMovieStream(NativeWaveReader.Open(File.OpenRead(wave)), clock));
         var output = mixer.Children.OfType<AudioStreamPlayer>().Single(player => player.Name == "MovieAudio");
         Tick();
@@ -122,7 +121,6 @@ public sealed class NativeAudioOptionsIntegrationTests : IDisposable
         output.TrackBuffer = true;
         var time = new ManualTimeProvider();
         var clock = new NativeMovieClock(new(4, 4, 10, 10000), loop: true, time);
-        clock.Start();
         Assert.True(mixer.StartMovieStream(NativeWaveReader.Open(MovieWave()), clock));
         Tick();
         Assert.InRange(output.Playback!.BufferedFrames, 2400, 2999);
@@ -142,25 +140,28 @@ public sealed class NativeAudioOptionsIntegrationTests : IDisposable
     }
 
     [Fact]
-    public void MovieHandoffAfterMixerUpdateStartsWithTheFirstPcmSample()
+    public void MovieHandoffStartsTheTimelineWhenThePcmIsPrimed()
     {
         InstallPack();
         var output = mixer.Children.OfType<AudioStreamPlayer>().Single(player => player.Name == "MovieAudio");
         output.TrackBuffer = true;
         var time = new ManualTimeProvider();
+        time.AdvanceMilliseconds(30000); // Menu uptime is not movie time.
         var logo = new NativeMovieClock(new(4, 4, 10, 10000), loop: false, time);
         Assert.True(mixer.StartMovieStream(NativeWaveReader.Open(MovieWave()), logo));
-        logo.Start();
         Tick();
+
+        Assert.Equal(1, logo.Position()!.Value.Frame);
+        Assert.True(output.Playing);
 
         // Screen processing starts the next movie after the mixer's turn in this frame.
         var intro = new NativeMovieClock(new(4, 4, 10, 10000), loop: false, time);
         Assert.True(mixer.StartMovieStream(NativeWaveReader.Open(MovieWave()), intro));
-        intro.Start();
         time.AdvanceMilliseconds(25);
         Tick();
 
         Assert.Equal(1, intro.Position()!.Value.Frame);
+        Assert.True(output.Playing);
         Assert.Equal(0f, output.Playback!.FirstPushed!.Value.X);
         Assert.Equal(2, output.Starts);
     }
@@ -200,7 +201,6 @@ public sealed class NativeAudioOptionsIntegrationTests : IDisposable
         var time = new ManualTimeProvider();
         var clock = new NativeMovieClock(new(4, 4, 10, 10000), loop: false, time);
         Assert.True(mixer.StartMovieStream(NativeWaveReader.Open(MovieWave()), clock));
-        clock.Start();
 
         for (var pass = 0; pass < 3; pass++) {
             // The audio driver can mix immediately and the worker can then
@@ -238,7 +238,6 @@ public sealed class NativeAudioOptionsIntegrationTests : IDisposable
         var clock = new NativeMovieClock(new(4, 4, 5, 4000), loop: true, time);
         var wave = NativeAudioTestWave.Pcm([160, 192], rate: 8000);
         Assert.True(mixer.StartMovieStream(NativeWaveReader.Open(new MemoryStream(wave)), clock));
-        clock.Start();
         var playback = output.Playback!;
         Assert.Equal(0.25f, playback.Submitted[0].X);
         Assert.Equal(0.50f, playback.Submitted[1].X);

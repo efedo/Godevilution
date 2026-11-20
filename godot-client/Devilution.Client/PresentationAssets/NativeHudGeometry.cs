@@ -68,6 +68,11 @@ internal static class NativeHudGeometry
         _ => "data/inv/inv",
     };
 
+    internal static string? ReconnectInfo(bool hasWorld, bool? connected, bool leaving)
+        => hasWorld && connected == false && !leaving
+            ? "Connection lost - reconnecting. Gameplay input disabled."
+            : null;
+
     /** Player::UpdateHitPointPercentage / UpdateManaPercentage use the Q6 ratio directly. */
     internal static (int LowerEmpty, int UpperEmpty) FlaskRows(int current, int maximum)
     {
