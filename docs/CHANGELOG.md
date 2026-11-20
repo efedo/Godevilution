@@ -24,6 +24,8 @@ contracts stay in their existing guides.
   Options expose walking volume now that B3 plays footsteps.
 - C2 review keeps multiplayer hero and stash progress across local games, applies native entry levels and name
   rules, and preserves single-player menu pause through reconnects and partial ticks.
+- Menu verification adds trusted dedicated hero transfers, refreshes newer progress on rejoin, and fixes packed join
+  replay, legacy name projection, spell and controller targeting, and authored pickup audio.
 
 - Worker policy: implementers and reviewer move from Sol 6.1 to Sol 6.2, still at `max`
   reasoning through the Codex CLI.

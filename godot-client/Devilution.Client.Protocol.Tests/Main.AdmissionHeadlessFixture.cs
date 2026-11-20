@@ -119,6 +119,7 @@ public partial class Main : IAsyncDisposable
         public bool Visible { get; set; }
         public void SetStatus(string? _) { }
         public void SetSessionMenuTransition(bool _) { }
+        public void ClearItemSelection() { }
     }
     private sealed class HeadlessSetup
     {
@@ -136,6 +137,10 @@ public partial class Main : IAsyncDisposable
         public void Apply(Snapshot? snapshot, double delta, ClientPosition? predicted, uint rate) { }
         public void MarkPresentationEpochPending(ulong revision) { }
         public uint? CombatTargetEntityIdAt(Vector2I _) => 18;
+        public Vector2I? TestDoor { get; set; }
+        public uint? ObjectEntityIdAt(Vector2I tile) => tile == TestDoor ? 88U : null;
+        public uint? WorldItemEntityIdAt(Vector2I _) => null;
+        public uint? PortalEntityIdAt(Vector2I _) => null;
         public bool SetNativeDeathPalette(bool show, bool hell, ReadOnlyMemory<byte> translation) => false;
     }
 }

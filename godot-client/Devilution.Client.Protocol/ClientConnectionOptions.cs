@@ -13,6 +13,8 @@ public sealed record ClientConnectionOptions(
 {
     public string ResumeToken { get; init; } = string.Empty;
     public string GamePassword { get; init; } = string.Empty;
+    public string MultiplayerHeroId { get; init; } = string.Empty;
+    public Google.Protobuf.ByteString MultiplayerHeroHandoff { get; init; } = Google.Protobuf.ByteString.Empty;
     public Devilution.Protocol.V1.GameMode ExpectedGameMode { get; init; }
 
     /** Stable active-content class ID requested only when creating a session. */

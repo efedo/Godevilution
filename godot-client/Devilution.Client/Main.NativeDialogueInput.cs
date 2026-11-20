@@ -17,12 +17,27 @@ public partial class Main
         => TryTalkToQuestMonster(x, y)
             || BeginCombatTargetAttack(world?.CombatTargetEntityIdAt(new(x, y)), viaBinding: true, pad: controller);
 
-    private bool TryTalkToAdjacentQuestMonster(Snapshot snapshot, PlayerSnapshot player)
+    // CtrlUseItem in player_controls.cpp keeps nearby items, objects and travel targets actionable.
+    private bool TrySelectControllerSecondary(Snapshot snapshot, PlayerSnapshot player, out Vector2I tile)
     {
-        if (AuthoritativeMonsterDialogueSelector.SelectAdjacent(snapshot, player) is not { } target)
-            return false;
-        QueueQuestMonsterDialogue(target.Tile.X, target.Tile.Y, target.Dialogue);
-        return true;
+        if (NearbyInteractionTile(player, secondary: true, out tile)) return true;
+        if (AuthoritativeMonsterDialogueSelector.SelectAdjacent(snapshot, player) is { } target)
+            QueueQuestMonsterDialogue(target.Tile.X, target.Tile.Y, target.Dialogue);
+        return false;
+    }
+
+    private bool NearbyInteractionTile(PlayerSnapshot player, bool secondary, out Vector2I target)
+    {
+        for (var dy = -1; dy <= 1; dy++)
+        for (var dx = -1; dx <= 1; dx++) {
+            target = new(player.PositionX + dx, player.PositionY + dy);
+            if (secondary ? world?.ObjectEntityIdAt(target) is not null || world?.WorldItemEntityIdAt(target) is not null
+                    || world?.PortalEntityIdAt(target) is not null || model.WarpTriggerAt(target.X, target.Y)?.Available == true
+                : model.TownerGreetingAt(target.X, target.Y) is not null || model.QuestTownerInteractionAt(target.X, target.Y) is not null)
+                return true;
+        }
+        target = default;
+        return false;
     }
 
     private bool TryTalkToQuestMonster(int x, int y)

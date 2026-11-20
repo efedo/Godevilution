@@ -48,6 +48,14 @@ message ParticipantJoinedRecord {
 	optional string character_name = 5;
 	// Restored from a checkpoint, so a replay must not initialize it again.
 	bool restored = 6;
+	// Server-owned admission input, without the handoff credential or signing key.
+	PackedHeroJoinRecord packed_hero = 7;
+}
+
+message PackedHeroJoinRecord {
+	string module_id = 1;
+	string packed_player = 2;
+	bool replaces_current_hero = 3;
 }
 
 message ParticipantLeftRecord {

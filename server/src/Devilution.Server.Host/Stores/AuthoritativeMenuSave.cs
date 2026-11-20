@@ -96,4 +96,7 @@ public readonly record struct PackedAuthoritativeMenuHero(uint CharacterLevel, s
 public interface IAuthoritativeMenuHeroProvider
 {
     PackedAuthoritativeMenuHero PackMenuHero(string sessionId);
+
+    void RefreshMenuHero(string sessionId, AuthoritativeMenuHero hero)
+        => throw new NotSupportedException("The active game module cannot refresh a multiplayer hero.");
 }

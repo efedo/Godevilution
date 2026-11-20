@@ -287,6 +287,9 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
                 SupportsGameSpeed = true,
                 SupportsSessionMenu = true,
                 SupportsPersistentSessionMenu = true,
+                SupportsNativePlayerNames = true,
+                MultiplayerHeroId = options.MultiplayerHeroId,
+                MultiplayerHeroHandoff = options.MultiplayerHeroHandoff,
                 GamePassword = options.GamePassword,
                 ExpectedGameMode = options.ExpectedGameMode,
             };

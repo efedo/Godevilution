@@ -310,6 +310,10 @@ public sealed class LeasedAuthoritativeGameHostAdapter
         => WithAdapter(adapter => (adapter as IAuthoritativeMenuHeroProvider
             ?? throw new NotSupportedException("The active game module cannot pack multiplayer heroes.")).PackMenuHero(sessionId));
 
+    public void RefreshMenuHero(string sessionId, AuthoritativeMenuHero hero)
+        => WithAdapter(adapter => (adapter as IAuthoritativeMenuHeroProvider
+            ?? throw new NotSupportedException("The active game module cannot refresh multiplayer heroes.")).RefreshMenuHero(sessionId, hero));
+
     public string ExportPlayerSave(string sessionId)
     {
         ThrowIfDisposed();

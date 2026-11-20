@@ -5,12 +5,28 @@ namespace Devilution.Client;
 
 public partial class Main
 {
+    private bool leavingGame;
+
     private async Task ExitCurrentGameAsync()
+    {
+        leavingGame = true;
+        try {
+            await LeaveCurrentGameAsync();
+        } finally {
+            leavingGame = false;
+        }
+    }
+
+    private async Task LeaveCurrentGameAsync()
     {
         if (client is not null || cleanupClient is not null) {
             if (client is { IsConnected: true, PendingCommandCount: 0 } active
                 && !sessionTransition && cleanupClient is null && localSessionWarning is null) {
-                if (active.CanLeaveGame)
+                if (active.CanHandOffMultiplayerHero && activeMenuHero is { Mode: GameMode.Multiplayer } hero) {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                    await heroRoster!.LeaveWithHandoffAsync(hero, active, timeout.Token);
+                } else if (active.CanLeaveGame)
                     await ApplyMenuOperationAsync(SessionMenuOperation.LeaveGame);
                 else if (active is { CanPauseSession: true, SessionPaused: true })
                     await ApplyMenuOperationAsync(SessionMenuOperation.Resume);

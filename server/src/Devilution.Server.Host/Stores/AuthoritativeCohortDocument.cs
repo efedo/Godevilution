@@ -21,6 +21,13 @@ public sealed record AuthoritativeCohortParticipantCheckpoint(
 {
     /** Receipts at or below this client sequence left the bounded window; zero keeps all. */
     public ulong RetiredThroughClientSequence { get; init; }
+    public AuthoritativeMenuHeroBinding? MenuHero { get; init; }
+}
+
+/** Optional roster lineage. It carries archive references only, never a bearer token or a signing key. */
+public sealed record AuthoritativeMenuHeroBinding(Guid? ArchiveRevision, string? HandoffId, ulong HandoffRevision, bool Departed)
+{
+    internal static readonly AuthoritativeMenuHeroBinding Initial = new(null, null, 0, false);
 }
 
 /** One complete, versioned host recovery document. */

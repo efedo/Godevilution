@@ -1,3 +1,4 @@
+using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
 using Godot;
 using Xunit;
@@ -39,18 +40,7 @@ namespace Devilution.Client.Protocol.Tests
         public async Task ControllerAttackAndSecondaryInteractionSendTheQuestDialogue(bool secondary)
         {
             await using var scene = new Main();
-            var snapshot = new Snapshot {
-                Tick = 20,
-                Players = { new PlayerSnapshot { EntityId = 1, LevelId = 1, Life = 64, LifeMaximum = 64 } },
-                Monsters = { new MonsterSnapshot {
-                    EntityId = 18, LevelId = 1, PositionX = 1, PositionY = 0, Alive = true,
-                    HitPoints = 10, MaxHitPoints = 10, IsUnique = true,
-                    UniqueIdentity = "QUEST_MONSTER", DialogueMessageId = 42,
-                } },
-                Quests = { new QuestSnapshot {
-                    QuestId = 3, LevelId = 1, RequiredProgress = 1, CompletionUniqueIdentity = "QUEST_MONSTER",
-                } },
-            };
+            var snapshot = QuestMonsterScene();
             scene.StageTestQuestMonster(snapshot);
             Assert.True(scene.InteractWithTestQuestMonster(secondary));
             Assert.Equal(0, scene.TestAttackCount);
@@ -65,6 +55,57 @@ namespace Devilution.Client.Protocol.Tests
             Assert.Null(scene.TestInteraction);
             Assert.Equal(secondary ? 0 : 1, scene.TestAttackCount);
         }
+
+        [Fact]
+        public async Task ControllerSecondaryUsesTheDoorWhenAQuestMonsterIsAlsoAdjacent()
+        {
+            await using var scene = new Main();
+            scene.StageTestQuestMonster(QuestMonsterScene());
+
+            Assert.Equal(new Vector2I(0, 1), scene.ControllerDoorWithQuestMonster());
+            Assert.Null(scene.TestInteraction);
+        }
+
+        [Theory]
+        [InlineData(false, SpellTargetingKind.CombatEntity)]
+        [InlineData(true, SpellTargetingKind.CombatEntity)]
+        [InlineData(true, SpellTargetingKind.WorldEntity)]
+        public async Task RightClickTargetsTheMonsterWithAnExplicitlyReadiedSpell(bool ready, SpellTargetingKind targeting)
+        {
+            await using var scene = new Main();
+            var snapshot = QuestMonsterScene();
+            snapshot.Monsters[0].DialogueMessageId = 0;
+            snapshot.Players[0].MemorizedSpells.Add(new PlayerSpellLevelSnapshot {
+                SpellId = 2, Level = 1, TargetingKind = targeting,
+            });
+            scene.StageTestQuestMonster(snapshot);
+
+            scene.RightClickWithReadiedTestSpell(ready);
+
+            Assert.Equal(ready ? 0 : 1, scene.TestAttackCount);
+            if (ready) {
+                var cast = Assert.IsType<CastRequested>(scene.ScreenCommand?.CastRequested);
+                Assert.Equal(2U, cast.SpellId);
+                Assert.Equal(18U, cast.TargetEntityId);
+                Assert.Equal(CastSourceKind.MemorizedSpell, cast.Source);
+            } else {
+                Assert.Null(scene.ScreenCommand);
+            }
+        }
+
+        private static Snapshot QuestMonsterScene()
+            => new() {
+                Tick = 20,
+                Players = { new PlayerSnapshot { EntityId = 1, LevelId = 1, Life = 64, LifeMaximum = 64 } },
+                Monsters = { new MonsterSnapshot {
+                    EntityId = 18, LevelId = 1, PositionX = 1, PositionY = 0, Alive = true,
+                    HitPoints = 10, MaxHitPoints = 10, IsUnique = true,
+                    UniqueIdentity = "QUEST_MONSTER", DialogueMessageId = 42,
+                } },
+                Quests = { new QuestSnapshot {
+                    QuestId = 3, LevelId = 1, RequiredProgress = 1, CompletionUniqueIdentity = "QUEST_MONSTER",
+                } },
+            };
     }
 }
 
@@ -91,14 +132,26 @@ namespace Devilution.Client
         }
 
         internal bool InteractWithTestQuestMonster(bool secondary)
-            => secondary ? TryTalkToAdjacentQuestMonster(model.Snapshot!, model.Snapshot!.Players[0])
+            => secondary ? TrySelectControllerSecondary(model.Snapshot!, model.Snapshot!.Players[0], out _) || TestInteraction is not null
                 : BeginBoundAttack(1, 0, controller: true);
+
+        internal Vector2I? ControllerDoorWithQuestMonster()
+        {
+            world!.TestDoor = new(0, 1);
+            return TrySelectControllerSecondary(model.Snapshot!, model.Snapshot!.Players[0], out var result) ? result : null;
+        }
+
+        internal void RightClickWithReadiedTestSpell(bool ready)
+        {
+            if (ready) ReadySpellSource(AuthoritativeSpellSourceSelector.GetSources(model.Snapshot).Single(), armLeftClick: false);
+            HandleRightWorldClick(new Vector2I(1, 0));
+        }
 
         private void QueueInteractionAfterMove(Vector2I _, Command command) => TestInteraction = command;
 
-        private bool BeginCombatTargetAttack(uint? entity, bool viaBinding, bool pad)
+        private bool BeginCombatTargetAttack(uint? entity, bool viaBinding = false, bool pad = false)
         {
-            if (entity is null || !viaBinding || !pad) return false;
+            if (entity is null) return false;
             TestAttackCount++;
             return true;
         }

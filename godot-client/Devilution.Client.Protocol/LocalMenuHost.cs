@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text.Json;
 using Devilution.Protocol;
 using Devilution.Protocol.V1;
+using Google.Protobuf;
 
 namespace Devilution.Client.Protocol;
 
@@ -25,7 +26,9 @@ public sealed record LocalMenuHostRecipe(string Executable, string WorkingDirect
         if (hero.Mode != GameMode.Multiplayer) return 1;
         var id = LocalMultiplayerHeroCheckpoint.Hash(hero.TokenForLocalMultiplayer(MultiplayerRealm));
         var path = LocalMultiplayerHeroCheckpoint.PathForSession(LocalMultiplayerHeroCheckpoint.DirectoryFor(StorageDirectory), id);
-        return LocalMultiplayerHeroCheckpoint.Read(path)?.CharacterLevel ?? 1;
+        var local = LocalMultiplayerHeroCheckpoint.Read(path)?.CharacterLevel ?? 1;
+        var handoff = new LocalHeroRoster(StorageDirectory).ReadHandoff(hero);
+        return handoff.IsEmpty ? local : Math.Max(local, MultiplayerHeroHandoff.ReadPayload(handoff).Hero.CharacterLevel);
     }
 }
 
@@ -106,6 +109,8 @@ public sealed class LocalMenuHost : IAsyncDisposable
                 ResumeToken = token,
                 ContentManifestHash = identity.Content, RulesetIdentityHash = identity.Ruleset,
                 ExpectedGameMode = hero.Mode, GamePassword = password,
+                MultiplayerHeroId = solo ? "" : hero.HandoffId(),
+                MultiplayerHeroHandoff = new LocalHeroRoster(recipe.StorageDirectory).ReadHandoff(hero),
                 RequestedCharacterClassId = hero.ClassId, RequestedCharacterName = hero.Name,
             };
             if (realm is not null) host.Advertise(discoveryDirectory, gameName, difficulty, password.Length != 0, realm);
@@ -152,7 +157,7 @@ public sealed class LocalMenuHost : IAsyncDisposable
     }
 
     public static ClientConnectionOptions JoinOptions(ClientConnectionOptions defaults, LocalMenuHero hero,
-        string address, int port, string password, LocalListedGame? localGame)
+        string address, int port, string password, LocalListedGame? localGame, ByteString? handoff = null)
     {
         var loopback = address == "127.0.0.1" || address.Equals("localhost", StringComparison.OrdinalIgnoreCase);
         var match = loopback && localGame?.Port == port ? localGame : null;
@@ -161,6 +166,8 @@ public sealed class LocalMenuHost : IAsyncDisposable
             ResumeToken = match?.HeroRealm is { } realm
                 ? hero.TokenForLocalMultiplayer(realm) : hero.TokenForMultiplayerHost(address, port),
             GamePassword = password,
+            MultiplayerHeroId = hero.HandoffId(),
+            MultiplayerHeroHandoff = handoff ?? ByteString.Empty,
             RulesetIdentityHash = match?.RulesetHash ?? defaults.RulesetIdentityHash,
             RequestedCharacterName = hero.Name, RequestedCharacterClassId = hero.ClassId,
             ExpectedGameMode = GameMode.Multiplayer,

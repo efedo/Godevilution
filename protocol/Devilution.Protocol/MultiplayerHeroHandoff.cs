@@ -1,0 +1,65 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Google.Protobuf;
+
+namespace Devilution.Protocol;
+
+/** Server-authored packed hero for a group of multiplayer hosts using the same private signing key. */
+public sealed record MultiplayerHeroHandoff(string HeroId, ulong Revision, LocalMultiplayerHeroCheckpoint Hero)
+{
+    public const string KeyVariable = "GODEVILUTION_MULTIPLAYER_HERO_KEY";
+    public const int KeyBytes = 32;
+    public const int MaximumBytes = AuthoritativeProtocolLimits.MaximumEnvelopeBytes - 4096;
+    private const int SignatureBytes = 32;
+
+    public ByteString Seal(ReadOnlySpan<byte> key)
+    {
+        var payload = JsonSerializer.SerializeToUtf8Bytes(this);
+        if (payload.Length > MaximumBytes - SignatureBytes)
+            throw new InvalidDataException("The multiplayer hero is too large to hand off.");
+        var signed = new byte[SignatureBytes + payload.Length];
+        HMACSHA256.HashData(key, payload, signed.AsSpan(0, SignatureBytes));
+        payload.CopyTo(signed.AsSpan(SignatureBytes));
+        return ByteString.CopyFrom(signed);
+    }
+
+    public static MultiplayerHeroHandoff Open(ByteString envelope, ReadOnlySpan<byte> key, string heroId)
+    {
+        if (envelope.Length is <= SignatureBytes or > MaximumBytes)
+            throw new InvalidDataException("The multiplayer hero handoff has an invalid size.");
+        var payload = envelope.Span[SignatureBytes..];
+        Span<byte> hash = stackalloc byte[SignatureBytes];
+        HMACSHA256.HashData(key, payload, hash);
+        if (!CryptographicOperations.FixedTimeEquals(hash, envelope.Span[..SignatureBytes]))
+            throw new InvalidDataException("The multiplayer hero was signed by a host outside this trust group.");
+        var handoff = ReadPayload(envelope);
+        if (handoff.HeroId != heroId)
+            throw new InvalidDataException("The multiplayer hero handoff belongs to a different roster hero.");
+        return handoff;
+    }
+
+    /** Only for a local roster display. The destination host verifies the signature. */
+    public static MultiplayerHeroHandoff ReadPayload(ByteString envelope)
+    {
+        if (envelope.Length is <= SignatureBytes or > MaximumBytes)
+            throw new InvalidDataException("The multiplayer hero handoff has an invalid size.");
+        try {
+            var handoff = JsonSerializer.Deserialize<MultiplayerHeroHandoff>(envelope.Span[SignatureBytes..]);
+            if (handoff is null || !LocalMultiplayerHeroCheckpoint.IsDigest(handoff.HeroId)
+                || handoff.Revision == 0 || handoff.Revision == ulong.MaxValue)
+                throw new InvalidDataException("The multiplayer hero handoff is invalid.");
+            _ = LocalMultiplayerHeroCheckpoint.Validate(handoff.Hero);
+            return handoff;
+        } catch (JsonException error) {
+            throw new InvalidDataException("The multiplayer hero handoff is invalid.", error);
+        }
+    }
+
+    public static byte[]? ReadSigningKey(string? configured)
+    {
+        if (string.IsNullOrEmpty(configured)) return null;
+        if (!LocalMultiplayerHeroCheckpoint.IsDigest(configured))
+            throw new InvalidDataException($"{KeyVariable} must contain 64 hexadecimal characters.");
+        return Convert.FromHexString(configured);
+    }
+}

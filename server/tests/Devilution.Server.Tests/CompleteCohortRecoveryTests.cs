@@ -99,6 +99,12 @@ public sealed partial class CompleteCohortRecoveryTests
                 var pickupResult = Assert.Single(pickupAck.CommandAck.Results);
                 Assert.Equal(CommandStatus.Accepted, pickupResult.Status);
                 Assert.Equal(1UL, pickupResult.ServerReceiptSequence);
+                var pickupAudio = await ReadRequiredEnvelopeAsync(streamA, TestContext.Current.CancellationToken);
+                Assert.Equal(Envelope.PayloadOneofCase.EventBatch, pickupAudio.PayloadCase);
+                var cue = Assert.Single(pickupAudio.EventBatch.AudioEvents);
+                Assert.Equal("sfx/GrabItem", cue.SoundId);
+                Assert.Equal(entityA, cue.RecipientEntityId);
+                Assert.Equal(ClaimedItemEntityId, cue.SourceEntityId);
                 var pickedUpSnapshot = await ReadSnapshotAsync(
                     streamA,
                     TestContext.Current.CancellationToken);

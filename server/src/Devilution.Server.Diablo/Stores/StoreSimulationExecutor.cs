@@ -566,6 +566,10 @@ public sealed class StoreSimulationExecutor
                     .SingleOrDefault(candidate => candidate.SessionId == sessionId)?.Player
                     ?? throw new InvalidDataException("The saved world does not contain the selected hero.");
                 state.Simulation.RestoreNewGameHero(player, savedPlayer);
+                if (packedPlayer is not null) {
+                    // A packed hero starts at the host's status clock. Replay does not publish a first snapshot.
+                    player.LastAppliedTick = state.Runtime.LastAdvancedTick;
+                }
             }
             if (multiplayer && selection.EnforceMultiplayerDifficulty) {
                 var difficulty = DiabloProtocolMapper.ToProtocolDifficulty(state.Simulation.Difficulty);
@@ -899,6 +903,24 @@ public sealed class StoreSimulationExecutor
             var player = active.Simulation.CapturePlayerState(state);
             return new PackedAuthoritativeMenuHero(player.CharacterLevel, DiabloCohortCodec.PackMenuHero(player));
         }));
+
+    /** Restore roster progress into the existing world actor, retaining the owner's ID and command ledger. */
+    public void RefreshMenuHero(string sessionId, AuthoritativeMenuHero hero)
+    {
+        if (!hero.PackedPlayer || hero.SessionId != sessionId || hero.ModuleId != CohortModuleId)
+            throw new InvalidDataException("The saved multiplayer hero belongs to a different participant or module.");
+        var saved = DiabloCohortCodec.UnpackMenuHero(hero.SerializedModuleState);
+        _ = WithActiveState(active => {
+            var requiredLevel = NativeMultiplayerDifficulty.MinimumLevel(DiabloProtocolMapper.ToProtocolDifficulty(active.Simulation.Difficulty));
+            if (saved.CharacterLevel < requiredLevel)
+                throw new InvalidDataException($"Your character must reach level {requiredLevel} to enter this multiplayer game.");
+            active.Runtime.Write(sessionId, player => {
+                active.Simulation.RestoreNewGameHero(player, saved);
+                player.LastAppliedTick = active.Runtime.LastAdvancedTick;
+            });
+            return 0;
+        });
+    }
 
     /** Exports the complete player and authoritative world state for migration. */
     public string ExportSessionState(string sessionId)

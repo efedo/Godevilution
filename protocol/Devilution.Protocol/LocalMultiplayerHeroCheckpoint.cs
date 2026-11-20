@@ -34,16 +34,21 @@ public sealed record LocalMultiplayerHeroCheckpoint(Guid Revision, string Module
             if (file.Length is <= 0 or > MaximumBytes)
                 throw new InvalidDataException("The multiplayer hero archive has an invalid size.");
             var saved = JsonSerializer.Deserialize<LocalMultiplayerHeroCheckpoint>(file);
-            if (saved is not { Format: CurrentFormat, CharacterLevel: >= 1 and <= 50 } || saved.Revision == Guid.Empty
-                || string.IsNullOrEmpty(saved.ModuleId) || !IsDigest(saved.ContentHash) || !IsDigest(saved.RulesetHash)
-                || string.IsNullOrEmpty(saved.PackedPlayer))
-                throw new InvalidDataException("The multiplayer hero archive is invalid.");
-            return saved;
+            return Validate(saved);
         } catch (Exception unavailable) when (unavailable is FileNotFoundException or DirectoryNotFoundException) {
             return null;
         } catch (JsonException malformed) {
             throw new InvalidDataException("The multiplayer hero archive is invalid.", malformed);
         }
+    }
+
+    internal static LocalMultiplayerHeroCheckpoint Validate(LocalMultiplayerHeroCheckpoint? saved)
+    {
+        if (saved is not { Format: CurrentFormat, CharacterLevel: >= 1 and <= 50 } || saved.Revision == Guid.Empty
+            || string.IsNullOrEmpty(saved.ModuleId) || !IsDigest(saved.ContentHash) || !IsDigest(saved.RulesetHash)
+            || string.IsNullOrEmpty(saved.PackedPlayer))
+            throw new InvalidDataException("The multiplayer hero archive is invalid.");
+        return saved;
     }
 
     public void Publish(string path, Guid? expectedRevision)

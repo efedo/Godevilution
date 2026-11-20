@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Devilution.Protocol;
 using Devilution.Protocol.V1;
+using Google.Protobuf;
 
 namespace Devilution.Client.Protocol;
 
@@ -12,6 +13,10 @@ public sealed record LocalMenuHero(Guid Id, string Name, uint ClassId, GameMode 
     public string TokenForMultiplayerHost(string host, int port)
         => Convert.ToHexString(HMACSHA256.HashData(PrivateToken.ToByteArray(), Encoding.UTF8.GetBytes(
             FormattableString.Invariant($"{host.Trim().ToUpperInvariant()}:{port}")))).ToLowerInvariant();
+
+    /** A roster binding for signed transfers, distinct from every endpoint resume credential. */
+    public string HandoffId()
+        => Convert.ToHexString(HMACSHA256.HashData(PrivateToken.ToByteArray(), "multiplayer-hero-handoff"u8)).ToLowerInvariant();
 
     /** The advertised local realm remains stable when a replacement host binds a new port. */
     public string TokenForLocalMultiplayer(string realmId)
@@ -70,6 +75,50 @@ public sealed class LocalHeroRoster(string directory)
         if (hero.Mode == GameMode.Multiplayer) {
             var id = LocalMultiplayerHeroCheckpoint.Hash(hero.TokenForLocalMultiplayer(LocalMultiplayerHeroCheckpoint.RealmFor(root)));
             TryDeleteArchive(LocalMultiplayerHeroCheckpoint.PathForSession(LocalMultiplayerHeroCheckpoint.DirectoryFor(root), id));
+            TryDeleteArchive(HandoffPath(hero));
+        }
+    }
+
+    private string HandoffPath(LocalMenuHero hero)
+        => Path.Combine(LocalMultiplayerHeroCheckpoint.DirectoryFor(root), hero.Id.ToString("N") + ".handoff");
+
+    public ByteString ReadHandoff(LocalMenuHero hero)
+    {
+        if (hero.Mode != GameMode.Multiplayer) return ByteString.Empty;
+        try {
+            using var file = new FileStream(HandoffPath(hero), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            if (file.Length is <= 0 or > MultiplayerHeroHandoff.MaximumBytes)
+                throw new InvalidDataException("The saved multiplayer hero handoff has an invalid size.");
+            return ByteString.FromStream(file);
+        } catch (Exception absent) when (absent is FileNotFoundException or DirectoryNotFoundException) {
+            return ByteString.Empty;
+        }
+    }
+
+    public async Task LeaveWithHandoffAsync(LocalMenuHero hero, AuthoritativeClient client, CancellationToken cancellationToken)
+    {
+        var reply = await client.RequestSessionMenuAsync(SessionMenuOperation.LeaveGame, cancellationToken).ConfigureAwait(false);
+        if (!reply.Accepted)
+            throw new InvalidOperationException(reply.Detail);
+        SaveHandoff(hero, reply.MultiplayerHeroHandoff);
+    }
+
+    /** Called under the existing hero lease, before the client releases the departing session. */
+    public void SaveHandoff(LocalMenuHero hero, ByteString handoff)
+    {
+        if (hero.Mode != GameMode.Multiplayer || MultiplayerHeroHandoff.ReadPayload(handoff).HeroId != hero.HandoffId())
+            throw new InvalidDataException("The multiplayer handoff does not match the selected roster hero.");
+        var path = HandoffPath(hero);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var pending = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try {
+            using (var file = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
+                handoff.WriteTo(file);
+                file.Flush(flushToDisk: true);
+            }
+            File.Move(pending, path, overwrite: true);
+        } finally {
+            File.Delete(pending);
         }
     }
 

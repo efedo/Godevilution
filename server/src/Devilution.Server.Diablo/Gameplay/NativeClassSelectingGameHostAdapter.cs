@@ -101,6 +101,8 @@ public sealed class NativeClassSelectingGameHostAdapter : IAuthoritativeFloorEnt
 
     public PackedAuthoritativeMenuHero PackMenuHero(string sessionId) => Selected.PackMenuHero(sessionId);
 
+    public void RefreshMenuHero(string sessionId, AuthoritativeMenuHero hero) => Selected.RefreshMenuHero(sessionId, hero);
+
     public string ExportPlayerSave(string sessionId) => Selected.ExportPlayerSave(sessionId);
 
     public void ImportPlayerSave(string sessionId, string serializedSave) => Selected.ImportPlayerSave(sessionId, serializedSave);

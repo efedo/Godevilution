@@ -102,6 +102,7 @@ public sealed partial class AuthoritativeTcpServer
                             SaveLoaded = true,
                             CommandReceiptsLoaded = true,
                             SessionDocumentLoaded = true,
+                            MenuHero = participant.MenuHero,
                         });
                 }
                 if (clock is IResumableAuthoritativeClock resumableClock)
@@ -167,6 +168,8 @@ public sealed partial class AuthoritativeTcpServer
             .OrderBy(session => session.Id, StringComparer.Ordinal).ToArray();
         var bindings = roster.Select(session =>
             new AuthoritativeModuleCohortParticipant(session.Id, session.EntityId)).ToArray();
+        var menuHeroes = roster.Where(session => session.MenuHero is not null)
+            .ToDictionary(session => session.Id, session => session.MenuHero!, StringComparer.Ordinal);
         var ledgers = commands.Sessions.ToDictionary(session => session.SessionId, StringComparer.Ordinal);
         if (ledgers.Keys.Any(sessionId => !cohortSessionsById.TryGetValue(sessionId, out var owner)
                 || !owner.ParticipantInitialized))
@@ -176,7 +179,7 @@ public sealed partial class AuthoritativeTcpServer
         return () => {
             var module = encodeModule();
             ValidateCohortBindings(module, identity, commands.CurrentTick, bindings);
-            return ComposeCohortDocument(generation, identity, module, commands, nextEntityId, bindings);
+            return ComposeCohortDocument(generation, identity, module, commands, nextEntityId, bindings, menuHeroes);
         };
     }
 
@@ -187,7 +190,8 @@ public sealed partial class AuthoritativeTcpServer
         AuthoritativeModuleCohortState module,
         AuthoritativeCommandCohortState commands,
         uint nextEntityId,
-        IReadOnlyList<AuthoritativeModuleCohortParticipant> roster)
+        IReadOnlyList<AuthoritativeModuleCohortParticipant> roster,
+        IReadOnlyDictionary<string, AuthoritativeMenuHeroBinding>? menuHeroes = null)
     {
         var ledgers = commands.Sessions.ToDictionary(session => session.SessionId, StringComparer.Ordinal);
         return new AuthoritativeCohortDocument(
@@ -197,11 +201,13 @@ public sealed partial class AuthoritativeTcpServer
             commands.CurrentTick,
             nextEntityId,
             commands.NextServerReceiptSequence,
-            roster.Select(participant => ledgers.TryGetValue(participant.SessionId, out var ledger)
-                ? new AuthoritativeCohortParticipantCheckpoint(participant.SessionId, participant.EntityId, ledger.CommandResults) {
-                    RetiredThroughClientSequence = ledger.RetiredThroughClientSequence,
-                }
-                : new AuthoritativeCohortParticipantCheckpoint(participant.SessionId, participant.EntityId, [])).ToArray(),
+            roster.Select(participant => {
+                var ledger = ledgers.GetValueOrDefault(participant.SessionId);
+                return new AuthoritativeCohortParticipantCheckpoint(participant.SessionId, participant.EntityId, ledger?.CommandResults ?? []) {
+                    RetiredThroughClientSequence = ledger?.RetiredThroughClientSequence ?? 0,
+                    MenuHero = menuHeroes?.GetValueOrDefault(participant.SessionId),
+                };
+            }).ToArray(),
             module.SerializedState);
     }
 
@@ -369,43 +375,51 @@ public sealed partial class AuthoritativeTcpServer
     private ProtocolError? PrepareCohortSessionCore(SessionState session, ClientHello hello)
     {
         RequireCohortHealthy();
-        if (!session.ParticipantInitialized) {
-            var initializer = participantInitializer
-                ?? throw new NotSupportedException("Complete-cohort admission requires explicit participant initialization.");
-            var adapter = RequireCohortAdapter();
-            var before = adapter.CaptureCohortState();
-            try {
+        var alreadyJoined = session.ParticipantInitialized;
+        var adapter = RequireCohortAdapter();
+        AuthoritativeModuleCohortState? before = null;
+        try {
+            var hero = ReadMenuHero(session, hello, out var binding);
+            if (!alreadyJoined || hero is not null) {
+                before = adapter.CaptureCohortState();
                 var selection = new AuthoritativeParticipantSelection(hello.HasRequestedCharacterClassId
                     ? hello.RequestedCharacterClassId : null) {
                     CharacterName = hello.HasRequestedCharacterName ? hello.RequestedCharacterName : null,
                     EntityId = session.EntityId,
-                    MenuHero = ReadMenuHero(session),
+                    MenuHero = hero,
                     EnforceMultiplayerDifficulty = true,
                 };
-                initializer.InitializeParticipant(session.Id, selection);
-                CommandLog?.RecordJoin(session.Id, session.EntityId, commandServer.CurrentTick, selection);
+                if (alreadyJoined)
+                    ((IAuthoritativeMenuHeroProvider)gameAdapter!).RefreshMenuHero(session.Id, hero!);
+                else
+                    (participantInitializer ?? throw new NotSupportedException("Cohort admission requires participant initialization."))
+                        .InitializeParticipant(session.Id, selection);
+                CommandLog?.RecordJoin(session.Id, session.EntityId, commandServer.CurrentTick, selection, refreshMenuHero: alreadyJoined);
                 session.ParticipantInitialized = true;
-            } catch (Exception failure) {
-                // Only a proven non-mutating rejection is recoverable. Never
-                // roll the allocator backwards or retain a stale reservation.
-                try {
+            }
+            session.MenuHero = binding;
+        } catch (Exception failure) {
+            // A failed refresh cannot roll back or remove the existing cohort participant.
+            try {
+                if (before is not null) {
                     var after = adapter.CaptureCohortState();
                     if (before.ModuleId != after.ModuleId || before.FormatVersion != after.FormatVersion
                         || before.Tick != after.Tick || before.SerializedState != after.SerializedState
                         || !before.Participants.SequenceEqual(after.Participants))
                         throw new InvalidDataException("Failed participant admission changed the authoritative cohort.");
+                }
+                if (!alreadyJoined) {
                     cohortSessionsById.Remove(session.Id);
                     sessionsByToken.TryRemove(session.Token, out _);
                     PublishCohortCore(force: true);
-                } catch (Exception cleanupFailure) {
-                    FenceCohort(failure);
-                    try { failure.Data["CohortAdmissionCleanupFailure"] = cleanupFailure; } catch { }
-                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
                 }
-                return new ProtocolError { Code = ProtocolErrorCode.InvalidMessage, Detail = failure.Message };
+            } catch (Exception cleanupFailure) {
+                FenceCohort(failure);
+                try { failure.Data["CohortAdmissionCleanupFailure"] = cleanupFailure; } catch { }
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
             }
+            return new ProtocolError { Code = ProtocolErrorCode.InvalidMessage, Detail = failure.Message };
         }
-        session.MenuHeroPackedOnExit = false;
         AdvanceCurrentTickCore();
         return null;
     }

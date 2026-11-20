@@ -95,6 +95,8 @@ message SessionMenuAck {
 	bool paused = 3;
 	uint64 effective_tick = 4;
 	string detail = 5;
+	// Signed packed hero for a negotiated multiplayer handoff.
+	bytes multiplayer_hero_handoff = 6;
 }
 
 message ClientHello {
@@ -125,6 +127,10 @@ message ClientHello {
 	GameMode expected_game_mode = 15;
 	// Understands session-bound pause and the explicit Leave Game operation.
 	bool supports_persistent_session_menu = 16;
+	bool supports_native_player_names = 17;
+	// Stable roster binding, independent of the endpoint's resume token.
+	string multiplayer_hero_id = 18;
+	bytes multiplayer_hero_handoff = 19;
 }
 
 message ServerHello {
@@ -167,6 +173,7 @@ message ServerHello {
 	bool session_paused = 22;
 	// Leave Game relinquishes pause or durably packs a local multiplayer hero.
 	bool supports_leave_game = 23;
+	bool supports_multiplayer_hero_handoff = 24;
 }
 
 enum CommandSchedulingMode {
