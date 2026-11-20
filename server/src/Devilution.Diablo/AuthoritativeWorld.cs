@@ -682,6 +682,7 @@ public sealed class AuthoritativeLevel
 
     /** Only populated on the presentation projection, outside retained geometry and gameplay hashes. */
     public uint? NativePaletteVariant { get; internal init; }
+    public IReadOnlyList<ushort> NativeAutomapTiles { get; internal init; } = [];
 
     /** Effective native DUN d-piece IDs retained for authoritative set-piece mutations. */
     public IReadOnlyList<ushort> NativePieceLayer { get; }

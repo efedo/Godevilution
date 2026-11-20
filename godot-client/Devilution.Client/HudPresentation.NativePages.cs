@@ -20,8 +20,9 @@ public partial class HudPresentation
     }
     private Label? nativeDialogueText, nativeQuestText;
     private readonly List<Button> nativeSpellRows = [];
-    private readonly List<Label> nativeSpellTitles = [], nativeSpellDetails = [];
-    private readonly List<Label> nativeCharacterLabels = [];
+    private readonly List<Label> nativeSpellTitles = [], nativeSpellDetails = [], nativeSpellLevels = [], nativeSpellPower = [];
+    private readonly Texture2D?[] nativeBookIcons = new Texture2D?[7];
+    private readonly bool[] nativeBookHighlighted = new bool[7];
     private readonly Button[] nativeStatButtons = new Button[4];
     private readonly Button[] nativeSpellTabs = new Button[4];
     private readonly Label[] nativeStatValues = new Label[8];
@@ -45,33 +46,20 @@ public partial class HudPresentation
     {
         nativeLeftPanel = CreateNativeSidePanel("NativeLeftPanel");
         nativeRightPanel = CreateNativeSidePanel("NativeRightPanel");
-        nativeCharacterSheet = AddNativeBoard(nativeLeftPanel, "NativeCharacterSheet", "data/charbg");
-        nativeIdentity = NativeField(nativeCharacterSheet, new(9, 14, 150, 24));
-        nativeClass = NativeField(nativeCharacterSheet, new(161, 14, 149, 24));
-        nativeLevel = NativeField(nativeCharacterSheet, new(57, 52, 57, 24));
-        nativeExperience = NativeField(nativeCharacterSheet, new(211, 52, 99, 24));
-        nativeNextExperience = NativeField(nativeCharacterSheet, new(211, 80, 99, 24));
-        nativeGold = NativeField(nativeCharacterSheet, new(211, 127, 99, 24));
-        foreach (var caption in NativeCharacterPanelLayout.Captions) {
-            var label = NativeField(nativeCharacterSheet, caption.Bounds);
-            label.Text = caption.Text;
-            label.ClipText = false;
-            label.AutowrapMode = TextServer.AutowrapMode.Word;
-            label.HorizontalAlignment = caption.Centered ? HorizontalAlignment.Center : HorizontalAlignment.Right;
-            label.AddThemeConstantOverride("line_spacing", 0);
-            label.AddThemeConstantOverride("shadow_offset_x", -2);
-            label.AddThemeConstantOverride("shadow_offset_y", 2);
-            label.AddThemeColorOverride("font_shadow_color", Colors.Black);
-            label.AddThemeColorOverride("font_color", Colors.White);
-            nativeCharacterLabels.Add(label);
-        }
+        nativeCharacterSheet = AddNativeBoard(nativeLeftPanel, "NativeCharacterSheet", "data/char");
+        nativeIdentity = NativeCharacterValue(new(9, 14, 150, 24));
+        nativeClass = NativeCharacterValue(new(161, 14, 149, 24));
+        nativeLevel = NativeCharacterValue(new(57, 52, 57, 24));
+        nativeExperience = NativeCharacterValue(new(211, 52, 99, 24));
+        nativeNextExperience = NativeCharacterValue(new(211, 80, 99, 24));
+        nativeGold = NativeCharacterValue(new(211, 127, 99, 24));
         string[] attributeNames = ["Strength", "Magic", "Dexterity", "Vitality"];
         PlayerAttribute[] attributes = [PlayerAttribute.Strength, PlayerAttribute.Magic, PlayerAttribute.Dexterity, PlayerAttribute.Vitality];
         for (var i = 0; i < attributeNames.Length; i++) {
             var y = NativeCharacterPanelLayout.AttributeRows[i];
-            nativeStatValues[2 * i] = NativeField(nativeCharacterSheet, new(88, y, 45, 24));
+            nativeStatValues[2 * i] = NativeCharacterValue(new(88, y, 45, 24));
             nativeStatValues[2 * i].Name = $"Native{attributeNames[i]}Base";
-            nativeStatValues[2 * i + 1] = NativeField(nativeCharacterSheet, new(135, y, 45, 24));
+            nativeStatValues[2 * i + 1] = NativeCharacterValue(new(135, y, 45, 24));
             var attribute = attributes[i];
             var button = new Button { Name = $"NativeAllocate{attribute}", Flat = true, FocusMode = Control.FocusModeEnum.None,
                 TooltipText = $"Increase {attribute}", Disabled = true, Visible = false };
@@ -85,13 +73,13 @@ public partial class HudPresentation
             nativeCharacterSheet.AddChild(button);
             nativeStatButtons[i] = button;
         }
-        nativeStatPoints = NativeField(nativeCharacterSheet, new(88, 248, 45, 24));
-        nativeLife = NativeField(nativeCharacterSheet, new(88, 284, 45, 24));
-        nativeMana = NativeField(nativeCharacterSheet, new(88, 312, 45, 24));
-        nativeCurrentLife = NativeField(nativeCharacterSheet, new(135, 284, 45, 24));
-        nativeCurrentMana = NativeField(nativeCharacterSheet, new(135, 312, 45, 24));
+        nativeStatPoints = NativeCharacterValue(new(88, 248, 45, 24));
+        nativeLife = NativeCharacterValue(new(88, 284, 45, 24));
+        nativeMana = NativeCharacterValue(new(88, 312, 45, 24));
+        nativeCurrentLife = NativeCharacterValue(new(135, 284, 45, 24));
+        nativeCurrentMana = NativeCharacterValue(new(135, 312, 45, 24));
         for (var i = 0; i < nativeCombatValues.Length; i++)
-            nativeCombatValues[i] = NativeField(nativeCharacterSheet, new(253, NativeCharacterPanelLayout.CombatRows[i], 57, 24));
+            nativeCombatValues[i] = NativeCharacterValue(new(253, NativeCharacterPanelLayout.CombatRows[i], 57, 24));
         BuildNativeSpellbook();
         BuildNativeInventory();
 
@@ -164,6 +152,13 @@ public partial class HudPresentation
         return field;
     }
 
+    private Label NativeCharacterValue(NativeUiRect field)
+    {
+        var label = NativeField(nativeCharacterSheet!, NativeCharacterPanelLayout.ValueArea(field));
+        label.AddThemeColorOverride("font_color", Colors.White);
+        return label;
+    }
+
     private void BuildNativeSpellbook()
     {
         nativeSpellbook = AddNativeBoard(nativeRightPanel!, "NativeSpellbook", "data/spellbk");
@@ -174,24 +169,29 @@ public partial class HudPresentation
             var i = row;
             var button = new Button {
                 Name = $"NativeSpellRow{i}", Flat = true, Alignment = HorizontalAlignment.Left,
-                ClipText = true, IconAlignment = HorizontalAlignment.Left, ExpandIcon = false,
-                VerticalIconAlignment = VerticalAlignment.Center, FocusMode = Control.FocusModeEnum.None,
+                FocusMode = Control.FocusModeEnum.None,
             };
             var bounds = NativeSpellbookDetails.Row(row);
-            button.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
             Place(button, bounds.Icon);
+            button.Draw += () => {
+                if (nativeBookIcons[i] is not { } icon) return;
+                button.DrawTexture(icon, Vector2.Zero);
+                if (nativeBookHighlighted[i]) {
+                    var border = new Rect2(1, 1, icon.GetWidth() - 2, icon.GetHeight() - 2);
+                    button.DrawRect(border, nativeUi!.PaletteColor(nativePalette, 146), false, 2);
+                }
+            };
             button.Pressed += () => {
                 if (NativeBookSource(i) is { } source) NativeSpellReadied?.Invoke(source);
             };
             nativeSpellbook.AddChild(button);
             nativeSpellRows.Add(button);
-            var title = NativeField(nativeSpellbook, bounds.Title);
+            var title = NativeBookLine(bounds.Title, HorizontalAlignment.Left);
             title.Name = $"NativeSpellTitle{i}";
-            title.HorizontalAlignment = HorizontalAlignment.Left;
             nativeSpellTitles.Add(title);
-            var detail = NativeField(nativeSpellbook, bounds.Detail);
-            detail.HorizontalAlignment = HorizontalAlignment.Left;
-            nativeSpellDetails.Add(detail);
+            nativeSpellDetails.Add(NativeBookLine(bounds.Detail, HorizontalAlignment.Left));
+            nativeSpellLevels.Add(NativeBookLine(bounds.Title, HorizontalAlignment.Right));
+            nativeSpellPower.Add(NativeBookLine(bounds.Detail, HorizontalAlignment.Right));
         }
         for (var tab = 0; tab < nativeSpellTabs.Length; tab++) {
             var i = tab;
@@ -204,6 +204,14 @@ public partial class HudPresentation
             nativeSpellbook.AddChild(button);
             nativeSpellTabs[tab] = button;
         }
+    }
+
+    private Label NativeBookLine(NativeUiRect bounds, HorizontalAlignment alignment)
+    {
+        var label = NativeField(nativeSpellbook!, bounds);
+        label.HorizontalAlignment = alignment;
+        label.AddThemeColorOverride("font_color", Colors.White);
+        return label;
     }
 
     private AuthoritativeSpellSource? NativeBookSource(int row)
@@ -251,17 +259,19 @@ public partial class HudPresentation
             var source = NativeBookSource(i);
             var detail = nativeSpellDetails[i];
             var title = nativeSpellTitles[i];
-            button.Visible = title.Visible = detail.Visible = source is not null;
+            var level = nativeSpellLevels[i];
+            var power = nativeSpellPower[i];
+            button.Visible = title.Visible = detail.Visible = level.Visible = power.Visible = source is not null;
             button.Disabled = source is null || !currentClientConnected;
             if (source is not null && currentPlayer is { } player) {
+                var info = catalog.SpellInfo(source.SpellId);
+                var lines = NativeSpellbookDetails.Describe(source, player, info);
                 title.Text = NativeSpellbookDetails.Title(source);
-                detail.Text = NativeSpellbookDetails.Describe(source, player, catalog.SpellInfo(source.SpellId));
-                button.Icon = NativeSpellIcon(catalog, "data/spelli2", source, spellbook: true);
-                button.TooltipText = $"{title.Text}\n{detail.Text}";
-                if (source.Key == nativeSelectedSpell?.Key)
-                    title.AddThemeColorOverride("font_color", highContrastToggle.ButtonPressed ? Colors.White : new Color("fff4ad"));
-                else
-                    title.RemoveThemeColorOverride("font_color");
+                (detail.Text, level.Text, power.Text) = lines;
+                nativeBookIcons[i] = NativeSpellIcon(catalog, "data/spelli2", source, spellbook: true);
+                nativeBookHighlighted[i] = source.Key == nativeSelectedSpell?.Key;
+                button.TooltipText = title.Text;
+                button.QueueRedraw();
             }
         }
         nativeSpellbook.QueueRedraw();
@@ -274,33 +284,6 @@ public partial class HudPresentation
         var color = NativeSpellIconPresentation.Color(source, currentPlayer, catalog.SpellInfo(spellId), spellbook);
         return nativeUi!.Frame(id, NativeHudGeometry.SpellFrame(spellId, sheet.Frames.Count), nativePalette,
             NativeUiSpellColor.Id(color));
-    }
-
-    private void BuildNativeDialogue()
-    {
-        nativeDialogue = new Control {
-            Name = "NativeDialogue", Size = new Vector2(591, 303), Visible = false, ZIndex = 8,
-            TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
-        };
-        nativeDialogue.VisibilityChanged += () => {
-            if (!nativeDialogue.Visible)
-                NativeDialogueDismissed?.Invoke();
-        };
-        nativeDialogue.Draw += () => DrawNativeFrame(nativeDialogue, "data/textbox", 0, Vector2.Zero);
-        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        Place(scroll, new(25, 21, 541, 250));
-        nativeDialogueText = new Label {
-            Name = "NativeDialogueText", AutowrapMode = TextServer.AutowrapMode.WordSmart, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            MouseFilter = Control.MouseFilterEnum.Ignore, Modulate = new Color("f0cc70"),
-        };
-        nativeDialogueText.AddThemeFontSizeOverride("font_size", 30);
-        scroll.AddChild(nativeDialogueText);
-        nativeDialogue.AddChild(scroll);
-        var close = new Button { Name = "CloseNativeDialogue", Text = "Continue", Flat = true };
-        Place(close, new(240, 271, 111, 24));
-        close.Pressed += nativeDialogue.Hide;
-        nativeDialogue.AddChild(close);
-        AddChild(nativeDialogue);
     }
 
     private void ApplyNativeHudPages(Snapshot? snapshot, PlayerSnapshot? player, IReadOnlyList<GameEvent> events, ulong eventEnd)
@@ -355,17 +338,12 @@ public partial class HudPresentation
         nativeLastDialogue = latest;
         nativeTalkText = AuthoritativeDialoguePresentation.Format(latest.Dialogue);
         if (nativeTalkOpen) nativePanel!.QueueRedraw();
-        if (TryShowNativeResidentMenu(snapshot, player, latest.Dialogue) || player.ActiveStoreId != 0) return;
-        ShowNativeDialogue(nativeTalkText);
+        if (TryShowNativeResidentMenu(snapshot, player, latest.Dialogue)
+            || NativeTownStorePresentation.ForGreeting(snapshot, player, latest.Dialogue) is not null) return;
+        var speech = NativeTownDialogue.Speech(latest.Dialogue.MessageId);
+        if (speech is { Scroll: false } && speech.Text.Trim() == latest.Dialogue.Text.Trim()) return;
+        ShowNativeDialogue(latest.Dialogue.Text.Length != 0 ? latest.Dialogue.Text : nativeTalkText,
+            speech is not null ? NativeSpeechDuration?.Invoke(speech.Symbol) : null);
     }
 
-    private void ShowNativeDialogue(string text)
-    {
-        if (nativeDialogue is null) return;
-        nativeDialogueText!.Text = text;
-        if (nativeUi?.Font(30, nativePalette) is { } font)
-            nativeDialogueText.AddThemeFontOverride("font", font);
-        nativeDialogue.Show();
-        layoutDirty = true;
-    }
 }

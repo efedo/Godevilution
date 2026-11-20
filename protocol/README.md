@@ -272,6 +272,11 @@ Windows toolchain command.
   native set-piece presentation, the updated coarse layer is delivered through
   the next authoritative level-geometry snapshot; clients must replace their
   cached layer rather than infer a local map transition.
+- `LevelGeometrySnapshot.native_automap_tiles` optionally supplies the native
+  40x40 dungeon grid for admitted generated floors. It is presentation-only
+  and separate from the saved fine geometry and canonical hash.
+- `StoreItemServiceQuotes.sell` reports the gold paid for the referenced item.
+  This live hint is optional and does not authorize a transaction.
 - `Snapshot.set_level_object_origins` carries the server-owned origins for
   runtime-generated set-piece object groups. Entries are keyed by validated
   set-level ID and include the runtime level plus origin cell; relative

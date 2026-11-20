@@ -11,9 +11,17 @@ public partial class HudPresentation
     private Label? nativeStoreTitle, nativeStoreGold;
     private VBoxContainer? nativeStoreChoices;
     private ItemList? nativeStoreItems;
-    private Button? nativeStoreSubmit, nativeStoreBack, nativeStoreLeave;
+    private Button? nativeStoreSubmit, nativeStoreBack, nativeStoreLeave, nativeSellYes, nativeSellNo;
+    private Label? nativeSellPrompt, nativeSellItem, nativeSellPrice;
+    private readonly NativeSaleConfirmation nativeSale = new();
     private NativeResidentMenu? nativeResident;
-    private string? nativeResidentText;
+    private ScrollContainer? nativeTownTopics;
+    private VBoxContainer? nativeTownTopicRows;
+    private IReadOnlyList<QuestSnapshot> nativeTownQuests = [];
+    private (int Resident, object Quests)? nativeTopicKey;
+    private uint nativeGossipSeed;
+    private uint? nativeGossipViewer;
+    private bool NativeStoreIsList => nativeStoreMode is not (NativeStoreAction.Menu or NativeStoreAction.Talk);
     private uint nativeStoreId;
     private NativeStoreAction nativeStoreMode;
     private StoreSnapshot? nativeStoreStock;
@@ -23,7 +31,8 @@ public partial class HudPresentation
     private (NativeStoreAction Mode, StoreSnapshot? Stock, object? Inventory, object? Belt, object? Equipment)? nativeStoreListKey;
 
     private sealed record NativeStoreRow(uint? StoreSlot, PlayerItemReference? Item, uint Seed,
-        ItemStateSnapshot? State, string Text, bool Payable, string? Quote = null);
+        ItemStateSnapshot? State, string Text, bool Payable, uint? Price = null, string? Quote = null);
+    private bool NativeTownStoreOpen => nativeShopBehindDialogue || nativeTownStore?.Visible == true;
     internal bool NativeTownStoreVisible => nativeTownStore?.IsVisibleInTree() == true;
 
     private void BuildNativeTownStore()
@@ -32,7 +41,7 @@ public partial class HudPresentation
             TextureFilter = CanvasItem.TextureFilterEnum.Nearest, MouseFilter = Control.MouseFilterEnum.Stop };
         nativeTownStore = panel;
         panel.Draw += () => {
-            var list = nativeStoreMode != NativeStoreAction.Menu;
+            var list = NativeStoreIsList;
             DrawNativeFrame(panel, list ? "data/textbox" : "data/textbox2", 0, Vector2.Zero);
             panel.DrawRect(new Rect2(3, 3, panel.Size.X - 6, panel.Size.Y - 6), new Color(0, 0, 0, 0.45f));
         };
@@ -45,6 +54,12 @@ public partial class HudPresentation
         nativeStoreChoices.AddThemeConstantOverride("separation", 3);
         Place(nativeStoreChoices, new(15, 80, 241, 170));
         panel.AddChild(nativeStoreChoices);
+        nativeTownTopics = new ScrollContainer { Name = "NativeStoreTopics", Visible = false,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        Place(nativeTownTopics, new(15, 65, 241, 185));
+        nativeTownTopicRows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        nativeTownTopics.AddChild(nativeTownTopicRows);
+        panel.AddChild(nativeTownTopics);
         foreach (var action in Enum.GetValues<NativeStoreAction>()) {
             if (action == NativeStoreAction.Menu) continue;
             var button = new Button {
@@ -65,11 +80,24 @@ public partial class HudPresentation
             UpdateNativeStoreSubmit();
         };
         nativeStoreItems.ItemActivated += _ => SubmitNativeStoreSelection();
+        nativeStoreItems.ClipContents = true;
+        nativeStoreItems.Draw += DrawNativeStorePrices;
+        nativeStoreItems.GetVScrollBar().ValueChanged += _ => nativeStoreItems.QueueRedraw();
         Place(nativeStoreItems, new(27, 74, 537, 180));
         panel.AddChild(nativeStoreItems);
         nativeStoreSubmit = AddNativeStoreButton(panel, "NativeStoreSubmit", "Select item", SubmitNativeStoreSelection);
         nativeStoreBack = AddNativeStoreButton(panel, "NativeStoreBack", "Back", () => SetNativeStoreMode(NativeStoreAction.Menu));
         nativeStoreLeave = AddNativeStoreButton(panel, "NativeStoreLeave", "Leave", DismissNativeTownStore);
+        nativeSellItem = NativeField(panel, new(46, 107, 397, 24));
+        nativeSellItem.HorizontalAlignment = HorizontalAlignment.Left;
+        nativeSellPrice = NativeField(panel, new(455, 107, 85, 24));
+        nativeSellPrice.HorizontalAlignment = HorizontalAlignment.Right;
+        nativeSellPrompt = NativeField(panel, new(30, 165, 531, 24));
+        nativeSellPrompt.Text = "Are you sure you want to sell this item?";
+        nativeSellYes = AddNativeStoreButton(panel, "NativeStoreConfirmSale", "Yes", ConfirmNativeSale);
+        nativeSellNo = AddNativeStoreButton(panel, "NativeStoreCancelSale", "No", () => CancelNativeSale());
+        Place(nativeSellYes, new(230, 201, 131, 24));
+        Place(nativeSellNo, new(230, 233, 131, 24));
     }
 
     private static Button AddNativeStoreButton(Control parent, string name, string text, Action onPressed)
@@ -108,11 +136,11 @@ public partial class HudPresentation
     {
         if (nativeTownStore?.Visible != true) return;
         var rect = NativeTownStorePresentation.Place((int)(size.X / scale), (int)(main.Position.Y / scale),
-            nativeStoreMode != NativeStoreAction.Menu);
+            NativeStoreIsList);
         nativeTownStore.Scale = new Vector2(scale, scale);
         nativeTownStore.Position = new Vector2(rect.X, rect.Y) * scale;
         nativeTownStore.Size = new Vector2(rect.Width, rect.Height);
-        var list = nativeStoreMode != NativeStoreAction.Menu;
+        var list = NativeStoreIsList;
         Place(nativeStoreTitle!, new(10, 12, rect.Width - 20, 32));
         Place(nativeStoreGold!, new(10, 46, rect.Width - 20, 20));
         Place(nativeStoreSubmit!, new(143, 263, 305, 28));
@@ -127,7 +155,6 @@ public partial class HudPresentation
         // The explicit temporary Trade/Routes controls remain usable alongside the native interface.
         if (sidePanel!.Visible) return false;
         nativeResident = resident;
-        nativeResidentText = nativeTalkText;
         nativeStoreId = player.ActiveStoreId != 0 ? player.ActiveStoreId : resident.StoreId;
         ShowNativeTownStore();
         SetNativeStoreMode(NativeStoreAction.Menu);
@@ -137,10 +164,9 @@ public partial class HudPresentation
     private void ShowNativeStore(uint id)
     {
         if (nativeTownStore is null) return;
-        if (nativeTownStore.Visible && nativeStoreId == id) return;
+        if (NativeTownStoreOpen && nativeStoreId == id) return;
         nativeStoreId = id;
         nativeResident = NativeTownStorePresentation.ForStore(id);
-        nativeResidentText = null;
         ShowNativeTownStore();
         SetNativeStoreMode(NativeStoreAction.Menu);
     }
@@ -152,9 +178,16 @@ public partial class HudPresentation
         nativeTownStore!.Show();
     }
 
+    private void BackNativeTownStore()
+    {
+        if (CancelNativeSale()) return;
+        if (nativeStoreMode != NativeStoreAction.Menu) SetNativeStoreMode(NativeStoreAction.Menu);
+        else DismissNativeTownStore();
+    }
+
     private void DismissNativeTownStore()
     {
-        if (currentClient?.PendingCommandCount > 0) return;
+        if (CancelNativeSale() || currentClient?.PendingCommandCount > 0) return;
         if (currentClientConnected && currentPlayer?.ActiveStoreId > 0) {
             CloseStoreRequested?.Invoke();
             return;
@@ -166,16 +199,19 @@ public partial class HudPresentation
     {
         nativeTownStore?.Hide();
         nativeResident = null;
-        nativeResidentText = null;
+        nativeShopBehindDialogue = false;
+        nativeTopicKey = null;
         nativeStoreId = 0;
         nativeStoreStock = null;
         nativeStoreSelection = null;
         nativeStoreListKey = null;
+        nativeSale.Cancel();
     }
 
     private void SetNativeStoreMode(NativeStoreAction action)
     {
         nativeStoreMode = action;
+        nativeSale.Cancel();
         nativeStoreSelection = null;
         nativeStoreListKey = null;
         layoutDirty = true;
@@ -187,7 +223,7 @@ public partial class HudPresentation
     private void SelectNativeStoreAction(NativeStoreAction action)
     {
         if (action == NativeStoreAction.Talk) {
-            if (nativeResidentText is { } text) ShowNativeDialogue(text);
+            SetNativeStoreMode(action);
             return;
         }
         if (!currentClientConnected || currentClient?.PendingCommandCount != 0) return;
@@ -210,16 +246,29 @@ public partial class HudPresentation
             return;
         }
 
-        var list = nativeStoreMode != NativeStoreAction.Menu;
-        nativeStoreChoices!.Visible = !list;
-        nativeStoreItems!.Visible = nativeStoreBack!.Visible = nativeStoreSubmit!.Visible = list;
-        nativeStoreLeave!.Disabled = currentClient?.PendingCommandCount > 0;
+        var list = NativeStoreIsList;
+        var confirming = nativeSale.Offer is not null;
+        var topicsOpen = nativeStoreMode == NativeStoreAction.Talk;
+        nativeStoreChoices!.Visible = !list && !topicsOpen;
+        nativeTownTopics!.Visible = topicsOpen;
+        nativeStoreItems!.Visible = nativeStoreSubmit!.Visible = list && !confirming;
+        nativeStoreBack!.Visible = topicsOpen || list && !confirming;
+        nativeStoreLeave!.Visible = !topicsOpen && !confirming;
+        nativeStoreLeave.Disabled = currentClient?.PendingCommandCount > 0;
+        nativeSellPrompt!.Visible = nativeSellItem!.Visible = nativeSellPrice!.Visible =
+            nativeSellYes!.Visible = nativeSellNo!.Visible = confirming;
         nativeStoreGold!.Text = list ? $"Gold {player.Gold:N0}" : "Would you like to:";
+        if (topicsOpen && nativeResident is { } residentSpeaker) {
+            nativeStoreTitle!.Text = $"Talk to {residentSpeaker.Name}";
+            nativeStoreGold!.Text = "";
+            UpdateNativeTownTopics(residentSpeaker);
+            return;
+        }
         if (!list) {
             nativeStoreTitle!.Text = nativeResident?.Title ?? "Shop";
             var actions = NativeTownStorePresentation.Actions(nativeResident, nativeStoreId, stock).ToHashSet();
             foreach (var (action, button) in nativeStoreButtons) {
-                button.Visible = actions.Contains(action) && (action != NativeStoreAction.Talk || nativeResidentText is not null);
+                button.Visible = actions.Contains(action);
                 if (action == NativeStoreAction.Talk && nativeResident is { } resident)
                     button.Text = $"Talk to {resident.Name}";
             }
@@ -234,7 +283,41 @@ public partial class HudPresentation
         nativeStoreTitle!.Text = stock?.StoreId != nativeStoreId
             ? currentClient?.PendingCommandCount > 0 ? "Opening shop?" : "The shop is closed"
             : nativeStoreRows.Count == 0 ? "No items available" : NativeStoreLabel(nativeStoreMode);
+        if (nativeSale.Offer is { } offer) {
+            var current = nativeStoreRows.Find(row => SaleOffer(row) == offer);
+            nativeSellItem!.Text = current?.Text ?? "This offer is no longer available.";
+            nativeSellPrice!.Text = current?.Price?.ToString("N0") ?? "";
+            nativeSellYes!.Disabled = current is null || currentClient?.PendingCommandCount != 0;
+        }
         UpdateNativeStoreSubmit();
+    }
+
+    private void ObserveNativeTownTopics(Snapshot? snapshot, PlayerSnapshot? player)
+    {
+        nativeTownQuests = snapshot?.Quests ?? (IReadOnlyList<QuestSnapshot>)Array.Empty<QuestSnapshot>();
+        uint? viewer = player?.LevelId == 0 ? player.EntityId : null;
+        if (nativeGossipViewer == viewer) return;
+        nativeGossipViewer = viewer;
+        nativeGossipSeed = (uint)Random.Shared.Next();
+        nativeTopicKey = null;
+    }
+
+    private void UpdateNativeTownTopics(NativeResidentMenu resident)
+    {
+        var key = (resident.Towner, (object)nativeTownQuests);
+        if (nativeTopicKey == key) return;
+        nativeTopicKey = key;
+        foreach (var child in nativeTownTopicRows!.GetChildren()) {
+            nativeTownTopicRows.RemoveChild(child);
+            child.QueueFree();
+        }
+        // Native draws one gossip choice when Town residents initialize and reuses it on later visits to Talk.
+        foreach (var topic in NativeTownDialogue.Topics(resident.Towner, nativeTownQuests, nativeGossipSeed + (uint)resident.Towner)) {
+            var button = new Button { Name = topic.Gossip ? "NativeStoreGossip" : $"NativeStoreTopic{topic.Speech.MessageId}",
+                Text = topic.Caption, Flat = true, ClipText = true, CustomMinimumSize = new Vector2(0, 24) };
+            button.Pressed += () => PlayNativeTownTopic(topic.Speech);
+            nativeTownTopicRows.AddChild(button);
+        }
     }
 
     private void FillNativeStoreRows(StoreSnapshot? stock, PlayerSnapshot player)
@@ -245,11 +328,10 @@ public partial class HudPresentation
             if (nativeStoreMode == NativeStoreAction.Buy) {
                 foreach (var offer in stock.Items.OrderBy(offer => offer.StoreSlot))
                     AddNativeStoreRow(new(offer.StoreSlot, null, offer.ItemSeed, offer.State,
-                        $"{NativeItemName(offer.State)}     {offer.Price:N0} gold", true,
-                        offer.HasOfferId ? offer.OfferId : null));
+                        NativeItemName(offer.State), true, offer.Price, offer.HasOfferId ? offer.OfferId : null));
             } else if (nativeStoreMode == NativeStoreAction.RefillMana) {
                 var quote = AuthoritativeStoreServiceQuotePresentation.ResolveRefillMana(stock, true, stock.Services?.RefillMana != false);
-                AddNativeStoreRow(new(null, null, 0, null, quote.ButtonText ?? "Restore mana", quote.CanInvoke));
+                AddNativeStoreRow(new(null, null, 0, null, "Restore mana", quote.CanInvoke, quote.Price));
             } else {
                 for (var i = 0; i < player.Inventory.Count; i++)
                     AddNativeServiceItem(stock, PlayerItemLocation.Inventory, (uint)i, player.Inventory[i].ItemSeed, player.Inventory[i].State);
@@ -271,8 +353,8 @@ public partial class HudPresentation
         if (nativeStoreMode == NativeStoreAction.Sell) {
             // Native sells from the pack (Adria also accepts eligible belt items).
             if (location == PlayerItemLocation.Equipment || location == PlayerItemLocation.Belt && stock.StoreId == 1
-                || !NativeTownStorePresentation.AcceptsSale(stock, reference, item)) return;
-            AddNativeStoreRow(new(null, reference, seed, item, NativeItemName(item), true));
+                || NativeTownStorePresentation.SalePrice(stock, reference, item) is not { } price) return;
+            AddNativeStoreRow(new(null, reference, seed, item, NativeItemName(item), true, price));
             return;
         }
         var action = nativeStoreMode switch {
@@ -288,8 +370,7 @@ public partial class HudPresentation
         if (!supported) return;
         var quote = AuthoritativeStoreServiceQuotePresentation.ResolveItem(stock, reference, action, true, supported);
         if (quote.State == StoreServiceQuoteState.Unavailable) return;
-        var text = quote.Price is { } price ? $"{NativeItemName(item)}     {price:N0} gold" : NativeItemName(item);
-        AddNativeStoreRow(new(null, reference, seed, item, text, quote.CanInvoke));
+        AddNativeStoreRow(new(null, reference, seed, item, NativeItemName(item), quote.CanInvoke, quote.Price));
     }
 
     private void AddNativeStoreRow(NativeStoreRow row)
@@ -298,6 +379,49 @@ public partial class HudPresentation
         nativeStoreItems.SetItemDisabled(index, !row.Payable);
         if (row.State is not null) nativeStoreItems.SetItemTooltip(index, DescribeItem(row.State));
         nativeStoreRows.Add(row);
+    }
+
+    private void DrawNativeStorePrices()
+    {
+        if (nativeStoreItems is not { } list || nativeFont is null) return;
+        var scroll = list.GetVScrollBar();
+        var scrollWidth = scroll.Visible ? (int)scroll.Size.X : 0;
+        for (var i = 0; i < nativeStoreRows.Count; i++) {
+            if (nativeStoreRows[i].Price is not { } price) continue;
+            var cell = list.GetItemRect(i, expand: true);
+            var y = (int)(cell.Position.Y - scroll.Value);
+            if (y < 0 || y + cell.Size.Y > list.Size.Y) continue;
+            var bounds = NativeTownStorePresentation.PriceColumn(new(0, y, (int)list.Size.X, (int)cell.Size.Y), scrollWidth);
+            var baseline = bounds.Y + (bounds.Height - nativeFont.GetHeight(12)) / 2 + nativeFont.GetAscent(12);
+            var color = nativeStoreRows[i].Payable ? Colors.White : Colors.Gray;
+            list.DrawString(nativeFont, new Vector2(bounds.X, baseline), price.ToString("N0"),
+                HorizontalAlignment.Right, bounds.Width, 12, color);
+        }
+    }
+
+    private NativeSaleOffer? SaleOffer(NativeStoreRow row)
+        => nativeStoreMode == NativeStoreAction.Sell && row is { Payable: true, Item: { } item, State: { } state, Price: { } price }
+            ? new(nativeStoreId, item.Location, item.Slot, row.Seed, item.StableItemId, state.CreateInfo, state.ItemIndex, price)
+            : null;
+
+    private void ConfirmNativeSale()
+    {
+        if (currentClient?.PendingCommandCount != 0 || currentPlayer?.ActiveStoreId != nativeStoreId) return;
+        var current = nativeStoreRows.Find(row => SaleOffer(row) is { } offer && offer == nativeSale.Offer);
+        if (nativeSale.TryConfirm(current is null ? null : SaleOffer(current)) && current?.Item is { } item)
+            SellItemRequested?.Invoke(item);
+        nativeStoreSelection = null;
+        hudChanges.Invalidate();
+        ApplyNativeTownStore(nativeStoreStock, currentPlayer);
+    }
+
+    private bool CancelNativeSale()
+    {
+        if (nativeSale.Offer is null) return false;
+        nativeSale.Cancel();
+        ApplyNativeTownStore(nativeStoreStock, currentPlayer);
+        hudChanges.Invalidate();
+        return true;
     }
 
     private static string NativeItemName(ItemStateSnapshot? item)
@@ -322,14 +446,20 @@ public partial class HudPresentation
     private void SubmitNativeStoreSelection()
     {
         UpdateNativeStoreSubmit();
-        if (nativeStoreSubmit!.Disabled || nativeStoreSelection is not { } row) return;
+        if (nativeStoreSubmit!.Disabled || nativeSale.Offer is not null || nativeStoreSelection is not { } row) return;
+        if (SaleOffer(row) is { } sale) {
+            nativeSale.Open(sale);
+            hudChanges.Invalidate();
+            ApplyNativeTownStore(nativeStoreStock, currentPlayer);
+            nativeSellNo!.GrabFocus();
+            return;
+        }
         if (nativeStoreMode == NativeStoreAction.Buy && row.StoreSlot is { } slot) {
             PurchaseRequested?.Invoke(nativeStoreId, slot);
         } else if (nativeStoreMode == NativeStoreAction.RefillMana) {
             RefillManaRequested?.Invoke();
         } else if (row.Item is { } item) {
             switch (nativeStoreMode) {
-            case NativeStoreAction.Sell: SellItemRequested?.Invoke(item); break;
             case NativeStoreAction.Repair: RepairItemRequested?.Invoke(item); break;
             case NativeStoreAction.Recharge: RechargeItemRequested?.Invoke(item); break;
             case NativeStoreAction.Identify: IdentifyItemRequested?.Invoke(item); break;

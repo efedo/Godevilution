@@ -1486,6 +1486,9 @@ public sealed partial class AuthoritativeClientModel
                 || level.NativeTransparency.Any(value => value > byte.MaxValue)
                 || level.NativeObjectLayer.Any(value => value > NativeMaximumDunObjectLayerId)
                 || level.NativeMegaTileLayer.Any(value => value > byte.MaxValue)
+                || level.NativeAutomapTiles.Count != 0 && (level.LevelId is < 1 or > 16
+                    || level.Width != 112 || level.Height != 112
+                    || level.NativeAutomapTiles.Count != 1600 || level.NativeAutomapTiles.Any(value => value > byte.MaxValue))
                 || level.NativePieceLayer.Any(value => value > NativeMaximumDunPieceId)
                 || level.NativeMonsterLayer.Any(value => value > NativeMaximumDunMonsterLayerId)
                 || level.NativeSpecialLayer.Any(value => value > byte.MaxValue)

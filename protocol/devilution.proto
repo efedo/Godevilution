@@ -702,6 +702,8 @@ message LevelGeometrySnapshot {
 	repeated uint32 native_special_layer = 14;
 	// LoadRndLvlPal's 1-4 roll from a copy of the post-generation RNG state. Presentation only.
 	optional uint32 native_palette_variant = 15;
+	// Generated 40x40 dungeon IDs used by the automap when the backing layer contains only d-pieces.
+	repeated uint32 native_automap_tiles = 16;
 }
 
 message WarpTriggerSnapshot {
@@ -774,6 +776,8 @@ message StoreItemServiceQuotes {
 	StoreServicePriceQuote repair = 2;
 	StoreServicePriceQuote recharge = 3;
 	StoreServicePriceQuote identify = 4;
+	// Gold paid to the player for this exact sale target, when the vendor buys items.
+	StoreServicePriceQuote sell = 5;
 }
 
 message StoreServiceQuotesSnapshot {

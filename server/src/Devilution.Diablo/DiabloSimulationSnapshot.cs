@@ -565,7 +565,10 @@ public sealed record DiabloStoreItemServiceQuotes(
     DiabloPlayerItemReference Item,
     DiabloStoreServiceQuote? Repair,
     DiabloStoreServiceQuote? Recharge,
-    DiabloStoreServiceQuote? Identify);
+    DiabloStoreServiceQuote? Identify)
+{
+    public DiabloStoreServiceQuote? Sell { get; init; }
+}
 
 /** Live-only paid service quotes for one active store. */
 public sealed record DiabloStoreQuotes(
