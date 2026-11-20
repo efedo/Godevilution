@@ -238,6 +238,44 @@ public sealed class NativeDirectedExplorationTests
     }
 
     [Fact]
+    public void CatacombsDetourBackToTheRetainedGoalCreditsEachNewApproachTileOnce()
+    {
+        var scene = Scene(6); var player = scene.Players[0]; var geometry = scene.LevelGeometry[0];
+        geometry.Width = geometry.Height = 80;
+        geometry.NativeVisionBlockedCells.Clear(); // The corridor is already surveyed.
+        for (var y = 0; y < geometry.Height; y++)
+            for (var x = 0; x < geometry.Width; x++)
+                if (!(x == 69 && y is >= 23 and <= 39) && (x, y) != (70, 23))
+                    geometry.BlockedCells.Add(y * geometry.Width + x);
+        geometry.WarpTriggers.Add(new WarpTriggerSnapshot { Available = true, TargetLevelId = 7, TriggerX = 72, TriggerY = 23 });
+        (player.PositionX, player.PositionY) = (69, 25);
+        var pursuit = new NativeMeleePursuit(200, exploreShallow: true);
+        Walk(scene, pursuit);
+        Walk(scene, pursuit);
+        Assert.Equal((70, 23), pursuit.ExplorationGoal);
+        var revealed = pursuit.RevealedTiles;
+
+        // A pursuit outside the exploration route moved the hero away a tile at a time.
+        for (var y = 24; y <= 38; y++) {
+            player.PositionY = y;
+            pursuit.ObserveMap(scene, player, geometry);
+        }
+        for (var step = 0; step < 12; step++) Walk(scene, pursuit);
+        Assert.Equal((69, 26), (player.PositionX, player.PositionY));
+        Assert.Equal((70, 23), pursuit.ExplorationGoal);
+        Assert.Equal(revealed, pursuit.RevealedTiles);
+
+        // Walking an already credited leg repeatedly still trips the idle bound.
+        for (var step = 0; step < 11; step++) {
+            player.PositionY = 27;
+            Walk(scene, pursuit);
+        }
+        player.PositionY = 27;
+        var error = Assert.Throws<NativeMeleeChaseBudgetException>(() => Walk(scene, pursuit));
+        Assert.Contains("no new terrain or shorter goal route", error.Message);
+    }
+
+    [Fact]
     public void ShortNativeWaypointsNearStairsCannotShortcutAcrossTheTrigger()
     {
         var scene = Scene(13); var player = scene.Players[0];

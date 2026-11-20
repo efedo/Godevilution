@@ -26,13 +26,24 @@ internal static class NativeRouteHealingPolicy
     internal static bool ThresholdReachedInSnapshot(Snapshot snapshot, bool progressionCombatFloor)
     {
         var player = snapshot.Players.Single();
-        var closeThreat = snapshot.Monsters.Any(monster => monster.Alive && !monster.IsPlayerMinion
-            && !monster.SneakHidden && (monster.LevelId == player.LevelId || monster.LevelId == 0)
-            && Math.Max(Math.Abs((long)monster.PositionX - player.PositionX), Math.Abs((long)monster.PositionY - player.PositionY)) <= 1);
+        var adjacentThreats = 0;
+        var activeSwing = false;
+        foreach (var monster in snapshot.Monsters) {
+            if (!monster.Alive || monster.IsPlayerMinion || monster.SneakHidden
+                || monster.LevelId != player.LevelId && monster.LevelId != 0
+                || Math.Max(Math.Abs((long)monster.PositionX - player.PositionX), Math.Abs((long)monster.PositionY - player.PositionY)) > 1)
+                continue;
+            adjacentThreats++;
+            activeSwing |= monster.Animation?.Graphic == MonsterGraphic.Attack;
+        }
         // Several independent puddles can drain a quarter of maximum life during command admission.
         var acidPressure = player.LevelId is > 0 and <= 8 && player.Life > 0
             && (long)player.Life * 5 <= (long)player.LifeMaximum * 4
             && NativeMeleePursuit.AcidAt(snapshot, player.LevelId, player.PositionX, player.PositionY) >= 2;
-        return acidPressure || ThresholdReached(player, progressionCombatFloor, closeThreat);
+        // A pack already swinging in melee can spend the shallow potion's
+        // command lead. Quiet/closing packs retain the ordinary 2/3 threshold.
+        var meleePressure = player.LevelId is > 0 and <= 8 && player.Life > 0 && activeSwing && adjacentThreats >= 3
+            && (long)player.Life * 4 <= (long)player.LifeMaximum * 3;
+        return acidPressure || meleePressure || ThresholdReached(player, progressionCombatFloor, adjacentThreats != 0);
     }
 }

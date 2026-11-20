@@ -16,22 +16,13 @@ internal sealed class NativeRetreatRoute
 
     internal sealed record Plan(WarpTriggerSnapshot Exit, IReadOnlyList<(int X, int Y)> Path, long ThreatCost, long Cost);
 
-    /** Credit movement to a new best path length. A changing pack or a repeated loop cannot reset the potion budget. */
-    internal sealed class Progress(PlayerSnapshot initial, Plan? plan)
+    /** A new tile on a reachable exit leg is progress even when a pack forces a longer path. */
+    internal sealed class Progress(PlayerSnapshot initial)
     {
-        private (int X, int Y) last = (initial.PositionX, initial.PositionY);
-        private int shortest = plan?.Path.Count ?? int.MaxValue;
+        private readonly HashSet<(int X, int Y)> traversed = [(initial.PositionX, initial.PositionY)];
 
         internal bool Advanced(PlayerSnapshot player, Plan? remaining)
-        {
-            var position = (player.PositionX, player.PositionY);
-            if (position == last) return false;
-            last = position;
-            if (remaining is null || remaining.Path.Count >= shortest) return false;
-            var hadRoute = shortest != int.MaxValue;
-            shortest = remaining.Path.Count;
-            return hadRoute;
-        }
+            => remaining is not null && traversed.Add((player.PositionX, player.PositionY));
     }
     private readonly record struct Threat(int X, int Y, bool Ranged);
     private static readonly (int X, int Y)[] Steps = [(0, 1), (1, 0), (0, -1), (-1, 0)];

@@ -75,10 +75,8 @@ public partial class SessionAcceptance
                     var now = current.Players.Single();
                     Require(now.Life > 0 && now.LevelId == levelId, "Native melee pursuit lost its living floor context.");
                     if (exploration is not null) pursuit.ObserveMap(current, now, DepthGeometryFromSnapshot(current, now.LevelId));
-                    var attackAvailable = current.Monsters.Any(target => target.Alive && !target.IsPlayerMinion && target.LevelId == levelId
-                        && pursuit.AcceptsAttackBoundary(target.EntityId)
-                        && NativeMeleePursuit.IsAttackInRange(now, target)
-                        && AuthoritativeTargetSelector.SelectCombatTarget(current, now.EntityId, target.PositionX, target.PositionY) == target.EntityId);
+                    var attackAvailable = current.Monsters.Any(target => pursuit.AcceptsAttackBoundary(target.EntityId)
+                        && NativeMeleePursuit.CanClickAttack(current, now, target));
                     return NativeMeleePursuit.WalkBoundary(now, main.ObservedPendingCommandCount, attackAvailable,
                         Withdraw(current, attackAvailable), explorationOrigin);
                 }
@@ -128,8 +126,7 @@ public partial class SessionAcceptance
         var blocked = NativeMeleePursuit.BlockedCells(snapshot, player, geometry,
             visibleActorsOnly: deep, includeItems: !deep, avoidAcid: shallowJourney);
         bool Open(int x, int y) => (uint)x < geometry.Width && (uint)y < geometry.Height && !blocked.Contains(y * geometry.Width + x);
-        bool Attackable(MonsterSnapshot target) => NativeMeleePursuit.IsAttackInRange(player, target)
-            && AuthoritativeTargetSelector.SelectCombatTarget(snapshot, player.EntityId, target.PositionX, target.PositionY) == target.EntityId;
+        bool Attackable(MonsterSnapshot target) => NativeMeleePursuit.CanClickAttack(snapshot, player, target);
         return pursuit.Choose(snapshot, player, geometry, Open, Attackable, avoidPacks: shallowJourney);
     }
 }

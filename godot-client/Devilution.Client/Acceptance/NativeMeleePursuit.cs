@@ -19,7 +19,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
     private (int X, int Y)? explorationOrigin;
     private int stationaryExplorations;
     private readonly HashSet<(int X, int Y)> searchedGoals = [];
-    private readonly Dictionary<(int X, int Y), int> bestGoalDistances = [];
+    private readonly HashSet<((int X, int Y) Goal, (int X, int Y) Position)> advancedGoalPositions = [];
     private Dictionary<(int X, int Y), Reach> explorationRoute = [];
     private int accountedReveals;
     private int unproductiveExplorations;
@@ -151,7 +151,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         if (lastMapPosition is { } oldPosition && Distance(position.X, position.Y, oldPosition.X, oldPosition.Y) > ExplorationWaypointLength) {
             // A separate chase, knockback or Town-warp return moved the hero outside the
             // exploration walk. Rebase its goal, retaining discovered terrain and the hard budget.
-            explorationGoal = null; explorationRoute.Clear(); bestGoalDistances.Clear();
+            explorationGoal = null; explorationRoute.Clear();
             unproductiveExplorations = 0; stationaryExplorations = 0;
         }
         lastMapPosition = position;
@@ -251,8 +251,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         }
         if (explorationGoal is not { } goal) return null;
         explorationRoute = Reachable(goal, geometry, Open);
-        if (!explorationRoute.TryGetValue(origin, out var start)) return null;
-        bestGoalDistances.TryAdd(goal, start.Distance);
+        if (!explorationRoute.ContainsKey(origin)) return null;
         explorationOrigin = origin;
         var waypoint = origin;
         // Native FindPath does not avoid stair triggers. Use adjacent clicks near a known
@@ -281,10 +280,13 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
             throw ExplorationFailure(player, $"no progress after 3 accepted steps at ({player.PositionX},{player.PositionY})");
         var progress = surveyed.Count > accountedReveals;
         accountedReveals = surveyed.Count;
-        if (explorationGoal is { } goal && explorationRoute.TryGetValue((player.PositionX, player.PositionY), out var entry)
-            && entry.Distance < bestGoalDistances[goal]) {
-            bestGoalDistances[goal] = entry.Distance; progress = true;
-        }
+        // A fight can leave us farther from the goal. Credit progress from the
+        // walk's actual origin, and count each arrival toward this goal only once.
+        var arrival = (player.PositionX, player.PositionY);
+        if (explorationGoal is { } goal && explorationOrigin is { } origin
+            && explorationRoute.TryGetValue(origin, out var start)
+            && explorationRoute.TryGetValue(arrival, out var entry) && entry.Distance < start.Distance)
+            progress |= advancedGoalPositions.Add((goal, arrival));
         unproductiveExplorations = progress ? 0 : unproductiveExplorations + 1;
         if (unproductiveExplorations >= MaximumUnproductiveExplorations)
             throw ExplorationFailure(player, "no new terrain or shorter goal route");
@@ -297,7 +299,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
     {
         if (level is not null && level != currentLevel) {
             chases.Clear(); previous.Clear(); following = null; woundedGargoyle = null;
-            explored.Clear(); surveyed.Clear(); searchedGoals.Clear(); bestGoalDistances.Clear(); explorationRoute.Clear();
+            explored.Clear(); surveyed.Clear(); searchedGoals.Clear(); advancedGoalPositions.Clear(); explorationRoute.Clear();
             explorationGoal = null; explorationOrigin = null; ExplorationSteps = 0; stationaryExplorations = 0;
             accountedReveals = 0; unproductiveExplorations = 0; searchedDownStairs = false; lastMapPosition = null;
             mapSightKey = null; mapSightBlockers = [];
@@ -378,8 +380,17 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
     internal (int X, int Y)? TryLeaveShallowAcid(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry,
         Func<(int X, int Y), bool>? visible = null)
     {
-        if (!exploreShallow || player.LevelId is 0 or > 8
-            || AcidAt(snapshot, player.LevelId, player.PositionX, player.PositionY) == 0)
+        if (!exploreShallow || player.LevelId is 0 or > 8)
+            return null;
+        // Acid spit aimed at this tile can start stacking puddles during the
+        // command lead. Sidestep a visible volley before it reaches us.
+        var incoming = snapshot.Projectiles.Where(missile => missile.LevelId == player.LevelId
+            && (AuthoritativeProjectileBehavior)missile.Behavior == AuthoritativeProjectileBehavior.Acid
+            && AuthoritativeNativeVisionVisibility.IsVisible(missile.LevelId, missile.PositionX, missile.PositionY,
+                player.LevelId, geometry, player.PositionX, player.PositionY, player.LightRadius)).ToArray();
+        bool AimsAt(ProjectileSnapshot missile, int x, int y) => missile.TargetX == x && missile.TargetY == y;
+        if (AcidAt(snapshot, player.LevelId, player.PositionX, player.PositionY) == 0
+            && incoming.Count(missile => AimsAt(missile, player.PositionX, player.PositionY)) < 2)
             return null;
         ObserveMap(snapshot, player, geometry);
         var blocked = BlockedCells(snapshot, player, geometry, visibleActorsOnly: true, includeItems: false, avoidAcid: true);
@@ -388,6 +399,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
             var point = (X: player.PositionX + step.X, Y: player.PositionY + step.Y);
             if ((uint)point.X < geometry.Width && (uint)point.Y < geometry.Height
                 && !blocked.Contains(point.Y * geometry.Width + point.X)
+                && !incoming.Any(missile => AimsAt(missile, point.X, point.Y))
                 && visible?.Invoke(point) != false
                 && AuthoritativeNativeVisionVisibility.IsVisible(player.LevelId, point.X, point.Y, player.LevelId, geometry,
                     player.PositionX, player.PositionY, player.LightRadius)) {
@@ -429,6 +441,14 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         var (x, y) = Future(monster);
         return Distance(player.PositionX, player.PositionY, x, y) <= 1;
     }
+
+    internal static bool CanClickAttack(Snapshot snapshot, PlayerSnapshot player, MonsterSnapshot monster)
+        => monster.Alive && !monster.IsPlayerMinion && monster.LevelId == player.LevelId && IsAttackInRange(player, monster)
+            && AuthoritativeTargetSelector.SelectMonsterTarget(snapshot, player.EntityId, monster.PositionX, monster.PositionY) == monster.EntityId;
+
+    /** Input preparation can span render frames. Aim at the same actor's fresh, selectable tile. */
+    internal static MonsterSnapshot? RefreshAttackAim(Snapshot snapshot, PlayerSnapshot player, uint target)
+        => snapshot.Monsters.FirstOrDefault(monster => monster.EntityId == target && CanClickAttack(snapshot, player, monster));
 
     private static bool IsHellCaster(MonsterSnapshot monster, PlayerSnapshot player)
         => NativeHellTravelPolicy.Applies(player.LevelId) && monster.LevelId == player.LevelId

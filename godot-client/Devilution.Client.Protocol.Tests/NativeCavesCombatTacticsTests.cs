@@ -222,13 +222,31 @@ public sealed class NativeCavesCombatTacticsTests
             new MonsterSnapshot { EntityId = 201, LevelId = 4, Alive = true, PositionX = 12, PositionY = 12, HitPoints = 22 },
             new MonsterSnapshot { EntityId = 202, LevelId = 4, Alive = true, PositionX = 13, PositionY = 10, HitPoints = 24 },
         });
-        Assert.Equal(NativeCavesExitDefense.ShallowApproachDecision.Fight,
-            NativeCavesExitDefense.ShallowApproach(scene, player, 11, 10));
+        Assert.True(NativeCavesExitDefense.FightBeforeShallowApproach(scene, player, 11, 10));
         scene.Monsters.Add(new MonsterSnapshot { EntityId = 203, LevelId = 4, Alive = true, PositionX = 12, PositionY = 9 });
-        Assert.Equal(NativeCavesExitDefense.ShallowApproachDecision.Regroup,
-            NativeCavesExitDefense.ShallowApproach(scene, player, 11, 10));
-        Assert.Equal(NativeCavesExitDefense.ShallowApproachDecision.Walk,
-            NativeCavesExitDefense.ShallowApproach(scene, player, 10, 9));
+        Assert.True(NativeCavesExitDefense.FightBeforeShallowApproach(scene, player, 11, 10));
+        Assert.False(NativeCavesExitDefense.FightBeforeShallowApproach(scene, player, 10, 9));
+    }
+
+    [Fact]
+    public void SuppliedShrineApproachFightsAtItsFootholdWithoutRegrouping()
+    {
+        var player = new PlayerSnapshot { EntityId = 1, LevelId = 5, Life = 9359, LifeMaximum = 11776,
+            PositionX = 47, PositionY = 56 };
+        var scene = new Snapshot { Tick = 5253, Players = { player } };
+        scene.Monsters.Add(new[] {
+            new MonsterSnapshot { EntityId = 151261212, LevelId = 5, Alive = true, PositionX = 48, PositionY = 57, HitPoints = 12 },
+            new MonsterSnapshot { EntityId = 151261221, LevelId = 5, Alive = true, PositionX = 46, PositionY = 56, HitPoints = 15 },
+            new MonsterSnapshot { EntityId = 151261222, LevelId = 5, Alive = true, PositionX = 47, PositionY = 57, HitPoints = 14 },
+            new MonsterSnapshot { EntityId = 151261260, LevelId = 5, Alive = true, PositionX = 48, PositionY = 56, HitPoints = 40 },
+        });
+        player.Inventory.Add(Enumerable.Range(1, 16).Select(seed => new ItemSnapshot { ItemSeed = (uint)seed,
+            State = new ItemStateSnapshot { ItemActionKind = ItemActionKind.RestorePartialLife } }));
+        var safety = new NativeJourneySafety();
+        using var objective = safety.ProtectShallowReserve();
+        Assert.Equal(NativeJourneySafety.Decision.Continue, safety.Observe(scene, false, false, warriorJourney: true));
+        Assert.True(NativeCavesExitDefense.FightBeforeShallowApproach(scene, player, 47, 55));
+        Assert.Equal(151261212U, NativeCavesExitDefense.Target(scene, player, true, fleeing: false));
     }
 
     [Fact]
