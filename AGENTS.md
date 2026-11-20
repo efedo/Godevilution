@@ -27,6 +27,12 @@ To ensure that your contributions are effective and align with the project's goa
 - Use the existing xUnit v3 projects for C# domain, data, game-module, server, and protocol-client tests.
 - Add comprehensive tests for new behavior, including relevant edge cases.
 - For MSVC configure/build/test commands for non-Copilot agents, see docs/ai/msvc-build.md.
+- Run tests on the schedule in docs/ai/worker-guide.md; do not rerun broad suites or live Godot runs after each fix.
+
+## Disk Hygiene
+- Every script, launcher and test that creates temporary or staging data must delete it when it finishes, including on failure. Keep only small logs, under `.local/logs`, with bounded retention.
+- Never leave `Godevilution*` folders in the system temp directory. The launcher and the test suites fail when leftovers exceed the limit; fix the leak instead of raising the limit.
+- Do not keep run evidence, journey sessions or screenshots past the batch that needed them.
 
 ## Documentation Standards
 - All code changes must include succinct documentation.

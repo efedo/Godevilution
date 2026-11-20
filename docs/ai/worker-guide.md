@@ -102,10 +102,24 @@ State each item in one or two lines:
 
 ## Verification
 
-- **Focused checks while working.** Implementers run only the tests that
-  cover the code they changed. The orchestrator runs the broad suites once on the
-  integrated batch before committing. Do not rerun a check that already passed
-  on unchanged code.
+- **Test schedule.** Run the cheapest check that can catch the change, and
+  nothing broader until the stage below calls for it:
+  - Implementer, per batch: build, then only the test classes covering the
+    changed code (`--filter-class`). Never the full client, server or Diablo
+    suites.
+  - Orchestrator, per merge of one or more batches: the three full unit
+    suites once. Rerun only failing classes, in isolation; do not rerun a
+    whole suite for a known load-sensitive failure.
+  - Live Godot runs (journeys, windowed capture, audio probe, parity): only
+    at a milestone or before a push, not after each fix. Journeys only for
+    the sections whose code changed; the Town smoke check first when shared
+    Town steps changed; a capture only when presentation changed; the probe
+    and parity only when audio or native rules changed. Never while a worker
+    is building.
+  - A failure in the acceptance harness itself (the journey bot) does not
+    trigger a rerun loop. Fix it once in the next batch, or record it as a
+    known limitation.
+  Do not rerun a check that already passed on unchanged code.
 - **Smallest sufficient evidence.** Unit tests for new logic, the existing
   oracle or replay comparisons the change could affect, and one gameplay
   demonstration through the normal launch. Do not add per-feature native trace
@@ -145,7 +159,7 @@ summaries. Update guides only when a command or contract changes.
 
 - `master` CI must stay green. If CI is red, fixing it is the next task.
 - Commit each batch as one or a few coherent commits containing code, tests and
-  the documentation above. Run the affected suites before committing.
+  the documentation above. Run the focused checks above before committing.
 - Do not leave uncommitted work at the end of a batch. If a batch must stop
   early, commit finished parts and move the rest to a `wip/` branch, noted in
   the handoff.
