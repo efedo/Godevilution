@@ -9,6 +9,8 @@ contracts stay in their existing guides.
 
 ## 2026-11-20
 
+- Depth journeys reserve healing for Town recovery, clear object-route blockers one at a time, and replan Hell revisits as they walk.
+
 - Depth journeys disarm item targeting before transfers, dismiss native dialogue before the next control, and restore the HUD after quick use.
 
 - Native HUD tabs stay inside the viewport, and depth journeys verify stats on the visible character sheet.

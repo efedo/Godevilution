@@ -6,43 +6,55 @@ namespace Devilution.Client.Acceptance;
 
 public partial class SessionAcceptance
 {
-    /** Deep escapes use real single-step clicks; a distant stair click must not route through a newly visible pack. */
+    /** Escapes and retained Hell revisits use short real walks that can replan around newly visible packs. */
     private async Task TravelNativeRetreatRouteAsync(Main main, uint destination)
     {
         using var escape = nativeCavesCombatRecovery.BeginEscape(true);
         var initial = main.ObservedSnapshot!;
-        var origin = initial.Players.Single().LevelId;
-        var budget = new NativeCavesCombatBudget(initial, NativeHealingSupply(initial.Players.Single()), () => nativeCavesCombatRecovery.Progressed(origin));
-        var supplies = new NativeRetreatSupplies(budget, nativeCavesCombatRecovery);
+        var initialPlayer = initial.Players.Single();
+        var origin = initialPlayer.LevelId;
+        var budget = NativeCavesCombatRecovery.SupportsLevel(origin)
+            ? new NativeCavesCombatBudget(initial, NativeHealingSupply(initialPlayer), () => nativeCavesCombatRecovery.Progressed(origin))
+            : null;
+        var supplies = budget is null ? null : new NativeRetreatSupplies(budget, nativeCavesCombatRecovery);
         if (!NativeHellTravelPolicy.Applies(origin)) await OpenNativeWarriorCatacombsDoorsAsync(main, destination);
         GD.Print($"Native retreat L{origin}->L{destination}: taking short walk steps away from known packs.");
         var route = new NativeRetreatRoute();
+        var progress = new NativeRetreatRoute.Progress(initialPlayer, route.Choose(initial, destination));
         ulong? combatTick = null; bool combatNeeded = false;
         bool NeedsCombat(Snapshot snapshot)
         {
             var player = snapshot.Players.Single();
-            var exhausted = budget.Exhausted(snapshot, NativeHealingSupply(player));
-            if (exhausted && NativeCavesExitDefense.Target(snapshot, player, true) is not null) return true;
+            if (player.LevelId != origin) return false;
             if (combatTick == snapshot.Tick) return combatNeeded;
             combatTick = snapshot.Tick;
-            return combatNeeded = route.NeedsDefense(snapshot, destination);
+            var plan = route.Choose(snapshot, destination);
+            var advanced = progress.Advanced(player, plan);
+            var exhausted = budget?.Exhausted(snapshot, NativeHealingSupply(player), transitProgress: advanced) == true;
+            return combatNeeded = route.NeedsDefense(snapshot, plan, exhausted);
+        }
+        bool ResupplyDue(Snapshot snapshot)
+        {
+            if (snapshot.Players.Single().LevelId != origin || supplies is null) return false;
+            NeedsCombat(snapshot); // Credit settled movement before testing potion expenditure.
+            return supplies.Due(snapshot);
         }
         uint? defending = null;
         async Task<bool> Resupply()
         {
-            if (!supplies.Due(main.ObservedSnapshot!)) return false;
+            if (!ResupplyDue(main.ObservedSnapshot!)) return false;
             GD.Print($"Native L{origin} walking escape: taking a Town Portal restock detour before the healing reserve or no-progress budget is spent; "
                 + DescribeNativeWarriorSurroundings(main));
-            var restored = await supplies.CheckAsync(() => main.ObservedSnapshot!, () => RestockViaNativeTownPortalAsync(main));
+            var restored = await supplies!.CheckAsync(() => main.ObservedSnapshot!, () => RestockViaNativeTownPortalAsync(main));
             combatTick = null;
             if (restored) defending = null;
             return restored;
         }
-        bool Interrupt(Snapshot snapshot) => supplies.Due(snapshot) || NeedsCombat(snapshot);
+        bool Interrupt(Snapshot snapshot) => ResupplyDue(snapshot) || NeedsCombat(snapshot);
         async Task<bool> ClearBlocker()
         {
             if (NativePackWithdrawal.NeedsServerStop(main.ObservedSnapshot!.Players.Single()))
-                await CancelNativeCavesRouteAsync(main, guard: null);
+                await CancelNativeCavesRouteAsync(main, guard: null, stopShallowWalk: true);
             var fought = await NativeCavesExitDefense.ClearAsync(() => main.ObservedSnapshot!, true, true, async () => {
                 await Resupply();
                 await CheckNativeJourneySafetyAsync(main, adjacentOnly: true);
@@ -53,7 +65,8 @@ public partial class SessionAcceptance
                 // The walking guard may already be spent; the focused 24/128-attempt combat guard owns this breakout.
                 var (_, used) = await AttackNativeWarriorTargetAsync(main, origin, target, attacks, adjacentOnly: true);
                 return used;
-            });
+            }, canWalk: budget is null ? snapshot => snapshot.Players.Single().LevelId != origin
+                || route.Choose(snapshot, destination) is { } plan && !route.NeedsDefense(snapshot, plan) : null);
             combatTick = null;
             await Resupply();
             RequireBudget(); // Resupply is bounded too; an unavailable portal still keeps the original guard.
@@ -62,13 +75,14 @@ public partial class SessionAcceptance
         void RequireBudget()
         {
             var snapshot = main.ObservedSnapshot!;
-            if (budget.Exhausted(snapshot, NativeHealingSupply(snapshot.Players.Single())))
-                throw new InvalidOperationException($"Native L{origin}: cannot disengage; {budget.Spent} potions spent without damage or a kill "
-                    + $"while retreating; {DescribeNativeWarriorSurroundings(main)}.");
+            if (snapshot.Players.Single().LevelId == origin
+                && budget?.Exhausted(snapshot, NativeHealingSupply(snapshot.Players.Single())) == true)
+                throw new InvalidOperationException($"Native L{origin}: cannot disengage; {budget.Spent} potions spent without coming closer to the exit or damaging an enemy; "
+                    + DescribeNativeWarriorSurroundings(main));
         }
         void CheckBudget()
         {
-            if (!supplies.Due(main.ObservedSnapshot!) && !NeedsCombat(main.ObservedSnapshot!)) RequireBudget();
+            if (!ResupplyDue(main.ObservedSnapshot!) && !NeedsCombat(main.ObservedSnapshot!)) RequireBudget();
         }
         await route.WalkAsync(() => main.ObservedSnapshot!, async () => {
             await WaitForNativeDeepCombatAsync(main, "Native retreat action boundary", afterHealing: CheckBudget, interrupt: Interrupt);
@@ -97,7 +111,7 @@ public partial class SessionAcceptance
             } else if (NeedsCombat(main.ObservedSnapshot!)) {
                 await ClearBlocker();
             } else if (NativeRetreatRoute.NeedsReplan(main.ObservedSnapshot!, step, before)) {
-                await CancelNativeCavesRouteAsync(main, guard: null);
+                await CancelNativeCavesRouteAsync(main, guard: null, stopShallowWalk: true);
                 CheckBudget();
             }
         }, ClearBlocker, destination);

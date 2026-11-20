@@ -7,6 +7,19 @@ internal sealed class NativeJourneySafety
 {
     internal enum Decision { Continue, Heal, Restock }
     private bool attackChecked;
+    private int shallowObjectives;
+
+    internal IDisposable? ProtectShallowReserve(bool protect = true)
+    {
+        if (!protect) return null;
+        shallowObjectives++;
+        return new ShallowObjective(this);
+    }
+
+    private sealed class ShallowObjective(NativeJourneySafety owner) : IDisposable
+    {
+        public void Dispose() => owner.shallowObjectives--;
+    }
 
     internal static int WarriorReserve(uint level) => level switch {
         0 => 0, >= 13 => NativeHellTravelPolicy.EscapeReserve, >= 9 => 2, >= 5 => 6, _ => 2,
@@ -21,16 +34,17 @@ internal sealed class NativeJourneySafety
         attackChecked = true;
         var supply = NativeHealingBeltRefill.Supply(player);
         var deepFloor = NativeCavesCombatRecovery.SupportsLevel(player.LevelId);
-        // General shallow checks keep healing on the way home; shallow fights pass their reserve explicitly inside recovery.
-        if (warriorJourney && deepFloor) reserve = Math.Max(reserve, WarriorReserve(player.LevelId));
+        var protectShallowReserve = warriorJourney && shallowObjectives != 0 && player.LevelId != 0 && !deepFloor;
+        // Protect objective approaches as well as their swings. General healing and escape can spend the shallow reserve.
+        if (warriorJourney && (deepFloor || protectShallowReserve))
+            reserve = Math.Max(reserve, WarriorReserve(player.LevelId));
         // A low-supply Caves arrival must resupply before entering Hell, while the Caves escape is still available.
         var hell = NativeHellTravelPolicy.Applies(player.LevelId) || destination.HasValue && NativeHellTravelPolicy.Applies(destination.Value);
         var protectedSupply = Math.Max(reserve, hell ? NativeHellTravelPolicy.EscapeReserve : 0);
-        var mustDefend = adjacentOnly && (escaping || !deepFloor);
-        if (!escaping && !mustDefend && protectedSupply > 0 && supply <= protectedSupply) {
-            // Preserve shallow healthy fighting; its reserved potions belong to the walk out once hurt.
-            return hell || (long)player.Life * 5 < (long)player.LifeMaximum * 3 ? Decision.Restock : Decision.Continue;
-        }
+        var mustDefend = adjacentOnly && (escaping || !deepFloor && !protectShallowReserve);
+        if (!escaping && !mustDefend && protectedSupply > 0 && supply <= protectedSupply)
+            return hell || protectShallowReserve || (long)player.Life * 5 < (long)player.LifeMaximum * 3
+                ? Decision.Restock : Decision.Continue;
         if (supply > 0 && NativeRouteHealingPolicy.ThresholdReachedInSnapshot(snapshot, progressionFloor)) return Decision.Heal;
         if (escaping || !deepFloor && protectedSupply == 0) return Decision.Continue;
         // An explicit combat reserve can request recovery; a general shallow potion check cannot abort its Town route.

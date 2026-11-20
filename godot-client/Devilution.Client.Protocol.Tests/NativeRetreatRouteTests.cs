@@ -24,6 +24,101 @@ public sealed class NativeRetreatRouteTests
         => Assert.Equal(clear, NativeRetreatRoute.ClearBeforeTravel(level, destination, fleeing));
 
     [Theory]
+    [InlineData(4U, 3U, true, true)]
+    [InlineData(7U, 6U, true, true)]
+    [InlineData(9U, 10U, true, false)]
+    [InlineData(13U, 14U, false, false)]
+    [InlineData(13U, 14U, true, true)]
+    [InlineData(16U, 15U, true, true)]
+    [InlineData(0U, 13U, true, false)]
+    public void OnlyEscapeTravelAndRetainedHellTransitUseShortPlannedSteps(uint from, uint to, bool fleeing, bool use)
+        => Assert.Equal(use, NativeRetreatRoute.UseForTransit(from, to, fleeing));
+
+    [Fact]
+    public void RetainedHellTransitRequiresTheDownstairsWhileTownEscapeStillChoosesAnUpwardExit()
+    {
+        var scene = Scene(13);
+        Exit(scene, 1, 0, 2, 9);
+        Exit(scene, 2, 14, 15, 8);
+        Exit(scene, 3, 12, 3, 8); // A much closer stair on the direct path.
+        var route = new NativeRetreatRoute();
+        Assert.Equal(0U, route.Choose(scene, minimumLevel: 13)!.Exit.TargetLevelId);
+        var descent = route.Choose(scene, 14)!;
+        Assert.Equal(14U, descent.Exit.TargetLevelId);
+        Assert.DoesNotContain((3, 8), descent.Path);
+        Assert.DoesNotContain((2, 9), descent.Path);
+        AssertPath(scene, descent);
+    }
+
+    [Fact]
+    public async Task ShallowEscapeTakesTheOpenedGapBeforeSpendingAnotherSwingOnAPursuer()
+    {
+        var scene = Scene(7);
+        Exit(scene, 1, 6, 8, 8);
+        var geometry = scene.LevelGeometry.Single();
+        for (var y = 1; y < geometry.Height - 1; y++) {
+            if (y == 8) continue;
+            for (var x = 1; x < geometry.Width - 1; x++) geometry.BlockedCells.Add(y * geometry.Width + x);
+        }
+        var blocker = new MonsterSnapshot { EntityId = 10, LevelId = 7, Alive = true, HitPoints = 2, PositionX = 3, PositionY = 8 };
+        var pursuer = new MonsterSnapshot { EntityId = 11, LevelId = 7, Alive = true, HitPoints = 5, PositionX = 1, PositionY = 8 };
+        scene.Monsters.Add(blocker);
+        scene.Monsters.Add(pursuer);
+        var route = new NativeRetreatRoute();
+        Assert.Null(route.Choose(scene, 6));
+        var attacks = 0;
+
+        Assert.True(await NativeCavesExitDefense.ClearAsync(() => scene, true, true, () => Task.CompletedTask, (target, budget) => {
+            Assert.Equal(10U, target);
+            Assert.Equal(1, budget);
+            blocker.Alive = false;
+            attacks++;
+            return Task.FromResult(1);
+        }, canWalk: current => route.Choose(current, 6) is { } plan && !route.NeedsDefense(current, plan)));
+
+        Assert.Equal(1, attacks);
+        Assert.True(pursuer.Alive);
+        Assert.Equal((3, 8), route.Choose(scene, 6)!.Path[0]);
+    }
+
+    [Fact]
+    public void ThreeAcceptedHellHealsDoNotExhaustTransitWhileWalkingNewGroundTowardTheStairs()
+    {
+        var scene = new Snapshot {
+            Players = { new PlayerSnapshot { EntityId = 1, LevelId = 13, PositionX = 48, PositionY = 78,
+                Life = 15488, LifeMaximum = 15488 } },
+            LevelGeometry = { new LevelGeometrySnapshot { LevelId = 13, Width = 112, Height = 112 } },
+        };
+        Exit(scene, 1, 0, 47, 78);
+        Exit(scene, 2, 14, 64, 41);
+        var player = scene.Players.Single();
+        var route = new NativeRetreatRoute();
+        var progress = new NativeRetreatRoute.Progress(player, route.Choose(scene, 14));
+        var budget = new NativeCavesCombatBudget(scene, 16);
+        var supply = 16;
+
+        // The middle waypoint was a detour. Only the new lows count.
+        foreach (var (x, y, shouldAdvance) in new[] { (69, 63, true), (76, 65, false), (81, 45, true) }) {
+            player.PositionX = x;
+            player.PositionY = y;
+            var advanced = progress.Advanced(player, route.Choose(scene, 14));
+            Assert.Equal(shouldAdvance, advanced);
+            Assert.False(budget.Exhausted(scene, --supply, transitProgress: advanced));
+        }
+        Assert.Equal(0, budget.ProgressRevision); // Transit cannot refund the per-floor combat/restock limit.
+        Assert.Equal(0, budget.Spent);
+
+        // Walking away and back cannot make the same ground count twice.
+        foreach (var (x, y) in new[] { (81, 46), (81, 45) }) {
+            player.PositionX = x;
+            player.PositionY = y;
+            Assert.False(progress.Advanced(player, route.Choose(scene, 14)));
+            Assert.False(budget.Exhausted(scene, --supply));
+        }
+        Assert.True(budget.Exhausted(scene, --supply));
+    }
+
+    [Theory]
     [InlineData(false)] [InlineData(true)]
     public async Task ALongWarpRetreatRestocksThroughItsPortalBeforeTheReserveOrNoDamageBudgetIsSpent(bool reserve)
     {

@@ -94,7 +94,14 @@ internal static class NativeObjectApproachPath
         var target = new ObjectSnapshot { LevelId = player.LevelId, PositionX = targetX, PositionY = targetY };
         if (Find(snapshot, geometry, target) is not null) return null;
         var path = Find(snapshot, geometry, target, ignoreActors: true);
-        if (path is null) return null; // Terrain or an unopened door, not an actor we should chase.
+        // Terrain or an unopened door may prevent even an actor-free route.
+        return path is null ? null : FirstRouteBlocker(snapshot, geometry, path);
+    }
+
+    internal static MonsterSnapshot? FirstRouteBlocker(Snapshot snapshot, LevelGeometrySnapshot geometry,
+        IReadOnlyList<(int X, int Y)> path)
+    {
+        var player = snapshot.Players.Single();
         foreach (var cell in path) {
             var blocker = snapshot.Monsters.Where(value => value.Alive && value.LevelId == player.LevelId
                     && (value.PositionX == cell.X && value.PositionY == cell.Y

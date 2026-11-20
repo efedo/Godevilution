@@ -1,3 +1,5 @@
+using Godot;
+
 namespace Devilution.Client.Acceptance;
 
 public partial class SessionAcceptance
@@ -7,14 +9,14 @@ public partial class SessionAcceptance
 
     private sealed record NativeSectionEntry(uint From, uint Target, bool EntranceAvailable, ulong Sequence);
 
-    private async Task<NativeSectionEntry> EnterNativeWarriorSectionAsync(Main main, string directory)
+    private async Task<NativeSectionEntry> EnterNativeWarriorSectionAsync(Main main, string directory, bool flee = false)
     {
         var start = NativeWarriorFirstFloor;
         var from = main.ObservedSnapshot!.Players.Single().LevelId;
         var available = NativeWarriorTownWarpOpen(main, start);
         await NativeTownWarpJourney.EnterSectionAsync(start,
             () => ObserveNativeWarriorTownWarp(main, start),
-            level => TravelNativeWarriorAsync(main, directory, level));
+            level => TravelNativeWarriorAsync(main, directory, level, flee));
         return new(from, start, available, main.ObservedLastQueuedSequence);
     }
 
@@ -33,10 +35,36 @@ public partial class SessionAcceptance
         Require(level == 0, "The section return did not reach Town within five transitions.");
     }
 
-    private async Task ReturnNativeWarriorToSectionFloorAsync(Main main, string directory, uint destination)
+    private async Task ReturnNativeWarriorToSectionFloorAsync(Main main, string directory, uint destination, bool flee = false)
     {
-        await EnterNativeWarriorSectionAsync(main, directory);
+        await EnterNativeWarriorSectionAsync(main, directory, flee);
         for (var down = NativeWarriorFirstFloor + 1; down <= destination; down++)
-            await TravelNativeWarriorAsync(main, directory, down);
+            await TravelNativeWarriorAsync(main, directory, down, flee);
+    }
+
+    private async Task RegroupNativeShallowWarriorAsync(Main main, string directory, uint depth, string reason)
+    {
+        using var escape = nativeCavesCombatRecovery.BeginEscape(true);
+        GD.Print($"Native Warrior regrouping from L{depth}: {reason}");
+        await ReturnNativeWarriorSectionToTownAsync(main, directory, flee: true);
+        await VisitNativeWarriorTownAsync(main);
+        Require(NativeHealingSupply(main.ObservedSnapshot!.Players.Single()) > NativeWarriorPotionReserveOn(depth),
+            $"Town could not replenish the Warrior's L{depth} healing reserve.");
+        await ReturnNativeWarriorToSectionFloorAsync(main, directory, depth, flee: true);
+    }
+
+    private async Task WithNativeObjectRecoveryAsync(Main main, string directory, Func<Task> approach)
+    {
+        using var objective = nativeJourneySafety.ProtectShallowReserve();
+        for (var retreats = 0; ; retreats++) {
+            try {
+                await approach();
+                return;
+            } catch (NativeWarriorRetreatException retreat) when (retreats < NativeWarriorRetreats
+                && main.ObservedSnapshot!.Players.Single().LevelId is > 0 and < 9) {
+                await RegroupNativeShallowWarriorAsync(main, directory, main.ObservedSnapshot!.Players.Single().LevelId,
+                    retreat.Message);
+            }
+        }
     }
 }

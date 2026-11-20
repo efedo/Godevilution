@@ -46,6 +46,60 @@ public sealed class NativeJourneySafetyTests
             reserve: NativeJourneySafety.WarriorReserve(level)));
     }
 
+    [Theory]
+    [InlineData(4U, 2, 7808, 7808, false)]
+    [InlineData(4U, 2, 4283, 7808, false)]
+    [InlineData(7U, 6, 10853, 11648, true)]
+    [InlineData(7U, 6, 3929, 11648, true)]
+    public void SectionCombatKeepsEnoughPotionsToRegroupEvenWhenFightingAnAdjacentBlocker(
+        uint level, int reserve, int life, int maximum, bool adjacentOnly)
+    {
+        var scene = Scene(level, reserve);
+        var player = scene.Players.Single();
+        player.Life = life;
+        player.LifeMaximum = maximum;
+        var safety = new NativeJourneySafety();
+        var ordinaryHealing = life * 3 <= maximum * 2 ? NativeJourneySafety.Decision.Heal : NativeJourneySafety.Decision.Continue;
+        Assert.Equal(ordinaryHealing, safety.Observe(scene, false, false, adjacentOnly: adjacentOnly, warriorJourney: true));
+        using var objective = safety.ProtectShallowReserve();
+        Assert.Equal(NativeJourneySafety.Decision.Restock,
+            safety.Observe(scene, false, false, adjacentOnly: adjacentOnly, warriorJourney: true));
+        Assert.Equal(ordinaryHealing, safety.Observe(scene, false, true, adjacentOnly: adjacentOnly, warriorJourney: true));
+        Assert.Equal(reserve, NativeHealingBeltRefill.Supply(player));
+    }
+
+    [Theory]
+    [InlineData(4U, 2, 4718, 7808)]
+    [InlineData(7U, 6, 7115, 11648)]
+    public async Task ASettlingSwingCannotDrinkThroughTheShallowSectionReserve(uint level, int reserve, int life, int maximum)
+    {
+        var scene = Scene(level, reserve + 1);
+        var player = scene.Players.Single();
+        player.Life = life;
+        player.LifeMaximum = maximum;
+        player.CombatMode = PlayerCombatMode.GotHit;
+        var state = new AcceptanceCommandBoundary.Observation(scene, new() {
+            ClientSequence = 560, AppliedTick = scene.Tick, Status = CommandStatus.Accepted,
+        }, 560, 0);
+        var safety = new NativeJourneySafety();
+        using var objective = safety.ProtectShallowReserve();
+        var decision = NativeJourneySafety.Decision.Continue;
+        var healed = 0;
+        var frames = 0;
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => NativeDeepCombatWait.WaitAsync(
+            () => state, () => { frames++; scene.Tick++; return Task.CompletedTask; },
+            () => { healed++; player.Inventory.RemoveAt(0); player.Life = maximum; return Task.CompletedTask; },
+            _ => decision == NativeJourneySafety.Decision.Heal, _ => frames >= 3, "shallow swing", 560,
+            onAdmitted: () => {
+                if (decision == NativeJourneySafety.Decision.Restock) throw new InvalidOperationException("Regroup at Town");
+            }, consult: _ => decision = safety.Observe(scene, false, false, adjacentOnly: true, warriorJourney: true)));
+
+        Assert.Equal("Regroup at Town", error.Message);
+        Assert.Equal(1, healed);
+        Assert.Equal(reserve, NativeHealingBeltRefill.Supply(player));
+    }
+
     [Fact]
     public void RecordedLastPotionWasGoneRatherThanSuppressedWhileEscaping()
     {

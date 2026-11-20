@@ -429,7 +429,7 @@ public partial class SessionAcceptance
                 Input.FlushBufferedEvents();
             }
             CommandResult receipt;
-            if (NativeCavesCombatRecovery.SupportsLevel(player.LevelId))
+            if (nativeWarriorTiming is not null || NativeCavesCombatRecovery.SupportsLevel(player.LevelId))
                 receipt = (await WaitForNativeDeepCombatAsync(main, "The cardinal native chest approach command", sequence))!;
             else {
                 await Until(() => AcceptanceCommandBoundary.CommandSettled(ObserveNativeCommandBoundary(main), sequence,

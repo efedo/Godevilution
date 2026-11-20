@@ -43,7 +43,7 @@ internal static class NativeHellTravelPolicy
         => (long)player.Life * 2 < player.LifeMaximum || supply <= EscapeReserve;
 }
 
-/** Only a kill or a new per-monster health low counts as progress; regeneration cannot refund expenditure. */
+/** A fight requires a kill or a new per-monster health low. Transit can also report verified movement progress. */
 internal sealed class NativeCavesCombatBudget(Snapshot initial, int supply, Action? progress = null)
 {
     internal const int PotionsWithoutProgress = 3;
@@ -57,7 +57,7 @@ internal sealed class NativeCavesCombatBudget(Snapshot initial, int supply, Acti
     internal int ProgressRevision { get; private set; }
     internal int UnproductivePullbacks { get; private set; }
 
-    internal bool Exhausted(Snapshot snapshot, int remaining)
+    internal bool Exhausted(Snapshot snapshot, int remaining, bool transitProgress = false)
     {
         var madeProgress = false;
         foreach (var entity in Dead(snapshot, level)) madeProgress |= dead.Add(entity);
@@ -72,6 +72,8 @@ internal sealed class NativeCavesCombatBudget(Snapshot initial, int supply, Acti
             UnproductivePullbacks = 0;
             Spent = 0;
             progress?.Invoke();
+        } else if (transitProgress) {
+            Spent = 0;
         } else if (remaining < previousSupply) {
             Spent += previousSupply - remaining;
         }
@@ -231,9 +233,9 @@ internal static class NativeCavesExitDefense
             && !NativeCavesCombatRecovery.SupportsLevel(player.LevelId)
             && Target(snapshot, player, routeBlocked: true, fleeing: false) is not null;
 
-    /** Keep the selected deep blocker until a hole opens; shallow pursuers retain their eight-swing batch. */
+    /** Keep a deep blocker focused. In a shallow escape, check the route after each swing. */
     internal static async Task<bool> ClearAsync(Func<Snapshot> observe, bool routeBlocked, bool fleeing,
-        Func<Task> safety, Func<uint, int, Task<int>> fight)
+        Func<Task> safety, Func<uint, int, Task<int>> fight, Func<Snapshot, bool>? canWalk = null)
     {
         await safety();
         var initial = observe();
@@ -270,8 +272,8 @@ internal static class NativeCavesExitDefense
             var snapshot = observe();
             player = snapshot.Players.Single();
             RequireAlive(snapshot, player);
-            if (Target(snapshot, player, routeBlocked, fleeing) is not { } next) break;
-            var attacks = await fight(next, remaining);
+            if (canWalk?.Invoke(snapshot) == true || Target(snapshot, player, routeBlocked, fleeing) is not { } next) break;
+            var attacks = await fight(next, canWalk is null ? remaining : 1);
             if (attacks <= 0) break;
             remaining -= attacks;
         }
