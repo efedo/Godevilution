@@ -88,6 +88,21 @@ public partial class SessionAcceptance
         Require(nativeTownClassProfile && profileDocument.RootElement.GetProperty("nativeDepth").GetInt32() == 4,
             "The default four-floor journey requires the all-class native Town profile.");
 
+        if (phase == "TownSmoke") {
+            Require(previous is null && identity.TickRateHz == 200, "Town Smoke requires a fresh 200 Hz session.");
+            var town = await VerifyNativeWarriorTownOpeningAsync(main, directory, smoke: true);
+            var player = main.ObservedSnapshot!.Players.Single();
+            Require(player.LevelId == 0 && player.Life > 0, "Town Smoke must finish alive in Town.");
+            WriteEvidence(directory, "townsmoke.json", new {
+                Passed = true, Mode = identity.GameMode.ToString(), ContentHash = identity.ContentManifestHash,
+                RulesetHash = identity.RulesetIdentityHash, EntityId = player.EntityId, ClassId = player.CharacterClassId,
+                LevelId = player.LevelId, TickRateHz = identity.TickRateHz, NativePanels = town.Panels,
+                NativeDraw = town.Draw, NativeControls = town.Controls,
+            });
+            GD.Print("Native Warrior Town Smoke passed.");
+            return;
+        }
+
         // A per-floor test descends to its target floor (default L4) with a test hero of matching strength.
         var target = uint.TryParse(System.Environment.GetEnvironmentVariable(TargetEnvironmentVariable), out var requested)
             && requested >= 1 && requested <= NativeWarriorDeepestFloor ? requested : 4U;
@@ -101,15 +116,11 @@ public partial class SessionAcceptance
             return;
         }
         if (phase == "NativeDepthJourney") {
-            Require(previous is null && main.ObservedSnapshot!.Players.Single() is { LevelId: 0, CharacterClassId: 0 },
-                "The depth journey must start with a new Warrior in Town.");
+            Require(previous is null, "The depth journey requires a fresh session.");
             ConfigureNativeCatacombsRequiredDoor();
             StartNativeFightCaptures(main, directory, NativeWarriorFirstFightFloor, target);
-            StartNativeWarriorDrawCapture(main);
-            var draws = new List<NativeWarriorFloorDraw> { await VerifyNativeWarriorFloorDrawAsync(main, directory, 0) };
-            var panels = await VerifyNativeWarriorPanelsAsync(main, directory);
-            var controls = await VerifyNativeWarriorControlsAsync(main, directory);
-            await VisitNativeWarriorTownAsync(main);
+            var (townDraw, panels, controls) = await VerifyNativeWarriorTownOpeningAsync(main, directory);
+            var draws = new List<NativeWarriorFloorDraw> { townDraw };
             var floors = new List<NativeWarriorFloor>();
             var sectionEntry = await EnterNativeWarriorSectionAsync(main, directory);
             for (uint depth = start; depth <= target; depth++) {
@@ -349,6 +360,20 @@ public partial class SessionAcceptance
                 await Until(() => main.ObservedSnapshot!.Tick >= tick + 20 && Settled(main), "The refused healer visit did not settle.", 10);
             }
         }
+    }
+
+    private async Task<(NativeWarriorFloorDraw Draw, NativeWarriorPanels Panels, NativeWarriorControls Controls)>
+        VerifyNativeWarriorTownOpeningAsync(Main main, string directory, bool smoke = false)
+    {
+        Require(main.ObservedSnapshot!.Players.Single() is { LevelId: 0, CharacterClassId: 0 },
+            "The journey must start with a new Warrior in Town.");
+        StartNativeWarriorDrawCapture(main);
+        var draw = await VerifyNativeWarriorFloorDrawAsync(main, directory, 0);
+        var panels = await VerifyNativeWarriorPanelsAsync(main, directory, smoke);
+        var controls = await VerifyNativeWarriorControlsAsync(main, directory);
+        if (smoke) await UseNativeHealingPotionAsync(main, verifyTownBelt: true);
+        await VisitNativeWarriorTownAsync(main);
+        return (draw, panels, controls);
     }
 
     /** Pepin heals, then supplies ordinary potions (or affordable full healing for Caves trips). */

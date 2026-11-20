@@ -6,7 +6,7 @@ namespace Devilution.Client.Acceptance;
 public partial class SessionAcceptance
 {
     private async Task OpenNativeJourneyShopAsync(Main main, TabContainer sections, int resident, uint store,
-        string temporaryOpenControl)
+        string temporaryOpenControl, bool verifyDialogue = false)
     {
         await ApproachDeclaredDestination(main, $"towner:{resident}", distanceBoundedApproachDeadline: true);
         var scene = main.ObservedSnapshot!;
@@ -20,6 +20,17 @@ public partial class SessionAcceptance
             await ClickNativeTownResidentAsync(main, towner);
             var result = main.ObservedCommandResult;
             var openedOnGreeting = main.ObservedSnapshot?.ActiveStore?.StoreId == store;
+            if (verifyDialogue) {
+                var hud = main.GetChildren().OfType<HudPresentation>().Single();
+                await ClickPresentationControl(main, "NativeStoreTalk");
+                await ClickPresentationControl(main, "NativeStoreGossip");
+                await Until(() => hud.NativeTopicNarration is { Text.Length: > 0 } narration
+                    && main.FindChild("NativeDialogueText", true, false) is Label text
+                    && text.IsVisibleInTree() && text.Text == narration.Text && hud.NativeDialogueTextPaints,
+                    "The Smith's native gossip did not render its dialogue text.", 5);
+                await ClickPresentationControl(main, "CloseNativeDialogue");
+                await ClickPresentationControl(main, "NativeStoreBack");
+            }
             await ClickPresentationControl(main, "NativeStoreBuy");
             if (!openedOnGreeting)
                 await AcceptedAndSettled(main, result!.ClientSequence, $"Open native shop {store}");
@@ -29,6 +40,7 @@ public partial class SessionAcceptance
             return;
         }
 
+        Require(!verifyDialogue, "Town Smoke requires the native Town resident menu and dialogue.");
         if (scene.ActiveStore?.StoreId != store) {
             var sequence = main.ObservedLastQueuedSequence;
             await ClickControl(main, sections, 2, temporaryOpenControl);

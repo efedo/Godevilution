@@ -9,6 +9,8 @@ contracts stay in their existing guides.
 
 ## 2026-11-20
 
+- Headless journeys reuse locked Godot imports. Town Smoke exercises the shared Town controls at 200 Hz before a section run.
+
 - Native melee publishes during swings and retains its aim through cohort restore. Deathspit keeps its selected enemy, elemental melee uses the swing cell, portals enter before missile advancement, and blocked short returns resume stair recovery.
 
 - Native timed melee aims at the reserved tile and standing on a Town Portal activates it. Shallow journeys leave acid and finish door approaches without restarting a floor survey.

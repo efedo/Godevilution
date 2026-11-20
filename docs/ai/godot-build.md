@@ -83,6 +83,21 @@ Warriors through the clvl 8 Town warp to meet and resume on L5.
 
 The all-class depth proof is section-scoped. Run
 `tools/test-godot-native-depth-progression.ps1 -ProfileDirectory <profile> -Section <name> -TickRateHz 200`.
+For a quick shared-Town check before the section pass, run
+`tools/test-godot-native-depth-progression.ps1 -ProfileDirectory <profile> -TownSmoke`.
+It uses the Cathedral test Warrior at 200 Hz with a two-minute client budget.
+The native HUD, inventory and equipment, Smith purchase and resale, gossip,
+and belt potion are exercised through their controls. It exits in Town after
+writing `townsmoke.json` to the session directory.
+
+Automated headless acceptance caches portable Godot import outputs under
+`.local/godot/import-cache`. A lock covers reuse and publication, and clients
+run from independent staged projects. The cache keeps the three most recently
+used keys. Each key covers the selected pack content, project import settings,
+and full Godot build version. Its first use runs the editor import.
+The launcher reports the cache result and editor/cache milliseconds in
+`project-stage.json` under its log directory.
+
 The launcher selects these played heroes automatically (override with `-TestParticipant`):
 
 | Section | Floors / default first fight | Hero | Saved `pTownWarps` bits |

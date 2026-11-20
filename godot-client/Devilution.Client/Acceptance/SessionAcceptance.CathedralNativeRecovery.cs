@@ -99,14 +99,16 @@ public partial class SessionAcceptance
     // Older stages use the same safety/real-controls path as the deep-floor combat owners.
     private Task UseNativeHealingPotionIfNeeded(Main main) => CheckNativeJourneySafetyAsync(main);
 
-    private async Task UseNativeHealingPotionAsync(Main main)
+    private async Task UseNativeHealingPotionAsync(Main main, bool verifyTownBelt = false)
     {
         var player = main.ObservedSnapshot!.Players.Single();
         Require(player.Life > 0, $"The Rogue died before a native healing command could be dispatched; {DescribeNativeHealingState(main)}.");
-        if (!NativeHealingThresholdReached(main))
+        if (!verifyTownBelt && !NativeHealingThresholdReached(main))
             return;
         var beltPotion = player.Belt.OrderBy(item => item.Slot)
             .FirstOrDefault(item => IsNativeHealingConsumable(item.State));
+        if (verifyTownBelt)
+            Require(player.LevelId == 0 && beltPotion is not null, "Town Smoke needs a healing potion in the belt.");
         var inventoryPotion = beltPotion is null
             ? player.Inventory.Select((item, index) => (Item: item, Index: index))
                 .FirstOrDefault(entry => IsNativeHealingConsumable(entry.Item.State))
@@ -122,6 +124,7 @@ public partial class SessionAcceptance
                 + $"stableId={beltPotion?.State.StableItemId ?? inventoryPotion.Item!.State.StableItemId}.");
         var sections = (TabContainer)main.FindChild("HudSections", true, false);
         var healingHud = main.GetChildren().OfType<HudPresentation>().Single();
+        Require(!verifyTownBelt || healingHud.HasNativeHud, "Town Smoke requires the native belt.");
         var button = beltPotion is not null && healingHud.HasNativeHud ? MouseButton.Right : MouseButton.Left;
         Button useButton;
         if (beltPotion is not null) {
@@ -163,7 +166,7 @@ public partial class SessionAcceptance
         }
         await WaitForNativeCommandBoundaryAsync(main, "Native healing quick-use before clicking", settlePlayer: false);
         player = main.ObservedSnapshot!.Players.Single();
-        if (!NativeHealingThresholdReached(main)) {
+        if (!verifyTownBelt && !NativeHealingThresholdReached(main)) {
             // A level-up or another admitted resource change can make the prepared heal unnecessary.
             if (beltPotion is null) main.GetChildren().OfType<HudPresentation>().Single().ClearItemSelection();
             return;
@@ -171,7 +174,7 @@ public partial class SessionAcceptance
         await WaitForHudControlLayoutAsync(useButton, () => GetViewport().GetVisibleRect(), () => { },
             $"Native healing {useButton.Name} readiness", requireEnabled: true);
         player = main.ObservedSnapshot!.Players.Single();
-        if (!NativeHealingThresholdReached(main)) {
+        if (!verifyTownBelt && !NativeHealingThresholdReached(main)) {
             if (beltPotion is null) main.GetChildren().OfType<HudPresentation>().Single().ClearItemSelection();
             return;
         }
@@ -240,7 +243,7 @@ public partial class SessionAcceptance
         // Combat requires exact accepted consumption and survival, not net life gain.
         var lifeOutcomeValid = concurrentCombat
             ? beforeLife < player.LifeMaximum && after.Life > 0
-            : after.Life > beforeLife;
+            : after.Life > beforeLife || (verifyTownBelt && beforeLife == player.LifeMaximum && after.Life == beforeLife);
         // A retransmitted command answers Duplicate with the original outcome.
         Require(result is not null && IsAcceptedOrSuccessfulDuplicate(result)
             && main.ObservedReceiptMatchesIntent(result, expectedSequence)
