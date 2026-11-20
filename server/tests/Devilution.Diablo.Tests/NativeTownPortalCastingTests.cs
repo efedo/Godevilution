@@ -61,6 +61,48 @@ public sealed class NativeTownPortalCastingTests
         Assert.Equal(9261, hero.Life);
     }
 
+    [Theory]
+    [InlineData(5U, false)] [InlineData(5U, true)]
+    [InlineData(6U, false)] [InlineData(6U, true)]
+    public void StandingPortalEntryPrecedesALaterMissileThatCanForceBlock(uint replayVersion, bool clocked)
+    {
+        var f = new NativeShrineTestFixture(7, 0, nativeMovement: true);
+        f.World.AddLevel(new(0, 112, 112));
+        var hero = Hero(7);
+        (hero.PositionX, hero.PositionY) = (55, 55);
+        hero.Attributes = PlayerAttributesState.Zero with { Dexterity = new(100, 100) };
+        hero.Equipment.Add(new(5, 1, AuthoritativeItemState.Empty with { ItemType = 5, StatFlag = true }));
+        Assert.True(f.Rules.ExecuteTownPortal(hero, 55, 55, 1, [hero]).Succeeded);
+        var portal = Assert.Single(f.World.Portals.Values);
+        var (x, y) = (portal.SourcePositionX, portal.SourcePositionY);
+        (hero.PositionX, hero.PositionY) = (x, y);
+
+        var source = new AuthoritativeCombatTarget(900, x - 1, y, 100, levelId: 7, minDamage: 8, maxDamage: 8, toHit: 255);
+        var velocity = DeterministicGridVelocity.CalculateNative(x - 1, y, x, y, 32);
+        var arrow = new AuthoritativeProjectile(0x80000000, source.EntityId, hero.EntityId, 0, 7, x - 1, y, x, y, 0,
+            AuthoritativeDamageType.Physical, 0, 256, allowZeroSpellId: true) {
+            Behavior = AuthoritativeProjectileBehavior.MonsterArrow, NativeMissileId = "Arrow", Speed = 32,
+            VelocityX = velocity.X, VelocityY = velocity.Y,
+            NativeMonsterMissile = AuthoritativeNativeMonsterMissileState.Create(AuthoritativeNativeMonsterMissileKind.Arrow, source),
+        };
+        f.World.Projectiles.Add(arrow.EntityId, arrow);
+        var combat = new DiabloCombatCommandProcessor(f.World, f.Spells, new(10, 1, 100), new DeterministicLegacyRandom(0),
+            playerClasses: f.Classes, playerAnimations: f.Simulation.PlayerAnimations, worldCommands: f.Rules,
+            useNativePlayerActionTiming: true) { SoundRandomReplayVersion = replayVersion };
+
+        if (clocked) combat.AdvanceTickWithCommands(2, [hero], _ => []);
+        else combat.AdvanceTick(2, [hero]);
+        if (replayVersion == 5) {
+            Assert.Equal(7U, hero.LevelId);
+            Assert.Equal(DiabloPlayerCombatMode.Block, hero.CombatMode);
+        } else {
+            Assert.Equal(0U, hero.LevelId);
+            Assert.Equal(DiabloPlayerCombatMode.NewLevel, hero.CombatMode);
+            Assert.Equal(portal.PortalId, hero.CurrentAction?.TargetEntityId);
+        }
+        Assert.Equal(hero.LifeMaximum, hero.Life);
+    }
+
     [Fact]
     public void NativePlacementAllowsAMonsterButRejectsNonsolidObjectAndLiveMissileMarkers()
     {

@@ -82,6 +82,43 @@ public sealed class NativeRetreatRouteTests
     }
 
     [Fact]
+    public async Task ShallowShortReturnDefersAVisibleDistantBlockerToTheStairApproach()
+    {
+        var scene = Scene(7);
+        Exit(scene, 1, 6, 12, 8);
+        var player = scene.Players.Single();
+        var geometry = scene.LevelGeometry.Single();
+        for (var y = 1; y < 19; y++) {
+            if (y == 8) continue;
+            for (var x = 1; x < 29; x++) geometry.BlockedCells.Add(y * 30 + x);
+        }
+        var monster = new MonsterSnapshot { EntityId = 10, LevelId = 7, Alive = true, HitPoints = 2, PositionX = 7, PositionY = 8 };
+        scene.Monsters.Add(monster);
+        var route = new NativeRetreatRoute();
+        Task<bool> ClearAdjacent()
+        {
+            if (NativeCavesExitDefense.Target(scene, player, true) != monster.EntityId) return Task.FromResult(false);
+            monster.Alive = false;
+            return Task.FromResult(true);
+        }
+        Assert.Null(route.Choose(scene, 6));
+        Assert.Null(await route.WalkAsync(() => scene, () => Task.CompletedTask,
+            _ => throw new InvalidOperationException("The visible monster seals the route."),
+            ClearAdjacent, 6, allowStairApproach: true));
+        var approach = NativeObjectApproachPath.RouteWaypoint(scene, geometry, 12, 8);
+        Assert.Equal((6, 8), approach);
+        Assert.True(monster.Alive);
+        (player.PositionX, player.PositionY) = approach!.Value;
+        var arrived = await route.WalkAsync(() => scene, () => Task.CompletedTask, cell => {
+            (player.PositionX, player.PositionY) = cell;
+            if (cell == (12, 8)) player.LevelId = 6;
+            return Task.CompletedTask;
+        }, ClearAdjacent, 6, allowStairApproach: true);
+        Assert.Equal(6U, arrived);
+        Assert.False(monster.Alive);
+    }
+
+    [Fact]
     public void RetainedHellTransitRequiresTheDownstairsWhileTownEscapeStillChoosesAnUpwardExit()
     {
         var scene = Scene(13);

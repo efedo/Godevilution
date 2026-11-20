@@ -75,6 +75,7 @@ public sealed class NativeCavesMonsterAiTests
     [Theory]
     [InlineData(3U, false)]
     [InlineData(4U, true)]
+    [InlineData(6U, true)]
     public void ArmedDeathspitReleasesAfterItsOnlyTargetDies(uint replayVersion, bool releases)
     {
         var f = new NativeMonsterAnimationFixture(level: 6, nativeType: 46, nativeUniqueId: 42, combatStats: true);
@@ -106,6 +107,38 @@ public sealed class NativeCavesMonsterAiTests
         } else {
             Assert.Empty(f.Simulation.WorldState.Projectiles);
         }
+        Assert.Equal(expected.State, random.State);
+    }
+
+    [Theory]
+    [InlineData(5U, false)]
+    [InlineData(6U, true)]
+    public void ArmedDeathspitFollowsItsSelectedPlayerWhileAnotherPlayerMovesCloser(uint replayVersion, bool retainsEnemy)
+    {
+        var f = new NativeMonsterAnimationFixture(6, nativeType: 46, nativeUniqueId: 42, combatStats: true, mode: DiabloGameMode.Multiplayer);
+        (f.Player.PositionX, f.Player.PositionY) = (50, 40);
+        var closer = DiabloPlayerTemplate.CreateDefault(0, 6400, 0, 6).CreatePlayer();
+        (closer.EntityId, closer.PositionX, closer.PositionY) = (8U, 55, 42);
+        AuthoritativePlayerState[] players = [f.Player, closer];
+        var random = new DeterministicLegacyRandom(2588);
+        var expected = new DeterministicLegacyRandom(random.State);
+        var processor = new DiabloCombatCommandProcessor(f.Simulation.WorldState, f.NativeWorld.Spells, new(10, 1, 100), random,
+            monsterMissiles: new AuthoritativeMonsterMissileCatalog([f.Missile!])) { SoundRandomReplayVersion = replayVersion };
+
+        processor.AdvanceTick(1, players);
+        Assert.Equal(new AuthoritativeNativeRangedAim(f.Player.EntityId, 50, 40), f.Target.NativeMeleeCursor?.RangedAim);
+        (f.Player.PositionX, f.Player.PositionY) = (51, 43);
+        (closer.PositionX, closer.PositionY) = (45, 40);
+
+        for (ulong tick = 2; tick <= 64 && f.Simulation.WorldState.Projectiles.Count == 0; tick++)
+            processor.AdvanceTick(tick, players);
+        var missile = Assert.Single(f.Simulation.WorldState.Projectiles.Values);
+        Assert.Equal(AuthoritativeNativeMonsterMissileKind.Acid, missile.NativeMonsterMissile?.Kind);
+        Assert.Equal(retainsEnemy ? (f.Player.EntityId, 51, 43) : (closer.EntityId, 45, 40),
+            (missile.TargetEntityId, missile.TargetX, missile.TargetY));
+        expected.GenerateRnd(2); // Acid cast sound.
+        Assert.Equal(expected.RandomIntBetween(f.Target.MinDamage, f.Target.MaxDamage), missile.Damage);
+        expected.GenerateRnd(2); // Ranged special sound.
         Assert.Equal(expected.State, random.State);
     }
 

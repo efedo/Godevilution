@@ -489,8 +489,7 @@ public sealed partial class DiabloCombatCommandProcessor
         AdvanceMonstersWithPresentation(tick, players, events);
         AdvanceNativeTraps(tick, players);
         AdvanceNativeBurningCrosses(tick, players, events);
-        AdvanceProjectiles(tick, players, events);
-        AdvanceNativePortalEntries(tick, players, events);
+        AdvanceMissilesAndNativePortals(tick, players, events);
         ProcessManaShield(players);
         world.ProcessNativeVision(players);
         return events;
@@ -559,18 +558,27 @@ public sealed partial class DiabloCombatCommandProcessor
         AdvanceMonstersWithPresentation(tick, players, events);
         AdvanceNativeTraps(tick, players);
         AdvanceNativeBurningCrosses(tick, players, events);
-        AdvanceProjectiles(tick, players, events);
-        AdvanceNativePortalEntries(tick, players, events);
+        AdvanceMissilesAndNativePortals(tick, players, events);
         ProcessManaShield(players);
         world.ProcessNativeVision(players);
         return events;
     }
 
-    /** Native ProcessTownPortal activates the endpoint after player and monster work for the tick. */
+    /** The native server-backed ProcessMissiles checks the standing portal occupant before processing missiles. */
+    private void AdvanceMissilesAndNativePortals(ulong tick, IReadOnlyList<AuthoritativePlayerState> players,
+        ICollection<DiabloDirectedGameplayEvent> events)
+    {
+        if (UsesCurrentNativeActionRules)
+            AdvanceNativePortalEntries(tick, players, events);
+        AdvanceProjectiles(tick, players, events);
+        if (SoundRandomReplayVersion == 5)
+            AdvanceNativePortalEntries(tick, players, events);
+    }
+
     private void AdvanceNativePortalEntries(ulong tick, IReadOnlyList<AuthoritativePlayerState> players,
         ICollection<DiabloDirectedGameplayEvent> events)
     {
-        if (SoundRandomReplayVersion is < 5 || worldCommands is null || world.Portals.Count == 0) return;
+        if (worldCommands is null || world.Portals.Count == 0) return;
         foreach (var player in players)
             AddDirectedEvents(player, worldCommands.ExecuteNativePortalEntry(player, tick, players), events);
     }

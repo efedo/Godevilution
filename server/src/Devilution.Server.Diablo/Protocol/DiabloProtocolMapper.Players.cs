@@ -17,7 +17,8 @@ internal static partial class DiabloProtocolMapper
         AuthoritativeSpellCatalog? spells,
         AuthoritativeSpellBookCatalog? spellBooks,
         AuthoritativeItemCatalog? items,
-        IReadOnlyDictionary<uint, AuthoritativeLevel>? levels = null)
+        IReadOnlyDictionary<uint, AuthoritativeLevel>? levels = null,
+        bool nativeMeleeAim = false)
     {
         if (state.StashOpen && state.ActiveStoreId is not null) {
             throw new InvalidDataException(
@@ -68,7 +69,7 @@ internal static partial class DiabloProtocolMapper
         ValidateProjectedVisitedLevels(state);
         ValidateProjectedPlayerSpells(state);
         ValidateProjectedStatusEffects(state);
-        ValidateProjectedPlayerAction(state, snapshotTick, levels);
+        ValidateProjectedPlayerAction(state, snapshotTick, levels, nativeMeleeAim);
         if (state.Life < 0
             || state.LifeMaximum < 0
             || state.LifeMaximum > 0 && state.Life > state.LifeMaximum
@@ -138,7 +139,7 @@ internal static partial class DiabloProtocolMapper
             });
         }
         if (state.CurrentAction is not null)
-            player.CurrentAction = ToProtocolPlayerAction(state.CurrentAction);
+            player.CurrentAction = ToProtocolPlayerAction(state.CurrentAction, state.CombatMode);
         foreach (var effect in state.StatusEffects) {
             player.StatusEffects.Add(new StatusEffectSnapshot {
                 EffectId = effect.EffectId,
@@ -389,7 +390,8 @@ internal static partial class DiabloProtocolMapper
     private static void ValidateProjectedPlayerAction(
         StorePlayerSnapshot state,
         ulong snapshotTick,
-        IReadOnlyDictionary<uint, AuthoritativeLevel>? levels)
+        IReadOnlyDictionary<uint, AuthoritativeLevel>? levels,
+        bool nativeMeleeAim)
     {
         var action = state.CurrentAction;
         if (action is null)
@@ -430,12 +432,8 @@ internal static partial class DiabloProtocolMapper
                         && IsProjectedActionTarget(state.LevelId, action.TargetX, action.TargetY, levels)
                     : action.TargetEntityId != 0
                         && (action.TargetX == 0 && action.TargetY == 0
-                            || state.CombatMode == DiabloPlayerCombatMode.RangedAttack
-                                && IsProjectedActionTarget(
-                                    state.LevelId,
-                                    action.TargetX,
-                                    action.TargetY,
-                                    levels)))
+                            || (state.CombatMode == DiabloPlayerCombatMode.RangedAttack || nativeMeleeAim)
+                                && IsProjectedActionTarget(state.LevelId, action.TargetX, action.TargetY, levels)))
                 && action.CastIntent is null,
             DiabloPlayerActionKind.Cast =>
                 state.CombatMode == DiabloPlayerCombatMode.Spell
@@ -682,8 +680,12 @@ internal static partial class DiabloProtocolMapper
     }
 
     private static PlayerActionSnapshot ToProtocolPlayerAction(
-        AuthoritativePlayerActionState source)
+        AuthoritativePlayerActionState source,
+        DiabloPlayerCombatMode mode)
     {
+        // Entity-targeted melee retains the swing cell on the server. Older clients accept
+        // coordinates only for ranged or explicitly cell-targeted attacks.
+        var projectAim = source.TargetCell || mode == DiabloPlayerCombatMode.RangedAttack;
         var result = new PlayerActionSnapshot {
             Kind = (PlayerActionKind)source.Kind,
             StartedAtTick = source.StartedAtTick,
@@ -694,8 +696,8 @@ internal static partial class DiabloProtocolMapper
             DirectionX = source.DirectionX,
             DirectionY = source.DirectionY,
             TargetEntityId = source.TargetEntityId,
-            TargetX = source.TargetX,
-            TargetY = source.TargetY,
+            TargetX = projectAim ? source.TargetX : 0,
+            TargetY = projectAim ? source.TargetY : 0,
             TargetCell = source.TargetCell,
         };
         if (source.CastIntent is not null) {

@@ -12,7 +12,7 @@ namespace Devilution.Server.Host;
 public sealed class HostCommandLog : IDisposable
 {
     public const string LogFileName = "server.cmdlog";
-    public const uint CurrentReplayVersion = 5;
+    public const uint CurrentReplayVersion = 6;
 
     /** Newest checkpoints kept for replay, so a long Debug session cannot fill the disk. */
     public const int RetainedCheckpoints = 16;
