@@ -8,6 +8,7 @@ public sealed partial class DiabloCombatCommandProcessor
 
     // Replays select the recorded combat behaviour. Saves continue with the live rules.
     internal uint? SoundRandomReplayVersion { get; set; }
+    private bool UsesCurrentNativeActionRules => SoundRandomReplayVersion is not < 6;
     private bool ReplayLegacySoundRandom => SoundRandomReplayVersion == 0;
     private bool UsesCurrentNativeSoundRules => SoundRandomReplayVersion is not < 2;
 

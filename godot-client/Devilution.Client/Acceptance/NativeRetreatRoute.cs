@@ -185,9 +185,9 @@ internal sealed class NativeRetreatRoute
         return !leavesMelee || plan.Path.Count > bestRemaining;
     }
 
-    /** Healing and receipts settle at every real step, including combat interruptions. No resetting an unproductive route retry. */
-    internal async Task<uint> WalkAsync(Func<Snapshot> observe, Func<Task> settle,
-        Func<(int X, int Y), Task> walk, Func<Task<bool>> clearBlocker, uint destination)
+    /** Heal and settle each step. An optional short return can defer a blocked corridor to the stair approach. */
+    internal async Task<uint?> WalkAsync(Func<Snapshot> observe, Func<Task> settle,
+        Func<(int X, int Y), Task> walk, Func<Task<bool>> clearBlocker, uint destination, bool allowStairApproach = false)
     {
         var origin = observe().Players.Single().LevelId;
         var visited = new HashSet<(int X, int Y)>();
@@ -213,6 +213,7 @@ internal sealed class NativeRetreatRoute
             if (plan is null || NeedsDefense(snapshot, plan)) {
                 if (await clearBlocker()) continue;
                 if (plan is not null) continue; // The target moved during cancellation; re-observe before another walk.
+                if (allowStairApproach) return null;
                 throw new InvalidOperationException($"Native transit has no reachable route on L{origin} to L{destination}; "
                     + $"at ({player.PositionX},{player.PositionY}), tick={snapshot.Tick}.");
             }

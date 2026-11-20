@@ -444,8 +444,13 @@ public partial class SessionAcceptance
                 }
                 // Native FindPath caps a command at 100 directions. Keep the same exit and settle each shorter walk.
                 if (NativeRetreatRoute.UseForTransit(origin, destination, flee, wholePathRejected)) {
-                    await TravelNativeRetreatRouteAsync(main, destination);
-                    return;
+                    if (await TravelNativeRetreatRouteAsync(main, destination, allowStairApproach: shallowReturn && !flee))
+                        return;
+                    // A distant monster may block the corridor before it reaches exit-defense range.
+                    // Continue to the normal stair approach and retain the enclosing attempt budget.
+                    routeBlocked = true;
+                    wholePathRejected = false;
+                    player = main.ObservedSnapshot!.Players.Single();
                 }
                 if ((routeBlocked || NativeCavesExitDefense.InterruptShallowTravel(main.ObservedSnapshot!, player, NativeHealingSupply(player)))
                     && await NativeCavesExitDefense.ClearAsync(() => main.ObservedSnapshot!, true, flee, () => CheckNativeJourneySafetyAsync(main, adjacentOnly: true), async (blocker, budget) => {

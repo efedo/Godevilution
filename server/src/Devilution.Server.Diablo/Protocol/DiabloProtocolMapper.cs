@@ -195,7 +195,8 @@ internal static partial class DiabloProtocolMapper
                     spells,
                     spellBooks,
                     items,
-                    projectedLevels));
+                    projectedLevels,
+                    nativeMeleeAim: source.NativeMonsterMetadataFingerprint is not null && participant.LevelId != 0));
 
         foreach (var monster in source.Monsters) {
             var projectedMonster = new MonsterSnapshot {

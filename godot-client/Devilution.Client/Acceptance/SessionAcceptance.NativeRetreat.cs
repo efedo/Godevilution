@@ -7,7 +7,7 @@ namespace Devilution.Client.Acceptance;
 public partial class SessionAcceptance
 {
     /** Escapes and retained Hell revisits use short real walks that can replan around newly visible packs. */
-    private async Task TravelNativeRetreatRouteAsync(Main main, uint destination)
+    private async Task<bool> TravelNativeRetreatRouteAsync(Main main, uint destination, bool allowStairApproach = false)
     {
         using var escape = nativeCavesCombatRecovery.BeginEscape(true);
         var initial = main.ObservedSnapshot!;
@@ -84,7 +84,7 @@ public partial class SessionAcceptance
         {
             if (!ResupplyDue(main.ObservedSnapshot!) && !NeedsCombat(main.ObservedSnapshot!)) RequireBudget();
         }
-        await route.WalkAsync(() => main.ObservedSnapshot!, async () => {
+        var arrived = await route.WalkAsync(() => main.ObservedSnapshot!, async () => {
             await WaitForNativeDeepCombatAsync(main, "Native retreat action boundary", afterHealing: CheckBudget, interrupt: Interrupt);
             await Resupply();
             if (NeedsCombat(main.ObservedSnapshot!)) await ClearBlocker();
@@ -114,7 +114,8 @@ public partial class SessionAcceptance
                 await CancelNativeCavesRouteAsync(main, guard: null, stopShallowWalk: true);
                 CheckBudget();
             }
-        }, ClearBlocker, destination);
+        }, ClearBlocker, destination, allowStairApproach);
+        return arrived.HasValue;
     }
 
     /** Prefer an accessible family warp; otherwise take the least exposed up stairs and remember the exact way back. */

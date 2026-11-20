@@ -403,17 +403,17 @@ public sealed partial class DiabloCombatCommandProcessor
     private bool RetainsNativeAcidAim(AuthoritativeNativeMeleeCursor cursor)
         => SoundRandomReplayVersion is not < 4 && cursor is { UsesSpecialAttack: true, RangedMissile: "Acid" };
 
-    /** ProcessMonsters refreshes enemyPosition even when the selected player has died. */
-    private static AuthoritativeNativeMeleeCursor RefreshNativeAcidAim(
+    /** ProcessMonsters refreshes the selected enemy's position through the armed special, even after death. */
+    private AuthoritativeNativeMeleeCursor RefreshNativeAcidAim(
         AuthoritativeCombatTarget target,
         AuthoritativeNativeMeleeCursor cursor,
         AuthoritativePlayerState? enemy,
         IReadOnlyList<AuthoritativePlayerState> players)
     {
-        var aimedAt = enemy;
-        if (aimedAt is null && cursor.RangedAim is { } saved)
-            aimedAt = players.FirstOrDefault(player => player.LevelId == target.LevelId && player.EntityId == saved.EntityId);
-        else if (aimedAt is null) {
+        var aimedAt = cursor.RangedAim is { } saved && (UsesCurrentNativeActionRules || enemy is null)
+            ? players.FirstOrDefault(player => player.LevelId == target.LevelId && player.EntityId == saved.EntityId)
+            : enemy;
+        if (aimedAt is null && cursor.RangedAim is null) {
             // Older saves have no aim on the cursor. Use the closest player to the saved native enemy tile.
             var last = target.NativeAiVars?.LastSeenEnemy ?? target.NativeInitialization!.InitialState.EnemyPosition;
             aimedAt = players.Where(player => player.LevelId == target.LevelId)
@@ -437,14 +437,14 @@ public sealed partial class DiabloCombatCommandProcessor
         string missile)
     {
         var created = false;
-        if (enemy is not null) {
-            // MonsterRangedAttack emits three ChargedBolts and plays one attack sound after the volley.
-            for (var count = 0; count < (missile == "ChargedBolt" ? 3 : 1); count++)
-                created |= AddNativeMonsterMissile(target, enemy, missile, cursor.RangedDamage);
-        } else if (RetainsNativeAcidAim(cursor) && cursor.RangedAim is { } aim) {
+        if (RetainsNativeAcidAim(cursor) && cursor.RangedAim is { } aim && (UsesCurrentNativeActionRules || enemy is null)) {
             // MonsterRangedSpecialAttack calls AddMissile at enemyPosition without reacquiring a live enemy.
             CreateNativeMappedRangedProjectile(target, aim.EntityId, aim.X, aim.Y, missile);
             created = true;
+        } else if (enemy is not null) {
+            // MonsterRangedAttack emits three ChargedBolts and plays one attack sound after the volley.
+            for (var count = 0; count < (missile == "ChargedBolt" ? 3 : 1); count++)
+                created |= AddNativeMonsterMissile(target, enemy, missile, cursor.RangedDamage);
         }
         if (created || !cursor.UsesSpecialAttack)
             world.PlayNativeMonsterSound(target, cursor.UsesSpecialAttack ? "special" : "attack", random.GenerateRnd(2));

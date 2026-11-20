@@ -45,6 +45,37 @@ public sealed class NativePlayerMeleeHitTests
         }
     }
 
+    [Theory]
+    [InlineData(5U, true)]
+    [InlineData(6U, false)]
+    public void ElementalMeleeExplosionUsesTheSwingCellThroughAMovingMonsterReservation(uint replayVersion, bool hitsOldTile)
+    {
+        var f = new NativeMonsterAnimationFixture(7, nativeType: 41, combatStats: true, nativeMovement: true);
+        var player = f.Player;
+        (player.PositionX, player.PositionY) = (55, 55);
+        player.Attributes = new(new(30, 30), new(65, 65), new(20, 20), new(25, 25));
+        player.Equipment.Add(new(4, 1, AuthoritativeItemState.Empty with {
+            ItemType = 1, ItemClass = 1, StatFlag = true, MinDamage = 2, MaxDamage = 2,
+            Flags = AuthoritativeEquipmentElementalDamageRules.FireDamageFlag, FireMinDamage = 3, FireMaxDamage = 3,
+        }));
+        f.Target.ArmorClass = 200;
+        f.Target.ApplyKnockback(54, 57);
+        f.Target.BeginMovement(55, 56);
+        f.Target.RestoreNativeWalkCursor(new(-1, 0));
+        var processor = new DiabloCombatCommandProcessor(f.Simulation.WorldState, f.NativeWorld.Spells,
+            new(10, 1, 100), new DeterministicLegacyRandom(2588), playerClasses: f.NativeWorld.Classes,
+            playerAnimations: f.Simulation.PlayerAnimations, useNativePlayerActionTiming: true) { SoundRandomReplayVersion = replayVersion };
+        Assert.True(processor.Execute(player, new DiabloAttackIntent(f.Target.EntityId), 20319, [player]).Succeeded);
+        var swing = player.CurrentAction!;
+        Assert.Equal((55, 56), (swing.TargetX, swing.TargetY));
+
+        // Physical roll 65 misses. WeaponExplosion may hit a positive dMonster
+        // marker, which is on the old tile and not on the reserved swing cell.
+        var life = f.Target.HitPointsQ6;
+        processor.AdvanceTick(swing.EffectTick, [player]);
+        Assert.Equal(hitsOldTile, f.Target.HitPointsQ6 < life);
+    }
+
     [Fact]
     public void NativeAttackCommandUsesAnRngMissEvenWhenTheLegacyTickHashWouldHit()
     {

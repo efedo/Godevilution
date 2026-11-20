@@ -352,7 +352,8 @@ public sealed partial class DiabloCombatCommandProcessor
             adjacentDamage: false,
             seed: unchecked((uint)appliedTick ^ target.EntityId ^ player.EntityId),
             applyElemental: true,
-            events);
+            events,
+            swingTile: UsesCurrentNativeActionRules ? meleeTargetTile : null);
         attackHit |= ResolveCleaveSideTargets(
             player,
             players,
@@ -378,10 +379,11 @@ public sealed partial class DiabloCombatCommandProcessor
         bool adjacentDamage,
         uint seed,
         bool applyElemental,
-        ICollection<DiabloGameplayEvent> events)
+        ICollection<DiabloGameplayEvent> events,
+        (int X, int Y)? swingTile = null)
     {
-        var impactX = target.PositionX;
-        var impactY = target.PositionY;
+        // DoAttack adds WeaponExplosion on its swing tile before calling PlrHitMonst.
+        var (impactX, impactY) = swingTile ?? (target.PositionX, target.PositionY);
         var targetDistance = checked((int)DeterministicGridMetrics.ChebyshevDistance(
             target.PositionX,
             target.PositionY,

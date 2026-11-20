@@ -22,6 +22,40 @@ public sealed class NativeCavesMonsterPublicationTests
             new object[] { 46, 42 },
         });
 
+    [Fact]
+    public void NativeEntityMeleeSwingPublishesWithoutLosingItsAuthoritativeAimOnResume()
+    {
+        const ulong tick = 20319;
+        var f = new NativeMonsterAnimationFixture(5, nativeType: 41, combatStats: true, nativeMovement: true);
+        (f.Player.PositionX, f.Player.PositionY) = (55, 55);
+        f.Target.ApplyKnockback(54, 57);
+        f.Target.BeginMovement(55, 56);
+        f.Target.RestoreNativeWalkCursor(new(-1, 0));
+        Assert.True(f.Simulation.Execute(f.Player, new DiabloAttackIntent(f.Target.EntityId), tick, [f.Player]).Succeeded);
+
+        var source = f.Capture(tick);
+        var action = Assert.IsType<AuthoritativePlayerActionState>(source.Player.CurrentAction);
+        Assert.False(action.EffectApplied);
+        Assert.Equal((55, 56), (action.TargetX, action.TargetY));
+        var wire = Snapshot.Parser.ParseFrom(DiabloProtocolMapper.ToProtocolSnapshot(source).ToByteArray());
+        AuthoritativeSnapshotValidator.Validate(wire);
+        var model = new AuthoritativeClientModel();
+        model.Apply(new AuthoritativeClientMessage(Snapshot: wire));
+        var published = Assert.Single(model.Snapshot!.Players).CurrentAction;
+        Assert.Equal((PlayerActionKind.Attack, f.Target.EntityId, 0, 0, false),
+            (published.Kind, published.TargetEntityId, published.TargetX, published.TargetY, published.TargetCell));
+
+        var checkpoint = NativeShrineHostPublicationTests.Checkpoint(f.NativeWorld, f.Player, source, 5);
+        checkpoint = checkpoint with {
+            CombatTargets = [new(f.Target.CaptureCohortState(), null, false) { NativeInitialization = f.Target.NativeInitialization }],
+            Participants = [checkpoint.Participants[0] with { PlayerClassBound = false, ItemCatalogBound = false }],
+        };
+        var codec = new DiabloCohortCodec();
+        var fresh = new NativeMonsterAnimationFixture(5, nativeType: 41, combatStats: true, nativeMovement: true);
+        var restored = RestoreIntoFreshOwner(fresh, codec.Deserialize(codec.Serialize(checkpoint)));
+        Assert.Equal(action, restored.CurrentAction);
+    }
+
     [Theory]
     [MemberData(nameof(Families))]
     [Trait("Category", "Slow")]
