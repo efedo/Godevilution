@@ -8,7 +8,8 @@ public partial class SessionAcceptance
     private async Task<MonsterSnapshot> FindNativeMeleeTargetAsync(Main main, uint levelId, int maximumMoves,
         uint? preferredTarget, NativeMeleePursuit? pursuit)
     {
-        pursuit ??= new NativeMeleePursuit(main.ObservedIdentity?.TickRateHz ?? 20, preferredTarget);
+        pursuit ??= new NativeMeleePursuit(main.ObservedIdentity?.TickRateHz ?? 20, preferredTarget,
+            exploreShallow: nativeWarriorTiming is not null);
         var nativePath = NativeCavesCombatRecovery.SupportsLevel(levelId);
         var initial = nativePath ? main.ObservedSnapshot! : null;
         var healingBudget = initial is not null
@@ -39,7 +40,7 @@ public partial class SessionAcceptance
         }
         try {
             var chaseMoves = 0;
-            var hardBoundaryLimit = nativePath ? maximumMoves + 2 * NativeMeleePursuit.MaximumExplorationSteps : maximumMoves;
+            var hardBoundaryLimit = pursuit.CanExplore(levelId) ? maximumMoves + 2 * NativeMeleePursuit.MaximumExplorationSteps : maximumMoves;
             for (var boundaryPass = 0; boundaryPass < hardBoundaryLimit; boundaryPass++) {
                 CheckHealingBudget();
                 await CheckNativeJourneySafetyAsync(main);

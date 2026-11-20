@@ -34,6 +34,53 @@ public sealed class NativeRetreatRouteTests
     public void OnlyEscapeTravelAndRetainedHellTransitUseShortPlannedSteps(uint from, uint to, bool fleeing, bool use)
         => Assert.Equal(use, NativeRetreatRoute.UseForTransit(from, to, fleeing));
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RecordedThemeReturnUsesShortWalksToReachItsActualTownWarp(bool acid)
+    {
+        // Sequence 673 was a valid exit with a 157-direction minimum and two pursuers at the arrival stairs.
+        // Preserve the observed endpoints, pursuers and path length in a synthetic corridor.
+        var player = new PlayerSnapshot { EntityId = 1, LevelId = 5, PositionX = 26, PositionY = 72,
+            Life = 9848, LifeMaximum = 11776, LightRadius = 10 };
+        var geometry = new LevelGeometrySnapshot { LevelId = 5, Width = 112, Height = 112 };
+        var scene = new Snapshot { Tick = 42152, Players = { player }, LevelGeometry = { geometry } };
+        Exit(scene, 1, 0, 46, 25);
+        Exit(scene, 2, 6, 26, 71);
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 151261233, LevelId = 5, Alive = true, PositionX = 27,
+            PositionY = 72, FuturePositionX = 28, FuturePositionY = 72, Moving = true, HitPointsQ6 = 1088 });
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 151261234, LevelId = 5, Alive = true, PositionX = 26,
+            PositionY = 73, FuturePositionX = 25, FuturePositionY = 73, Moving = true, HitPointsQ6 = 896 });
+        for (var y = 0; y < 112; y++)
+            for (var x = 0; x < 112; x++)
+                if (!((x == 25 && y is >= 66 and <= 73) || (y == 66 && x is >= 25 and <= 90)
+                    || (x == 90 && y is >= 25 and <= 66) || (y == 25 && x is >= 46 and <= 90)
+                    || (y == 72 && x is >= 26 and <= 28) || (x == 26 && y is 71 or 73)))
+                    geometry.BlockedCells.Add(y * 112 + x);
+        if (acid)
+            scene.Projectiles.Add(new ProjectileSnapshot { LevelId = 5, PositionX = 25, PositionY = 72,
+                Behavior = (int)Devilution.Protocol.AuthoritativeProjectileBehavior.AcidPuddle });
+
+        Assert.False(NativeRetreatRoute.UseForTransit(5, 0, escaping: false));
+        Assert.True(NativeRetreatRoute.UseForTransit(5, 0, escaping: false, wholePathRejected: true));
+        var route = new NativeRetreatRoute();
+        var plan = Assert.IsType<NativeRetreatRoute.Plan>(route.Choose(scene, 0));
+        Assert.Equal(157, plan.Path.Count);
+        Assert.Equal((25, 72), plan.Path[0]);
+        Assert.DoesNotContain((26, 71), plan.Path);
+        var commands = 0;
+        var arrived = await route.WalkAsync(() => scene, () => Task.CompletedTask, step => {
+            var distance = Math.Abs(step.X - player.PositionX) + Math.Abs(step.Y - player.PositionY);
+            Assert.InRange(distance, 1, 6);
+            (player.PositionX, player.PositionY) = step;
+            if (step == (46, 25)) player.LevelId = 0;
+            commands++;
+            return Task.CompletedTask;
+        }, () => throw new InvalidOperationException("The corridor was open; do not swing at a pursuer."), 0);
+        Assert.Equal(0U, arrived);
+        Assert.InRange(commands, 2, plan.Path.Count - 1);
+    }
+
     [Fact]
     public void RetainedHellTransitRequiresTheDownstairsWhileTownEscapeStillChoosesAnUpwardExit()
     {

@@ -5,7 +5,7 @@ using Devilution.Protocol;
 namespace Devilution.Client.Acceptance;
 
 /** Snapshot-only melee pursuit. A decision is one ordinary click or an immediately available attack. */
-internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarget = null, int maximumChaseSteps = 12)
+internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarget = null, int maximumChaseSteps = 12, bool exploreShallow = false)
 {
     private static readonly (int X, int Y)[] Steps = [(0, 1), (1, 0), (0, -1), (-1, 0), (1, 1), (1, -1), (-1, -1), (-1, 1)];
     private readonly Dictionary<uint, Chase> chases = [];
@@ -60,7 +60,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         LastSearchExhausted = false;
         var nativePath = NativeCavesCombatRecovery.SupportsLevel(player.LevelId);
         var preferPackEdge = nativePath || avoidPacks;
-        if (nativePath) ObserveMap(snapshot, player, geometry);
+        if (CanExplore(player.LevelId)) ObserveMap(snapshot, player, geometry);
         var monsters = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden && monster.LevelId == player.LevelId
             && (!preferPackEdge || AuthoritativeMonsterPresentationVisibility.IsVisible(monster, player.LevelId, geometry,
                 player.PositionX, player.PositionY, player.LightRadius))).ToArray();
@@ -138,11 +138,14 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         return best;
     }
 
+    internal bool CanExplore(uint levelId) => NativeCavesCombatRecovery.SupportsLevel(levelId)
+        || exploreShallow && levelId is > 0 and <= 8;
+
     /** Remember only native-visible terrain (or a legitimately revealed automap), never hidden actor positions. */
     internal void ObserveMap(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry)
     {
         ObserveLevel(player.LevelId);
-        if (!NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) return;
+        if (!CanExplore(player.LevelId)) return;
         var position = (X: player.PositionX, Y: player.PositionY);
         var moved = lastMapPosition != position;
         if (lastMapPosition is { } oldPosition && Distance(position.X, position.Y, oldPosition.X, oldPosition.Y) > ExplorationWaypointLength) {
@@ -202,14 +205,27 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         Func<(int X, int Y), bool>? visible = null)
     {
         ObserveMap(snapshot, player, geometry);
-        if (!NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) return null;
+        if (!CanExplore(player.LevelId)) return null;
         if (ExplorationSteps >= MaximumExplorationSteps)
             throw ExplorationFailure(player, "hard command limit reached");
-        var blocked = BlockedCells(snapshot, player, geometry, visibleActorsOnly: true, includeItems: false);
+
+        var shallow = !NativeCavesCombatRecovery.SupportsLevel(player.LevelId);
+        var hazards = shallow && snapshot.Projectiles.Any(missile => IsAcidHazard(missile, player.LevelId));
+        return ExploreReachable(snapshot, player, geometry, visible, avoidAcid: hazards)
+            ?? (hazards ? ExploreReachable(snapshot, player, geometry, visible, avoidAcid: false) : null);
+    }
+
+    private (int X, int Y)? ExploreReachable(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry,
+        Func<(int X, int Y), bool>? visible, bool avoidAcid)
+    {
+        var blocked = BlockedCells(snapshot, player, geometry, visibleActorsOnly: true, includeItems: false, avoidAcid: avoidAcid);
         bool Open(int x, int y) => (uint)x < geometry.Width && (uint)y < geometry.Height
             && explored.Contains((x, y)) && !blocked.Contains(y * geometry.Width + x);
+        bool Clickable((int X, int Y) point) => visible?.Invoke(point) != false
+            && AuthoritativeNativeVisionVisibility.IsVisible(player.LevelId, point.X, point.Y, player.LevelId,
+                geometry, player.PositionX, player.PositionY, player.LightRadius);
         var origin = (X: player.PositionX, Y: player.PositionY);
-        var reached = Reachable(origin, geometry, Open);
+        var reached = Reachable(origin, geometry, Open, Clickable);
         var down = geometry.WarpTriggers.FirstOrDefault(trigger => trigger.Available && trigger.TargetLevelId > player.LevelId);
         if (down is not null && Distance(origin.X, origin.Y, down.TriggerX, down.TriggerY) <= 2) searchedDownStairs = true;
         if (explorationGoal == origin) { searchedGoals.Add(origin); explorationGoal = null; }
@@ -239,21 +255,20 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         var waypoint = origin;
         // Native FindPath does not avoid stair triggers. Use adjacent clicks near a known
         // trigger so its shorter path cannot take an unintended level transition.
-        var waypointLength = geometry.WarpTriggers.Any(trigger => Distance(origin.X, origin.Y, trigger.TriggerX, trigger.TriggerY) <= ExplorationWaypointLength + 1)
+        var waypointLength = !NativeCavesCombatRecovery.SupportsLevel(player.LevelId)
+            || geometry.WarpTriggers.Any(trigger => Distance(origin.X, origin.Y, trigger.TriggerX, trigger.TriggerY) <= ExplorationWaypointLength + 1)
             ? 1 : ExplorationWaypointLength;
         for (var length = 0; length < waypointLength && waypoint != goal; length++) {
             var current = waypoint;
             var next = Steps.Select(offset => (X: current.X + offset.X, Y: current.Y + offset.Y))
                 .Where(cell => Open(cell.X, cell.Y) && explorationRoute.TryGetValue(cell, out var entry)
-                    && entry.Distance == explorationRoute[current].Distance - 1
+                    && entry.Distance == explorationRoute[current].Distance - 1 && Clickable(cell)
                     && (cell.X == current.X || cell.Y == current.Y || Open(cell.X, current.Y) && Open(current.X, cell.Y)))
                 .Select(cell => ((int X, int Y)?)cell).FirstOrDefault();
-            if (next is not { } point || visible?.Invoke(point) == false
-                || !AuthoritativeNativeVisionVisibility.IsVisible(player.LevelId, point.X, point.Y, player.LevelId,
-                    geometry, player.PositionX, player.PositionY, player.LightRadius)) break;
+            if (next is not { } point) break;
             waypoint = point;
         }
-        return waypoint == origin ? null : waypoint;
+        return waypoint == origin ? reached[goal].First : waypoint;
     }
 
     internal void ExploredStep(PlayerSnapshot player)
@@ -288,7 +303,8 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         level = currentLevel;
     }
 
-    private static Dictionary<(int X, int Y), Reach> Reachable((int X, int Y) origin, LevelGeometrySnapshot geometry, Func<int, int, bool> open)
+    private static Dictionary<(int X, int Y), Reach> Reachable((int X, int Y) origin, LevelGeometrySnapshot geometry,
+        Func<int, int, bool> open, Func<(int X, int Y), bool>? firstStepAllowed = null)
     {
         var reached = new Dictionary<(int X, int Y), Reach> { [origin] = new(0, origin) };
         var queue = new Queue<(int X, int Y)>(); queue.Enqueue(origin);
@@ -297,7 +313,8 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
             foreach (var offset in Steps) {
                 var next = (X: cell.X + offset.X, Y: cell.Y + offset.Y);
                 if ((uint)next.X >= geometry.Width || (uint)next.Y >= geometry.Height || reached.ContainsKey(next)
-                    || !open(next.X, next.Y) || offset.X != 0 && offset.Y != 0
+                    || !open(next.X, next.Y) || cell == origin && firstStepAllowed?.Invoke(next) == false
+                    || offset.X != 0 && offset.Y != 0
                         && (!open(cell.X + offset.X, cell.Y) || !open(cell.X, cell.Y + offset.Y))) continue;
                 reached.Add(next, new(entry.Distance + 1, cell == origin ? next : entry.First));
                 queue.Enqueue(next);

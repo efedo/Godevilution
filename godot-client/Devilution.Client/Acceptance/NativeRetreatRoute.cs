@@ -6,13 +6,13 @@ namespace Devilution.Client.Acceptance;
 /** Short real walk steps avoid remembered enemies; only the receiving player's visible actors update that memory. */
 internal sealed class NativeRetreatRoute
 {
-    /** Shallow return travel fights an actual obstruction; it does not hunt incidental ranged packs. */
+    /** Shallow return travel clears an actual obstruction before it walks to the exit. */
     internal static bool ClearBeforeTravel(uint level, uint destination, bool escaping)
         => !escaping && (destination >= level || NativeCavesCombatRecovery.SupportsLevel(level));
 
-    internal static bool UseForTransit(uint origin, uint destination, bool escaping)
-        => escaping && origin > 0 && (destination < origin
-            || destination > origin && NativeHellTravelPolicy.Applies(origin));
+    internal static bool UseForTransit(uint origin, uint destination, bool escaping, bool wholePathRejected = false)
+        => origin > 0 && (escaping && (destination < origin || destination > origin && NativeHellTravelPolicy.Applies(origin))
+            || wholePathRejected && origin <= 8 && destination < origin);
 
     internal sealed record Plan(WarpTriggerSnapshot Exit, IReadOnlyList<(int X, int Y)> Path, long ThreatCost, long Cost);
 
@@ -59,8 +59,6 @@ internal sealed class NativeRetreatRoute
             && (destination is { } target ? route.TargetLevelId == target : route.TargetLevelId < player.LevelId))
             .OrderBy(route => route.WarpId).ToArray();
         if (exits.Length == 0) return null;
-        var blocked = NativeMeleePursuit.BlockedCells(snapshot, player, geometry, visibleActorsOnly: true, includeItems: false,
-            avoidAcid: player.LevelId is > 0 and <= 8);
         var size = checked(geometry.Width * geometry.Height);
         var danger = new long[size];
         foreach (var threat in known.Values) {
@@ -71,10 +69,23 @@ internal sealed class NativeRetreatRoute
                     danger[y * geometry.Width + x] += distance <= 1 ? 128 : distance <= 3 ? 24 : distance <= 5 ? 8 : 4;
                 }
         }
+        var hazards = player.LevelId is > 0 and <= 8 && snapshot.Projectiles.Any(missile => NativeMeleePursuit.IsAcidHazard(missile, player.LevelId));
+        return FindPlan(snapshot, player, geometry, exits, danger, hazards)
+            ?? (hazards ? FindPlan(snapshot, player, geometry, exits, danger, avoidAcid: false) : null);
+    }
+
+    private static Plan? FindPlan(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry,
+        WarpTriggerSnapshot[] exits, long[] danger, bool avoidAcid)
+    {
+        var blocked = NativeMeleePursuit.BlockedCells(snapshot, player, geometry, visibleActorsOnly: true, includeItems: false, avoidAcid: avoidAcid);
         // Other stair triggers stay blocked, even if they offer a shorter path.
         foreach (var exit in exits) {
             var cell = exit.TriggerY * geometry.Width + exit.TriggerX;
             if (!geometry.BlockedCells.Contains(cell) && !geometry.StaticObjectBlockedCells.Contains(cell)
+                && (!avoidAcid || !snapshot.Projectiles.Any(missile => NativeMeleePursuit.IsAcidHazard(missile, player.LevelId)
+                    && missile.PositionX == exit.TriggerX && missile.PositionY == exit.TriggerY
+                    && AuthoritativeNativeVisionVisibility.IsVisible(player.LevelId, exit.TriggerX, exit.TriggerY, player.LevelId,
+                        geometry, player.PositionX, player.PositionY, player.LightRadius)))
                 && !snapshot.Monsters.Any(monster => monster.Alive && monster.LevelId == player.LevelId
                     && (monster.PositionX == exit.TriggerX && monster.PositionY == exit.TriggerY
                         || monster.Moving && monster.FuturePositionX == exit.TriggerX && monster.FuturePositionY == exit.TriggerY)
@@ -82,6 +93,7 @@ internal sealed class NativeRetreatRoute
                         player.PositionX, player.PositionY, player.LightRadius))) blocked.Remove(cell);
         }
         var origin = player.PositionY * geometry.Width + player.PositionX;
+        var size = danger.Length;
         var costs = new long[size]; Array.Fill(costs, long.MaxValue); costs[origin] = 0;
         var parents = new int[size]; Array.Fill(parents, -1);
         var queue = new PriorityQueue<int, (long Cost, int Order)>();

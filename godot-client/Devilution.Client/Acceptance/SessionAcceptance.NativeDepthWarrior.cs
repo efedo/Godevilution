@@ -424,6 +424,7 @@ public partial class SessionAcceptance
                 NativeHealingSupply(main.ObservedSnapshot.Players.Single())) : null;
         NativeCavesPackEncounter? cavesEncounter = null;
         var routeBlocked = false;
+        var wholePathRejected = false;
         for (var attempt = 0; attempt < NativeWarriorTravelAttempts; attempt++) {
             try {
                 await CheckNativeJourneySafetyAsync(main, destination: destination);
@@ -440,6 +441,11 @@ public partial class SessionAcceptance
                     GD.Print($"Native Warrior stepped from L{origin} to L{player.LevelId} while clearing; returning");
                     await TravelNativeWarriorAsync(main, directory, origin, flee);
                     continue;
+                }
+                // Native FindPath caps a command at 100 directions. Keep the same exit and settle each shorter walk.
+                if (NativeRetreatRoute.UseForTransit(origin, destination, flee, wholePathRejected)) {
+                    await TravelNativeRetreatRouteAsync(main, destination);
+                    return;
                 }
                 if ((routeBlocked || NativeCavesExitDefense.InterruptShallowTravel(main.ObservedSnapshot!, player, NativeHealingSupply(player)))
                     && await NativeCavesExitDefense.ClearAsync(() => main.ObservedSnapshot!, true, flee, () => CheckNativeJourneySafetyAsync(main, adjacentOnly: true), async (blocker, budget) => {
@@ -517,6 +523,7 @@ public partial class SessionAcceptance
                     // An interrupt can finish on the trigger; still perform the healing it requested.
                     await UseNativeHealingPotionIfNeeded(main);
                 }, () => ObserveNativeCommandBoundary(main), async failure => {
+                    wholePathRejected = main.ObservedCommandResult is { Status: CommandStatus.Rejected, RejectReason: CommandRejectReason.InvalidTarget };
                     // Healing is a deliberate pause, not evidence that a distant pack blocks the route.
                     routeBlocked = NativeHellTravelPolicy.RouteBlockedAfterInterrupt(player.LevelId,
                         pause == NativeJourneySafety.TravelPause.Heal, main.ObservedCommandResult);
@@ -530,6 +537,8 @@ public partial class SessionAcceptance
                         await CancelNativeCavesRouteAsync(main, guard: null);
                     else
                         await StopNativeTravelAsync(main);
+                    if (pause == NativeJourneySafety.TravelPause.Restock && main.ObservedSnapshot!.Players.Single().LevelId == origin)
+                        RequireNativeJourneyReserve(main, NativeJourneySafety.Decision.Restock);
                     // Repeated hits can hold the Warrior out of Stand; the retry's clearing fights them.
                     await WaitForNativeDeepCombatAsync(main, "Native travel action boundary");
                     // Give the interrupted walk's last queued command time to return its receipt.
@@ -900,7 +909,7 @@ public partial class SessionAcceptance
         var doorEvidence = new List<NativeDoorOperationEvidence>();
         var doorCommands = new Dictionary<uint, int>();
         var work = new NativeCombatWorkBudget();
-        var pursuit = new NativeMeleePursuit(main.ObservedIdentity?.TickRateHz ?? 20);
+        var pursuit = new NativeMeleePursuit(main.ObservedIdentity?.TickRateHz ?? 20, exploreShallow: true);
         while (attacks < NativeWarriorAttacksPerFloor) {
             try {
                 await CheckNativeJourneySafetyAsync(main, NativeWarriorPotionReserveOn(levelId));
@@ -967,7 +976,8 @@ public partial class SessionAcceptance
     private async Task<(uint? Killed, int Attacks)> AttackNativeWarriorTargetAsync(Main main, uint levelId, uint targetId, int budget,
         int reserve = 0, NativeMeleePursuit? pursuit = null, NativeCavesCombatBudget? cavesBudget = null, bool adjacentOnly = false)
     {
-        pursuit ??= new NativeMeleePursuit(main.ObservedIdentity?.TickRateHz ?? 20, targetId);
+        pursuit ??= new NativeMeleePursuit(main.ObservedIdentity?.TickRateHz ?? 20, targetId,
+            exploreShallow: nativeWarriorTiming is not null);
         var attacks = 0;
         var approaches = 0;
         var attacked = new HashSet<uint>();

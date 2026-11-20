@@ -143,12 +143,54 @@ internal sealed class NativeCavesTravelGuard(bool protectShallow = false)
         var candidates = cleared.Where(point => Distance(player.PositionX, player.PositionY, point.X, point.Y) is > 0 and <= 6
             && !blocked.Contains(point.Y * geometry.Width + point.X))
             .OrderByDescending(point => Distance(player.PositionX, player.PositionY, point.X, point.Y)).ToArray();
-        Retreat = candidates.Length == 0 ? null : candidates[0];
+        Retreat = candidates.Where(point => !shallow || ShallowCorridorIsSafer(snapshot, player, geometry, point, nearby))
+            .Select(point => ((int X, int Y)?)point).FirstOrDefault();
         ThreatEntityId = nearby.OrderBy(monster => Distance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY))
             .ThenBy(monster => monster.EntityId).First().EntityId;
         Encounter = new(player.LevelId, nearby.Select(monster => monster.EntityId).ToArray(),
             (player.PositionX, player.PositionY), Retreat ?? (player.PositionX, player.PositionY));
         // Stop even without a free retreat tile. Continuing the long route would enter the pack.
+        return true;
+    }
+
+    /** Recheck the corridor after the route and input have settled enough to press the withdrawal click. */
+    internal (int X, int Y)? RetreatFrom(Snapshot snapshot, PlayerSnapshot player)
+    {
+        if (Retreat is not { } point || !protectShallow || player.LevelId is 0 or > 8) return Retreat;
+        if (player.LevelId != level) return null;
+        var geometry = snapshot.LevelGeometry.Single(value => value.LevelId == player.LevelId);
+        var threats = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden
+            && monster.LevelId == player.LevelId && AuthoritativeMonsterPresentationVisibility.IsVisible(monster, player.LevelId, geometry,
+                player.PositionX, player.PositionY, player.LightRadius)).ToArray();
+        return ShallowCorridorIsSafer(snapshot, player, geometry, point, threats) ? point : null;
+    }
+
+    /** A previously cleared tile can collect followers. Use only a straight, visible walk that does not approach them. */
+    private static bool ShallowCorridorIsSafer(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry,
+        (int X, int Y) target, IReadOnlyList<MonsterSnapshot> threats)
+    {
+        var origin = AuthoritativePlayerPositionProjection.Resolve(player);
+        var dx = target.X - origin.X;
+        var dy = target.Y - origin.Y;
+        var length = Math.Max(Math.Abs(dx), Math.Abs(dy));
+        if (length > 6 || dx != 0 && dy != 0 && Math.Abs(dx) != Math.Abs(dy)) return false;
+
+        var blocked = NativeMeleePursuit.BlockedCells(snapshot, player, geometry, visibleActorsOnly: true, includeItems: false, avoidAcid: true);
+        bool Open(int x, int y) => (uint)x < geometry.Width && (uint)y < geometry.Height && !blocked.Contains(y * geometry.Width + x);
+        var (stepX, stepY) = (Math.Sign(dx), Math.Sign(dy));
+        for (var step = 1; step <= length; step++) {
+            var x = origin.X + step * stepX;
+            var y = origin.Y + step * stepY;
+            if (!Open(x, y) || stepX != 0 && stepY != 0 && (!Open(x - stepX, y) || !Open(x, y - stepY))
+                || !AuthoritativeNativeVisionVisibility.IsVisible(player.LevelId, x, y, player.LevelId, geometry,
+                    player.PositionX, player.PositionY, player.LightRadius))
+                return false;
+            foreach (var threat in threats) {
+                var tile = NativeMeleePursuit.Future(threat);
+                var distance = Distance(x, y, tile.X, tile.Y);
+                if (distance <= 4 && distance < Distance(origin.X, origin.Y, tile.X, tile.Y)) return false;
+            }
+        }
         return true;
     }
 

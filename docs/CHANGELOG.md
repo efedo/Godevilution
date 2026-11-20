@@ -9,6 +9,8 @@ contracts stay in their existing guides.
 
 ## 2026-11-20
 
+- Shallow journeys explore quiet floors, regroup before pursuing new packs, and reach rejected long return routes through bounded steps to the same stairs.
+
 - Armed acid specials keep their aim after the target dies, shallow descent stops for emergency defense, and movie capture measures decoded playback through the mixer.
 
 - Deathspit and its pack cast through the native Acid special attack. Shallow journeys disengage earlier, keep Town Portal scrolls, and route around visible acid.
