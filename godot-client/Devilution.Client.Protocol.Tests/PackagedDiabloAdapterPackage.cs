@@ -12,41 +12,45 @@ internal sealed class PackagedDiabloAdapterPackage : IDisposable
         Version = version;
         Root = Path.Combine(
             Path.GetTempPath(),
-            "godevilution-live-diablo-package",
-            Guid.NewGuid().ToString("N"));
+            $"godevilution-live-diablo-package-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Root);
-        var files = new[] {
-            ("adapter.dll", typeof(PackagedDiabloAuthoritativeGameHostAdapterFactory).Assembly.Location),
-            ("server-diablo.dll", typeof(Devilution.Server.Gameplay.DiabloAuthoritativeGameHostAdapterFactory).Assembly.Location),
-            ("diablo.dll", typeof(Devilution.Diablo.DiabloModule).Assembly.Location),
-            ("domain.dll", typeof(Devilution.Domain.Protocol.AuthoritativeLevelIdentityRules).Assembly.Location),
-        };
-        foreach (var (name, source) in files)
-            File.Copy(source, Path.Combine(Root, name));
+        try {
+            var files = new[] {
+                ("adapter.dll", typeof(PackagedDiabloAuthoritativeGameHostAdapterFactory).Assembly.Location),
+                ("server-diablo.dll", typeof(Devilution.Server.Gameplay.DiabloAuthoritativeGameHostAdapterFactory).Assembly.Location),
+                ("diablo.dll", typeof(Devilution.Diablo.DiabloModule).Assembly.Location),
+                ("domain.dll", typeof(Devilution.Domain.Protocol.AuthoritativeLevelIdentityRules).Assembly.Location),
+            };
+            foreach (var (name, source) in files)
+                File.Copy(source, Path.Combine(Root, name));
 
-        var manifest = new {
-            formatVersion = 1,
-            id = "godevilution-diablo-package",
-            version,
-            assembly = "adapter.dll",
-            assemblySha256 = Hash(Path.Combine(Root, "adapter.dll")),
-            factoryType = "Godevilution.Server.Diablo.Package.PackagedDiabloAuthoritativeGameHostAdapterFactory",
-            sharedContracts = new Dictionary<string, string>(StringComparer.Ordinal) {
-                ["Devilution.Data"] = Hash(typeof(Devilution.Data.ContentManifest).Assembly.Location),
-                ["Devilution.Engine"] = Hash(typeof(Devilution.Engine.IGameplayModule).Assembly.Location),
-                ["Devilution.Server.Host"] = Hash(typeof(Devilution.Server.Host.IAuthoritativeGameHostAdapterFactory).Assembly.Location),
-                ["Devilution.Protocol"] = Hash(typeof(Devilution.Protocol.V1.Command).Assembly.Location),
-                ["Google.Protobuf"] = Hash(typeof(Google.Protobuf.IMessage).Assembly.Location),
-            },
-            dependencies = new[] {
-                new { assembly = "server-diablo.dll", assemblySha256 = Hash(Path.Combine(Root, "server-diablo.dll")) },
-                new { assembly = "diablo.dll", assemblySha256 = Hash(Path.Combine(Root, "diablo.dll")) },
-                new { assembly = "domain.dll", assemblySha256 = Hash(Path.Combine(Root, "domain.dll")) },
-            },
-        };
-        File.WriteAllText(
-            Path.Combine(Root, "game-host-adapter.json"),
-            JsonSerializer.Serialize(manifest));
+            var manifest = new {
+                formatVersion = 1,
+                id = "godevilution-diablo-package",
+                version,
+                assembly = "adapter.dll",
+                assemblySha256 = Hash(Path.Combine(Root, "adapter.dll")),
+                factoryType = "Godevilution.Server.Diablo.Package.PackagedDiabloAuthoritativeGameHostAdapterFactory",
+                sharedContracts = new Dictionary<string, string>(StringComparer.Ordinal) {
+                    ["Devilution.Data"] = Hash(typeof(Devilution.Data.ContentManifest).Assembly.Location),
+                    ["Devilution.Engine"] = Hash(typeof(Devilution.Engine.IGameplayModule).Assembly.Location),
+                    ["Devilution.Server.Host"] = Hash(typeof(Devilution.Server.Host.IAuthoritativeGameHostAdapterFactory).Assembly.Location),
+                    ["Devilution.Protocol"] = Hash(typeof(Devilution.Protocol.V1.Command).Assembly.Location),
+                    ["Google.Protobuf"] = Hash(typeof(Google.Protobuf.IMessage).Assembly.Location),
+                },
+                dependencies = new[] {
+                    new { assembly = "server-diablo.dll", assemblySha256 = Hash(Path.Combine(Root, "server-diablo.dll")) },
+                    new { assembly = "diablo.dll", assemblySha256 = Hash(Path.Combine(Root, "diablo.dll")) },
+                    new { assembly = "domain.dll", assemblySha256 = Hash(Path.Combine(Root, "domain.dll")) },
+                },
+            };
+            File.WriteAllText(
+                Path.Combine(Root, "game-host-adapter.json"),
+                JsonSerializer.Serialize(manifest));
+        } catch {
+            Dispose();
+            throw;
+        }
     }
 
     public string Root { get; }

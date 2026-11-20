@@ -241,6 +241,9 @@ public abstract class LiveAuthoritativeTestBase : IAsyncLifetime
                     throw;
                 }
             }
+            // Debug hosts default to a sibling log directory that survives save-root cleanup.
+            arguments.Add("--command-log-directory");
+            arguments.Add(Path.Combine(saveRoot, "command-logs"));
             var startInfo = LiveServerProcess.CreateStartInfo(repositoryRoot, assembly!, tickRateHz: null, fastStartup: !productionStartup);
             foreach (var argument in arguments)
                 startInfo.ArgumentList.Add(argument);

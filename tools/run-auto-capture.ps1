@@ -94,6 +94,7 @@ foreach ($configuration in $ClientBuildConfiguration) {
 New-Item -ItemType Directory -Path $outputRoot -Force | Out-Null
 $setup = Read-PublishedNativeSetup $repositoryRoot $SetupStatePath
 $previous = @{}
+$captureError = $null
 try {
     $state = $setup.State
     $settings = @{
@@ -146,9 +147,20 @@ try {
         }
         $comparison += @(Get-AutoCaptureComparisonRow $configuration $evidence)
     }
+} catch {
+    $captureError = $_
+    throw
 } finally {
-    $setup.Lease.Dispose()
-    foreach ($name in $previous.Keys) { [Environment]::SetEnvironmentVariable($name, $previous[$name]) }
+    try {
+        $setup.Lease.Dispose()
+        foreach ($name in $previous.Keys) { [Environment]::SetEnvironmentVariable($name, $previous[$name]) }
+    } finally {
+        try { & (Join-Path $PSScriptRoot 'check-temp-leaks.ps1') }
+        catch {
+            if ($null -eq $captureError) { throw }
+            Write-Warning $_.Exception.Message
+        }
+    }
 }
 if (-not $Presentation) {
     $comparison | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $outputRoot 'comparison.json') -Encoding UTF8

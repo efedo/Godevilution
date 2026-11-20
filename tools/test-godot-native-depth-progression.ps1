@@ -169,6 +169,7 @@ $previousTarget = $env:GODEVILUTION_NATIVE_DEPTH_TARGET
 $previousFirstFight = $env:GODEVILUTION_NATIVE_DEPTH_FIRST_FIGHT
 $previousSection = $env:GODEVILUTION_NATIVE_DEPTH_SECTION
 $setup = $null
+$journeyError = $null
 try {
 # Select setup defaults from one generation and hold its reader lease until
 # the Journey and Resume launcher runs have both staged their packs.
@@ -513,6 +514,9 @@ foreach ($process in @($journeyProcess, $resumeProcess)) {
 }
 $summary = if ($allClass) { "Warrior kill on each of L$FirstFightDepth-L$TargetDepth, native draws through L$TargetDepth, Town resume." } else { 'L1 gear/earned Gold, L2-L4 combat, Town resume.' }
 Write-Output "Native $Section L$StartDepth-L$TargetDepth Journey and fresh-host retention passed: $summary"
+} catch {
+    $journeyError = $_
+    throw
 } finally {
     if ($null -ne $setup) { $setup.Lease.Dispose() }
     $env:GODEVILUTION_NATIVE_UI_PACK = $previousUiPack
@@ -536,4 +540,9 @@ Write-Output "Native $Section L$StartDepth-L$TargetDepth Journey and fresh-host 
     $env:GODEVILUTION_NATIVE_DEPTH_TARGET = $previousTarget
     $env:GODEVILUTION_NATIVE_DEPTH_FIRST_FIGHT = $previousFirstFight
     $env:GODEVILUTION_NATIVE_DEPTH_SECTION = $previousSection
+    try { & (Join-Path $PSScriptRoot 'check-temp-leaks.ps1') }
+    catch {
+        if ($null -eq $journeyError) { throw }
+        Write-Warning $_.Exception.Message
+    }
 }

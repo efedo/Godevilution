@@ -118,6 +118,8 @@ public sealed class LiveAuthoritativeProcessLifetimeTests : LiveAuthoritativeTes
             info.ArgumentList.Add("0");
             info.ArgumentList.Add("--save-root");
             info.ArgumentList.Add(directory);
+            info.ArgumentList.Add("--command-log-directory");
+            info.ArgumentList.Add(Path.Combine(directory, "command-logs"));
             var injected = new IOException("controlled-output-pump-failure");
             process = LiveServerProcess.Start(info, reader => new FailAfterIdentityReader(reader, injected));
             // All post-start probes are inside the owned process cleanup scope.
@@ -158,6 +160,8 @@ public sealed class LiveAuthoritativeProcessLifetimeTests : LiveAuthoritativeTes
             info.ArgumentList.Add("0");
             info.ArgumentList.Add("--save-root");
             info.ArgumentList.Add(directory);
+            info.ArgumentList.Add("--command-log-directory");
+            info.ArgumentList.Add(Path.Combine(directory, "command-logs"));
             var primary = new IOException("controlled-output-factory-refusal");
             var observed = Assert.Throws<IOException>(() => LiveServerProcess.Start(info, _ => throw primary));
             canDelete = observed.Data["LiveServerConstructionExitConfirmed"] is true;

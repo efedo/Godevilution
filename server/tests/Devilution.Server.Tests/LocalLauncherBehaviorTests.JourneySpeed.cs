@@ -138,6 +138,9 @@ public sealed partial class LocalLauncherBehaviorTests
                 foreach ($name in @('test-godot-native-depth-progression.ps1', 'NativeSpritePacks.ps1', 'NativeMonsterPack.ps1', 'native-test-heroes/warrior-l4.json')) {
                     Copy-Item -LiteralPath (Join-Path $source $name) -Destination (Join-Path $work "tools/$name")
                 }
+                foreach ($name in @('check-temp-leaks.ps1', 'TempHygiene.ps1')) {
+                    Copy-Item -LiteralPath (Join-Path $source $name) -Destination (Join-Path $work "tools/$name")
+                }
                 $client = Join-Path $source '../godot-client'
                 Copy-Item -LiteralPath (Join-Path $client 'LocalClient.ProfileHelpers.ps1') -Destination (Join-Path $work 'godot-client')
                 foreach ($name in @('NativeDepthJourneySection.cs', 'NativeDepthResumeEvidence.cs')) {
