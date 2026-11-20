@@ -142,6 +142,31 @@ public sealed class NativeAudioOptionsIntegrationTests : IDisposable
         Assert.Equal(1000 / 32768f, output.Playback!.FirstPushed!.Value.X);
     }
 
+    [Fact]
+    public void MovieHandoffAfterMixerUpdateStartsWithTheFirstPcmSample()
+    {
+        InstallPack();
+        var output = mixer.Children.OfType<AudioStreamPlayer>().Single(player => player.Name == "MovieAudio");
+        output.TestBufferCapacity = 960;
+        output.TrackBuffer = true;
+        var time = new ManualTimeProvider();
+        var logo = new NativeMovieClock(new(4, 4, 10, 10000), loop: false, time);
+        Assert.True(mixer.StartMovieStream(NativeWaveReader.Open(MovieWave()), logo));
+        logo.Start();
+        Tick();
+
+        // Screen processing starts the next movie after the mixer's turn in this frame.
+        var intro = new NativeMovieClock(new(4, 4, 10, 10000), loop: false, time);
+        Assert.True(mixer.StartMovieStream(NativeWaveReader.Open(MovieWave()), intro));
+        intro.Start();
+        time.AdvanceMilliseconds(25);
+        Tick();
+
+        Assert.Equal(1, intro.Position()!.Value.Frame);
+        Assert.Equal(0f, output.Playback!.FirstPushed!.Value.X);
+        Assert.Equal(2, output.Starts);
+    }
+
     private static MemoryStream MovieWave()
     {
         const int frames = 12000;

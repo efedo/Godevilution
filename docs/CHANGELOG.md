@@ -9,6 +9,8 @@ contracts stay in their existing guides.
 
 ## 2026-11-19
 
+- A4 keeps restored victory banners on reconnect, protects the death countdown from menu pause, and primes movie audio at handoff. The Lazarus movie awaits the quest encounter and greeting completion.
+
 - The front end plays the native intro, title and attract movie, opens Help, Support and Credits, and saves remapped keyboard/gamepad controls, language and additional local options.
 - C3 review fixes focus-pause input and retries, controller dialogue and keypad bindings, spell readiness and persistence,
   item pickup audio, UTF-8 language labels and startup without title art.

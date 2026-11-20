@@ -345,7 +345,9 @@ public partial class Main
 
     private void OpenGameMenu(bool optionsFirst = false)
     {
-        if (sessionMenus is null || client?.IsConnected != true) return;
+        if (sessionMenus is null || client?.IsConnected != true
+            || (LocalPlayerIsDead && !CanRequestTownRestart()))
+            return;
         RunMenuOperation(async () => {
             heldMouseWalk = false;
             heldEntityAttack.Release();

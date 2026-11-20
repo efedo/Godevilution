@@ -37,8 +37,10 @@ public partial class Main
 
     private bool ConfirmTownRestart()
     {
+        // PressKey in native diablo.cpp consumes Escape during death instead
+        // of opening the pausing game menu before the restart prompt is ready.
+        if (!CanRequestTownRestart()) return LocalPlayerIsDead;
         if (sessionMenus is null) return RequestTownRestart();
-        if (!CanRequestTownRestart()) return false;
         ConfirmMenuAction(SessionMenuConfirmation.RestartTown, "Restart in Town", "Return this hero to Town?", () => {
             RequestTownRestart();
             return Task.CompletedTask;

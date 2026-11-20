@@ -81,6 +81,93 @@ public sealed partial class MainSnapshotAdmissionTests
         Assert.Null(scene.ScreenMenuExit);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ReconnectBaselineDoesNotScheduleAnEndingButLiveVictoryStillDoes(bool restoredVictory, bool observedLiveVictory)
+    {
+        await using var peer = new RecoveryPeer(rejectRecovery: false, snapshotFactory: tick => {
+            var snapshot = FullSnapshot(tick);
+            snapshot.VictoryTriggered = restoredVictory && tick > 12;
+            return snapshot;
+        });
+        peer.Start();
+        await using var scene = new Main();
+        var screens = scene.AttachNativeScreens();
+        var client = new AuthoritativeClient(peer.Options);
+        await scene.ConnectAdmissionSceneAsync(client, peer.Options);
+        Assert.True(scene.PumpAdmissionScene());
+        scene.ObserveNativeFrame();
+        Assert.False(scene.AdmissionModel.Snapshot!.VictoryTriggered);
+        if (observedLiveVictory) ObserveLiveWin();
+
+        await client.DisconnectAsync();
+        scene.PumpAdmissionScene();
+        await scene.AdmissionReconnectTask!.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.True(scene.PumpAdmissionScene());
+        Assert.Equal(restoredVictory, scene.AdmissionModel.Snapshot!.VictoryTriggered);
+        Assert.Equal(2, peer.Handshakes);
+        scene.ObserveNativeFrame();
+
+        if (!restoredVictory) ObserveLiveWin();
+
+        var ready = scene.AdmissionModel.Snapshot!.Clone();
+        ready.Tick += 140;
+        Assert.True(scene.PumpAdmissionScene([new(Snapshot: ready)]));
+        scene.ObserveNativeFrame();
+        var playsEnding = observedLiveVictory || !restoredVictory;
+        Assert.Equal(playsEnding, screens.IsPlayingMovie);
+        Assert.Equal(playsEnding, scene.LegacyVictoryHidden);
+        Assert.Null(scene.ScreenMenuExit);
+
+        void ObserveLiveWin()
+        {
+            var liveWin = scene.AdmissionModel.Snapshot!.Clone();
+            liveWin.Tick++;
+            liveWin.VictoryTriggered = true;
+            Assert.True(scene.PumpAdmissionScene([new(Snapshot: liveWin)]));
+            scene.ObserveNativeFrame();
+        }
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(6)]
+    public async Task OldLairGreetingWithoutAnAuthoritativeHoldDoesNotBlockInput(int stage)
+    {
+        const uint lair = 0x8000_000b;
+        await using var peer = new RecoveryPeer(rejectRecovery: false, snapshotFactory: tick => {
+            var snapshot = FullSnapshot(tick);
+            snapshot.Players[0].LevelId = lair;
+            snapshot.LevelGeometry[0].LevelId = lair;
+            snapshot.Quests.Add(new QuestSnapshot { QuestId = 3016, RequiredProgress = 1,
+                Variable1 = 4, LevelId = 15 });
+            return snapshot;
+        });
+        peer.Start();
+        await using var scene = new Main();
+        var screens = scene.AttachNativeScreens();
+        var client = new AuthoritativeClient(peer.Options);
+        await scene.ConnectAdmissionSceneAsync(client, peer.Options);
+        Assert.True(scene.PumpAdmissionScene(), scene.AdmissionStatus);
+        scene.ObserveNativeFrame();
+
+        var greeting = scene.AdmissionModel.Snapshot!.Clone();
+        greeting.Tick++;
+        greeting.Quests[0].Variable1 = stage;
+        Assert.True(scene.PumpAdmissionScene([new(Snapshot: greeting), new(Events: new EventBatch {
+            Tick = greeting.Tick,
+            Events = { new GameEvent { Dialogue = new DialogueEvent {
+                QuestId = 3016, MessageId = 35, SourceEntityId = 1, TargetEntityId = 20,
+            } } },
+        })]), scene.AdmissionStatus);
+        scene.ObserveNativeFrame();
+
+        Assert.Empty(screens.Program);
+        Assert.False(screens.BlocksGameplay);
+    }
+
     [Fact]
     public async Task EscapeAndBothRestartButtonsWaitForTheSameDeathBoundaryAsThePrompt()
     {
@@ -93,6 +180,7 @@ public sealed partial class MainSnapshotAdmissionTests
         Assert.True(scene.PumpAdmissionScene());
         scene.ObserveNativeFrame();
 
+        Assert.False(scene.AttemptDeathEscape()); // A living hero can fall through to the game menu.
         var death = scene.AdmissionModel.Snapshot!.Clone();
         death.Tick++;
         death.Players[0].Life = 0;
@@ -101,8 +189,9 @@ public sealed partial class MainSnapshotAdmissionTests
         scene.ObserveNativeFrame();
         Assert.True(scene.LegacyRestartHidden);
         Assert.False(screens.RestartReady);
-        Assert.False(scene.AttemptDeathEscape());
-        Assert.False(scene.AttemptLegacyRestart());
+        // An unhandled Escape falls through to OpenGameMenu, which can pause the host.
+        Assert.True(scene.AttemptDeathEscape());
+        Assert.True(scene.AttemptLegacyRestart());
         screens.RestartPressed();
         Assert.Null(scene.RestartConfirmation);
         Assert.Null(scene.ScreenCommand);

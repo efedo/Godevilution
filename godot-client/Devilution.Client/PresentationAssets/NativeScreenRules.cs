@@ -189,15 +189,12 @@ internal sealed class NativeLoadFade
     private void SetPhase(NativeLoadPhase phase) => (Phase, elapsed) = (phase, 0);
 }
 
-internal readonly record struct NativeScreenCues(bool Death, bool QuestMovie, bool Ending);
+internal readonly record struct NativeScreenCues(bool Death, bool Ending);
 
 internal sealed class NativeScreenOutcomes
 {
-    private const uint LazarusQuest = 3016;
-    private const int LazarusGreeting = 35; // TEXT_VILE13
-    private ulong dialogueCursor;
     private const ulong DiabloDeathUpdates = 140; // monsters.cpp MonsterDeath's Diablo branch.
-    private bool initialized, sawVictory, sawLazarusMovie;
+    private bool initialized, sawVictory;
     private ulong? victoryTick, lastDeathFrame;
     private ulong lastDeathObservationTick;
     private bool sawLivingPlayer;
@@ -227,13 +224,16 @@ internal sealed class NativeScreenOutcomes
         => snapshot is not null && AuthoritativeDeathRecoveryRules.CanRequestTownRestart(snapshot.Players.FirstOrDefault())
             && (lastDeathFrame is not { } frame || snapshot.Tick >= frame && snapshot.Tick - frame >= 30);
 
-    public NativeScreenCues Observe(Snapshot? snapshot, GameMode mode,
-        IReadOnlyList<GameEvent>? events = null, ulong eventSequence = 0)
+    public void ObserveConnectionBaseline(Snapshot snapshot)
     {
-        if (snapshot?.Players.FirstOrDefault() is not { } player) return default;
-        var pending = eventSequence > dialogueCursor ? eventSequence - dialogueCursor : 0;
-        dialogueCursor = eventSequence;
-        var questMovie = ObserveLazarusGreeting(snapshot, mode, player, events, pending);
+        initialized = true;
+        sawVictory = snapshot.VictoryTriggered;
+        if (!sawVictory) victoryTick = null;
+    }
+
+    public NativeScreenCues Observe(Snapshot? snapshot)
+    {
+        if (snapshot is null || snapshot.Players.Count == 0) return default;
         if (snapshot.VictoryTriggered && !sawVictory) {
             sawVictory = true;
             if (initialized) victoryTick = snapshot.Tick;
@@ -242,33 +242,7 @@ internal sealed class NativeScreenOutcomes
         var ending = victoryTick is { } won && snapshot.Tick >= won && snapshot.Tick - won >= DiabloDeathUpdates;
         if (ending) victoryTick = null;
         ObserveDeath(snapshot);
-        return new(CanRestart(snapshot), questMovie, ending);
-    }
-
-    private bool ObserveLazarusGreeting(Snapshot snapshot, GameMode mode, PlayerSnapshot player,
-        IReadOnlyList<GameEvent>? events, ulong pending)
-    {
-        if (mode != GameMode.SinglePlayer || NativeLoadRoute.SetLevelId(player.LevelId) != 5 || sawLazarusMovie)
-            return false;
-        var quest = snapshot.Quests.FirstOrDefault(quest => quest is { QuestId: LazarusQuest, Unavailable: false });
-        if (quest is null) return false;
-        if (!initialized) {
-            sawLazarusMovie = quest.Variable1 >= 5;
-            return false;
-        }
-        if (quest.Completed) return false;
-
-        // Legacy peers can still publish the literal native greeting phase.
-        if (quest.Variable1 == 5) return sawLazarusMovie = true;
-        // The shipped quest changes 4 -> 6. TEXT_VILE13 is the causal boundary;
-        // a restored or repaired stage-6 snapshot alone carries no live greeting.
-        if (events is null || quest.Variable1 is not (4 or 6)) return false;
-        for (var index = events.Count - (int)Math.Min(pending, (ulong)events.Count); index < events.Count; index++) {
-            if (events[index].Dialogue is { QuestId: LazarusQuest, MessageId: LazarusGreeting, TargetEntityId: > 0 } greeting
-                && greeting.SourceEntityId == player.EntityId)
-                return sawLazarusMovie = true;
-        }
-        return false;
+        return new(CanRestart(snapshot), ending);
     }
 
     // control_panel.cpp RedBack leaves the cycling Hell colors alone.

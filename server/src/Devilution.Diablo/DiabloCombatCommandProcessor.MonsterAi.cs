@@ -183,7 +183,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 // Native UpdateModeStance repeats AI in the same update after entering Stand.
                 target.RestoreFallenAnimation(0, 0);
             }
-            if (AdvanceNativeLairGreeting(target, players, events) || IsQuestDialogueTarget(target))
+            if (IsQuestDialogueTarget(target))
                 continue;
             if (IsLazarusMinionCombatSuppressed(target))
                 continue;

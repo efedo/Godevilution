@@ -12,7 +12,7 @@ public partial class Main
     private NativeScreenOutcomes screenOutcomes = new();
     private Task? introMovies, endingMovies;
     private bool endingReady;
-    private long screenModelGeneration;
+    private long screenModelGeneration, screenConnectionEpoch;
 
     internal bool NativeScreensBlockGameplay => nativeScreens?.BlocksGameplay == true;
     internal bool ShowNativeTitleSplash => options.Splash != ClientSplash.None;
@@ -46,6 +46,7 @@ public partial class Main
     {
         if (screenModelGeneration == modelGeneration) return;
         screenModelGeneration = modelGeneration;
+        screenConnectionEpoch = 0;
         screenTravel = new();
         screenOutcomes = new();
         endingMovies = null;
@@ -63,12 +64,23 @@ public partial class Main
         screens.ObserveLoad(screenTravel.Observe(snapshot, joining, client?.IsConnected == true));
     }
 
-    partial void ObserveNativeDeathSnapshot(Snapshot snapshot)
+    partial void ObserveNativeScreenSnapshot(Snapshot snapshot, long connectionAttemptEpoch)
     {
         if (nativeScreens is null) return;
         ResetNativeScreensForSession();
+        if (connectionAttemptEpoch != 0 && connectionAttemptEpoch != screenConnectionEpoch) {
+            // The first admitted snapshot may restore victory missed during a disconnect.
+            screenConnectionEpoch = connectionAttemptEpoch;
+            screenOutcomes.ObserveConnectionBaseline(snapshot);
+            if (!snapshot.VictoryTriggered) {
+                endingReady = false;
+                endingMovies = null;
+            }
+        }
         screenOutcomes.ObserveDeath(snapshot);
     }
+
+    private bool LocalPlayerIsDead => model.Snapshot?.Players.FirstOrDefault() is { Life: 0 };
 
     private bool CanRequestTownRestart()
         => client?.IsConnected == true && (nativeScreens is null
@@ -82,8 +94,7 @@ public partial class Main
         screens.Scaling = options.Scaling;
         var snapshot = model.Snapshot;
 
-        var cues = screenOutcomes.Observe(snapshot, client?.ServerGameMode ?? GameMode.Unspecified,
-            model.RecentEvents, model.RecentEventsEndSequence);
+        var cues = screenOutcomes.Observe(snapshot);
         var player = snapshot?.Players.FirstOrDefault();
         var tinted = world?.SetNativeDeathPalette(cues.Death, player?.LevelId is >= 13 and <= 16,
             cues.Death ? screens.DeathTranslation : default) == true;
@@ -91,8 +102,8 @@ public partial class Main
         hud?.HideLegacyRestartPrompt();
 
         if (!screens.HasMovies) return;
-        if (cues.QuestMovie)
-            _ = PlayMovie(NativeMovie.Fprst3, fadeWorld: true);
+        // Automatic Fprst3 playback requires the quest to hold combat until
+        // both the movie and LazarusGreeting finish. Shipped profiles lack that sequence.
         endingReady |= cues.Ending;
         if (endingReady && player is not null && !screens.IsPlayingMovie) {
             endingReady = false;

@@ -214,7 +214,7 @@ internal sealed class LiveServerProcess : IAsyncDisposable
                 if (line is "Performance recording started." or "Performance recording unavailable or already started.")
                     Volatile.Read(ref performanceResponse)?.TrySetResult(line);
             }
-            identity.TrySetException(new InvalidOperationException("The authoritative server closed output before publishing its identity."));
+            identity.TrySetException(new InvalidOperationException("The authoritative server closed output before publishing its identity. OUT: " + string.Join(" | ", output) + " ERR: " + string.Join(" | ", error)));
             Volatile.Read(ref performanceResponse)?.TrySetException(new EndOfStreamException("Server exited before starting performance recording."));
         } catch (Exception failure) {
             identity.TrySetException(failure);

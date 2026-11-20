@@ -32,15 +32,21 @@ internal sealed partial class NativeAudioMixer
     {
         StopMovieStream();
         movie.Replace(input, NumericsVector.One, loop: false);
-        if (movieOutput.Begin(movie.SampleRate)) {
-            movieClock = clock;
-            moviePosition = new(0, 1, 0);
-            SetProcess(true);
-            return true;
+        if (!movieOutput.Begin(movie.SampleRate)) {
+            movie.Dispose();
+            Diagnostic = "Godot could not start native movie audio.";
+            return false;
         }
-        movie.Dispose();
-        Diagnostic = "Godot could not start native movie audio.";
-        return false;
+        // Queue the opening samples before the screen starts the media clock.
+        // A handoff after this frame's mixer update must start at sample zero.
+        if (!FeedStream(movie, movieOutput, "native movie", keepOpenAtEnd: true)) {
+            StopMovieStream();
+            return false;
+        }
+        movieClock = clock;
+        moviePosition = new(0, 1, 0);
+        SetProcess(true);
+        return true;
     }
 
     public void StopMovieStream()

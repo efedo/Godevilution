@@ -76,8 +76,11 @@ public sealed partial class MainSnapshotAdmissionTests
         public async ValueTask DisposeAsync()
         {
             stop.Cancel();
-            listener.Stop();
-            if (accept is not null) await accept;
+            try {
+                if (accept is not null) await accept;
+            } finally {
+                listener.Stop();
+            }
             await Task.WhenAll(connections);
             stop.Dispose();
         }

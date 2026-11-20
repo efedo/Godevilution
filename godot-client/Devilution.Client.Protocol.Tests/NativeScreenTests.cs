@@ -160,23 +160,23 @@ public sealed class NativeScreenTests
     {
         var before = SnapshotOn(16);
         var flow = new NativeScreenOutcomes();
-        Assert.Equal(default, flow.Observe(before, GameMode.SinglePlayer));
+        Assert.Equal(default, flow.Observe(before));
         before.Players[0].Life = 0;
         before.Players[0].CombatMode = PlayerCombatMode.Death;
-        Assert.False(flow.Observe(before, GameMode.SinglePlayer).Death);
-        Assert.True(new NativeScreenOutcomes().Observe(before, GameMode.SinglePlayer).Death); // Settled checkpoint.
-        Assert.False(flow.Observe(SnapshotOn(0), GameMode.SinglePlayer).Death);
+        Assert.False(flow.Observe(before).Death);
+        Assert.True(new NativeScreenOutcomes().Observe(before).Death); // Settled checkpoint.
+        Assert.False(flow.Observe(SnapshotOn(0)).Death);
         before.VictoryTriggered = true;
-        Assert.False(flow.Observe(before, GameMode.SinglePlayer).Ending);
+        Assert.False(flow.Observe(before).Ending);
         before.Tick = 140;
-        Assert.False(flow.Observe(before, GameMode.SinglePlayer).Ending);
+        Assert.False(flow.Observe(before).Ending);
         before.Tick = 141;
-        Assert.True(flow.Observe(before, GameMode.SinglePlayer).Ending);
-        Assert.False(flow.Observe(before, GameMode.SinglePlayer).Ending);
+        Assert.True(flow.Observe(before).Ending);
+        Assert.False(flow.Observe(before).Ending);
         var restored = new NativeScreenOutcomes();
-        Assert.False(restored.Observe(before, GameMode.SinglePlayer).Ending);
+        Assert.False(restored.Observe(before).Ending);
         before.Tick = 300;
-        Assert.False(restored.Observe(before, GameMode.SinglePlayer).Ending);
+        Assert.False(restored.Observe(before).Ending);
         var trn = Enumerable.Range(0, 256).Select(index => (byte)(255 - index)).ToArray();
         Assert.Equal(223, NativeScreenOutcomes.DeathIndex(32, hell: true, trn));
         Assert.Equal(31, NativeScreenOutcomes.DeathIndex(31, hell: true, trn));
@@ -188,17 +188,17 @@ public sealed class NativeScreenTests
     {
         var flow = new NativeScreenOutcomes();
         var snapshot = SnapshotOn(9);
-        flow.Observe(snapshot, GameMode.SinglePlayer);
+        flow.Observe(snapshot);
         var player = snapshot.Players[0];
         player.Life = 0;
         player.CombatMode = PlayerCombatMode.Death;
         player.CurrentAction = new PlayerActionSnapshot { Kind = PlayerActionKind.Death, EndTick = 61 };
-        Assert.False(flow.Observe(snapshot, GameMode.SinglePlayer).Death);
+        Assert.False(flow.Observe(snapshot).Death);
         player.CurrentAction = null;
         snapshot.Tick = 89;
-        Assert.False(flow.Observe(snapshot, GameMode.SinglePlayer).Death);
+        Assert.False(flow.Observe(snapshot).Death);
         snapshot.Tick = 90;
-        Assert.True(flow.Observe(snapshot, GameMode.SinglePlayer).Death);
+        Assert.True(flow.Observe(snapshot).Death);
     }
 
     [Theory]
@@ -240,15 +240,15 @@ public sealed class NativeScreenTests
     {
         var flow = new NativeScreenOutcomes();
         var snapshot = SnapshotOn(9);
-        flow.Observe(snapshot, GameMode.SinglePlayer);
+        flow.Observe(snapshot);
         snapshot.Tick = 10;
         snapshot.Players[0].Life = 0;
         snapshot.Players[0].CombatMode = PlayerCombatMode.Death;
-        Assert.False(flow.Observe(snapshot, GameMode.SinglePlayer).Death);
+        Assert.False(flow.Observe(snapshot).Death);
         snapshot.Tick = 39;
-        Assert.False(flow.Observe(snapshot, GameMode.SinglePlayer).Death);
+        Assert.False(flow.Observe(snapshot).Death);
         snapshot.Tick = 40;
-        Assert.True(flow.Observe(snapshot, GameMode.SinglePlayer).Death);
+        Assert.True(flow.Observe(snapshot).Death);
     }
 
     private static Snapshot SnapshotOn(uint level) => new() { Tick = 1, Players = {

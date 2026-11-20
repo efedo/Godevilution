@@ -225,7 +225,7 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
 - B4 binds streamed music to the title and admitted dungeon family, stops before known cross-family loads
   and retries failed streams on floor admission. Same-family playback, focus mute and native interface cues are supported.
 - A4 adds private schema-18 Smacker conversion, native loading art and progress, palette fades, death/restart and ending screens.
-  C3 wires startup movies, title and 30-second attract playback to the front end. Windowed playback evidence remains open.
+  C3 wires startup movies, title and 30-second attract playback. Lazarus playback awaits the native Lair encounter and greeting completion. Windowed playback evidence remains open.
 - C1 adds the temporary game-menu Options screen, migrates staged preferences once and merges edits from shared clients.
   Gamma uses the existing brightness value, and speed uses negotiated single-player control.
   Walking volume controls B3 footsteps. Run-in-Town, friendly-fire, quest and pickup rules await host support.
