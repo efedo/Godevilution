@@ -213,7 +213,7 @@ public sealed class CohortPendingCommandRecoveryTests
             Assert.Equal(nextReceipt.AppliedTick, nextPersisted.AppliedTick);
         } catch (Exception exception) {
             primaryFailure = new InvalidOperationException(
-                $"Cohort pending-command recovery failed at {stage}; retained fixture: {saveRoot}.",
+                $"Cohort pending-command recovery failed at {stage}.",
                 exception);
             throw primaryFailure;
         } finally {
@@ -253,8 +253,7 @@ public sealed class CohortPendingCommandRecoveryTests
                 RecordCleanupFailure("original-server", exception);
             }
             try {
-                if (primaryFailure is null && cleanupFailure is null)
-                    DeleteFixtureRootIfOwned(saveRoot);
+                DeleteFixtureRootIfOwned(saveRoot);
             } catch (Exception exception) {
                 RecordCleanupFailure("fixture-root", exception);
             }
@@ -744,6 +743,8 @@ public sealed class CohortPendingCommandRecoveryTests
             startInfo.ArgumentList.Add(ProtocolSchemaVersions.IndependentContentAndRulesetIdentity);
             startInfo.ArgumentList.Add("--save-root");
             startInfo.ArgumentList.Add(saveRoot);
+            startInfo.ArgumentList.Add("--command-log-directory");
+            startInfo.ArgumentList.Add(Path.Combine(saveRoot, "command-logs"));
             startInfo.ArgumentList.Add("--persistence-mode");
             startInfo.ArgumentList.Add("cohort");
             startInfo.ArgumentList.Add("--game-mode");

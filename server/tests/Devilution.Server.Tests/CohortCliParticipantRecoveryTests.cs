@@ -1009,6 +1009,8 @@ public sealed class CohortCliParticipantRecoveryTests
             startInfo.ArgumentList.Add(contentRoot);
             startInfo.ArgumentList.Add("--save-root");
             startInfo.ArgumentList.Add(saveRoot);
+            startInfo.ArgumentList.Add("--command-log-directory");
+            startInfo.ArgumentList.Add(Path.Combine(saveRoot, "command-logs"));
             startInfo.ArgumentList.Add("--bind");
             startInfo.ArgumentList.Add("127.0.0.1");
             startInfo.ArgumentList.Add("--port");

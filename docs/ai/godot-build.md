@@ -96,7 +96,10 @@ run from independent staged projects. The cache keeps the three most recently
 used keys. Each key covers the selected pack content, project import settings,
 and full Godot build version. Its first use runs the editor import.
 The launcher reports the cache result and editor/cache milliseconds in
-`project-stage.json` under its log directory.
+`project-stage.json`. After a run it deletes the staged project and keeps small
+logs and receipts for the newest 20 runs in `.local/logs`. Run
+`tools/check-temp-leaks.ps1` to reclaim verified stale temp directories and
+check the 2 GiB limit.
 
 The launcher selects these played heroes automatically (override with `-TestParticipant`):
 

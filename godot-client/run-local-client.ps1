@@ -302,9 +302,11 @@ if ([string]::IsNullOrWhiteSpace($SessionDirectory)) {
 }
 $SessionDirectory = [System.IO.Path]::GetFullPath($SessionDirectory)
 if ($SessionDirectory.Contains('"')) { throw 'The session directory must not contain a quote.' }
-$captureRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('Godevilution-Godot-' + [guid]::NewGuid().ToString('N'))
-$godotLogPath = Join-Path $captureRoot 'godot.log'
-New-Item -ItemType Directory -Path $captureRoot | Out-Null
+$tempRoot = [IO.Path]::GetTempPath()
+$captureRoot = Join-Path $tempRoot ('Godevilution-Godot-' + [guid]::NewGuid().ToString('N'))
+$launchLogRoot = Join-Path $repositoryRoot ('.local/logs/' + [IO.Path]::GetFileName($captureRoot))
+$godotLogPath = Join-Path $launchLogRoot 'godot.log'
+$captureCreated = $false
 
 if ([string]::IsNullOrWhiteSpace($GodotExecutable)) {
     $wingetRoot = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages\GodotEngine.GodotEngine.Mono_Microsoft.Winget.Source_8wekyb3d8bbwe'
@@ -346,7 +348,6 @@ $projectStageEvidencePath = Join-Path $captureRoot 'project-stage.json'
 $launcherError = $null
 $sessionLock = $null
 $processEvidenceRoot = Join-Path $captureRoot 'processes'
-New-Item -ItemType Directory -Path $processEvidenceRoot -Force | Out-Null
 $savedEnvironment = @{}
 $environmentNames = @('DEVILUTION_SERVER_HOST', 'DEVILUTION_SERVER_PORT', 'DEVILUTION_PROTOCOL_VERSION',
     'DEVILUTION_CONTENT_HASH', 'DEVILUTION_RULESET_HASH', 'DEVILUTION_CHARACTER_CLASS_ID',
@@ -366,6 +367,7 @@ foreach ($name in $environmentNames) {
 
 . (Join-Path $PSScriptRoot 'LocalClient.ProfileHelpers.ps1')
 . (Join-Path $PSScriptRoot 'LocalClient.ImportCache.ps1')
+. (Join-Path $repositoryRoot 'tools/TempHygiene.ps1')
 
 function Read-ProjectXml([string]$Path) {
     $xml = [Xml.XmlDocument]::new()
@@ -1028,43 +1030,6 @@ function Open-LocalLauncherSession([string]$Path, [bool]$AllowSecondary) {
     [pscustomobject]@{ Directory = $directory; Lease = $lease }
 }
 
-function Import-LegacyGodotSettings {
-    param([string]$AppData, [string]$LegacyCaptureParent)
-
-    if ([string]::IsNullOrWhiteSpace($AppData)) { return }
-    $relative = 'Godot/app_userdata/Godevilution Authoritative Client/settings.cfg'
-    $destination = Join-Path $AppData $relative
-    $profile = Split-Path -Parent $destination
-    $marker = Join-Path $profile '.legacy-settings-migrated'
-    if ([IO.File]::Exists($marker)) { return }
-
-    if (-not [IO.File]::Exists($destination)) {
-        $candidates = foreach ($capture in Get-ChildItem -LiteralPath $LegacyCaptureParent -Directory -Filter 'Godevilution-Godot-*' -ErrorAction SilentlyContinue) {
-            if ($capture.Name -notmatch '^Godevilution-Godot-[a-f0-9]{32}$') { continue }
-            $stages = Join-Path $capture.FullName 'engine-state'
-            foreach ($stage in Get-ChildItem -LiteralPath $stages -Directory -Filter 'client-*' -ErrorAction SilentlyContinue) {
-                if ($stage.Name -notmatch '^client-[1-4]$') { continue }
-                Get-Item -LiteralPath (Join-Path (Join-Path $stage.FullName 'AppData') $relative) -ErrorAction SilentlyContinue
-            }
-        }
-        $latest = $candidates | Sort-Object -Property LastWriteTimeUtc, FullName -Descending | Select-Object -First 1
-        if ($null -eq $latest) { return }
-
-        [void][IO.Directory]::CreateDirectory($profile)
-        $temporary = Join-Path $profile ('.legacy-settings-' + [guid]::NewGuid().ToString('N'))
-        try {
-            [IO.File]::Copy($latest.FullName, $temporary)
-            # Two normal windows can start together. The first installed file takes precedence.
-            try { [IO.File]::Move($temporary, $destination) }
-            catch [IO.IOException] { if (-not [IO.File]::Exists($destination)) { throw } }
-        } finally {
-            [IO.File]::Delete($temporary)
-        }
-    }
-
-    [IO.File]::Open($marker, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite).Dispose()
-}
-
 function New-GodotProcess(
     [string]$StageName,
     [string]$Arguments,
@@ -1121,6 +1086,7 @@ function New-GodotProcess(
             }
         }
         if ($null -eq $process) { throw "Could not start Godot for stage $StageName." }
+        if ([IO.File]::Exists((Join-Path $captureRoot 'owner.pid'))) { Write-GodevilutionTempOwner $captureRoot $process -Child }
         $startedUtc = [DateTime]::UtcNow.ToString('O')
         try { $startedUtc = $process.StartTime.ToUniversalTime().ToString('O') }
         catch { }
@@ -1282,6 +1248,13 @@ function Stop-GodotProcess($Tracked) {
 $clientRunPolicy = Get-GodotClientRunPolicy ([bool]$Headless) ([bool]$Automated) $AcceptancePhase $QuitAfterSeconds
 
 try {
+    Invoke-GodevilutionTempCheck $tempRoot $env:APPDATA
+    [void][IO.Directory]::CreateDirectory($captureRoot)
+    $captureCreated = $true
+    $owner = [Diagnostics.Process]::GetCurrentProcess()
+    try { Write-GodevilutionTempOwner $captureRoot $owner }
+    finally { $owner.Dispose() }
+    [void][IO.Directory]::CreateDirectory($processEvidenceRoot)
     foreach ($name in $environmentNames) { [Environment]::SetEnvironmentVariable($name, $null, 'Process') }
     $cathedralProfile = if ($cathedralDepths) {
         Get-CathedralPlaytestProfile $CathedralDepthProfileDirectory $SessionDirectory $true
@@ -1364,7 +1337,8 @@ try {
     }
     Write-ProjectStageEvidence $staging $engineVersion $projectStageEvidencePath $null
     Write-Output ("Godot import: {0}, editor {1} ms, cache {2} ms ({3})" -f
-        $staging.Import.Status, $staging.Import.ImportMilliseconds, $staging.Import.CacheMilliseconds, $projectStageEvidencePath)
+        $staging.Import.Status, $staging.Import.ImportMilliseconds, $staging.Import.CacheMilliseconds,
+        (Join-Path $launchLogRoot 'project-stage.json'))
     $clientBuildArguments = Get-GodotClientBuildArguments $clientProject $ClientBuildConfiguration
     & dotnet @clientBuildArguments
     if ($LASTEXITCODE -ne 0) { throw 'Could not build the staged Godot client.' }
@@ -1417,6 +1391,7 @@ try {
         $stderrPath = Join-Path $captureRoot ($LogPrefix + '.stderr.log')
         $serverProcess = Start-Process -FilePath $serverExecutable -ArgumentList $serverArguments -WorkingDirectory $repositoryRoot -WindowStyle Hidden -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath -PassThru
         try {
+            Write-GodevilutionTempOwner $captureRoot $serverProcess -Child
             # Retain the native handle before startup polling can observe an
             # exit. Terminal evidence must come from this owned handle, never
             # a PID lookup after termination or a synthesized exit code.
@@ -1900,7 +1875,7 @@ try {
                 Statistic = 'Exact nearest-rank percentiles over bounded samples; not GPU/whole-frame timing'
                 ProcessObservationScope = 'Own process at capture creation/stop after workload warm-up; CPU delta includes recorder/barrier overhead; heap size is from the last GC, not live allocations; peak working set is lifetime peak, not leak/soak evidence'
                 EngineVersion = $engineVersion; SourceHash = $staging.SourceHash
-                LaunchLogs = $captureRoot; Clients = $summaries
+                LaunchLogs = $launchLogRoot; Clients = $summaries
             }
             $baselinePath = Join-Path $SessionDirectory 'performance-baseline.json'
             if (Test-Path -LiteralPath $baselinePath) { throw 'A performance baseline must never overwrite evidence.' }
@@ -1957,59 +1932,68 @@ try {
     throw
 } finally {
     $cleanupErrors = [Collections.Generic.List[string]]::new()
-    if ($CommandTimingTrace -and ($cathedralProgression -or $cathedralDepthProgression) -and $null -ne $serverProcess) {
-        try {
-            $observedHostExited = $serverProcess.HasExited
-            [ordered]@{
-                ProcessId = $serverProcess.Id
-                StartedUtc = $serverProcess.StartTime.ToUniversalTime().ToString('O')
-                ObservedUtc = [DateTime]::UtcNow.ToString('O')
-                HasExited = $observedHostExited
-                ExitCode = $(if ($observedHostExited) { $serverProcess.ExitCode } else { $null })
-                Boundary = 'before any launcher-owned process cleanup'
-            } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $processEvidenceRoot 'server-before-cleanup.json') -Encoding utf8
-        } catch {
-            $cleanupErrors.Add("Could not retain pre-cleanup host observation: $($_.Exception.Message)")
-        }
-    }
-    if ($null -ne $staging) {
-        try {
-            $errorMessage = if ($null -ne $launcherError) { $launcherError.Exception.Message } else { $null }
-            Write-ProjectStageEvidence $staging $engineVersion $projectStageEvidencePath $errorMessage
-        } catch {
-            Write-Warning "Could not finalize project-stage evidence: $($_.Exception.Message)"
-        }
-    }
-    foreach ($trackedProcess in @($startedClients | ForEach-Object { $_.Tracked }) + @($importTracked, $versionTracked)) {
-        if ($null -ne $trackedProcess) {
-            try { Stop-GodotProcess $trackedProcess }
-            catch {
-                $cleanupErrors.Add("Could not finalize Godot process evidence: $($_.Exception.Message)")
-                Write-Warning $cleanupErrors[$cleanupErrors.Count - 1]
-            }
-        }
-    }
-    foreach ($ownedProcess in @($startedClients | ForEach-Object { $_.Process }) + @($serverProcess, $importProcess, $versionTracked.Process)) {
-        if ($null -ne $ownedProcess) {
+    try {
+        if ($CommandTimingTrace -and ($cathedralProgression -or $cathedralDepthProgression) -and $null -ne $serverProcess) {
             try {
-                Stop-OwnedLocalProcess $ownedProcess
+                $observedHostExited = $serverProcess.HasExited
+                [ordered]@{
+                    ProcessId = $serverProcess.Id
+                    StartedUtc = $serverProcess.StartTime.ToUniversalTime().ToString('O')
+                    ObservedUtc = [DateTime]::UtcNow.ToString('O')
+                    HasExited = $observedHostExited
+                    ExitCode = $(if ($observedHostExited) { $serverProcess.ExitCode } else { $null })
+                    Boundary = 'before any launcher-owned process cleanup'
+                } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $processEvidenceRoot 'server-before-cleanup.json') -Encoding utf8
             } catch {
-                $cleanupErrors.Add("Could not stop owned process $($ownedProcess.Id): $($_.Exception.Message)")
-                Write-Warning $cleanupErrors[$cleanupErrors.Count - 1]
+                $cleanupErrors.Add("Could not retain pre-cleanup host observation: $($_.Exception.Message)")
             }
-            try { $ownedProcess.Dispose() }
+        }
+        if ($null -ne $staging) {
+            try {
+                $errorMessage = if ($null -ne $launcherError) { $launcherError.Exception.Message } else { $null }
+                Write-ProjectStageEvidence $staging $engineVersion $projectStageEvidencePath $errorMessage
+            } catch {
+                Write-Warning "Could not finalize project-stage evidence: $($_.Exception.Message)"
+            }
+        }
+        foreach ($trackedProcess in @($startedClients | ForEach-Object { $_.Tracked }) + @($importTracked, $versionTracked)) {
+            if ($null -ne $trackedProcess) {
+                try { Stop-GodotProcess $trackedProcess }
+                catch {
+                    $cleanupErrors.Add("Could not finalize Godot process evidence: $($_.Exception.Message)")
+                    Write-Warning $cleanupErrors[$cleanupErrors.Count - 1]
+                }
+            }
+        }
+        foreach ($ownedProcess in @($startedClients | ForEach-Object { $_.Process }) + @($serverProcess, $importProcess, $versionTracked.Process)) {
+            if ($null -ne $ownedProcess) {
+                try {
+                    Stop-OwnedLocalProcess $ownedProcess
+                } catch {
+                    $cleanupErrors.Add("Could not stop owned process $($ownedProcess.Id): $($_.Exception.Message)")
+                    Write-Warning $cleanupErrors[$cleanupErrors.Count - 1]
+                }
+                try { $ownedProcess.Dispose() }
+                catch {
+                    $cleanupErrors.Add("Could not dispose owned process: $($_.Exception.Message)")
+                    Write-Warning $cleanupErrors[$cleanupErrors.Count - 1]
+                }
+            }
+        }
+        if ($null -ne $sessionLock) {
+            try { $sessionLock.Dispose() }
+            catch { Write-Warning "Could not dispose the session lock: $($_.Exception.Message)" }
+        }
+        foreach ($name in $environmentNames) { [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name], 'Process') }
+        Write-Host "Session files: $SessionDirectory"
+    } finally {
+        if ($captureCreated) {
+            try { Complete-GodevilutionLaunchStage $tempRoot $captureRoot $repositoryRoot }
             catch {
-                $cleanupErrors.Add("Could not dispose owned process: $($_.Exception.Message)")
+                $cleanupErrors.Add("Could not finalize the launch stage: $($_.Exception.Message)")
                 Write-Warning $cleanupErrors[$cleanupErrors.Count - 1]
             }
         }
     }
-    if ($null -ne $sessionLock) {
-        try { $sessionLock.Dispose() }
-        catch { Write-Warning "Could not dispose the session lock: $($_.Exception.Message)" }
-    }
-    foreach ($name in $environmentNames) { [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name], 'Process') }
-    Write-Host "Session files: $SessionDirectory"
-    Write-Host "Launch logs: $captureRoot"
     Assert-LocalLauncherCleanup ($null -ne $launcherError) $cleanupErrors.ToArray()
 }
