@@ -7,7 +7,9 @@ namespace Devilution.Client.Acceptance;
 internal static class NativeTownPortalRetreat
 {
     internal const uint SpellId = 39;
-    internal const int DesiredScrolls = 5;
+    internal static int DesiredScrolls(uint deepestFloor) => deepestFloor switch {
+        >= 9 => 5, >= 4 => 2, _ => 0,
+    };
     internal const int CastAttempts = 6;
     internal static bool IsScroll(ItemStateSnapshot state) => !state.Deleted && state.SpellId == SpellId
         && state.SpellSourceKind == ItemSpellSourceKind.ConsumableItem;
@@ -38,6 +40,8 @@ internal static class NativeTownPortalRetreat
             var x = player.PositionX + step.Item1; var y = player.PositionY + step.Item2;
             if (x < 0 || y < 0 || x >= geometry.Width || y >= geometry.Height
                 || geometry.BlockedCells.Contains(y * geometry.Width + x) || geometry.MissileBlockedCells.Contains(y * geometry.Width + x)
+                || scene.Projectiles.Any(missile => NativeMeleePursuit.IsAcidHazard(missile, player.LevelId)
+                    && missile.PositionX == x && missile.PositionY == y)
                 || scene.Monsters.Any(monster => monster.Alive && (monster.LevelId == 0 || monster.LevelId == player.LevelId) && AuthoritativeMonsterPositionProjection.IsAt(monster, x, y))
                 || scene.Players.Any(other => other.EntityId != player.EntityId && other.Life > 0
                     && (other.LevelId == 0 || other.LevelId == player.LevelId)
@@ -82,7 +86,7 @@ internal static class NativeTownPortalRetreat
         Func<Task> cast, Func<PortalSnapshot, Task> enter)
     {
         var level = observe().Players.Single().LevelId;
-        if (!NativeCavesCombatRecovery.SupportsLevel(level)) return null;
+        if (level is 0 or > 16) return null;
         for (var attempt = 0; attempt <= CastAttempts; attempt++) {
             await safety();
             var scene = observe();

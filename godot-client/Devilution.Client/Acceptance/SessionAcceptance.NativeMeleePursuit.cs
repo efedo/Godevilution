@@ -114,16 +114,17 @@ public partial class SessionAcceptance
         }
     }
 
-    private static NativeMeleePursuit.Decision? PlanNativeMeleePursuit(Main main, Snapshot snapshot,
+    private NativeMeleePursuit.Decision? PlanNativeMeleePursuit(Main main, Snapshot snapshot,
         PlayerSnapshot player, NativeMeleePursuit pursuit)
     {
         var geometry = DepthGeometry(main, player.LevelId);
+        var deep = NativeCavesCombatRecovery.SupportsLevel(player.LevelId);
+        var shallowJourney = !deep && nativeWarriorTiming is not null;
         var blocked = NativeMeleePursuit.BlockedCells(snapshot, player, geometry,
-            visibleActorsOnly: NativeCavesCombatRecovery.SupportsLevel(player.LevelId),
-            includeItems: !NativeCavesCombatRecovery.SupportsLevel(player.LevelId));
+            visibleActorsOnly: deep, includeItems: !deep, avoidAcid: shallowJourney);
         bool Open(int x, int y) => (uint)x < geometry.Width && (uint)y < geometry.Height && !blocked.Contains(y * geometry.Width + x);
         bool Attackable(MonsterSnapshot target) => NativeDistance(player.PositionX, player.PositionY, target.PositionX, target.PositionY) <= 1
             && AuthoritativeTargetSelector.SelectCombatTarget(snapshot, player.EntityId, target.PositionX, target.PositionY) == target.EntityId;
-        return pursuit.Choose(snapshot, player, geometry, Open, Attackable);
+        return pursuit.Choose(snapshot, player, geometry, Open, Attackable, avoidPacks: shallowJourney);
     }
 }

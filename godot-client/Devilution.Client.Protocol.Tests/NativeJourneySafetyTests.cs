@@ -34,7 +34,7 @@ public sealed class NativeJourneySafetyTests
     }
 
     [Theory]
-    [InlineData(1U, 2)] [InlineData(4U, 2)] [InlineData(5U, 6)] [InlineData(8U, 6)]
+    [InlineData(1U, 6)] [InlineData(4U, 6)] [InlineData(5U, 6)] [InlineData(8U, 6)]
     [InlineData(9U, 2)] [InlineData(12U, 2)] [InlineData(13U, 4)] [InlineData(16U, 4)]
     public void ExplicitCombatReservesRequestRecoveryAndAllowHealingDuringEscape(uint level, int expected)
     {
@@ -47,8 +47,8 @@ public sealed class NativeJourneySafetyTests
     }
 
     [Theory]
-    [InlineData(4U, 2, 7808, 7808, false)]
-    [InlineData(4U, 2, 4283, 7808, false)]
+    [InlineData(4U, 6, 7808, 7808, false)]
+    [InlineData(4U, 6, 4283, 7808, false)]
     [InlineData(7U, 6, 10853, 11648, true)]
     [InlineData(7U, 6, 3929, 11648, true)]
     public void SectionCombatKeepsEnoughPotionsToRegroupEvenWhenFightingAnAdjacentBlocker(
@@ -69,7 +69,7 @@ public sealed class NativeJourneySafetyTests
     }
 
     [Theory]
-    [InlineData(4U, 2, 4718, 7808)]
+    [InlineData(4U, 6, 4718, 7808)]
     [InlineData(7U, 6, 7115, 11648)]
     public async Task ASettlingSwingCannotDrinkThroughTheShallowSectionReserve(uint level, int reserve, int life, int maximum)
     {

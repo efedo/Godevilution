@@ -263,6 +263,26 @@ public sealed class NativeRetreatRouteTests
             State = new ItemStateSnapshot { StableItemId = 2181, ItemActionKind = ItemActionKind.RestoreFullLife } });
     }
 
+    [Fact]
+    public void ShallowRetreatRoutesAroundAcidAndUsesTheCellWhenThePuddleExpires()
+    {
+        var scene = Scene(6);
+        var player = scene.Players[0];
+        (player.PositionX, player.PositionY) = (5, 8);
+        Exit(scene, 1, 5, 8, 8);
+        scene.Projectiles.Add(new ProjectileSnapshot { LevelId = 6, PositionX = 6, PositionY = 8,
+            Behavior = (int)Devilution.Protocol.AuthoritativeProjectileBehavior.AcidSplat });
+        scene.Projectiles.Add(new ProjectileSnapshot { LevelId = 6, PositionX = 7, PositionY = 8,
+            Behavior = (int)Devilution.Protocol.AuthoritativeProjectileBehavior.AcidPuddle });
+        var route = new NativeRetreatRoute();
+        var detour = route.Choose(scene, 5)!;
+        Assert.DoesNotContain((6, 8), detour.Path);
+        Assert.DoesNotContain((7, 8), detour.Path);
+        AssertPath(scene, detour);
+        scene.Projectiles.Clear();
+        Assert.Equal((6, 8), route.Choose(scene, 5)!.Path[0]);
+    }
+
     [Theory]
     [InlineData(9U)] [InlineData(13U)]
     public void ASafeFamilyTownWarpIsPreferredToWalkingBackThroughEveryFloor(uint level)

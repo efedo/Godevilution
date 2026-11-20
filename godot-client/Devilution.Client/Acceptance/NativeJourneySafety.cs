@@ -22,7 +22,7 @@ internal sealed class NativeJourneySafety
     }
 
     internal static int WarriorReserve(uint level) => level switch {
-        0 => 0, >= 13 => NativeHellTravelPolicy.EscapeReserve, >= 9 => 2, >= 5 => 6, _ => 2,
+        0 => 0, >= 13 => NativeHellTravelPolicy.EscapeReserve, >= 9 => 2, _ => 6,
     };
 
     internal Decision Observe(Snapshot snapshot, bool progressionFloor, bool escaping, int reserve = 0, uint? destination = null,

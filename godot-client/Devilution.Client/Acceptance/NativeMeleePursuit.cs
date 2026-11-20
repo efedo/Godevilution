@@ -54,14 +54,15 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
     }
 
     internal Decision? Choose(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry,
-        Func<int, int, bool> open, Func<MonsterSnapshot, bool> attackable)
+        Func<int, int, bool> open, Func<MonsterSnapshot, bool> attackable, bool avoidPacks = false)
     {
         ObserveLevel(player.LevelId);
         LastSearchExhausted = false;
         var nativePath = NativeCavesCombatRecovery.SupportsLevel(player.LevelId);
+        var preferPackEdge = nativePath || avoidPacks;
         if (nativePath) ObserveMap(snapshot, player, geometry);
         var monsters = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden && monster.LevelId == player.LevelId
-            && (!nativePath || AuthoritativeMonsterPresentationVisibility.IsVisible(monster, player.LevelId, geometry,
+            && (!preferPackEdge || AuthoritativeMonsterPresentationVisibility.IsVisible(monster, player.LevelId, geometry,
                 player.PositionX, player.PositionY, player.LightRadius))).ToArray();
         int Exposure((int X, int Y) point, uint target) => monsters.Count(other => other.EntityId != target
             && Distance(point.X, point.Y, other.PositionX, other.PositionY) <= 2);
@@ -108,7 +109,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
                     .OrderByDescending(cell => (cell.X - future.X) * dx + (cell.Y - future.Y) * dy)
                     .ThenBy(cell => reached[cell].Distance).ThenBy(cell => cell.Y).ThenBy(cell => cell.X).DefaultIfEmpty(nearest).First();
             }
-            if (nativePath) {
+            if (preferPackEdge) {
                 // Approach the edge of a visible pack rather than a cell surrounded by its other members.
                 goal = goals.Where(cell => reached[cell].Distance <= reached[nearest].Distance + 2)
                     .OrderBy(cell => Exposure(cell, monster.EntityId)).ThenBy(cell => cell == goal ? 0 : 1)
@@ -124,13 +125,13 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         var focused = candidates.FirstOrDefault(choice => choice.Target.EntityId == woundedGargoyle);
         // An occupied escape path or exhausted chase must still allow a reachable attacker.
         if (focused is null && adjacent is not null) return Attack(adjacent);
-        var best = candidates.OrderBy(Tier).ThenBy(choice => nativePath ? Exposure(choice.Goal, choice.Target.EntityId) : 0)
+        var best = candidates.OrderBy(Tier).ThenBy(choice => preferPackEdge ? Exposure(choice.Goal, choice.Target.EntityId) : 0)
             .ThenBy(choice => choice.Distance).ThenBy(choice => choice.Target.EntityId).FirstOrDefault();
         if (best is null) return null;
         // Keep a short detour stable, but abandon it when a materially closer or less evasive target appears.
         var retained = candidates.FirstOrDefault(choice => choice.Target.EntityId == following && Tier(choice) == Tier(best)
             && choice.Distance <= best.Distance + 2
-            && (!nativePath || Exposure(choice.Goal, choice.Target.EntityId) <= Exposure(best.Goal, best.Target.EntityId)));
+            && (!preferPackEdge || Exposure(choice.Goal, choice.Target.EntityId) <= Exposure(best.Goal, best.Target.EntityId)));
         best = focused ?? retained ?? best;
         following = best.Target.EntityId;
         if (!chases.ContainsKey(following.Value)) chases.Add(following.Value, new(snapshot.Tick, best.Distance));
@@ -317,7 +318,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
 
     /** Same conservative click-walk occupancy as the acceptance approach, materialized once per snapshot search. */
     internal static HashSet<int> BlockedCells(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry,
-        bool visibleActorsOnly = false, bool includeItems = true)
+        bool visibleActorsOnly = false, bool includeItems = true, bool avoidAcid = false)
     {
         var blocked = geometry.BlockedCells.Concat(geometry.StaticObjectBlockedCells).ToHashSet();
         bool Door(ObjectSnapshot value) => value.CathedralDoor is { DoorState: 1 or 2 }
@@ -345,8 +346,19 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
             }
         }
         foreach (var trigger in geometry.WarpTriggers) blocked.Add(trigger.TriggerY * geometry.Width + trigger.TriggerX);
+        if (avoidAcid)
+            foreach (var missile in snapshot.Projectiles)
+                if (IsAcidHazard(missile, player.LevelId) && (uint)missile.PositionX < geometry.Width && (uint)missile.PositionY < geometry.Height
+                    && AuthoritativeNativeVisionVisibility.IsVisible(missile.LevelId, missile.PositionX, missile.PositionY,
+                        player.LevelId, geometry, player.PositionX, player.PositionY, player.LightRadius))
+                    blocked.Add(missile.PositionY * geometry.Width + missile.PositionX);
         return blocked;
     }
+
+    /** AcidSplat stays in place and becomes a damaging AcidPuddle in ProcessAcidSplat. */
+    internal static bool IsAcidHazard(ProjectileSnapshot missile, uint level)
+        => missile.LevelId == level && (AuthoritativeProjectileBehavior)missile.Behavior
+            is AuthoritativeProjectileBehavior.AcidPuddle or AuthoritativeProjectileBehavior.AcidSplat;
 
     /** Shopping/escape is not an active chase. Preserve elapsed chase time, per-target steps and exploration bounds. */
     internal void ResumeAfterTown(ulong departedTick, ulong returnedTick)

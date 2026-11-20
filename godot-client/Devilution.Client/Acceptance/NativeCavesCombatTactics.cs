@@ -109,7 +109,7 @@ internal sealed class NativeCavesCombatBudget(Snapshot initial, int supply, Acti
 }
 
 /** Pull back along observed cleared ground before an automatic route walks into a whole pack. */
-internal sealed class NativeCavesTravelGuard
+internal sealed class NativeCavesTravelGuard(bool protectShallow = false)
 {
     private readonly List<(int X, int Y)> cleared = [];
     private uint? level;
@@ -119,7 +119,8 @@ internal sealed class NativeCavesTravelGuard
 
     internal bool Observe(Snapshot snapshot, PlayerSnapshot player)
     {
-        if (!NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) return false;
+        var shallow = protectShallow && player.LevelId is > 0 and <= 8;
+        if (!shallow && !NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) return false;
         if (level != player.LevelId) { cleared.Clear(); Encounter = null; level = player.LevelId; }
         Retreat = null;
         ThreatEntityId = null;
@@ -129,7 +130,9 @@ internal sealed class NativeCavesTravelGuard
             && Distance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY) <= 10
             && AuthoritativeMonsterPresentationVisibility.IsVisible(monster, player.LevelId, geometry,
                 player.PositionX, player.PositionY, player.LightRadius)).ToArray();
-        if (nearby.Length < 3) {
+        // A large shallow pack warrants a withdrawal before its melee line closes.
+        // Smaller encounters keep the ordinary shallow walk and fight cadence.
+        if (nearby.Length < (shallow ? 5 : 3)) {
             var point = (player.PositionX, player.PositionY);
             if (!nearby.Any(monster => Distance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY) <= 4)
                 && (cleared.Count == 0 || cleared[^1] != point)) cleared.Add(point);
@@ -184,11 +187,13 @@ internal sealed record NativeCavesPackEncounter(uint Level, uint[] Entities, (in
             if (player.LevelId != Level) return; // A stair transition is handled by ordinary route recovery.
             if (!Remaining(snapshot)) break;
             var geometry = snapshot.LevelGeometry.Single(level => level.LevelId == Level);
-            var blocked = NativeMeleePursuit.BlockedCells(snapshot, player, geometry);
+            var shallow = player.LevelId is > 0 and <= 8;
+            var blocked = NativeMeleePursuit.BlockedCells(snapshot, player, geometry, avoidAcid: shallow);
             bool Open(int x, int y) => (uint)x < geometry.Width && (uint)y < geometry.Height && !blocked.Contains(y * geometry.Width + x);
             var choice = new NativeMeleePursuit().Choose(snapshot, player, geometry, Open,
                 monster => Distance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY) <= 1
-                    && AuthoritativeTargetSelector.SelectCombatTarget(snapshot, player.EntityId, monster.PositionX, monster.PositionY) == monster.EntityId);
+                    && AuthoritativeTargetSelector.SelectCombatTarget(snapshot, player.EntityId, monster.PositionX, monster.PositionY) == monster.EntityId,
+                avoidPacks: shallow);
             if (choice is not null) {
                 try { await fight(choice.Target.EntityId); }
                 catch (InvalidOperationException) when (observe().Players.Single() is { Life: > 0 } moved && moved.LevelId != Level) { return; }
@@ -225,6 +230,26 @@ internal static class NativeCavesExitDefense
                 && AuthoritativeTargetSelector.SelectCombatTarget(snapshot, player.EntityId, monster.PositionX, monster.PositionY) == monster.EntityId)
             .OrderBy(Life).ThenBy(monster => monster.EntityId)
             .Select(monster => (uint?)monster.EntityId).FirstOrDefault();
+    }
+
+    internal enum ShallowApproachDecision { Walk, Fight, Regroup }
+
+    /** Preserve a melee foothold, or disengage early if the converging pack has already taken a fifth of our life. */
+    internal static ShallowApproachDecision ShallowApproach(Snapshot snapshot, PlayerSnapshot player, int nextX, int nextY)
+    {
+        if (player.LevelId is 0 or > 8 || player.Life <= 0 || player.Life >= player.LifeMaximum
+            || Target(snapshot, player, routeBlocked: true, fleeing: false) is null) return ShallowApproachDecision.Walk;
+        var before = 0;
+        var after = 0;
+        foreach (var monster in snapshot.Monsters) {
+            if (!monster.Alive || monster.IsPlayerMinion || monster.SneakHidden || monster.LevelId != player.LevelId) continue;
+            var tile = NativeMeleePursuit.Future(monster);
+            if (Math.Max(Math.Abs(tile.X - player.PositionX), Math.Abs(tile.Y - player.PositionY)) <= 2) before++;
+            if (Math.Max(Math.Abs(tile.X - nextX), Math.Abs(tile.Y - nextY)) <= 2) after++;
+        }
+        if (after < 3 || after < before) return ShallowApproachDecision.Walk;
+        return after >= 4 && (long)player.Life * 5 <= (long)player.LifeMaximum * 4
+            ? ShallowApproachDecision.Regroup : ShallowApproachDecision.Fight;
     }
 
     /** Stop the long shallow return walk before the no-potion retreat rule lets a pursuer box the hero in. */
