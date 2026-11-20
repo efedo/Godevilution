@@ -20,7 +20,7 @@ public partial class SessionAcceptance
         if (!NativeHellTravelPolicy.Applies(origin)) await OpenNativeWarriorCatacombsDoorsAsync(main, destination);
         GD.Print($"Native retreat L{origin}->L{destination}: taking short walk steps away from known packs.");
         var route = new NativeRetreatRoute();
-        var progress = new NativeRetreatRoute.Progress(initialPlayer, route.Choose(initial, destination));
+        var progress = new NativeRetreatRoute.Progress(initialPlayer);
         ulong? combatTick = null; bool combatNeeded = false;
         bool NeedsCombat(Snapshot snapshot)
         {

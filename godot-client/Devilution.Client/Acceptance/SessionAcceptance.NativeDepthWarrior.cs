@@ -910,6 +910,7 @@ public partial class SessionAcceptance
         var retreats = 0;
         var experienceBefore = main.ObservedSnapshot!.Players.Single().Experience;
         var attacks = 0;
+        var searchesWithoutSwings = 0;
         var doors = new HashSet<uint>();
         var doorEvidence = new List<NativeDoorOperationEvidence>();
         var doorCommands = new Dictionary<uint, int>();
@@ -946,6 +947,9 @@ public partial class SessionAcceptance
                 (killed, used) = await AttackNativeWarriorTargetAsync(main, levelId, target.EntityId, NativeWarriorAttacksPerFloor - attacks,
                     NativeWarriorPotionReserveOn(levelId), pursuit);
                 attacks += used;
+                searchesWithoutSwings = used == 0 ? searchesWithoutSwings + 1 : 0;
+                if (searchesWithoutSwings >= NativeWarriorTargetApproaches)
+                    throw new NativeMeleeChaseBudgetException($"Native L{levelId} combat submitted no swing after {searchesWithoutSwings} target searches.");
                 var player = main.ObservedSnapshot!.Players.Single();
                 if (killed is { } monster && player.Experience > experienceBefore)
                     return new(levelId, string.Empty, monster, experienceBefore, player.Experience, attacks);
@@ -1006,8 +1010,8 @@ public partial class SessionAcceptance
                     + DescribeNativeWarriorSurroundings(main));
             if (snapshot.Corpses.FirstOrDefault(corpse => attacked.Contains(corpse.EntityId)) is { } corpse)
                 return (corpse.EntityId, attacks);
-            var adjacentMonsters = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && monster.LevelId == levelId
-                    && NativeMeleePursuit.IsAttackInRange(player, monster)).ToArray();
+            var adjacentMonsters = snapshot.Monsters.Where(monster =>
+                NativeMeleePursuit.CanClickAttack(snapshot, player, monster));
             // Focus the weakest attacker so a pack loses members before its regeneration catches up.
             MonsterSnapshot? adjacent;
             if (adjacentOnly && NativeCavesCombatRecovery.SupportsLevel(levelId))
@@ -1038,19 +1042,19 @@ public partial class SessionAcceptance
                 targetId = approached.EntityId;
                 continue;
             }
-            attacks++;
             await PrepareNativeDepthWorldInputAsync(main);
             await RequireNativeMonsterArtBeforeClickAsync(main, adjacent.PositionX, adjacent.PositionY);
             var aiming = main.ObservedSnapshot!;
             var attacker = aiming.Players.Single();
-            if (!aiming.Monsters.Any(target => target.EntityId == adjacent.EntityId && NativeMeleePursuit.IsAttackInRange(attacker, target))
-                || Devilution.Client.Protocol.AuthoritativeTargetSelector.SelectMonsterTarget(aiming, attacker.EntityId,
-                    adjacent.PositionX, adjacent.PositionY) != adjacent.EntityId) continue;
+            if (NativeMeleePursuit.RefreshAttackAim(aiming, attacker, adjacent.EntityId) is not { } aimed) {
+                approaches++;
+                continue;
+            }
             Require(!main.ObservedSpellSourceArmed && attacker.HeldItem is null
                 && main.GetChildren().OfType<HudPresentation>().Single().SelectedItemReference is null,
                 "Native melee requires the ordinary primary pointer and empty hands.");
             var sequence = main.ObservedLastQueuedSequence;
-            PressWorldClick(main, adjacent.PositionX, adjacent.PositionY, MouseButton.Left);
+            PressWorldClick(main, aimed.PositionX, aimed.PositionY, MouseButton.Left);
             await Frame();
             await Frame();
             // A monster that stepped off the clicked tile yields no attack command; re-observe and retry.
@@ -1058,11 +1062,13 @@ public partial class SessionAcceptance
                 await Frame();
             if (main.ObservedLastQueuedSequence == sequence) {
                 if (!NativeCavesCombatRecovery.SupportsLevel(levelId)) unattackable.Add(adjacent.EntityId);
+                approaches++;
                 continue;
             }
             Require(main.ObservedLastQueuedIntent == Command.IntentOneofCase.AttackRequested,
                 $"The native melee click queued {main.ObservedLastQueuedIntent}.");
-            attacked.Add(adjacent.EntityId);
+            attacks++;
+            attacked.Add(aimed.EntityId);
             const string receiptFailure = "Native Warrior melee did not reach its authoritative receipt.";
             var clickTick = main.ObservedSnapshot!.Tick;
             var clickClock = System.Diagnostics.Stopwatch.StartNew();
@@ -1083,7 +1089,7 @@ public partial class SessionAcceptance
             }
             var receipt = attackReceipt ?? main.ObservedCommandResult!;
             var after = main.ObservedSnapshot!;
-            swings.Add($"{adjacent.EntityId}:hp{adjacent.HitPoints}->{after.Monsters.SingleOrDefault(monster => monster.EntityId == adjacent.EntityId)?.HitPoints}"
+            swings.Add($"{aimed.EntityId}:hp{aimed.HitPoints}->{after.Monsters.SingleOrDefault(monster => monster.EntityId == aimed.EntityId)?.HitPoints}"
                 + $":{receipt.Status}/{receipt.RejectReason}:life{after.Players.Single().Life}");
             // A live monster can move or recover before the clocked attack applies; re-observe and retry.
             if (Devilution.Client.Protocol.AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt)

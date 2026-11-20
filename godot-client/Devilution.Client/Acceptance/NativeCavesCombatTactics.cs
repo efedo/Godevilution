@@ -275,13 +275,11 @@ internal static class NativeCavesExitDefense
             .Select(monster => (uint?)monster.EntityId).FirstOrDefault();
     }
 
-    internal enum ShallowApproachDecision { Walk, Fight, Regroup }
-
-    /** Preserve a melee foothold, or disengage early if the converging pack has already taken a fifth of our life. */
-    internal static ShallowApproachDecision ShallowApproach(Snapshot snapshot, PlayerSnapshot player, int nextX, int nextY)
+    /** Fight from the current foothold before advancing into a pack. The shared reserve policy owns retreats. */
+    internal static bool FightBeforeShallowApproach(Snapshot snapshot, PlayerSnapshot player, int nextX, int nextY)
     {
         if (player.LevelId is 0 or > 8 || player.Life <= 0 || player.Life >= player.LifeMaximum
-            || Target(snapshot, player, routeBlocked: true, fleeing: false) is null) return ShallowApproachDecision.Walk;
+            || Target(snapshot, player, routeBlocked: true, fleeing: false) is null) return false;
         var before = 0;
         var after = 0;
         foreach (var monster in snapshot.Monsters) {
@@ -290,9 +288,7 @@ internal static class NativeCavesExitDefense
             if (Math.Max(Math.Abs(tile.X - player.PositionX), Math.Abs(tile.Y - player.PositionY)) <= 2) before++;
             if (Math.Max(Math.Abs(tile.X - nextX), Math.Abs(tile.Y - nextY)) <= 2) after++;
         }
-        if (after < 3 || after < before) return ShallowApproachDecision.Walk;
-        return after >= 4 && (long)player.Life * 5 <= (long)player.LifeMaximum * 4
-            ? ShallowApproachDecision.Regroup : ShallowApproachDecision.Fight;
+        return after >= 3 && after >= before;
     }
 
     /** Stop the long shallow return walk before the no-potion retreat rule lets a pursuer box the hero in. */

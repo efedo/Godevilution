@@ -74,6 +74,50 @@ public sealed class NativeMeleePursuitTests
     }
 
     [Fact]
+    public void L8DoorFightAimsAtTheSameSneakAfterItMovesDuringInputPreparation()
+    {
+        var player = new PlayerSnapshot { EntityId = 1, LevelId = 8, PositionX = 59, PositionY = 61, Life = 11120 };
+        var sneak = new MonsterSnapshot { EntityId = 151457813, LevelId = 8, Alive = true, NativeMonsterType = 32,
+            NativeAi = "Sneak", PositionX = 58, PositionY = 61, HitPointsQ6 = 1344 };
+        var faded = new MonsterSnapshot { EntityId = 151457814, LevelId = 8, Alive = true, NativeMonsterType = 32,
+            NativeAi = "Sneak", PositionX = 58, PositionY = 60, HitPointsQ6 = 1312, SneakHidden = true };
+        var scene = new Snapshot { Tick = 40524, Players = { player }, Monsters = { sneak, faded } };
+        Assert.True(NativeMeleePursuit.IsAttackInRange(player, faded));
+        Assert.False(NativeMeleePursuit.CanClickAttack(scene, player, faded));
+        Assert.Same(sneak, NativeMeleePursuit.RefreshAttackAim(scene, player, sneak.EntityId));
+
+        // The draw/controls wait completed at a later snapshot. The old tile no longer selects this Sneak.
+        scene.Tick += 9;
+        sneak.PositionY = 60;
+        var aimed = Assert.IsType<MonsterSnapshot>(NativeMeleePursuit.RefreshAttackAim(scene, player, sneak.EntityId));
+        Assert.Equal((58, 60), (aimed.PositionX, aimed.PositionY));
+        sneak.Moving = true; sneak.FuturePositionX = 57; sneak.FuturePositionY = 60;
+        Assert.Null(NativeMeleePursuit.RefreshAttackAim(scene, player, sneak.EntityId));
+    }
+
+    [Fact]
+    public void ThemePursuitLeavesTheAimedTileBeforeTheAcidVolleyLands()
+    {
+        var player = new PlayerSnapshot { EntityId = 1, LevelId = 6, PositionX = 49, PositionY = 48,
+            Life = 8854, LifeMaximum = 11776, LightRadius = 10 };
+        var geometry = new LevelGeometrySnapshot { LevelId = 6, Width = 112, Height = 112 };
+        geometry.BlockedCells.Add(new[] { 48 * 112 + 48, 49 * 112 + 48 });
+        geometry.NativeVisionBlockedCells.Add(geometry.BlockedCells);
+        var scene = new Snapshot { Tick = 34810, Players = { player }, LevelGeometry = { geometry } };
+        scene.Projectiles.Add(new[] {
+            new ProjectileSnapshot { LevelId = 6, PositionX = 45, PositionY = 45, TargetX = 49, TargetY = 48,
+                Behavior = (int)Devilution.Protocol.AuthoritativeProjectileBehavior.Acid },
+            new ProjectileSnapshot { LevelId = 6, PositionX = 46, PositionY = 46, TargetX = 49, TargetY = 48,
+                Behavior = (int)Devilution.Protocol.AuthoritativeProjectileBehavior.Acid },
+        });
+        Assert.False(NativeRouteHealingPolicy.ThresholdReachedInSnapshot(scene, false));
+        var pursuit = new NativeMeleePursuit(200, exploreShallow: true);
+        Assert.Equal((49, 49), pursuit.TryLeaveShallowAcid(scene, player, geometry));
+        scene.Projectiles[1].TargetY = 47;
+        Assert.Null(pursuit.TryLeaveShallowAcid(scene, player, geometry));
+    }
+
+    [Fact]
     public void ReachableMeleeTakesPriorityOverARetreatingArcher()
     {
         var ranged = Monster(10, 8, 5, "GoatRanged", 9, 5);

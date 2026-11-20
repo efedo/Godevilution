@@ -177,29 +177,52 @@ public sealed class NativeRetreatRouteTests
         Exit(scene, 2, 14, 64, 41);
         var player = scene.Players.Single();
         var route = new NativeRetreatRoute();
-        var progress = new NativeRetreatRoute.Progress(player, route.Choose(scene, 14));
+        var progress = new NativeRetreatRoute.Progress(player);
         var budget = new NativeCavesCombatBudget(scene, 16);
         var supply = 16;
 
-        // The middle waypoint was a detour. Only the new lows count.
-        foreach (var (x, y, shouldAdvance) in new[] { (69, 63, true), (76, 65, false), (81, 45, true) }) {
+        // The middle waypoint was a detour. All three are previously unvisited.
+        foreach (var (x, y) in new[] { (69, 63), (76, 65), (81, 45) }) {
             player.PositionX = x;
             player.PositionY = y;
             var advanced = progress.Advanced(player, route.Choose(scene, 14));
-            Assert.Equal(shouldAdvance, advanced);
+            Assert.True(advanced);
             Assert.False(budget.Exhausted(scene, --supply, transitProgress: advanced));
         }
         Assert.Equal(0, budget.ProgressRevision); // Transit cannot refund the per-floor combat/restock limit.
         Assert.Equal(0, budget.Spent);
 
         // Walking away and back cannot make the same ground count twice.
-        foreach (var (x, y) in new[] { (81, 46), (81, 45) }) {
+        foreach (var (x, y) in new[] { (76, 65), (81, 45) }) {
             player.PositionX = x;
             player.PositionY = y;
             Assert.False(progress.Advanced(player, route.Choose(scene, 14)));
             Assert.False(budget.Exhausted(scene, --supply));
         }
         Assert.True(budget.Exhausted(scene, --supply));
+    }
+
+    [Fact]
+    public void HellResumeCountsTheSouthwardDetourBeforeSpendingAnotherPortalTrip()
+    {
+        var scene = PortalRetreatScene();
+        var player = scene.Players.Single();
+        (player.PositionX, player.PositionY) = (39, 69);
+        scene.LevelGeometry.Add(new LevelGeometrySnapshot { LevelId = 13, Width = 112, Height = 112 });
+        Exit(scene, 2, 14, 64, 41);
+        var route = new NativeRetreatRoute();
+        var progress = new NativeRetreatRoute.Progress(player);
+        var budget = new NativeCavesCombatBudget(scene, 16);
+        var supplies = new NativeRetreatSupplies(budget, new NativeCavesCombatRecovery());
+        var earlier = Assert.IsType<NativeRetreatRoute.Plan>(route.Choose(scene, 14));
+
+        (player.PositionX, player.PositionY, player.Life) = (57, 89, 15280);
+        SetHealingSupply(player, 13);
+        var detour = Assert.IsType<NativeRetreatRoute.Plan>(route.Choose(scene, 14));
+        Assert.True(detour.Path.Count >= earlier.Path.Count);
+        Assert.False(budget.Exhausted(scene, 13, transitProgress: progress.Advanced(player, detour)));
+        Assert.False(supplies.Due(scene));
+        Assert.False(progress.Advanced(player, detour));
     }
 
     [Theory]

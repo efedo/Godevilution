@@ -46,6 +46,30 @@ public sealed class NativeRouteHealingPolicyTests
     }
 
     [Fact]
+    public void SarcophagusPackRequiresHealingBeforeTheNextRecordedSwing()
+    {
+        var player = new PlayerSnapshot { LevelId = 4, PositionX = 35, PositionY = 75, Life = 5406, LifeMaximum = 7808 };
+        var scene = new Snapshot { Tick = 29416, Players = { player } };
+        scene.Monsters.Add(new[] {
+            new MonsterSnapshot { EntityId = 151195705, LevelId = 4, Alive = true, PositionX = 36, PositionY = 75,
+                Animation = new MonsterAnimationSnapshot { Graphic = MonsterGraphic.Attack, Frame = 8, FrameCount = 12, TicksPerFrame = 1 } },
+            new MonsterSnapshot { EntityId = 151195708, LevelId = 4, Alive = true, PositionX = 36, PositionY = 76 },
+            new MonsterSnapshot { EntityId = 151195751, LevelId = 4, Alive = true, PositionX = 35, PositionY = 76 },
+        });
+        Assert.False(NativeRouteHealingPolicy.ThresholdReached(player, false));
+        Assert.True(NativeRouteHealingPolicy.ThresholdReachedInSnapshot(scene, false));
+        player.Life = 5911; // The prior hit was still above 75%.
+        Assert.False(NativeRouteHealingPolicy.ThresholdReachedInSnapshot(scene, false));
+        player.Life = 5406;
+        var swing = scene.Monsters[0].Animation;
+        scene.Monsters[0].Animation = null;
+        Assert.False(NativeRouteHealingPolicy.ThresholdReachedInSnapshot(scene, false));
+        scene.Monsters[0].Animation = swing;
+        scene.Monsters.RemoveAt(1);
+        Assert.False(NativeRouteHealingPolicy.ThresholdReachedInSnapshot(scene, false));
+    }
+
+    [Fact]
     public void ThemeAcidPressureMakesTheRealHealingThresholdEarlyEnoughBeforeTheRecordedDeath()
     {
         var player = new PlayerSnapshot { LevelId = 6, PositionX = 49, PositionY = 48, Life = 8866, LifeMaximum = 11776 };
