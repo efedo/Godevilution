@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Devilution.Protocol.V1;
 using Devilution.Server.Host;
 
@@ -28,6 +29,11 @@ public sealed record AuthoritativeCohortParticipantCheckpoint(
 public sealed record AuthoritativeMenuHeroBinding(Guid? ArchiveRevision, string? HandoffId, ulong HandoffRevision, bool Departed)
 {
     internal static readonly AuthoritativeMenuHeroBinding Initial = new(null, null, 0, false);
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? HandoffGroupId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OwnerKeyId { get; init; }
 }
 
 /** One complete, versioned host recovery document. */

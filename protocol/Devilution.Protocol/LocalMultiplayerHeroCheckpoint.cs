@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Devilution.Protocol;
 
@@ -11,6 +12,10 @@ public sealed record LocalMultiplayerHeroCheckpoint(Guid Revision, string Module
     private const int CurrentFormat = 1;
     private const long MaximumBytes = 16 * 1024 * 1024;
     public int Format { get; init; } = CurrentFormat;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? HandoffGroupId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ulong HandoffRevision { get; init; }
 
     public static string DirectoryFor(string storageDirectory) => Path.Combine(storageDirectory, "multiplayer-heroes");
 
@@ -46,7 +51,9 @@ public sealed record LocalMultiplayerHeroCheckpoint(Guid Revision, string Module
     {
         if (saved is not { Format: CurrentFormat, CharacterLevel: >= 1 and <= 50 } || saved.Revision == Guid.Empty
             || string.IsNullOrEmpty(saved.ModuleId) || !IsDigest(saved.ContentHash) || !IsDigest(saved.RulesetHash)
-            || string.IsNullOrEmpty(saved.PackedPlayer))
+            || string.IsNullOrEmpty(saved.PackedPlayer)
+            || (saved.HandoffGroupId is null ? saved.HandoffRevision != 0
+                : !IsDigest(saved.HandoffGroupId) || saved.HandoffRevision is 0 or ulong.MaxValue))
             throw new InvalidDataException("The multiplayer hero archive is invalid.");
         return saved;
     }

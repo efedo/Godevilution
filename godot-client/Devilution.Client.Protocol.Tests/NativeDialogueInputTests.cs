@@ -93,6 +93,50 @@ namespace Devilution.Client.Protocol.Tests
             }
         }
 
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task SpentTownPortalNoLongerConsumesCombatClicks(bool escape, bool anotherPortalScroll)
+        {
+            await using var scene = new Main();
+            var snapshot = QuestMonsterScene();
+            snapshot.Monsters[0].DialogueMessageId = 0;
+            snapshot.Players[0].Belt.Add(Scroll(0, 2, Acceptance.NativeTownPortalRetreat.SpellId));
+            scene.StageTestQuestMonster(snapshot);
+            scene.ReadyTestScroll();
+
+            snapshot.Tick++;
+            snapshot.Players[0].Belt.Clear();
+            // The first slot may now contain a different spell. Another portal in a different slot stays usable.
+            snapshot.Players[0].Belt.Add(Scroll(0, 3, 1));
+            if (anotherPortalScroll)
+                snapshot.Players[0].Belt.Add(Scroll(1, 4, Acceptance.NativeTownPortalRetreat.SpellId));
+            scene.StageTestQuestMonster(snapshot);
+            if (escape) Assert.True(scene.DisarmTestScroll());
+            scene.RightClickWithReadiedTestSpell(ready: false);
+
+            if (anotherPortalScroll) {
+                Assert.Equal(0, scene.TestAttackCount);
+                Assert.Equal(Acceptance.NativeTownPortalRetreat.SpellId, scene.ScreenCommand!.CastRequested.SpellId);
+                Assert.Equal(4U, scene.ScreenCommand.CastRequested.SourceItem.StableItemId);
+            } else {
+                Assert.Equal(1, scene.TestAttackCount);
+                Assert.Null(scene.ScreenCommand);
+                Assert.False(scene.HasTestReadiedSpell);
+            }
+        }
+
+        private static BeltItemSnapshot Scroll(uint slot, uint id, uint spell)
+            => new() {
+                Slot = slot, ItemSeed = id,
+                State = new ItemStateSnapshot {
+                    StableItemId = id, ItemType = 1, InventoryWidth = 1, InventoryHeight = 1,
+                    SpellId = (int)spell, SpellSourceKind = ItemSpellSourceKind.ConsumableItem,
+                    SpellTargetingKind = SpellTargetingKind.Tile,
+                },
+            };
+
         private static Snapshot QuestMonsterScene()
             => new() {
                 Tick = 20,
@@ -140,6 +184,12 @@ namespace Devilution.Client
             world!.TestDoor = new(0, 1);
             return TrySelectControllerSecondary(model.Snapshot!, model.Snapshot!.Players[0], out var result) ? result : null;
         }
+
+        internal void ReadyTestScroll()
+            => ReadySpellSource(AuthoritativeSpellSourceSelector.GetSources(model.Snapshot).Single(), armLeftClick: true);
+
+        internal bool DisarmTestScroll() => TryDisarmPointerSpell();
+        internal bool HasTestReadiedSpell => readiedPointerSpell is not null;
 
         internal void RightClickWithReadiedTestSpell(bool ready)
         {

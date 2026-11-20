@@ -64,7 +64,7 @@ public sealed partial class AuthoritativeClient
             CanPauseSession = hello.GameMode == GameMode.SinglePlayer && hello.SupportsSessionPause;
             CanSaveGame = CanPauseSession && hello.SupportsSaveGame;
             CanLeaveGame = hello.SupportsLeaveGame;
-            CanHandOffMultiplayerHero = hello.SupportsMultiplayerHeroHandoff;
+            CanHandOffMultiplayerHero = VerifiedMultiplayerHeroGroupId is not null && hello.SupportsMultiplayerHeroHandoff;
             SessionPaused = CanPauseSession && hello.SessionPaused;
         }
     }
@@ -73,6 +73,7 @@ public sealed partial class AuthoritativeClient
     {
         lock (sessionMenuGate) {
             CanPauseSession = CanSaveGame = CanLeaveGame = CanHandOffMultiplayerHero = SessionPaused = false;
+            VerifiedMultiplayerHeroGroupId = null;
             menuCompletion?.TrySetException(new IOException("The connection ended during the session menu operation."));
             menuCompletion = null;
         }
@@ -82,6 +83,12 @@ public sealed partial class AuthoritativeClient
     {
         lock (sessionMenuGate) {
             if (menuCompletion is null || ack.RequestId != pendingMenuRequest) return;
+            if (!ack.MultiplayerHeroHandoff.IsEmpty) {
+                if (heroChannel is null)
+                    ack.MultiplayerHeroHandoff = Google.Protobuf.ByteString.Empty;
+                else
+                    ack.MultiplayerHeroHandoff = heroChannel.ReadHandoff(ack.MultiplayerHeroHandoff, ack.RequestId);
+            }
             SessionPaused = ack.Paused;
             if (IsClockGatedCommandScheduling) commandClock.ObserveSchedulingClock(ack.EffectiveTick);
             menuCompletion.TrySetResult(ack);

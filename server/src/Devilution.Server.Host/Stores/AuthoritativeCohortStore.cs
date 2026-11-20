@@ -553,7 +553,10 @@ public sealed class AuthoritativeCohortStore : IDisposable
             ValidateSessionId(participant.SessionId);
             if (participant.MenuHero is { } hero && (document.Identity.GameMode != AuthoritativeGameMode.Multiplayer
                 || hero.ArchiveRevision == Guid.Empty || hero.HandoffId is not null && !IsSha256(hero.HandoffId)
-                || hero.HandoffId is null && hero.HandoffRevision != 0 || hero.HandoffRevision == ulong.MaxValue))
+                || hero.HandoffGroupId is not null && !IsSha256(hero.HandoffGroupId)
+                || hero.OwnerKeyId is not null && (hero.HandoffId is null || hero.HandoffGroupId is null || !IsSha256(hero.OwnerKeyId))
+                || hero.HandoffId is null && hero.HandoffGroupId is null && hero.HandoffRevision != 0
+                || hero.HandoffRevision == ulong.MaxValue))
                 throw new InvalidDataException("The cohort contains an invalid multiplayer hero binding.");
             if (participant.EntityId == 0 || !entityIds.Add(participant.EntityId))
                 throw new InvalidDataException("The cohort roster contains a duplicate or zero entity ID.");
@@ -907,7 +910,10 @@ public sealed class AuthoritativeCohortStore : IDisposable
         foreach (var participant in participants.EnumerateArray()) {
             if (participant.ValueKind == JsonValueKind.Object && participant.TryGetProperty("MenuHero", out var menuHero)) {
                 ValidateObjectShape(participant, MenuParticipantFields, "cohort participant");
-                ValidateObjectShape(menuHero, MenuHeroFields, "cohort multiplayer hero binding");
+                if (menuHero.ValueKind != JsonValueKind.Object)
+                    throw new InvalidDataException("The cohort multiplayer hero binding must be an object.");
+                var fields = MenuHeroFields.Concat(OptionalMenuHeroFields.Where(field => menuHero.TryGetProperty(field, out _)));
+                ValidateObjectShape(menuHero, fields.ToHashSet(StringComparer.Ordinal), "cohort multiplayer hero binding");
             } else {
                 ValidateObjectShape(participant, ParticipantFields, "cohort participant");
             }
@@ -938,6 +944,8 @@ public sealed class AuthoritativeCohortStore : IDisposable
     private static readonly IReadOnlySet<string> MenuHeroFields = new HashSet<string>(StringComparer.Ordinal) {
         "ArchiveRevision", "HandoffId", "HandoffRevision", "Departed",
     };
+
+    private static readonly string[] OptionalMenuHeroFields = ["HandoffGroupId", "OwnerKeyId"];
 
     private static readonly IReadOnlySet<string> ReceiptFields = new HashSet<string>(StringComparer.Ordinal) {
         "ClientSequence", "ServerReceiptSequence", "AppliedTick", "Status", "RejectReason",

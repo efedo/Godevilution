@@ -19,45 +19,55 @@ public sealed partial class AuthoritativeTcpServer
     private bool CanHandOffMultiplayerHeroes => CanPackMultiplayerHeroes
         && MultiplayerHeroSigningKey is { Length: MultiplayerHeroHandoff.KeyBytes };
 
-    private bool OffersMultiplayerHeroHandoff(ClientHello peer) => CanHandOffMultiplayerHeroes
-        && peer.SupportsSessionMenu && peer.SupportsPersistentSessionMenu && peer.MultiplayerHeroId.Length != 0;
-
-    private AuthoritativeMenuHero? ReadMenuHero(SessionState session, ClientHello peer, out AuthoritativeMenuHeroBinding? next)
+    private AuthoritativeMenuHero? ReadMenuHero(SessionState session, ClientHello peer, VerifiedHeroPeer? verified,
+        out AuthoritativeMenuHeroBinding? next)
     {
         next = session.MenuHero;
-        if (IsMenuOwner(session.Id)) return MenuHero;
+        if (IsMenuOwner(session.Id)) return session.ParticipantInitialized ? null : MenuHero;
+        if (!SupportsMultiplayerHeroSaves && verified is null) return null;
 
-        var handoffEnabled = OffersMultiplayerHeroHandoff(peer);
-        if (!SupportsMultiplayerHeroSaves && !handoffEnabled) return null;
         var binding = next ?? AuthoritativeMenuHeroBinding.Initial;
         MultiplayerHeroHandoff? handoff = null;
-        if (handoffEnabled) {
-            if (!LocalMultiplayerHeroCheckpoint.IsDigest(peer.MultiplayerHeroId)
-                || peer.MultiplayerHeroId != peer.MultiplayerHeroId.ToLowerInvariant()
-                || binding.HandoffId is not null && binding.HandoffId != peer.MultiplayerHeroId)
-                throw new InvalidDataException("The multiplayer roster identity does not match this session.");
-            binding = binding with { HandoffId = peer.MultiplayerHeroId };
+        if (verified is not null) {
+            if (binding.HandoffId is not null && binding.HandoffId != peer.MultiplayerHeroId
+                || binding.OwnerKeyId is not null && binding.OwnerKeyId != verified.OwnerKeyId
+                || cohortSessionsById.Values.Any(other => other.Id != session.Id
+                    && (other.MenuHero?.OwnerKeyId == verified.OwnerKeyId || other.MenuHero?.HandoffId == peer.MultiplayerHeroId)))
+                throw new InvalidDataException("The multiplayer roster owner is already bound to a different session.");
+            binding = binding with {
+                HandoffId = peer.MultiplayerHeroId, OwnerKeyId = verified.OwnerKeyId, HandoffGroupId = verified.GroupId,
+                HandoffRevision = binding.HandoffGroupId is not null && binding.HandoffGroupId != verified.GroupId
+                    ? 0 : binding.HandoffRevision,
+            };
             if (!peer.MultiplayerHeroHandoff.IsEmpty) {
-                handoff = MultiplayerHeroHandoff.Open(peer.MultiplayerHeroHandoff, MultiplayerHeroSigningKey!, peer.MultiplayerHeroId);
+                handoff = MultiplayerHeroHandoff.Open(peer.MultiplayerHeroHandoff, MultiplayerHeroSigningKey!,
+                    peer.MultiplayerHeroId, verified.GroupId, verified.OwnerKeyId);
                 ValidateMenuHeroIdentity(handoff.Hero);
             }
         }
 
-        var replacing = session.ParticipantInitialized && binding.Departed;
-        var mayRefresh = !session.ParticipantInitialized || replacing;
+        var mayRefresh = !session.ParticipantInitialized || binding.Departed;
         var archive = SupportsMultiplayerHeroSaves && mayRefresh
             ? LocalMultiplayerHeroCheckpoint.Read(MenuHeroPath(session)) : null;
         LocalMultiplayerHeroCheckpoint? selected = null;
-        if (archive is not null && archive.Revision != binding.ArchiveRevision) {
-            ValidateMenuHeroIdentity(archive);
-            binding = binding with { ArchiveRevision = archive.Revision };
-            selected = archive;
+        if (archive is not null) {
+            if (archive.Revision != binding.ArchiveRevision) {
+                ValidateMenuHeroIdentity(archive);
+                binding = binding with { ArchiveRevision = archive.Revision };
+                selected = archive;
+            }
+            if (binding.HandoffGroupId is null || binding.HandoffGroupId == archive.HandoffGroupId)
+                binding = binding with { HandoffGroupId = archive.HandoffGroupId,
+                    HandoffRevision = Math.Max(binding.HandoffRevision, archive.HandoffRevision) };
         }
+
         if (handoff is not null && handoff.Revision > binding.HandoffRevision) {
             if (!mayRefresh)
                 throw new InvalidDataException("Leave the current game before importing newer multiplayer hero progress.");
             binding = binding with { HandoffRevision = handoff.Revision };
-            selected = handoff.Hero;
+            // Only revisions in the same trust group are comparable. A local archive is authoritative otherwise.
+            if (archive is null || archive.HandoffGroupId == verified!.GroupId)
+                selected = handoff.Hero;
         }
 
         next = binding with { Departed = false };
@@ -75,23 +85,20 @@ public sealed partial class AuthoritativeTcpServer
     private string MenuHeroPath(SessionState session)
         => LocalMultiplayerHeroCheckpoint.PathForSession(MultiplayerMenuHeroesDirectory!, session.Id);
 
-    private string? TryPackMultiplayerMenuHero(string sessionId, SessionMenuAck ack)
+    private string? TryPackMultiplayerMenuHero(string sessionId, SessionMenuAck ack, bool verifiedHero)
     {
         try {
             var session = cohortSessionsById[sessionId];
             var lastTransport = menuConnections.Values.Count(owner => owner == sessionId) == 1;
-            var handoffId = CanHandOffMultiplayerHeroes ? session.MenuHero?.HandoffId : null;
-            if (handoffId is not null && !lastTransport)
+            if (verifiedHero && !lastTransport)
                 return "Close the other connection for this hero before leaving to save a handoff.";
 
-            var binding = session.MenuHero ?? AuthoritativeMenuHeroBinding.Initial;
-            var checkpoint = CaptureMultiplayerHero(session);
+            var (checkpoint, binding) = CaptureNextMultiplayerHero(session);
             ByteString? handoff = null;
-            if (handoffId is not null) {
-                var revision = checked(binding.HandoffRevision + 1);
-                handoff = new MultiplayerHeroHandoff(handoffId, revision, checkpoint).Seal(MultiplayerHeroSigningKey!);
-                binding = binding with { HandoffRevision = revision };
-            }
+            if (verifiedHero)
+                handoff = new MultiplayerHeroHandoff(binding.HandoffId!, binding.HandoffRevision, checkpoint) {
+                    GroupId = binding.HandoffGroupId, OwnerKeyId = binding.OwnerKeyId,
+                }.Seal(MultiplayerHeroSigningKey!);
             if (SupportsMultiplayerHeroSaves) {
                 checkpoint.Publish(MenuHeroPath(session), binding.ArchiveRevision);
                 binding = binding with { ArchiveRevision = checkpoint.Revision };
@@ -114,16 +121,31 @@ public sealed partial class AuthoritativeTcpServer
         foreach (var session in cohortSessionsById.Values) {
             if (!session.ParticipantInitialized || session.MenuHero?.Departed == true) continue;
             try {
-                var checkpoint = CaptureMultiplayerHero(session);
-                checkpoint.Publish(MenuHeroPath(session), session.MenuHero?.ArchiveRevision);
+                var (checkpoint, binding) = CaptureNextMultiplayerHero(session);
+                checkpoint.Publish(MenuHeroPath(session), binding.ArchiveRevision);
+                session.MenuHero = binding with { ArchiveRevision = checkpoint.Revision };
             } catch (Exception error) when (error is IOException or InvalidDataException
-                or UnauthorizedAccessException or NotSupportedException) {
+                or UnauthorizedAccessException or NotSupportedException or OverflowException) {
                 (failures ??= []).Add(error);
             }
         }
         if (failures is not null)
             throw new IOException("Could not save every multiplayer hero. The live checkpoint remains available.",
                 new AggregateException(failures));
+    }
+
+    /** A shutdown save also advances the local archive beyond the last exported ticket. */
+    private (LocalMultiplayerHeroCheckpoint Checkpoint, AuthoritativeMenuHeroBinding Binding) CaptureNextMultiplayerHero(
+        SessionState session)
+    {
+        var binding = session.MenuHero ?? AuthoritativeMenuHeroBinding.Initial;
+        var checkpoint = CaptureMultiplayerHero(session);
+        if (binding.HandoffGroupId is null) return (checkpoint, binding);
+        if (binding.HandoffRevision >= ulong.MaxValue - 1)
+            throw new InvalidDataException("The multiplayer hero revision limit has been reached.");
+        var revision = binding.HandoffRevision + 1;
+        return (checkpoint with { HandoffGroupId = binding.HandoffGroupId, HandoffRevision = revision },
+            binding with { HandoffRevision = revision });
     }
 
     /** diablo.cpp run_game_loop saves the multiplayer hero and stash, without the world. */

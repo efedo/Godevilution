@@ -50,10 +50,10 @@ public sealed partial class AuthoritativeTcpServer
         return null;
     }
 
-    private void ApplySessionMenuHello(ServerHello hello, ClientHello peer)
+    private void ApplySessionMenuHello(ServerHello hello, ClientHello peer, bool verifiedHero = false)
     {
         if (!peer.SupportsSessionMenu) return;
-        hello.SupportsMultiplayerHeroHandoff = OffersMultiplayerHeroHandoff(peer);
+        hello.SupportsMultiplayerHeroHandoff = verifiedHero;
         hello.SupportsLeaveGame = peer.SupportsPersistentSessionMenu
             && (SupportsSessionPause || SupportsMultiplayerHeroSaves || hello.SupportsMultiplayerHeroHandoff);
         if (!SupportsSessionPause) return;
@@ -75,6 +75,8 @@ public sealed partial class AuthoritativeTcpServer
                 return ApplySessionMenuRequest(sessionId, entityId, request, lane);
             });
         }
+        if (!ack.MultiplayerHeroHandoff.IsEmpty)
+            ack.MultiplayerHeroHandoff = lane.HeroChannel!.ProtectHandoff(ack.MultiplayerHeroHandoff, ack.RequestId);
         await WriteClockedTransportEnvelopeAsync(stream, new Envelope { SessionMenuAck = ack }, cancellationToken);
         return ack.Accepted && request.Operation == SessionMenuOperation.LeaveGame;
     }
@@ -89,8 +91,8 @@ public sealed partial class AuthoritativeTcpServer
         } else if (request.Operation == SessionMenuOperation.LeaveGame && !lane.SupportsPersistentSessionMenu) {
             failure = "This connection has no Leave Game capability.";
         } else if (request.Operation == SessionMenuOperation.LeaveGame && (SupportsMultiplayerHeroSaves
-                    || CanHandOffMultiplayerHeroes && cohortSessionsById[sessionId].MenuHero?.HandoffId is not null)) {
-            failure = TryPackMultiplayerMenuHero(sessionId, ack);
+                    || lane.HeroChannel is not null)) {
+            failure = TryPackMultiplayerMenuHero(sessionId, ack, lane.HeroChannel is not null);
         } else if (!SupportsSessionPause || MenuOwnerToken is not null && !IsMenuOwner(sessionId)
             || sessionMenuOwner is not null && sessionMenuOwner != sessionId) {
             failure = "Only the active single-player session may control pause and save.";

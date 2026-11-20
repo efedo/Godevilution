@@ -255,8 +255,7 @@ public partial class Main
             heroLease = heroRoster!.Lease(hero);
             activeMenuHero = hero;
             var matchingGame = games.FirstOrDefault(game => game.Port == number);
-            StartConnection(LocalMenuHost.JoinOptions(defaults, hero, address, number, password.Text, matchingGame,
-                heroRoster.ReadHandoff(hero)));
+            StartConnection(LocalMenuHost.JoinOptions(defaults, hero, address, number, password.Text, matchingGame, heroRoster));
             return Task.CompletedTask;
         }));
         AddMenuBack(view);

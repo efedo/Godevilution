@@ -51,11 +51,13 @@ Windows toolchain command.
   advertised. Leave Game releases the session's pause or saves a multiplayer hero and stash before closing.
   `expected_game_mode` and `game_password` are optional admission inputs.
 - Clock-gated multiplayer cohort hosts configured with the same private, random 64-hex-character
-  `GODEVILUTION_MULTIPLAYER_HERO_KEY` can offer signed roster hero transfers. A capable client sends a separate
-  `multiplayer_hero_id` and its last `multiplayer_hero_handoff` in ClientHello, and saves the new handoff from
-  an accepted Leave Game. Import verifies the signature, roster, content and ruleset. Other hosts keep endpoint
-  resume behavior. Checkpoints may carry optional hero revision bindings. Command-log joins record the
-  server-validated packed player so replay reproduces first joins and refreshes with the same world and ledger.
+  `GODEVILUTION_MULTIPLAYER_HERO_KEY` can offer signed hero transfers. A credential-free probe establishes an ephemeral
+  P-256 agreement authenticated by the trust-group key. The two hellos and the packed Leave Game receipt use
+  AES-GCM with connection-derived keys. The roster proof covers the host instance, fresh challenge, resume token
+  and archive digest. An import also verifies group, owner, content, ruleset and revision. Ordinary direct-connect
+  stays available. Older bearer handoffs remain readable locally and can be reissued securely from the existing
+  endpoint or local save. Local shutdown advances the archive revision even without a receipt. Command-log joins
+  retain the validated packed player, without keys, so replay reproduces their checkpoint bytes.
 - `ClientHello.supports_native_player_names` opts into native single-player display names. Peers without it
   receive an empty optional name when the name falls outside the original printable ASCII range. Canonical state is unchanged.
 - `ServerHello.supports_target_cell_pathing` enables realtime

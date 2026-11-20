@@ -13,7 +13,7 @@ using Xunit;
 
 namespace Devilution.Server.Tests;
 
-public sealed class MenuHeroContinuityTests : IDisposable
+public sealed partial class MenuHeroContinuityTests : IDisposable
 {
     private const string IdentityHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     private const string Schema = ProtocolSchemaVersions.Legacy;
@@ -66,6 +66,7 @@ public sealed class MenuHeroContinuityTests : IDisposable
         using var deadline = Deadline();
         var token = deadline.Token;
         var key = MultiplayerHeroHandoff.ReadSigningKey(new string('b', 64))!;
+        var group = GroupFor(key);
         var roster = new LocalHeroRoster(root);
         var owner = roster.Create("Owner", 0, GameMode.Multiplayer);
         var guest = roster.Create("Guest", 0, GameMode.Multiplayer);
@@ -79,18 +80,25 @@ public sealed class MenuHeroContinuityTests : IDisposable
             Assert.True(client.CanHandOffMultiplayerHero);
             var player = await SpendPoint(client, token);
             await roster.LeaveWithHandoffAsync(hero, client, token);
-            Assert.Equal(1UL, MultiplayerHeroHandoff.Open(roster.ReadHandoff(hero), key, hero.HandoffId()).Revision);
+            Assert.Equal(1UL, ReadExport(roster, hero, key).Revision);
             saved.Add((hero, player));
         }
 
         foreach (var (hero, prior) in saved) {
             using var lease = roster.Lease(hero);
-            var options = Join(second, hero, roster.ReadHandoff(hero));
+            var options = Join(second, hero, roster);
             Assert.NotEqual(Join(first, hero).ResumeToken, options.ResumeToken);
-            var tampered = options.MultiplayerHeroHandoff.ToByteArray();
+            var export = roster.ReadHandoff(hero, group).ToByteArray();
+            var tampered = export.ToArray();
             tampered[0] ^= 1;
-            await using (var refused = new AuthoritativeClient(options with { MultiplayerHeroHandoff = ByteString.CopyFrom(tampered) }))
+            var path = Path.Combine(LocalMultiplayerHeroCheckpoint.DirectoryFor(root), $"{hero.Id:N}.{group}.handoff");
+            File.WriteAllBytes(path, tampered);
+            try {
+                await using var refused = new AuthoritativeClient(options);
                 await Assert.ThrowsAsync<InvalidDataException>(() => refused.ConnectAsync(token));
+            } finally {
+                File.WriteAllBytes(path, export);
+            }
 
             await using var client = new AuthoritativeClient(options);
             await client.ConnectAsync(token);
@@ -101,7 +109,7 @@ public sealed class MenuHeroContinuityTests : IDisposable
             Assert.Equal(37U, player.StashGold);
             Assert.Equal(71U, Assert.Single(player.Stash).Item.ItemSeed);
             await roster.LeaveWithHandoffAsync(hero, client, token);
-            Assert.Equal(2UL, MultiplayerHeroHandoff.Open(roster.ReadHandoff(hero), key, hero.HandoffId()).Revision);
+            Assert.Equal(2UL, ReadExport(roster, hero, key).Revision);
         }
     }
 
@@ -128,7 +136,7 @@ public sealed class MenuHeroContinuityTests : IDisposable
             await using var resident = new AuthoritativeClient(Join(destination, owner));
             await resident.ConnectAsync(token);
             await SnapshotWhen(resident, _ => true, token);
-            await using var imported = new AuthoritativeClient(Join(destination, guest, roster.ReadHandoff(guest)));
+            await using var imported = new AuthoritativeClient(Join(destination, guest, roster));
             await imported.ConnectAsync(token);
             Assert.Equal(37U, (await SnapshotWhen(imported, _ => true, token)).Players[0].StashGold);
         }
@@ -209,8 +217,17 @@ public sealed class MenuHeroContinuityTests : IDisposable
             SnapshotPollInterval = TimeSpan.FromMilliseconds(30),
         };
 
-    private static ClientConnectionOptions Join(AuthoritativeTcpServer server, LocalMenuHero hero, ByteString? handoff = null)
-        => LocalMenuHost.JoinOptions(Options(server), hero, "127.0.0.1", server.Port, "", null, handoff);
+    private static ClientConnectionOptions Join(AuthoritativeTcpServer server, LocalMenuHero hero, LocalHeroRoster? roster = null)
+        => LocalMenuHost.JoinOptions(Options(server), hero, "127.0.0.1", server.Port, "", null, roster);
+
+    private static string GroupFor(byte[] key) => MultiplayerHeroTransport.GroupId(key);
+
+    private static MultiplayerHeroHandoff ReadExport(LocalHeroRoster roster, LocalMenuHero hero, byte[] key)
+    {
+        var group = GroupFor(key);
+        return MultiplayerHeroHandoff.Open(roster.ReadHandoff(hero, group), key, hero.HandoffId(), group,
+            MultiplayerHeroTransport.RosterKeyId(hero.PrivateToken));
+    }
 
     private static CancellationTokenSource Deadline()
     {

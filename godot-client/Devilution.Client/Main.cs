@@ -573,9 +573,8 @@ public partial class Main : Node2D
                 ? $"Approaching ({interactionTravel.Target.X}, {interactionTravel.Target.Y}) — server-controlled"
                 : routeTravel.Status);
         var spellSources = frameSpellSources.GetSources(model.Snapshot);
-        var selectedSpell = AuthoritativeSpellSourceSelector.Select(
-            spellSources,
-            selectedSpellSourceKey);
+        var selectedSpell = ResolveReadiedPointerSpell(spellSources)
+            ?? AuthoritativeSpellSourceSelector.Select(spellSources, selectedSpellSourceKey);
         selectedSpellSourceKey = selectedSpell?.Key;
         hud?.SetSpellSources(spellSources, selectedSpellSourceKey);
         hud?.Apply(model, client, connectionTask, world?.ActiveNativeDungeonPalette);
@@ -691,9 +690,9 @@ public partial class Main : Node2D
             GetViewport().SetInputAsHandled();
             return;
         }
-        var selectedSpellSource = AuthoritativeSpellSourceSelector.Select(
-            AuthoritativeSpellSourceSelector.GetSources(model.Snapshot),
-            selectedSpellSourceKey);
+        var spellSources = AuthoritativeSpellSourceSelector.GetSources(model.Snapshot);
+        var selectedSpellSource = ResolveReadiedPointerSpell(spellSources)
+            ?? AuthoritativeSpellSourceSelector.Select(spellSources, selectedSpellSourceKey);
         if (spellSourceArmed && selectedSpellSource?.TargetingKind == SpellTargetingKind.WorldEntity
             && AuthoritativeTargetSelector.SelectWorldEntityTarget(
                 model.Snapshot,

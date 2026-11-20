@@ -7,6 +7,10 @@ namespace Devilution.Protocol;
 /** Server-authored packed hero for a group of multiplayer hosts using the same private signing key. */
 public sealed record MultiplayerHeroHandoff(string HeroId, ulong Revision, LocalMultiplayerHeroCheckpoint Hero)
 {
+    // Absent in the old bearer format, which remains readable for local roster display.
+    public string? GroupId { get; init; }
+    public string? OwnerKeyId { get; init; }
+
     public const string KeyVariable = "GODEVILUTION_MULTIPLAYER_HERO_KEY";
     public const int KeyBytes = 32;
     public const int MaximumBytes = AuthoritativeProtocolLimits.MaximumEnvelopeBytes - 4096;
@@ -23,7 +27,8 @@ public sealed record MultiplayerHeroHandoff(string HeroId, ulong Revision, Local
         return ByteString.CopyFrom(signed);
     }
 
-    public static MultiplayerHeroHandoff Open(ByteString envelope, ReadOnlySpan<byte> key, string heroId)
+    public static MultiplayerHeroHandoff Open(ByteString envelope, ReadOnlySpan<byte> key, string heroId,
+        string groupId, string ownerKeyId)
     {
         if (envelope.Length is <= SignatureBytes or > MaximumBytes)
             throw new InvalidDataException("The multiplayer hero handoff has an invalid size.");
@@ -33,8 +38,8 @@ public sealed record MultiplayerHeroHandoff(string HeroId, ulong Revision, Local
         if (!CryptographicOperations.FixedTimeEquals(hash, envelope.Span[..SignatureBytes]))
             throw new InvalidDataException("The multiplayer hero was signed by a host outside this trust group.");
         var handoff = ReadPayload(envelope);
-        if (handoff.HeroId != heroId)
-            throw new InvalidDataException("The multiplayer hero handoff belongs to a different roster hero.");
+        if (handoff.HeroId != heroId || handoff.OwnerKeyId != ownerKeyId || handoff.GroupId != groupId)
+            throw new InvalidDataException("The multiplayer hero handoff belongs to a different roster owner or trust group.");
         return handoff;
     }
 
@@ -46,7 +51,10 @@ public sealed record MultiplayerHeroHandoff(string HeroId, ulong Revision, Local
         try {
             var handoff = JsonSerializer.Deserialize<MultiplayerHeroHandoff>(envelope.Span[SignatureBytes..]);
             if (handoff is null || !LocalMultiplayerHeroCheckpoint.IsDigest(handoff.HeroId)
-                || handoff.Revision == 0 || handoff.Revision == ulong.MaxValue)
+                || handoff.Revision == 0 || handoff.Revision == ulong.MaxValue
+                || (handoff.GroupId is not null || handoff.OwnerKeyId is not null)
+                && (!LocalMultiplayerHeroCheckpoint.IsDigest(handoff.GroupId)
+                    || !LocalMultiplayerHeroCheckpoint.IsDigest(handoff.OwnerKeyId)))
                 throw new InvalidDataException("The multiplayer hero handoff is invalid.");
             _ = LocalMultiplayerHeroCheckpoint.Validate(handoff.Hero);
             return handoff;

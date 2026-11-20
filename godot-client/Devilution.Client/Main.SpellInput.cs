@@ -11,22 +11,43 @@ public partial class Main
     // RightMouseDown in diablo.cpp casts a readied spell, including over a monster.
     private void HandleRightWorldClick(Vector2I target)
     {
-        if (readiedPointerSpell is { } ready) {
-            var sources = AuthoritativeSpellSourceSelector.GetSources(model.Snapshot);
-            var source = sources.FirstOrDefault(candidate => candidate.Key == ready.Key)
-                ?? sources.FirstOrDefault(candidate => candidate.SpellId == ready.Id && candidate.Kind == ready.Kind);
-            if (source is not null && model.Snapshot?.Players.FirstOrDefault() is { } player) {
-                Queue(new Command { CastRequested = CreateCastRequest(target, source,
-                    ResolveVisibleCastTargetEntityId(target, player, source.TargetingKind)) });
-            } else {
-                hud?.SetStatus("The readied spell is no longer available.");
-            }
+        var hadReadySpell = readiedPointerSpell is not null;
+        if (hadReadySpell && ResolveReadiedPointerSpell(AuthoritativeSpellSourceSelector.GetSources(model.Snapshot)) is { } source
+            && model.Snapshot?.Players.FirstOrDefault() is { } player) {
+            Queue(new Command { CastRequested = CreateCastRequest(target, source,
+                ResolveVisibleCastTargetEntityId(target, player, source.TargetingKind)) });
             return;
         }
 
         if (BeginCombatTargetAttack(world?.CombatTargetEntityIdAt(target))) return;
-        if (CreateCastRequest(target) is { } cast) Queue(new Command { CastRequested = cast });
+        if (!hadReadySpell && CreateCastRequest(target) is { } cast) Queue(new Command { CastRequested = cast });
         else hud?.SetStatus("No authoritative combat target at that tile.");
+    }
+
+    // Native CalcScrolls/EnsureValidReadiedSpell clears the spell when its last source is spent.
+    private AuthoritativeSpellSource? ResolveReadiedPointerSpell(IReadOnlyList<AuthoritativeSpellSource> sources)
+    {
+        if (readiedPointerSpell is not { } ready) return null;
+        AuthoritativeSpellSource? replacement = null;
+        for (var i = 0; i < sources.Count; i++) {
+            var source = sources[i];
+            if (source.SpellId != ready.Id || source.Kind != ready.Kind) continue;
+            if (source.Key == ready.Key) return source;
+            replacement ??= source;
+        }
+        if (replacement is null)
+            ReadySpellSource(null, armLeftClick: false);
+        return replacement;
+    }
+
+    private bool TryDisarmPointerSpell()
+    {
+        if (!spellSourceArmed) return false;
+        spellSourceArmed = false;
+        var remaining = ResolveReadiedPointerSpell(AuthoritativeSpellSourceSelector.GetSources(model.Snapshot));
+        hud?.SetStatus(remaining is null ? "Left click walks again."
+            : "Left click walks again; right click casts the readied spell.");
+        return true;
     }
 
     private void ReadySpellSource(AuthoritativeSpellSource? source, bool armLeftClick)

@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Devilution.Data;
 using EngineEntityIdAllocator = Devilution.Engine.DeterministicEntityIdAllocator;
+using Devilution.Protocol;
 using Devilution.Protocol.V1;
 using Devilution.Server.Commands;
 using Devilution.Server.Protocol;
@@ -461,8 +462,8 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
             // scheduler are quiescent before the final settled publication.
             if (shutdown is not null && failure is null && Volatile.Read(ref cohortFailure) is null) {
                 WithCohortBarrier(() => {
-                    PublishCohortCore(force: true);
-                    PackRemainingMultiplayerMenuHeroes();
+                    try { PackRemainingMultiplayerMenuHeroes(); }
+                    finally { PublishCohortCore(force: true); }
                     if (sessionMenuOwner is { } owner)
                         ReleaseSessionMenuOwnerCore(owner);
                 });
@@ -655,6 +656,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
     private async Task HandleClientAsync(TcpClient client, CancellationToken cancellationToken)
     {
         NetworkStream? stream = null;
+        MultiplayerHeroChannel? heroChannel = null;
         var clockGatedPipelineOwnsWrites = false;
         var connectionOrdinal = unchecked((int)Interlocked.Increment(ref nextConnectionOrdinal));
         var close = new ConnectionCloseContext(connectionOrdinal);
@@ -662,10 +664,33 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
         try {
             stream = client.GetStream();
             var helloEnvelope = await EnvelopeCodec.ReadAsync(stream, cancellationToken);
+            MultiplayerHeroOffer? heroOffer = null;
+            if (helloEnvelope?.PayloadCase == Envelope.PayloadOneofCase.MultiplayerHeroProbe) {
+                using var upgrade = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                upgrade.CancelAfter(TimeSpan.FromSeconds(15));
+                try {
+                    heroOffer = new MultiplayerHeroOffer();
+                    if (CanHandOffMultiplayerHeroes)
+                        heroChannel = MultiplayerHeroTransport.AcceptProbe(helloEnvelope.MultiplayerHeroProbe,
+                            MultiplayerHeroSigningKey!, HostInstanceId, out heroOffer);
+                    helloEnvelope = await ReadAfterHeroProbeAsync(stream, heroChannel, heroOffer, upgrade.Token);
+                } catch (Exception error) when (error is CryptographicException or IOException or OperationCanceledException) {
+                    close.Reject(ProtocolErrorCode.NotAuthenticated, "The multiplayer hero transport could not be authenticated.");
+                    return;
+                }
+            }
             if (helloEnvelope is null || helloEnvelope.PayloadCase != Envelope.PayloadOneofCase.ClientHello) {
                 close.Reject(ProtocolErrorCode.InvalidMessage, "The first envelope must be a client hello.");
                 await SendErrorAsync(stream, ProtocolErrorCode.InvalidMessage, "The first envelope must be a client hello.", cancellationToken);
                 return;
+            }
+
+            VerifiedHeroPeer? verifiedHero = null;
+            if (heroChannel is not null) {
+                var peer = helloEnvelope.ClientHello;
+                if (!peer.SupportsSessionMenu || !peer.SupportsPersistentSessionMenu)
+                    throw new InvalidDataException("A verified hero transfer requires a persistent session menu.");
+                verifiedHero = new(heroOffer!.GroupId, MultiplayerHeroTransport.VerifyAdmission(heroOffer, peer));
             }
 
             if (UseClockGatedCommandScheduling && !helloEnvelope.ClientHello.SupportsClockGatedCommands) {
@@ -697,7 +722,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
             ulong currentTick;
             if (CohortStore is not null) {
                 var admission = commandServer.WithSynchronizedState(() =>
-                    PrepareCohortHelloCore(helloEnvelope.ClientHello, connectionOrdinal));
+                    PrepareCohortHelloCore(helloEnvelope.ClientHello, connectionOrdinal, verifiedHero));
                 if (admission.Error is not null) {
                     close.Reject(admission.Error.Code, admission.Error.Detail);
                     await WriteAuthoritativeEnvelopeAsync(stream, new Envelope { Error = admission.Error }, cancellationToken);
@@ -706,7 +731,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                 session = admission.Session!;
                 connectedSessionId = session.Id;
                 currentTick = admission.Tick;
-                await WriteAuthoritativeEnvelopeAsync(stream, new Envelope { ServerHello = admission.Hello! }, cancellationToken);
+                await WriteAuthoritativeEnvelopeAsync(stream, ProjectHeroHello(stream, admission.Hello!, heroChannel), cancellationToken);
                 if (admission.Snapshot is not null)
                     await WriteAuthoritativeEnvelopeAsync(stream, new Envelope { Snapshot = admission.Snapshot }, cancellationToken);
             } else {
@@ -822,6 +847,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                     close,
                     helloEnvelope.ClientHello.SupportsSessionMenu,
                     helloEnvelope.ClientHello.SupportsPersistentSessionMenu,
+                    heroChannel,
                     cancellationToken);
                 return;
             }
@@ -1003,6 +1029,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
             try {
                 clients.TryRemove(client, out _);
                 menuConnections.TryRemove(connectionOrdinal, out _);
+                heroChannel?.Dispose();
                 client.Dispose();
                 if (connectedSessionId is not null)
                     CommandLog?.RecordLeave(connectedSessionId, commandServer.CurrentTick);

@@ -116,6 +116,14 @@ public sealed class LocalMenuHostTests
                 Assert.Equal(initialPosition, (started.Players[0].PositionX, started.Players[0].PositionY));
                 Assert.False(File.Exists(fresh.AutomapPath));
                 Assert.Contains(started.Players[0].Equipment, item => item.State?.ToString() == savedItem);
+
+                var resumeToken = client.SessionToken;
+                await client.ReconnectAsync(token);
+                var rejoined = await PollSnapshot(client, _ => true, token);
+                Assert.Equal(resumeToken, client.SessionToken);
+                Assert.Equal(GameDifficulty.Hell, rejoined.Difficulty);
+                Assert.Equal(started.Players[0].EntityId, rejoined.Players[0].EntityId);
+                Assert.Contains(rejoined.Players[0].Equipment, item => item.State?.ToString() == savedItem);
             }
 
             Assert.Equal(savedTick, AuthoritativeMenuSave.Read(save).Document.Tick);

@@ -22,6 +22,9 @@ message Envelope {
 		SessionMenuRequest session_menu_request = 37;
 		SessionMenuAck session_menu_ack = 38;
 		ProtocolError error = 40;
+		MultiplayerHeroProbe multiplayer_hero_probe = 41;
+		MultiplayerHeroOffer multiplayer_hero_offer = 42;
+		bytes multiplayer_hero_protected = 43;
 	}
 
 	// Requests the latest authoritative state. Clock-gated clients also probe
@@ -99,6 +102,21 @@ message SessionMenuAck {
 	bytes multiplayer_hero_handoff = 6;
 }
 
+// A credential-free probe precedes ClientHello only for clients offering secure hero transfers.
+message MultiplayerHeroProbe {
+	bytes agreement_key = 1;
+}
+
+message MultiplayerHeroOffer {
+	// Empty means proceed with an ordinary ClientHello on this stream.
+	string group_id = 1;
+	bytes challenge = 2;
+	string host_instance_id = 3;
+	bytes group_key = 4;
+	bytes agreement_key = 5;
+	bytes group_proof = 6;
+}
+
 message ClientHello {
 	string client_build_id = 1;
 	string protocol_schema_version = 2;
@@ -130,7 +148,10 @@ message ClientHello {
 	bool supports_native_player_names = 17;
 	// Stable roster binding, independent of the endpoint's resume token.
 	string multiplayer_hero_id = 18;
+	// Used only in a protected ClientHello, after verification of the server key.
 	bytes multiplayer_hero_handoff = 19;
+	bytes multiplayer_hero_owner_key = 20;
+	bytes multiplayer_hero_owner_proof = 21;
 }
 
 message ServerHello {

@@ -63,6 +63,7 @@ public sealed partial class AuthoritativeTcpServer
         ConnectionCloseContext close,
         bool supportsSessionMenu,
         bool supportsPersistentSessionMenu,
+        Devilution.Protocol.MultiplayerHeroChannel? heroChannel,
         CancellationToken hostCancellationToken)
     {
         var scheduler = commandScheduler
@@ -74,6 +75,7 @@ public sealed partial class AuthoritativeTcpServer
         var lane = new ClockGatedCommandLane {
             SupportsSessionMenu = supportsSessionMenu,
             SupportsPersistentSessionMenu = supportsPersistentSessionMenu,
+            HeroChannel = heroChannel,
         };
         var snapshotReuse = SupportsCommitBoundaryCommandSnapshots
             && CohortStore is not null

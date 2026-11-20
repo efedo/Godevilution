@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Buffers.Binary;
 using System.Buffers;
 using System.Net.Sockets;
-using System.Net;
 using Devilution.Protocol;
 using Devilution.Protocol.CommandLog;
 using Devilution.Protocol.V1;
@@ -251,10 +250,8 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
             supportsClockOnlyProbes = false;
             ResetGameSpeedNegotiation();
             ResetSessionMenuNegotiation();
-            tcpClient = new TcpClient();
             var connectStartedAt = ElapsedMilliseconds;
-            await tcpClient.ConnectAsync(options.Host, options.Port, cancellationToken);
-            isLocalConnection = tcpClient.Client.RemoteEndPoint is IPEndPoint endpoint && IPAddress.IsLoopback(endpoint.Address);
+            await OpenTcpTransportAsync(cancellationToken);
             if (!isLocalConnection) {
                 // Before the first probe, a remote TCP handshake supplies a measured RTT,
                 // without including content loading or the initial snapshot's build time.
@@ -264,13 +261,7 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
                 }
             }
             snapshotHasActiveActions = false;
-            // Set TCP_NODELAY before the first framed protocol write, matching the native client.
-            try {
-                tcpClient.NoDelay = true;
-            } catch (SocketException exception) {
-                Trace.TraceError("Client error setting socket option: {0}", exception.Message);
-            }
-            stream = tcpClient.GetStream();
+            var heroOffer = await NegotiateHeroTransportAsync(cancellationToken);
             var requestedResumeToken = string.IsNullOrWhiteSpace(SessionToken)
                 ? options.ResumeToken
                 : SessionToken;
@@ -288,8 +279,6 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
                 SupportsSessionMenu = true,
                 SupportsPersistentSessionMenu = true,
                 SupportsNativePlayerNames = true,
-                MultiplayerHeroId = options.MultiplayerHeroId,
-                MultiplayerHeroHandoff = options.MultiplayerHeroHandoff,
                 GamePassword = options.GamePassword,
                 ExpectedGameMode = options.ExpectedGameMode,
             };
@@ -299,12 +288,21 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
             }
             if (!string.IsNullOrEmpty(options.RequestedCharacterName))
                 clientHello.RequestedCharacterName = options.RequestedCharacterName;
-            await WriteEnvelopeAsync(new Envelope { ClientHello = clientHello }, cancellationToken);
+            if (heroOffer is not null) {
+                clientHello.MultiplayerHeroId = options.MultiplayerHeroId;
+                clientHello.MultiplayerHeroHandoff = options.ReadMultiplayerHeroHandoff?.Invoke(heroOffer.GroupId)
+                    ?? Google.Protobuf.ByteString.Empty;
+                MultiplayerHeroTransport.SignAdmission(heroOffer, clientHello, options.MultiplayerHeroProofSeed);
+            }
+            await WriteEnvelopeAsync(heroChannel?.ProtectClientHello(clientHello)
+                ?? new Envelope { ClientHello = clientHello }, cancellationToken);
 
-            var hello = await ReadEnvelopeAsync(stream, cancellationToken)
+            var hello = await ReadEnvelopeAsync(stream!, cancellationToken)
                 ?? throw new EndOfStreamException("The server closed the connection during handshake.");
             if (hello.PayloadCase == Envelope.PayloadOneofCase.Error)
                 throw new InvalidDataException(hello.Error.Detail);
+            if (heroChannel is not null)
+                hello = new Envelope { ServerHello = heroChannel.ReadServerHello(hello) };
             if (hello.PayloadCase != Envelope.PayloadOneofCase.ServerHello)
                 throw new InvalidDataException("The first server response must be ServerHello.");
             var identityRefreshForResumedSession = !string.IsNullOrWhiteSpace(requestedResumeToken)
@@ -349,7 +347,11 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
                 supportsQueuedRangedAttacks = peerSupportsQueuedRangedAttacks;
             }
 
+            if (heroOffer is not null && (hello.ServerHello.HostInstanceId != heroOffer.HostInstanceId
+                || hello.ServerHello.SessionToken != requestedResumeToken || !hello.ServerHello.SupportsMultiplayerHeroHandoff))
+                throw new InvalidDataException("The multiplayer host changed the authenticated hero-transfer identity.");
             SessionToken = hello.ServerHello.SessionToken;
+            VerifiedMultiplayerHeroGroupId = heroOffer?.GroupId;
             BaseTickRateHz = hello.ServerHello.TickRateHz == 0 ? 20 : hello.ServerHello.TickRateHz;
             CaptureGameSpeedHello(hello.ServerHello);
             CaptureSessionMenuHello(hello.ServerHello);
@@ -367,7 +369,7 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
                 BaseTickRateHz,
                 ServerGameMode);
 
-            var initialSnapshot = await ReadEnvelopeAsync(stream, cancellationToken)
+            var initialSnapshot = await ReadEnvelopeAsync(stream!, cancellationToken)
                 ?? throw new EndOfStreamException("The server closed the connection before the initial snapshot.");
             if (initialSnapshot.PayloadCase == Envelope.PayloadOneofCase.Error)
                 throw new InvalidDataException(initialSnapshot.Error.Detail);
@@ -390,7 +392,7 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
             }
             Enqueue(initialSnapshot);
             var initialSnapshotReceiptMs = ElapsedMilliseconds;
-            var connectedStream = stream;
+            var connectedStream = stream!;
             var connectionLifetime = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
             var connectionGeneration = Interlocked.Increment(ref transportGeneration);
             if (supportsClockOnlyProbes)
@@ -1037,6 +1039,8 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
         }
         transportLifetime?.Dispose();
         transportLifetime = null;
+        heroChannel?.Dispose();
+        heroChannel = null;
     }
 
     private async Task ReceiveLoopAsync(

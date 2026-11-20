@@ -75,18 +75,41 @@ public sealed class LocalHeroRoster(string directory)
         if (hero.Mode == GameMode.Multiplayer) {
             var id = LocalMultiplayerHeroCheckpoint.Hash(hero.TokenForLocalMultiplayer(LocalMultiplayerHeroCheckpoint.RealmFor(root)));
             TryDeleteArchive(LocalMultiplayerHeroCheckpoint.PathForSession(LocalMultiplayerHeroCheckpoint.DirectoryFor(root), id));
-            TryDeleteArchive(HandoffPath(hero));
+            foreach (var handoff in HandoffPaths(hero))
+                TryDeleteArchive(handoff);
         }
     }
 
-    private string HandoffPath(LocalMenuHero hero)
-        => Path.Combine(LocalMultiplayerHeroCheckpoint.DirectoryFor(root), hero.Id.ToString("N") + ".handoff");
+    private string HandoffDirectory => LocalMultiplayerHeroCheckpoint.DirectoryFor(root);
 
-    public ByteString ReadHandoff(LocalMenuHero hero)
+    private IEnumerable<string> HandoffPaths(LocalMenuHero hero)
+        => Directory.Exists(HandoffDirectory)
+            ? Directory.EnumerateFiles(HandoffDirectory, hero.Id.ToString("N") + ".*handoff")
+            : [];
+
+    private string HandoffPath(LocalMenuHero hero, string groupId)
+        => LocalMultiplayerHeroCheckpoint.IsDigest(groupId)
+            ? Path.Combine(HandoffDirectory, $"{hero.Id:N}.{groupId}.handoff")
+            : throw new InvalidDataException("The multiplayer trust group identity is invalid.");
+
+    public ByteString ReadHandoff(LocalMenuHero hero, string groupId)
     {
         if (hero.Mode != GameMode.Multiplayer) return ByteString.Empty;
+        var handoff = ReadHandoffFile(HandoffPath(hero, groupId));
+        if (handoff.IsEmpty) return handoff;
+        var saved = MultiplayerHeroHandoff.ReadPayload(handoff);
+        return saved.GroupId == groupId && saved.HeroId == hero.HandoffId()
+            ? handoff : ByteString.Empty;
+    }
+
+    public uint HandoffCharacterLevel(LocalMenuHero hero)
+        => HandoffPaths(hero).Select(ReadHandoffFile).Where(handoff => !handoff.IsEmpty)
+            .Select(handoff => MultiplayerHeroHandoff.ReadPayload(handoff).Hero.CharacterLevel).DefaultIfEmpty(1U).Max();
+
+    private static ByteString ReadHandoffFile(string path)
+    {
         try {
-            using var file = new FileStream(HandoffPath(hero), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             if (file.Length is <= 0 or > MultiplayerHeroHandoff.MaximumBytes)
                 throw new InvalidDataException("The saved multiplayer hero handoff has an invalid size.");
             return ByteString.FromStream(file);
@@ -97,18 +120,26 @@ public sealed class LocalHeroRoster(string directory)
 
     public async Task LeaveWithHandoffAsync(LocalMenuHero hero, AuthoritativeClient client, CancellationToken cancellationToken)
     {
+        var groupId = client.VerifiedMultiplayerHeroGroupId
+            ?? throw new InvalidOperationException("The multiplayer hero host is not authenticated.");
         var reply = await client.RequestSessionMenuAsync(SessionMenuOperation.LeaveGame, cancellationToken).ConfigureAwait(false);
         if (!reply.Accepted)
             throw new InvalidOperationException(reply.Detail);
-        SaveHandoff(hero, reply.MultiplayerHeroHandoff);
+        SaveHandoff(hero, groupId, reply.MultiplayerHeroHandoff);
     }
 
     /** Called under the existing hero lease, before the client releases the departing session. */
-    public void SaveHandoff(LocalMenuHero hero, ByteString handoff)
+    private void SaveHandoff(LocalMenuHero hero, string groupId, ByteString handoff)
     {
-        if (hero.Mode != GameMode.Multiplayer || MultiplayerHeroHandoff.ReadPayload(handoff).HeroId != hero.HandoffId())
-            throw new InvalidDataException("The multiplayer handoff does not match the selected roster hero.");
-        var path = HandoffPath(hero);
+        var saved = MultiplayerHeroHandoff.ReadPayload(handoff);
+        if (hero.Mode != GameMode.Multiplayer || saved.HeroId != hero.HandoffId()
+            || saved.GroupId != groupId || saved.OwnerKeyId != MultiplayerHeroTransport.RosterKeyId(hero.PrivateToken))
+            throw new InvalidDataException("The multiplayer handoff does not match the selected roster hero and trust group.");
+
+        var path = HandoffPath(hero, groupId);
+        var previous = ReadHandoffFile(path);
+        if (!previous.IsEmpty && MultiplayerHeroHandoff.ReadPayload(previous).Revision >= saved.Revision)
+            return;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var pending = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try {

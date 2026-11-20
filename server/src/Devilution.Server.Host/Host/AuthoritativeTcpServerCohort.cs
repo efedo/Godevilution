@@ -372,14 +372,14 @@ public sealed partial class AuthoritativeTcpServer
         return session;
     }
 
-    private ProtocolError? PrepareCohortSessionCore(SessionState session, ClientHello hello)
+    private ProtocolError? PrepareCohortSessionCore(SessionState session, ClientHello hello, VerifiedHeroPeer? verifiedHero)
     {
         RequireCohortHealthy();
         var alreadyJoined = session.ParticipantInitialized;
         var adapter = RequireCohortAdapter();
         AuthoritativeModuleCohortState? before = null;
         try {
-            var hero = ReadMenuHero(session, hello, out var binding);
+            var hero = ReadMenuHero(session, hello, verifiedHero, out var binding);
             if (!alreadyJoined || hero is not null) {
                 before = adapter.CaptureCohortState();
                 var selection = new AuthoritativeParticipantSelection(hello.HasRequestedCharacterClassId
@@ -428,7 +428,7 @@ public sealed partial class AuthoritativeTcpServer
         SessionState? Session, ServerHello? Hello, ProtocolError? Error, Snapshot? Snapshot, ulong Tick);
 
     /** Identity, admission, projection and durability share one authority barrier. */
-    private CohortHelloPublication PrepareCohortHelloCore(ClientHello hello, int connectionOrdinal)
+    private CohortHelloPublication PrepareCohortHelloCore(ClientHello hello, int connectionOrdinal, VerifiedHeroPeer? verifiedHero)
     {
         RequireCohortHealthy();
         var existing = FindCohortSessionCore(hello.ResumeToken);
@@ -437,7 +437,7 @@ public sealed partial class AuthoritativeTcpServer
             return new(null, null, result.Error, null, commandServer.CurrentTick);
         try {
             var session = existing ?? GetOrCreateCohortSessionCore(hello.ResumeToken);
-            var rejection = PrepareCohortSessionCore(session, hello);
+            var rejection = PrepareCohortSessionCore(session, hello, verifiedHero);
             if (rejection is not null)
                 return new(null, null, rejection, null, commandServer.CurrentTick);
             var serverHello = result.ServerHello!.Clone();
@@ -451,7 +451,7 @@ public sealed partial class AuthoritativeTcpServer
             serverHello.SupportsQueuedRangedAttacks = SupportsQueuedRangedAttacks;
             serverHello.HostInstanceId = HostInstanceId;
             ApplyGameSpeedHello(serverHello, hello);
-            ApplySessionMenuHello(serverHello, hello);
+            ApplySessionMenuHello(serverHello, hello, verifiedHero is not null);
 
             var tick = commandServer.CurrentTick;
             var snapshot = snapshotProvider?.CreateSnapshot(session.Id, session.EntityId, tick);

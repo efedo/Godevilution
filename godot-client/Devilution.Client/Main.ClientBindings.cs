@@ -79,10 +79,8 @@ public partial class Main
     {
         if (routeTravel.Active || interactionTravel.Active) CancelTravel();
         else if (ConfirmTownRestart()) return true;
-        else if (spellSourceArmed) {
-            spellSourceArmed = false;
-            hud?.SetStatus("Left click walks again; right click casts the readied spell.");
-        } else if (hud?.DismissNativeHud() != true) {
+        else if (TryDisarmPointerSpell()) return true;
+        else if (hud?.DismissNativeHud() != true) {
             if (sessionMenus is null) return false;
             OpenGameMenu();
         }

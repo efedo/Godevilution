@@ -891,6 +891,7 @@ internal sealed class ClockGatedCommandLane
 {
     internal bool SupportsSessionMenu { get; init; }
     internal bool SupportsPersistentSessionMenu { get; init; }
+    internal Devilution.Protocol.MultiplayerHeroChannel? HeroChannel { get; init; }
     private Exception? failure;
     private Task<CommandAck>? tail;
     private int transportClosed;
