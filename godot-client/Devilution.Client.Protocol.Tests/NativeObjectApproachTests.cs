@@ -192,6 +192,27 @@ public sealed class NativeObjectApproachTests
     }
 
     [Fact]
+    public void SarcophagusRecoveryChoosesTheVisibleRouteBlockerOverANearbyArcher()
+    {
+        var scene = new Snapshot { Players = { new PlayerSnapshot { EntityId = 1, LevelId = 4,
+            PositionX = 40, PositionY = 62, Life = 7808, LightRadius = 15 } } };
+        var geometry = new LevelGeometrySnapshot { LevelId = 4, Width = 112, Height = 112 };
+        var target = new ObjectSnapshot { EntityId = 151199857, LevelId = 4, PositionX = 33, PositionY = 62 };
+        var archer = new MonsterSnapshot { EntityId = 151195703, LevelId = 4, Alive = true,
+            NativeAi = "SkeletonBow", PositionX = 40, PositionY = 61 };
+        var blocker = new MonsterSnapshot { EntityId = 151195705, LevelId = 4, Alive = true,
+            PositionX = 37, PositionY = 63, Moving = true, FuturePositionX = 37, FuturePositionY = 62 };
+        scene.Monsters.Add(archer);
+        scene.Monsters.Add(blocker);
+        var path = NativeObjectApproachPath.Find(scene, geometry, target, ignoreActors: true)!;
+
+        Assert.Same(blocker, NativeObjectApproachPath.FirstRouteBlocker(scene, geometry, path));
+        blocker.Alive = false;
+        Assert.Null(NativeObjectApproachPath.FirstRouteBlocker(scene, geometry, path));
+        Assert.True(archer.Alive);
+    }
+
+    [Fact]
     public void RouteRecoveryIncludesAMonstersReservedFutureCell()
     {
         var scene = new Snapshot { Players = { new PlayerSnapshot { EntityId = 1, LevelId = 6, PositionX = 2, PositionY = 12, Life = 64, LightRadius = 10 } } };

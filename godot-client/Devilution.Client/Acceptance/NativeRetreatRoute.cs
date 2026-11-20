@@ -10,14 +10,36 @@ internal sealed class NativeRetreatRoute
     internal static bool ClearBeforeTravel(uint level, uint destination, bool escaping)
         => !escaping && (destination >= level || NativeCavesCombatRecovery.SupportsLevel(level));
 
+    internal static bool UseForTransit(uint origin, uint destination, bool escaping)
+        => escaping && origin > 0 && (destination < origin
+            || destination > origin && NativeHellTravelPolicy.Applies(origin));
+
     internal sealed record Plan(WarpTriggerSnapshot Exit, IReadOnlyList<(int X, int Y)> Path, long ThreatCost, long Cost);
+
+    /** Credit movement to a new best path length. A changing pack or a repeated loop cannot reset the potion budget. */
+    internal sealed class Progress(PlayerSnapshot initial, Plan? plan)
+    {
+        private (int X, int Y) last = (initial.PositionX, initial.PositionY);
+        private int shortest = plan?.Path.Count ?? int.MaxValue;
+
+        internal bool Advanced(PlayerSnapshot player, Plan? remaining)
+        {
+            var position = (player.PositionX, player.PositionY);
+            if (position == last) return false;
+            last = position;
+            if (remaining is null || remaining.Path.Count >= shortest) return false;
+            var hadRoute = shortest != int.MaxValue;
+            shortest = remaining.Path.Count;
+            return hadRoute;
+        }
+    }
     private readonly record struct Threat(int X, int Y, bool Ranged);
     private static readonly (int X, int Y)[] Steps = [(0, 1), (1, 0), (0, -1), (-1, 0)];
     private readonly Dictionary<uint, Threat> known = [];
     private uint? level;
     private int bestRemaining = int.MaxValue;
 
-    /** Prefer the family Town warp when safe, otherwise the least exposed reachable up stairs. Never choose down stairs. */
+    /** Find the least exposed path to the requested trigger. A Town escape only considers upward routes. */
     internal Plan? Choose(Snapshot snapshot, uint? destination = null, uint minimumLevel = 1)
     {
         var player = snapshot.Players.Single();
@@ -32,9 +54,10 @@ internal sealed class NativeRetreatRoute
             var tile = NativeMeleePursuit.Future(monster);
             known[monster.EntityId] = new(tile.X, tile.Y, NativeMeleePursuit.IsRanged(monster));
         }
-        var exits = geometry.WarpTriggers.Where(route => route.Available && route.TargetLevelId < player.LevelId
+        var exits = geometry.WarpTriggers.Where(route => route.Available
             && (route.TargetLevelId == 0 || route.TargetLevelId >= minimumLevel)
-            && (destination is null || route.TargetLevelId == destination)).OrderBy(route => route.WarpId).ToArray();
+            && (destination is { } target ? route.TargetLevelId == target : route.TargetLevelId < player.LevelId))
+            .OrderBy(route => route.WarpId).ToArray();
         if (exits.Length == 0) return null;
         var blocked = NativeMeleePursuit.BlockedCells(snapshot, player, geometry, visibleActorsOnly: true, includeItems: false);
         var size = checked(geometry.Width * geometry.Height);
@@ -47,7 +70,7 @@ internal sealed class NativeRetreatRoute
                     danger[y * geometry.Width + x] += distance <= 1 ? 128 : distance <= 3 ? 24 : distance <= 5 ? 8 : 4;
                 }
         }
-        // Other stair triggers stay blocked. Never accidentally descend while trying to escape.
+        // Other stair triggers stay blocked, even if they offer a shorter path.
         foreach (var exit in exits) {
             var cell = exit.TriggerY * geometry.Width + exit.TriggerX;
             if (!geometry.BlockedCells.Contains(cell) && !geometry.StaticObjectBlockedCells.Contains(cell)
@@ -134,7 +157,7 @@ internal sealed class NativeRetreatRoute
     internal bool NeedsDefense(Snapshot snapshot, uint destination, bool exhausted = false)
         => NeedsDefense(snapshot, Choose(snapshot, destination), exhausted);
 
-    private bool NeedsDefense(Snapshot snapshot, Plan? plan, bool exhausted = false)
+    internal bool NeedsDefense(Snapshot snapshot, Plan? plan, bool exhausted = false)
     {
         var player = snapshot.Players.Single();
         if (NativeCavesExitDefense.Target(snapshot, player, true) is null) return false;
@@ -177,7 +200,7 @@ internal sealed class NativeRetreatRoute
             if (plan is null || NeedsDefense(snapshot, plan)) {
                 if (await clearBlocker()) continue;
                 if (plan is not null) continue; // The target moved during cancellation; re-observe before another walk.
-                throw new InvalidOperationException($"Native retreat has no reachable up route on L{origin} to L{destination}; "
+                throw new InvalidOperationException($"Native transit has no reachable route on L{origin} to L{destination}; "
                     + $"at ({player.PositionX},{player.PositionY}), tick={snapshot.Tick}.");
             }
             if (plan.Path.Count == 0)

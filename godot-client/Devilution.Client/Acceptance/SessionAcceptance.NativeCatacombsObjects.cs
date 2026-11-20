@@ -187,7 +187,6 @@ public partial class SessionAcceptance
             if (++operations > 16)
                 throw new NativeObjectApproachUnavailableException($"The route to native object {target.EntityId} stayed blocked after 16 attempts.");
             await UseNativeHealingPotionIfNeeded(main);
-            await ClearNativeWarriorThreatsAsync(main, target.LevelId);
             var snapshot = main.ObservedSnapshot!;
             Require(snapshot.Players.Single().LevelId == target.LevelId,
                 $"The required-object approach unexpectedly left L{target.LevelId}.");
@@ -209,9 +208,13 @@ public partial class SessionAcceptance
                     main.ObservedSnapshot!.Objects.Single(value => value.EntityId == neededDoor.EntityId));
                 return true;
             }
-            // Actors can step across the route after it was planned; re-observe
-            // instead of visiting another room or declaring the target unreachable.
-            await WaitTicksWhile(main, () => true, 0.5);
+            // Clear one obstruction and replan. Chasing incidental monsters can pull the whole room.
+            var blocker = NativeObjectApproachPath.FirstRouteBlocker(snapshot, geometry, route);
+            await ClearNativeWarriorThreatsAsync(main, target.LevelId, preferredThreat: blocker?.EntityId,
+                adjacentOnly: blocker is null, killLimit: 1);
+            var settledTick = main.ObservedSnapshot!.Tick;
+            await WaitForNativeDeepCombatAsync(main, "Refresh the blocked native object approach",
+                reached: current => current.Tick > settledTick && Settled(main));
             return true;
         };
     }
