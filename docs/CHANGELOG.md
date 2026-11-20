@@ -9,6 +9,8 @@ contracts stay in their existing guides.
 
 ## 2026-11-19
 
+- The opt-in presentation capture drives the native roster and Town/L1 UI, saving private step screenshots and mixer playback counts.
+
 - The art, sound and menu batches (A1–A4, B1–B4, C1–C3) and their review fixes are merged; the temporary batch plan is removed and the combined Godot test pass follows.
 
 - A4 keeps restored victory banners on reconnect, protects the death countdown from menu pause, and primes movie audio at handoff. The Lazarus movie awaits the quest encounter and greeting completion.

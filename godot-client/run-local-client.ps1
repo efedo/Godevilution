@@ -17,7 +17,7 @@ param(
     [string]$CathedralDoorProfileDirectory,
     [string]$CathedralNativeProfileDirectory,
     [ValidateSet(1, 4)] [int]$PerformanceParticipants = 1,
-    [ValidateSet('Create', 'Resume', 'Recovery', 'Journey', 'JourneyResume', 'TownLoop', 'TownLoopResume', 'Lifecycle', 'LifecycleResume', 'MultiplayerCreate', 'MultiplayerResume', 'MultiplayerRecovery', 'MultiplayerPendingRecovery', 'CooperativeJourney', 'CooperativeResume', 'Performance', 'PerformanceCreate', 'PerformanceResume', 'CathedralJourney', 'CathedralResume', 'CathedralDepthJourney', 'CathedralDepthResume', 'CathedralDoorJourney', 'CathedralDoorResume', 'CathedralNativeJourney', 'CathedralNativeResume', 'CathedralNativeChestJourney', 'CathedralNativeChestResume', 'CathedralNativeSarcophagusJourney', 'CathedralNativeSarcophagusResume', 'CathedralNativeBarrelJourney', 'CathedralNativeBarrelResume', 'CathedralNativeTrapJourney', 'CathedralNativeTrapResume', 'CathedralNativeProgressionJourney', 'CathedralNativeProgressionResume', 'CathedralNativeDepthProgressionJourney', 'CathedralNativeDepthProgressionResume', 'NativeWarriorJourney', 'NativeWarriorResume', 'NativeSorcererJourney', 'NativeSorcererResume', 'NativeRogueJourney', 'NativeRogueResume', 'NativeDepthJourney', 'NativeDepthResume', 'NativeMultiplayerCreate', 'NativeMultiplayerJourney', 'NativeMultiplayerResume', 'TownCapture')] [string]$AcceptancePhase,
+    [ValidateSet('Create', 'Resume', 'Recovery', 'Journey', 'JourneyResume', 'TownLoop', 'TownLoopResume', 'Lifecycle', 'LifecycleResume', 'MultiplayerCreate', 'MultiplayerResume', 'MultiplayerRecovery', 'MultiplayerPendingRecovery', 'CooperativeJourney', 'CooperativeResume', 'Performance', 'PerformanceCreate', 'PerformanceResume', 'CathedralJourney', 'CathedralResume', 'CathedralDepthJourney', 'CathedralDepthResume', 'CathedralDoorJourney', 'CathedralDoorResume', 'CathedralNativeJourney', 'CathedralNativeResume', 'CathedralNativeChestJourney', 'CathedralNativeChestResume', 'CathedralNativeSarcophagusJourney', 'CathedralNativeSarcophagusResume', 'CathedralNativeBarrelJourney', 'CathedralNativeBarrelResume', 'CathedralNativeTrapJourney', 'CathedralNativeTrapResume', 'CathedralNativeProgressionJourney', 'CathedralNativeProgressionResume', 'CathedralNativeDepthProgressionJourney', 'CathedralNativeDepthProgressionResume', 'NativeWarriorJourney', 'NativeWarriorResume', 'NativeSorcererJourney', 'NativeSorcererResume', 'NativeRogueJourney', 'NativeRogueResume', 'NativeDepthJourney', 'NativeDepthResume', 'NativeMultiplayerCreate', 'NativeMultiplayerJourney', 'NativeMultiplayerResume', 'TownCapture', 'PresentationCapture')] [string]$AcceptancePhase,
     [switch]$CommandTimingTrace,
     [switch]$Automated,
     [string]$PerformanceResumeBaselinePath,
@@ -39,8 +39,14 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$interactiveSessionMenu = $env:GODEVILUTION_INTERACTIVE_SESSION_MENU -eq '1' -and
-    !$Headless -and !$AcceptancePhase -and !$Automated -and !$Multiplayer
+$presentationCapture = $AcceptancePhase -eq 'PresentationCapture'
+if ($presentationCapture -and ($Headless -or !$Automated -or $Multiplayer -or $PersistenceMode -ne 'cohort' -or
+    $CharacterClassId -ge 0 -or $TestParticipantPath -or $TickRateHz -ne 20 -or
+    [string]::IsNullOrWhiteSpace($CathedralNativeTownProfileDirectory))) {
+    throw 'PresentationCapture requires an isolated automated single-player native Town window at 20 Hz.'
+}
+$interactiveSessionMenu = $presentationCapture -or ($env:GODEVILUTION_INTERACTIVE_SESSION_MENU -eq '1' -and
+    !$Headless -and !$AcceptancePhase -and !$Automated -and !$Multiplayer)
 
 if ($AcceptancePhase -eq 'TownCapture' -and ($Headless -or $TickRateHz -ne 20 -or -not $Automated -or
     [string]::IsNullOrWhiteSpace($CathedralNativeTownProfileDirectory) -or
@@ -190,7 +196,7 @@ if ($nativeClassPhase -and ((-not $Headless -and $AcceptancePhase -cne 'NativeDe
     }
     throw 'Native class acceptance requires its explicit class profile and automated headless cohort session.'
 }
-if (($cathedralClassNative -or $cathedralNativeTown) -and (($AcceptancePhase -and -not ($nativeClassPhase -or $nativeMultiplayerPhase -or $AcceptancePhase -ceq 'TownCapture')) -or $SessionMenuAcceptance -or $PersistenceMode -cne 'cohort' -or
+if (($cathedralClassNative -or $cathedralNativeTown) -and (($AcceptancePhase -and -not ($nativeClassPhase -or $nativeMultiplayerPhase -or $AcceptancePhase -cin @('TownCapture', 'PresentationCapture'))) -or $SessionMenuAcceptance -or $PersistenceMode -cne 'cohort' -or
     ($CharacterClassId -ge 0 -and $CharacterClassId -notin @(0, 1, 2)))) {
     throw 'Class-bound native profiles require a direct single-player Warrior, Rogue or Sorcerer cohort launch or their explicit acceptance phases.'
 }
@@ -1492,7 +1498,7 @@ try {
             }
         }
         if ($InteractiveSessionMenu) {
-            # Only interactive launches may start a separate authoritative world from the roster.
+            # Interactive menus and the isolated presentation capture use the same roster host.
             $clientEnvironment['GODEVILUTION_MENU_HOST_RECIPE'] = ([ordered]@{
                 Executable = $serverExecutable
                 WorkingDirectory = $repositoryRoot
@@ -1874,7 +1880,13 @@ try {
             $baselinePath = Join-Path $SessionDirectory 'performance-baseline.json'
             if (Test-Path -LiteralPath $baselinePath) { throw 'A performance baseline must never overwrite evidence.' }
         }
-        if ($PersistenceMode -eq 'cohort') {
+        if ($presentationCapture) {
+            # The roster creates and closes its own cohort host. The bootstrap
+            # process is used only for identity and has no participant bookmark.
+            if (-not $evidence.ExitedToMenu -or -not $evidence.Visible -or -not $evidence.Steps -or -not $evidence.Audio) {
+                throw 'Presentation capture did not complete its UI and audio evidence.'
+            }
+        } elseif ($PersistenceMode -eq 'cohort') {
             if ($null -ne $serverProcess -and $serverProcess.HasExited) {
                 throw 'The complete-cohort host exited before its live checkpoint was verified.'
             }

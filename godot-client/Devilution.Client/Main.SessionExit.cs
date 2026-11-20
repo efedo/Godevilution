@@ -7,6 +7,14 @@ public partial class Main
 {
     private bool leavingGame;
 
+    internal bool ObservedRosterGameClosed => !menuBusy && ownedMenuHost is null && heroLease is null;
+
+    internal async Task CleanupPresentationCaptureAsync()
+    {
+        try { await ExitCurrentGameAsync(); }
+        finally { await CloseOwnedMenuHostAsync(); }
+    }
+
     private async Task ExitCurrentGameAsync()
     {
         leavingGame = true;

@@ -41,6 +41,9 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
     public bool HasMovies => pack is not null;
     public ReadOnlyMemory<byte> DeathTranslation => ui.Catalog?.Translation("gendata/pause.trn") ?? default;
     public bool IsPlayingMovie => movieDone is not null;
+    internal NativeMovie? ObservedMovie => moviePhase == MoviePhase.Playing ? program[nextMovie - 1].Id : null;
+    internal bool LoadingArtVisible => cutscene.Visible && backdrop.Texture is not null && !cover.Visible;
+    internal bool DeathRestartVisible => restart.Visible;
     public bool BlocksGameplay => IsPlayingMovie || loading.Phase != NativeLoadPhase.Idle;
 
     public void Configure(NativeAudioMixer mixer, Action<bool> setMovieAudio, Action onRestart)
