@@ -115,10 +115,14 @@ public partial class SessionAcceptance
             var sections = (TabContainer)main.FindChild("HudSections", true, false);
             var smith = main.ObservedSnapshot!.NativeTownResidents.Single(resident => resident.TownerId == 0);
             await ApproachPresentationResident(main, town, smith);
-            await ClickControl(main, sections, 2, "OpenSmith");
-            await Until(() => main.ObservedSnapshot?.ActiveStore is not null, "Griswold's shop did not open.", 10);
+            await ClickNativeTownResidentAsync(main, smith);
             await Save("store-dialogue");
-            await ClickControl(main, sections, 2, "CloseStore");
+            await ClickPresentationControl(main, "NativeStoreBuy");
+            await Until(() => main.ObservedSnapshot?.ActiveStore?.StoreId == 1
+                && main.FindChild("NativeStoreItems", true, false) is ItemList { ItemCount: > 0 } list && list.IsVisibleInTree(),
+                "Griswold's native list did not receive its stock.", 10);
+            await Save("store-stock");
+            await ClickPresentationControl(main, "NativeStoreLeave");
             await Until(() => main.ObservedSnapshot?.ActiveStore is null && Settled(main), "The shop did not close.", 10);
             if (sections.IsVisibleInTree()) await ClickPresentationControl(main, "NativeMenuButton");
 
@@ -131,18 +135,25 @@ public partial class SessionAcceptance
                 cain.PositionX, cain.PositionY)?.QuestId ?? 0;
             var evidenceCursor = main.ObservedRecentEventSequenceEnd;
             var speechStart = audio["Speech"].Counter.AdvancingSamples;
-            await Click(CaptureResidentPoint(main, cain.PositionX, cain.PositionY));
+            if (questId == 0) {
+                await ClickNativeTownResidentAsync(main, cain);
+                await ClickPresentationControl(main, "NativeStoreTalk");
+            } else {
+                await Click(() => CaptureResidentPoint(main, cain.PositionX, cain.PositionY));
+            }
             await Until(() => {
                 if (main.ObservedRecentEventSequenceEnd <= evidenceCursor) return false;
                 narration = main.ObservedRecentEvents.Select(message => message.Dialogue)
                     .LastOrDefault(dialogue => dialogue is { MessageId: > 0 } && dialogue.QuestId == questId);
-                return narration is { Text.Length: > 0 }
+                return narration is { Text.Length: > 0 } && IsPresentationControlVisible(main, "NativeDialogue")
                     && main.FindChild("NativeDialogueText", true, false) is Label text
                     && text.IsVisibleInTree() && text.Text == narration.Text
                     && audio["Speech"].Counter.AdvancingSamples > speechStart;
             }, "Cain's native dialogue text and speech did not play.", 15);
             await Save("quest-text");
             await ClickPresentationControl(main, "CloseNativeDialogue");
+            if (IsPresentationControlVisible(main, "NativeTownStore"))
+                await ClickPresentationControl(main, "NativeStoreLeave");
 
             current = "stairs";
             var travel = TravelNativeClassRouteAsync(main, directory, destination: 1);
@@ -225,6 +236,7 @@ public partial class SessionAcceptance
     {
         await ClickPresentationControl(main, $"Native{button}Button");
         await Until(() => IsPresentationControlVisible(main, panel), $"The native {button} panel did not open.", 5);
+        Require(!IsPresentationControlVisible(main, "HudSections"), $"The native {button} opened the temporary HUD.");
         await save(step);
         await ClickPresentationControl(main, $"Native{button}Button");
         await Until(() => !IsPresentationControlVisible(main, panel), $"The native {button} panel did not close.", 5);
@@ -246,7 +258,9 @@ public partial class SessionAcceptance
     }
 
     private static bool IsPresentationControlVisible(Node root, string name)
-        => root.FindChild(name, true, false) is Control control && control.IsVisibleInTree();
+        => root.FindChild(name, true, false) is Control control && control.IsVisibleInTree()
+            && control.GetGlobalRect().HasArea()
+            && control.GetViewport().GetVisibleRect().Encloses(control.GetGlobalRect());
 
     private Task ClickPresentationControl(Node root, string name)
         => ClickPresentationButton((Button)(root.FindChild(name, true, false)

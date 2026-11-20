@@ -143,23 +143,26 @@ public partial class SessionAcceptance
                 $"The Hero panel shows \"{attributes}\" for the authoritative attributes {player.Attributes}.");
         }
         string skill;
-        if (main.FindChild("NativeSpellbookButton", true, false) is Button spellbook) {
-            await Click(() => spellbook.GetGlobalRect().GetCenter());
+        if (main.FindChild("NativeSpellbookButton", true, false) is Button) {
+            await OpenNativeRightSheetAsync(main, "Spellbook");
             var ability = (Button)main.FindChild("NativeSpellRow0", true, false);
-            await RevealControl(sections, 0, ability);
-            Require(!ability.Disabled && ability.Text.Length > 0, "The native Spellbook did not offer the class skill.");
-            await Click(() => ability.GetGlobalRect().GetCenter());
-            skill = ability.Text;
+            skill = ((Label)main.FindChild("NativeSpellTitle0", true, false)).Text;
+            Require(!ability.Disabled && skill.Length > 0, "The native Spellbook did not offer the class skill.");
+            var expected = AuthoritativeSpellSourceSelector.GetSources(main.ObservedSnapshot)
+                .Single(source => source.Kind == CastSourceKind.Ability && source.SpellId == player.AbilitySpellId);
+            await ClickPresentationButton(ability);
+            Require(main.ObservedReadiedSpell == expected.Key && !main.ObservedSpellSourceArmed,
+                "The native Spellbook did not ready the class skill for right-click.");
         } else {
             var sources = (ItemList)main.FindChild("SpellSources", true, false);
             Require(sources.ItemCount > 0, "The Hero panel lists no class skill or spell source.");
             await ClickListItem(sections, 0, sources, 0);
             Require(sources.IsSelected(0), "Selecting the first Hero spell source did not select it.");
             skill = sources.GetItemText(0);
+            Require(main.ObservedSpellSourceArmed, "Picking the class skill did not arm left-click targeting.");
         }
-        Require(main.ObservedSpellSourceArmed, "Picking the class skill did not arm left-click targeting.");
         await Snap("hero");
-        // Warrior Repair is a native item cursor. Escape must precede the first equipment click.
+        // The temporary spell list still arms the left-click item cursor.
         await DisarmNativeJourneySpellAsync(main);
         if (characterButton is not null)
             await Click(() => characterButton.GetGlobalRect().GetCenter());
@@ -183,9 +186,7 @@ public partial class SessionAcceptance
             "The weapon did not return to the hand slot.", 5);
 
         // Trade: buy the Smith's cheapest affordable item, then sell it back to him.
-        await ApproachDeclaredDestination(main, "towner:0", distanceBoundedApproachDeadline: true);
-        await SubmitNativeWarriorCommandAsync(main, "Open the Smith", () => ClickControl(main, sections, 2, "OpenSmith"));
-        await Until(() => main.ObservedSnapshot!.ActiveStore?.StoreId == 1, "The Smith's stock did not open.", 5);
+        await OpenNativeJourneyShopAsync(main, sections, 0, 1, "OpenSmith");
         // Standing at the Smith, he and his neighbours are drawn with native resident art when its pack is set.
         var residentArt = !string.IsNullOrWhiteSpace(System.Environment.GetEnvironmentVariable(NativeTownerAssets.ManifestEnvironmentVariable));
         var residents = 0;
@@ -201,8 +202,8 @@ public partial class SessionAcceptance
         if (cheapest.Item is { } row) {
             var carriedSeeds = main.ObservedSnapshot.Players.Single().Inventory.Select(item => item.ItemSeed).ToHashSet();
             await SubmitNativeWarriorCommandAsync(main, "Buy from the Smith", async () => {
-                await ClickListItem(sections, 2, (ItemList)main.FindChild("StoreItems", true, false), cheapest.Index);
-                await ClickControl(main, sections, 2, "BuySelected");
+                await SelectNativeJourneyOfferAsync(main, sections, cheapest.Index);
+                await SubmitNativeJourneyOfferAsync(main, sections);
             });
             await Until(() => main.ObservedSnapshot!.Players.Single().Gold == goldBefore - row.Price,
                 "The Smith purchase did not debit its price.", 5);
@@ -211,12 +212,23 @@ public partial class SessionAcceptance
             bought = purchased.ItemSeed;
             goldAfterBuy = main.ObservedSnapshot.Players.Single().Gold;
             await Snap("trade");
-            var sell = AuthoredDescendantButtons(sections.GetChild(2)).Single(button => button.Text.StartsWith("Sell", StringComparison.Ordinal));
             await SubmitNativeWarriorCommandAsync(main, "Sell to the Smith", async () => {
-                await SelectInventoryItem(main, sections, purchased.State.StableItemId, purchased.ItemSeed);
-                await RevealControl(sections, 2, sell);
-                await Until(() => !sell.Disabled, "Selling the selected item stayed disabled.", 5);
-                await Click(sell.GetGlobalRect().GetCenter());
+                if (IsPresentationControlVisible(main, "NativeTownStore")) {
+                    await ClickPresentationControl(main, "NativeStoreBack");
+                    await ClickPresentationControl(main, "NativeStoreSell");
+                    var hud = main.GetChildren().OfType<HudPresentation>().Single();
+                    var index = hud.NativeShopCarriedItemRow(purchased.ItemSeed, purchased.State.StableItemId);
+                    Require(index >= 0, "The purchased item was missing from the native Smith's sell list.");
+                    await ClickVisibleListItem((ItemList)main.FindChild("NativeStoreItems", true, false), index);
+                    await ClickPresentationControl(main, "NativeStoreSubmit");
+                } else {
+                    var sell = AuthoredDescendantButtons(sections.GetChild(2))
+                        .Single(button => button.Text.StartsWith("Sell", StringComparison.Ordinal));
+                    await SelectInventoryItem(main, sections, purchased.State.StableItemId, purchased.ItemSeed);
+                    await RevealControl(sections, 2, sell);
+                    await Until(() => !sell.Disabled, "Selling the selected item stayed disabled.", 5);
+                    await Click(sell.GetGlobalRect().GetCenter());
+                }
             });
             await Until(() => main.ObservedSnapshot!.Players.Single() is { } seller
                     && seller.Gold > goldAfterBuy && seller.Inventory.All(item => item.ItemSeed != purchased.ItemSeed),
@@ -225,7 +237,7 @@ public partial class SessionAcceptance
         } else {
             await Snap("trade");
         }
-        await SubmitNativeWarriorCommandAsync(main, "Close the Smith", () => ClickControl(main, sections, 2, "CloseStore"));
+        await SubmitNativeWarriorCommandAsync(main, "Close the Smith", () => CloseNativeJourneyShopAsync(main, sections));
         await PrepareNativeDepthWorldInputAsync(main);
         GD.Print($"Native Warrior panels passed: skill={skill}; smith={bought?.ToString() ?? "none affordable"}; gold={goldBefore}->{goldAfterBuy}->{goldAfterSell}");
         return new NativeWarriorPanels(attributes, skill, weapon.ItemSeed, bought, cheapest.Item?.Price ?? 0,

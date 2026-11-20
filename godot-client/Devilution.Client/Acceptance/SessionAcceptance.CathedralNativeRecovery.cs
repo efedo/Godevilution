@@ -143,10 +143,8 @@ public partial class SessionAcceptance
             if (healingHud.HasNativeHud) {
                 var cell = layout.Anchors[index];
                 Require(cell >= 0, "The exact native healing potion has no inventory cell.");
-                var grid = (GridContainer)main.FindChild("InventoryGrid", true, false);
-                useButton = grid.GetChild<Button>(cell);
+                useButton = await RevealNativeInventoryCellAsync(main, cell);
                 button = MouseButton.Right;
-                await RevealControl(sections, 1, useButton);
             } else {
                 var selectedSequence = NativeProgressionCommandCursor(main);
                 await ClickGridCell(main, sections, 1, "InventoryGrid", layout.Anchors[index]);

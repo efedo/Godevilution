@@ -210,7 +210,7 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
 ### Phase 3: Complete client
 
 - A1 publishes an indexed UI pack with palettes and font metrics.
-- A2 uses the pack for the native HUD and automap, with AMP tables and HUD labels.
+- A2 uses the pack for the native HUD, automap, character sheet, inventory, spellbook and Town shop menus. The windowed capture and depth journeys exercise the native controls.
   Discovery survives a cold resume. Depth journeys require the UI pack and exercise the native controls.
 - A3 uses indexed world palettes and lighting, Caves/Hell cycling, vision-driven wall masks, native
   foreground order and stone shatter. Palette selection copies generation RNG, and walls blend indices.

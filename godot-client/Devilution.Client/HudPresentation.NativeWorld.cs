@@ -74,6 +74,10 @@ public partial class HudPresentation
             nativeEventEnd = 0;
             nativeDialogue?.Hide();
             CloseNativeGoldSplit();
+            ResetNativeTownStore();
+            nativeService = default;
+            hudChanges.Invalidate();
+            HideNativeRightPanel();
         }
         if (!ReferenceEquals(nativeWorldSnapshot, snapshot)) {
             nativeWorldSnapshot = snapshot;
@@ -129,8 +133,10 @@ public partial class HudPresentation
         if (NativeOwnedItemTargeting) ClearSelectedItem();
         else if (nativeGoldSplit?.Visible == true) CloseNativeGoldSplit();
         else if (nativeDialogue?.Visible == true) nativeDialogue.Hide();
+        else if (nativeTownStore?.Visible == true) DismissNativeTownStore();
         else if (nativeTalkOpen) { ActivateNativePanelButton(6); return true; }
         else if (nativeMap.Open) { nativeMap.Close(); nativeMapCanvas!.Hide(); }
+        else if (nativeRightPanel?.Visible == true) HideNativeRightPanel();
         else if (sidePanel!.Visible) CloseNativeSidePanel();
         else if (nativeLeftPanel!.Visible) { nativeLeftPanel.Hide(); layoutDirty = true; }
         else return false;
@@ -142,6 +148,8 @@ public partial class HudPresentation
     {
         if (!HasNativeHud) return;
         TryDismissNativeDialogue();
+        if (nativeTownStore?.Visible == true) DismissNativeTownStore();
+        HideNativeRightPanel();
         if (sidePanel!.Visible) HideNativeSidePanel();
         if (nativeLeftPanel!.Visible) { nativeLeftPanel.Hide(); layoutDirty = true; }
     }
@@ -151,6 +159,7 @@ public partial class HudPresentation
     internal bool HandleBoundHudAction(ClientAction action, bool shift)
     {
         if (!HasNativeHud || !Visible || GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return false;
+        if (NativeTownStoreVisible) return true;
         if (nativeMap.Open && nativeMapPlayer is { } player) {
             var delta = action switch {
                 ClientAction.StepUp => new MapPoint(-1, -1), ClientAction.StepDown => new MapPoint(1, 1),
@@ -176,6 +185,8 @@ public partial class HudPresentation
         case ClientAction.GroundLabels: return TryToggleGroundLabels(shift);
         case ClientAction.HidePanels:
             if (nativeMap.Open) { nativeMap.Close(); nativeMapCanvas!.Hide(); }
+            if (nativeTownStore?.Visible == true) DismissNativeTownStore();
+            HideNativeRightPanel();
             if (sidePanel!.Visible) CloseNativeSidePanel();
             if (nativeLeftPanel!.Visible) { nativeLeftPanel.Hide(); layoutDirty = true; }
             return true;

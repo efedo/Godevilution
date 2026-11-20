@@ -27,26 +27,10 @@ internal static class NativeSpellIconPresentation
 
     private static bool HasMana(AuthoritativeSpellSource source, PlayerSnapshot player, NativeUiSpellInfo? data)
     {
-        var level = (long)source.Level;
-        const uint noMana = 0x08000000;
-        foreach (var slot in player.Equipment) {
-            if (slot.State is not { StatFlag: true } state || state.Magical != 0 && !state.Identified) continue;
-            if ((state.Flags & noMana) != 0) return false;
-            level += state.SpellLevelAdd;
-        }
-        if (level <= 0) return false;
-        if (data is not { } spell) return true; // A1 catalog compatibility.
-
-        // spells.cpp GetManaAmount for the base Diablo rules.
-        var extraLevels = Math.Max(0, level - 1);
-        var adjustment = extraLevels * spell.ManaAdjustment;
-        if (source.SpellId == 1) adjustment /= 2;
-        if (source.SpellId == 32) adjustment = extraLevels * (spell.Mana / 8);
-        var mana = source.SpellId is 2 or 34 ? 5 + 2L * player.CharacterLevel : spell.Mana;
-        var cost = Math.Max(0, mana - adjustment) * 64;
-        if (player.CharacterClassId is 1 or 3 or 4) cost -= cost / 4;
-        cost = Math.Max(cost, spell.MinimumMana * 64L);
+        if (NativeSpellbookDetails.EffectiveLevel(source, player) <= 0
+            || player.Equipment.Any(slot => NativeSpellbookDetails.IsUsableEquipment(slot.State)
+                && (slot.State.Flags & 0x08000000) != 0)) return false;
         var current = player.HasNativeMana ? player.NativeMana : player.Mana;
-        return current >= cost;
+        return data is not { } spell || current >= NativeSpellbookDetails.ManaCost(source, player, spell);
     }
 }

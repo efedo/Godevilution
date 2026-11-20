@@ -527,8 +527,13 @@ public partial class SessionAcceptance
 
     private async Task ClickGridCell(Main main, TabContainer sections, int page, string name, int cell)
     {
-        var control = ((GridContainer)main.FindChild(name, true, false)).GetChild<Button>(cell);
-        await RevealControl(sections, page, control);
+        Button control;
+        if (name == "InventoryGrid" && main.FindChild("NativeInventoryGrid", true, false) is not null) {
+            control = await RevealNativeInventoryCellAsync(main, cell);
+        } else {
+            control = ((GridContainer)main.FindChild(name, true, false)).GetChild<Button>(cell);
+            await RevealControl(sections, page, control);
+        }
         Require(!control.Disabled, $"{name} cell {cell} is disabled.");
         await Click(() => control.GetGlobalRect().GetCenter());
     }
@@ -536,6 +541,11 @@ public partial class SessionAcceptance
     private async Task ClickListItem(TabContainer sections, int page, ItemList list, int index)
     {
         await RevealControl(sections, page, list);
+        await ClickVisibleListItem(list, index);
+    }
+
+    private async Task ClickVisibleListItem(ItemList list, int index)
+    {
         var horizontal = list.GetHScrollBar();
         var vertical = list.GetVScrollBar();
         // Godot ItemList::get_item_rect returns content coordinates before either scrollbar offset.

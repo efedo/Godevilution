@@ -11,7 +11,7 @@ copies, per-run diaries or repeated verification transcripts here.
 ## Current delivery position and verification limits
 
 - A1 supplies private indexed art and fonts for the HUD, menus and screens. A2 draws native HUD panels,
-  cursors, loot labels and the Town/L1-L16 automap. Per-viewer discovery survives a cold resume. Screen/menu flows and live visual checks remain open.
+  cursors, loot labels and the Town/L1-L16 automap. Standalone inventory, spellbook and Town shop panels use existing authoritative actions. Per-viewer discovery survives a cold resume. Live visual checks remain open.
 
 - B1 imports and validates native audio. Schema 17 binds the published pack ID and checks required clips.
   Primed, driver-sized queues keep effects, speech, music and movie audio refilling independently of rendering. Clip IDs are case-sensitive `sfx/<SfxID>` (symbol from `effects.tsv`),

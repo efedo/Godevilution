@@ -72,6 +72,7 @@ public partial class Main : Node2D
     internal Command.IntentOneofCase ObservedLastQueuedIntent { get; private set; }
     internal uint ObservedLastQueuedObjectEntityId { get; private set; }
     internal bool ObservedSpellSourceArmed => spellSourceArmed;
+    internal string? ObservedReadiedSpell => readiedPointerSpell?.Key;
     internal int ObservedWorldBrightness => screenBrightness.Brightness;
     internal PlayerItemReference? ObservedSelectedItemReference => hud?.SelectedItemReference?.Clone();
     internal Vector2 ObservedTileScreenPosition(int x, int y) => world!.ScreenPositionForTile(x, y);
@@ -354,6 +355,7 @@ public partial class Main : Node2D
         // Session return replaces the model; resolve it when the button is used.
         hud.ClearEventsRequested += () => model.ClearRecentEvents();
         hud.SpellSourceSelected += SelectSpellSource;
+        hud.NativeSpellReadied += spell => ReadySpellSource(spell, armLeftClick: false);
         hud.TravelRequested += SelectTravelRoute;
         hud.CancelTravelRequested += () => CancelTravel();
         hud.DestinationRequested += destination => {

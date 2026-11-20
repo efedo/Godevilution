@@ -9,13 +9,8 @@ public partial class SessionAcceptance
     private async Task BuyNativeTownPortalScrollsAsync(Main main)
     {
         if (NativeWarriorDeepestFloor < 9 || NativeTownPortalRetreat.Scrolls(main.ObservedSnapshot!.Players.Single()) >= NativeTownPortalRetreat.DesiredScrolls) return;
-        await ApproachDeclaredDestination(main, "towner:6", distanceBoundedApproachDeadline: true);
         var sections = (TabContainer)main.FindChild("HudSections", true, false);
-        if (main.ObservedSnapshot!.ActiveStore?.StoreId != AuthoritativeWitchStore.StoreId) {
-            var opening = main.ObservedLastQueuedSequence;
-            await ClickControl(main, sections, 2, "OpenAdria");
-            await WaitForNativeCommandAppliedAsync(main, opening, "Open Adria's native Witch stock");
-        }
+        await OpenNativeJourneyShopAsync(main, sections, 6, AuthoritativeWitchStore.StoreId, "OpenAdria");
         var before = NativeTownPortalRetreat.Scrolls(main.ObservedSnapshot!.Players.Single());
         for (var attempt = 0; attempt < NativeTownPortalRetreat.DesiredScrolls * 2; attempt++) {
             var scene = main.ObservedSnapshot!; var player = scene.Players.Single();
@@ -25,11 +20,9 @@ public partial class SessionAcceptance
             var index = NativeTownPortalRetreat.Offer(rows, player.Gold);
             if (index < 0 || player.Belt.Count >= 8 && !InventoryLayout.Build(player.Inventory, player.InventoryGrid).Occupants.Any(cell => cell < 0)) break;
             var offer = rows[index]; var count = NativeTownPortalRetreat.Scrolls(player); var gold = player.Gold;
-            await ClickListItem(sections, 2, (ItemList)main.FindChild("StoreItems", true, false), index);
-            var purchase = (Button)main.FindChild("BuySelected", true, false);
-            await Until(() => !purchase.Disabled, "Adria's quoted Town Portal offer did not become purchasable.", 5);
+            await SelectNativeJourneyOfferAsync(main, sections, index);
             var sequence = main.ObservedLastQueuedSequence;
-            await ClickControl(main, sections, 2, "BuySelected"); // Main/transport bind the selected offer; never construct an unquoted purchase.
+            await SubmitNativeJourneyOfferAsync(main, sections);
             await WaitForNativeCommandBoundaryAsync(main, "Buy Adria's Town Portal scroll");
             var receipt = main.ObservedCommandResult!;
             Require(main.ObservedReceiptMatchesIntent(receipt, sequence + 1), "Adria's purchase did not acknowledge its quoted buy intent.");
@@ -40,7 +33,7 @@ public partial class SessionAcceptance
                 "Adria's Town Portal purchase did not add one native scroll and debit its exact quote.");
         }
         var closing = main.ObservedLastQueuedSequence;
-        await ClickControl(main, sections, 2, "CloseStore");
+        await CloseNativeJourneyShopAsync(main, sections);
         await WaitForNativeCommandAppliedAsync(main, closing, "Close Adria's Witch shop");
         var final = main.ObservedSnapshot!.Players.Single();
         GD.Print($"Native Warrior Town Portal supplies: scrolls={before}->{NativeTownPortalRetreat.Scrolls(final)}; Gold={final.Gold}.");
