@@ -20,13 +20,16 @@ public sealed record LocalMenuHostRecipe(string Executable, string WorkingDirect
 
     public string MultiplayerRealm => LocalMultiplayerHeroCheckpoint.RealmFor(StorageDirectory);
 
-    public uint GetHeroLevel(LocalMenuHero hero)
+    public uint GetHeroLevel(LocalMenuHero hero) => GetHeroLevel(hero, requireSettledArchive: false);
+
+    internal uint GetHeroLevel(LocalMenuHero hero, bool requireSettledArchive)
     {
         if (hero.Mode != GameMode.Multiplayer) return 1;
         var id = LocalMultiplayerHeroCheckpoint.Hash(hero.TokenForLocalMultiplayer(MultiplayerRealm));
         var path = LocalMultiplayerHeroCheckpoint.PathForSession(LocalMultiplayerHeroCheckpoint.DirectoryFor(StorageDirectory), id);
-        var local = LocalMultiplayerHeroCheckpoint.Read(path)?.CharacterLevel ?? 1;
-        return Math.Max(local, new LocalHeroRoster(StorageDirectory).HandoffCharacterLevel(hero));
+        var local = requireSettledArchive ? LocalMultiplayerHeroCheckpoint.ReadSettled(path)
+            : LocalMultiplayerHeroCheckpoint.Read(path);
+        return Math.Max(local?.CharacterLevel ?? 1, new LocalHeroRoster(StorageDirectory).HandoffCharacterLevel(hero));
     }
 }
 
@@ -56,7 +59,7 @@ public sealed class LocalMenuHost : IAsyncDisposable
         string password, string discoveryDirectory, CancellationToken cancellationToken)
     {
         var solo = hero.Mode == GameMode.SinglePlayer;
-        if (!recipe.Allows(difficulty, hero.Mode, recipe.GetHeroLevel(hero))
+        if (!recipe.Allows(difficulty, hero.Mode, recipe.GetHeroLevel(hero, requireSettledArchive: true))
             || solo != (savePath is not null) || !solo && start == LocalGameStart.Load
             || !solo && !IsGameName(gameName) || !IsPassword(password) || solo && password.Length != 0)
             throw new InvalidDataException("The game settings are not supported.");

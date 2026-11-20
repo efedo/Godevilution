@@ -24,14 +24,21 @@ public sealed record LocalMultiplayerHeroCheckpoint(Guid Revision, string Module
     public IReadOnlyList<string>? HandoffEarlierAncestors { get; init; }
 
     public LocalMultiplayerHeroCheckpoint WithParentHistory(MultiplayerHeroHistory? parent)
+        => WithAncestors(parent?.ChildAncestors() ?? []);
+
+    internal int AncestorCount => (HandoffAncestors?.Count ?? 0) + (HandoffEarlierAncestors?.Count ?? 0);
+
+    internal LocalMultiplayerHeroCheckpoint WithAncestorLimit(int limit)
     {
-        var ancestors = parent?.ChildAncestors() ?? [];
-        // Older readers still accept the original bounded field.
-        return this with {
-            HandoffAncestors = ancestors.Take(MultiplayerHeroHistory.RecentAncestorLimit).ToArray(),
-            HandoffEarlierAncestors = ancestors.Skip(MultiplayerHeroHistory.RecentAncestorLimit).ToArray(),
-        };
+        IReadOnlyList<string> ancestors = [.. HandoffAncestors ?? [], .. HandoffEarlierAncestors ?? []];
+        return WithAncestors(MultiplayerHeroHistory.KeepRecentAndAnchor(ancestors, limit));
     }
+
+    private LocalMultiplayerHeroCheckpoint WithAncestors(IReadOnlyList<string> ancestors) => this with {
+        // Older readers still accept the original bounded field.
+        HandoffAncestors = ancestors.Take(MultiplayerHeroHistory.RecentAncestorLimit).ToArray(),
+        HandoffEarlierAncestors = ancestors.Skip(MultiplayerHeroHistory.RecentAncestorLimit).ToArray(),
+    };
 
     public MultiplayerHeroHistory History()
     {
@@ -80,6 +87,14 @@ public sealed record LocalMultiplayerHeroCheckpoint(Guid Revision, string Module
         }
     }
 
+    public static LocalMultiplayerHeroCheckpoint? ReadSettled(string path)
+    {
+        if (!Directory.Exists(Path.GetDirectoryName(path))) return null;
+        using var lease = OpenArchiveLease(path);
+        RequireSettled(path);
+        return Read(path);
+    }
+
     internal static LocalMultiplayerHeroCheckpoint Validate(LocalMultiplayerHeroCheckpoint? saved)
     {
         if (saved is not { Format: CurrentFormat, CharacterLevel: >= 1 and <= 50 } || saved.Revision == Guid.Empty
@@ -103,18 +118,26 @@ public sealed record LocalMultiplayerHeroCheckpoint(Guid Revision, string Module
         publication.Commit();
     }
 
-    public ArchivePublication PreparePublication(string path, Guid? expectedRevision)
+    public ArchivePublication PreparePublication(string path, Guid? expectedRevision, string? cohortRoot = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var lease = OpenArchiveLease(path);
         try {
+            RequireSettled(path);
             if (Read(path)?.Revision != expectedRevision)
                 throw new InvalidDataException("This multiplayer hero has newer saved progress from another game.");
-            var stage = StagedPath(path, Revision);
-            using (var file = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
-                JsonSerializer.Serialize(file, this);
-                if (file.Length > MaximumBytes) throw new InvalidDataException("The multiplayer hero archive is too large.");
-                file.Flush(flushToDisk: true);
+            var suffix = cohortRoot is null ? "" : "." + RealmFor(cohortRoot);
+            var stage = path + "." + Revision.ToString("N") + suffix + ".pending";
+            var file = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            try {
+                using (file) {
+                    JsonSerializer.Serialize(file, this);
+                    if (file.Length > MaximumBytes) throw new InvalidDataException("The multiplayer hero archive is too large.");
+                    file.Flush(flushToDisk: true);
+                }
+            } catch {
+                File.Delete(stage);
+                throw;
             }
             return new(lease, stage, path);
         } catch {
@@ -123,24 +146,46 @@ public sealed record LocalMultiplayerHeroCheckpoint(Guid Revision, string Module
         }
     }
 
-    public static void RecoverPublication(string path, Guid? previousRevision, Guid pendingRevision, string pendingHead)
+    public static void RecoverPublication(string path, Guid? previousRevision, Guid? pendingRevision, string? pendingHead,
+        string? cohortRoot = null)
     {
+        if (pendingRevision is null && !Directory.Exists(Path.GetDirectoryName(path))) return;
         using var lease = OpenArchiveLease(path);
-        var current = Read(path)?.Revision;
-        if (current == pendingRevision) return;
-        var stage = StagedPath(path, pendingRevision);
-        if (current != previousRevision) {
-            // A successful rename consumed the stage. Another game may since have saved over it.
-            if (!File.Exists(stage)) return;
-            throw new InvalidDataException("The interrupted multiplayer hero save conflicts with another game's archive. Both copies were kept.");
+        if (pendingRevision is { } revision)
+            PromoteCommittedStage(path, previousRevision, revision, pendingHead);
+
+        // This cohort's committed document names its only recoverable stage. Other cohorts keep theirs.
+        if (cohortRoot is not null) {
+            foreach (var abandoned in StagedFiles(path, "*." + RealmFor(cohortRoot)))
+                File.Delete(abandoned);
         }
-        var pending = Read(stage);
-        if (pending?.Revision != pendingRevision || pending.History().Head != pendingHead)
-            throw new InvalidDataException("The committed multiplayer hero archive stage is missing or does not match the cohort.");
-        File.Move(stage, path, overwrite: true);
     }
 
-    private static string StagedPath(string path, Guid revision) => path + "." + revision.ToString("N") + ".pending";
+    private static void PromoteCommittedStage(string path, Guid? previousRevision, Guid revision, string? head)
+    {
+        var current = Read(path)?.Revision;
+        if (current == revision) return;
+        var oldStage = path + "." + revision.ToString("N") + ".pending";
+        var stage = File.Exists(oldStage) ? oldStage : StagedFiles(path, revision.ToString("N") + ".*").SingleOrDefault();
+        if (current != previousRevision) {
+            // A successful rename consumed the stage. Another game may since have saved over it.
+            if (stage is null) return;
+            throw new InvalidDataException("The interrupted multiplayer hero save conflicts with another game's archive. Both copies were kept.");
+        }
+        var pending = stage is null ? null : Read(stage);
+        if (pending?.Revision != revision || pending.History().Head != head)
+            throw new InvalidDataException("The committed multiplayer hero archive stage is missing or does not match the cohort.");
+        File.Move(stage!, path, overwrite: true);
+    }
+
+    private static IEnumerable<string> StagedFiles(string path, string suffix = "*")
+        => Directory.EnumerateFiles(Path.GetDirectoryName(path)!, Path.GetFileName(path) + "." + suffix + ".pending");
+
+    private static void RequireSettled(string path)
+    {
+        if (StagedFiles(path).Any())
+            throw new InvalidDataException("The multiplayer hero has an unfinished save. Recover its original game before using this archive.");
+    }
 
     private static FileStream OpenArchiveLease(string path) => new(path + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
 

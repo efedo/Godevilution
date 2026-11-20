@@ -288,15 +288,10 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
             }
             if (!string.IsNullOrEmpty(options.RequestedCharacterName))
                 clientHello.RequestedCharacterName = options.RequestedCharacterName;
-            RosterHandoff? offeredHandoff = null;
             if (heroOffer is not null) {
                 var roster = options.MultiplayerRoster!;
                 clientHello.MultiplayerHeroId = roster.Hero.HandoffId();
-                offeredHandoff = roster.ReadHandoff(heroOffer.GroupId);
-                if (offeredHandoff is not null) {
-                    clientHello.MultiplayerHeroHandoff = offeredHandoff.Receipt;
-                    clientHello.MultiplayerHeroObservedAncestors.Add(offeredHandoff.ObservedAncestors);
-                }
+                clientHello.MultiplayerHeroHandoff = roster.ReadHandoff(heroOffer.GroupId);
                 MultiplayerHeroTransport.SignAdmission(heroOffer, clientHello, roster.Hero.PrivateToken);
             }
             await WriteEnvelopeAsync(heroChannel?.ProtectClientHello(clientHello)
@@ -357,7 +352,6 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
                 throw new InvalidDataException("The multiplayer host changed the authenticated hero-transfer identity.");
             SessionToken = hello.ServerHello.SessionToken;
             VerifiedMultiplayerHeroGroupId = heroOffer?.GroupId;
-            AdmittedRosterHandoff = offeredHandoff;
             BaseTickRateHz = hello.ServerHello.TickRateHz == 0 ? 20 : hello.ServerHello.TickRateHz;
             CaptureGameSpeedHello(hello.ServerHello);
             CaptureSessionMenuHello(hello.ServerHello);

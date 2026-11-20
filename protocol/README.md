@@ -59,10 +59,10 @@ Windows toolchain command.
   resume token and handoff digest. The owner binding survives in the cohort and local hero archive.
   Explicit direct-connect remains available for unbound sessions.
   An import checks the authenticated owner key, group, content and ruleset, then compares saved content and
-  ancestry. Earlier hashes travel in an additive receipt field within the existing size limit. For legacy
-  receipts, the authenticated roster can carry the ancestry observed from the save used at admission.
-  The cohort commits before a staged local archive becomes current. Its pending reference lets a restart
-  complete the promotion. Divergent copies are kept. Legacy peers retain their wire label. Command-log joins retain only the validated
+  ancestry. Receipts retain recent ancestor hashes and an older checkpoint within the envelope limit.
+  A legacy receipt without comparable ancestry can be loaded fresh. A competing save is kept as a conflict.
+  The cohort commits before a staged local archive becomes current. Pending stages block fresh use of the archive
+  until their original game recovers. Legacy peers retain their wire label. Command-log joins retain the validated
   packed player, so replay reproduces its checkpoint bytes.
 - `ClientHello.supports_native_player_names` opts into native single-player display names. Peers without it
   receive an empty optional name when the name falls outside the original printable ASCII range. Canonical state is unchanged.

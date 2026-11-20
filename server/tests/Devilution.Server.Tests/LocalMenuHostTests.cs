@@ -479,10 +479,10 @@ public sealed class LocalMenuHostTests
         }
     }
 
-    private static ClientConnectionOptions Defaults()
+    internal static ClientConnectionOptions Defaults()
         => new("127.0.0.1", 6113, "session-menu-test", ProtocolSchemaVersions.IndependentContentAndRulesetIdentity, "");
 
-    private static LocalMenuHostRecipe Recipe(string root)
+    internal static LocalMenuHostRecipe Recipe(string root)
     {
         var repository = new DirectoryInfo(AppContext.BaseDirectory);
         while (repository is not null && !File.Exists(Path.Combine(repository.FullName, "AGENTS.md"))) repository = repository.Parent;

@@ -74,7 +74,6 @@ public sealed partial class AuthoritativeClient
         lock (sessionMenuGate) {
             CanPauseSession = CanSaveGame = CanLeaveGame = CanHandOffMultiplayerHero = SessionPaused = false;
             VerifiedMultiplayerHeroGroupId = null;
-            AdmittedRosterHandoff = null;
             menuCompletion?.TrySetException(new IOException("The connection ended during the session menu operation."));
             menuCompletion = null;
         }
