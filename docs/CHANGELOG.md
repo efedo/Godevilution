@@ -12,6 +12,7 @@ contracts stay in their existing guides.
 - Depth journeys disarm item targeting before transfers, dismiss native dialogue before the next control, and restore the HUD after quick use.
 
 - Native HUD tabs stay inside the viewport, and depth journeys verify stats on the visible character sheet.
+- Native missile setup imports translated Acid Puddles, Inferno segments and Counselor Flash effects spawned by unique monsters.
 - Effects, speech, music and movie audio start with primed, driver-sized queues and refill independently of rendering.
 
 ## 2026-11-19
