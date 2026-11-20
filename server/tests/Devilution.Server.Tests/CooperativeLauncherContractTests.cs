@@ -246,8 +246,10 @@ foreach ($case in @(
     {
         const string script = """
             $ErrorActionPreference = 'Stop'
+            $launcherPath = __SOURCE_PATH__
+            """ + "\r\n" + LauncherFragmentSource.LoadWithHelpers + "\r\n" + """
             $tokens = $null; $errors = $null
-            $ast = [Management.Automation.Language.Parser]::ParseFile(__SOURCE_PATH__, [ref]$tokens, [ref]$errors)
+            $ast = [Management.Automation.Language.Parser]::ParseInput($launcherText, [ref]$tokens, [ref]$errors)
             if ($errors.Count) { throw 'Launcher source did not parse.' }
             foreach ($name in @('Test-CohortJsonInteger', 'Assert-CohortRecoveryReceipt', 'Assert-CohortCooperativePickupReceipt')) {
                 $definitions = @($ast.FindAll({ param($node)

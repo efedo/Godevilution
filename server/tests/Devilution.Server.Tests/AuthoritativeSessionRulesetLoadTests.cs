@@ -166,10 +166,7 @@ public sealed class AuthoritativeSessionRulesetLoadTests
 
     private static string CreateOwnedRoot()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-session-ruleset-load-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-session-ruleset-load-tests-{Guid.NewGuid():N}");
         Assert.False(Directory.Exists(root));
         Directory.CreateDirectory(root);
         return root;

@@ -112,9 +112,10 @@ public sealed class MultiplayerRecoveryLauncherTests
     public async Task FinalCommandRequiresExactAcceptedCanonicalOwnerReceipt()
     {
         var output = await RunHarness("""
+            $launcherPath = Join-Path $repositoryRoot 'godot-client/run-local-client.ps1'
+            """ + "\r\n" + LauncherFragmentSource.LoadWithHelpers + "\r\n" + """
             $tokens = $null; $errors = $null
-            $ast = [Management.Automation.Language.Parser]::ParseFile(
-                (Join-Path $repositoryRoot 'godot-client/run-local-client.ps1'), [ref]$tokens, [ref]$errors)
+            $ast = [Management.Automation.Language.Parser]::ParseInput($launcherText, [ref]$tokens, [ref]$errors)
             if ($errors.Count) { throw 'The actual launcher did not parse.' }
             foreach ($name in @('Test-CohortJsonInteger', 'Assert-CohortRecoveryReceipt')) {
                 $functions = @($ast.FindAll({ param($node)
@@ -161,9 +162,10 @@ public sealed class MultiplayerRecoveryLauncherTests
     public async Task PendingBoundaryRequiresOriginalAcceptedReceiptAndDurableFriendlyModeState()
     {
         var output = await RunHarness("""
+            $launcherPath = Join-Path $repositoryRoot 'godot-client/run-local-client.ps1'
+            """ + "\r\n" + LauncherFragmentSource.LoadWithHelpers + "\r\n" + """
             $tokens = $null; $errors = $null
-            $ast = [Management.Automation.Language.Parser]::ParseFile(
-                (Join-Path $repositoryRoot 'godot-client/run-local-client.ps1'), [ref]$tokens, [ref]$errors)
+            $ast = [Management.Automation.Language.Parser]::ParseInput($launcherText, [ref]$tokens, [ref]$errors)
             if ($errors.Count) { throw 'The actual launcher did not parse.' }
             foreach ($name in @('Test-CohortJsonInteger', 'Assert-CohortRecoveryReceipt', 'Assert-CohortPendingReceipt', 'Assert-CohortPendingPlayer')) {
                 $functions = @($ast.FindAll({ param($node)
@@ -215,9 +217,10 @@ public sealed class MultiplayerRecoveryLauncherTests
     public async Task TerminalExitCaptureWaitsAndRefusesMissingNativeEvidence()
     {
         var output = await RunHarness("""
+            $launcherPath = Join-Path $repositoryRoot 'godot-client/run-local-client.ps1'
+            """ + "\r\n" + LauncherFragmentSource.LoadWithHelpers + "\r\n" + """
             $tokens = $null; $errors = $null
-            $ast = [Management.Automation.Language.Parser]::ParseFile(
-                (Join-Path $repositoryRoot 'godot-client/run-local-client.ps1'), [ref]$tokens, [ref]$errors)
+            $ast = [Management.Automation.Language.Parser]::ParseInput($launcherText, [ref]$tokens, [ref]$errors)
             if ($errors.Count) { throw 'The actual launcher did not parse.' }
             foreach ($name in @('Stop-OwnedLocalProcess', 'Get-OwnedTerminalExitCode')) {
                 $definitions = @($ast.FindAll({ param($node)

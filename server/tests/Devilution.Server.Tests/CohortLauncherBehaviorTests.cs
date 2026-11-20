@@ -968,8 +968,8 @@ public sealed class CohortLauncherBehaviorTests
                 $expectedGameMode = 'SinglePlayer'
                 $script:polls = 0
                 $script:stopped = $false
-                $script:fake = [pscustomobject]@{ Handle = 1; HasExited = $false }
-                $script:fake | Add-Member -MemberType ScriptMethod -Name Dispose -Value { }
+                # Use a genuine process handle for the owner stamp. Stop-OwnedLocalProcess is stubbed below.
+                $script:fake = [Diagnostics.Process]::GetCurrentProcess()
                 function Start-Process {
                     param($FilePath, $ArgumentList, $WorkingDirectory, $WindowStyle, $RedirectStandardOutput, $RedirectStandardError, [switch]$PassThru)
                     $script:outputPath = $RedirectStandardOutput
@@ -985,17 +985,23 @@ public sealed class CohortLauncherBehaviorTests
                     }
                 }
                 function Stop-OwnedLocalProcess { param($Process) $script:stopped = $true }
-                $failure = $null
-                try { $result = Start-SessionServer 0 'server' } catch { $failure = $_.Exception.Message }
-                if ({{(succeeds ? "$true" : "$false")}}) {
-                    if ($failure -or $result.Port -ne 12345 -or $script:polls -ne {{readyPoll}} -or $script:stopped) {
-                        throw "A valid delayed restore was rejected: $failure"
+                try {
+                    $failure = $null
+                    try { $result = Start-SessionServer 0 'server' } catch { $failure = $_.Exception.Message }
+                    if ({{(succeeds ? "$true" : "$false")}}) {
+                        if ($failure -or $result.Port -ne 12345 -or $script:polls -ne {{readyPoll}} -or $script:stopped) {
+                            throw "A valid delayed restore was rejected: $failure"
+                        }
+                    } else {
+                        if ($failure -notlike '*after {{seconds}} s*' -or $failure -notlike '*restoring cohort*' -or -not $script:stopped -or $script:polls -ne {{seconds * 4}}) {
+                            throw "Startup lost its deadline, diagnostic or owned-child cleanup: $failure; polls=$script:polls"
+                        }
                     }
-                } else {
-                    if ($failure -notlike '*after {{seconds}} s*' -or $failure -notlike '*restoring cohort*' -or -not $script:stopped -or $script:polls -ne {{seconds * 4}}) {
-                        throw "Startup lost its deadline, diagnostic or owned-child cleanup: $failure; polls=$script:polls"
+                    $owner = [IO.File]::ReadAllText((Join-Path $captureRoot "owner-$PID.pid"))
+                    if ($owner -notmatch "^$PID [0-9]+$") {
+                        throw "Startup did not stamp its child process: $owner"
                     }
-                }
+                } finally { $script:fake.Dispose() }
                 'PASS'
                 """;
             Assert.Contains("PASS", RunPowerShell(BuildPowerShellHarness(["Start-SessionServer"], body), root), StringComparison.Ordinal);
@@ -1121,8 +1127,7 @@ public sealed class CohortLauncherBehaviorTests
         var lines = new List<string> {
             "$ErrorActionPreference = 'Stop'",
             "$launcherPath = " + QuotePowerShell(launcherPath),
-            "$launcherText = [IO.File]::ReadAllText($launcherPath)",
-            "if ([IO.Path]::GetFileName($launcherPath) -eq 'run-local-client.ps1') { $launcherText += \"`r`n\" + [IO.File]::ReadAllText((Join-Path (Split-Path $launcherPath -Parent) 'LocalClient.ProfileHelpers.ps1')) }",
+            LauncherFragmentSource.LoadWithHelpers,
             "$tokens = $null",
             "$parseErrors = $null",
             "$launcherAst = [System.Management.Automation.Language.Parser]::ParseInput($launcherText, [ref]$tokens, [ref]$parseErrors)",
@@ -1147,8 +1152,7 @@ public sealed class CohortLauncherBehaviorTests
         var lines = new[] {
             "$ErrorActionPreference = 'Stop'",
             "$launcherPath = " + QuotePowerShell(launcherPath),
-            "$launcherText = [IO.File]::ReadAllText($launcherPath)",
-            "if ([IO.Path]::GetFileName($launcherPath) -eq 'run-local-client.ps1') { $launcherText += \"`r`n\" + [IO.File]::ReadAllText((Join-Path (Split-Path $launcherPath -Parent) 'LocalClient.ProfileHelpers.ps1')) }",
+            LauncherFragmentSource.LoadWithHelpers,
             "$guardEnd = $launcherText.IndexOf('$repositoryRoot = ', [StringComparison]::Ordinal)",
             "if ($guardEnd -le 0) { throw 'Could not isolate launcher mode guards.' }",
             "$guards = [scriptblock]::Create($launcherText.Substring(0, $guardEnd) + \"`r`n'GUARDS-PASSED'\")",

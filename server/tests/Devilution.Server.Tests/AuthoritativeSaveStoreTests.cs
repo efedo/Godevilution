@@ -12,10 +12,7 @@ public sealed class AuthoritativeSaveStoreTests
     [Fact]
     public async Task ConcurrentStoreInstancesPublishCompleteAtomicSaves()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-save-store-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-save-store-tests-{Guid.NewGuid():N}");
         var payloads = Enumerable.Range(0, 16)
             .Select(index => $"save-{index:D2}-{new string('x', 512)}")
             .ToArray();
@@ -46,10 +43,7 @@ public sealed class AuthoritativeSaveStoreTests
     [Fact]
     public void CommandReceiptStoreRoundTripsResultsAndUsesSafeSessionPaths()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-command-receipt-store-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-command-receipt-store-tests-{Guid.NewGuid():N}");
         try {
             var store = new AuthoritativeCommandReceiptStore(root);
             store.Save("session-a", new Dictionary<ulong, CommandResult> {
@@ -79,10 +73,7 @@ public sealed class AuthoritativeSaveStoreTests
     [Fact]
     public void AllPersistenceStoresRejectInvalidSessionIdsForEveryPathOperation()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-persistence-path-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-persistence-path-tests-{Guid.NewGuid():N}");
         var results = new Dictionary<ulong, CommandResult>();
         try {
             var saveStore = new AuthoritativeSaveStore(root);
@@ -119,10 +110,7 @@ public sealed class AuthoritativeSaveStoreTests
     [Fact]
     public void CommandReceiptStoreRejectsDuplicateClientSequencesOnDisk()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-command-receipt-store-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-command-receipt-store-tests-{Guid.NewGuid():N}");
         try {
             Directory.CreateDirectory(root);
             File.WriteAllText(
@@ -140,10 +128,7 @@ public sealed class AuthoritativeSaveStoreTests
     [Fact]
     public void SaveAndReceiptStoresRejectMalformedUtf8()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-persistence-encoding-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-persistence-encoding-tests-{Guid.NewGuid():N}");
         try {
             Directory.CreateDirectory(root);
             var invalidTextException = Assert.Throws<InvalidDataException>(() =>
@@ -173,10 +158,7 @@ public sealed class AuthoritativeSaveStoreTests
     [Fact]
     public void SessionStoreRoundTripsStateAndCommandReceiptsAtomically()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-session-store-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-session-store-tests-{Guid.NewGuid():N}");
         try {
             var store = new AuthoritativeSessionStore(root);
             store.Save("session-a", "authoritative-state", new Dictionary<ulong, CommandResult> {
@@ -224,10 +206,7 @@ public sealed class AuthoritativeSaveStoreTests
     [Fact]
     public void SessionStoreRejectsCheckpointWrittenForAnotherRuleset()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-session-ruleset-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-session-ruleset-tests-{Guid.NewGuid():N}");
         try {
             var store = new AuthoritativeSessionStore(root);
             store.Save(
@@ -251,10 +230,7 @@ public sealed class AuthoritativeSaveStoreTests
     [Fact]
     public void SessionStoreAcceptsLegacyCheckpointWhenRulesetIdentityIsRequested()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-session-legacy-ruleset-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-session-legacy-ruleset-tests-{Guid.NewGuid():N}");
         try {
             var store = new AuthoritativeSessionStore(root);
             store.Save("session-a", "legacy-state", new Dictionary<ulong, CommandResult>());
@@ -274,10 +250,7 @@ public sealed class AuthoritativeSaveStoreTests
     [Fact]
     public void SessionStoreRejectsCurrentCheckpointWithoutRulesetIdentity()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-session-missing-ruleset-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-session-missing-ruleset-tests-{Guid.NewGuid():N}");
         try {
             Directory.CreateDirectory(root);
             var stateHash = Convert.ToHexString(
@@ -302,10 +275,7 @@ public sealed class AuthoritativeSaveStoreTests
     [Fact]
     public void SessionStoreWritesStateIntegrityHashAndRejectsTampering()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-session-integrity-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-session-integrity-tests-{Guid.NewGuid():N}");
         try {
             var store = new AuthoritativeSessionStore(root);
             store.Save("session-a", "authoritative-state", new Dictionary<ulong, CommandResult>());
@@ -333,10 +303,7 @@ public sealed class AuthoritativeSaveStoreTests
     [Fact]
     public void SessionStoreAcceptsVersionOneCheckpointsForMigration()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-session-migration-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-session-migration-tests-{Guid.NewGuid():N}");
         try {
             Directory.CreateDirectory(root);
             File.WriteAllText(
@@ -358,10 +325,7 @@ public sealed class AuthoritativeSaveStoreTests
     [Fact]
     public void SessionStoreRejectsMissingVersionTwoIntegrityHash()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-session-integrity-missing-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-session-integrity-missing-tests-{Guid.NewGuid():N}");
         try {
             Directory.CreateDirectory(root);
             File.WriteAllText(
@@ -380,10 +344,7 @@ public sealed class AuthoritativeSaveStoreTests
     [Fact]
     public void SessionStoreWritesReceiptIntegrityHashAndRejectsTampering()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-session-receipt-integrity-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-session-receipt-integrity-tests-{Guid.NewGuid():N}");
         try {
             var store = new AuthoritativeSessionStore(root);
             store.Save("session-a", "state", new Dictionary<ulong, CommandResult> {
@@ -418,10 +379,7 @@ public sealed class AuthoritativeSaveStoreTests
     [Fact]
     public void SessionStoreAcceptsVersionTwoCheckpointsForMigration()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-session-format-two-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-session-format-two-tests-{Guid.NewGuid():N}");
         try {
             Directory.CreateDirectory(root);
             var stateHash = Convert.ToHexString(
@@ -446,10 +404,7 @@ public sealed class AuthoritativeSaveStoreTests
     [Fact]
     public void SessionStoreRejectsMissingVersionThreeReceiptIntegrityHash()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-session-receipt-integrity-missing-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-session-receipt-integrity-missing-tests-{Guid.NewGuid():N}");
         try {
             Directory.CreateDirectory(root);
             var stateHash = Convert.ToHexString(
@@ -471,10 +426,7 @@ public sealed class AuthoritativeSaveStoreTests
     [Fact]
     public async Task ConcurrentSessionStoreInstancesPublishCompleteCheckpoints()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-session-store-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-session-store-tests-{Guid.NewGuid():N}");
         var states = Enumerable.Range(0, 12)
             .Select(index => (State: $"state-{index:D2}", Sequence: (ulong)(index + 1)))
             .ToArray();
@@ -517,10 +469,7 @@ public sealed class AuthoritativeSaveStoreTests
     [Fact]
     public void SessionStoreRejectsMalformedOrDuplicateReceiptsOnDisk()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-session-store-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-session-store-tests-{Guid.NewGuid():N}");
         try {
             Directory.CreateDirectory(root);
             File.WriteAllText(
@@ -540,10 +489,7 @@ public sealed class AuthoritativeSaveStoreTests
     [Fact]
     public void SessionStoreRejectsMalformedUtf8BeforeJsonParsing()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-session-store-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-session-store-tests-{Guid.NewGuid():N}");
         try {
             Directory.CreateDirectory(root);
             var invalidTextException = Assert.Throws<InvalidDataException>(() =>
