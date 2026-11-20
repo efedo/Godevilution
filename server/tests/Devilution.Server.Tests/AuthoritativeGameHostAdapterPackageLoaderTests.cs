@@ -6,91 +6,71 @@ using Xunit;
 
 namespace Devilution.Server.Tests;
 
-public sealed class AuthoritativeGameHostAdapterPackageLoaderTests
+public sealed class AuthoritativeGameHostAdapterPackageLoaderTests : IDisposable
 {
+    private readonly DirectoryInfo testDirectory = Directory.CreateTempSubdirectory("godevilution-adapter-package-tests-");
+
+    public void Dispose() => testDirectory.Delete(recursive: true);
+
     [Fact]
     public void LoadsHashVerifiedFactoryFromAnExplicitPackage()
     {
         var root = CreatePackage();
-        try {
-            var package = new AuthoritativeGameHostAdapterPackageLoader().LoadDirectory(root);
+        var package = new AuthoritativeGameHostAdapterPackageLoader().LoadDirectory(root);
 
-            Assert.Equal("fixture-package", package.PackageId);
-            Assert.Equal("1.2.3", package.PackageVersion);
-            Assert.Equal("fixture.adapter.with-dependency", package.Factory.Id);
-            Assert.Equal(
-                typeof(PackagedTestAdapterFactory).FullName,
-                package.Factory.GetType().FullName);
-        } finally {
-            Directory.Delete(root, recursive: true);
-        }
+        Assert.Equal("fixture-package", package.PackageId);
+        Assert.Equal("1.2.3", package.PackageVersion);
+        Assert.Equal("fixture.adapter.with-dependency", package.Factory.Id);
+        Assert.Equal(
+            typeof(PackagedTestAdapterFactory).FullName,
+            package.Factory.GetType().FullName);
     }
 
     [Fact]
     public void RejectsAnAssemblyHashMismatchBeforeLoadingTheFactory()
     {
         var root = CreatePackage(assemblySha256: new string('0', 64));
-        try {
-            var exception = Assert.Throws<InvalidDataException>(() =>
-                new AuthoritativeGameHostAdapterPackageLoader().LoadDirectory(root));
+        var exception = Assert.Throws<InvalidDataException>(() =>
+            new AuthoritativeGameHostAdapterPackageLoader().LoadDirectory(root));
 
-            Assert.Contains("SHA-256", exception.Message, StringComparison.Ordinal);
-        } finally {
-            Directory.Delete(root, recursive: true);
-        }
+        Assert.Contains("SHA-256", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void RejectsTraversalAndUnknownFactoryTypes()
     {
         var root = CreatePackage(assembly: "../adapter.dll");
-        try {
-            var traversal = Assert.Throws<InvalidDataException>(() =>
-                new AuthoritativeGameHostAdapterPackageLoader().LoadDirectory(root));
-            Assert.Contains("canonical package-relative", traversal.Message, StringComparison.Ordinal);
-        } finally {
-            Directory.Delete(root, recursive: true);
-        }
+        var traversal = Assert.Throws<InvalidDataException>(() =>
+            new AuthoritativeGameHostAdapterPackageLoader().LoadDirectory(root));
+        Assert.Contains("canonical package-relative", traversal.Message, StringComparison.Ordinal);
 
         root = CreatePackage(factoryType: "Devilution.AdapterFixture.MissingFactory");
-        try {
-            var missing = Assert.Throws<InvalidDataException>(() =>
-                new AuthoritativeGameHostAdapterPackageLoader().LoadDirectory(root));
-            Assert.Contains("missing factory type", missing.Message, StringComparison.Ordinal);
-        } finally {
-            Directory.Delete(root, recursive: true);
-        }
+        var missing = Assert.Throws<InvalidDataException>(() =>
+            new AuthoritativeGameHostAdapterPackageLoader().LoadDirectory(root));
+        Assert.Contains("missing factory type", missing.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void LoadsTheProductionDiabloAdapterPackageWithItsPrivateClosure()
     {
         var root = CreateProductionDiabloPackage();
-        try {
-            var package = new AuthoritativeGameHostAdapterPackageLoader().LoadDirectory(root);
+        var package = new AuthoritativeGameHostAdapterPackageLoader().LoadDirectory(root);
 
-            Assert.Equal("godevilution.diablo.package", package.Factory.Id);
-            var catalog = new AuthoritativeGameHostAdapterCatalog(
-                [package.Factory],
-                package.Factory.Id);
-            Assert.Single(catalog.CreateBuiltInModules());
-        } finally {
-            Directory.Delete(root, recursive: true);
-        }
+        Assert.Equal("godevilution.diablo.package", package.Factory.Id);
+        var catalog = new AuthoritativeGameHostAdapterCatalog(
+            [package.Factory],
+            package.Factory.Id);
+        Assert.Single(catalog.CreateBuiltInModules());
     }
 
     [Fact]
     public void RejectsAProductionPackageWithAnIncompatibleSharedContract()
     {
         var root = CreateProductionDiabloPackage(protocolSha256: new string('0', 64));
-        try {
-            var exception = Assert.Throws<InvalidDataException>(() =>
-                new AuthoritativeGameHostAdapterPackageLoader().LoadDirectory(root));
+        var exception = Assert.Throws<InvalidDataException>(() =>
+            new AuthoritativeGameHostAdapterPackageLoader().LoadDirectory(root));
 
-            Assert.Contains("SHA-256", exception.Message, StringComparison.Ordinal);
-        } finally {
-            Directory.Delete(root, recursive: true);
-        }
+        Assert.Contains("SHA-256", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -98,65 +78,48 @@ public sealed class AuthoritativeGameHostAdapterPackageLoaderTests
     {
         var previous = CreateProductionDiabloPackage();
         var candidate = CreateProductionDiabloPackage();
-        try {
-            var loader = new AuthoritativeGameHostAdapterPackageLoader();
-            var loadedPrevious = loader.LoadDirectory(previous);
-            RewritePrivateClosure(candidate);
+        var loader = new AuthoritativeGameHostAdapterPackageLoader();
+        var loadedPrevious = loader.LoadDirectory(previous);
+        RewritePrivateClosure(candidate);
 
-            var exception = Assert.Throws<InvalidDataException>(() =>
-                loader.LoadDirectory(candidate));
+        var exception = Assert.Throws<InvalidDataException>(() =>
+            loader.LoadDirectory(candidate));
 
-            Assert.Contains("unsupported private assembly", exception.Message, StringComparison.Ordinal);
-            var reloadedPrevious = loader.LoadDirectory(previous);
-            Assert.Equal(loadedPrevious.PackageId, reloadedPrevious.PackageId);
-            Assert.Equal(loadedPrevious.PackageVersion, reloadedPrevious.PackageVersion);
-            Assert.Equal(loadedPrevious.AssemblySha256, reloadedPrevious.AssemblySha256);
-        } finally {
-            Directory.Delete(previous, recursive: true);
-            Directory.Delete(candidate, recursive: true);
-        }
+        Assert.Contains("unsupported private assembly", exception.Message, StringComparison.Ordinal);
+        var reloadedPrevious = loader.LoadDirectory(previous);
+        Assert.Equal(loadedPrevious.PackageId, reloadedPrevious.PackageId);
+        Assert.Equal(loadedPrevious.PackageVersion, reloadedPrevious.PackageVersion);
+        Assert.Equal(loadedPrevious.AssemblySha256, reloadedPrevious.AssemblySha256);
     }
 
     [Fact]
     public void RejectsAnUnlistedPrivateDependency()
     {
         var root = CreatePackage(includeDependency: false);
-        try {
-            var exception = Assert.Throws<InvalidDataException>(() =>
-                new AuthoritativeGameHostAdapterPackageLoader().LoadDirectory(root));
+        var exception = Assert.Throws<InvalidDataException>(() =>
+            new AuthoritativeGameHostAdapterPackageLoader().LoadDirectory(root));
 
-            Assert.Contains("list every private dependency", exception.Message, StringComparison.Ordinal);
-        } finally {
-            Directory.Delete(root, recursive: true);
-        }
+        Assert.Contains("list every private dependency", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void RejectsAPrivateDependencyHashMismatch()
     {
         var root = CreatePackage(dependencySha256: new string('0', 64));
-        try {
-            var exception = Assert.Throws<InvalidDataException>(() =>
-                new AuthoritativeGameHostAdapterPackageLoader().LoadDirectory(root));
+        var exception = Assert.Throws<InvalidDataException>(() =>
+            new AuthoritativeGameHostAdapterPackageLoader().LoadDirectory(root));
 
-            Assert.Contains("SHA-256", exception.Message, StringComparison.Ordinal);
-        } finally {
-            Directory.Delete(root, recursive: true);
-        }
+        Assert.Contains("SHA-256", exception.Message, StringComparison.Ordinal);
     }
 
-    private static string CreatePackage(
+    private string CreatePackage(
         string assembly = "adapter.dll",
         string? assemblySha256 = null,
         string factoryType = "Devilution.AdapterFixture.PackagedTestAdapterFactory",
         bool includeDependency = true,
         string? dependencySha256 = null)
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-adapter-package-tests",
-            Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
+        var root = testDirectory.CreateSubdirectory(Guid.NewGuid().ToString("N")).FullName;
         var sourceAssembly = typeof(PackagedTestAdapterFactory).Assembly.Location;
         File.Copy(sourceAssembly, Path.Combine(root, "adapter.dll"));
         assemblySha256 ??= Convert.ToHexString(
@@ -190,13 +153,9 @@ public sealed class AuthoritativeGameHostAdapterPackageLoaderTests
         return root;
     }
 
-    private static string CreateProductionDiabloPackage(string? protocolSha256 = null)
+    private string CreateProductionDiabloPackage(string? protocolSha256 = null)
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-adapter-package-tests",
-            Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
+        var root = testDirectory.CreateSubdirectory(Guid.NewGuid().ToString("N")).FullName;
         var files = new[] {
             ("adapter.dll", typeof(Godevilution.Server.Diablo.Package.PackagedDiabloAuthoritativeGameHostAdapterFactory).Assembly.Location),
             ("server-diablo.dll", typeof(Devilution.Server.Gameplay.DiabloAuthoritativeGameHostAdapterFactory).Assembly.Location),

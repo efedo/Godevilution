@@ -41,11 +41,7 @@ public sealed class AuthoritativeWorldSeedStoreTests
     [Fact]
     public async Task ConcurrentStoreInstancesShareOneGeneratedSeed()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-world-seed-tests",
-            Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
+        var root = CreateRoot();
         try {
             var stores = Enumerable.Range(0, 16)
                 .Select(_ => new AuthoritativeWorldSeedStore(root))
@@ -87,10 +83,7 @@ public sealed class AuthoritativeWorldSeedStoreTests
 
     private static string CreateRoot()
     {
-        var root = Path.Combine(
-            Path.GetTempPath(),
-            "godevilution-world-seed-tests",
-            Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), $"godevilution-world-seed-tests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
         return root;
     }

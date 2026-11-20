@@ -12,7 +12,7 @@ contracts stay in their existing guides.
 
 - Depth journeys refresh melee aim before spending a swing, credit new ground on detours, and fight from cover instead of advancing into packs or incoming acid.
 - Headless journeys reuse locked Godot imports. Town Smoke exercises the shared Town controls at 200 Hz before a section run.
-- Launches remove their staged projects and retain bounded logs. Test assemblies clean their owned temp roots, and CI checks for stale temp data.
+- Launches remove their staged projects and retain bounded logs. Test assemblies clean their owned temp roots, and CI checks for stale temp data. Server persistence and package fixtures dispose their test directories, and launcher fragments load the temp-owner helper.
 
 - Native melee publishes during swings and retains its aim through cohort restore. Deathspit keeps its selected enemy, elemental melee uses the swing cell, portals enter before missile advancement, and blocked short returns resume stair recovery.
 
