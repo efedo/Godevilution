@@ -217,7 +217,7 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
   Setup schema 15 combines A2 and A3. GPU comparison awaits the
   art/audio/menu pass.
 - B1 adds positional effects, streamed speech/music and persisted bus settings. Schema 17 validates the
-  published audio identity and inventory alongside the art packs. Effects refill on an audio worker.
+  published audio identity and inventory alongside the art packs. One worker refills all four audio outputs.
   Launches stage selected packs, and setup reclaims art once all current markers and leases release it.
 - B2 publishes scoped native cues with the chosen variant. B3 plays live, admitted cues and footsteps
   through the native mixer and stops speech on dismissal or scene change. B2 review aligned shared

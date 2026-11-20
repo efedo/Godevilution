@@ -9,7 +9,7 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed class NativeAudioOptionsIntegrationTests : IDisposable
 {
     private readonly string root = Directory.CreateTempSubdirectory("music-options-").FullName;
-    private readonly NativeAudioMixer mixer = new();
+    private readonly NativeAudioMixer mixer = new(automaticRefill: false);
 
     [Fact]
     public void OpeningFailureRetriesOnTheNextFloorOfTheSameFamily()
@@ -119,22 +119,21 @@ public sealed class NativeAudioOptionsIntegrationTests : IDisposable
     {
         InstallPack();
         var output = mixer.Children.OfType<AudioStreamPlayer>().Single(player => player.Name == "MovieAudio");
-        output.TestBufferCapacity = 960; // 120 ms at 8 kHz.
         output.TrackBuffer = true;
         var time = new ManualTimeProvider();
         var clock = new NativeMovieClock(new(4, 4, 10, 10000), loop: true, time);
         clock.Start();
         Assert.True(mixer.StartMovieStream(NativeWaveReader.Open(MovieWave()), clock));
         Tick();
-        Assert.Equal(960, output.Playback!.BufferedFrames);
+        Assert.InRange(output.Playback!.BufferedFrames, 2400, 2999);
         Assert.Equal(0f, output.Playback.FirstPushed!.Value.X);
 
-        if (drained) output.Playback.Drain();
+        if (drained) output.Playback.Consume(output.Playback.BufferedFrames);
         time.AdvanceMilliseconds(375); // Frame 4 and PCM frame 3000, past the old buffer.
         Assert.Equal(4, clock.Position()!.Value.Frame);
-        Tick();
+        mixer._Process(0);
         Assert.Equal(3000 / 32768f, output.Playback!.FirstPushed!.Value.X);
-        Assert.Equal(drained ? 1 : 2, output.Starts);
+        Assert.Equal(2, output.Starts);
 
         time.AdvanceMilliseconds(750); // The video is 1 s long, the PCM track is longer.
         Assert.Equal(new NativeMoviePosition(1, 2, 12500), clock.Position());
@@ -147,7 +146,6 @@ public sealed class NativeAudioOptionsIntegrationTests : IDisposable
     {
         InstallPack();
         var output = mixer.Children.OfType<AudioStreamPlayer>().Single(player => player.Name == "MovieAudio");
-        output.TestBufferCapacity = 960;
         output.TrackBuffer = true;
         var time = new ManualTimeProvider();
         var logo = new NativeMovieClock(new(4, 4, 10, 10000), loop: false, time);
@@ -186,6 +184,75 @@ public sealed class NativeAudioOptionsIntegrationTests : IDisposable
         writer.Write(frames * 2);
         for (var index = 0; index < frames; index++) writer.Write((short)index);
         return stream;
+    }
+
+    [Fact]
+    public void ProducerPrimesAndRefillsAllOutputsAcrossDummyBurstsWithoutRenderFrames()
+    {
+        InstallPack();
+        var players = mixer.Children.OfType<AudioStreamPlayer>().ToArray();
+        const int driverBurst = 4096;
+        foreach (var player in players) player.TrackBuffer = true;
+        Assert.Equal(Timeout.Infinite, mixer.RefillAudio());
+        Assert.True(mixer.PlayEffect("sfx/Walk"));
+        Assert.True(mixer.PlayDialogue("TEXT_SPEECH"));
+        Assert.True(mixer.PlayMusic(NativeMusicTrack.Town));
+        var time = new ManualTimeProvider();
+        var clock = new NativeMovieClock(new(4, 4, 10, 10000), loop: false, time);
+        Assert.True(mixer.StartMovieStream(NativeWaveReader.Open(MovieWave()), clock));
+        clock.Start();
+
+        for (var pass = 0; pass < 3; pass++) {
+            // The audio driver can mix immediately and the worker can then
+            // miss two wakes' worth of driver callbacks under load.
+            foreach (var player in players) {
+                var playback = player.Playback!;
+                var sourceFrames = (int)Math.Ceiling(3 * driverBurst * player.Stream!.MixRate / AudioServer.GetMixRate() / 128) * 128;
+                playback.Consume(sourceFrames + (pass == 0 ? 128 : 0));
+                Assert.Equal(0, playback.Skips);
+            }
+            time.AdvanceMilliseconds(280);
+            Assert.Equal(NativeAudioRefillPlan.WakeMilliseconds, mixer.RefillAudio());
+        }
+        // The one-shot streams end while the render thread is still stalled.
+        // Their silence pad lasts until normal scene processing retires them.
+        foreach (var player in players) Assert.Equal(1, player.Starts);
+        Assert.True(mixer.IsEffectPlaying("sfx/Speech"));
+        foreach (var player in players) player.Playback!.Consume(player.Playback.BufferedFrames);
+        mixer.RefillAudio();
+        Assert.False(mixer.IsEffectPlaying("sfx/Speech"));
+        mixer._Process(0);
+        Assert.False(Speech.Playing);
+        Assert.False(players.Single(player => player.Name == "Effects").Playing);
+        Assert.True(Music.Playing);
+    }
+
+    [Fact]
+    public void MovieWorkerPadsShortAudioAndWrapsOnVideoLengthWithoutRestartingAfterASkippedFrame()
+    {
+        InstallPack();
+        var output = mixer.Children.OfType<AudioStreamPlayer>().Single(player => player.Name == "MovieAudio");
+        output.TrackBuffer = true;
+        var time = new ManualTimeProvider();
+        // A 200 ms video at 8 kHz, with only two samples of audio.
+        var clock = new NativeMovieClock(new(4, 4, 5, 4000), loop: true, time);
+        var wave = NativeAudioTestWave.Pcm([160, 192], rate: 8000);
+        Assert.True(mixer.StartMovieStream(NativeWaveReader.Open(new MemoryStream(wave)), clock));
+        clock.Start();
+        var playback = output.Playback!;
+        Assert.Equal(0.25f, playback.Submitted[0].X);
+        Assert.Equal(0.50f, playback.Submitted[1].X);
+        Assert.Equal(0, playback.Submitted[1599].X);
+        Assert.Equal(0.25f, playback.Submitted[1600].X);
+
+        playback.Consume(2016);
+        mixer.RefillAudio();
+        Assert.Equal(0.25f, playback.Submitted[3200].X);
+        Assert.Equal(0, playback.Skips);
+        time.AdvanceMilliseconds(250);
+        mixer._Process(0);
+        Assert.Same(playback, output.Playback);
+        Assert.Equal(1, output.Starts);
     }
 
     [Fact]
@@ -387,7 +454,11 @@ public sealed class NativeAudioOptionsIntegrationTests : IDisposable
 
     private AudioStreamPlayer Music => mixer.Children.OfType<AudioStreamPlayer>().Single(player => player.Name == "Music");
     private AudioStreamPlayer Speech => mixer.Children.OfType<AudioStreamPlayer>().Single(player => player.Name == "Speech");
-    private void Tick() { if (mixer.IsProcessing) mixer._Process(NativeMusicTransition.FadeSeconds); }
+    private void Tick()
+    {
+        mixer.RefillAudio();
+        if (mixer.IsProcessing) mixer._Process(NativeMusicTransition.FadeSeconds);
+    }
     private static NativeMusicScene Scene(int level) => new(level, GameMode.SinglePlayer, false, false, false, true, true);
     private static Node Row(Node menu, string title) => Descendants(menu)
         .OfType<HBoxContainer>().Single(row => row.Children.OfType<Label>().Any(label => label.Text == title));

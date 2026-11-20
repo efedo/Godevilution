@@ -15,13 +15,16 @@ internal sealed class NativeMovieClock(NativeMovieVideo video, bool loop, TimePr
     internal const int UnitsPerSecond = 100000;
     private readonly TimeProvider source = time ?? TimeProvider.System;
     private long start;
+    private long Duration => (long)video.FrameTime * video.Frames;
+    public bool Loops => loop;
+    public long AudioFramesPerLoop(int rate) => (Duration * rate + UnitsPerSecond - 1) / UnitsPerSecond;
     public void Start() => start = source.GetTimestamp();
 
     // Frame numbers are one-based, like NativeMovieReader.Position.
     public NativeMoviePosition? Position()
     {
         var elapsed = Math.Max(0, source.GetElapsedTime(start).Ticks) / (TimeSpan.TicksPerSecond / UnitsPerSecond);
-        var duration = (long)video.FrameTime * video.Frames;
+        var duration = Duration;
         if (!loop && elapsed >= duration) return null;
         return new(elapsed / duration, (int)(elapsed % duration / video.FrameTime) + 1, elapsed % duration);
     }

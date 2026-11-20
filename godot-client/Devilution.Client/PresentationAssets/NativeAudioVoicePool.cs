@@ -85,6 +85,8 @@ internal sealed class NativeAudioVoicePool(int mixRate, int capacity = 64)
         return count;
     }
 
+    public void AdvanceSilence(int frames) => NextFrame += frames;
+
     public void Stop() => Array.Clear(voices);
 }
 

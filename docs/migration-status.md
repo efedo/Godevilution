@@ -14,7 +14,7 @@ copies, per-run diaries or repeated verification transcripts here.
   cursors, loot labels and the Town/L1-L16 automap. Per-viewer discovery survives a cold resume. Screen/menu flows and live visual checks remain open.
 
 - B1 imports and validates native audio. Schema 17 binds the published pack ID and checks required clips.
-  Effects refill independently of rendering. Clip IDs are case-sensitive `sfx/<SfxID>` (symbol from `effects.tsv`),
+  Primed, driver-sized queues keep effects, speech, music and movie audio refilling independently of rendering. Clip IDs are case-sensitive `sfx/<SfxID>` (symbol from `effects.tsv`),
   `monster/<zero-based monstdat row>/<attack|hit|death|special>/<1|2>`, and `music/<intro|town|cathedral|catacombs|caves|hell|nest|crypt>`.
   Dialogue resolves `TEXT_*` to its SfxID through `textdat.tsv`. B2/B3 pass the already chosen variant.
 - B4 selects music from the menu or admitted level, stops it before known cross-family loads and retries failed tracks

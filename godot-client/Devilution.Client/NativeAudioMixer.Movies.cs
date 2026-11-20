@@ -13,11 +13,12 @@ internal sealed partial class NativeAudioMixer
     private int movieBusIndex;
     private NativeMovieClock? movieClock;
     private NativeMoviePosition moviePosition;
+    private long movieQueuedFrame, movieFramesPerLoop;
 
     private void InstallMovieOutput()
     {
         movieBusIndex = EnsureBus(MovieBus);
-        movieOutput = CreateOutput("MovieAudio", MovieBus);
+        movieOutput = CreateOutput("MovieAudio", MovieBus, ReadMovieFrames);
     }
 
     private void RefreshMovieVolume()
@@ -30,56 +31,65 @@ internal sealed partial class NativeAudioMixer
 
     public bool StartMovieStream(NativeWaveReader input, NativeMovieClock clock)
     {
-        StopMovieStream();
-        movie.Replace(input, NumericsVector.One, loop: false);
-        if (!movieOutput.Begin(movie.SampleRate)) {
-            movie.Dispose();
-            Diagnostic = "Godot could not start native movie audio.";
-            return false;
-        }
-        // Queue the opening samples before the screen starts the media clock.
-        // A handoff after this frame's mixer update must start at sample zero.
-        if (!FeedStream(movie, movieOutput, "native movie", keepOpenAtEnd: true)) {
+        lock (refillGate) {
+            StopMovieStream();
+            movie.Replace(input, NumericsVector.One, loop: false);
+            movieClock = clock;
+            moviePosition = new(0, 1, 0);
+            movieQueuedFrame = 0;
+            movieFramesPerLoop = clock.AudioFramesPerLoop(movie.SampleRate);
+            if (StartOutputLocked(movieOutput, movie.SampleRate, "native movie")) return true;
             StopMovieStream();
             return false;
         }
-        movieClock = clock;
-        moviePosition = new(0, 1, 0);
-        SetProcess(true);
-        return true;
     }
 
     public void StopMovieStream()
     {
-        movieClock = null;
-        movieOutput.Stop();
-        movie.Dispose();
+        lock (refillGate) {
+            movieClock = null;
+            movieOutput.Stop();
+            movie.Dispose();
+        }
     }
 
-    private void UpdateMovieStream()
+    private int ReadMovieFrames(Span<NumericsVector> frames)
+    {
+        var written = 0;
+        while (written < frames.Length && (movieClock!.Loops || movieQueuedFrame < movieFramesPerLoop)) {
+            var offset = movieQueuedFrame % movieFramesPerLoop;
+            var count = (int)Math.Min(frames.Length - written, movieFramesPerLoop - offset);
+            var filled = movie.Read(frames.Slice(written, count));
+            // A movie's audio track may run short. Pad to the video period and
+            // wrap at that boundary even when no render frames are processed.
+            frames.Slice(written + filled, count - filled).Clear();
+            written += count;
+            movieQueuedFrame += count;
+            if (offset + count == movieFramesPerLoop) movie.SeekFrame(0);
+        }
+        return written;
+    }
+
+    private void UpdateMovieStreamLocked()
     {
         if (movieClock is null) return;
-        if (movieClock.Position() is not { } position) {
+        if (ReportFailure(movieOutput) || movieClock.Position() is not { } position) {
             StopMovieStream();
             return;
         }
 
-        var expected = position.AudioFrame(movie.SampleRate, movie.Length);
-        var buffered = movieOutput.BufferedFrames;
-        var wrapped = position.Loop != moviePosition.Loop;
-        var pastBuffer = buffered == 0 && expected > movie.Position;
-        if (wrapped || pastBuffer || position.SkippedSince(moviePosition) && expected > movie.Position - buffered) {
-            // Discard queued audio from skipped video frames and seek to the same
-            // presentation time even if a render stall drained the ring entirely.
-            if (buffered > 0 && !movieOutput.Begin(movie.SampleRate)) {
-                Diagnostic = "Godot could not resynchronize native movie audio.";
+        var offset = position.AudioFrame(movie.SampleRate, int.MaxValue);
+        var expected = position.Loop * movieFramesPerLoop + offset;
+        if (expected > movieQueuedFrame && (position.SkippedSince(moviePosition) || movieOutput.BufferedFrames == 0)) {
+            // A video frame skip needs a seek only if audio itself fell past
+            // the submitted timeline. An ordinary render stall leaves it queued.
+            movieQueuedFrame = expected;
+            movie.SeekFrame(offset);
+            if (!StartOutputLocked(movieOutput, movie.SampleRate, "native movie")) {
                 StopMovieStream();
                 return;
             }
-            movie.SeekFrame(expected);
         }
         moviePosition = position;
-        if (!FeedStream(movie, movieOutput, "native movie", keepOpenAtEnd: true))
-            StopMovieStream();
     }
 }

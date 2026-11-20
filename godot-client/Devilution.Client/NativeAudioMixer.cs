@@ -11,18 +11,13 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
     public const string EnvironmentVariable = "GODEVILUTION_NATIVE_AUDIO_PACK";
     public const string MusicBus = "Music";
     public const string SoundEffectsBus = "SFX";
-    private const int BlockFrames = 1024;
-
     private readonly Dictionary<string, NativeWaveSample> samples = new(StringComparer.Ordinal);
-    private readonly StereoFrame[] block = new StereoFrame[BlockFrames];
-    private readonly Vector2[] godotBlock = new Vector2[BlockFrames];
     private readonly NativeAudioStreamVoice speech = new();
     private readonly NativeAudioStreamVoice music = new();
     private Output speechOutput = null!, musicOutput = null!;
     private int sfxBus, musicBus;
     private string? playingSpeech;
     private readonly NativeMusicTransition musicTransition = new();
-    private string? playingMusic;
     private int? admittedMusicLevel;
     private bool musicFailed;
     private bool focusMuted, quietWorld, movieActive;
@@ -38,10 +33,12 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
         sfxBus = EnsureBus(SoundEffectsBus);
         musicBus = EnsureBus(MusicBus);
         mixRate = (int)AudioServer.GetMixRate();
+        driverBurstFrames = NativeAudioRefillPlan.DriverBurstFrames(mixRate,
+            AudioServer.GetDriverName() == "Dummy", AudioServer.GetOutputLatency());
         voices = new NativeAudioVoicePool(mixRate);
-        effectOutput = CreateOutput("Effects", SoundEffectsBus);
-        speechOutput = CreateOutput("Speech", SoundEffectsBus);
-        musicOutput = CreateOutput("Music", MusicBus);
+        effectOutput = CreateOutput("Effects", SoundEffectsBus, ReadEffectFrames);
+        speechOutput = CreateOutput("Speech", SoundEffectsBus, speech.Read);
+        musicOutput = CreateOutput("Music", MusicBus, music.Read);
         InstallMovieOutput();
         pack = LoadPack();
         SetSettings(Settings);
@@ -127,19 +124,28 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
         => !quietWorld && Catalog?.TryGetDialogue(textId, out var clip) == true && PlayEffect(clip, tiles, singleVoice: false);
 
     public bool IsEffectPlaying(string id)
-        => playingSpeech == id && speechOutput.Active || IsSamplePlaying(id);
+    {
+        lock (refillGate)
+            return playingSpeech == id && speechOutput.Active && speechOutput.Failure is null
+                && (!speech.AtEnd || speechOutput.PendingAudioFrames > 0)
+                || voices.IsPlaying(id, voices.NextFrame - effectOutput.BufferedFrames);
+    }
 
     public void StopSpeech()
     {
-        speechOutput.Stop();
-        speech.Dispose();
-        playingSpeech = null;
+        lock (refillGate) {
+            speechOutput.Stop();
+            speech.Dispose();
+            playingSpeech = null;
+        }
     }
 
     public void StopEffects()
     {
-        StopSpeech();
-        lock (effectGate) StopEffectOutputLocked();
+        lock (refillGate) {
+            StopSpeech();
+            StopEffectOutputLocked();
+        }
     }
 
     /** Starts one independently streamed loop. Repeating the current request keeps playback position. */
@@ -187,12 +193,23 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
 
     public override void _Process(double delta)
     {
-        var effectsActive = RetireEffectOutput();
-        UpdateMovieStream();
-        if (speechOutput.Active && !FeedStream(speech, speechOutput, playingSpeech!)) StopSpeech();
+        lock (refillGate) {
+            RetireEffectOutputLocked();
+            if (speechOutput.Active && (ReportFailure(speechOutput) || speech.AtEnd && speechOutput.PendingAudioFrames == 0))
+                StopSpeech();
+            if (ReportFailure(musicOutput)) FailMusic();
+            UpdateMovieStreamLocked();
+        }
         if (!MusicMuted && !musicFailed && Catalog is { } catalog) UpdateMusic(delta, catalog);
-        if (!effectsActive && !speechOutput.Active && !musicOutput.Active && !movieOutput.Active
+        if (!effectOutput.Active && !speechOutput.Active && !musicOutput.Active && !movieOutput.Active
             && (MusicMuted || musicFailed || Catalog is null || musicTransition.Current == musicTransition.Target)) SetProcess(false);
+    }
+
+    private bool ReportFailure(Output output)
+    {
+        if (output.Failure is not { } error) return false;
+        Diagnostic = error;
+        return true;
     }
 
     private void UpdateMusic(double delta, NativeAudioCatalog catalog)
@@ -212,24 +229,20 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
                 }
             }
         }
-        if (musicOutput.Active) {
-            if (previous != musicTransition.Current || previousGain != musicTransition.Gain)
-                musicOutput.SetGain(musicTransition.Gain);
-            if (!FeedStream(music, musicOutput, playingMusic!)) FailMusic();
-        }
+        if (musicOutput.Active && (previous != musicTransition.Current || previousGain != musicTransition.Gain))
+            musicOutput.SetGain(musicTransition.Gain);
     }
 
     private bool BeginMusic(NativeAudioClip clip)
     {
         if (!BeginStream(clip, music, musicOutput, StereoFrame.One, loop: true)) return false;
-        playingMusic = clip.Id;
         musicOutput.SetGain(musicTransition.Gain);
         return true;
     }
 
     public override void _ExitTree()
     {
-        CloseEffectThread();
+        CloseRefillThread();
         // Godot stops the child outputs as they exit. Close files and release the decoded clips here.
         speech.Dispose();
         music.Dispose();
@@ -270,55 +283,27 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
 
     private bool BeginStream(NativeAudioClip clip, NativeAudioStreamVoice voice, Output output, StereoFrame gain, bool loop)
     {
+        NativeWaveReader input;
         try {
-            voice.Replace(pack!.OpenStream(clip), gain, loop);
-            if (output.Begin(voice.SampleRate)) {
-                SetProcess(true);
-                return true;
-            }
-            Diagnostic = $"Godot could not start {clip.Id}.";
+            input = pack!.OpenStream(clip);
         } catch (Exception error) when (IsAudioFileError(error)) {
             Diagnostic = $"Cannot stream {clip.Id}: {error.Message}";
+            return false;
         }
-        voice.Dispose();
-        return false;
-    }
-
-    private bool FeedStream(NativeAudioStreamVoice voice, Output output, string id, bool keepOpenAtEnd = false)
-    {
-        try {
-            var framesAvailable = output.FramesAvailable;
-            while (!voice.AtEnd && framesAvailable > 0) {
-                var count = voice.Read(block.AsSpan(0, Math.Min(framesAvailable, BlockFrames)));
-                if (!Submit(output, count)) {
-                    Diagnostic = $"Godot refused audio frames for {id}.";
-                    return false;
-                }
-                framesAvailable -= count;
-            }
-            return keepOpenAtEnd || !voice.AtEnd || output.BufferedFrames > 0;
-        } catch (Exception error) when (IsAudioFileError(error)) {
-            Diagnostic = $"Cannot stream {id}: {error.Message}";
+        lock (refillGate) {
+            voice.Replace(input, gain, loop);
+            if (StartOutputLocked(output, voice.SampleRate, clip.Id)) return true;
+            voice.Dispose();
             return false;
         }
     }
 
-    private bool Submit(Output output, int count)
-    {
-        ConvertSampleFrames(block, godotBlock, count);
-        return output.Push(godotBlock.AsSpan(0, count));
-    }
-
-    private static void ConvertSampleFrames(StereoFrame[] source, Vector2[] target, int count)
-    {
-        for (var i = 0; i < count; i++) target[i] = new Vector2(source[i].X, source[i].Y);
-    }
-
     private void StopMusicOutput()
     {
-        playingMusic = null;
-        musicOutput.Stop();
-        music.Dispose();
+        lock (refillGate) {
+            musicOutput.Stop();
+            music.Dispose();
+        }
     }
 
     private NativeAudioPack? LoadPack()
@@ -340,13 +325,6 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
     private static bool IsAudioFileError(Exception error)
         => error is IOException or UnauthorizedAccessException or InvalidDataException;
 
-    private Output CreateOutput(string name, string bus)
-    {
-        var player = new AudioStreamPlayer { Name = name, Bus = bus };
-        AddChild(player);
-        return new Output(player);
-    }
-
     private static int EnsureBus(string name)
     {
         var index = AudioServer.GetBusIndex(name);
@@ -361,44 +339,5 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
     {
         AudioServer.SetBusVolumeDb(index, NativeAudioSettings.BusDecibels(volume));
         AudioServer.SetBusMute(index, muted);
-    }
-
-    private sealed class Output(AudioStreamPlayer player)
-    {
-        private AudioStreamGeneratorPlayback? playback;
-        private int capacity;
-        public int Capacity => capacity;
-        public bool Active => playback is not null;
-        public int FramesAvailable => playback?.GetFramesAvailable() ?? 0;
-        public int BufferedFrames => capacity - FramesAvailable;
-
-        public bool Begin(int rate)
-        {
-            Stop();
-            if (player.Stream is not AudioStreamGenerator generator || generator.MixRate != rate) {
-                player.Stream = new AudioStreamGenerator {
-                    MixRateMode = AudioStreamGenerator.AudioStreamGeneratorMixRate.Custom,
-                    MixRate = rate, BufferLength = 0.12f,
-                };
-            }
-            player.Play();
-            playback = player.GetStreamPlayback() as AudioStreamGeneratorPlayback;
-            capacity = FramesAvailable;
-            if (capacity > 0) return true;
-            Stop();
-            return false;
-        }
-
-        public void SetGain(float gain) => player.VolumeDb = Mathf.LinearToDb(Math.Max(gain, 0.0001f));
-
-        public bool Push(ReadOnlySpan<Vector2> frames) => playback?.PushBuffer(frames) == true;
-
-        public void Stop()
-        {
-            if (playback is not null || player.Playing) player.Stop();
-            playback?.Dispose();
-            playback = null;
-            capacity = 0;
-        }
     }
 }
