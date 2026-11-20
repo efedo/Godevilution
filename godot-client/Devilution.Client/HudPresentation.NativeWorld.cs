@@ -72,9 +72,9 @@ public partial class HudPresentation
             nativeMapGeometry = null;
             nativeLastDialogue = null;
             nativeEventEnd = 0;
+            ResetNativeTownStore();
             nativeDialogue?.Hide();
             CloseNativeGoldSplit();
-            ResetNativeTownStore();
             nativeService = default;
             hudChanges.Invalidate();
             HideNativeRightPanel();
@@ -105,6 +105,7 @@ public partial class HudPresentation
                 nativeMapCanvas.QueueRedraw();
             }
         }
+        UpdateNativeDialogueScroll();
         UpdateNativePointer(menu || !Visible, busy ? NativePointerMode.Busy : NativeItemTool(pointerMode));
         UpdateNativeGround(world, snapshot, menu || !Visible);
     }
@@ -133,7 +134,7 @@ public partial class HudPresentation
         if (NativeOwnedItemTargeting) ClearSelectedItem();
         else if (nativeGoldSplit?.Visible == true) CloseNativeGoldSplit();
         else if (nativeDialogue?.Visible == true) nativeDialogue.Hide();
-        else if (nativeTownStore?.Visible == true) DismissNativeTownStore();
+        else if (nativeTownStore?.Visible == true) BackNativeTownStore();
         else if (nativeTalkOpen) { ActivateNativePanelButton(6); return true; }
         else if (nativeMap.Open) { nativeMap.Close(); nativeMapCanvas!.Hide(); }
         else if (nativeRightPanel?.Visible == true) HideNativeRightPanel();

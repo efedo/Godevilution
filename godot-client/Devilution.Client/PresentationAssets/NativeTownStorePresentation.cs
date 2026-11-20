@@ -71,10 +71,47 @@ internal static class NativeTownStorePresentation
             || item.ItemType is not (0 or 10 or 11) && item.ItemClass is not (3 or 4 or 5);
     }
 
+    internal static bool ShowAdmittedStore(bool connected, uint activeStore, uint displayedStore,
+        bool nativeStoreOpen, bool temporaryTrade)
+        => connected && activeStore != 0 && !temporaryTrade
+            && (!nativeStoreOpen || activeStore != displayedStore);
+
+    internal static uint? SalePrice(StoreSnapshot stock, PlayerItemReference reference, ItemStateSnapshot item)
+    {
+        if (stock.Quotes?.Items.Any(row => row.Sell is not null) == true) {
+            var price = stock.Quotes.Items.FirstOrDefault(row => row.Item == reference)?.Sell;
+            return price is { RejectReason: CommandRejectReason.Unspecified } ? price.Price : null;
+        }
+        // Older servers have no sale quote. The vanilla store uses base or identified value divided by four.
+        if (!AcceptsSale(stock, reference, item)) return null;
+        var value = item.Magical != 0 && item.Identified ? item.IdentifiedValue : item.Value;
+        return (uint)Math.Max(1, value / 4);
+    }
+
+    internal static NativeUiRect PriceColumn(NativeUiRect row, int scrollBarWidth)
+        => new(row.Right - scrollBarWidth - 94, row.Y, 86, row.Height);
+
     internal static NativeUiRect Place(int width, int playHeight, bool list)
     {
         // DrawSTextBack is the narrow right-hand frame; item lists use DrawQTextBack.
         var boxWidth = list ? 591 : 271;
         return new(width / 2 + (list ? -boxWidth / 2 : 24), Math.Max(0, (playHeight - 303) / 2), boxWidth, 303);
+    }
+}
+
+internal readonly record struct NativeSaleOffer(uint StoreId, PlayerItemLocation Location, uint Slot,
+    uint Seed, uint ItemId, uint CreateInfo, int ItemIndex, uint Price);
+
+internal sealed class NativeSaleConfirmation
+{
+    internal NativeSaleOffer? Offer { get; private set; }
+    internal void Open(NativeSaleOffer offer) => Offer = offer;
+    internal void Cancel() => Offer = null;
+
+    internal bool TryConfirm(NativeSaleOffer? current)
+    {
+        var accepted = Offer is not null && Offer == current;
+        Cancel();
+        return accepted;
     }
 }

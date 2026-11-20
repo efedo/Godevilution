@@ -542,9 +542,11 @@ public sealed partial class DiabloWorldState
                     if (entityId is null || !brokenBarrelSet.Contains(entityId.Value))
                         staticObjectCells.Add(checked(position.Y * source.Width + position.X));
                 }
-                if (staticObjectCells.Count != source.StaticObjectBlockedCells.Count || nativePopulationPolicy.NativePaletteVariant.HasValue)
+                if (staticObjectCells.Count != source.StaticObjectBlockedCells.Count || nativePopulationPolicy.NativePaletteVariant.HasValue
+                    || nativePopulationPolicy.AutomapTiles.Count > 0)
                     projection = AuthoritativeCathedralDoors.CopyLevel(source, staticObjectBlocked: staticObjectCells,
-                        paletteVariant: nativePopulationPolicy.NativePaletteVariant);
+                        paletteVariant: nativePopulationPolicy.NativePaletteVariant,
+                        automapTiles: nativePopulationPolicy.AutomapTiles);
             } else if (hasCathedralDoors) {
                 var lights = source.NativePieceLayer.Select((piece, cell) => (piece, cell))
                     .Where(value => value.piece == 269).Select(value => value.cell).ToArray();

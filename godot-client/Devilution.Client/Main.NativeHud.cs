@@ -12,6 +12,9 @@ public partial class Main
 
     private void WireNativeHudCommands(HudPresentation presentation)
     {
+        presentation.NativeSpeakTopicSelected += symbol => Audio.PlayDialogue(symbol);
+        presentation.NativeSpeechDuration = symbol =>
+            Audio.Catalog is { } catalog && catalog.TryGetDialogue(symbol, out var clip) ? catalog.DurationSeconds(clip) : null;
         presentation.SplitGoldRequested += (item, amount) => QueueIfConnected(new Command {
             SplitGoldRequested = new SplitGoldRequested { Item = item, Amount = amount },
         });

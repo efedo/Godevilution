@@ -8,19 +8,11 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed class NativePanelRulesTests
 {
     [Fact]
-    public void CharacterCaptionsOccupyTheNativeLeftAndRightLabelFields()
+    public void CharacterValuesAreInsetInsideTheNativeCharCelFieldRims()
     {
-        var captions = NativeCharacterPanelLayout.Captions.ToDictionary(caption => caption.Text);
-        Assert.Equal(new(182, 163, 68, 24), captions["Armor class"].Bounds);
-        Assert.Equal(new(182, 191, 68, 24), captions["Chance To Hit"].Bounds);
-        Assert.Equal(new(182, 313, 68, 24), captions["Resist lightning"].Bounds);
-        Assert.Equal(new(9, 248, 76, 24), captions["Points to distribute"].Bounds);
-        Assert.Equal(new(10, 80, 198, 24), captions["Next level"].Bounds);
-        Assert.All(captions.Values, caption => {
-            Assert.InRange(caption.Bounds.X, 0, NativeHudGeometry.SideWidth);
-            Assert.InRange(caption.Bounds.Right, 0, NativeHudGeometry.SideWidth);
-            Assert.InRange(caption.Bounds.Bottom, 0, NativeHudGeometry.SideHeight);
-        });
+        Assert.Equal(new(14, 17, 140, 18), NativeCharacterPanelLayout.ValueArea(new(9, 14, 150, 24)));
+        Assert.Equal(new(258, 166, 47, 18), NativeCharacterPanelLayout.ValueArea(new(253, 163, 57, 24)));
+        Assert.Equal(new(140, 315, 35, 18), NativeCharacterPanelLayout.ValueArea(new(135, 312, 45, 24)));
         Assert.Equal(4, NativeHudGeometry.StatButtons.Length);
         for (var i = 0; i < 4; i++)
             Assert.True(NativeHudGeometry.StatButtons[i].Contains(157, NativeCharacterPanelLayout.AttributeRows[i] + 12));
@@ -78,15 +70,16 @@ public sealed class NativePanelRulesTests
         rogue.Equipment.Add(new EquippedItemSnapshot { State = new() { SpellLevelAdd = 2, StatFlag = true, Magical = 1 } });
 
         Assert.Equal(new(11, 18, 37, 38), NativeSpellbookDetails.Row(0).Icon);
-        Assert.Equal(new(50, 37, 251, 16), NativeSpellbookDetails.Row(0).Detail);
+        Assert.Equal(new(58, 37, 246, 16), NativeSpellbookDetails.Row(0).Detail);
         Assert.Equal(new(160, 320, 76, 29), NativeSpellbookDetails.Tab(2));
         Assert.Equal("Firebolt", NativeSpellbookDetails.Title(spell));
-        Assert.Equal("Level 3   Mana 7", NativeSpellbookDetails.Describe(spell, rogue, data));
+        Assert.Equal(("Mana: 7", "Level 3", "Damage: 4 - 13"), NativeSpellbookDetails.Describe(spell, rogue, data));
         Assert.Equal(480, NativeSpellbookDetails.ManaCost(spell, rogue, data));
         Assert.Equal(NativeSpellColor.Spell, NativeSpellIconPresentation.Color(spell, rogue, data));
         rogue.NativeMana--;
         Assert.Equal(NativeSpellColor.Invalid, NativeSpellIconPresentation.Color(spell, rogue, data));
-        Assert.Equal("Skill", NativeSpellbookDetails.Describe(spell with { Kind = CastSourceKind.Ability }, rogue, data));
+        Assert.Equal(("Skill", "", ""), NativeSpellbookDetails.Describe(spell with { Kind = CastSourceKind.Ability }, rogue, data));
+        Assert.Equal("Item Repair", NativeSpellbookDetails.Title(spell with { Kind = CastSourceKind.Ability, SpellId = 26 }));
     }
 
     [Fact]
@@ -126,5 +119,97 @@ public sealed class NativePanelRulesTests
         Assert.Equal([NativeStoreAction.Talk, NativeStoreAction.Stash], Menu(7, null));
         Assert.Equal(new(344, 24, 271, 303), NativeTownStorePresentation.Place(640, 352, list: false));
         Assert.Equal(new(25, 24, 591, 303), NativeTownStorePresentation.Place(640, 352, list: true));
+    }
+
+    [Fact]
+    public void SpellbookDisplaysNativeHealingDamageAndSpecialCasesWithoutRolling()
+    {
+        var player = new PlayerSnapshot { CharacterClassId = 0, CharacterLevel = 10,
+            Attributes = new() { Magic = new() { Current = 40 } } };
+        Assert.Equal("Heals: 25 - 123", NativeSpellbookDetails.Power(2, player, 2));
+        Assert.Equal("Damage: 30 - 75", NativeSpellbookDetails.Power(12, player, 2));
+        Assert.Equal("Damage: 1 - 11", NativeSpellbookDetails.Power(30, player, 2));
+        Assert.Equal("Dmg: 1/3 target hp", NativeSpellbookDetails.Power(36, player, 2));
+        Assert.Equal("", NativeSpellbookDetails.Power(7, player, 2));
+        Assert.Equal("Unusable", NativeSpellbookDetails.Power(1, player, 0));
+    }
+
+    [Fact]
+    public void ReconnectReopensAHiddenNativeShopEvenWithTheSameActiveStore()
+    {
+        Assert.False(NativeTownStorePresentation.ShowAdmittedStore(false, 2, 2, false, false));
+        Assert.True(NativeTownStorePresentation.ShowAdmittedStore(true, 2, 2, false, false));
+        Assert.False(NativeTownStorePresentation.ShowAdmittedStore(true, 2, 2, true, false));
+        Assert.True(NativeTownStorePresentation.ShowAdmittedStore(true, 1, 2, true, false));
+        Assert.False(NativeTownStorePresentation.ShowAdmittedStore(true, 2, 2, false, true));
+        Assert.False(NativeTownStorePresentation.ShowAdmittedStore(true, 0, 2, false, false));
+    }
+
+    [Fact]
+    public void SellUsesTheAuthoritativePriceAndAOneShotConfirmation()
+    {
+        var reference = new PlayerItemReference { Location = PlayerItemLocation.Inventory, Slot = 1, StableItemId = 200 };
+        var item = new ItemStateSnapshot { ItemType = 1, Value = 110, Identified = true, Magical = 1, IdentifiedValue = 180 };
+        var stock = new StoreSnapshot { StoreId = 1 };
+        Assert.Equal(45U, NativeTownStorePresentation.SalePrice(stock, reference, item));
+        stock.Quotes = new() { Items = { new StoreItemServiceQuotes { Item = reference, Sell = new() { Price = 37 } } } };
+        Assert.Equal(37U, NativeTownStorePresentation.SalePrice(stock, reference, item));
+        stock.Quotes.Items[0].Sell.RejectReason = CommandRejectReason.NotAllowed;
+        Assert.Null(NativeTownStorePresentation.SalePrice(stock, reference, item));
+        Assert.Equal(new(431, 74, 86, 33), NativeTownStorePresentation.PriceColumn(new(0, 74, 537, 33), 12));
+
+        var confirm = new NativeSaleConfirmation();
+        var offer = new NativeSaleOffer(1, PlayerItemLocation.Inventory, 1, 101, 200, 31, 3, 37);
+        Assert.False(confirm.TryConfirm(offer));
+        confirm.Open(offer);
+        Assert.Equal(offer, confirm.Offer);
+        Assert.False(confirm.TryConfirm(offer with { Seed = 102 }));
+        confirm.Open(offer);
+        Assert.False(confirm.TryConfirm(offer with { Price = 40 }));
+        confirm.Open(offer);
+        confirm.Cancel();
+        Assert.False(confirm.TryConfirm(offer));
+        confirm.Open(offer);
+        Assert.True(confirm.TryConfirm(offer));
+        Assert.False(confirm.TryConfirm(offer));
+    }
+
+    [Fact]
+    public void TalkUsesNativeGossipAndOnlyLoggedActiveQuestTopicsForTheResident()
+    {
+        var rock = new QuestSnapshot { QuestId = 3001, Logged = true };
+        var king = new QuestSnapshot { QuestId = 3013, Logged = true, Initial = true };
+        var veil = new QuestSnapshot { QuestId = 3005, Logged = true, Completed = true };
+        var butcher = new QuestSnapshot { QuestId = 3007 };
+        var talk = NativeTownDialogue.Topics(4, [king, veil, butcher, rock], 1);
+        Assert.Equal("Gossip", talk[0].Caption);
+        Assert.True(talk[0].Speech.Scroll);
+        Assert.NotEqual("TEXT_STORY1", talk[0].Speech.Symbol);
+        Assert.Equal(talk[0], NativeTownDialogue.Topics(4, [], 1)[0]);
+        Assert.False(NativeTownDialogue.Speech(150)!.Scroll);
+        Assert.Equal("TEXT_INFRA1", talk[1].Speech.Symbol);
+        Assert.Equal("The Magic Rock", talk[1].Caption);
+        Assert.Equal(2, talk.Count);
+
+        var mushroom = new QuestSnapshot { QuestId = 3002, Logged = true, Variable1 = 5 };
+        Assert.Equal("TEXT_MUSH3", NativeTownDialogue.Topics(1, [mushroom], 1)[1].Speech.Symbol);
+        Assert.Single(NativeTownDialogue.Topics(6, [mushroom], 1));
+        mushroom.Variable1 = 7;
+        Assert.Single(NativeTownDialogue.Topics(1, [mushroom], 1));
+    }
+
+    [Fact]
+    public void QuestTextScrollsThroughAClippedNativeInset()
+    {
+        Assert.Equal(new(24, 22, 543, 260), NativeQuestTextScroll.TextArea);
+        const int lines = 3;
+        var delay = NativeQuestTextScroll.MillisecondsPerPixel(lines, durationSeconds: 6.08);
+        Assert.Equal(20, delay);
+        Assert.False(NativeQuestTextScroll.HasVisibleText(NativeQuestTextScroll.Top(0, delay), lines));
+        var visible = NativeQuestTextScroll.Top(38 * delay, delay);
+        Assert.True(NativeQuestTextScroll.HasVisibleText(visible, lines));
+        Assert.False(NativeQuestTextScroll.Finished(-113, lines));
+        Assert.True(NativeQuestTextScroll.Finished(-114, lines));
+        Assert.True(NativeQuestTextScroll.MillisecondsPerPixel(lines, null) > 0);
     }
 }

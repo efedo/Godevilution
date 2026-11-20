@@ -82,7 +82,7 @@ internal sealed class NativeAutomapView
         IReadOnlyList<PlayerSnapshot> players)
     {
         if (geometry is null || map is null || self is null
-            || map.TownTiles is null && geometry.NativeMegaTileLayer.Count != NativeAutomapTables.CellCount) {
+            || map.TownTiles is null && AutomapTiles(geometry).Count != NativeAutomapTables.CellCount) {
             var cleared = active is not null;
             active = null;
             return cleared;
@@ -113,6 +113,9 @@ internal sealed class NativeAutomapView
         return changed || discovered;
     }
 
+    private static IReadOnlyList<uint> AutomapTiles(LevelGeometrySnapshot geometry)
+        => geometry.NativeAutomapTiles.Count == 0 ? geometry.NativeMegaTileLayer : geometry.NativeAutomapTiles;
+
     internal NativeMapDiscovery Discovery(int x, int y) => active?.Discovery(x, y) ?? NativeMapDiscovery.None;
     internal NativeMapTile Tile(int x, int y) => active?.Tile(x, y) ?? default;
     internal NativeMapTile VisibleTile(int x, int y) => active?.VisibleTile(x, y) ?? default;
@@ -129,7 +132,7 @@ internal sealed class NativeAutomapView
         {
             if (ReferenceEquals(geometry, next)) return false;
             var different = geometry is null || geometry.Width != next.Width || geometry.Height != next.Height
-                || !geometry.NativeMegaTileLayer.Equals(next.NativeMegaTileLayer);
+                || !AutomapTiles(geometry).SequenceEqual(AutomapTiles(next));
             var nextBlockers = next.NativeVisionBlockedCells.Count != 0 ? next.NativeVisionBlockedCells : next.BlockedCells;
             var visionChanged = geometry is null || !blockers.SetEquals(nextBlockers);
             geometry = next;
@@ -179,7 +182,7 @@ internal sealed class NativeAutomapView
         {
             if (!NativeAutomapTables.IsInside(x, y)) return default;
             var index = y * 40 + x;
-            var id = map.TownTiles is { } town ? town[index] : geometry!.NativeMegaTileLayer[index];
+            var id = map.TownTiles is { } town ? town[index] : AutomapTiles(geometry!)[index];
             return NativeAutomapTables.Tile(map.Definitions, id);
         }
 

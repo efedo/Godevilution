@@ -97,7 +97,8 @@ internal sealed class AuthoritativeCatacombsNativePopulationPolicy
             itemProfile,
             cathedralPolicy: null,
             catacombsDoorCatalogFingerprint: DoorCatalogFingerprint,
-            postGenerationRandomState: fresh.Geometry.GenerationResult.FinalRandomState);
+            postGenerationRandomState: fresh.Geometry.GenerationResult.FinalRandomState,
+            automapTiles: fresh.Geometry.GenerationResult.MegaTiles);
 
         var rawIdentity = JsonSerializer.SerializeToNode(InitialState)!.AsObject();
         rawIdentity["UniqueItemFlags"] = JsonSerializer.SerializeToNode(InitialState.UniqueItemFlags.Order().ToArray());

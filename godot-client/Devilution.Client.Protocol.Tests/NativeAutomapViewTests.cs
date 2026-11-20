@@ -41,6 +41,23 @@ public sealed class NativeAutomapViewTests
     }
 
     [Fact]
+    public void GeneratedCathedralOpensWithItsSeparateAutomapLayerAfterTown()
+    {
+        var view = new NativeAutomapView();
+        var town = Player(0, 16, 16);
+        Assert.True(view.Observe(new LevelGeometrySnapshot { Width = 112, Height = 112 },
+            Tables(0) with { TownTiles = new byte[1600] }, town, [town]));
+        var level = Geometry(1);
+        level.NativeMegaTileLayer.Clear();
+        level.NativeAutomapTiles.Add(Enumerable.Repeat(1U, 1600));
+        var hero = Player(1, 24, 24);
+        Assert.True(view.Observe(level, Tables(1), hero, [hero]));
+        view.Toggle();
+        Assert.True(view.HasMap && view.Open);
+        Assert.Equal(NativeMapType.Diamond, view.VisibleTile(4, 4).Type);
+    }
+
+    [Fact]
     public void DiscoveryFollowsNativeVisionAndRetainsWhatWasSeenOnRevisit()
     {
         var geometry = Geometry(1);

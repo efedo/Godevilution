@@ -221,6 +221,7 @@ public partial class SessionAcceptance
                     Require(index >= 0, "The purchased item was missing from the native Smith's sell list.");
                     await ClickVisibleListItem((ItemList)main.FindChild("NativeStoreItems", true, false), index);
                     await ClickPresentationControl(main, "NativeStoreSubmit");
+                    await ClickPresentationControl(main, "NativeStoreConfirmSale");
                 } else {
                     var sell = AuthoredDescendantButtons(sections.GetChild(2))
                         .Single(button => button.Text.StartsWith("Sell", StringComparison.Ordinal));

@@ -24,6 +24,8 @@ contracts stay in their existing guides.
 - Native missile setup imports translated Acid Puddles, Inferno segments and Counselor Flash effects spawned by unique monsters.
 - Effects, speech, music and movie audio start with primed, driver-sized queues and refill independently of rendering.
 
+- Native panels use the original character fields, show spell power and shop prices, confirm sales, and open resident topics in a dedicated scrolling dialogue. Generated dungeon automaps receive their tile grid.
+
 ## 2026-11-19
 
 - The opt-in presentation capture drives the native roster and Town/L1 UI, saving private step screenshots and mixer playback counts.

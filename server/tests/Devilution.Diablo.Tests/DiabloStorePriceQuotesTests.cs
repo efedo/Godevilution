@@ -59,6 +59,27 @@ public sealed class DiabloStorePriceQuotesTests
     }
 
     [Fact]
+    public void NativeSalePaysThePublishedPriceUsingTheIdentifiedValueAndStoreRules()
+    {
+        var catalog = new StoreCatalog();
+        catalog.AddStore(1, [], AuthoritativeStoreRole.Smith);
+        var processor = new DiabloStoreCommandProcessor(catalog, new DiabloStoreRules(new StoreServicePricing(saleDivisor: 5)));
+        var player = CreatePlayer(gold: 100);
+        player.ActiveStoreId = 1;
+        var sword = AuthoritativeItemState.Empty with {
+            StableItemId = 7, ItemType = 1, Value = 60, Identified = true, IdentifiedValue = 400, Magical = 1,
+        };
+        player.Inventory.Add(new OwnedStoreItem(0, 0, 10, 0, 0, sword));
+        var row = Assert.Single(processor.CaptureStoreQuotes(player)!.Items);
+        Assert.Equal(80U, row.Sell!.Price);
+        Assert.Null(row.Sell.RejectReason);
+        Assert.Single(player.Inventory);
+        Assert.True(processor.Execute(player, new DiabloSellItemIntent(row.Item, 0), 1).Succeeded);
+        Assert.Equal(180U, player.Gold);
+        Assert.Empty(player.Inventory);
+    }
+
+    [Fact]
     public void AQuoteDoesNotReserveFundsOrAuthorizeAnUnaffordableRepair()
     {
         var catalog = new StoreCatalog();

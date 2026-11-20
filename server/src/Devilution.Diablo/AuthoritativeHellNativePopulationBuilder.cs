@@ -85,7 +85,8 @@ internal static class AuthoritativeHellNativePopulationBuilder
             transparency: state.Transparency.Select(v => (ushort)unchecked((byte)v)));
         var owner = new AuthoritativeNativePopulationBindings(AuthoritativeNativePopulationFamily.Hell, depth,
             state, monsters.SharedRuntime, objects, backing, metadata.Population.Monsters.Select(m => m.PopulationDefinition).ToArray(),
-            profile, postGenerationRandomState: fresh.Geometry.GenerationResult.FinalRandomState);
+            profile, postGenerationRandomState: fresh.Geometry.GenerationResult.FinalRandomState,
+            automapTiles: fresh.Geometry.GenerationResult.MegaTiles);
         var generationFingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new {
             Policy = "native-hell-l13-l16-population-v1", depth, character.ClassId, metadata.Fingerprint,
             Geometry = geometryFingerprint, MonsterMetadata = fingerprint, DoorCatalog = (string?)null,

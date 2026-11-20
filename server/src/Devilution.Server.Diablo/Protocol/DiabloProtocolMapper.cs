@@ -605,6 +605,7 @@ internal static partial class DiabloProtocolMapper
             geometry.NativeMonsterLayer.Add(level.NativeMonsterLayer.Select(value => (uint)value));
             geometry.NativeSpecialLayer.Add(level.NativeSpecialLayer.Select(value => (uint)value));
             if (level.NativePaletteVariant is { } variant) geometry.NativePaletteVariant = variant;
+            geometry.NativeAutomapTiles.Add(level.NativeAutomapTiles.Select(value => (uint)value));
             foreach (var warp in projectedWarpTargets
                          .Where(warp => warp.SourceLevelId == level.LevelId)
                          .OrderBy(warp => warp.WarpId)) {
@@ -660,6 +661,7 @@ internal static partial class DiabloProtocolMapper
                         Identify = item.Identify is null
                             ? null
                             : ToProtocolStoreServiceQuote(item.Identify),
+                        Sell = item.Sell is null ? null : ToProtocolStoreServiceQuote(item.Sell),
                     });
                 }
                 store.Quotes = projectedQuotes;

@@ -139,12 +139,6 @@ public partial class HudPresentation
         if (nativeRightPanel is not null) nativeRightPanel.Theme = theme;
         if (nativeTownStore is not null) nativeTownStore.Theme = theme;
         ApplyNativeStoreTheme();
-        if (nativeFont is not null) {
-            var compactFont = new FontVariation { BaseFont = nativeFont };
-            compactFont.SetSpacing(TextServer.SpacingType.Glyph, -1);
-            foreach (var caption in nativeCharacterLabels)
-                caption.AddThemeFontOverride("font", compactFont);
-        }
         sessionWarning.Theme = theme;
         victory.Theme = theme;
         if (nativeGoldSplit is not null) nativeGoldSplit.Theme = theme;
@@ -352,14 +346,16 @@ public partial class HudPresentation
             nativeLootCanvas?.QueueRedraw();
         }
         var service = new NativeHudService(player?.ActiveStoreId ?? 0, player?.StashOpen == true);
-        if (service != nativeService && service.Page is { } page) {
-            if (page == 2 && !sidePanel!.Visible)
-                ShowNativeStore(service.StoreId);
-            else
-                OpenNativeHudPage(page);
+        var nativeStoreReady = currentClientConnected && player is { LevelId: 0, Life: > 0 };
+        if (NativeTownStorePresentation.ShowAdmittedStore(nativeStoreReady, service.StoreId, nativeStoreId,
+                NativeTownStoreOpen, sidePanel!.Visible)) {
+            ShowNativeStore(service.StoreId);
+        } else if (service != nativeService && service.Page is { } page
+            && (page != 2 || sidePanel.Visible || currentClientConnected && player?.LevelId != 0)) {
+            OpenNativeHudPage(page);
         }
         if (nativeService.DismissesPage(service, sections.CurrentTab)) HideNativeSidePanel();
-        if (nativeService.StoreId != 0 && service.StoreId == 0 && NativeTownStoreVisible)
+        if (nativeService.StoreId != 0 && service.StoreId == 0 && NativeTownStoreOpen)
             ResetNativeTownStore();
         nativeService = service;
 
@@ -375,6 +371,7 @@ public partial class HudPresentation
             nativeDurabilityEquipment = player?.Equipment;
             nativePanel.QueueRedraw();
         }
+        ObserveNativeTownTopics(snapshot, player);
         ApplyNativeHudPages(snapshot, player, events, eventEnd);
         ApplyNativeTownStore(snapshot?.ActiveStore, player);
         if (player is null) HideNativeRightPanel();

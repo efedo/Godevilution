@@ -566,23 +566,8 @@ public sealed partial class DiabloStoreCommandProcessor
             return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         if (!TryGetItem(player, reference, inventoryIndex, out var item))
             return DiabloIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
-        if (HasNativeWitch && StockStoreId(player.ActiveStoreId.Value) == NativeWitchStoreId
-            && reference is { Location: not (DiabloPlayerItemLocation.Inventory or DiabloPlayerItemLocation.Belt) })
-            return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
-        if (player.ActiveStoreId.Value == adriaStoreId && !HasNativeWitch)
-            return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
-        if (catalog.TryGetRole(StockStoreId(player.ActiveStoreId.Value), out var role)
-            && !AuthoritativeStoreSalePolicy.Accepts(
-                role,
-                item.State,
-                items,
-                spells,
-                combatRules.GameVariant)) {
-            return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
-        }
-        var rejection = rules.ValidateSale(item);
-        if (rejection.HasValue)
-            return DiabloIntentResult.Rejected(rejection.Value);
+        if (ValidateSaleItem(player.ActiveStoreId.Value, reference, item) is { } rejection)
+            return DiabloIntentResult.Rejected(rejection);
 
         if (!TryResolveGoldTopology(player, out var hasGoldTopology))
             return DiabloIntentResult.Rejected(DiabloRuleFailure.Malformed);
@@ -818,6 +803,25 @@ public sealed partial class DiabloStoreCommandProcessor
     private bool IsStaff(AuthoritativeItemState state)
         => AuthoritativeItemClassification.IsStaff(state, items);
 
+    private DiabloRuleFailure? ValidateSaleItem(uint storeId, DiabloPlayerItemReference? reference, OwnedStoreItem item)
+    {
+        if (HasNativeWitch && StockStoreId(storeId) == NativeWitchStoreId
+            && reference is { Location: not (DiabloPlayerItemLocation.Inventory or DiabloPlayerItemLocation.Belt) })
+            return DiabloRuleFailure.NotAllowed;
+        if (storeId == adriaStoreId && !HasNativeWitch)
+            return DiabloRuleFailure.NotAllowed;
+        if (catalog.TryGetRole(StockStoreId(storeId), out var role)
+            && !AuthoritativeStoreSalePolicy.Accepts(
+                role,
+                item.State,
+                items,
+                spells,
+                combatRules.GameVariant)) {
+            return DiabloRuleFailure.NotAllowed;
+        }
+        return rules.ValidateSale(item);
+    }
+
     /** Captures informational service availability without evaluating transaction affordability. */
     internal DiabloStoreServices CaptureStoreServices(AuthoritativePlayerState player)
     {
@@ -837,6 +841,9 @@ public sealed partial class DiabloStoreCommandProcessor
             return null;
 
         var services = CaptureStoreServices(player);
+        var storeId = player.ActiveStoreId.Value;
+        var nativeBuyer = catalog.TryGetRole(StockStoreId(storeId), out var role)
+            && role is AuthoritativeStoreRole.Smith or AuthoritativeStoreRole.Witch;
         var itemQuotes = new List<DiabloStoreItemServiceQuotes>();
 
         void AddItem(DiabloPlayerItemReference reference, OwnedStoreItem item)
@@ -847,10 +854,12 @@ public sealed partial class DiabloStoreCommandProcessor
                 services.Recharge ? IsNativeWitchSession(player) && !IsNativeRechargeLocation(reference)
                     ? new DiabloStoreServiceQuote(0, DiabloRuleFailure.InvalidTarget)
                     : quoteRules.GetRechargeQuote(item, player.Gold) : null,
-                services.Identify ? quoteRules.GetIdentificationQuote(item, player.Gold) : null);
+                services.Identify ? quoteRules.GetIdentificationQuote(item, player.Gold) : null) {
+                Sell = nativeBuyer ? QuoteSaleItem(storeId, reference, item) : null,
+            };
             if (quotes.Repair is not null
                 || quotes.Recharge is not null
-                || quotes.Identify is not null) {
+                || quotes.Identify is not null || quotes.Sell is not null) {
                 itemQuotes.Add(quotes);
             }
         }
@@ -888,6 +897,10 @@ public sealed partial class DiabloStoreCommandProcessor
             : null;
         return new DiabloStoreQuotes(itemQuotes, refillMana);
     }
+
+    private DiabloStoreServiceQuote QuoteSaleItem(uint storeId, DiabloPlayerItemReference reference, OwnedStoreItem item)
+        => ValidateSaleItem(storeId, reference, item) is { } refusal
+            ? new(0, refusal) : new(rules.GetSalePrice(item), null);
 
     /** Allows legacy generic catalogs while constraining declared native vendors. */
     private bool AllowsVendorService(

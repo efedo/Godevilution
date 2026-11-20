@@ -282,7 +282,8 @@ public static class AuthoritativeCathedralDoors
         IEnumerable<int>? blocked = null, IEnumerable<int>? missile = null,
         IEnumerable<int>? nativeBlocked = null, IEnumerable<int>? nativeMissile = null,
         IEnumerable<int>? vision = null, IEnumerable<int>? staticObjectBlocked = null,
-        IEnumerable<ushort>? transparency = null, uint? paletteVariant = null)
+        IEnumerable<ushort>? transparency = null, uint? paletteVariant = null,
+        IReadOnlyList<ushort>? automapTiles = null)
         => new(source.LevelId, source.Width, source.Height,
             blocked ?? source.BlockedCells, missile ?? source.MissileBlockedCells,
             source.IsDefaultStart, source.SuppressMultiplayerDeathDrops,
@@ -295,5 +296,6 @@ public static class AuthoritativeCathedralDoors
             special ?? source.NativeSpecialLayer,
             staticObjectBlocked ?? source.StaticObjectBlockedCells) {
             StableSymbol = source.StableSymbol, NativePaletteVariant = paletteVariant ?? source.NativePaletteVariant,
+            NativeAutomapTiles = automapTiles ?? source.NativeAutomapTiles,
         };
 }

@@ -32,7 +32,8 @@ internal sealed partial class AuthoritativeNativePopulationBindings
         AuthoritativeCathedralNativePopulationPolicy? cathedralPolicy = null,
         string? catacombsDoorCatalogFingerprint = null,
         AuthoritativeNativeDungeonObjectPolicy? objectPolicy = null,
-        uint? postGenerationRandomState = null)
+        uint? postGenerationRandomState = null,
+        IEnumerable<ushort>? automapTiles = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(monsters);
@@ -55,6 +56,9 @@ internal sealed partial class AuthoritativeNativePopulationBindings
         // palette.cpp LoadRndLvlPal draws after CreateDungeon and Freeupstairs, before population.
         NativePaletteVariant = postGenerationRandomState is uint seed
             ? (uint)new AuthoritativeLegacyRandom(seed).RandomIntBetween(1, 4) : null;
+        AutomapTiles = Array.AsReadOnly((automapTiles ?? []).ToArray());
+        if (AutomapTiles.Count is not (0 or 1600) || AutomapTiles.Any(tile => tile > byte.MaxValue))
+            throw new InvalidDataException("Native automap tiles must be the generated 40x40 byte layer.");
         CathedralPolicy = cathedralPolicy;
         Depth = depth;
         InitialSpecialStandActors = Array.AsReadOnly(monsters.InitialSpecialStandActors.ToArray());
@@ -161,6 +165,7 @@ internal sealed partial class AuthoritativeNativePopulationBindings
 
     internal AuthoritativeNativePopulationFamily Family { get; }
     internal uint? NativePaletteVariant { get; }
+    internal IReadOnlyList<ushort> AutomapTiles { get; }
     internal bool UsesExtendedMonsterState => Family != AuthoritativeNativePopulationFamily.Cathedral
         && AuthoritativeNativeDungeonFamilyContext.HasPopulation(ItemFamilyContext.Descriptor);
     internal string? CatacombsDoorCatalogFingerprint { get; }

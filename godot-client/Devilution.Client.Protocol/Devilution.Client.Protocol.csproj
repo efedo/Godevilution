@@ -12,6 +12,10 @@
   <ItemGroup>
     <!-- Open native item identities, not retail art or simulation state. -->
     <EmbeddedResource Include="../../assets/txtdata/items/itemdat.tsv" LogicalName="Devilution.Client.Protocol.NativePlayerItems.tsv" />
+    <EmbeddedResource Include="../../assets/txtdata/text/textdat.tsv" LogicalName="NativeTalk.Speech" />
+    <EmbeddedResource Include="../../assets/txtdata/towners/towners.tsv" LogicalName="NativeTalk.Towners" />
+    <EmbeddedResource Include="../../assets/txtdata/towners/quest_dialog.tsv" LogicalName="NativeTalk.QuestDialog" />
+    <EmbeddedResource Include="../../assets/txtdata/quests/questdat.tsv" LogicalName="NativeTalk.Quests" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="../../legacy-native/ui/help.cpp" LogicalName="NativeMenu.Help" />

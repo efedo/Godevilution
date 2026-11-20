@@ -134,31 +134,42 @@ public partial class SessionAcceptance
             if (sections.IsVisibleInTree()) await ClickPresentationControl(main, "NativeMenuButton");
 
             current = "quest-text";
-            // Native Town is quest-disabled. Cain's greeting uses the same
-            // text box and speech path as an available quest dialogue.
+            // A normal greeting is voice-only. Capture the actual scrolling text through Cain's Talk menu.
             var cain = main.ObservedSnapshot!.NativeTownResidents.Single(resident => resident.TownerId == 4);
             await ApproachPresentationResident(main, town, cain);
             var questId = AuthoritativeQuestTownerInteractionSelector.SelectAt(main.ObservedSnapshot,
                 cain.PositionX, cain.PositionY)?.QuestId ?? 0;
+            var hud = main.GetChildren().OfType<HudPresentation>().Single();
             var evidenceCursor = main.ObservedRecentEventSequenceEnd;
             var speechStart = audio["Speech"].Counter.AdvancingSamples;
             if (questId == 0) {
                 await ClickNativeTownResidentAsync(main, cain);
                 await ClickPresentationControl(main, "NativeStoreTalk");
+                speechStart = audio["Speech"].Counter.AdvancingSamples;
+                await ClickPresentationControl(main, "NativeStoreGossip");
             } else {
                 await Click(() => CaptureResidentPoint(main, cain.PositionX, cain.PositionY));
             }
             await Until(() => {
-                if (main.ObservedRecentEventSequenceEnd <= evidenceCursor) return false;
-                narration = main.ObservedRecentEvents.Select(message => message.Dialogue)
-                    .LastOrDefault(dialogue => dialogue is { MessageId: > 0 } && dialogue.QuestId == questId);
+                if (questId == 0) {
+                    if (hud.NativeTopicNarration is not { } topic
+                        || mixer.Catalog?.TryGetDialogue(topic.Symbol, out var clip) != true
+                        || !mixer.IsEffectPlaying(clip.Id)) return false;
+                    narration = new DialogueEvent { MessageId = topic.MessageId, Text = topic.Text };
+                } else if (main.ObservedRecentEventSequenceEnd > evidenceCursor) {
+                    narration = main.ObservedRecentEvents.Select(message => message.Dialogue)
+                        .LastOrDefault(dialogue => dialogue is { MessageId: > 0 } && dialogue.QuestId == questId);
+                }
                 return narration is { Text.Length: > 0 } && IsPresentationControlVisible(main, "NativeDialogue")
                     && main.FindChild("NativeDialogueText", true, false) is Label text
-                    && text.IsVisibleInTree() && text.Text == narration.Text
+                    && text.IsVisibleInTree() && text.Text == narration.Text && hud.NativeDialogueTextPaints
+                    && !IsPresentationControlVisible(main, "NativeTownStore")
                     && audio["Speech"].Counter.AdvancingSamples > speechStart;
-            }, "Cain's native dialogue text and speech did not play.", 15);
+            }, "Cain's native topic text and speech did not play.", 15);
             await Save("quest-text");
             await ClickPresentationControl(main, "CloseNativeDialogue");
+            if (IsPresentationControlVisible(main, "NativeStoreTopics"))
+                await ClickPresentationControl(main, "NativeStoreBack");
             if (IsPresentationControlVisible(main, "NativeTownStore"))
                 await ClickPresentationControl(main, "NativeStoreLeave");
 
@@ -173,9 +184,10 @@ public partial class SessionAcceptance
                 "The stairs did not reveal the admitted Cathedral scene.", 15);
             if (sections.IsVisibleInTree()) await ClickPresentationControl(main, "NativeMenuButton");
             await Save("cathedral");
+            var mapDraws = hud.NativeAutomapDrawCount;
             await ClickPresentationControl(main, "NativeAutomapButton");
-            await Until(() => IsPresentationControlVisible(main, "NativeAutomap"),
-                "The native Cathedral automap did not open.", 5);
+            await Until(() => IsPresentationControlVisible(main, "NativeAutomap") && hud.NativeAutomapDrawCount > mapDraws,
+                "The native Cathedral automap did not draw admitted tiles.", 5);
             await Save("automap");
             await ClickPresentationControl(main, "NativeAutomapButton");
 
