@@ -21,13 +21,14 @@ public sealed class AuthoritativeCavesAiNativeOracleTests
         [20] = "Rhino", [48] = "Inferno", [49] = "InfernoControl",
     };
 
-    public static TheoryData<string> Lanes => new(LaneNames);
+    [Fact(Explicit = true)]
+    public void NativeCavesAiMatchesEveryTick()
+        => NativeOracleCaseTable.Run(Corpus.Value.RootElement.GetProperty("cases").EnumerateArray(),
+            row => S(row, "name"), CompareLane);
 
-    [Theory(Explicit = true)]
-    [MemberData(nameof(Lanes))]
-    public void NativeCavesAiMatchesEveryTick(string lane)
+    private static void CompareLane(JsonElement row)
     {
-        var row = Corpus.Value.RootElement.GetProperty("cases").EnumerateArray().Single(value => S(value, "name") == lane);
+        var lane = S(row, "name");
         var run = Arena.Create(row);
         var ticks = row.GetProperty("ticks").EnumerateArray().ToArray();
         Assert.Equal(N(Corpus.Value.RootElement, "tickCount"), ticks.Length);
@@ -107,16 +108,7 @@ public sealed class AuthoritativeCavesAiNativeOracleTests
                     && N(value.GetProperty("tile"), "x") == p.PositionX && N(value.GetProperty("tile"), "y") == p.PositionY
                     && N(value, "duration") == p.RemainingTicks && N(value, "damage") == p.Damage);
                 var animation = p.CaptureNativeAnimation()!;
-                Assert.Equal((N(native, "graphic"), N(native, "animationFrame") - 1, N(native, "frameTick")),
-                    (animation.Graphic, animation.Frame, animation.FrameTick));
-                Assert.Equal(native.GetProperty("draw").GetBoolean(), p.NativeDrawFlag);
-                // The native global light pool may be exhausted; compare every allocated light's semantic radius/offset.
-                if (N(native, "lightRadius") > 0) {
-                    Assert.Equal(N(native, "lightRadius"), animation.LightRadius);
-                    Assert.Equal((N(native.GetProperty("lightOffset"), "x") + 8 * (N(native.GetProperty("lightTile"), "x") - p.PositionX),
-                        N(native.GetProperty("lightOffset"), "y") + 8 * (N(native.GetProperty("lightTile"), "y") - p.PositionY)),
-                        (animation.LightOffsetX, animation.LightOffsetY));
-                }
+                NativeMissileOracleCases.CompareNativeMissilePresentation(native, p, animation);
             }
             previousRandom = U(tick, "random");
         }

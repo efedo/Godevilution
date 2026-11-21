@@ -4,10 +4,32 @@ using Xunit;
 
 namespace Devilution.Diablo.Tests;
 
-public sealed class NativeBatFacingTests
+public sealed partial class NativeAiBoundaryCases
 {
     [Fact]
-    public void OngoingGloomChargeKeepsItsFacingUntilBatAiResumes()
+    public void BatFacingCases()
+        => NativeOracleCaseTable.Run([
+            new(nameof(OngoingGloomChargeKeepsItsFacingUntilBatAiResumes), OngoingGloomChargeKeepsItsFacingUntilBatAiResumes),
+            new(nameof(UnseenBlinkFacesTheLastObservedTileInsteadOfFollowingAHiddenPlayer), UnseenBlinkFacesTheLastObservedTileInsteadOfFollowingAHiddenPlayer),
+            new(nameof(AuthoredPetrifiedActorsRetainTheirPreviousFrozenState), AuthoredPetrifiedActorsRetainTheirPreviousFrozenState),
+            .. NativeOracleCaseTable.Rows(nameof(PetrifiedBatRemembersVisibleMovesAndKeepsTheLastTileAfterSightIsLost), new int[] {
+                0,
+                255,
+            }, row => PetrifiedBatRemembersVisibleMovesAndKeepsTheLastTileAfterSightIsLost(row)),
+            new(nameof(BatRemembersTheMostRecentlyVisibleEnemyDuringItsWalk), BatRemembersTheMostRecentlyVisibleEnemyDuringItsWalk),
+            .. NativeOracleCaseTable.Rows(nameof(IdleBlinkFacesItsEnemyEveryUpdateWithoutExtraRandomDraws), new (int x, int y, int direction)[] {
+                (44, 44, 0),
+                (40, 44, 1),
+                (36, 44, 2),
+                (36, 40, 3),
+                (36, 36, 4),
+                (40, 36, 5),
+                (44, 36, 6),
+                (44, 40, 7),
+            }, row => IdleBlinkFacesItsEnemyEveryUpdateWithoutExtraRandomDraws(row.x, row.y, row.direction)),
+        ]);
+
+    private static void OngoingGloomChargeKeepsItsFacingUntilBatAiResumes()
     {
         var f = new NativeMonsterAnimationFixture(nativeType: 40);
         f.Player.PositionX = 44; f.Player.PositionY = 40; f.Target.RestoreDirection(3);
@@ -23,8 +45,7 @@ public sealed class NativeBatFacingTests
         Assert.Equal(3, f.Target.Direction); Assert.Equal(2588U, random.State);
     }
 
-    [Fact]
-    public void UnseenBlinkFacesTheLastObservedTileInsteadOfFollowingAHiddenPlayer()
+    private static void UnseenBlinkFacesTheLastObservedTileInsteadOfFollowingAHiddenPlayer()
     {
         var f = new NativeMonsterAnimationFixture(nativeType: 39, nativeVision: true);
         f.Player.PositionX = 44; f.Player.PositionY = 40; f.Target.RestoreBatMovementState(1, 0);
@@ -38,8 +59,7 @@ public sealed class NativeBatFacingTests
         }
     }
 
-    [Fact]
-    public void AuthoredPetrifiedActorsRetainTheirPreviousFrozenState()
+    private static void AuthoredPetrifiedActorsRetainTheirPreviousFrozenState()
     {
         var target = new AuthoritativeCombatTarget(501, 5, 5, 10, levelId: 5, nativeAi: "Bat", petrified: true, activeForTicks: 20);
         var geometry = new AuthoritativeWorld(); geometry.AddLevel(new AuthoritativeLevel(5, 112, 112));
@@ -51,8 +71,7 @@ public sealed class NativeBatFacingTests
         Assert.Equal(before, target.CaptureCohortState()); Assert.Equal(2588U, random.State);
     }
 
-    [Theory] [InlineData(0)] [InlineData(255)]
-    public void PetrifiedBatRemembersVisibleMovesAndKeepsTheLastTileAfterSightIsLost(int initialActivity)
+    private static void PetrifiedBatRemembersVisibleMovesAndKeepsTheLastTileAfterSightIsLost(int initialActivity)
     {
         var f = new NativeMonsterAnimationFixture(nativeType: 39, nativeVision: true);
         f.Target.RestoreBatMovementState(1, 0); f.Target.RestoreDirection(7);
@@ -78,8 +97,7 @@ public sealed class NativeBatFacingTests
         Assert.Equal(253, f.Target.ActiveForTicks); Assert.False(f.Target.IsMoving);
     }
 
-    [Fact]
-    public void BatRemembersTheMostRecentlyVisibleEnemyDuringItsWalk()
+    private static void BatRemembersTheMostRecentlyVisibleEnemyDuringItsWalk()
     {
         var f = new NativeMonsterAnimationFixture(nativeType: 39, nativeVision: true);
         f.Player.PositionX = 44; f.Player.PositionY = 40; f.Target.RestoreBatMovementState(1, 0);
@@ -93,10 +111,7 @@ public sealed class NativeBatFacingTests
         Assert.Throws<InvalidDataException>(() => f.Target.RestoreNativeAiVars(f.Target.NativeAiVars with { LastSeenEnemy = new(-1, 40) }));
     }
 
-    [Theory]
-    [InlineData(44, 44, 0)] [InlineData(40, 44, 1)] [InlineData(36, 44, 2)] [InlineData(36, 40, 3)]
-    [InlineData(36, 36, 4)] [InlineData(40, 36, 5)] [InlineData(44, 36, 6)] [InlineData(44, 40, 7)]
-    public void IdleBlinkFacesItsEnemyEveryUpdateWithoutExtraRandomDraws(int x, int y, int direction)
+    private static void IdleBlinkFacesItsEnemyEveryUpdateWithoutExtraRandomDraws(int x, int y, int direction)
     {
         var f = new NativeMonsterAnimationFixture(nativeType: 39, nativeVision: true);
         f.Player.PositionX = x; f.Player.PositionY = y;

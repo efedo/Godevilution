@@ -4,13 +4,67 @@ using Xunit;
 
 namespace Devilution.Diablo.Tests;
 
-public sealed class NativePlayerMeleeHitTests
+public sealed partial class NativeCombatBoundaryCases
 {
-    [Theory]
-    [InlineData(4U, 54, 57, 55, 56, false)]
-    [InlineData(5U, 54, 57, 55, 56, true)]
-    [InlineData(5U, 57, 57, 56, 57, false)]
-    public void RecordedShrineMeleeTestsTheReservedFamiliarTileAtAdmission(
+    [Fact]
+    public void PlayerMeleeCases()
+        => NativeOracleCaseTable.Run([
+            .. NativeOracleCaseTable.Rows(nameof(RecordedShrineMeleeTestsTheReservedFamiliarTileAtAdmission), new (uint replayVersion, int x, int y, int futureX, int futureY, bool accepted)[] {
+                (4U, 54, 57, 55, 56, false),
+                (5U, 54, 57, 55, 56, true),
+                (5U, 57, 57, 56, 57, false),
+            }, row => RecordedShrineMeleeTestsTheReservedFamiliarTileAtAdmission(row.replayVersion, row.x, row.y, row.futureX, row.futureY, row.accepted)),
+            .. NativeOracleCaseTable.Rows(nameof(ElementalMeleeExplosionUsesTheSwingCellThroughAMovingMonsterReservation), new (uint replayVersion, bool hitsOldTile)[] {
+                (5U, true),
+                (6U, false),
+            }, row => ElementalMeleeExplosionUsesTheSwingCellThroughAMovingMonsterReservation(row.replayVersion, row.hitsOldTile)),
+            new(nameof(NativeAttackCommandUsesAnRngMissEvenWhenTheLegacyTickHashWouldHit), NativeAttackCommandUsesAnRngMissEvenWhenTheLegacyTickHashWouldHit),
+            new(nameof(NativeShortSwordAttackClampsTheIntMinDamageRollWithoutChangingItsStream), NativeShortSwordAttackClampsTheIntMinDamageRollWithoutChangingItsStream),
+            .. NativeOracleCaseTable.Rows(nameof(IdentifiedUselessWeaponWithZeroClassDamageHitsWithoutRemovingLife), new (int nativeType, bool hardHit)[] {
+                (85, false),
+                (29, true),
+            }, row => IdentifiedUselessWeaponWithZeroClassDamageHitsWithoutRemovingLife(row.nativeType, row.hardHit)),
+            .. NativeOracleCaseTable.Rows(nameof(ZeroDamageNativeMeleeStillKnocksBackOnlyOnAHit), new (uint seed, bool hit)[] {
+                (0U, true),
+                (17U, false),
+            }, row => ZeroDamageNativeMeleeStillKnocksBackOnlyOnAHit(row.seed, row.hit)),
+            .. NativeOracleCaseTable.Rows(nameof(NativeUndeadCrownUsesTheAttackStreamBeforeDeathLoot), new (bool fatal, uint seed, int lifeStealQ6, uint fixedLifeFlags, int lifeBefore)[] {
+                (false, 0U, 25, 0U, 6000),
+                (true, 0U, 25, 0U, 6000),
+                (false, 988045466U, 21, 0U, 6000),
+                (true, 988045466U, 21, 0U, 6000),
+                (false, 0U, 44, AuthoritativeEquipmentAttackEffectRules.StealLife3Flag, 6000),
+                (true, 0U, 44, AuthoritativeEquipmentAttackEffectRules.StealLife3Flag, 6000),
+                (false, 988045466U, 40, AuthoritativeEquipmentAttackEffectRules.StealLife3Flag, 6000),
+                (true, 988045466U, 40, AuthoritativeEquipmentAttackEffectRules.StealLife3Flag, 6000),
+                (false, 0U, 57, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6000),
+                (true, 0U, 57, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6000),
+                (false, 988045466U, 53, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6000),
+                (true, 988045466U, 53, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6000),
+                (false, 0U, 57, AuthoritativeEquipmentAttackEffectRules.StealLife3Flag | AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6000),
+                (true, 0U, 57, AuthoritativeEquipmentAttackEffectRules.StealLife3Flag | AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6000),
+                (false, 0U, 20, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6380),
+                (true, 0U, 20, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6380),
+                (false, 0U, 0, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6400),
+                (true, 0U, 0, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6400),
+            }, row => NativeUndeadCrownUsesTheAttackStreamBeforeDeathLoot(row.fatal, row.seed, row.lifeStealQ6, row.fixedLifeFlags, row.lifeBefore)),
+            .. NativeOracleCaseTable.Rows(nameof(NativeMeleeCommandConsumesTheHitRollBeforeDamageOrGargoyleLift), new bool[] {
+                false,
+                true,
+            }, row => NativeMeleeCommandConsumesTheHitRollBeforeDamageOrGargoyleLift(row)),
+            .. NativeOracleCaseTable.Rows(nameof(NativeHeroMeleeUsesTheNativeHitThenDamageAndCriticalStream), new (uint level, int strength, int dexterity, int type, int armor, int chance)[] {
+                (24U, 95, 30, 85, 60, 49),
+                (30U, 110, 40, 85, 60, 60),
+                (24U, 95, 30, 83, 50, 59),
+                (30U, 110, 40, 83, 50, 70),
+                (24U, 90, 60, 85, 60, 64),
+                (30U, 90, 60, 85, 60, 70),
+                (24U, 90, 60, 83, 50, 74),
+                (30U, 90, 60, 83, 50, 80),
+            }, row => NativeHeroMeleeUsesTheNativeHitThenDamageAndCriticalStream(row.level, row.strength, row.dexterity, row.type, row.armor, row.chance)),
+        ]);
+
+    private static void RecordedShrineMeleeTestsTheReservedFamiliarTileAtAdmission(
         uint replayVersion, int x, int y, int futureX, int futureY, bool accepted)
     {
         var f = new NativeMonsterAnimationFixture(7, nativeType: 41, combatStats: true, exactNativeStats: true, nativeMovement: true);
@@ -45,10 +99,7 @@ public sealed class NativePlayerMeleeHitTests
         }
     }
 
-    [Theory]
-    [InlineData(5U, true)]
-    [InlineData(6U, false)]
-    public void ElementalMeleeExplosionUsesTheSwingCellThroughAMovingMonsterReservation(uint replayVersion, bool hitsOldTile)
+    private static void ElementalMeleeExplosionUsesTheSwingCellThroughAMovingMonsterReservation(uint replayVersion, bool hitsOldTile)
     {
         var f = new NativeMonsterAnimationFixture(7, nativeType: 41, combatStats: true, nativeMovement: true);
         var player = f.Player;
@@ -76,8 +127,7 @@ public sealed class NativePlayerMeleeHitTests
         Assert.Equal(hitsOldTile, f.Target.HitPointsQ6 < life);
     }
 
-    [Fact]
-    public void NativeAttackCommandUsesAnRngMissEvenWhenTheLegacyTickHashWouldHit()
+    private static void NativeAttackCommandUsesAnRngMissEvenWhenTheLegacyTickHashWouldHit()
     {
         var f = new NativeMonsterAnimationFixture(11, nativeType: 85);
         f.Target.ArmorClass = 60;
@@ -98,8 +148,7 @@ public sealed class NativePlayerMeleeHitTests
         Assert.Equal(expected.State, random.State);
     }
 
-    [Fact]
-    public void NativeShortSwordAttackClampsTheIntMinDamageRollWithoutChangingItsStream()
+    private static void NativeShortSwordAttackClampsTheIntMinDamageRollWithoutChangingItsStream()
     {
         var f = new NativeMonsterAnimationFixture(11, nativeType: 85);
         f.Target.ArmorClass = 0;
@@ -121,9 +170,7 @@ public sealed class NativePlayerMeleeHitTests
         Assert.Equal(2170179126U, random.State); // Then startHit chooses the Hit sound.
     }
 
-    [Theory]
-    [InlineData(85, false)] [InlineData(29, true)]
-    public void IdentifiedUselessWeaponWithZeroClassDamageHitsWithoutRemovingLife(int nativeType, bool hardHit)
+    private static void IdentifiedUselessWeaponWithZeroClassDamageHitsWithoutRemovingLife(int nativeType, bool hardHit)
     {
         var f = new NativeMonsterAnimationFixture(11, nativeType: nativeType);
         f.Target.ArmorClass = 0;
@@ -145,9 +192,7 @@ public sealed class NativePlayerMeleeHitTests
         Assert.Equal(hardHit, f.Target.NativeMeleeCursor is { HitRecovery: true });
     }
 
-    [Theory]
-    [InlineData(0U, true)] [InlineData(17U, false)]
-    public void ZeroDamageNativeMeleeStillKnocksBackOnlyOnAHit(uint seed, bool hit)
+    private static void ZeroDamageNativeMeleeStillKnocksBackOnlyOnAHit(uint seed, bool hit)
     {
         var f = new NativeMonsterAnimationFixture(11, nativeType: 85);
         f.Target.ArmorClass = 0;
@@ -166,24 +211,7 @@ public sealed class NativePlayerMeleeHitTests
         Assert.Equal((40, hit ? 39 : 40), (f.Target.PositionX, f.Target.PositionY));
     }
 
-    [Theory]
-    [InlineData(false, 0U, 25, 0U, 6000)] [InlineData(true, 0U, 25, 0U, 6000)]
-    [InlineData(false, 988045466U, 21, 0U, 6000)] [InlineData(true, 988045466U, 21, 0U, 6000)]
-    [InlineData(false, 0U, 44, AuthoritativeEquipmentAttackEffectRules.StealLife3Flag, 6000)]
-    [InlineData(true, 0U, 44, AuthoritativeEquipmentAttackEffectRules.StealLife3Flag, 6000)]
-    [InlineData(false, 988045466U, 40, AuthoritativeEquipmentAttackEffectRules.StealLife3Flag, 6000)]
-    [InlineData(true, 988045466U, 40, AuthoritativeEquipmentAttackEffectRules.StealLife3Flag, 6000)]
-    [InlineData(false, 0U, 57, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6000)]
-    [InlineData(true, 0U, 57, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6000)]
-    [InlineData(false, 988045466U, 53, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6000)]
-    [InlineData(true, 988045466U, 53, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6000)]
-    [InlineData(false, 0U, 57, AuthoritativeEquipmentAttackEffectRules.StealLife3Flag | AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6000)]
-    [InlineData(true, 0U, 57, AuthoritativeEquipmentAttackEffectRules.StealLife3Flag | AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6000)]
-    [InlineData(false, 0U, 20, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6380)]
-    [InlineData(true, 0U, 20, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6380)]
-    [InlineData(false, 0U, 0, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6400)]
-    [InlineData(true, 0U, 0, AuthoritativeEquipmentAttackEffectRules.StealLife5Flag, 6400)]
-    public void NativeUndeadCrownUsesTheAttackStreamBeforeDeathLoot(bool fatal, uint seed, int lifeStealQ6, uint fixedLifeFlags, int lifeBefore)
+    private static void NativeUndeadCrownUsesTheAttackStreamBeforeDeathLoot(bool fatal, uint seed, int lifeStealQ6, uint fixedLifeFlags, int lifeBefore)
     {
         var f = new NativeMonsterAnimationFixture(11, nativeType: 85);
         f.Target.ArmorClass = 0;
@@ -235,8 +263,7 @@ public sealed class NativePlayerMeleeHitTests
         }
     }
 
-    [Theory] [InlineData(false)] [InlineData(true)]
-    public void NativeMeleeCommandConsumesTheHitRollBeforeDamageOrGargoyleLift(bool statue)
+    private static void NativeMeleeCommandConsumesTheHitRollBeforeDamageOrGargoyleLift(bool statue)
     {
         var f = new NativeMonsterAnimationFixture(11, nativeType: statue ? 83 : 85);
         f.Target.ArmorClass = 60;
@@ -258,16 +285,7 @@ public sealed class NativePlayerMeleeHitTests
         Assert.Equal(expected.State, random.State);
     }
 
-    [Theory]
-    [InlineData(24U, 95, 30, 85, 60, 49)]
-    [InlineData(30U, 110, 40, 85, 60, 60)]
-    [InlineData(24U, 95, 30, 83, 50, 59)]
-    [InlineData(30U, 110, 40, 83, 50, 70)]
-    [InlineData(24U, 90, 60, 85, 60, 64)]
-    [InlineData(30U, 90, 60, 85, 60, 70)]
-    [InlineData(24U, 90, 60, 83, 50, 74)]
-    [InlineData(30U, 90, 60, 83, 50, 80)]
-    public void NativeHeroMeleeUsesTheNativeHitThenDamageAndCriticalStream(
+    private static void NativeHeroMeleeUsesTheNativeHitThenDamageAndCriticalStream(
         uint level, int strength, int dexterity, int type, int armor, int chance)
     {
         // players.cpp PlrHitMonst: GenerateRnd(100), damage on a hit, then Warrior critical.

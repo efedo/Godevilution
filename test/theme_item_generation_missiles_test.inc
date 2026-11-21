@@ -819,6 +819,61 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsRangedReleases)
 		writeInterruptedSpecial("special-hard-hit-before-release", false);
 		stream << ']';
 		document.Number("caseCount", caseCount);
+		document.Key("projectionCases");
+		stream << '[';
+		constexpr Point Start { 40, 41 };
+		constexpr Point Aim { 48, 49 };
+		bool firstProjection = true;
+		auto writeProjection = [&](std::string_view name, const Missile &missile) {
+			if (!firstProjection) stream << ',';
+			firstProjection = false;
+			JsonObject row(stream);
+			row.String("name", name);
+			row.Key("missile");
+			WriteRangedMissile(stream, missile);
+		};
+		const std::pair<const char *, MissileID> families[] {
+			{ "Arrow", MissileID::Arrow }, { "Firebolt", MissileID::Firebolt },
+			{ "Fireball", MissileID::Fireball }, { "HolyBolt", MissileID::HolyBolt },
+			{ "ChargedBolt", MissileID::ChargedBolt }, { "BloodStar", MissileID::BloodStar },
+			{ "BoneSpirit", MissileID::BoneSpirit }, { "Elemental", MissileID::Elemental },
+			{ "MagmaBall-first-process", MissileID::MagmaBall },
+		};
+		for (const auto &[name, id] : families) {
+			SCOPED_TRACE(name);
+			Monster *actor = PrepareCatacombsActor(5, MT_NZOMBIE, nullptr);
+			ASSERT_NE(actor, nullptr);
+			Missiles.clear();
+			Missile *missile = id == MissileID::MagmaBall
+			    ? AddMissile(Start, Aim, Direction::South, id, TARGET_PLAYERS, *actor, 1, 0)
+			    : AddMissile(Start, Aim, Direction::South, id, TARGET_MONSTERS, *MyPlayer, 1, 0);
+			ASSERT_NE(missile, nullptr);
+			// Magma moves three times in AddMagmaBall, but the published light is observed
+			// after the missile pass moves it from the launch tile to the flight tile.
+			if (id == MissileID::MagmaBall) ProcessMissiles();
+			writeProjection(name, *missile);
+		}
+		// Exercise the real ProcessFireball -> UpdateMissilePos conversion with a fixed 16.16 movement.
+		constexpr int Pixel = 65536;
+		const Displacement travel[] {
+			{ 8 * Pixel, 0 }, { 31 * Pixel, 0 }, { 32 * Pixel, 0 }, { 33 * Pixel, 0 },
+			{ -32 * Pixel, 0 }, { 0, 16 * Pixel }, { 0, -16 * Pixel }, { 0, 15 * Pixel },
+			{ 0, -15 * Pixel }, { 100 * Pixel, 7 * Pixel }, { -1, -3 * Pixel - 1 }, { 65535, 0 },
+		};
+		for (const Displacement delta : travel) {
+			const std::string name = "fireball-travel/" + std::to_string(delta.deltaX) + "/" + std::to_string(delta.deltaY);
+			SCOPED_TRACE(name);
+			ASSERT_NE(PrepareCatacombsActor(5, MT_NZOMBIE, nullptr), nullptr);
+			Missiles.clear();
+			Missile *missile = AddMissile(Start, Aim, Direction::South, MissileID::Fireball, TARGET_MONSTERS, *MyPlayer, 1, 0);
+			ASSERT_NE(missile, nullptr);
+			missile->position.velocity = delta;
+			ProcessMissiles();
+			ASSERT_FALSE(missile->_miDelFlag);
+			ASSERT_EQ(missile->position.traveled, delta);
+			writeProjection(name, *missile);
+		}
+		stream << ']';
 	}
 	stream.flush();
 	ASSERT_TRUE(stream.good());

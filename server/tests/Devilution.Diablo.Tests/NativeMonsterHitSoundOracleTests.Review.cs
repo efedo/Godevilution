@@ -8,21 +8,29 @@ namespace Devilution.Diablo.Tests;
 
 public sealed partial class NativeMonsterHitSoundOracleTests
 {
-    [Theory(Explicit = true)]
-    [InlineData("pvp-voice-after-steal")]
-    [InlineData("pvp-block-no-voice")]
-    [InlineData("pvp-shield-miss-no-voice")]
-    [InlineData("wall-lethal-no-voice")]
-    [InlineData("wall-lethal-shield-roll")]
-    [InlineData("wall-survivor-voice")]
-    [InlineData("full-pack-refusal-0")]
-    [InlineData("full-pack-refusal-1")]
-    [InlineData("full-pack-refusal-2")]
-    [InlineData("full-pack-belt-space")]
-    public void ReviewedNativeBoundariesMatchAtEveryTick(string name)
+    private static readonly string[] ReviewedCases = [
+        "pvp-voice-after-steal",
+        "pvp-block-no-voice",
+        "pvp-shield-miss-no-voice",
+        "wall-lethal-no-voice",
+        "wall-lethal-shield-roll",
+        "wall-survivor-voice",
+        "full-pack-refusal-0",
+        "full-pack-refusal-1",
+        "full-pack-refusal-2",
+        "full-pack-belt-space",
+    ];
+
+    [Fact(Explicit = true)]
+    public void ReviewedNativeBoundariesMatchAtEveryTick()
     {
-        var row = Corpus.Value.RootElement.GetProperty("combatReviewTicks").EnumerateArray()
-            .Single(value => S(value, "name") == name);
+        var cases = Corpus.Value.RootElement.GetProperty("combatReviewTicks").EnumerateArray().ToArray();
+        Assert.Equal(ReviewedCases.Order(), cases.Select(row => S(row, "name")).Order());
+        NativeOracleCaseTable.Run(cases, row => S(row, "name"), CompareReviewedCase);
+    }
+
+    private static void CompareReviewedCase(JsonElement row)
+    {
         var ticks = row.GetProperty("ticks").EnumerateArray().ToArray();
         Assert.Equal(3, ticks.Length);
         foreach (var audio in new[] { false, true }) {
@@ -37,7 +45,7 @@ public sealed partial class NativeMonsterHitSoundOracleTests
                 CompareReviewedWall(row, ticks, audio);
                 break;
             default:
-                throw new InvalidDataException($"Unrecognized native combat review lane {name}.");
+                throw new InvalidDataException($"Unrecognized native combat review lane {S(row, "name")}.");
             }
         }
     }

@@ -5,12 +5,29 @@ using Xunit;
 namespace Devilution.Diablo.Tests;
 
 /** ProcessPlayers checks hasNoLife before the next action, not inside PlrHitMonst's signed steal. */
-public sealed class NativeSignedStealDeathTests
+public sealed partial class NativeCombatBoundaryCases
 {
-    [Theory]
-    [InlineData(false, false)] [InlineData(false, true)]
-    [InlineData(true, false)] [InlineData(true, true)]
-    public void SignedStealBelowOneHpDiesOnTheNextPlayerPass(bool timed, bool commands)
+    [Fact]
+    public void SignedStealDeathCases()
+        => NativeOracleCaseTable.Run([
+            .. NativeOracleCaseTable.Rows(nameof(SignedStealBelowOneHpDiesOnTheNextPlayerPass), new (bool timed, bool commands)[] {
+                (false, false),
+                (false, true),
+                (true, false),
+                (true, true),
+            }, row => SignedStealBelowOneHpDiesOnTheNextPlayerPass(row.timed, row.commands)),
+            .. NativeOracleCaseTable.Rows(nameof(ExactlyOneHpAfterSignedStealRemainsAlive), new bool[] {
+                false,
+                true,
+            }, row => ExactlyOneHpAfterSignedStealRemainsAlive(row)),
+            .. NativeOracleCaseTable.Rows(nameof(NativeTownAndDeathModeExemptionsKeepTheirFractionalLife), new (uint level, DiabloPlayerCombatMode mode)[] {
+                (0U, DiabloPlayerCombatMode.Stand),
+                (5U, DiabloPlayerCombatMode.NewLevel),
+                (5U, DiabloPlayerCombatMode.Quit),
+            }, row => NativeTownAndDeathModeExemptionsKeepTheirFractionalLife(row.level, row.mode)),
+        ]);
+
+    private static void SignedStealBelowOneHpDiesOnTheNextPlayerPass(bool timed, bool commands)
     {
         var f = new NativeMonsterAnimationFixture(5, nativeType: 85);
         var player = f.Player;
@@ -61,9 +78,7 @@ public sealed class NativeSignedStealDeathTests
         }
     }
 
-    [Theory]
-    [InlineData(false)] [InlineData(true)]
-    public void ExactlyOneHpAfterSignedStealRemainsAlive(bool commands)
+    private static void ExactlyOneHpAfterSignedStealRemainsAlive(bool commands)
     {
         var f = new NativeMonsterAnimationFixture(5, nativeType: 85);
         var processor = CreateProcessor(f, timed: false);
@@ -77,11 +92,7 @@ public sealed class NativeSignedStealDeathTests
         Assert.NotEqual(DiabloPlayerCombatMode.Death, f.Player.CombatMode);
     }
 
-    [Theory]
-    [InlineData(0U, DiabloPlayerCombatMode.Stand)]
-    [InlineData(5U, DiabloPlayerCombatMode.NewLevel)]
-    [InlineData(5U, DiabloPlayerCombatMode.Quit)]
-    public void NativeTownAndDeathModeExemptionsKeepTheirFractionalLife(uint level, DiabloPlayerCombatMode mode)
+    private static void NativeTownAndDeathModeExemptionsKeepTheirFractionalLife(uint level, DiabloPlayerCombatMode mode)
     {
         var f = new NativeMonsterAnimationFixture(5, nativeType: 85);
         var processor = CreateProcessor(f, timed: false);

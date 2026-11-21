@@ -18,13 +18,14 @@ public sealed class AuthoritativeCatacombsRangedAiNativeOracleTests
         [57] = "Acid", [58] = "AcidSplat", [59] = "AcidPuddle",
     };
 
-    public static TheoryData<string> Lanes => new(LaneNames);
+    [Fact(Explicit = true)]
+    public void NativeRangedAiMatchesEveryTick()
+        => NativeOracleCaseTable.Run(Corpus.Value.RootElement.GetProperty("cases").EnumerateArray(),
+            row => S(row, "name"), CompareLane);
 
-    [Theory(Explicit = true)]
-    [MemberData(nameof(Lanes))]
-    public void NativeRangedAiMatchesEveryTick(string lane)
+    private static void CompareLane(JsonElement row)
     {
-        var row = Corpus.Value.RootElement.GetProperty("cases").EnumerateArray().Single(value => S(value, "name") == lane);
+        var lane = S(row, "name");
         var run = Arena.Create(row);
         var ticks = row.GetProperty("ticks").EnumerateArray().ToArray();
         Assert.Equal(N(Corpus.Value.RootElement, "tickCount"), ticks.Length);

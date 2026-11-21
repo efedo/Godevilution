@@ -187,7 +187,7 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
 
 1. Done. Shared replay manifest and runners cover all 394 fixtures in both models.
 2. Generation/population runners.
-3. Combat/AI/missile oracle tables.
+3. Done. Shared combat, AI and missile oracle tables cover the crafted RNG seeds and per-case regressions.
 4. Catalog conformance.
 5. Admission mutation corpus.
 6. Launcher/evidence tables.

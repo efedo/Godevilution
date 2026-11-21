@@ -5,10 +5,23 @@ using Xunit;
 
 namespace Devilution.Diablo.Tests;
 
-public sealed class NativeGargoyleHealingStateTests
+public sealed partial class NativeAiBoundaryCases
 {
     [Fact]
-    public void HittingAHeldHealingGargoyleLiftsItAndTheNextSwingCanDamageIt()
+    public void GargoyleHealingCases()
+        => NativeOracleCaseTable.Run([
+            new(nameof(HittingAHeldHealingGargoyleLiftsItAndTheNextSwingCanDamageIt), HittingAHeldHealingGargoyleLiftsItAndTheNextSwingCanDamageIt),
+            new(nameof(OlderCursorBytesDoNotGainADefaultHealingFlag), OlderCursorBytesDoNotGainADefaultHealingFlag),
+            .. NativeOracleCaseTable.Rows(nameof(HealingCursorRejectsUnrelatedModesAndMissingHealRate), new string[] {
+                "hit",
+                "attack",
+                "frame",
+                "vars",
+            }, row => HealingCursorRejectsUnrelatedModesAndMissingHealRate(row)),
+            new(nameof(Var1AcceptsTheNativeQ6HealingRateOnlyForGargoyles), Var1AcceptsTheNativeQ6HealingRateOnlyForGargoyles),
+        ]);
+
+    private static void HittingAHeldHealingGargoyleLiftsItAndTheNextSwingCanDamageIt()
     {
         var f = new NativeMonsterAnimationFixture(nativeType: 83);
         var world = f.Simulation.WorldState;
@@ -27,14 +40,11 @@ public sealed class NativeGargoyleHealingStateTests
         Assert.True(f.Target.HitPointsQ6 < 3000);
     }
 
-    [Fact]
-    public void OlderCursorBytesDoNotGainADefaultHealingFlag()
+    private static void OlderCursorBytesDoNotGainADefaultHealingFlag()
         => Assert.Equal("{\"FrameIndex\":0,\"TickCounter\":0,\"HitRecovery\":false}",
             JsonSerializer.Serialize(new AuthoritativeNativeMeleeCursor(0, 0)));
 
-    [Theory]
-    [InlineData("hit")] [InlineData("attack")] [InlineData("frame")] [InlineData("vars")]
-    public void HealingCursorRejectsUnrelatedModesAndMissingHealRate(string fault)
+    private static void HealingCursorRejectsUnrelatedModesAndMissingHealRate(string fault)
     {
         var f = new NativeMonsterAnimationFixture(nativeType: 83);
         f.Target.RestoreNativeAiVars(new(25, 0, false, 1, 0, 0));
@@ -48,8 +58,7 @@ public sealed class NativeGargoyleHealingStateTests
         Assert.Throws<InvalidDataException>(() => f.Target.RestoreNativeMeleeCursor(cursor));
     }
 
-    [Fact]
-    public void Var1AcceptsTheNativeQ6HealingRateOnlyForGargoyles()
+    private static void Var1AcceptsTheNativeQ6HealingRateOnlyForGargoyles()
     {
         var gargoyle = new AuthoritativeCombatTarget(1, 1, 1, 100, nativeAi: "Gargoyle");
         gargoyle.RestoreNativeAiVars(new(25, 0, false, 1, 0, 0));

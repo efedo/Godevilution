@@ -80,7 +80,7 @@ public sealed class NativeCavesMonsterPathSelectionTests
 
     private static Arena Create()
     {
-        var run = Arena.Create(NativeCavesMonsterDoorTests.Row(76, 74, 768));
+        var run = Arena.Create(NativeAiBoundaryCases.Row(76, 74, 768));
         Assert.True(run.World.TryOperateNativeCatacombsDoor(700, [])); return run;
     }
 

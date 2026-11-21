@@ -6,10 +6,44 @@ using static Devilution.Diablo.Tests.CatacombsAiNativeOracle;
 
 namespace Devilution.Diablo.Tests;
 
-public sealed class NativeCavesMonsterDoorTests
+public sealed partial class NativeAiBoundaryCases
 {
-    [Theory] [InlineData(74)] [InlineData(75)]
-    public void SearchOpensCavesDoorsAndUpdatesNativeCollisionBeforeAi(int type)
+    [Fact]
+    public void CavesDoorsCases()
+        => NativeOracleCaseTable.Run([
+            .. NativeOracleCaseTable.Rows(nameof(SearchOpensCavesDoorsAndUpdatesNativeCollisionBeforeAi), new int[] {
+                74,
+                75,
+            }, row => SearchOpensCavesDoorsAndUpdatesNativeCollisionBeforeAi(row)),
+            .. NativeOracleCaseTable.Rows(nameof(UnseenAiCallersMatchNativeAndDoNotGrantDoorOpeningToEveryFamily), new (int monster, bool opens)[] {
+                (76, true),
+                (60, true),
+                (85, false),
+                (37, true),
+                (64, true),
+                (45, false),
+                (101, false),
+                (47, false),
+                (89, false),
+            }, row => UnseenAiCallersMatchNativeAndDoNotGrantDoorOpeningToEveryFamily(row.monster, row.opens)),
+            .. NativeOracleCaseTable.Rows(nameof(RepeatedChecksNeverCloseAnOpenOrOccupiedDoor), new bool[] {
+                false,
+                true,
+            }, row => RepeatedChecksNeverCloseAnOpenOrOccupiedDoor(row)),
+            .. NativeOracleCaseTable.Rows(nameof(SleepingAndHitRecoveryActorsDoNotCheckDoors), new bool[] {
+                false,
+                true,
+            }, row => SleepingAndHitRecoveryActorsDoNotCheckDoors(row)),
+            new(nameof(AuthoredActorsOnACavesLevelDoNotGainNativeDoorOpening), AuthoredActorsOnACavesLevelDoNotGainNativeDoorOpening),
+            new(nameof(NativeSearchWaitsFourStandingUpdatesBeforeItsPathWalkAndRetainsTheCounter), NativeSearchWaitsFourStandingUpdatesBeforeItsPathWalkAndRetainsTheCounter),
+            new(nameof(NativeSearchCounterWrapsAsAnEightBitCounterBeforeChoosingAPath), NativeSearchCounterWrapsAsAnEightBitCounterBeforeChoosingAPath),
+            .. NativeOracleCaseTable.Rows(nameof(NativeCavesMovementCannotCutAcrossAClosedDoorCorner), new int[] {
+                74,
+                75,
+            }, row => NativeCavesMovementCannotCutAcrossAClosedDoorCorner(row)),
+        ]);
+
+    private static void SearchOpensCavesDoorsAndUpdatesNativeCollisionBeforeAi(int type)
     {
         var run = Arena.Create(Row(76, type, 768));
         Assert.False(run.World.IsWalkable(9, 51, 50)); Assert.True(run.World.IsMissileBlocked(9, 51, 50));
@@ -20,11 +54,7 @@ public sealed class NativeCavesMonsterDoorTests
         Assert.Equal(type == 74 ? 537 : 540, run.World.FindLevelGeometry(9)!.NativePieceLayer[50 * 112 + 51]);
     }
 
-    [Theory]
-    [InlineData(76, true)] [InlineData(60, true)] [InlineData(85, false)]
-    [InlineData(37, true)] [InlineData(64, true)] [InlineData(45, false)]
-    [InlineData(101, false)] [InlineData(47, false)] [InlineData(89, false)]
-    public void UnseenAiCallersMatchNativeAndDoNotGrantDoorOpeningToEveryFamily(int monster, bool opens)
+    private static void UnseenAiCallersMatchNativeAndDoNotGrantDoorOpeningToEveryFamily(int monster, bool opens)
     {
         var run = Arena.Create(Row(monster, 74, 512));
         run.Player.PositionX = run.Player.PositionY = 80;
@@ -33,8 +63,7 @@ public sealed class NativeCavesMonsterDoorTests
             Assert.Single(Assert.Single(run.World.CaptureNativeCatacombsDoorStates()).Doors).Status);
     }
 
-    [Theory] [InlineData(false)] [InlineData(true)]
-    public void RepeatedChecksNeverCloseAnOpenOrOccupiedDoor(bool occupied)
+    private static void RepeatedChecksNeverCloseAnOpenOrOccupiedDoor(bool occupied)
     {
         var run = Arena.Create(Row(76, 75, 768));
         Assert.True(run.World.TryOperateNativeCatacombsDoor(700, []));
@@ -50,8 +79,7 @@ public sealed class NativeCavesMonsterDoorTests
         Assert.Equal(before, Assert.Single(Assert.Single(run.World.CaptureNativeCatacombsDoorStates()).Doors));
     }
 
-    [Theory] [InlineData(false)] [InlineData(true)]
-    public void SleepingAndHitRecoveryActorsDoNotCheckDoors(bool hitRecovery)
+    private static void SleepingAndHitRecoveryActorsDoNotCheckDoors(bool hitRecovery)
     {
         var run = Arena.Create(Row(76, 74, 768, active: hitRecovery ? 255 : 0));
         if (hitRecovery) run.World.CombatTargets[EntityId].RestoreNativeMeleeCursor(new(0, 0) { HitRecovery = true });
@@ -60,8 +88,7 @@ public sealed class NativeCavesMonsterDoorTests
             Assert.Single(Assert.Single(run.World.CaptureNativeCatacombsDoorStates()).Doors).Status);
     }
 
-    [Fact]
-    public void AuthoredActorsOnACavesLevelDoNotGainNativeDoorOpening()
+    private static void AuthoredActorsOnACavesLevelDoNotGainNativeDoorOpening()
     {
         var run = Arena.Create(Row(76, 74, 768));
         var authored = new AuthoritativeCombatTarget(EntityId, 50, 50, 100, levelId: 9, nativeAi: "Storm");
@@ -73,8 +100,7 @@ public sealed class NativeCavesMonsterDoorTests
             Assert.Single(Assert.Single(run.World.CaptureNativeCatacombsDoorStates()).Doors).Status);
     }
 
-    [Fact]
-    public void NativeSearchWaitsFourStandingUpdatesBeforeItsPathWalkAndRetainsTheCounter()
+    private static void NativeSearchWaitsFourStandingUpdatesBeforeItsPathWalkAndRetainsTheCounter()
     {
         var row = System.Text.Json.Nodes.JsonNode.Parse(Row(76, 74, 768).GetRawText())!;
         row["wallX"] = 52;
@@ -90,8 +116,7 @@ public sealed class NativeCavesMonsterDoorTests
         Assert.Equal(5, monster.NativeAiVars!.PathCount); Assert.True(monster.IsMoving);
     }
 
-    [Fact]
-    public void NativeSearchCounterWrapsAsAnEightBitCounterBeforeChoosingAPath()
+    private static void NativeSearchCounterWrapsAsAnEightBitCounterBeforeChoosingAPath()
     {
         var row = System.Text.Json.Nodes.JsonNode.Parse(Row(76, 74, 768).GetRawText())!;
         row["wallX"] = 52;
@@ -108,8 +133,7 @@ public sealed class NativeCavesMonsterDoorTests
         Assert.False(monster.IsMoving); Assert.Equal(2588U, run.Random.State);
     }
 
-    [Theory] [InlineData(74)] [InlineData(75)]
-    public void NativeCavesMovementCannotCutAcrossAClosedDoorCorner(int type)
+    private static void NativeCavesMovementCannotCutAcrossAClosedDoorCorner(int type)
     {
         var run = Arena.Create(Row(76, type, 768));
         var step = typeof(DiabloCombatCommandProcessor).GetMethod("FindStepInDirection",

@@ -3,10 +3,19 @@ using Xunit;
 
 namespace Devilution.Diablo.Tests;
 
-public sealed class NativeMonsterEnemyMemoryTests
+public sealed partial class NativeAiBoundaryCases
 {
+    internal static readonly int[] PetrifiedMemoryTypes = [39, 52, 76, 83, 85, 89, 93, 105];
+
     [Fact]
-    public void UnseenAwakeGargoyleUsesTheLegacyInitialLastTileWhenNewMemoryIsAbsent()
+    public void EnemyMemoryCases()
+        => NativeOracleCaseTable.Run([
+            new(nameof(UnseenAwakeGargoyleUsesTheLegacyInitialLastTileWhenNewMemoryIsAbsent), UnseenAwakeGargoyleUsesTheLegacyInitialLastTileWhenNewMemoryIsAbsent),
+            .. NativeOracleCaseTable.Rows(nameof(NativeActorsRememberVisibleMovesAndKeepTheirLastTileWhenSightIsLost),
+                PetrifiedMemoryTypes, NativeActorsRememberVisibleMovesAndKeepTheirLastTileWhenSightIsLost),
+        ]);
+
+    private static void UnseenAwakeGargoyleUsesTheLegacyInitialLastTileWhenNewMemoryIsAbsent()
     {
         var f = new NativeMonsterAnimationFixture(nativeType: 83, nativeVision: true);
         var world = f.Simulation.WorldState;
@@ -26,10 +35,7 @@ public sealed class NativeMonsterEnemyMemoryTests
             $"future=({f.Target.FuturePositionX},{f.Target.FuturePositionY}), direction={f.Target.Direction}, active={f.Target.ActiveForTicks}, vars={f.Target.NativeAiVars}");
     }
 
-    [Theory]
-    [InlineData(39)] [InlineData(52)] [InlineData(76)] [InlineData(83)]
-    [InlineData(85)] [InlineData(89)] [InlineData(93)] [InlineData(105)]
-    public void NativeActorsRememberVisibleMovesAndKeepTheirLastTileWhenSightIsLost(int type)
+    private static void NativeActorsRememberVisibleMovesAndKeepTheirLastTileWhenSightIsLost(int type)
     {
         var f = new NativeMonsterAnimationFixture(nativeType: type, nativeVision: true);
         f.Target.IsPetrified = true;
