@@ -70,7 +70,7 @@ public sealed class BoundStoreOfferTests
         var catalog = new StoreCatalog();
         var offer = new StoreItem(0, 42, 75);
         catalog.AddStore(1, [offer]);
-        var json = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "basic-buy.json")))!;
+        var json = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "replay", "stores", "basic-buy.json")))!;
         if (bound) {
             var purchase = json["commands"]!.AsArray().Single(row => row!["kind"]!.GetValue<string>() == "BuyItem")!;
             purchase["payload"]!["offer_id"] = offer.OfferId;

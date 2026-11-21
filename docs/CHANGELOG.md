@@ -10,6 +10,7 @@ contracts stay in their existing guides.
 
 ## 2026-11-20
 
+- The bound store offer test reads basic-buy.json from the replay fixture tree the shared manifest now copies.
 - One replay manifest drives both test runners and names each fixture and its additional checks in failures.
 
 - Native panel, dialogue, automap and movie art, full sound and music, and original options in the temporary menus are implemented.
