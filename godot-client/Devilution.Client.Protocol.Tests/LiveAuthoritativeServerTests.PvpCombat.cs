@@ -103,8 +103,7 @@ public sealed class LiveAuthoritativePvpCombatTests : LiveAuthoritativeTestBase
         model.Apply(await WaitForGameConditionAsync(server, attackerClient, message =>
             message.Snapshot?.Tick >= friendlyModeAcknowledgement.AppliedTick));
 
-        var requestedTick = FindGuaranteedHitTick(
-            server.CurrentTick, attackerEntityId, victim.EntityId);
+        var requestedTick = server.CurrentTick;
         using var observation = server.HoldClockForObservation(requestedTick);
         var sequence = attackerClient.Queue(new Command {
             AttackRequested = new AttackRequested {
@@ -201,10 +200,7 @@ public sealed class LiveAuthoritativePvpCombatTests : LiveAuthoritativeTestBase
                 && snapshot.Players.Single(player => player.EntityId == attackerEntityId) is {
                     CurrentAction: null, CombatMode: PlayerCombatMode.Stand });
             model.Apply(ready);
-            // The legacy PvP hit seed includes the action's start tick. Select a
-            // witnessed hit with the same rules as the melee scenario; retain native blocks.
-            server.AdvanceObservedClock(FindGuaranteedHitTick(
-                checked(server.CurrentTick + 1), attackerEntityId, victim.EntityId));
+            server.AdvanceObservedClock(checked(server.CurrentTick + 1));
             var sequence = attackerClient.Queue(new Command {
                 AttackRequested = new AttackRequested {
                     TargetEntityId = victim.EntityId,
@@ -1165,13 +1161,7 @@ public sealed class LiveAuthoritativePvpCombatTests : LiveAuthoritativeTestBase
                     + $"victim ({v.PositionX},{v.PositionY}) {v.CombatMode} until {v.CombatModeEndTick} life {v.Life}";
             }
             for (var attempt = 0; attempt < 8 && blockedVictim is null; attempt++) {
-                // The legacy PvP melee hit roll is (seed * 1664525 + 1013904223) % 100
-                // with seed = tick ^ target ^ attacker. For early ticks and small IDs
-                // it depends only on seed mod 4 (23/48/73/98), so attempts that keep
-                // landing on one tick residue can miss every time. Cycle residues so
-                // at least three of every four attempts roll a hit.
                 var requestedTick = server.CurrentTick;
-                requestedTick += (ulong)((attempt - (int)(requestedTick % 4) + 4) % 4);
                 using var observation = server.HoldClockForObservation(requestedTick);
                 var sequence = attackerClient.Queue(new Command {
                     AttackRequested = new AttackRequested {

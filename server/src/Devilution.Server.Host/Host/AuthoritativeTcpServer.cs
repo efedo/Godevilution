@@ -851,6 +851,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                     close,
                     helloEnvelope.ClientHello.SupportsSessionMenu,
                     helloEnvelope.ClientHello.SupportsPersistentSessionMenu,
+                    helloEnvelope.ClientHello.SupportsStoreOfferQuotes,
                     heroChannel,
                     verifiedHero is null ? null : helloEnvelope.ClientHello.MultiplayerHeroId,
                     cancellationToken);
@@ -866,6 +867,8 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
 
                 if (envelope.PayloadCase == Envelope.PayloadOneofCase.CommandBatch) {
                     AuthoritativeCommandBatchValidator.Validate(envelope.CommandBatch);
+                    if (helloEnvelope.ClientHello.SupportsStoreOfferQuotes)
+                        RequireStorePurchaseQuotes(envelope.CommandBatch);
                     var measurement = PerformanceRecorder?.Begin() ?? 0;
                     CommandAck acknowledgement;
                     ulong sampledClockCurrentTick = 0;

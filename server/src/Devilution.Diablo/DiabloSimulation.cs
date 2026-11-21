@@ -365,6 +365,9 @@ public sealed class DiabloSimulationFactory : IDiabloCohortSimulationFactory
                     options.MonsterTypes);
             }
         }
+        var recordedItemRolls = combatRules.GameVariant == DiabloGameVariant.Hellfire;
+        var items = options.Items?.WithRecordedSeededRolls(recordedItemRolls);
+        var spawnPlanner = options.MonsterSpawnPlanner?.WithRecordedSeededRolls(recordedItemRolls);
         var random = new DeterministicLegacyRandom(options.RandomSeed);
         var playerDamage = new AuthoritativePlayerDamageResolver(spells);
         var worldCommands = new DiabloWorldCommandProcessor(
@@ -377,14 +380,14 @@ public sealed class DiabloSimulationFactory : IDiabloCohortSimulationFactory
             options.TrapDisarmAbilitySpellId,
             options.QuestTypes,
             options.GameMode,
-            options.Items,
+            items,
             options.ItemCombinations,
             options.ItemQuestEffects,
             options.SpellBooks,
             options.QuestTownerInteractions,
             options.QuestDialogueStages,
             spells,
-            options.MonsterSpawnPlanner,
+            spawnPlanner,
             options.Difficulty,
             combatRules.GameVariant,
             options.MonsterTypes,
@@ -404,7 +407,7 @@ public sealed class DiabloSimulationFactory : IDiabloCohortSimulationFactory
                 options.RepairAbilitySpellId,
                 options.RechargeAbilitySpellId,
                 spells,
-                options.Items,
+                items,
                 options.AdriaStoreId,
                 options.WorldRules?.TownLevelId ?? AuthoritativePortalRules.TownLevelId,
                 options.StorytellerStoreId,
@@ -419,11 +422,11 @@ public sealed class DiabloSimulationFactory : IDiabloCohortSimulationFactory
                 options.PlayerAnimations,
                 options.UseNativePlayerActionTiming,
                 options.GameMode,
-                options.Items,
+                items,
                 playerDamage,
                 worldCommands,
                 options.MonsterMissiles,
-                options.MonsterSpawnPlanner,
+                spawnPlanner,
                 options.MonsterTypes,
                 options.Difficulty,
                 options.WorldRules,
@@ -436,11 +439,11 @@ public sealed class DiabloSimulationFactory : IDiabloCohortSimulationFactory
             combatRules,
             options.PlayerClasses,
             options.PlayerAnimations,
-            options.MonsterSpawnPlanner,
+            spawnPlanner,
             options.ProceduralMonsterSpawns,
             options.RandomSeed,
             options.GameMode,
-            options.Items,
+            items,
             options.Difficulty,
             options.MonsterTypes,
             options.MonsterMissiles,
@@ -523,7 +526,7 @@ public sealed partial class DiabloSimulation
     private readonly DeterministicLegacyRandom random;
     private readonly uint initialRandomSeed;
     private readonly bool useNativePlayerActionTiming;
-    private readonly AuthoritativeMonsterSpawnPlanner? monsterSpawnPlanner;
+    private AuthoritativeMonsterSpawnPlanner? monsterSpawnPlanner;
     private readonly DiabloMonsterSpawnConfiguration? proceduralMonsterSpawns;
     private readonly uint proceduralMonsterSeed;
     private readonly DiabloGameMode gameMode;

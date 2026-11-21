@@ -23,14 +23,14 @@ public sealed partial class DiabloCombatCommandProcessor
     private readonly bool useNativePlayerActionTiming;
     private readonly DiabloGameMode gameMode;
     private readonly DiabloDifficulty difficulty;
-    private readonly AuthoritativeItemCatalog? items;
+    private AuthoritativeItemCatalog? items;
     private readonly AuthoritativeSpellBookCatalog? spellBooks;
     private readonly AuthoritativeMonsterMissileCatalog? monsterMissiles;
     private readonly AuthoritativeMonsterTypeCatalog? monsterTypes;
     private readonly uint monsterFlashSpellId;
     private readonly AuthoritativePlayerDamageResolver playerDamage;
     private readonly DiabloWorldCommandProcessor? worldCommands;
-    private readonly AuthoritativeMonsterSpawnPlanner? monsterSpawnPlanner;
+    private AuthoritativeMonsterSpawnPlanner? monsterSpawnPlanner;
     private readonly AuthoritativeWorldRules? worldRules;
     private readonly AuthoritativeExperienceCatalog? experience;
     private readonly AuthoritativeQuestDialogueStageCatalog? questDialogueStages;

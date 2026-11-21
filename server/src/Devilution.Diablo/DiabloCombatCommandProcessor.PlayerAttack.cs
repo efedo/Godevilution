@@ -447,6 +447,8 @@ public sealed partial class DiabloCombatCommandProcessor
             ApplyEquipmentKnockback(player, target, damageQ6, players);
         if (damageQ6 > 0 && !nativeMeleeHit)
             ApplyEquipmentAttackEffects(player, damageQ6, events);
+        if (nativeMeleeHit)
+            NormalizeSignedAttackLife(player);
         return attackHit;
     }
 

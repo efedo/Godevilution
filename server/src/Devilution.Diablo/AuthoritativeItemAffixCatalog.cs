@@ -25,6 +25,13 @@ public sealed record AuthoritativeItemAffix(
     public bool HasLegacyValueRange { get; init; }
 
     public int Roll(uint seed)
+        => RollNativePower(new DeterministicLegacyRandom(seed));
+
+    // items.cpp RndPL uses GenerateRnd, including its signed roll and the draw for fixed powers.
+    internal int RollNativePower(DeterministicLegacyRandom random)
+        => Value1 + random.GenerateRnd(Value2 - Value1 + 1);
+
+    private int RollRecorded(uint seed)
     {
         var low = Math.Min(Value1, Value2);
         var high = Math.Max(Value1, Value2);
@@ -46,6 +53,11 @@ public sealed record AuthoritativeItemAffix(
         var low = Math.Min(Value1, Value2);
         var high = Math.Max(Value1, Value2);
         var raw = low == high ? low : low + random.Next(high - low + 1);
+        return ResolveValue(raw);
+    }
+
+    internal int ResolveValue(int raw)
+    {
         if (!HasLegacyValueRange)
             return raw;
         if (MinimumValue == 0 && MaximumValue == 0 && ValueMultiplier == 0)
@@ -60,16 +72,7 @@ public sealed record AuthoritativeItemAffix(
         => RollLegacy((DeterministicLegacyRandom)random);
 
     public int RollLegacy(uint seed)
-    {
-        var raw = Roll(seed);
-        if (!HasLegacyValueRange)
-            return raw;
-        if (MinimumValue == 0 && MaximumValue == 0 && ValueMultiplier == 0)
-            return raw;
-        if (Value1 == Value2 || MinimumValue == MaximumValue)
-            return MinimumValue;
-        return MinimumValue + (MaximumValue - MinimumValue) * (100 * (raw - Value1) / (Value2 - Value1)) / 100;
-    }
+        => ResolveValue(RollRecorded(seed));
 }
 
 /** External affix tables and deterministic modifier application for generated items. */
@@ -180,9 +183,14 @@ public sealed class AuthoritativeItemAffixCatalog
         int itemLevel,
         IReadOnlySet<string> itemTags)
     {
-        if (UsesLegacyRandom)
-            return Apply(state, new DeterministicLegacyRandom(itemSeed), itemLevel, itemTags);
+        var random = new DeterministicLegacyRandom(itemSeed);
+        return UsesLegacyRandom ? Apply(state, random, itemLevel, itemTags)
+            : ApplyNativeSeeded(state, random, itemLevel, itemTags);
+    }
 
+    internal AuthoritativeItemState ApplyRecorded(
+        AuthoritativeItemState state, uint itemSeed, int itemLevel, IReadOnlySet<string> itemTags)
+    {
         var result = state;
         var allocatePrefix = Percent(itemSeed ^ 0x9E3779B9U, generationRules.PrefixPercent);
         var allocateSuffix = Percent(itemSeed ^ 0x85EBCA6BU, generationRules.SuffixPercent);
@@ -255,33 +263,58 @@ public sealed class AuthoritativeItemAffixCatalog
         return RecalculateItemValue(result with { Magical = prefix is not null || suffix is not null ? 1 : result.Magical });
     }
 
+    // items.cpp GetItemPowerPrefixAndSuffix invokes the prefix's power before selecting a suffix.
+    internal AuthoritativeItemState ApplyNativeSeeded(
+        AuthoritativeItemState state, DeterministicLegacyRandom random, int itemLevel, IReadOnlySet<string> itemTags)
+    {
+        var allocatePrefix = random.GenerateRnd(100) < generationRules.PrefixPercent;
+        var allocateSuffix = random.GenerateRnd(100) < generationRules.SuffixPercent;
+        if (!allocatePrefix && !allocateSuffix) {
+            allocatePrefix = random.FlipCoin(2);
+            allocateSuffix = !allocatePrefix;
+        }
+
+        var onlyGood = random.GenerateRnd(100) < generationRules.OnlyGoodChance;
+        var prefix = allocatePrefix ? SelectLegacy(prefixes, random, itemLevel, itemTags, "Any", onlyGood) : null;
+        if (prefix is not null)
+            state = ApplyLegacyPower(state, prefix, random, isPrefix: true, nativePowerRoll: true);
+        var suffix = allocateSuffix
+            ? SelectLegacy(suffixes, random, itemLevel, itemTags, prefix?.Alignment ?? "Any", onlyGood)
+            : null;
+        if (suffix is not null)
+            state = ApplyLegacyPower(state, suffix, random, isPrefix: false, nativePowerRoll: true);
+        return RecalculateItemValue(state with { Magical = prefix is not null || suffix is not null ? 1 : state.Magical });
+    }
+
     private AuthoritativeItemState ApplyLegacyPower(
         AuthoritativeItemState state,
         AuthoritativeItemAffix affix,
         DeterministicLegacyRandom random,
-        bool isPrefix)
+        bool isPrefix,
+        bool nativePowerRoll = false)
     {
+        int RollPower() => nativePowerRoll ? affix.ResolveValue(affix.RollNativePower(random)) : affix.RollLegacy(random);
         if (affix.Power == "TOHIT_DAMP") {
-            _ = affix.RollLegacy(random);
-            var damage = affix.RollLegacy(random);
-            var toHit = CalculateToHitBonus(affix.Value1, random);
+            _ = RollPower();
+            var damage = RollPower();
+            var toHit = CalculateToHitBonus(affix.Value1, random, nativePowerRoll);
             return ApplyAffixValueMetadata(state with {
                 PlusDamage = state.PlusDamage + damage,
                 PlusToHit = state.PlusToHit + toHit,
             }, affix, isPrefix, damage);
         }
         if (affix.Power == "TOHIT_DAMP_CURSE") {
-            var damage = affix.RollLegacy(random);
-            var toHit = CalculateToHitBonus(affix.Value1, random);
+            var damage = RollPower();
+            var toHit = CalculateToHitBonus(nativePowerRoll ? -affix.Value1 : affix.Value1, random, nativePowerRoll);
             return ApplyAffixValueMetadata(state with {
                 PlusDamage = state.PlusDamage - damage,
                 PlusToHit = state.PlusToHit + toHit,
             }, affix, isPrefix, damage);
         }
-        return ApplyPower(state, affix, affix.RollLegacy(random), isPrefix);
+        return ApplyPower(state, affix, RollPower(), isPrefix);
     }
 
-    private static int CalculateToHitBonus(int level, DeterministicLegacyRandom random)
+    private static int CalculateToHitBonus(int level, DeterministicLegacyRandom random, bool nativePowerRoll)
     {
         var (minimum, maximum, sign) = level switch {
             -50 => (6, 10, -1),
@@ -297,7 +330,8 @@ public sealed class AuthoritativeItemAffixCatalog
             151 => (76, 100, 1),
             _ => throw new InvalidDataException($"Unsupported TOHIT_DAMP level {level}.")
         };
-        return sign * (minimum + random.Next(maximum - minimum + 1));
+        var width = maximum - minimum + 1;
+        return sign * (minimum + (nativePowerRoll ? random.GenerateRnd(width) : random.Next(width)));
     }
 
     public static AuthoritativeItemAffixCatalog LoadTsv(

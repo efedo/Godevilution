@@ -295,6 +295,7 @@ public sealed class AuthoritativeItemCatalog
     private readonly Dictionary<uint, AuthoritativeItemDefinition> definitions;
     private readonly AuthoritativeItemAffixCatalog? affixes;
     private AuthoritativeUniqueItemCatalog? uniqueItems;
+    private bool useRecordedSeededRolls;
     private readonly Dictionary<string, uint> legacySymbols = new(StringComparer.OrdinalIgnoreCase);
 
     /** Non-null only on the explicit, validated native population overlay. */
@@ -1119,6 +1120,16 @@ public sealed class AuthoritativeItemCatalog
         return uniqueItems.TryGet(uniqueId, out definition!);
     }
 
+    /** A replay selects its rolls without mutating the shared content catalog. */
+    internal AuthoritativeItemCatalog WithRecordedSeededRolls(bool recorded)
+    {
+        if (recorded == useRecordedSeededRolls)
+            return this;
+        var view = (AuthoritativeItemCatalog)MemberwiseClone();
+        view.useRecordedSeededRolls = recorded;
+        return view;
+    }
+
     public AuthoritativeItemState Generate(uint itemId, uint itemSeed)
         => Generate(itemId, itemSeed, 0);
 
@@ -1126,14 +1137,15 @@ public sealed class AuthoritativeItemCatalog
     {
         if (!TryGet(itemId, out var definition))
             throw new InvalidDataException($"Item {itemId} is not present in the authoritative catalog.");
-        var useLegacyRandom = affixes?.UsesLegacyRandom == true;
-        var random = useLegacyRandom ? new DeterministicLegacyRandom(itemSeed) : null;
-        var state = useLegacyRandom ? definition.Generate(itemSeed, random!) : definition.Generate(itemSeed);
-        return affixes is null || itemLevel <= 0
-            ? state
-            : useLegacyRandom
-                ? affixes.Apply(state, random!, itemLevel, definition.GenerationTags)
-                : affixes.Apply(state, itemSeed, itemLevel, definition.GenerationTags);
+        var random = new DeterministicLegacyRandom(itemSeed);
+        var state = definition.Generate(itemSeed, random);
+        if (affixes is null || itemLevel <= 0)
+            return state;
+        if (affixes.UsesLegacyRandom)
+            return affixes.Apply(state, random, itemLevel, definition.GenerationTags);
+        return useRecordedSeededRolls
+            ? affixes.ApplyRecorded(state, itemSeed, itemLevel, definition.GenerationTags)
+            : affixes.ApplyNativeSeeded(state, random, itemLevel, definition.GenerationTags);
     }
 
     /** Returns whether a catalog item is eligible for a random monster drop at the supplied level. */
@@ -1253,7 +1265,7 @@ public sealed class AuthoritativeItemCatalog
     {
         if (uniqueItems is null)
             throw new InvalidDataException("No unique item catalog is loaded.");
-        return uniqueItems.Generate(this, uniqueId, itemSeed, itemLevel);
+        return uniqueItems.Generate(this, uniqueId, itemSeed, itemLevel, useRecordedSeededRolls);
     }
 
     public static AuthoritativeItemCatalog LoadTsv(

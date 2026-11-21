@@ -132,7 +132,9 @@ foreach(test_target ${tests} ${standalone_tests} ${benchmarks})
   endif()
   if(test_target STREQUAL replay_test)
     # Fixture loader is test-only; keeping it out of libdevilutionx keeps console builds free of it.
-    target_sources(${test_target} PRIVATE "${PROJECT_SOURCE_DIR}/legacy-native/game/replay/replay_fixture.cpp")
+    target_sources(${test_target} PRIVATE
+      "${PROJECT_SOURCE_DIR}/legacy-native/game/replay/replay_fixture.cpp"
+      "${PROJECT_SOURCE_DIR}/test/replay_seeded_roll_test.cpp")
   endif()
   if(GPERF)
     target_link_libraries(${test_target} PUBLIC ${GPERFTOOLS_LIBRARIES})

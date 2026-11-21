@@ -53,7 +53,7 @@ public static class ReplayFixtureLoader
             PlayerActionTiming = ParsePlayerActionTiming(root),
         };
 
-        if (fixture.FormatVersion != 1)
+        if (fixture.FormatVersion is not (1 or 2))
             throw new InvalidDataException($"Unsupported replay fixture format {fixture.FormatVersion}.");
         if (fixture.TickRateHz == 0)
             throw new InvalidDataException("Replay fixture tick rate must be non-zero.");
@@ -1153,7 +1153,7 @@ public static class ReplayFixtureLoader
                 kind,
                 storeId,
                 storeSlot) {
-                OfferId = payload.ValueKind == JsonValueKind.Object ? OptionalString(payload, "offer_id") ?? string.Empty : string.Empty,
+                OfferId = payload.ValueKind == JsonValueKind.Object ? OptionalString(payload, "offer_id", allowEmpty: true) : null,
                 ExpectedStatus = ParseExpectedStatus(command),
                 ExpectedRejectReason = ParseExpectedRejectReason(command),
                 Player = OptionalString(command, "player") ?? string.Empty,
@@ -1270,14 +1270,14 @@ public static class ReplayFixtureLoader
         return text;
     }
 
-    private static string? OptionalString(JsonElement value, string property)
+    private static string? OptionalString(JsonElement value, string property, bool allowEmpty = false)
     {
         if (!value.TryGetProperty(property, out var result))
             return null;
         if (result.ValueKind != JsonValueKind.String)
             throw new InvalidDataException($"Replay fixture property '{property}' must be a string.");
         var text = result.GetString();
-        if (string.IsNullOrWhiteSpace(text))
+        if (!allowEmpty && string.IsNullOrWhiteSpace(text))
             throw new InvalidDataException($"Replay fixture property '{property}' must not be empty.");
         return text;
     }

@@ -100,6 +100,15 @@ public sealed partial class DiabloCombatCommandProcessor
         if (usesNativeFixedPointDamage) {
             damageQ6 = RollMonsterMeleeDamageQ6(target, victim, usesSpecialAttack, damageAdjustment, nativeChargeDamage);
         } else {
+            // MonsterAttackPlayer rolls admission before damage. The old
+            // authored fallback instead used a tick-derived hit seed.
+            if (UsesNativeSeededRolls) {
+                var hitChance = attackToHit == 0 ? rules.HitChancePercent
+                    : rules.ResolveMonsterAttackHitChance(attackToHit, GetEffectiveMonsterLevel(target),
+                        victim.CharacterLevel, target.LevelId, armorClass);
+                if (!rules.ResolveAttackHit(hitChance, attackSeed, random))
+                    return;
+            }
             var attackDamage = usesSpecialAttack
                 ? usesNativeCombatStream
                     ? RollEffectiveMonsterDamage(target, special: true)
@@ -112,19 +121,14 @@ public sealed partial class DiabloCombatCommandProcessor
                             target,
                             special: false,
                             seed: attackSeed);
-            var resolvedDamage = attackToHit == 0
-                ? rules.ResolveAttackDamage(
-                    attackDamage,
-                    armorClass,
-                    attackSeed)
-                : rules.ResolveMonsterAttackDamage(
-                    attackDamage,
-                    attackToHit,
-                    GetEffectiveMonsterLevel(target),
-                    victim.CharacterLevel,
-                    target.LevelId,
-                    armorClass,
-                    attackSeed);
+            var resolvedDamage = UsesNativeSeededRolls
+                ? attackToHit == 0
+                    ? rules.ResolveAttackDamageAfterHit(attackDamage, armorClass, attackSeed, random)
+                    : rules.ResolveMonsterAttackDamageAfterHit(attackDamage)
+                : attackToHit == 0
+                    ? rules.ResolveAttackDamage(attackDamage, armorClass, attackSeed)
+                    : rules.ResolveMonsterAttackDamage(attackDamage, attackToHit, GetEffectiveMonsterLevel(target),
+                        victim.CharacterLevel, target.LevelId, armorClass, attackSeed);
             damageQ6 = DeterministicFixedPointQ6.FromWhole(
                 AuthoritativeEquipmentIncomingDamageRules.ApplyGetHit(
                     resolvedDamage,

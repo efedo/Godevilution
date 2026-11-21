@@ -479,22 +479,6 @@ public abstract class LiveAuthoritativeTestBase : IAsyncLifetime
         }
     }
 
-    /** Keeps this live melee assertion independent of wall-clock scheduling. */
-    private protected static ulong FindGuaranteedHitTick(
-        ulong suggestedTick,
-        uint attackerEntityId,
-        uint targetEntityId)
-    {
-        for (var offset = 0UL; offset < 100; offset++) {
-            var tick = checked(suggestedTick + offset);
-            var seed = unchecked((uint)tick ^ attackerEntityId ^ targetEntityId);
-            var roll = unchecked(seed * 1664525U + 1013904223U) % 100U;
-            if (roll < 50)
-                return tick;
-        }
-        throw new InvalidOperationException("Could not find a deterministic player-hit tick.");
-    }
-
     private protected sealed class MessageBacklog
     {
         public object Synchronization { get; } = new();

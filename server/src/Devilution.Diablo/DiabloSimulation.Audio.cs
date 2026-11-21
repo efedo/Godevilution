@@ -2,6 +2,8 @@ namespace Devilution.Diablo;
 
 public sealed partial class DiabloSimulation
 {
+    internal const uint NativeSeededRollReplayVersion = 7;
+
     /** A replay of an older command log uses the combat stream recorded by that host. */
     public void UseLegacySoundRandomForReplay() => UseSoundRandomForReplay(0);
 
@@ -9,6 +11,8 @@ public sealed partial class DiabloSimulation
     {
         combatCommands.SoundRandomReplayVersion = version;
         worldCommands.SoundRandomReplayVersion = version;
+        var recorded = CombatRules.GameVariant == DiabloGameVariant.Hellfire || version < NativeSeededRollReplayVersion;
+        monsterSpawnPlanner = monsterSpawnPlanner?.WithRecordedSeededRolls(recorded);
     }
 
     private IReadOnlyList<DiabloDirectedGameplayEvent> CollectDirectedNativeDialogue(

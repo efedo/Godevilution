@@ -154,6 +154,8 @@ message ClientHello {
 	bytes multiplayer_hero_owner_proof = 21;
 	// Compatibility field from clients that tracked legacy offers. Hosts ignore these unsigned hints.
 	repeated string multiplayer_hero_observed_ancestors = 22;
+	// This client binds a purchase to the exact offer in the published stock.
+	bool supports_store_offer_quotes = 23;
 }
 
 message ServerHello {
@@ -389,7 +391,8 @@ message SortInventoryRequested {}
 message PurchaseRequested {
 	uint32 store_id = 1;
 	uint32 store_slot = 2;
-	// Presence selects quote binding; absent preserves legacy store/slot purchases.
+	// Required from peers that advertise supports_store_offer_quotes.
+	// Older peers may omit it and use the guarded store/slot purchase path.
 	optional string offer_id = 3;
 }
 

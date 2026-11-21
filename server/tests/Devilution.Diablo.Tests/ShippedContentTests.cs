@@ -6288,7 +6288,7 @@ public sealed class ShippedContentTests
         var hellfireItems = AuthoritativeItemCatalog.LoadTsv(
             "items.tsv",
             composed.GetRequiredTable("items.tsv").ToCanonicalTsv(),
-            cursorCatalog: hellfireCursors);
+            cursorCatalog: hellfireCursors).WithRecordedSeededRolls(true);
         var hellfireUniques = AuthoritativeUniqueItemCatalog.LoadTsv(
             "unique_items.tsv",
             composed.GetRequiredTable("unique_items.tsv").ToCanonicalTsv(),

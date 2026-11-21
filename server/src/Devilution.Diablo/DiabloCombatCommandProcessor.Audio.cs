@@ -7,7 +7,19 @@ public sealed partial class DiabloCombatCommandProcessor
             monster.LevelId, monster.PositionX, monster.PositionY, monster.EntityId);
 
     // Replays select the recorded combat behaviour. Saves continue with the live rules.
-    internal uint? SoundRandomReplayVersion { get; set; }
+    private uint? soundRandomReplayVersion;
+    internal uint? SoundRandomReplayVersion {
+        get => soundRandomReplayVersion;
+        set {
+            soundRandomReplayVersion = value;
+            var recorded = rules.GameVariant == DiabloGameVariant.Hellfire
+                || value is < DiabloSimulation.NativeSeededRollReplayVersion;
+            items = items?.WithRecordedSeededRolls(recorded);
+            monsterSpawnPlanner = monsterSpawnPlanner?.WithRecordedSeededRolls(recorded);
+        }
+    }
+    private bool UsesNativeSeededRolls => rules.GameVariant == DiabloGameVariant.Diablo
+        && SoundRandomReplayVersion is not < DiabloSimulation.NativeSeededRollReplayVersion;
     private bool UsesCurrentNativeActionRules => SoundRandomReplayVersion is not < 6;
     private bool ReplayLegacySoundRandom => SoundRandomReplayVersion == 0;
     private bool UsesCurrentNativeSoundRules => SoundRandomReplayVersion is not < 2;

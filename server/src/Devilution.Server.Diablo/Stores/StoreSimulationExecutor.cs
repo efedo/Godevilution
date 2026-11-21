@@ -375,10 +375,10 @@ public sealed class StoreSimulationExecutor
         });
     }
 
-    internal void UseLegacySoundRandomForReplay()
+    internal void UseRulesForReplay(uint version)
     {
         _ = WithActiveState(state => {
-            state.Simulation.UseLegacySoundRandomForReplay();
+            state.Simulation.UseSoundRandomForReplay(version);
             return true;
         });
     }
@@ -1020,7 +1020,8 @@ public sealed class StoreSimulationExecutor
             return new(CommandExecutionResult.Rejected(CommandRejectReason.NotAllowed));
         return ExecuteStoreIntent(player,
             new DiabloPurchaseIntent(command.PurchaseRequested.StoreId, command.PurchaseRequested.StoreSlot) {
-                // Presence is explicit per-command negotiation; older clients use the sequence-guarded path.
+                // The host marks a quote-capable peer's omitted quote as invalid.
+                // Only legacy unquoted requests reach the sequence-guarded path.
                 ExpectedOfferId = command.PurchaseRequested.HasOfferId ? command.PurchaseRequested.OfferId : null,
             }, appliedTick);
     }

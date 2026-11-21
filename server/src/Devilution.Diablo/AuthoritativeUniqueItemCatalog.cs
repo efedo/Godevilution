@@ -8,6 +8,12 @@ namespace Devilution.Diablo;
 public sealed record AuthoritativeUniqueItemPower(string Power, int Value1, int Value2)
 {
     public int Roll(uint seed)
+        => RollNativePower(new DeterministicLegacyRandom(seed));
+
+    internal int RollNativePower(DeterministicLegacyRandom random)
+        => Value1 + random.GenerateRnd(Value2 - Value1 + 1);
+
+    internal int RollRecorded(uint seed)
     {
         var low = Math.Min(Value1, Value2);
         var high = Math.Max(Value1, Value2);
@@ -183,6 +189,10 @@ public sealed class AuthoritativeUniqueItemCatalog
             (DeterministicLegacyRandom)random, out definition);
 
     public AuthoritativeItemState Generate(AuthoritativeItemCatalog items, uint uniqueId, uint itemSeed, int itemLevel)
+        => Generate(items, uniqueId, itemSeed, itemLevel, useRecordedSeededRolls: false);
+
+    internal AuthoritativeItemState Generate(
+        AuthoritativeItemCatalog items, uint uniqueId, uint itemSeed, int itemLevel, bool useRecordedSeededRolls)
     {
         ArgumentNullException.ThrowIfNull(items);
         if (!TryGet(uniqueId, out var definition))
@@ -192,25 +202,27 @@ public sealed class AuthoritativeUniqueItemCatalog
         // Legacy unique generation starts from the base item and applies only
         // the unique's declared powers; random prefix/suffix allocation is a
         // separate magic-item path.
-        var state = items.Generate(definition.BaseItemId, itemSeed);
-        state = state with {
-            UniqueId = checked((int)uniqueId),
-            BaseName = definition.Name,
-            IdentifiedName = definition.Name,
-            NativeCursorGraphic = definition.NativeCursorGraphic ?? state.NativeCursorGraphic,
-            Value = definition.Value,
-            IdentifiedValue = definition.Value,
-            Identified = true,
-            Magical = 2,
-        };
-        return ApplyDefinition(state, definition, itemSeed);
+        if (UsesLegacyRandom || useRecordedSeededRolls)
+            return ApplyDefinition(items.Generate(definition.BaseItemId, itemSeed),
+                definition, itemSeed, useRecordedSeededRolls);
+        if (!items.TryGet(definition.BaseItemId, out var baseItem))
+            throw new InvalidDataException($"Item {definition.BaseItemId} is not present in the authoritative catalog.");
+        // items.cpp SetupAllItems seeds once. GetItemAttrs and GetUniqueItem share the stream.
+        var random = new DeterministicLegacyRandom(itemSeed);
+        return ApplyDefinition(baseItem.Generate(itemSeed, random), definition, random, nativePowerRoll: true);
     }
 
     public AuthoritativeItemState ApplyDefinition(
         AuthoritativeItemState state,
         AuthoritativeUniqueItemDefinition definition,
         uint itemSeed)
+        => ApplyDefinition(state, definition, itemSeed, useRecordedSeededRolls: false);
+
+    private AuthoritativeItemState ApplyDefinition(
+        AuthoritativeItemState state, AuthoritativeUniqueItemDefinition definition, uint itemSeed, bool useRecordedSeededRolls)
     {
+        if (UsesLegacyRandom || !useRecordedSeededRolls)
+            return ApplyDefinition(state, definition, new DeterministicLegacyRandom(itemSeed), nativePowerRoll: !UsesLegacyRandom);
         ArgumentNullException.ThrowIfNull(definition);
         state = state with {
             UniqueId = checked((int)definition.UniqueId),
@@ -222,13 +234,9 @@ public sealed class AuthoritativeUniqueItemCatalog
             Identified = true,
             Magical = 2,
         };
-        if (UsesLegacyRandom) {
-            var random = new DeterministicLegacyRandom(itemSeed);
-            foreach (var power in definition.Powers)
-                state = ApplyPower(state, power, power.RollLegacy(random));
-        } else {
-            foreach (var (power, index) in definition.Powers.Select((power, index) => (power, index)))
-                state = ApplyPower(state, power, power.Roll(itemSeed ^ (uint)(0xC2B2AE35 + index * 97)));
+        for (var index = 0; index < definition.Powers.Count; index++) {
+            var power = definition.Powers[index];
+            state = ApplyPower(state, power, power.RollRecorded(itemSeed ^ (uint)(0xC2B2AE35 + index * 97)));
         }
         return state;
     }
@@ -237,6 +245,11 @@ public sealed class AuthoritativeUniqueItemCatalog
         AuthoritativeItemState state,
         AuthoritativeUniqueItemDefinition definition,
         DeterministicLegacyRandom random)
+        => ApplyDefinition(state, definition, random, nativePowerRoll: false);
+
+    private AuthoritativeItemState ApplyDefinition(
+        AuthoritativeItemState state, AuthoritativeUniqueItemDefinition definition,
+        DeterministicLegacyRandom random, bool nativePowerRoll)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(random);
@@ -251,7 +264,7 @@ public sealed class AuthoritativeUniqueItemCatalog
             Magical = 2,
         };
         foreach (var power in definition.Powers)
-            state = ApplyPower(state, power, power.RollLegacy(random));
+            state = ApplyPower(state, power, nativePowerRoll ? power.RollNativePower(random) : power.RollLegacy(random));
         return state;
     }
 
