@@ -130,8 +130,7 @@ public sealed class AuthoritativeDunGeometryTests
             AuthoritativeDunGeometryMaterializer.Materialize(101, asset, pieces, properties));
     }
 
-    [Fact]
-    public void CatalogLoadersUseStrictExternalBooleanAndPieceColumns()
+    internal static void CatalogLoadersUseStrictExternalBooleanAndPieceColumns()
     {
         var pieces = AuthoritativeDunPieceCatalog.LoadTsv(
             "dun_pieces.tsv",
@@ -148,8 +147,7 @@ public sealed class AuthoritativeDunGeometryTests
             "piece_id\tsolid\tblock_missile\n10\tmaybe\tfalse\n"));
     }
 
-    [Fact]
-    public void TilePropertyTsvLoaderPreservesAllNativeSolFlags()
+    internal static void TilePropertyTsvLoaderPreservesAllNativeSolFlags()
     {
         var catalog = AuthoritativeDunTilePropertyCatalog.LoadTsv(
             "dun_tile_properties.tsv",
@@ -167,8 +165,7 @@ public sealed class AuthoritativeDunGeometryTests
             "piece_id\tsolid\tblock_missile\ttrap\n10\tfalse\tfalse\tmaybe\n"));
     }
 
-    [Fact]
-    public void TilLoaderReadsNativeLittleEndianMegaTileRecords()
+    internal static void TilLoaderReadsNativeLittleEndianMegaTileRecords()
     {
         var bytes = new byte[16];
         WriteWord(bytes, 0, 10);
@@ -190,8 +187,7 @@ public sealed class AuthoritativeDunGeometryTests
             catalog.Definitions[1]);
     }
 
-    [Fact]
-    public void TilLoaderRejectsEmptyAndMisalignedAssets()
+    internal static void TilLoaderRejectsEmptyAndMisalignedAssets()
     {
         Assert.Throws<InvalidDataException>(() =>
             AuthoritativeDunPieceCatalog.LoadTil("empty.til", Array.Empty<byte>()));

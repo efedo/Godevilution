@@ -11,9 +11,7 @@ public sealed class CavesPopulationMetadataCompilerTests : IDisposable
     private readonly string root = Directory.CreateTempSubdirectory("caves-metadata-").FullName;
     public void Dispose() => Directory.Delete(root, true);
 
-    [Fact]
-    [Trait("Category", "Slow")]
-    public void PublicationIsDeterministicReloadableCrLfAndRefusesReplacement()
+    internal void PublicationIsDeterministicReloadableCrLfAndRefusesReplacement()
     {
         var tables = CavesMetadataTestFixture.Metadata.Tables;
         var first = CavesPopulationMetadataCompiler.Compile(tables, Path.Combine(root, "one"));

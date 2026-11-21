@@ -71,8 +71,7 @@ public sealed class ContentRuntimeTests
                 .RequiredBoolean("enabled"));
     }
 
-    [Fact]
-    public void ContentManifestHashMatchesNativeGoldenVectors()
+    internal static void ContentManifestHashMatchesNativeGoldenVectors()
     {
         var items = TsvTable.Parse("items.tsv", "id\tname\nshort-sword\tShort Sword\nbuckler\tBuckler\n");
         var monsters = TsvTable.Parse("monsters.tsv", "id\tname\ngoat\tGoatman\n");
@@ -97,8 +96,7 @@ public sealed class ContentRuntimeTests
         Assert.Equal("5d12a34dddd0fdaa81382946736e6637afc5e319e5228a89571144da2a24cf59", changed.Sha256);
     }
 
-    [Fact]
-    public void ContentManifestRejectsDuplicatePackIds()
+    internal static void ContentManifestRejectsDuplicatePackIds()
     {
         var table = TsvTable.Parse("items.tsv", "id\n1\n");
 
@@ -108,8 +106,7 @@ public sealed class ContentRuntimeTests
             [new ContentPack("core", "1", [table]), new ContentPack("core", "2", [table])]));
     }
 
-    [Fact]
-    public void ContentPackRejectsCaseInsensitiveTableAndAssetDuplicates()
+    internal static void ContentPackRejectsCaseInsensitiveTableAndAssetDuplicates()
     {
         var tables = new[] {
             TsvTable.Parse("items.tsv", "id\n1\n"),
@@ -134,8 +131,7 @@ public sealed class ContentRuntimeTests
             assets: [new ContentAsset("ITEMS.TSV", new byte[] { 1 })]));
     }
 
-    [Fact]
-    public void ContentPackDirectoryLoaderUsesStableRelativeTableOrder()
+    internal static void ContentPackDirectoryLoaderUsesStableRelativeTableOrder()
     {
         var root = Path.Combine(Path.GetTempPath(), $"godevilution-content-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(root, "nested"));
@@ -171,8 +167,7 @@ public sealed class ContentRuntimeTests
         }
     }
 
-    [Fact]
-    public void ContentPackDirectoryLoaderRejectsInvalidUtf8Tables()
+    internal static void ContentPackDirectoryLoaderRejectsInvalidUtf8Tables()
     {
         var root = Path.Combine(Path.GetTempPath(), $"godevilution-content-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
@@ -239,8 +234,7 @@ public sealed class ContentRuntimeTests
         }
     }
 
-    [Fact]
-    public void ContentPackDirectoryLoaderRejectsAnEmptyPack()
+    internal static void ContentPackDirectoryLoaderRejectsAnEmptyPack()
     {
         var root = Path.Combine(Path.GetTempPath(), $"godevilution-content-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
@@ -470,8 +464,7 @@ public sealed class ContentRuntimeTests
         Assert.Contains("empty key column 'id'", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ManifestDirectoryLoaderReadsDependenciesAndOverlayKeys()
+    internal static void ManifestDirectoryLoaderReadsDependenciesAndOverlayKeys()
     {
         var root = Path.Combine(Path.GetTempPath(), $"godevilution-overlay-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
@@ -519,8 +512,7 @@ public sealed class ContentRuntimeTests
         }
     }
 
-    [Fact]
-    public void OverlayMetadataChangesIdentityWithoutChangingLegacyGoldenVectors()
+    internal static void OverlayMetadataChangesIdentityWithoutChangingLegacyGoldenVectors()
     {
         var table = TsvTable.Parse("items.tsv", "id\tvalue\na\t1\n");
         var legacy = new ContentManifest(
@@ -549,8 +541,7 @@ public sealed class ContentRuntimeTests
                 [new ContentTableOverlay("items.tsv", ["id"])])]));
     }
 
-    [Fact]
-    public void ManifestEnforcesDependencyVersionsAndOneSchemaFamily()
+    internal static void ManifestEnforcesDependencyVersionsAndOneSchemaFamily()
     {
         var table = TsvTable.Parse("items.tsv", "id\tvalue\na\t1\n");
         var schema = new ContentSchemaIdentity("devilution.diablo", "0.1.0");
@@ -602,8 +593,7 @@ public sealed class ContentRuntimeTests
         ]));
     }
 
-    [Fact]
-    public void CompatibilityMetadataChangesIdentityButLegacyIdentityRemainsStable()
+    internal static void CompatibilityMetadataChangesIdentityButLegacyIdentityRemainsStable()
     {
         var table = TsvTable.Parse("items.tsv", "id\tvalue\na\t1\n");
         var legacy = new ContentManifest(

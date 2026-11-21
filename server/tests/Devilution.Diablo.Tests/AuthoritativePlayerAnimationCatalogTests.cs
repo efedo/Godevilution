@@ -89,8 +89,7 @@ public sealed class AuthoritativePlayerAnimationCatalogTests
         }
     }
 
-    [Fact]
-    public void CatalogRequiresOneValidDefinitionForEveryActivatedClass()
+    internal static void CatalogRequiresOneValidDefinitionForEveryActivatedClass()
     {
         var source = ReadShippedAnimations();
         var missingClass = string.Join(
@@ -133,8 +132,7 @@ public sealed class AuthoritativePlayerAnimationCatalogTests
         Assert.Throws<InvalidDataException>(() => Load(invalidCastingAction));
     }
 
-    [Fact]
-    public void ProductionValidationRejectsNumericAnimationSchema()
+    internal static void ProductionValidationRejectsNumericAnimationSchema()
     {
         var table = TsvTable.Parse(
             "class_animations.tsv",
@@ -147,8 +145,7 @@ public sealed class AuthoritativePlayerAnimationCatalogTests
         Assert.Contains("complete ordered symbolic schema", exception.Message);
     }
 
-    [Fact]
-    public void ProductionValidationAcceptsShippedAnimationSchema()
+    internal static void ProductionValidationAcceptsShippedAnimationSchema()
     {
         var table = TsvTable.Parse("class_animations.tsv", ReadShippedAnimations());
 

@@ -8,8 +8,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeCathedralUniqueMonsterCatalogTests
 {
-	[Fact]
-	public void LoadsAllOrderedRowsAndDerivesNativeQuestOnlyPolicy()
+	internal static void LoadsAllOrderedRowsAndDerivesNativeQuestOnlyPolicy()
 	{
 		var catalog = AuthoritativeCathedralUniqueMonsterCatalog.Load(CreateFixture());
 
@@ -58,8 +57,7 @@ public sealed class AuthoritativeCathedralUniqueMonsterCatalogTests
 		Assert.True(definition.QuestOnly);
 	}
 
-	[Fact]
-	public void IgnoresBomCommentsAndLineEndingStyleForCanonicalFingerprint()
+	internal static void IgnoresBomCommentsAndLineEndingStyleForCanonicalFingerprint()
 	{
 		var fixture = CreateFixture();
 		var expected = AuthoritativeCathedralUniqueMonsterCatalog.Load(fixture);
@@ -71,8 +69,7 @@ public sealed class AuthoritativeCathedralUniqueMonsterCatalogTests
 		Assert.Equal(expected.Definitions, actual.Definitions);
 	}
 
-	[Fact]
-	public void FingerprintUsesIndependentCanonicalSha256Formula()
+	internal static void FingerprintUsesIndependentCanonicalSha256Formula()
 	{
 		var fixture = CreateFixture();
 		var table = TsvTable.Parse(
@@ -90,8 +87,7 @@ public sealed class AuthoritativeCathedralUniqueMonsterCatalogTests
 				SetCell(fixture, 0, "maximum_hit_points", "101")).Fingerprint);
 	}
 
-	[Fact]
-	public void DetachesDefinitionsAndRequiresExactTableIdentitySchemaAndRowCount()
+	internal static void DetachesDefinitionsAndRequiresExactTableIdentitySchemaAndRowCount()
 	{
 		var fixture = CreateFixture();
 		var table = TsvTable.Parse(
@@ -114,8 +110,7 @@ public sealed class AuthoritativeCathedralUniqueMonsterCatalogTests
 			RemoveLastDataRow(fixture)));
 	}
 
-	[Fact]
-	public void RequiresExactSourceOrderAndRejectsDuplicateOrMissingIds()
+	internal static void RequiresExactSourceOrderAndRejectsDuplicateOrMissingIds()
 	{
 		var fixture = CreateFixture();
 

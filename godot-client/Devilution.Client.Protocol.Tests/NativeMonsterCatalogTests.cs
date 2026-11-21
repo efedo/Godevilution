@@ -33,8 +33,7 @@ public sealed class NativeMonsterCatalogTests
         Assert.NotEmpty(errors);
     }
 
-    [Fact]
-    public void RejectsWrongIdentityUnknownRepeatedAndOmittedProperties()
+    internal static void RejectsWrongIdentityUnknownRepeatedAndOmittedProperties()
     {
         var data = NativeMonsterPresentationTests.Data();
         var valid = JsonSerializer.Serialize(data, NativeMonsterCatalogFormat.Json);

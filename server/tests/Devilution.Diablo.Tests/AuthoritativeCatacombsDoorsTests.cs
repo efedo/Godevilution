@@ -5,8 +5,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeCatacombsDoorsTests
 {
-    [Fact]
-    public void CatalogBindsOnlyCanonicalL2ObjectRowsAndDepthsFiveThroughEight()
+    internal static void CatalogBindsOnlyCanonicalL2ObjectRowsAndDepthsFiveThroughEight()
     {
         var metadata = LoadMetadata();
         var catalog = AuthoritativeCatacombsDoorCatalog.Load(metadata);

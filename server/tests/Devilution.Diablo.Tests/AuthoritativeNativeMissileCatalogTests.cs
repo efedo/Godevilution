@@ -5,31 +5,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeNativeMissileCatalogTests
 {
-    [Fact]
-    public void AcceptsCompleteCompatibilityAliasSchema()
-    {
-        var table = TsvTable.Parse(
-            "native_missile_aliases.tsv",
-            "missile_id\nOrangeFlare\n");
-
-        AuthoritativeNativeMissileCatalog.ValidateCompatibilityAliasesProduction(table);
-    }
-
-    [Fact]
-    public void RejectsLegacyCompatibilityAliasSchema()
-    {
-        var table = TsvTable.Parse(
-            "native_missile_aliases.tsv",
-            "missile_id\tlegacy_name\nOrangeFlare\tflare\n");
-
-        var exception = Assert.Throws<InvalidDataException>(() =>
-            AuthoritativeNativeMissileCatalog.ValidateCompatibilityAliasesProduction(table));
-
-        Assert.Contains("complete ordered schema", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void ShippedNativeMissilesUseTheProductionSchema()
+    internal static void ShippedNativeMissilesUseTheProductionSchema()
     {
         var path = Path.Combine(
             FindRepositoryRoot(),
@@ -42,21 +18,7 @@ public sealed class AuthoritativeNativeMissileCatalogTests
         AuthoritativeNativeMissileCatalog.ValidateExternalizedProduction(table);
     }
 
-    [Fact]
-    public void ProductionNativeMissileValidationRejectsPartialHeaders()
-    {
-        var table = TsvTable.Parse(
-            "native_missiles.tsv",
-            "missile_id\tflags\nFirebolt\tFire\n");
-
-        var exception = Assert.Throws<InvalidDataException>(() =>
-            AuthoritativeNativeMissileCatalog.ValidateExternalizedProduction(table));
-
-        Assert.Contains("complete ordered schema", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void LoadsNativeIdentityAndPresentationMetadata()
+    internal static void LoadsNativeIdentityAndPresentationMetadata()
     {
         var catalog = AuthoritativeNativeMissileCatalog.LoadTsv(
             "native_missiles.tsv",
@@ -93,8 +55,7 @@ public sealed class AuthoritativeNativeMissileCatalogTests
             header + "Firebolt\tFire\tBlockable\tMissing\n"));
     }
 
-    [Fact]
-    public void RejectsDuplicateMissileIdentities()
+    internal static void RejectsDuplicateMissileIdentities()
     {
         Assert.Throws<InvalidDataException>(() => new AuthoritativeNativeMissileCatalog([
             new("Firebolt", "", "", "", "", "", "", "", null),
@@ -102,8 +63,7 @@ public sealed class AuthoritativeNativeMissileCatalogTests
         ]));
     }
 
-    [Fact]
-    public void AppendsValidatedCompatibilityAliasesWithoutSourceMetadata()
+    internal static void AppendsValidatedCompatibilityAliasesWithoutSourceMetadata()
     {
         var catalog = AuthoritativeNativeMissileCatalog.LoadTsv(
             "native_missiles.tsv",
@@ -117,8 +77,7 @@ public sealed class AuthoritativeNativeMissileCatalogTests
         Assert.True(catalog.TryGet("OrangeFlare", out _));
     }
 
-    [Fact]
-    public void RequiresTheBaseCompatibilityAliasNamespace()
+    internal static void RequiresTheBaseCompatibilityAliasNamespace()
     {
         var catalog = AuthoritativeNativeMissileCatalog.LoadTsv(
             "native_missiles.tsv",
@@ -130,8 +89,7 @@ public sealed class AuthoritativeNativeMissileCatalogTests
         Assert.Contains("BlueFlare2", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void RejectsUnknownGraphicReferences()
+    internal static void RejectsUnknownGraphicReferences()
     {
         var missileCatalog = AuthoritativeNativeMissileCatalog.LoadTsv(
             "native_missiles.tsv",

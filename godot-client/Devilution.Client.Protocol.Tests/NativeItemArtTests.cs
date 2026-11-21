@@ -12,8 +12,7 @@ namespace Devilution.Client.Protocol.Tests;
 
 public sealed class NativeItemArtTests
 {
-    [Fact]
-    public void ImportsEveryBaseDropAndNativeCursorInAllThreeFamiliesWithSafeRuntimeOnlyAtlases()
+    internal static void ImportsEveryBaseDropAndNativeCursorInAllThreeFamiliesWithSafeRuntimeOnlyAtlases()
     {
         using var f = new ItemArtFixture(); var data = f.Import(); var catalog = Parse(data);
         Assert.Equal(2 * 35 * 3 + 168 * 3, data.Clips.Count);

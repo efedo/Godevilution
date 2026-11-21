@@ -5,8 +5,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeUniqueMonsterPlacementCatalogTests
 {
-    [Fact]
-    public void LoadsValidatesAndMaterializesAuthoredGeneratedPlacement()
+    internal static void LoadsValidatesAndMaterializesAuthoredGeneratedPlacement()
     {
         var world = new AuthoritativeWorld();
         world.AddLevel(new AuthoritativeLevel(1, 6, 6));
@@ -115,8 +114,7 @@ public sealed class AuthoritativeUniqueMonsterPlacementCatalogTests
             members.Select(member => (member.PositionX, member.PositionY)).Distinct().Count());
     }
 
-    [Fact]
-    public void RejectsPackThatReferencesUnknownPlacementOrMonster()
+    internal static void RejectsPackThatReferencesUnknownPlacementOrMonster()
     {
         var placements = new AuthoritativeUniqueMonsterPlacementCatalog([
             new AuthoritativeUniqueMonsterPlacementDefinition(
@@ -141,8 +139,7 @@ public sealed class AuthoritativeUniqueMonsterPlacementCatalogTests
         Assert.Throws<InvalidDataException>(() => unknownMonster.Validate(placements, monsterTypes));
     }
 
-    [Fact]
-    public void LoadsPackContractFromTsv()
+    internal static void LoadsPackContractFromTsv()
     {
         var packs = AuthoritativeUniqueMonsterPackCatalog.LoadTsv(
             "unique_monster_packs.tsv",

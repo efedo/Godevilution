@@ -53,11 +53,14 @@ public sealed class NativeUiCatalogTests
     }
 
     [Theory]
-    [InlineData("schema")] [InlineData("atlas escape")] [InlineData("rectangle")]
-    [InlineData("duplicate sheet")] [InlineData("bad palette")] [InlineData("bad trn")]
-    [InlineData("missing palette")] [InlineData("atlas bounds")] [InlineData("identity")]
-    [InlineData("duplicate property")] [InlineData("font frame count")]
+     [InlineData("atlas escape")] [InlineData("rectangle")]
+     [InlineData("bad palette")] [InlineData("bad trn")]
+    [InlineData("missing palette")] [InlineData("atlas bounds")]
+     [InlineData("font frame count")]
     public void CatalogRejectsInvalidBindingsBeforeReadingAtlases(string fault)
+        => CheckCatalogRejectsInvalidBindingsBeforeReadingAtlases(fault);
+
+    internal static void CheckCatalogRejectsInvalidBindingsBeforeReadingAtlases(string fault)
     {
         var files = Fixture();
         var data = NativeUiPack.Open((path, _) => files.GetValueOrDefault(path)).Catalog.Data;

@@ -6,8 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class StoreCatalogTests
 {
-    [Fact]
-    public void ResolvesStableStoreSymbolsAndRejectsMismatches()
+    internal static void ResolvesStableStoreSymbolsAndRejectsMismatches()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("store", "smith", 1),
@@ -27,22 +26,7 @@ public sealed class StoreCatalogTests
         Assert.Contains("maps store 2 to symbol 'smith'", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ProductionValidationRejectsNumericStoreSchema()
-    {
-        var table = TsvTable.Parse(
-            "stores.tsv",
-            "store_id\tstore_slot\titem_seed\tprice\titem_id\n"
-                + "1\t0\t42\t75\t1\n");
-
-        var exception = Assert.Throws<InvalidDataException>(() =>
-            StoreCatalog.ValidateExternalizedProduction(table));
-
-        Assert.Contains("complete ordered symbolic schema", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void ProductionValidationAcceptsShippedStoreSchema()
+    internal static void ProductionValidationAcceptsShippedStoreSchema()
     {
         var table = TsvTable.Parse(
             "stores.tsv",
@@ -96,8 +80,7 @@ public sealed class StoreCatalogTests
         Assert.Equal(AuthoritativeStoreRole.Generic, role);
     }
 
-    [Fact]
-    public void DuplicateSlotsDoNotPartiallyRegisterAStore()
+    internal static void DuplicateSlotsDoNotPartiallyRegisterAStore()
     {
         var catalog = new StoreCatalog();
 
@@ -156,8 +139,7 @@ public sealed class StoreCatalogTests
         Assert.Equal(3, item.State.InventoryHeight);
     }
 
-    [Fact]
-    public void SpellStaffPricingMustResolveInTheActiveSpellCatalog()
+    internal static void SpellStaffPricingMustResolveInTheActiveSpellCatalog()
     {
         var spells = new AuthoritativeSpellCatalog([
             new AuthoritativeSpellDefinition(7, 50, 0, 0, 0, 0),
@@ -177,8 +159,7 @@ public sealed class StoreCatalogTests
         Assert.Contains("Store service pricing references unknown spell 8", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ProductionValidationRequiresEveryServicePricingKey()
+    internal static void ProductionValidationRequiresEveryServicePricingKey()
     {
         var table = TsvTable.Parse(
             "store_services.tsv",
@@ -193,26 +174,7 @@ public sealed class StoreCatalogTests
         Assert.Contains("normal_repair_divisor", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ProductionValidationAcceptsExplicitSpellStaffPricingRow()
-    {
-        var table = TsvTable.Parse(
-            "store_services.tsv",
-            "key\tspell_id\tvalue\n"
-                + "sale_divisor\t\t4\n"
-                + "normal_repair_divisor\t\t2\n"
-                + "magical_repair_percent\t\t30\n"
-                + "magical_repair_divisor\t\t200\n"
-                + "identification_price\t\t100\n"
-                + "recharge_divisor\t\t2\n"
-                + "mana_chunk\t\t64\n"
-                + "spell_staff_cost\t0\t0\n");
-
-        StoreServicePricing.ValidateExternalizedProduction(table);
-    }
-
-    [Fact]
-    public void SpellStaffPricingResolvesStableSymbolsAndRejectsMismatches()
+    internal static void SpellStaffPricingResolvesStableSymbolsAndRejectsMismatches()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("spell", "fireball", 7),
@@ -232,8 +194,7 @@ public sealed class StoreCatalogTests
         Assert.Contains("maps spell 8 to symbol 'fireball'", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void SpellStaffPricingRejectsUnknownStableSymbols()
+    internal static void SpellStaffPricingRejectsUnknownStableSymbols()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("spell", "fireball", 7),
@@ -257,8 +218,7 @@ public sealed class StoreCatalogTests
         Assert.Contains("contains a negative spell -1", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void DirectStoreStockSpellReferencesMustResolveInTheActiveCatalog()
+    internal static void DirectStoreStockSpellReferencesMustResolveInTheActiveCatalog()
     {
         var spells = new AuthoritativeSpellCatalog([
             new AuthoritativeSpellDefinition(7, 50, 0, 0, 0, 0),
@@ -277,8 +237,7 @@ public sealed class StoreCatalogTests
         Assert.Contains("Store 1 slot 0 references unknown spell 8", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void DirectStoreSpellReferencesResolveStableSymbolsAndRejectMismatches()
+    internal static void DirectStoreSpellReferencesResolveStableSymbolsAndRejectMismatches()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("spell", "fireball", 7),

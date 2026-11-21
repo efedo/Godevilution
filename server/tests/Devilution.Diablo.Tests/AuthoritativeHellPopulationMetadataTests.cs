@@ -8,8 +8,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeHellPopulationMetadataTests
 {
-    [Fact]
-    public void DetachedHellInputsKeepAllSourceBitsQuadsAndNativeRules()
+    internal static void DetachedHellInputsKeepAllSourceBitsQuadsAndNativeRules()
     {
         var metadata = HellMetadataTestFixture.Metadata;
         Assert.Equal(NativeDungeonFamilies.Hell, metadata.Descriptor);
@@ -27,8 +26,7 @@ public sealed class AuthoritativeHellPopulationMetadataTests
         Assert.Throws<InvalidDataException>(() => metadata.RuleForDepth(12));
         Assert.True(NativeDungeonFamilies.IsAvailable(13));
     }
-    [Fact]
-    public void AnyChangedPaletteOrSetDungeonChangesTheDetachedIdentity()
+    internal static void AnyChangedPaletteOrSetDungeonChangesTheDetachedIdentity()
     {
         var first = HellMetadataTestFixture.Metadata;
         Assert.NotEqual(first.Fingerprint, HellMetadataTestFixture.Load(HellMetadataTestFixture.CreateTables(paletteChange: 1)).Fingerprint);
@@ -39,11 +37,12 @@ public sealed class AuthoritativeHellPopulationMetadataTests
         Assert.Throws<InvalidDataException>(() => AuthoritativeHellPopulationMetadata.Load(changed));
     }
     [Theory]
-    [InlineData("source_path\tword_index\tword", "source_path\tindex\tword")]
     [InlineData("diab1.dun\t0\t2", "diab1.dun\t0\t0")]
-    [InlineData("diab1.dun\t1\t2", "diab1.dun\t2\t2")]
     [InlineData("diab1.dun\t2\t6", "diab1.dun\t2\t65536")]
     public void CorruptSetDungeonRowsFailClosedAtLoad(string from, string to)
+        => CheckCorruptSetDungeonRowsFailClosedAtLoad(from, to);
+
+    internal static void CheckCorruptSetDungeonRowsFailClosedAtLoad(string from, string to)
     {
         var pack = HellMetadataTestFixture.Metadata.ToContentPack();
         var original = pack.Tables.Single(t => t.SourcePath == AuthoritativeHellPopulationMetadata.SetPiecesTableName);
@@ -53,8 +52,7 @@ public sealed class AuthoritativeHellPopulationMetadataTests
         Assert.Throws<InvalidDataException>(() => AuthoritativeHellPopulationMetadata.Load(new(pack.Id, pack.Version, tables, schema: pack.Schema)));
     }
 
-    [Fact]
-    public void CompilerPublishesAndReloadsAtomicallyAndRefusesIncompleteInputs()
+    internal static void CompilerPublishesAndReloadsAtomicallyAndRefusesIncompleteInputs()
     {
         var root = Directory.CreateTempSubdirectory("hell-metadata-").FullName;
         try {

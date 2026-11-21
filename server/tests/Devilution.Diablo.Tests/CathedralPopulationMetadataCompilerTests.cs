@@ -9,8 +9,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class CathedralPopulationMetadataCompilerTests
 {
-    [Fact]
-    public void CompletePackLoadsAllGenerationDependenciesAndDerivesSharedPotions()
+    internal static void CompletePackLoadsAllGenerationDependenciesAndDerivesSharedPotions()
     {
         var metadata = Load(CreateCompleteTables());
         Assert.Equal(206, metadata.Geometry.Pieces.Definitions.Count);
@@ -42,8 +41,7 @@ public sealed class CathedralPopulationMetadataCompilerTests
         Assert.Throws<InvalidDataException>(() => Load(CreateCompleteTables().Where(table => table.SourcePath != path)));
     }
 
-    [Fact]
-    public void RejectsUnknownTablesAssetsDependenciesAndOtherSchemas()
+    internal static void RejectsUnknownTablesAssetsDependenciesAndOtherSchemas()
     {
         var tables = CreateCompleteTables().ToArray();
         Assert.Throws<InvalidDataException>(() => Load(tables.Append(TsvTable.Parse("expected_world.tsv", "world\n1\n"))));
@@ -58,8 +56,7 @@ public sealed class CathedralPopulationMetadataCompilerTests
             assets: [new("licensed.sol", new byte[] { 0 })], schema: Schema())));
     }
 
-    [Fact]
-    public void BundleRejectsCallerRowFieldsBeforeCanonicalNormalizationCanHideThem()
+    internal static void BundleRejectsCallerRowFieldsBeforeCanonicalNormalizationCanHideThem()
     {
         var tables = CreateCompleteTables().ToArray();
         var index = Array.FindIndex(tables, table => table.SourcePath == AuthoritativeCathedralThemeItemMetadata.ItemsTablePath);
@@ -132,9 +129,7 @@ public sealed class CathedralPopulationMetadataCompilerTests
         Assert.Throws<InvalidDataException>(() => Load(tables));
     }
 
-    [Fact]
-    [Trait("Category", "Slow")]
-    public void AllGeometryPolicyAndCatalogChangesAreBoundToPackIdentity()
+    internal static void AllGeometryPolicyAndCatalogChangesAreBoundToPackIdentity()
     {
         var tables = CreateCompleteTables();
         var original = Load(tables);
@@ -234,9 +229,7 @@ public sealed class CathedralPopulationMetadataCompilerTests
         Assert.Throws<InvalidDataException>(() => metadata.CreateInitialPopulationParameters(1, 123, 456, changed, player, 1, []));
     }
 
-    [Fact]
-    [Trait("Category", "Slow")]
-    public void CompilerPublishesDeterministicReloadableCrLfPackWithoutExpectedStates()
+    internal static void CompilerPublishesDeterministicReloadableCrLfPackWithoutExpectedStates()
     {
         using var root = new OwnedDirectory();
         var first = CathedralPopulationMetadataCompiler.Compile(CreateCompleteTables(), Path.Combine(root.Path, "one"));
@@ -280,13 +273,7 @@ public sealed class CathedralPopulationMetadataCompilerTests
         Assert.Throws<InvalidDataException>(() => CathedralPopulationMetadataCompiler.LoadDirectory(output));
     }
 
-    [Theory]
-    [InlineData("duplicate")]
-    [InlineData("unknown")]
-    [InlineData("float")]
-    [InlineData("scalar")]
-    [InlineData("syntax")]
-    public void PublishedMetadataRejectsMalformedManifests(string mutation)
+    internal static void PublishedMetadataRejectsMalformedManifests(string mutation)
     {
         using var root = new OwnedDirectory();
         var receipt = CathedralPopulationMetadataCompiler.Compile(CreateCompleteTables(), Path.Combine(root.Path, "pack"));
@@ -304,8 +291,7 @@ public sealed class CathedralPopulationMetadataCompilerTests
         Assert.Throws<InvalidDataException>(() => CathedralPopulationMetadataCompiler.LoadDirectory(receipt.OutputDirectory));
     }
 
-    [Fact]
-    public void PublishedMetadataRejectsNonUtf8ManifestWithoutChangingPackFiles()
+    internal static void PublishedMetadataRejectsNonUtf8ManifestWithoutChangingPackFiles()
     {
         using var root = new OwnedDirectory();
         var receipt = CathedralPopulationMetadataCompiler.Compile(CreateCompleteTables(), Path.Combine(root.Path, "pack"));

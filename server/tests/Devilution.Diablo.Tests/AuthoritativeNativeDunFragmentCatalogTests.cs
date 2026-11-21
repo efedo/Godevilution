@@ -120,8 +120,7 @@ public sealed class AuthoritativeNativeDunFragmentCatalogTests
         Assert.Equal((ushort)42, level.NativeMegaTileLayer[1 * 4 + 1]);
     }
 
-    [Fact]
-    public void ResolvesProceduralQuestOriginFragmentSymbol()
+    internal static void ResolvesProceduralQuestOriginFragmentSymbol()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("procedural_origin", "halls_book", 2201),

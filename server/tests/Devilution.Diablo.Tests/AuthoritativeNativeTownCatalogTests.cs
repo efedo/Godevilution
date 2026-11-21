@@ -7,8 +7,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeNativeTownCatalogTests
 {
-    [Fact]
-    public void LoadsCanonicalTownMapsPropertiesAndRosterAsSeparateFineAndCoarseChannels()
+    internal static void LoadsCanonicalTownMapsPropertiesAndRosterAsSeparateFineAndCoarseChannels()
     {
         var catalog = LoadCatalog();
         var geometry = catalog.CreateInitialGeometry();
@@ -45,8 +44,7 @@ public sealed class AuthoritativeNativeTownCatalogTests
         catalog.Roster.ValidateGreetings(CreateGreetings(catalog.Roster), geometry);
     }
 
-    [Fact]
-    public void CheckpointReplaysOrderedMutationsAndDetachesEveryRetainedChannel()
+    internal static void CheckpointReplaysOrderedMutationsAndDetachesEveryRetainedChannel()
     {
         var catalog = LoadCatalog();
         var mutations = new List<AuthoritativeNativeTownMutation> {
@@ -218,8 +216,7 @@ public sealed class AuthoritativeNativeTownCatalogTests
             withoutReservedBit.CreateInitialGeometry().NativePieceProperties[20]);
     }
 
-    [Fact]
-    public void GreetingBindingAllowsOnlyTheCanonicalSmithSceneryOverlap()
+    internal static void GreetingBindingAllowsOnlyTheCanonicalSmithSceneryOverlap()
     {
         var catalog = LoadCatalog();
         var geometry = catalog.CreateInitialGeometry();

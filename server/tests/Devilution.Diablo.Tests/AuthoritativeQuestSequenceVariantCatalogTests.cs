@@ -48,8 +48,7 @@ public sealed class AuthoritativeQuestSequenceVariantCatalogTests
         Assert.Equal([3, 2, 1], objects.Select(@object => @object.EffectAmount));
     }
 
-    [Fact]
-    public void RejectsIncompleteVariantPermutation()
+    internal static void RejectsIncompleteVariantPermutation()
     {
         Assert.Throws<InvalidDataException>(() =>
             new AuthoritativeQuestSequenceVariantCatalog([

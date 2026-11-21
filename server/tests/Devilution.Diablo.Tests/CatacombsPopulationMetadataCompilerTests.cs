@@ -11,9 +11,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class CatacombsPopulationMetadataCompilerTests
 {
-    [Fact]
-    [Trait("Category", "Slow")]
-    public void CompilerPublishesDeterministicReloadableCrLfPackAndRefusesExistingOutput()
+    internal static void CompilerPublishesDeterministicReloadableCrLfPackAndRefusesExistingOutput()
     {
         using var root = new OwnedDirectory();
         var first = CatacombsPopulationMetadataCompiler.Compile(

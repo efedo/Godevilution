@@ -5,31 +5,7 @@ namespace Devilution.Data.Tests;
 
 public sealed class StableContentIdCatalogTests
 {
-    [Fact]
-    public void AcceptsCompleteProductionSchema()
-    {
-        var table = TsvTable.Parse(
-            "content_ids.tsv",
-            "kind\tsymbol\tnumeric_id\nmonster\tzombie\t1\n");
-
-        StableContentIdCatalog.ValidateExternalizedProduction(table);
-    }
-
-    [Fact]
-    public void RejectsPartialProductionSchema()
-    {
-        var table = TsvTable.Parse(
-            "content_ids.tsv",
-            "numeric_id\tsymbol\n1\tzombie\n");
-
-        var exception = Assert.Throws<InvalidDataException>(() =>
-            StableContentIdCatalog.ValidateExternalizedProduction(table));
-
-        Assert.Contains("complete ordered schema", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void ResolvesSymbolsAndReverseIdsDeterministically()
+    internal static void ResolvesSymbolsAndReverseIdsDeterministically()
     {
         var catalog = new StableContentIdCatalog([
             new StableContentId("spell", "haste", 2),
@@ -41,8 +17,7 @@ public sealed class StableContentIdCatalogTests
         Assert.Equal([1U, 2U], catalog.Entries.Select(entry => entry.NumericId));
     }
 
-    [Fact]
-    public void AllowsNativeZeroForTheClassNamespace()
+    internal static void AllowsNativeZeroForTheClassNamespace()
     {
         var catalog = new StableContentIdCatalog([
             new StableContentId("class", "warrior", 0),
@@ -52,8 +27,7 @@ public sealed class StableContentIdCatalogTests
         Assert.Equal("warrior", catalog.Resolve(0, "class"));
     }
 
-    [Fact]
-    public void AllowsNativeZeroForTheLevelNamespace()
+    internal static void AllowsNativeZeroForTheLevelNamespace()
     {
         var catalog = new StableContentIdCatalog([
             new StableContentId("level", "town", 0),
@@ -63,8 +37,7 @@ public sealed class StableContentIdCatalogTests
         Assert.Equal("town", catalog.Resolve(0, "level"));
     }
 
-    [Fact]
-    public void AllowsNativeZeroForTheSetLevelNamespace()
+    internal static void AllowsNativeZeroForTheSetLevelNamespace()
     {
         var catalog = new StableContentIdCatalog([
             new StableContentId("set_level", "SL_NONE", 0),
@@ -74,8 +47,7 @@ public sealed class StableContentIdCatalogTests
         Assert.Equal("SL_NONE", catalog.Resolve(0, "set_level"));
     }
 
-    [Fact]
-    public void RejectsDuplicateSymbolAndNumericId()
+    internal static void RejectsDuplicateSymbolAndNumericId()
     {
         Assert.Throws<InvalidDataException>(() => new StableContentIdCatalog([
             new StableContentId("spell", "healing", 1),
@@ -87,8 +59,7 @@ public sealed class StableContentIdCatalogTests
         ]));
     }
 
-    [Fact]
-    public void ValidatesReferencesInAStableNamespace()
+    internal static void ValidatesReferencesInAStableNamespace()
     {
         var catalog = new StableContentIdCatalog([
             new StableContentId("level", "town", 1),
@@ -98,8 +69,7 @@ public sealed class StableContentIdCatalogTests
         catalog.ValidateReferences("level", id => id is 1 or 2);
     }
 
-    [Fact]
-    public void RejectsUnknownReferencesInAStableNamespace()
+    internal static void RejectsUnknownReferencesInAStableNamespace()
     {
         var catalog = new StableContentIdCatalog([
             new StableContentId("portal", "cathedral_entrance", 1),

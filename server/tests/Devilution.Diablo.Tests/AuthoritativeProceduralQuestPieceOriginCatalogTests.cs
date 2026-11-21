@@ -6,8 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeProceduralQuestPieceOriginCatalogTests
 {
-    [Fact]
-    public void LoadTsvResolvesIndependentOriginAndLevelSymbols()
+    internal static void LoadTsvResolvesIndependentOriginAndLevelSymbols()
     {
         var stableIds = StableContentIdCatalog.LoadTsv(
             "content_ids.tsv",
@@ -25,8 +24,7 @@ public sealed class AuthoritativeProceduralQuestPieceOriginCatalogTests
             (definition.OriginId, definition.LevelId, definition.OriginSymbol, definition.LevelSymbol));
     }
 
-    [Fact]
-    public void RejectsDuplicateOriginIdentities()
+    internal static void RejectsDuplicateOriginIdentities()
     {
         Assert.Throws<InvalidDataException>(() =>
             new AuthoritativeProceduralQuestPieceOriginCatalog([

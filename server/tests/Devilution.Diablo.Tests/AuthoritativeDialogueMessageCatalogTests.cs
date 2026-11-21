@@ -5,8 +5,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeDialogueMessageCatalogTests
 {
-    [Fact]
-    public void TsvLoaderDecodesNativeLineBreakEscapesAndOrdersByIdentity()
+    internal static void TsvLoaderDecodesNativeLineBreakEscapesAndOrdersByIdentity()
     {
         var catalog = AuthoritativeDialogueMessageCatalog.LoadTsv(
             "dialogue_messages.tsv",
@@ -19,8 +18,7 @@ public sealed class AuthoritativeDialogueMessageCatalogTests
         Assert.Equal("First\nSecond", message.Text);
     }
 
-    [Fact]
-    public void ValidationRejectsDuplicateIdentitiesAndUnknownRoutes()
+    internal static void ValidationRejectsDuplicateIdentitiesAndUnknownRoutes()
     {
         Assert.Throws<InvalidDataException>(() => new AuthoritativeDialogueMessageCatalog([
             new(21, "TEXT_ONE", "One"),

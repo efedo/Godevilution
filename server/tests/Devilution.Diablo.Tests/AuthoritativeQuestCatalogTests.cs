@@ -6,8 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeQuestCatalogTests
 {
-    [Fact]
-    public void ResolvesStableQuestSymbolsForTypesAndStateRows()
+    internal static void ResolvesStableQuestSymbolsForTypesAndStateRows()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("quest", "magic_rock", 3001),
@@ -28,8 +27,7 @@ public sealed class AuthoritativeQuestCatalogTests
         Assert.Equal("magic_rock", Assert.Single(quests).StableSymbol);
     }
 
-    [Fact]
-    public void RejectsStableQuestSymbolNumericMismatch()
+    internal static void RejectsStableQuestSymbolNumericMismatch()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("quest", "magic_rock", 3001),
@@ -44,8 +42,7 @@ public sealed class AuthoritativeQuestCatalogTests
         Assert.Contains("maps quest 3002 to symbol 'magic_rock', which resolves to 3001", exception.Message);
     }
 
-    [Fact]
-    public void ResolvesStableSymbolForFollowOnQuestActivation()
+    internal static void ResolvesStableSymbolForFollowOnQuestActivation()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("quest", "lazarus", 3016),
@@ -60,8 +57,7 @@ public sealed class AuthoritativeQuestCatalogTests
         Assert.Equal(3006U, Assert.Single(quests).CompletionActivateQuestId);
     }
 
-    [Fact]
-    public void LoadsNativeQuestTypesInStableIdentityOrder()
+    internal static void LoadsNativeQuestTypesInStableIdentityOrder()
     {
         var catalog = AuthoritativeQuestTypeCatalog.LoadTsv(
             "quest_types.tsv",
@@ -81,8 +77,7 @@ public sealed class AuthoritativeQuestCatalogTests
             king.SinglePlayerOnly));
     }
 
-    [Fact]
-    public void RejectsDuplicateNativeQuestOrdinals()
+    internal static void RejectsDuplicateNativeQuestOrdinals()
     {
         var exception = Assert.Throws<InvalidDataException>(() =>
             AuthoritativeQuestTypeCatalog.LoadTsv(
@@ -94,8 +89,7 @@ public sealed class AuthoritativeQuestCatalogTests
         Assert.Contains("duplicate identities", exception.Message);
     }
 
-    [Fact]
-    public void QuestStateRowsCanRequireAnExternalQuestType()
+    internal static void QuestStateRowsCanRequireAnExternalQuestType()
     {
         var types = new AuthoritativeQuestTypeCatalog([
             new AuthoritativeQuestTypeDefinition(
@@ -395,8 +389,7 @@ public sealed class AuthoritativeQuestCatalogTests
         Assert.Equal(12U, Assert.Single(quests).CompletionMonsterId);
     }
 
-    [Fact]
-    public void QuestCompletionMonsterCanUseStableSymbol()
+    internal static void QuestCompletionMonsterCanUseStableSymbol()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("monster", "butcher", 12),
@@ -410,8 +403,7 @@ public sealed class AuthoritativeQuestCatalogTests
         Assert.Equal(12U, Assert.Single(quests).CompletionMonsterId);
     }
 
-    [Fact]
-    public void QuestCompletionTargetsResolveAgainstMonsterTypes()
+    internal static void QuestCompletionTargetsResolveAgainstMonsterTypes()
     {
         var monsterTypes = new AuthoritativeMonsterTypeCatalog([
             new AuthoritativeMonsterTypeDefinition(
@@ -444,8 +436,7 @@ public sealed class AuthoritativeQuestCatalogTests
             monsterTypes);
     }
 
-    [Fact]
-    public void QuestStateTablesMergeAdditivelyAndRejectDuplicateIds()
+    internal static void QuestStateTablesMergeAdditivelyAndRejectDuplicateIds()
     {
         var baseQuests = AuthoritativeQuestCatalog.LoadTsv(
             "quests.tsv",
@@ -526,8 +517,7 @@ public sealed class AuthoritativeQuestCatalogTests
             completionUniqueIdentity: new string('é', 65)));
     }
 
-    [Fact]
-    public void QuestStateResolvesStableCompletionRewardItemSymbol()
+    internal static void QuestStateResolvesStableCompletionRewardItemSymbol()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("item", "cathedral_map", 43),
@@ -541,8 +531,7 @@ public sealed class AuthoritativeQuestCatalogTests
         Assert.Equal(43U, quest.CompletionRewardItemId);
     }
 
-    [Fact]
-    public void QuestStateRejectsStableCompletionRewardItemNumericMismatch()
+    internal static void QuestStateRejectsStableCompletionRewardItemNumericMismatch()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("item", "cathedral_map", 43),
@@ -555,8 +544,7 @@ public sealed class AuthoritativeQuestCatalogTests
             stableIds: stableIds));
     }
 
-    [Fact]
-    public void CompletionRewardItemsMustResolveInTheActiveItemCatalog()
+    internal static void CompletionRewardItemsMustResolveInTheActiveItemCatalog()
     {
         var quest = new AuthoritativeQuestState(
             3021,

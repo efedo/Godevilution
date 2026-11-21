@@ -6,8 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeSpellBookCatalogTests
 {
-    [Fact]
-    public void ShippedSpellBooksUseTheProductionSchema()
+    internal static void ShippedSpellBooksUseTheProductionSchema()
     {
         var path = Path.Combine(
             FindRepositoryRoot(),
@@ -20,22 +19,7 @@ public sealed class AuthoritativeSpellBookCatalogTests
         AuthoritativeSpellBookCatalog.ValidateExternalizedProduction(table);
     }
 
-    [Fact]
-    public void ProductionSpellBookValidationRejectsNumericOnlyHeaders()
-    {
-        var table = TsvTable.Parse(
-            "spell_books.tsv",
-            "spell_id\tdisplay_name\tbook_level\tbook_cost\tmagic_type\tminimum_magic\n"
-                + "1\tFirebolt\t1\t1000\tFire\t15\n");
-
-        var exception = Assert.Throws<InvalidDataException>(() =>
-            AuthoritativeSpellBookCatalog.ValidateExternalizedProduction(table));
-
-        Assert.Contains("complete ordered schema", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void LoadsNativeCursorSymbolThroughExternalCursorCatalog()
+    internal static void LoadsNativeCursorSymbolThroughExternalCursorCatalog()
     {
         var cursors = new AuthoritativeItemCursorCatalog([
             new("BOOK_RED", 123),

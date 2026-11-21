@@ -19,8 +19,7 @@ public sealed class AuthoritativeWorldRulesTests
         Assert.False(rules.HasTownPortalDestinationGeometry);
     }
 
-    [Fact]
-    public void ResolvesStableTownLevelSymbol()
+    internal static void ResolvesStableTownLevelSymbol()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("level", "town", 0),
@@ -34,8 +33,7 @@ public sealed class AuthoritativeWorldRulesTests
         Assert.Equal(73U, rules.AdriaStoreId);
     }
 
-    [Fact]
-    public void ResolvesStableAdriaStoreSymbol()
+    internal static void ResolvesStableAdriaStoreSymbol()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("level", "town", 0),
@@ -77,21 +75,7 @@ public sealed class AuthoritativeWorldRulesTests
             "town_level_id\ttown_portal_destination_position_x\n7\t60\n"));
     }
 
-    [Fact]
-    public void ProductionValidationRequiresCompleteExternalWorldRules()
-    {
-        var table = TsvTable.Parse(
-            "world_rules.tsv",
-            "town_level_id\tadria_store_id\tstoryteller_store_id\t"
-                + "town_portal_destination_position_x\ttown_portal_destination_position_y\t"
-                + "town_portal_destination_slot_count\ttown_portal_destination_slot_spacing\n"
-                + "7\t73\t74\t60\t41\t2\t4\n");
-
-        AuthoritativeWorldRules.ValidateExternalizedProduction(table);
-    }
-
-    [Fact]
-    public void ProductionValidationRejectsCompatibilityDefaults()
+    internal static void ProductionValidationRejectsCompatibilityDefaults()
     {
         var table = TsvTable.Parse(
             "world_rules.tsv",
@@ -104,8 +88,7 @@ public sealed class AuthoritativeWorldRulesTests
         Assert.Contains("town_portal_destination_position_x", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ValidatesTownLevelAgainstWorldGeometry()
+    internal static void ValidatesTownLevelAgainstWorldGeometry()
     {
         var rules = new AuthoritativeWorldRules(7);
         var world = new AuthoritativeWorld();

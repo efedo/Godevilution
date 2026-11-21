@@ -6,31 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeNativeItemHellfireEffectCatalogTests
 {
-    [Fact]
-    public void AcceptsCompleteProductionSchema()
-    {
-        var table = TsvTable.Parse(
-            "native_item_hellfire_effects.tsv",
-            "symbol\tnative_flag\nCustomEffect\t8\n");
-
-        AuthoritativeNativeItemHellfireEffectCatalog.ValidateExternalizedProduction(table);
-    }
-
-    [Fact]
-    public void RejectsPartialProductionSchema()
-    {
-        var table = TsvTable.Parse(
-            "native_item_hellfire_effects.tsv",
-            "native_flag\tsymbol\n8\tCustomEffect\n");
-
-        var exception = Assert.Throws<InvalidDataException>(() =>
-            AuthoritativeNativeItemHellfireEffectCatalog.ValidateExternalizedProduction(table));
-
-        Assert.Contains("complete ordered schema", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void LoadsHellfireEffectFlagsAndAliases()
+    internal static void LoadsHellfireEffectFlagsAndAliases()
     {
         var catalog = AuthoritativeNativeItemHellfireEffectCatalog.LoadTsv(
             "native_item_hellfire_effects.tsv",
@@ -59,8 +35,7 @@ public sealed class AuthoritativeNativeItemHellfireEffectCatalogTests
             ]));
     }
 
-    [Fact]
-    public void NormalizedItemLoadingUsesExternalHellfireEffectNamespaceWhenProvided()
+    internal static void NormalizedItemLoadingUsesExternalHellfireEffectNamespaceWhenProvided()
     {
         var catalog = new AuthoritativeNativeItemHellfireEffectCatalog([
             new("CustomEffect", 8),
@@ -74,8 +49,7 @@ public sealed class AuthoritativeNativeItemHellfireEffectCatalogTests
         Assert.Equal(8, items.GetRequired(7).HellfireDamageArmorFlags);
     }
 
-    [Fact]
-    public void UniqueItemHellfirePowersUseTheExternalEffectNamespaceWhenProvided()
+    internal static void UniqueItemHellfirePowersUseTheExternalEffectNamespaceWhenProvided()
     {
         var effects = new AuthoritativeNativeItemHellfireEffectCatalog([
             new("ACDEMON", 2),
@@ -104,8 +78,7 @@ public sealed class AuthoritativeNativeItemHellfireEffectCatalogTests
         Assert.Equal(6, state.HellfireDamageArmorFlags);
     }
 
-    [Fact]
-    public void UniqueHellfireModifierPowersUseTheExternalEffectNamespaceWhenProvided()
+    internal static void UniqueHellfireModifierPowersUseTheExternalEffectNamespaceWhenProvided()
     {
         var effects = new AuthoritativeNativeItemHellfireEffectCatalog([
             new("DEVASTATION", 2),

@@ -29,8 +29,7 @@ public sealed class AuthoritativeGameHostAdapterCatalogTests
         Assert.Null(skipped.ReceivedRegistry);
     }
 
-    [Fact]
-    public void ConfiguredFactorySelectsOneCompatibleFactoryWhenSeveralMatch()
+    internal static void ConfiguredFactorySelectsOneCompatibleFactoryWhenSeveralMatch()
     {
         var firstAdapter = new TestAdapter();
         var secondAdapter = new TestAdapter();

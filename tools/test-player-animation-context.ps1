@@ -49,15 +49,23 @@ function Assert-PlayerAnimationContextNativeReport([string]$Path, [bool]$Capture
 function Get-PlayerAnimationContextManagedCases {
     $portable = 'Devilution.Diablo.Tests.AuthoritativePlayerAnimationContextCatalogTests'
     foreach ($method in @('ResolvesExplicitDungeonExceptionsFromPreparedGraphics',
-        'TownApplicationPreservesIncomingAttackHitAndBlockFields', 'UnknownClassesLevelsAndGraphicsFailClosed',
-        'SpellGraphicUsesExplicitNativeSchoolAndNotDamageType', 'SpellRowsRequireCompleteStableNativeBindings',
-        'FingerprintIsDetachedUppercaseAndInputSensitive', 'NullAndZeroClassExceptionsAreDisabledWithoutClassNameInference',
-        'NativeGraphicTimingUsesSourceRatesAndSignedWidthValidation', 'RowOrderDoesNotChangeFingerprint',
-        'MalformedTextIdentitiesFailClosed', 'InputRowsAndGetterSnapshotsAreDetached',
-        'DuplicateAndUnknownContextReferencesAndInvalidRowsFailClosed',
-        'StableAndNativeSpellIdentitiesDoNotFallbackAcrossNamespaces')) {
+        'TownApplicationPreservesIncomingAttackHitAndBlockFields',
+        'SpellGraphicUsesExplicitNativeSchoolAndNotDamageType',
+        'NullAndZeroClassExceptionsAreDisabledWithoutClassNameInference',
+        'NativeGraphicTimingUsesSourceRatesAndSignedWidthValidation', 'MalformedTextIdentitiesFailClosed',
+        'DuplicateAndUnknownContextReferencesAndInvalidRowsFailClosed')) {
         [pscustomobject]@{ Type = $portable; Method = $method; Name = $portable + '.' + $method }
     }
+
+    $rows = @(
+        'Catalog check: AuthoritativePlayerAnimationContextCatalog | References | AuthoritativePlayerAnimationContextCatalogTests.UnknownClassesLevelsAndGraphicsFailClosed',
+        'Catalog check: AuthoritativePlayerAnimationContextCatalog | References | AuthoritativePlayerAnimationContextCatalogTests.SpellRowsRequireCompleteStableNativeBindings',
+        'Catalog check: AuthoritativePlayerAnimationContextCatalog | References | AuthoritativePlayerAnimationContextCatalogTests.StableAndNativeSpellIdentitiesDoNotFallbackAcrossNamespaces',
+        'Catalog check: AuthoritativePlayerAnimationContextCatalog | Ids, RoundTrip | AuthoritativePlayerAnimationContextCatalogTests.FingerprintIsDetachedUppercaseAndInputSensitive',
+        'Catalog check: AuthoritativePlayerAnimationContextCatalog | Ids, RoundTrip | AuthoritativePlayerAnimationContextCatalogTests.RowOrderDoesNotChangeFingerprint',
+        'Catalog check: AuthoritativePlayerAnimationContextCatalog | Ids, RoundTrip | AuthoritativePlayerAnimationContextCatalogTests.InputRowsAndGetterSnapshotsAreDetached'
+    )
+    [pscustomobject]@{ Type = $portable; Method = 'CatalogRowsConform'; Name = $portable + '.CatalogRowsConform'; Rows = $rows }
     $oracle = 'Devilution.Diablo.Tests.NativePlayerAnimationContextOracleTests'
     foreach ($method in @('MatchesCompleteNativeContextCorpus', 'InputFingerprintBindsInputsButNotExpectedOutputs',
         'EvidenceShapeRejectsMissingExtraAndDuplicateFields')) {
@@ -80,9 +88,17 @@ function Assert-PlayerAnimationContextManagedReport([string]$Path) {
         $assemblies[0].'not-run' -ne 0 -or @($report.SelectNodes('//errors/error')).Count -ne 0 -or
         @($cases | Where-Object { $_.result -cne 'Pass' }).Count -ne 0) { throw 'All context cases must pass without exclusions.' }
     foreach ($expected in $required) {
-        if (@($cases | Where-Object {
+        $matching = @($cases | Where-Object {
             $_.type -ceq $expected.Type -and $_.method -ceq $expected.Method -and $_.name -ceq $expected.Name
-        }).Count -ne 1) { throw "Missing, replaced or duplicate context case $($expected.Name)." }
+        })
+        if ($matching.Count -ne 1) { throw "Missing, replaced or duplicate context case $($expected.Name)." }
+        if ($expected.Rows) {
+            $output = $matching[0].SelectSingleNode('output')
+            $rows = @($output.InnerText -split '\r?\n' | Where-Object { $_ -clike 'Catalog check: *' })
+            if ($rows.Count -ne $expected.Rows.Count -or @(Compare-Object $expected.Rows $rows -CaseSensitive).Count -ne 0) {
+                throw 'Every player animation context catalog row must pass.'
+            }
+        }
     }
     return $cases.Count
 }

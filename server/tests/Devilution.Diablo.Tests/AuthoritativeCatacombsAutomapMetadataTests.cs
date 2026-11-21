@@ -8,8 +8,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeCatacombsAutomapMetadataTests
 {
-    [Fact]
-    public void Expands160PackedAmpWordsIntoTheExact256EntryColdCatacombsTable()
+    internal static void Expands160PackedAmpWordsIntoTheExact256EntryColdCatacombsTable()
     {
         var tables = CreateCompleteTables();
         var metadata = Load(tables);
@@ -98,8 +97,7 @@ public sealed class AuthoritativeCatacombsAutomapMetadataTests
         Assert.Throws<InvalidDataException>(() => Load(tables));
     }
 
-    [Fact]
-    public void CreateTablesRequiresCompleteSourceAndCanonicalHash()
+    internal static void CreateTablesRequiresCompleteSourceAndCanonicalHash()
     {
         Assert.Throws<InvalidDataException>(() => AuthoritativeCatacombsAutomapMetadata.CreateTables(
             CreateWords()[..^1], new string('a', 64)));
@@ -107,8 +105,7 @@ public sealed class AuthoritativeCatacombsAutomapMetadataTests
             CreateWords(), new string('G', 64)));
     }
 
-    [Fact]
-    public void AmpIdentityMustMatchWordsAndReboundWordsChangeCatalogIdentity()
+    internal static void AmpIdentityMustMatchWordsAndReboundWordsChangeCatalogIdentity()
     {
         var original = Load(CreateCompleteTables());
         var words = CreateWords();

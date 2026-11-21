@@ -46,12 +46,24 @@ public sealed partial class LocalLauncherBehaviorTests
                 $path = Join-Path $work 'managed.xml'
                 $required = @(Get-PlayerAnimationContextManagedCases); $count = $required.Count
                 $tests = @(foreach ($case in $required) {
-                    '<test type="' + $case.Type + '" method="' + $case.Method + '" name="' + $case.Name + '" result="Pass" />'
+                    $output = if ($case.Rows) {
+                        '<output>' + [Security.SecurityElement]::Escape(($case.Rows -join "`n")) + '</output>'
+                    } else { '' }
+                    '<test type="' + $case.Type + '" method="' + $case.Method + '" name="' + $case.Name + '" result="Pass">' +
+                        $output + '</test>'
                 }) -join ''
                 $valid = '<assemblies><assembly total="' + $count + '" passed="' + $count +
                     '" failed="0" skipped="0" errors="0" not-run="0"><collection>' + $tests + '</collection></assembly></assemblies>'
                 [IO.File]::WriteAllText($path, $valid)
                 if ((Assert-PlayerAnimationContextManagedReport $path) -ne $count) { throw 'Wrong context count.' }
+                $batch = $required | Where-Object Method -ceq 'CatalogRowsConform'
+                $row = $batch.Rows[0]
+                foreach ($replacement in @('', 'Catalog check: replacement', $batch.Rows[1])) {
+                    [xml]$changed = $valid
+                    $output = $changed.SelectSingleNode('//test[@method="CatalogRowsConform"]/output')
+                    $output.InnerText = $output.InnerText.Replace($row, $replacement)
+                    $changed.Save($path); Require-Rejection { Assert-PlayerAnimationContextManagedReport $path }
+                }
                 foreach ($attribute in @('type', 'method', 'name', 'result')) {
                     [xml]$changed = $valid; $changed.SelectSingleNode('//test').SetAttribute($attribute, 'replaced')
                     $changed.Save($path); Require-Rejection { Assert-PlayerAnimationContextManagedReport $path }

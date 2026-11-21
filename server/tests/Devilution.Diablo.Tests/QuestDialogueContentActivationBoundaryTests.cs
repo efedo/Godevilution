@@ -6,13 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class QuestDialogueContentActivationBoundaryTests
 {
-    [Theory]
-    [InlineData("dialogue_messages.tsv", "Production dialogue-message table")]
-    [InlineData("quest_dialogue_stages.tsv", "Production quest-dialogue stage table")]
-    [InlineData("quest_sequence_variants.tsv", "Production quest-sequence variant table")]
-    [InlineData("quest_towner_interactions.tsv", "Production quest/towner interaction table")]
-    [InlineData("towner_greetings.tsv", "Production towner greeting table")]
-    public void CurrentSchemaRejectsLegacyOrderedQuestDialogueSchemas(
+    internal static void CurrentSchemaRejectsLegacyOrderedQuestDialogueSchemas(
         string sourcePath,
         string expectedMessage)
     {
@@ -31,8 +25,7 @@ public sealed class QuestDialogueContentActivationBoundaryTests
         Assert.Contains("complete ordered schema", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void PreviousSchemaRetainsLegacyOrderedQuestDialogueCompatibility()
+    internal static void PreviousSchemaRetainsLegacyOrderedQuestDialogueCompatibility()
     {
         var basePack = LoadBasePack();
         var tables = basePack.Tables

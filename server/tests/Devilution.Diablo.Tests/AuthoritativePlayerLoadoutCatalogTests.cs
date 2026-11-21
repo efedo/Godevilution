@@ -43,8 +43,7 @@ public sealed class AuthoritativePlayerLoadoutCatalogTests
             AuthoritativePlayerLoadoutCatalog.MaximumNativeReflectCharges);
     }
 
-    [Fact]
-    public void ProductionValidationRejectsLegacyLoadoutSchemas()
+    internal static void ProductionValidationRejectsLegacyLoadoutSchemas()
     {
         var loadouts = TsvTable.Parse(
             "class_loadouts.tsv",
@@ -61,8 +60,7 @@ public sealed class AuthoritativePlayerLoadoutCatalogTests
         Assert.Contains("complete ordered symbolic schema", exception.Message);
     }
 
-    [Fact]
-    public void ProductionValidationAcceptsShippedLoadoutSchemas()
+    internal static void ProductionValidationAcceptsShippedLoadoutSchemas()
     {
         var root = FindRepositoryRoot();
         var loadouts = TsvTable.Parse(
@@ -210,8 +208,7 @@ public sealed class AuthoritativePlayerLoadoutCatalogTests
         }
     }
 
-    [Fact]
-    public void SymbolicLoadoutSpellIdsResolveThroughStableContentIds()
+    internal static void SymbolicLoadoutSpellIdsResolveThroughStableContentIds()
     {
         var root = FindRepositoryRoot();
         var catalog = AuthoritativePlayerLoadoutCatalog.LoadTsv(
@@ -233,8 +230,7 @@ public sealed class AuthoritativePlayerLoadoutCatalogTests
                 .StartingSpellId);
     }
 
-    [Fact]
-    public void SymbolicLoadoutItemIdsResolveThroughStableContentIds()
+    internal static void SymbolicLoadoutItemIdsResolveThroughStableContentIds()
     {
         var root = FindRepositoryRoot();
         var items = ReadBase(root, "class_loadout_items.tsv");
@@ -255,8 +251,7 @@ public sealed class AuthoritativePlayerLoadoutCatalogTests
             warrior.Items.Select(item => item.ItemId));
     }
 
-    [Fact]
-    public void SymbolicLoadoutItemIdsRejectNumericMismatch()
+    internal static void SymbolicLoadoutItemIdsRejectNumericMismatch()
     {
         var root = FindRepositoryRoot();
         var items = ReadBase(root, "class_loadout_items.tsv")
@@ -273,8 +268,7 @@ public sealed class AuthoritativePlayerLoadoutCatalogTests
             LoadStableIds(root)));
     }
 
-    [Fact]
-    public void SymbolicLoadoutSpellIdsRejectNumericMismatch()
+    internal static void SymbolicLoadoutSpellIdsRejectNumericMismatch()
     {
         var root = FindRepositoryRoot();
         var loadouts = ReadBase(root, "class_loadouts.tsv")
@@ -417,8 +411,7 @@ public sealed class AuthoritativePlayerLoadoutCatalogTests
         Assert.Equal(2, player.Inventory.Select(item => item.ItemSeed).Distinct().Count());
     }
 
-    [Fact]
-    public void DirectStartingCastSourcesMustResolveInTheActivatedSpellCatalog()
+    internal static void DirectStartingCastSourcesMustResolveInTheActivatedSpellCatalog()
     {
         var catalog = LoadShippedCatalog();
         var onlyFirebolt = new AuthoritativeSpellCatalog([

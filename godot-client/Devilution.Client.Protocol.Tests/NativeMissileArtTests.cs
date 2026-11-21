@@ -10,8 +10,7 @@ namespace Devilution.Client.Protocol.Tests;
 
 public sealed class NativeMissileArtTests
 {
-    [Fact]
-    public void ImportsEveryNamedBaseGraphicEveryDirectionAndPhaseWithItsNativeBoundsAndOpaqueCompositing()
+    internal static void ImportsEveryNamedBaseGraphicEveryDirectionAndPhaseWithItsNativeBoundsAndOpaqueCompositing()
     {
         using var f = new MissileArtFixture(); var data = f.Import(); var catalog = NativeItemArtTests.Parse(data);
         Assert.Equal(120, data.Clips.Count); Assert.True(File.Exists(Path.Combine(f.Output, ".gdignore")));

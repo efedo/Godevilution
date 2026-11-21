@@ -10,8 +10,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeCathedralMonsterRuntimeCatalogTests
 {
-	[Fact]
-	public void CompleteCatalogRoundTripsInNativeOrderAndDetachesCallerRows()
+	internal static void CompleteCatalogRoundTripsInNativeOrderAndDetachesCallerRows()
 	{
 		var rows = CreateDefinitions();
 		var catalog = new AuthoritativeCathedralMonsterRuntimeCatalog(rows);
@@ -40,8 +39,7 @@ public sealed class AuthoritativeCathedralMonsterRuntimeCatalogTests
 		Assert.Empty(AuthoritativeCathedralMonsterRuntimeCatalog.LoadTable(catalog.CreateTable())[112].Name);
 	}
 
-	[Fact]
-	public void ContentPackLoadRequiresStandaloneSchemaAndRoundTrips()
+	internal static void ContentPackLoadRequiresStandaloneSchemaAndRoundTrips()
 	{
 		var catalog = new AuthoritativeCathedralMonsterRuntimeCatalog(CreateDefinitions());
 		var pack = catalog.CreateContentPack();
@@ -57,8 +55,7 @@ public sealed class AuthoritativeCathedralMonsterRuntimeCatalogTests
 				schema: new ContentSchemaIdentity(AuthoritativeCathedralMonsterRuntimeCatalog.SchemaId, "1.1.0"))));
 	}
 
-	[Fact]
-	public void CanonicalFingerprintIsCultureIndependentAndSensitiveToRawCells()
+	internal static void CanonicalFingerprintIsCultureIndependentAndSensitiveToRawCells()
 	{
 		var catalog = new AuthoritativeCathedralMonsterRuntimeCatalog(CreateDefinitions());
 		var previous = CultureInfo.CurrentCulture;
@@ -80,8 +77,7 @@ public sealed class AuthoritativeCathedralMonsterRuntimeCatalogTests
 			AuthoritativeCathedralMonsterRuntimeCatalog.LoadTable(changedTable).Fingerprint);
 	}
 
-	[Fact]
-	public void LoaderRejectsMissingUnknownAndReorderedSchemaCells()
+	internal static void LoaderRejectsMissingUnknownAndReorderedSchemaCells()
 	{
 		var table = new AuthoritativeCathedralMonsterRuntimeCatalog(CreateDefinitions()).CreateTable();
 		var missing = ReplaceValues(table.Rows[0], values => {

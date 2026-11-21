@@ -16,8 +16,7 @@ public sealed class AuthoritativeCathedralThemeItemMetadataTests
         68, 69, 70, 72, 73, 75, 76, 77, 79, 80, 81, 82,
         84, 85, 86, 87, 88, 89, 90, 91, 92, 93,
     ];
-    [Fact]
-    public void CompleteCatalogRoundTripsEveryMetadataFamilyInCanonicalOrder()
+    internal static void CompleteCatalogRoundTripsEveryMetadataFamilyInCanonicalOrder()
     {
         var catalog = CreateCatalog(wideRequirements: true, extraGlyphRow: true);
         var tables = AuthoritativeCathedralThemeItemMetadata.CreateTables(catalog);
@@ -54,8 +53,7 @@ public sealed class AuthoritativeCathedralThemeItemMetadataTests
         });
     }
 
-    [Fact]
-    public void FingerprintIsSchemaOrderedAndSensitiveToRawCells()
+    internal static void FingerprintIsSchemaOrderedAndSensitiveToRawCells()
     {
         var tables = AuthoritativeCathedralThemeItemMetadata.CreateTables(CreateCatalog());
         var shuffled = AuthoritativeCathedralThemeItemMetadata.LoadTables(tables.Reverse());
@@ -69,8 +67,7 @@ public sealed class AuthoritativeCathedralThemeItemMetadataTests
         Assert.NotEqual(canonical.Fingerprint, changedMetadata.Fingerprint);
     }
 
-    [Fact]
-    public void RejectsMissingDuplicateUnknownAndWrongSchemaTables()
+    internal static void RejectsMissingDuplicateUnknownAndWrongSchemaTables()
     {
         var tables = AuthoritativeCathedralThemeItemMetadata.CreateTables(CreateCatalog()).ToArray();
         Assert.Throws<InvalidDataException>(() =>
@@ -162,8 +159,7 @@ public sealed class AuthoritativeCathedralThemeItemMetadataTests
             ReplaceTable(tables, unique.SourcePath, malformed)));
     }
 
-    [Fact]
-    public void ClonesNestedMetadataAndRejectsUnrepresentableStringRules()
+    internal static void ClonesNestedMetadataAndRejectsUnrepresentableStringRules()
     {
         var tables = AuthoritativeCathedralThemeItemMetadata.CreateTables(CreateCatalog());
         var metadata = AuthoritativeCathedralThemeItemMetadata.LoadTables(tables);
@@ -233,8 +229,7 @@ public sealed class AuthoritativeCathedralThemeItemMetadataTests
         Assert.StartsWith("é", generated.Item.BaseName);
     }
 
-    [Fact]
-    public void RejectsSerializedCursorReferencesOutsideTheCompleteAnimationTable()
+    internal static void RejectsSerializedCursorReferencesOutsideTheCompleteAnimationTable()
     {
         var tables = AuthoritativeCathedralThemeItemMetadata.CreateTables(CreateCatalog()).ToArray();
         var cursors = tables.Single(table => table.SourcePath == AuthoritativeCathedralThemeItemMetadata.CursorsTablePath);

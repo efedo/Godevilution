@@ -25,8 +25,7 @@ public sealed class AuthoritativeWorldObjectPresentationCatalogTests
         Assert.Equal(7, objectState.ActivatedAnimationFrame);
     }
 
-    [Fact]
-    public void DefaultsOmittedValuesToLegacyLifecycle()
+    internal static void DefaultsOmittedValuesToLegacyLifecycle()
     {
         var catalog = AuthoritativeWorldObjectPresentationCatalog.LoadTsv(
             "object_presentations.tsv",
@@ -45,8 +44,7 @@ public sealed class AuthoritativeWorldObjectPresentationCatalogTests
         Assert.Equal(0, objectState.ActivatedAnimationFrame);
     }
 
-    [Fact]
-    public void RejectsDuplicateAndUnknownDefinitions()
+    internal static void RejectsDuplicateAndUnknownDefinitions()
     {
         Assert.Throws<InvalidDataException>(() =>
             AuthoritativeWorldObjectPresentationCatalog.LoadTsv(

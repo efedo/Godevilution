@@ -6,10 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class SetLevelCatalogContentActivationBoundaryTests
 {
-    [Theory]
-    [InlineData("set_level_maps.tsv", "Production set-level map table")]
-    [InlineData("set_level_objects.tsv", "Production set-level object table")]
-    public void CurrentSchemaRejectsLegacyOrderedSetLevelCatalogSchemas(
+    internal static void CurrentSchemaRejectsLegacyOrderedSetLevelCatalogSchemas(
         string sourcePath,
         string expectedMessage)
     {
@@ -28,8 +25,7 @@ public sealed class SetLevelCatalogContentActivationBoundaryTests
         Assert.Contains("complete ordered schema", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void PreviousSchemaRetainsLegacyOrderedSetLevelCatalogCompatibility()
+    internal static void PreviousSchemaRetainsLegacyOrderedSetLevelCatalogCompatibility()
     {
         var basePack = LoadBasePack();
         var tables = basePack.Tables

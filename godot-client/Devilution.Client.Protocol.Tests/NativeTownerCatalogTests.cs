@@ -25,8 +25,7 @@ public sealed class NativeTownerCatalogTests
         Assert.Empty(profileSet.TownCatalogFingerprints);
     }
 
-    [Fact]
-    public void ParsesCanonicalRosterAndFormatFiveTownBindingAndResolvesNativeArtFrames()
+    internal static void ParsesCanonicalRosterAndFormatFiveTownBindingAndResolvesNativeArtFrames()
     {
         Assert.True(NativeTownerCatalog.TryParse(CreateCatalogJson(), out var catalog, out var errors), string.Join(" ", errors));
         Assert.NotNull(catalog);
@@ -73,8 +72,7 @@ public sealed class NativeTownerCatalogTests
         }
     }
 
-    [Fact]
-    public void RejectsEmptyOversizedMalformedUnknownAndDuplicateCatalogJson()
+    internal static void RejectsEmptyOversizedMalformedUnknownAndDuplicateCatalogJson()
     {
         Assert.False(NativeTownerCatalog.TryParse(null, out _, out var emptyErrors));
         Assert.NotEmpty(emptyErrors);

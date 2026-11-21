@@ -6,8 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeNativeDunObjectCatalogTests
 {
-    [Fact]
-    public void TsvLoaderParsesStableIdentityAndActiveVariant()
+    internal static void TsvLoaderParsesStableIdentityAndActiveVariant()
     {
         var catalog = AuthoritativeNativeDunObjectCatalog.LoadTsv(
             "native_dun_objects.tsv",
@@ -24,8 +23,7 @@ public sealed class AuthoritativeNativeDunObjectCatalogTests
         Assert.Equal("bone_door", definition.ObjectSymbol);
     }
 
-    [Fact]
-    public void TsvLoaderResolvesStableObjectSymbol()
+    internal static void TsvLoaderResolvesStableObjectSymbol()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("level", "catacombs", 8),
@@ -42,8 +40,7 @@ public sealed class AuthoritativeNativeDunObjectCatalogTests
         Assert.Equal("bone_door", definition.ObjectSymbol);
     }
 
-    [Fact]
-    public void TsvLoaderRejectsMismatchedStableObjectSymbol()
+    internal static void TsvLoaderRejectsMismatchedStableObjectSymbol()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("level", "catacombs", 8),
@@ -221,8 +218,7 @@ public sealed class AuthoritativeNativeDunObjectCatalogTests
                     + "2\t8\t1\t71\t4001\n"));
     }
 
-    [Fact]
-    public void RejectsDuplicateLayerMappings()
+    internal static void RejectsDuplicateLayerMappings()
     {
         Assert.Throws<InvalidDataException>(() => new AuthoritativeNativeDunObjectCatalog([
             new AuthoritativeNativeDunObjectDefinition(1, true, 9, 4, 0),
@@ -287,8 +283,7 @@ public sealed class AuthoritativeNativeDunObjectCatalogTests
         Assert.Contains("unknown template entity 3001", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void RejectsTemplateWithDifferentObjectIdentityBeforeGeometryIsLoaded()
+    internal static void RejectsTemplateWithDifferentObjectIdentityBeforeGeometryIsLoaded()
     {
         var catalog = new AuthoritativeNativeDunObjectCatalog([
             new AuthoritativeNativeDunObjectDefinition(2, true, 9, 4, 3001),
@@ -301,8 +296,7 @@ public sealed class AuthoritativeNativeDunObjectCatalogTests
         Assert.Contains("uses object 5, expected 4", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void RejectsTemplateWithDifferentNativeObjectIdentityBeforeGeometryIsLoaded()
+    internal static void RejectsTemplateWithDifferentNativeObjectIdentityBeforeGeometryIsLoaded()
     {
         var catalog = new AuthoritativeNativeDunObjectCatalog([
             new AuthoritativeNativeDunObjectDefinition(2, true, 109, 4, 3001),

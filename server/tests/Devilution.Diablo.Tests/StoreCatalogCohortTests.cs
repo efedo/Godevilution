@@ -5,8 +5,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class StoreCatalogCohortTests
 {
-	[Fact]
-	public void CaptureAllIncludesEveryStoreAndDetachedRemainingStock()
+	internal static void CaptureAllIncludesEveryStoreAndDetachedRemainingStock()
 	{
 		var catalog = CreateCatalog();
 		Assert.True(catalog.RemoveItem(9, 2));
@@ -28,8 +27,7 @@ public sealed class StoreCatalogCohortTests
 		Assert.Equal(AuthoritativeStoreRole.Wirt, captured.Single(state => state.StoreId == 9).Role);
 	}
 
-	[Fact]
-	public void RestoreAllRoundTripsAllStoresAndPreservesPurchasedSlotRemoval()
+	internal static void RestoreAllRoundTripsAllStoresAndPreservesPurchasedSlotRemoval()
 	{
 		var catalog = CreateCatalog();
 		Assert.True(catalog.RemoveItem(9, 2));
@@ -108,8 +106,7 @@ public sealed class StoreCatalogCohortTests
 			}));
 	}
 
-	[Fact]
-	public void CaptureRestoreLeavesLegacyStoreQueriesValueIdentical()
+	internal static void CaptureRestoreLeavesLegacyStoreQueriesValueIdentical()
 	{
 		var catalog = CreateCatalog();
 		var expected = catalog.CaptureAll();

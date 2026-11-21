@@ -5,8 +5,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeNativeItemTagCatalogTests
 {
-    [Fact]
-    public void LoadsItemTypeTagsCaseInsensitively()
+    internal static void LoadsItemTypeTagsCaseInsensitively()
     {
         var catalog = AuthoritativeNativeItemTagCatalog.LoadTsv(
             "native_item_tags.tsv",
@@ -36,8 +35,7 @@ public sealed class AuthoritativeNativeItemTagCatalogTests
             ]));
     }
 
-    [Fact]
-    public void LegacyItemLoadingUsesExternalItemTagNamespaceWhenProvided()
+    internal static void LegacyItemLoadingUsesExternalItemTagNamespaceWhenProvided()
     {
         var catalog = new AuthoritativeNativeItemTagCatalog([
             new("CustomType", new HashSet<string>(["Misc", "Ring"], StringComparer.OrdinalIgnoreCase)),
@@ -59,8 +57,7 @@ public sealed class AuthoritativeNativeItemTagCatalogTests
             items.GetRequired(1).GenerationTags.OrderBy(tag => tag));
     }
 
-    [Fact]
-    public void LegacyItemLoadingRejectsUnknownExternalItemTypes()
+    internal static void LegacyItemLoadingRejectsUnknownExternalItemTypes()
     {
         var catalog = new AuthoritativeNativeItemTagCatalog([
             new("CustomType", new HashSet<string>(["Misc"], StringComparer.OrdinalIgnoreCase)),

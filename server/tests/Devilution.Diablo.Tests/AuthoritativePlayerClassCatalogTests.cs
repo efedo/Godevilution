@@ -5,8 +5,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativePlayerClassCatalogTests
 {
-    [Fact]
-    public void ResolvesStableClassSymbolsIncludingNativeZero()
+    internal static void ResolvesStableClassSymbolsIncludingNativeZero()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("class", "warrior", 0),
@@ -25,8 +24,7 @@ public sealed class AuthoritativePlayerClassCatalogTests
         Assert.Equal(5U, catalog.Resolve("barbarian").ClassId);
     }
 
-    [Fact]
-    public void RejectsStableClassSymbolNumericMismatch()
+    internal static void RejectsStableClassSymbolNumericMismatch()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("class", "warrior", 0),
@@ -47,8 +45,7 @@ public sealed class AuthoritativePlayerClassCatalogTests
         Assert.Contains("maps class 1 to symbol 'warrior', which resolves to 0", exception.Message);
     }
 
-    [Fact]
-    public void ProductionValidationRejectsLegacyClassSchema()
+    internal static void ProductionValidationRejectsLegacyClassSchema()
     {
         var legacyTable = TsvTable.Parse(
             "classes.tsv",
@@ -61,8 +58,7 @@ public sealed class AuthoritativePlayerClassCatalogTests
         Assert.Contains("complete ordered class tuning schema", exception.Message);
     }
 
-    [Fact]
-    public void ProductionValidationAcceptsShippedClassSchema()
+    internal static void ProductionValidationAcceptsShippedClassSchema()
     {
         var table = TsvTable.Parse("classes.tsv", ReadShippedTable());
 
