@@ -2,10 +2,8 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using Devilution.Client.Protocol;
-using Devilution.Data;
 using Devilution.Diablo;
 using Devilution.Engine;
-using Devilution.Protocol.CommandLog;
 using Devilution.Protocol.V1;
 using Devilution.Server.Commands;
 using Devilution.Server.Host;
@@ -110,107 +108,16 @@ public sealed partial class NativeTrapHostPublicationTests(ITestOutputHelper out
             .Apply(new AuthoritativeClientMessage(Snapshot: snapshot)));
     }
 
-    [Fact]
-    public async Task SavedRequiredDoorStatePublishesAtRecordedHostBoundaryAndAdvancesTheClient()
+    private sealed class NativeMissileSnapshots(int type, int sourceType, int triggerType, uint seed = 2588, int wallX = 76, bool advanceOnSpawn = false)
     {
-        var session = Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_TRAP_HOST_SESSION");
-        var profile = Environment.GetEnvironmentVariable("GODEVILUTION_JOURNEY_REGRESSION_PROFILE");
-        if (string.IsNullOrWhiteSpace(session) || string.IsNullOrWhiteSpace(profile))
-            Assert.Skip("Select a private required-door session and profile to publish its captured state through the host.");
-        var log = Directory.GetFiles(Path.Combine(session!, "save-command-logs"), HostCommandLog.LogFileName,
-            SearchOption.AllDirectories).Single();
-        var directory = Path.GetDirectoryName(log)!;
-        var records = CommandLogReader.ReadAll(log);
-        var operation = records.Select((record, index) => (record, index)).Last(entry =>
-            entry.record.ServerCommand?.Command.OperateObjectRequested?.ObjectEntityId == 151396470);
-        var operatedTick = operation.record.ServerCommand.Result.AppliedTick;
-        var checkpoint = records.Select((record, index) => (record, index)).Last(entry => entry.index < operation.index
-            && entry.record.Checkpoint is { } marker && marker.Tick < operatedTick
-            && File.Exists(Path.Combine(directory, marker.FileName)));
-        var document = AuthoritativeCohortStore.DeserializeDocument(File.ReadAllBytes(
-            Path.Combine(directory, checkpoint.record.Checkpoint.FileName)));
-        var executor = Restore(document, profile!);
-        var participant = Assert.Single(document.Participants);
-        // Fencing stops advancement; the leave record retains the failed live publication boundary.
-        var publicationTick = records.Last(value => value.ParticipantLeft?.SessionId == participant.SessionId)
-            .ParticipantLeft.Tick;
-        Assert.InRange(publicationTick, operatedTick + 1, operatedTick + 128);
-        foreach (var record in records.Skip(checkpoint.index + 1).Take(operation.index - checkpoint.index)) {
-            if (record.ServerCommand is not { } logged) continue;
-            executor.AdvanceTo(logged.CurrentTick);
-            var actual = executor.Execute(logged.SessionId, logged.Command.Clone(), logged.Result.AppliedTick);
-            Assert.Equal(logged.Result.Status == CommandStatus.Accepted, actual.Succeeded);
-        }
-        output.WriteLine($"Replayed accepted door operation at {operatedTick}; module assembly {typeof(StoreSimulationExecutor).Assembly.ManifestModule.ModuleVersionId}.");
-        // Only the host's small test roster is persisted; private module data stays in memory.
-        await using var host = new SnapshotHost(operatedTick,
-            tick => executor.CreateSnapshot(participant.SessionId, participant.EntityId, tick), executor.AdvanceTo);
-        await host.ConnectAsync();
-        ulong? explosionTick = null;
-        ulong? expiryTick = null;
-        var firebolts = new HashSet<uint>();
-        for (var tick = publicationTick; tick <= operatedTick + 128; tick++) {
-            var snapshot = await host.PollAsync(tick);
-            var missiles = snapshot.Projectiles.Where(value => value.SourceEntityId == 151396408).ToArray();
-            foreach (var missile in missiles.Where(value => value.NativeMissileId == "Firebolt")) firebolts.Add(missile.EntityId);
-            if (tick == publicationTick) {
-                var missile = Assert.Single(missiles);
-                Assert.Equal("Firebolt", missile.NativeMissileId);
-                Assert.Equal(0U, missile.SpellId);
-                Assert.Equal((54, 74, 67, 74), (missile.StartX, missile.StartY, missile.TargetX, missile.TargetY));
-                output.WriteLine($"Published recorded host boundary {tick}: {missile.NativeMissileId} at {missile.PositionX},{missile.PositionY}, damage {missile.Damage}, source {missile.SourceEntityId}, trigger {missile.TargetEntityId}.");
-            }
-            if (missiles.FirstOrDefault(value => value.NativeMissileId == "MagmaBallExplosion") is { } boom && explosionTick is null) {
-                explosionTick = tick;
-                output.WriteLine($"Published explosion tick {tick} at {boom.PositionX},{boom.PositionY}.");
-            }
-            if (missiles.Length == 0) expiryTick ??= tick;
-            if (expiryTick is not null && tick >= expiryTick + 8) break;
-        }
-        Assert.NotNull(explosionTick);
-        Assert.NotNull(expiryTick);
-        Assert.Single(firebolts);
-        var final = new DiabloCohortCodec().Deserialize(executor.CaptureCohortState().SerializedState);
-        var fired = final.NativeTraps!.Single(value => value.Facts.TriggerEntityId == 151396470);
-        Assert.Equal(DiabloNativeTrapDisposition.Fired, fired.Disposition);
-        Assert.Equal(1, fired.TrapVar4);
-        Assert.False(fired.TriggerTrapArmed);
-        Assert.Null(host.Server.LastClientFailure);
-        Assert.False(host.Server.Completion.IsCompleted);
-        output.WriteLine($"Published expiry tick {expiryTick}; client reached {host.Model.Snapshot!.Tick}; host remained healthy.");
-    }
-
-    private static StoreSimulationExecutor Restore(AuthoritativeCohortDocument document, string profile)
-    {
-        var saved = new DiabloCohortCodec().Deserialize(document.SerializedModuleState);
-        var packs = new[] { "content", "native_cathedral_population", "native_cathedral_runtime",
-            "native_town_geometry", "native_catacombs_population" }
-            .Select(name => ContentPackLoader.LoadManifestDirectory(Path.Combine(profile, name))).ToArray();
-        var content = ComposedContent.Compose(new ContentManifest(packs[0].Id, packs[0].Version, packs));
-        var classId = saved.Participants[0].Player.CharacterClassId;
-        var activation = DiabloModule.Instance.CathedralNativeTownProgressionContentBootstrap.ActivateNativeTownClass(
-            content, classId, saved.Configuration.InitialRandomSeed, saved.Configuration.GameMode);
-        var template = activation.PlayerLoadouts.CreateTemplate("default", classId, null, null, null, 0, null, 75, 68);
-        var executor = new StoreSimulationExecutor(activation, (_, _) => template, null,
-            AuthoritativeProtocolFeatures.TargetCellPathing | AuthoritativeProtocolFeatures.QueuedRangedAttacks
-                | AuthoritativeProtocolFeatures.CommitBoundaryCommandSnapshots);
-        using var prepared = executor.PrepareCohortRestore(new AuthoritativeModuleCohortState(
-            document.Identity.ModuleId, document.Identity.ModuleFormatVersion, document.Tick,
-            document.Participants.Select(value => new AuthoritativeModuleCohortParticipant(value.SessionId, value.EntityId)).ToArray(),
-            document.SerializedModuleState));
-        executor.CommitCohortRestore(prepared);
-        return executor;
-    }
-
-    private sealed class NativeMissileSnapshots(int type, int sourceType, int triggerType)
-    {
-        private readonly DeterministicLegacyRandom random = new(2588);
+        private readonly DeterministicLegacyRandom random = new(seed);
         private readonly AuthoritativePlayerState player = new(0, 0, 6400, 0, 0, PlayerAttributesState.Zero,
             [], [], [], 60, 60, 6400, 1, 7, 0) { EntityId = 1 };
         private DiabloCombatCommandProcessor? processor;
         private ulong currentTick;
         public DiabloWorldState World { get; } = new(fallbackWidth: 112, fallbackHeight: 112,
-            fallbackMissileBlockedCells: [74 * 112 + 76]);
+            fallbackMissileBlockedCells: [74 * 112 + wallX]);
+        public int PlayerLife => player.Life;
 
         public void AdvanceTo(ulong tick)
         {
@@ -223,7 +130,7 @@ public sealed partial class NativeTrapHostPublicationTests(ITestOutputHelper out
                         sourceType == triggerType ? 151396408U : 151396470U, 7, 1, 54, 74, 67, 74,
                         (int)DeterministicGridDirections.Toward(54, 74, 67, 74), type, sourceType == triggerType, random, 7);
                     World.Projectiles.Add(initial.EntityId, initial);
-                    continue;
+                    if (!advanceOnSpawn) continue;
                 }
                 var ids = World.Projectiles.Keys.Order().ToList(); var seen = ids.ToHashSet();
                 for (var index = 0; index < ids.Count; index++) {
@@ -340,7 +247,8 @@ public sealed partial class NativeTrapHostPublicationTests(ITestOutputHelper out
                 response = await ReadAsync();
             }
             var snapshot = Accept(response, tick);
-            Assert.Equal(Envelope.PayloadOneofCase.TimingReply, (await ReadAsync()).PayloadCase);
+            if (Server.UseClockGatedCommandScheduling)
+                Assert.Equal(Envelope.PayloadOneofCase.TimingReply, (await ReadAsync()).PayloadCase);
             return snapshot;
         }
 

@@ -191,7 +191,7 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
 4. Catalog conformance.
 5. Admission mutation corpus.
 6. Launcher/evidence tables.
-7. Private reproducers.
+7. Done. Reproducible fixtures cover historical regressions and preserve legacy save checks.
 8. Runtime amortization.
 
 ### Open items

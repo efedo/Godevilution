@@ -8,11 +8,11 @@ namespace Devilution.Server.Tests;
 public sealed partial class NativeShrineHostPublicationTests
 {
     [Theory]
-    [InlineData(1)]
-    [InlineData(5)]
-    public async Task LegacyNativeShrineFlagPublishesTheFirstSnapshot(int depth)
+    [InlineData(1, 60, 1)]
+    [InlineData(5, 59, 13)]
+    public async Task LegacyNativeShrineFlagPublishesTheFirstSnapshot(int depth, int objectType, int shrineType)
     {
-        var fixture = new NativeShrineTestFixture(depth, 13);
+        var fixture = new NativeShrineTestFixture(depth, shrineType, nativeObjectType: objectType);
         // Native population builders have always retained false in the legacy authored-shrine field.
         Assert.False(fixture.Shrine.IsShrine);
         var hero = NativeShrineStartupTests.CreateWarriorL8();
@@ -25,10 +25,16 @@ public sealed partial class NativeShrineHostPublicationTests
             _ => { });
         await host.ConnectAsync();
         Assert.Equal(32UL, host.Model.Snapshot!.Tick);
+        var shrine = Assert.Single(host.Model.Snapshot.Objects, value => value.NativeObjectId is 59 or 60);
+        Assert.Equal(NativeShrineTestFixture.ShrineEntityId, shrine.EntityId);
+        Assert.Equal((uint)objectType, shrine.NativeObjectId);
+        Assert.Equal((uint)shrineType, shrine.NativeShrineType);
+        Assert.True(shrine.IsShrine && shrine.NativeShrineInteractable);
         Assert.Equal(18U, host.Model.Snapshot.Players[0].CharacterLevel);
         Assert.Equal(0U, host.Model.Snapshot.Players[0].LevelId);
         Assert.False(fixture.Shrine.IsShrine);
         Assert.Null(host.Server.LastClientFailure);
+        Assert.False(host.Server.Completion.IsCompleted);
     }
 
     [Fact]
