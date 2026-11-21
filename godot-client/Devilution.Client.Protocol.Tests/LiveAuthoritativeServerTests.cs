@@ -77,7 +77,6 @@ public sealed partial class LiveAuthoritativeServerTests : LiveAuthoritativeTest
                 + Guid.NewGuid().ToString("N"));
         var saveRootLease = LiveTestSaveRoot.Register(saveRoot);
         AuthoritativeClient? client = null;
-        Exception? primaryFailure = null;
         try {
             uint entityId;
             int movedPositionY;
@@ -158,10 +157,9 @@ public sealed partial class LiveAuthoritativeServerTests : LiveAuthoritativeTest
             Assert.NotEmpty(restored.Snapshot.StateSha256);
             Assert.Equal(restartedServer.ContentHash, client.ServerIdentity!.ContentManifestHash);
             Assert.Equal(restartedServer.RulesetHash, client.ServerIdentity.RulesetIdentityHash);
-        } catch (Exception failure) {
-            primaryFailure = failure;
-            throw;
         } finally {
+            // A host cleanup failure can leave the shared save root in use.
+            var hostsStopped = cleanupFailures.Count == 0;
             if (client is not null) {
                 try {
                     await client.DisposeAsync();
@@ -169,7 +167,7 @@ public sealed partial class LiveAuthoritativeServerTests : LiveAuthoritativeTest
                     cleanupFailures.Add(cleanupFailure);
                 }
             }
-            if (primaryFailure is null && cleanupFailures.Count == 0)
+            if (hostsStopped)
                 CleanupLocalRoot(saveRootLease);
         }
     }

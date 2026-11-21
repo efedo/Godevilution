@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Text;
-using Devilution.Domain;
 using Devilution.Server.Host;
 using Xunit;
 
@@ -13,10 +12,10 @@ public sealed class NativeTownLauncherContractTests
     public static bool IsWindows => OperatingSystem.IsWindows();
 
     [Theory]
-    [InlineData("Pooled", NativeQuestMode.Pooled)]
-    [InlineData("Full", NativeQuestMode.Full)]
-    [InlineData("multiplayer", NativeQuestMode.Multiplayer)]
-    public void NativeQuestModesAreExplicitLaunchOptions(string value, NativeQuestMode mode)
+    [InlineData("Pooled", AuthoritativeQuestMode.Pooled)]
+    [InlineData("Full", AuthoritativeQuestMode.Full)]
+    [InlineData("multiplayer", AuthoritativeQuestMode.Multiplayer)]
+    public void NativeQuestModesAreExplicitLaunchOptions(string value, AuthoritativeQuestMode mode)
     {
         Assert.True(ServerHostOptions.TryParse([], out var legacy, out var legacyError), legacyError);
         Assert.Null(legacy!.QuestMode);
@@ -162,6 +161,62 @@ public sealed class NativeTownLauncherContractTests
             Write-Output 'PASS'
             """;
         Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+    }
+
+    [Fact(SkipUnless = nameof(IsWindows), Skip = "Uses the Windows PowerShell launcher runtime.")]
+    public void QuestStageLauncherAcceptsOtherStageEvidenceAndRequiresAFreshHost()
+    {
+        var launcherPath = Path.Combine(FindRepositoryRoot(), "tools/test-godot-native-depth-progression.ps1");
+        var profile = Directory.CreateTempSubdirectory("native-quest-stage-");
+        try {
+            var script = $$"""
+                $ErrorActionPreference = 'Stop'
+                $ast = [Management.Automation.Language.Parser]::ParseFile({{QuotePowerShell(launcherPath)}}, [ref]$null, [ref]$null)
+                $questBlock = $ast.FindAll({
+                    param($node)
+                    $node -is [Management.Automation.Language.IfStatementAst] -and $node.Clauses[0].Item1.Extent.Text -ceq '$QuestStage'
+                }, $true)
+                if ($questBlock.Count -ne 1) { throw 'Quest stage dispatch block is missing or ambiguous.' }
+                $runStage = [scriptblock]::Create($questBlock[0].Extent.Text)
+                $profileRoot = {{QuotePowerShell(profile.FullName)}}
+                $setupState = [pscustomobject]@{ schemaVersion = 19; profileDirectory = $profileRoot }
+                $QuestStage = 'Combat'; $QuestSeed = 0; $QuestMode = 'pooled'; $QuitAfterSeconds = 100
+                $launcher = {
+                    param($AcceptancePhase, $SessionDirectory, $QuestStage, $QuestMode, $QuestSeed, $QuitAfterSeconds)
+                    $case.Calls++
+                    $journey = $AcceptancePhase -eq 'NativeQuestJourney'
+                    $phase = $AcceptancePhase.ToLowerInvariant()
+                    $passed = if ($journey) { $case.JourneyPassed } else { $case.ResumePassed }
+                    @{ Passed = $passed; Killed = $true; Reward = 'quest reward' } | ConvertTo-Json |
+                        Set-Content -LiteralPath (Join-Path $SessionDirectory ($phase + '.json'))
+                    $id = if ($journey) { 101 } else { $case.ResumeHost }
+                    @{ HostProcessId = $id; HostStartedUtc = '2026-01-01T00:00:00Z' } | ConvertTo-Json |
+                        Set-Content -LiteralPath (Join-Path $SessionDirectory ($phase + '-processes.json'))
+                    $script:LASTEXITCODE = 0
+                }
+                foreach ($case in @(
+                    @{ Name = 'distinct hosts and combat evidence'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 2; Pass = $true; Calls = 0 },
+                    @{ Name = 'failed journey'; JourneyPassed = $false; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 1; Pass = $false; Calls = 0 },
+                    @{ Name = 'failed resume'; JourneyPassed = $true; ResumePassed = $false; ResumeHost = 102; ExpectedCalls = 2; Pass = $false; Calls = 0 },
+                    @{ Name = 'same host'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 101; ExpectedCalls = 2; Pass = $false; Calls = 0 },
+                    @{ Name = 'missing host identity'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = $null; ExpectedCalls = 2; Pass = $false; Calls = 0 }
+                )) {
+                    $sessionDirectory = Join-Path $profileRoot ('sessions/quest-test-' + [guid]::NewGuid().ToString('N'))
+                    [IO.Directory]::CreateDirectory($sessionDirectory) | Out-Null
+                    $arguments = @{ SessionDirectory = $sessionDirectory }
+                    $failure = $null
+                    try { & $runStage } catch { $failure = $_ }
+                    if (($null -eq $failure) -ne $case.Pass -or $case.Calls -ne $case.ExpectedCalls) {
+                        throw ("Unexpected result for {0}, launcher calls {1}: {2}" -f $case.Name, $case.Calls, $failure)
+                    }
+                }
+                Write-Output 'PASS'
+                """;
+            Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(profile.FullName, "sessions")));
+        } finally {
+            profile.Delete(recursive: true);
+        }
     }
 
     private static string RunPowerShell(string script)

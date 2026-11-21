@@ -61,6 +61,7 @@ public partial class SessionAcceptance
             Require(main.ObservedRecentEvents.All(message => message.Dialogue?.MessageId != woundedSpeech),
                 "The fresh host replayed the Wounded Townsman's speech.");
         }
+        // Both phases must observe the exact Town introduction before reporting Passed.
         var quest = main.ObservedSnapshot!.Quests.Single(state => state.QuestId == butcherId);
         Require(quest is { Unavailable: false, Initial: false, Completed: false, Logged: true, Variable1: 1, MessageId: woundedSpeech },
             "The Butcher journal does not contain the authoritative introduction.");

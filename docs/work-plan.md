@@ -199,7 +199,7 @@ Behavior coverage and both CI tiers were preserved:
 Batch contracts are in [the quest campaign plan](ai/quest-campaign-plan.md). Q1 lands first; Q2/Q3 and then Q4/Q5 may run in parallel; Q6-Q8 are serial. D1 runs alongside.
 
 - D1. Implemented native hit/item rolls with replay compatibility (2.8), store quote admission (4.19, 12.9) and Crown `INT_MIN` life publication (2.10). Milestone journey pending.
-- Q1. Quest-enabled New Game and Town implemented. Town journey milestone pending.
+- Q1. Opt-in Town quest preview implemented. Town journey milestone pending.
 - Q2. Cathedral quests: Butcher, Ogden's Sign, Gharbad; Leoric and Poisoned Water entrances.
 - Q3. Catacombs quests: Magic Rock, Halls of the Blind, Valor, Zhar; Chamber of Bone entrance.
 - Q4. Set levels: Leoric's tomb, Poisoned Water, Chamber of Bone, with exact returns.
