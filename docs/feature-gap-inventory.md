@@ -24,6 +24,7 @@ status; a completed narrow prerequisite does not complete its parent area.
 - **Unverified**: the claimed behavior or necessary parity/acceptance has not
   been established; this does not mean its implementation is absent.
 - **Blocked**: an external dependency prevents progress; identify it explicitly.
+- **Out of scope**: not planned; existing code stays only for compatibility.
 
 The remaining-work column distinguishes **implementation**, **native parity**,
 **integration** and **acceptance**. Source presence, focused native comparison,
@@ -41,7 +42,7 @@ No overall completion percentage is inferred from item counts. See [milestone ve
 | 5 | Generated world and depth progression | Partial |
 | 6 | Native objects and environment | Partial |
 | 7 | Town, quests and set levels | Partial |
-| 8 | Hellfire progression | Partial |
+| 8 | Hellfire progression | Out of scope |
 | 9 | Persistence and multiplayer | Partial |
 | 10 | Client playability and flow | Partial |
 | 11 | Full Godot graphical parity | Partial |
@@ -343,6 +344,8 @@ Basis: [quest types](../server/content/base/quest_types.tsv),
 [world commands](../server/src/Devilution.Diablo/DiabloWorldCommandProcessor.cs).
 
 ## 8. Hellfire progression
+
+Out of scope since 2026-11-21: no Hellfire work is planned. Rows here, and Hellfire-only rows elsewhere (1.7-1.9, 1.13-1.15, 5.20-5.21, 6.22), record existing code only.
 
 Hellfire has eight quest-type definitions, three authored quest rows and eight
 initial-state rows (including Lachdanan cross-game state). These counts do not

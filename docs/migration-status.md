@@ -66,7 +66,7 @@ copies, per-run diaries or repeated verification transcripts here.
 - 4.21 — Implemented: native Diablo Adria stock, prices, buy/sell and paid recharge; 360 native cases.
   Purchases bind hydrated offers when supported; legacy peers retain the opening-sequence guard.
   Stairs, warp, Town Portal and death restart refresh stock; host checkpoint resume preserves it and RNG.
-  Normal-launch visual shop check and Hellfire stock remain open.
+  The normal-launch visual shop check remains open.
 - Caves/Hell (2.7a–2.7g, 2.8a–2.8f) — Implemented: native profile inputs, generation, population,
   routing/warps, AI, art and lighting through L16; quest-disabled L15 routing opens the gate/pentagram.
 
@@ -143,8 +143,8 @@ meaningful delivered changes. There is no calibrated overall percentage.
 | --- | --- | --- |
 | M0: Launch and acceptance | Partial | Normal native profile launch, scoped transport, cohort recovery and shutdown checks pass. C++ compatibility-client cold resume after movement and broader platform, fault and budget coverage remain open. |
 | M1: Usable Godot loop | Partial | Windowed Release capture verifies the native panels, audio, menus and Town-to-Cathedral flow through death/restart and exit. Broader class, quest, service and multiplayer acceptance remains open. |
-| M2: Native world | Partial | Quest-disabled Cathedral, Catacombs, Caves and Hell generate, populate and route through L16. Caves/Hell user exit playtests, quests/set levels and Hellfire remain open. |
-| M3: Base/Hellfire campaigns | Partial | Many gameplay systems and native comparisons exist. Complete supported campaigns, final encounters, classes/difficulties and campaign-wide multiplayer retention are unproved or incomplete. |
+| M2: Native world | Partial | Quest-disabled Cathedral, Catacombs, Caves and Hell generate, populate and route through L16. Caves/Hell user exit playtests, quests and set levels remain open. Hellfire is out of scope. |
+| M3: Base campaign | Partial | Many gameplay systems and native comparisons exist. Complete supported campaigns, final encounters, classes/difficulties and campaign-wide multiplayer retention are unproved or incomplete. |
 | M4: Release client and operation | Partial | Private art and audio packs, scoped Release presentation and packaging foundations exist. Matched rendering, input/accessibility, clean installs and release performance/soaks remain open. |
 | M5: Legacy retirement | Partial | Authoritative execution is Lua-free. Production C++/SDL retirement and physical Lua removal still depend on replacement and compatibility closure. |
 
@@ -158,7 +158,7 @@ Passing a scoped test or adding a schema version does not close a milestone.
 - Legacy native profiles admit canonical Rogue; class-bound profiles admit
   Warrior/Sorcerer in single-player Normal. Remaining classes, modes,
   difficulties and full campaigns stay open. See item 1.
-- Quest/set-level campaign integration and Hellfire generation remain open. See inventory areas 5, 7 and 8.
+- Quest/set-level campaign integration remains open. See inventory areas 5 and 7.
 - Catacombs generation, population, actors, doors, items and native missiles are active in the
   default profile (2.1–2.6). Since 2.2a the server run
   descends to L8 and saves it (format 12, written as compact format 13). The headless

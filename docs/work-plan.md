@@ -21,7 +21,7 @@ had been red since 2026-08-01.
    replay comparisons, not per-feature RNG trace suites.
 2. **Scope order.** Diablo single-player, all classes, Town through L16 and
    Diablo first. Multiplayer stays on the same protocol with a smoke check at
-   each phase exit. Hellfire follows complete Diablo.
+   each phase exit. Hellfire is out of scope (2026-11-21); existing Hellfire code stays only for compatibility.
 3. **Art.** User-supplied original-asset import is the primary visual path; the
    server never requires MPQs and SVG remains the fallback.
 4. **Playable early.** A rendered, human-playable slice comes before refactors and
@@ -41,7 +41,7 @@ had been red since 2026-08-01.
 | 1 | Playable native Cathedral | A human plays Town→L4→Town in a window through `run-godot-client.ps1` with native art, any supported class, save/resume and a two-player smoke | Done except the user's 1.4 playtest |
 | 2 | Faithful native port, by family | Each dungeon family is playable the same way (rendered, all classes, resumable), with CI-run parity for its ported modules | Family lines implemented; Caves/Hell user playtests pending |
 | 3 | Complete client | Every panel, quest, store and effect needed for Town to Diablo, plus audio and menus. A human plays Town to Diablo. | Native art, audio and original menu options implemented. Campaign exit pending. |
-| 4 | Finish and harden | Hellfire, multiplayer/recovery hardening, packaging, M5 legacy retirement | Pending |
+| 4 | Finish and harden | Multiplayer/recovery hardening, packaging, M5 legacy retirement | Pending |
 
 ### Phase 0: Stabilize (done 2026-10-23)
 
@@ -176,7 +176,7 @@ Journey tactics, potion reserves and Town Portal escape are implemented: ranged 
 
 ### Feature-gap 4.21: Adria stock and paid recharge
 
-Done (`79eea7092`, `c8546dd4a`, `47cb48152`, `cd91bcda8`, `0fdf58476`): native Diablo stock, prices, buy/sell and paid recharge; 360 native cases. Purchases bind hydrated offers when supported; legacy peers retain the opening-sequence guard. Stock refreshes on stairs, warp, Town Portal and death restart, never host checkpoint resume. Visual shop check and Hellfire stock remain open.
+Done (`79eea7092`, `c8546dd4a`, `47cb48152`, `cd91bcda8`, `0fdf58476`): native Diablo stock, prices, buy/sell and paid recharge; 360 native cases. Purchases bind hydrated offers when supported; legacy peers retain the opening-sequence guard. Stock refreshes on stairs, warp, Town Portal and death restart, never host checkpoint resume. The visual shop check remains open.
 
 Section journeys use `-Section Cathedral|Catacombs|Caves|Hell` with native Town entrances and fresh-host revisits.
 Current results are in [milestone verification](test-history.md#2026-11-20--art-audio-and-menu-milestone).
@@ -198,7 +198,7 @@ Behavior coverage and both CI tiers were preserved:
 
 - Open journey-bot acceptance gaps. Sarcophagus reports "Town could not replenish the Warrior's L4 healing reserve".
   Shrine dies on L7 after `InvalidTarget` against a moving monster. Theme room dies in L6 melee pursuit. Hell cannot reach L14.
-- User checks remain open for Caves, Hell and Adria's shop. Hellfire stock is deferred.
+- User checks remain open for Caves, Hell and Adria's shop.
 - Parity/robustness: Crown `INT_MIN` life steal and persistent `WeaponExplosion` (inventory 2.10);
   quote omission/empty-quote replay (4.19, 12.9); profile existing-cohort restores (27–35 s, 180 s allowance; 12.7).
 
