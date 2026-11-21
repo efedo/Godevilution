@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Net;
-using Devilution.Domain;
 using Devilution.Protocol;
 
 namespace Devilution.Server.Host;
@@ -64,7 +63,7 @@ public sealed record ServerHostOptions(
 
     /** Null loads the save-root seed or creates it once for a new server. */
     public uint? RandomSeed { get; init; }
-    public NativeQuestMode? QuestMode { get; init; }
+    public AuthoritativeQuestMode? QuestMode { get; init; }
 
     public string SaveRoot { get; init; } = Path.Combine("server", "saves");
 
@@ -359,10 +358,10 @@ public sealed record ServerHostOptions(
                 break;
             case "--native-quests":
                 var questMode = value.ToLowerInvariant() switch {
-                    "pooled" => NativeQuestMode.Pooled,
-                    "full" => NativeQuestMode.Full,
-                    "multiplayer" => NativeQuestMode.Multiplayer,
-                    _ => (NativeQuestMode?)null,
+                    "pooled" => AuthoritativeQuestMode.Pooled,
+                    "full" => AuthoritativeQuestMode.Full,
+                    "multiplayer" => AuthoritativeQuestMode.Multiplayer,
+                    _ => (AuthoritativeQuestMode?)null,
                 };
                 if (questMode is null) {
                     options = current;

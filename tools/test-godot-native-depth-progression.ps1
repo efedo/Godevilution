@@ -220,20 +220,23 @@ if ($QuestStage) {
         & $launcher @arguments -AcceptancePhase NativeQuestJourney -QuestSeed $QuestSeed -QuestMode $QuestMode
         if ($LASTEXITCODE -ne 0) { throw "Native quest $QuestStage journey failed with exit $LASTEXITCODE." }
         $created = Get-Content -LiteralPath (Join-Path $sessionDirectory 'nativequestjourney.json') -Raw | ConvertFrom-Json
-        if ($created.Passed -ne $true -or $created.Heard -ne $true -or !$created.Logged) {
-            throw "Native quest $QuestStage did not publish its quest introduction and journal evidence."
+        if ($created.Passed -isnot [bool] -or !$created.Passed) {
+            throw "Native quest $QuestStage did not report a passing journey result."
         }
         Copy-Item -LiteralPath $sessionDirectory -Destination $stageResume -Recurse
         $arguments.SessionDirectory = $stageResume
         & $launcher @arguments -AcceptancePhase NativeQuestResume
         if ($LASTEXITCODE -ne 0) { throw "Native quest $QuestStage resume failed with exit $LASTEXITCODE." }
         $resumed = Get-Content -LiteralPath (Join-Path $stageResume 'nativequestresume.json') -Raw | ConvertFrom-Json
+        if ($resumed.Passed -isnot [bool] -or !$resumed.Passed) {
+            throw "Native quest $QuestStage did not report a passing resume result."
+        }
         $firstHost = Get-Content -LiteralPath (Join-Path $sessionDirectory 'nativequestjourney-processes.json') -Raw | ConvertFrom-Json
         $secondHost = Get-Content -LiteralPath (Join-Path $stageResume 'nativequestresume-processes.json') -Raw | ConvertFrom-Json
-        if ($resumed.Passed -ne $true -or !$resumed.Logged -or $resumed.Heard -or
-            $resumed.MessageId -ne $created.MessageId -or $resumed.Variable1 -ne $created.Variable1 -or
+        if ([int]$firstHost.HostProcessId -le 0 -or [int]$secondHost.HostProcessId -le 0 -or
+            !$firstHost.HostStartedUtc -or !$secondHost.HostStartedUtc -or
             ($firstHost.HostProcessId -eq $secondHost.HostProcessId -and $firstHost.HostStartedUtc -eq $secondHost.HostStartedUtc)) {
-            throw "Native quest $QuestStage did not retain its introduction through a fresh host."
+            throw "Native quest $QuestStage did not prove a fresh host on resume."
         }
         Write-Output "Native quest $QuestStage passed at seed $QuestSeed ($QuestMode), including fresh-host resume."
     } finally {

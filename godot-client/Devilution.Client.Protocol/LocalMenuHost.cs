@@ -15,7 +15,10 @@ public sealed record LocalMenuHostRecipe(string Executable, string WorkingDirect
     public bool SupportsNativeCampaign { get; init; }
 
     public string NewGameCampaignArguments(LocalGameStart start, GameMode mode)
-        => !SupportsNativeCampaign || start != LocalGameStart.New ? ""
+        => NewGameCampaignArguments(start, mode, enableNativeCampaign: false);
+
+    public string NewGameCampaignArguments(LocalGameStart start, GameMode mode, bool enableNativeCampaign)
+        => !enableNativeCampaign || !SupportsNativeCampaign || start != LocalGameStart.New ? ""
             : mode == GameMode.Multiplayer ? " --native-quests multiplayer" : " --native-quests pooled";
 
     public bool Allows(GameDifficulty difficulty, GameMode mode, uint heroLevel = 1)
@@ -70,9 +73,15 @@ public sealed class LocalMenuHost : IAsyncDisposable
     public ClientConnectionOptions Connection { get; private set; } = null!;
     public string AutomapPath => Path.Combine(liveDirectory, "automap.bin");
 
-    public static async Task<LocalMenuHost> StartAsync(LocalMenuHostRecipe recipe, ClientConnectionOptions defaults,
+    public static Task<LocalMenuHost> StartAsync(LocalMenuHostRecipe recipe, ClientConnectionOptions defaults,
         LocalMenuHero hero, string? savePath, LocalGameStart start, GameDifficulty difficulty, string gameName,
         string password, string discoveryDirectory, CancellationToken cancellationToken)
+        => StartAsync(recipe, defaults, hero, savePath, start, difficulty, gameName, password, discoveryDirectory,
+            enableNativeCampaign: false, cancellationToken);
+
+    public static async Task<LocalMenuHost> StartAsync(LocalMenuHostRecipe recipe, ClientConnectionOptions defaults,
+        LocalMenuHero hero, string? savePath, LocalGameStart start, GameDifficulty difficulty, string gameName,
+        string password, string discoveryDirectory, bool enableNativeCampaign, CancellationToken cancellationToken)
     {
         var solo = hero.Mode == GameMode.SinglePlayer;
         if (solo != (savePath is not null) || !solo && start == LocalGameStart.Load
@@ -92,7 +101,7 @@ public sealed class LocalMenuHost : IAsyncDisposable
         var saveRoot = Path.Combine(live, "save");
         var arguments = recipe.Arguments + $" --port 0 --save-root \"{saveRoot}\""
             + $" --game-mode {(solo ? "single-player" : "multiplayer")} --difficulty {difficulty.ToString().ToLowerInvariant()}"
-            + recipe.NewGameCampaignArguments(start, hero.Mode);
+            + recipe.NewGameCampaignArguments(start, hero.Mode, enableNativeCampaign);
         var process = new Process {
             StartInfo = new ProcessStartInfo(recipe.Executable, arguments) {
                 WorkingDirectory = recipe.WorkingDirectory, UseShellExecute = false, CreateNoWindow = true,

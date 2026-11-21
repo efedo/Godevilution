@@ -197,8 +197,9 @@ public partial class Main
         view.AddButton("Load Game", () => StartRosterGame(LocalGameStart.Load, GameDifficulty.Normal),
             menuHostRecipe is not null && roster.HasSave(hero));
         var difficulty = AddDifficulties(view, GameMode.SinglePlayer);
-        view.AddButton("New Game", () => StartRosterGame(LocalGameStart.New, (GameDifficulty)difficulty.GetSelectedId()),
-            menuHostRecipe is not null);
+        var quests = AddQuestPreviewChoice(view);
+        view.AddButton("New Game", () => StartRosterGame(LocalGameStart.New, (GameDifficulty)difficulty.GetSelectedId(),
+            enableNativeCampaign: quests?.GetSelectedId() == 1), menuHostRecipe is not null);
         view.AddButton("Delete Hero", ConfirmDeleteHero);
         AddMenuBack(view);
     }
@@ -215,6 +216,16 @@ public partial class Main
         return list;
     }
 
+    private OptionButton? AddQuestPreviewChoice(SessionMenuPresentation view)
+    {
+        if (menuHostRecipe?.SupportsNativeCampaign != true) return null;
+        var quests = view.AddChoices("Quest campaign");
+        quests.AddItem("Off", 0);
+        quests.AddItem("Town preview", 1);
+        quests.Select(0);
+        return quests;
+    }
+
     private void RenderMultiplayerCreate(SessionMenuPresentation view)
     {
         view.Begin("Create Game");
@@ -223,8 +234,10 @@ public partial class Main
         var name = view.AddField("Game name", title[..Math.Min(title.Length, 31)], 31);
         var difficulty = AddDifficulties(view, GameMode.Multiplayer);
         var password = view.AddField("Password (optional)", "", 15, secret: true);
+        var quests = AddQuestPreviewChoice(view);
         view.AddButton("Create Game", () => StartRosterGame(LocalGameStart.New, (GameDifficulty)difficulty.GetSelectedId(),
-            name.Text, password.Text), menuHostRecipe?.SupportsMultiplayer == true);
+            name.Text, password.Text, enableNativeCampaign: quests?.GetSelectedId() == 1),
+            menuHostRecipe?.SupportsMultiplayer == true);
         if (menuHostRecipe is { SupportsMultiplayer: true } recipe && recipe.HasInterruptedSave(hero))
             view.AddButton("Use Last Saved Hero", () => ConfirmMenuAction(SessionMenuConfirmation.UseLastSavedHero,
                 "Use Last Saved Hero",
@@ -284,11 +297,12 @@ public partial class Main
         });
     }
 
-    private void StartRosterGame(LocalGameStart start, GameDifficulty difficulty, string name = "", string password = "")
-        => RunMenuOperation(() => LaunchRosterGameAsync(selectedHero!, start, difficulty, name, password));
+    private void StartRosterGame(LocalGameStart start, GameDifficulty difficulty, string name = "", string password = "",
+        bool enableNativeCampaign = false)
+        => RunMenuOperation(() => LaunchRosterGameAsync(selectedHero!, start, difficulty, name, password, enableNativeCampaign));
 
     private async Task LaunchRosterGameAsync(LocalMenuHero hero, LocalGameStart start, GameDifficulty difficulty,
-        string name = "", string password = "")
+        string name = "", string password = "", bool enableNativeCampaign = false)
     {
         var recipe = menuHostRecipe ?? throw new InvalidOperationException("Start from the normal launcher to host a local game.");
         var roster = heroRoster!;
@@ -298,7 +312,7 @@ public partial class Main
             sessionMenus!.SetStatus(start == LocalGameStart.Load ? "Loading game..." : "Starting game...");
             replacement = await LocalMenuHost.StartAsync(recipe, connectionOptions!, hero,
                 hero.Mode == GameMode.SinglePlayer ? roster.SavePath(hero) : null, start, difficulty, name, password,
-                LocalDiscoveryDirectory, lifetime.Token);
+                LocalDiscoveryDirectory, enableNativeCampaign, lifetime.Token);
             if (client is not null) {
                 await BeginTrackedSessionReturn();
                 if (client is not null || cleanupClient is not null)

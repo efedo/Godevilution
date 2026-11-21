@@ -20,6 +20,14 @@ public enum AuthoritativeGameDifficulty
     Hell,
 }
 
+/** Quest campaign selection shared across the host and adapter boundary. */
+public enum AuthoritativeQuestMode
+{
+    Pooled = 1,
+    Full,
+    Multiplayer,
+}
+
 /** Optional transport capabilities owned by the active game adapter. */
 [Flags]
 public enum AuthoritativeProtocolFeatures
@@ -88,7 +96,7 @@ public sealed record AuthoritativePlayerStartConfiguration(
 
     /** Host-owned seed for the selected module's deterministic simulation. */
     public uint RandomSeed { get; init; }
-    public Devilution.Domain.NativeQuestMode? QuestMode { get; init; }
+    public AuthoritativeQuestMode? QuestMode { get; init; }
 
     public AuthoritativeGameMode GameMode { get; init; } = AuthoritativeGameMode.SinglePlayer;
 

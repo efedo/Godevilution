@@ -1,4 +1,5 @@
 using Devilution.Data;
+using Devilution.Domain;
 using Devilution.Engine;
 using Devilution.Server.Host;
 using Devilution.Server.Stores;
@@ -99,6 +100,13 @@ public sealed class DiabloAuthoritativeGameHostAdapterFactory
             _ => throw new ArgumentOutOfRangeException(nameof(playerStart)),
         };
         if (adapterId == CathedralNativeAllClassTownId) {
+            NativeQuestMode? questMode = playerStart.QuestMode switch {
+                null => null,
+                AuthoritativeQuestMode.Pooled => NativeQuestMode.Pooled,
+                AuthoritativeQuestMode.Full => NativeQuestMode.Full,
+                AuthoritativeQuestMode.Multiplayer => NativeQuestMode.Multiplayer,
+                _ => throw new ArgumentOutOfRangeException(nameof(playerStart)),
+            };
             var town = registry.GetRequiredCapability<IDiabloCathedralNativeTownProgressionBootstrap>();
             if (!town.GetNativeTownClassIds(content).Order().SequenceEqual(AllClassTownClassIds))
                 throw new InvalidDataException("The all-class native Town profile must start Warrior, Rogue and Sorcerer.");
@@ -109,7 +117,7 @@ public sealed class DiabloAuthoritativeGameHostAdapterFactory
                 ? NativeTestParticipant.Parse(definition).ClassSymbol : null;
             string[] classSymbols = ["warrior", "rogue", "sorcerer"];
             return new NativeClassSelectingGameHostAdapter(AllClassTownClassIds.ToDictionary(classId => classId,
-                classId => CreateExecutor(town.ActivateNativeTownClass(content, classId, playerStart.RandomSeed, gameMode, playerStart.QuestMode),
+                classId => CreateExecutor(town.ActivateNativeTownClass(content, classId, playerStart.RandomSeed, gameMode, questMode),
                     testClass is null || testClass == classSymbols[classId] ? playerStart : playerStart with { TestParticipantDefinition = null },
                     nativePopulation: true, classBound: true, nativeProtocol: true, allClass: true,
                     multiplayerClasses: gameMode == DiabloGameMode.Multiplayer ? AllClassTownClassIds : null)));
