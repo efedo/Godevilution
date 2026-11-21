@@ -56,6 +56,11 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
         DiabloDifficulty difficulty = DiabloDifficulty.Normal)
         => ActivateCore(content, randomSeed, gameMode, monsterSpawns, difficulty, nativeGenerated: false);
 
+    internal DiabloContentActivation ActivateForReplay(
+        ComposedContent content, uint randomSeed, DiabloGameMode gameMode, DiabloDifficulty difficulty, uint replayVersion)
+        => ActivateCore(content, randomSeed, gameMode, null, difficulty,
+            nativeGenerated: false, replayVersion: replayVersion);
+
     public DiabloContentActivation ActivateGenerated(
         ComposedContent content,
         uint randomSeed = 0,
@@ -237,7 +242,8 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
         int nativeProgressionMaximumDepth = 2,
         bool nativeTown = false,
         uint? nativeClassId = null,
-        Devilution.Domain.NativeQuestMode? questMode = null)
+        Devilution.Domain.NativeQuestMode? questMode = null,
+        uint? replayVersion = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         if ((nativeProgression || nativeDepthProgression) && !nativePopulation)
@@ -521,6 +527,10 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
         stableIds.ValidateReferences(
             "unique",
             uniqueId => uniqueItems.TryGet(uniqueId, out _));
+
+        if (replayVersion is { } version)
+            itemCatalog = itemCatalog.WithRecordedSeededRolls(
+                DiabloSimulation.UsesRecordedItemRolls(combatRules.GameVariant, version));
 
         var storeTable = content.GetRequiredTable("stores.tsv");
         if (content.Manifest.Schema == DiabloContentSchema.Current)
@@ -1658,6 +1668,7 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
             Difficulty = difficulty,
             MonsterSpawnPlanner = monsterSpawnPlanner,
             ProceduralMonsterSpawns = monsterSpawns,
+            ReplayRulesVersion = replayVersion,
         };
         var simulation = simulationFactory.Create(simulationOptions);
         if (levelStartCatalog is not null) {

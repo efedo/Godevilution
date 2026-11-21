@@ -9,7 +9,8 @@ public sealed partial class DiabloCombatCommandProcessor
     /** Native AddArrow velocity and the corresponding tile-travel lifetime. */
     private (int Speed, uint Lifetime) ResolveWeaponArrowTravelTiming(
         AuthoritativePlayerState player,
-        long targetDistance)
+        long targetDistance,
+        bool visitFinalTile = false)
     {
         var speed = 32;
         if (HasUsableEquipmentFlag(
@@ -44,11 +45,14 @@ public sealed partial class DiabloCombatCommandProcessor
                 (long)uint.MaxValue,
                 Math.Max(1L, targetDistance)));
 
-        var travelTiles = Math.Max(0L, targetDistance - 1);
+        // Recorded arrows reserved the final tick for resolving their
+        // declared endpoint. Unresolved arrows visit the real tile instead.
+        var endpointTicks = visitFinalTile ? 0 : 1;
+        var travelTiles = Math.Max(0L, targetDistance - endpointTicks);
         var travelTicks = (travelTiles * 32 + speed - 1) / speed;
         return (speed, (uint)Math.Min(
             (long)uint.MaxValue,
-            travelTicks + 1));
+            Math.Max(1L, travelTicks + endpointTicks)));
     }
 
     /** Applies native fire/lightning weapon channels after a physical hit. */
@@ -701,12 +705,16 @@ public sealed partial class DiabloCombatCommandProcessor
         out bool perilActive,
         out bool doppelgangerProc,
         out bool attackHit,
-        bool nativeImpactRoll = false)
+        out bool blocked,
+        bool nativeImpactRoll = false,
+        bool authoredArrowImpact = false,
+        AuthoritativePlayerState? authoredArrowVictim = null)
     {
         perilSelfDamageQ6 = 0;
         perilActive = false;
         doppelgangerProc = false;
         attackHit = false;
+        blocked = false;
         var playerClass = GetPlayerClass(player);
         // Legacy hand-built fixtures may omit class-derived attributes; retain
         // the global damage fallback for those compatibility templates.
@@ -730,7 +738,7 @@ public sealed partial class DiabloCombatCommandProcessor
         }
         var (damagePercent, damageFlat, hitBonus, armorPiercingBonus) = PhysicalEquipmentBonuses(player);
 
-        if (nativeImpactRoll && (!ranged || !usesNativeClassProfile))
+        if (nativeImpactRoll && (!ranged || !usesNativeClassProfile && !authoredArrowImpact))
             throw new InvalidDataException(
                 "Native population arrows require a ranged attack with complete class attributes.");
         var damageProfile = usesNativeClassProfile
@@ -750,14 +758,13 @@ public sealed partial class DiabloCombatCommandProcessor
             rolledBaseDamage
             + rolledBaseDamage * damagePercent / 100);
         var classDamageModifier = damageProfile.DamageModifier;
-        if (!monsterTarget
+        if ((!monsterTarget || authoredArrowImpact)
             && ranged
             && usesNativeClassProfile
             && playerClass!.PhysicalDamageFormula
                 != AuthoritativePhysicalDamageFormula.Rogue) {
-            // Native Plr2PlrMHit halves _pDamageMod for non-Rogue physical
-            // arrows; melee PvP and all monster attacks retain the full
-            // class-derived modifier.
+            // Native MonsterMHit and Plr2PlrMHit halve _pDamageMod for
+            // non-Rogue physical arrows. Recorded arrows keep their old modifier.
             classDamageModifier /= 2;
         }
         var damage = checked(damageBeforeFlat + damageFlat + classDamageModifier);
@@ -829,7 +836,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     + hitBonus
                     + (monsterTarget ? armorPiercingBonus : 0)
                     - (!monsterTarget && ranged
-                        ? targetDistance * targetDistance / 2
+                        ? rangedDistancePenalty
                         : 0)
                     - (!monsterTarget ? targetArmorClass : 0)),
                 0,
@@ -838,7 +845,8 @@ public sealed partial class DiabloCombatCommandProcessor
         // petrified monster, making Stone Curse a guaranteed-hit boundary.
         if (monsterTarget && target.IsPetrified)
             effectiveHitChance = 100;
-        var nativeHitRoll = UsesNativeSeededRolls ? random.GenerateRnd(100)
+        var nativeHitRoll = authoredArrowImpact && monsterTarget ? random.RandomIntLessThan(100)
+            : UsesNativeSeededRolls ? random.GenerateRnd(100)
             : nativeRoll ? random.RandomIntLessThan(100) : 0;
         if (useAttackStream
             && (!deferGargoyleWake || nativeImpactRoll)
@@ -859,7 +867,10 @@ public sealed partial class DiabloCombatCommandProcessor
             perilSelfDamageQ6 = 0;
             return 0;
         }
-        if (useAttackStream && usesNativeClassProfile) {
+        // Plr2PlrMHit rolls an eligible shield after admission and before weapon damage.
+        if (authoredArrowVictim is not null)
+            blocked = RollPlayerBlock(player, authoredArrowVictim, nativeRoll: true);
+        if (useAttackStream && (usesNativeClassProfile || authoredArrowImpact)) {
             // PlrHitMonst/MonsterMHit draw weapon damage only after the hit check passes.
             rolledBaseDamage = random.RandomIntBetween(
                 damageProfile.MinimumDamage,
@@ -898,7 +909,8 @@ public sealed partial class DiabloCombatCommandProcessor
             items);
         // PlrHitMonst applies its computed melee damage, including zero;
         // the projectile and authored compatibility minima are separate.
-        var resolvedDamage = nativeMeleeRoll ? criticalDamage : nativeRoll
+        var resolvedDamage = nativeMeleeRoll ? criticalDamage
+            : nativeRoll && (!authoredArrowImpact || usesNativeClassProfile)
             ? criticalDamage <= 0
                 ? 0
                 : Math.Max(rules.MinimumDamage, criticalDamage)

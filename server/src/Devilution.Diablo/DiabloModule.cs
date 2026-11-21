@@ -1,3 +1,4 @@
+using Devilution.Data;
 using Devilution.Engine;
 
 namespace Devilution.Diablo;
@@ -63,6 +64,11 @@ public sealed class DiabloModule : IGameplayModule
     public IDiabloCathedralNativeTownProgressionBootstrap CathedralNativeTownProgressionContentBootstrap => contentBootstrap;
 
     public GameplayModuleIdentity Identity { get; }
+
+    /** Select item-generation rules before materializing replay stock and fixed drops. */
+    public DiabloContentActivation ActivateAuthoredContentForReplay(
+        ComposedContent content, uint randomSeed, DiabloGameMode gameMode, DiabloDifficulty difficulty, uint replayVersion)
+        => contentBootstrap.ActivateForReplay(content, randomSeed, gameMode, difficulty, replayVersion);
 
     public void Register(GameplayModuleRegistry registry, GameplayModuleContext context)
     {

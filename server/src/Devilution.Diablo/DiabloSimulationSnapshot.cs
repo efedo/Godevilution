@@ -534,6 +534,23 @@ public sealed partial record DiabloProjectileState(
     /** Presence selects collision-time native bow resolution. */
     public AuthoritativeNativeWeaponArrowState? NativeWeaponArrow { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? AuthoredArrowDistance { get; init; }
+
+    internal void ValidateAuthoredArrow()
+    {
+        if (AuthoredArrowDistance is not { } distance)
+            return;
+        if (distance < 0 || distance + (long)RemainingTicks > int.MaxValue / 2
+            || Phase != AuthoritativeProjectilePhase.Travel
+            || Behavior is not (AuthoritativeProjectileBehavior.WeaponArrow or AuthoritativeProjectileBehavior.MonsterArrow)
+            || NativeWeaponArrow is not null || NativeTrapArrow is not null || NativeMonsterMissile is not null
+            || AttackHit || DamageQ6 != 0 || ElementalFireDamage != 0 || ElementalLightningDamage != 0
+            || PerilSelfDamageQ6 != 0 || DoppelgangerProc
+            || Behavior == AuthoritativeProjectileBehavior.WeaponArrow && Damage != 0)
+            throw new InvalidDataException("An authored arrow's collision cursor requires an unresolved flight.");
+    }
+
     /** Present only for an exact owned L1 wall-trap Arrow. */
     public AuthoritativeNativeTrapArrowState? NativeTrapArrow { get; init; }
 
@@ -1072,6 +1089,7 @@ public sealed partial class DiabloSimulation
                     ElementalLightningDamage = projectile.ElementalLightningDamage,
                     AttackHit = projectile.AttackHit,
                     NativeWeaponArrow = projectile.NativeWeaponArrow,
+                    AuthoredArrowDistance = projectile.AuthoredArrowDistance,
                     NativeTrapArrow = projectile.NativeTrapArrow,
                     NativeMonsterMissile = projectile.NativeMonsterMissile,
                     PerilSelfDamageQ6 = projectile.PerilSelfDamageQ6,

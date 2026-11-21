@@ -541,6 +541,7 @@ struct ReplayFixtureProjectileState {
 	int32_t elementalOriginX = 0;
 	int32_t elementalOriginY = 0;
 	int32_t guardianState = 0;
+	int32_t authoredArrowDistance = -1; // Private flight cursor for format 2.
 };
 
 struct ReplayFixturePlayerActionState {

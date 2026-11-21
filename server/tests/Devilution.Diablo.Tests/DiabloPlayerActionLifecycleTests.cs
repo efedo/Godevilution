@@ -521,8 +521,11 @@ public sealed class DiabloPlayerActionLifecycleTests
         Assert.Equal([4, 5, 6], drops.Select(item => item.State.ItemIndex).ToArray());
     }
 
-    [Fact]
-    public void LethalMonsterDamagePreservesNativeGoldStackOrderSeedsAndOddRemainder()
+    [Theory]
+    [InlineData(6U, 22695478U)]
+    [InlineData(7U, 2138921681U)]
+    public void LethalMonsterDamagePreservesNativeGoldStackOrderSeedsAndOddRemainder(
+        uint replayVersion, uint splitGoldSeed)
     {
         var (classes, animations) = LoadShippedPlayerMetadata();
         var monster = new AuthoritativeCombatTarget(
@@ -543,6 +546,7 @@ public sealed class DiabloPlayerActionLifecycleTests
             classes,
             animations,
             rules: rules);
+        combatCommands.SoundRandomReplayVersion = replayVersion;
         var inventory = new[] {
             CreateGoldStack(101, 20, rules),
             CreateGoldStack(102, 7, rules),
@@ -572,9 +576,9 @@ public sealed class DiabloPlayerActionLifecycleTests
 
         var drops = world.WorldItems.Values.OrderBy(item => item.EntityId).ToArray();
         Assert.Equal([7U, 4U, 14U], drops.Select(item => item.Price).ToArray());
-        // The monster's autonomous attack consumes the first native RNG draw;
-        // death-gold allocation therefore receives the second draw.
-        Assert.Equal([102U, 103U, 22695478U], drops.Select(item => item.ItemSeed).ToArray());
+        // MonsterAttackPlayer rolls hit and then fixed damage before MakeGoldStack seeds the split.
+        // V6's authored hit roll used a derived seed, so only damage advanced the shared stream.
+        Assert.Equal([102U, 103U, splitGoldSeed], drops.Select(item => item.ItemSeed).ToArray());
         Assert.Equal([(0, 1), (0, 2), (1, 2)], drops
             .Select(item => (item.PositionX, item.PositionY))
             .ToArray());

@@ -14,7 +14,7 @@ public sealed class SeededCombatReplayTests
     [InlineData(1, false, 93, 2099874674U)]
     [InlineData(2, false, 100, 2901319629U)]
     [InlineData(1, true, 7, 2099874674U)]
-    [InlineData(2, true, 0, 2901319629U)]
+    [InlineData(2, true, 0, 2588U)]
     public void TheReplayVersionSelectsRecordedOrNativeAdmission(
         int version, bool ranged, int hitPointsOrArrowDamage, uint expectedRandomState)
     {
@@ -45,7 +45,7 @@ public sealed class SeededCombatReplayTests
         var result = ReplayFixtureExecutor.Execute(fixture, executor, new(executor));
         Assert.Equal(CommandStatus.Accepted, Assert.Single(result.Results).Status);
         // The recorded hash rolls 48 against 49%. The native first draw is 65
-        // and misses, leaving the stream immediately after that draw.
+        // and misses at contact. Ranged launch leaves that draw untouched.
         Assert.Equal(expectedRandomState, result.FinalSnapshot.RandomState);
         if (ranged)
             Assert.Equal(hitPointsOrArrowDamage, Assert.Single(result.FinalSnapshot.Projectiles).Damage);

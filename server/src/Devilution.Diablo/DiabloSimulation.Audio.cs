@@ -4,6 +4,9 @@ public sealed partial class DiabloSimulation
 {
     internal const uint NativeSeededRollReplayVersion = 7;
 
+    internal static bool UsesRecordedItemRolls(DiabloGameVariant variant, uint? version)
+        => variant == DiabloGameVariant.Hellfire || version is < NativeSeededRollReplayVersion;
+
     /** A replay of an older command log uses the combat stream recorded by that host. */
     public void UseLegacySoundRandomForReplay() => UseSoundRandomForReplay(0);
 
@@ -11,7 +14,7 @@ public sealed partial class DiabloSimulation
     {
         combatCommands.SoundRandomReplayVersion = version;
         worldCommands.SoundRandomReplayVersion = version;
-        var recorded = CombatRules.GameVariant == DiabloGameVariant.Hellfire || version < NativeSeededRollReplayVersion;
+        var recorded = UsesRecordedItemRolls(CombatRules.GameVariant, version);
         monsterSpawnPlanner = monsterSpawnPlanner?.WithRecordedSeededRolls(recorded);
     }
 

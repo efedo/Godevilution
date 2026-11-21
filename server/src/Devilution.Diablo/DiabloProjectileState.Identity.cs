@@ -56,6 +56,7 @@ public sealed partial record DiabloProjectileState
             && ElementalLightningDamage == other.ElementalLightningDamage
             && AttackHit == other.AttackHit
             && NativeWeaponArrow == other.NativeWeaponArrow
+            && AuthoredArrowDistance == other.AuthoredArrowDistance
             && NativeTrapArrow == other.NativeTrapArrow
             && NativeMonsterMissile == other.NativeMonsterMissile
             && PerilSelfDamageQ6 == other.PerilSelfDamageQ6
@@ -118,6 +119,8 @@ public sealed partial record DiabloProjectileState
         hash.Add(ElementalLightningDamage);
         hash.Add(AttackHit);
         hash.Add(NativeWeaponArrow);
+        if (AuthoredArrowDistance.HasValue)
+            hash.Add(AuthoredArrowDistance.Value);
         hash.Add(NativeTrapArrow);
         hash.Add(NativeMonsterMissile);
         hash.Add(PerilSelfDamageQ6);

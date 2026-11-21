@@ -424,6 +424,9 @@ public sealed partial class DiabloSimulation
                     || projectile.AttackHit || projectile.Damage != 0 || projectile.DamageQ6 != 0
                     || projectile.PerilSelfDamageQ6 != 0 || projectile.DoppelgangerProc))
                 throw new InvalidDataException("Native arrow state requires its owned level and unresolved payload.");
+            projectile.ValidateAuthoredArrow();
+            if (projectile.AuthoredArrowDistance.HasValue && WorldState.OwnsNativePopulationLevel(projectile.LevelId))
+                throw new InvalidDataException("An authored arrow cannot belong to an owned native level.");
             var isMonsterArrow = projectile.Behavior == AuthoritativeProjectileBehavior.MonsterArrow
                 && restoredMonsters.Any(monster => monster.EntityId == projectile.SourceEntityId);
             var nativeMissileIdentityValid = projectile.NativeMissileId is null
@@ -481,7 +484,8 @@ public sealed partial class DiabloSimulation
                         || projectile.EffectiveSpellLevel != 0
                         || projectile.DamageMinimum != 0
                         || projectile.DamageMaximum != 0
-                        || (projectile.NativeWeaponArrow is null && projectile.LastCollisionTargetEntityId != 0)
+                        || (projectile.NativeWeaponArrow is null && projectile.AuthoredArrowDistance is null
+                            && projectile.LastCollisionTargetEntityId != 0)
                         || projectile.WallLeftX != 0
                         || projectile.WallLeftY != 0
                         || projectile.WallRightX != 0
@@ -963,6 +967,7 @@ public sealed partial class DiabloSimulation
                 ElementalLightningDamage = projectile.ElementalLightningDamage,
                 AttackHit = projectile.AttackHit,
                 NativeWeaponArrow = projectile.NativeWeaponArrow,
+                AuthoredArrowDistance = projectile.AuthoredArrowDistance,
                 NativeTrapArrow = projectile.NativeTrapArrow,
                 NativeMonsterMissile = projectile.NativeMonsterMissile,
                 PerilSelfDamageQ6 = projectile.PerilSelfDamageQ6,

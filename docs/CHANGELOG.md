@@ -12,7 +12,7 @@ contracts stay in their existing guides.
 
 - Native New Game derives dungeon seeds and quest pools before generation. The Wounded Townsman, poisoned water and Butcher journal use setup schema 19 and retain campaign rules across host restore.
 - Hellfire is out of scope; the work plan, status and inventory no longer list it as open work.
-- Native streams replace seeded hit and item-power rolls in command-log v7 and replay fixture v2. Quote-capable peers must bind purchases, and Crown's signed roll can publish zero life before the native death check.
+- Native streams replace seeded hit and item-power rolls in command-log v7 and replay fixture v2. Quote-capable peers must bind purchases. Authored replay stock and drops use the recorded rules from activation. V7 rolls authored arrows at contact, rolls eligible melee shields even on misses, applies drop affixes in native order, and completes signed-steal deaths on authored floors.
 
 ## 2026-11-20
 

@@ -323,8 +323,13 @@ public sealed partial record DiabloCohortState(
         ValidateNativeProgressionShape();
         ValidateNativeWalkPathShape();
         ValidateNativeQueuedRangedAttackShape();
-        foreach (var projectile in Projectiles)
+        foreach (var projectile in Projectiles) {
             projectile.NativeSpriteOffset?.Validate(projectile.Phase, projectile.NativeMonsterMissile);
+            projectile.ValidateAuthoredArrow();
+            if (projectile.AuthoredArrowDistance.HasValue
+                && CathedralItems?.Levels.Any(level => level.LevelId == projectile.LevelId) == true)
+                throw new InvalidDataException("An authored arrow cannot belong to an owned native level.");
+        }
         foreach (var projectile in Projectiles.Where(value => value.NativeMonsterMissile is not null))
             projectile.NativeMonsterMissile!.ValidateShape(projectile);
         ValidateNativeTrapShape();
