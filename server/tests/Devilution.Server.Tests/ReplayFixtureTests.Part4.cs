@@ -12,14 +12,9 @@ namespace Devilution.Server.Tests;
 
 public sealed partial class ReplayFixtureTests
 {
-    [Fact]
-    public void HellfireFireboltSecondaryWarriorBlocksAtClassChance()
+    [ReplayCheck]
+    private static void HellfireFireboltSecondaryWarriorBlocksAtClassChance(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-firebolt-hellfire-secondary-warrior-block-chance.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadReplaySpells(fixture, "projectile-variants");
         var classes = AuthoritativePlayerClassCatalog.LoadTsv(
             "classes.tsv",
@@ -71,11 +66,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void HellfireFireboltPrimaryWarriorBlocksAtClassChanceFromSecondaryCast()
+    [ReplayCheck]
+    private static void HellfireFireboltPrimaryWarriorBlocksAtClassChanceFromSecondaryCast(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture(
-            "gameplay-firebolt-hellfire-primary-warrior-block-chance.json");
         var spells = LoadReplaySpells(fixture, "projectile-variants");
         var classes = AuthoritativePlayerClassCatalog.LoadTsv(
             "classes.tsv",
@@ -129,11 +122,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void HellfireFireballPrimaryWarriorBlocksAtClassChanceFromSecondaryCast()
+    [ReplayCheck]
+    private static void HellfireFireballPrimaryWarriorBlocksAtClassChanceFromSecondaryCast(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture(
-            "gameplay-fireball-hellfire-primary-warrior-block-chance.json");
         var spells = LoadReplaySpells(fixture, "projectile-variants");
         var classes = AuthoritativePlayerClassCatalog.LoadTsv(
             "classes.tsv",
@@ -187,14 +178,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void ChargedBoltMovingOccupancyFixtureHitsPetrifiedFutureCell()
+    [ReplayCheck]
+    private static void ChargedBoltMovingOccupancyFixtureHitsPetrifiedFutureCell(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-charged-bolt-moving-occupancy.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -247,14 +233,10 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void ChargedBoltMovingOccupancyFixtureRejectsNonAdjacentFutureCell()
+    [ReplayCheck]
+    private static void ChargedBoltMovingOccupancyFixtureRejectsNonAdjacentFutureCell(ReplayCheckInput input)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-charged-bolt-moving-occupancy.json");
-        var json = File.ReadAllText(path).Replace(
+        var json = input.Json.Replace(
             "\"combat_target_future_position_x\": 1",
             "\"combat_target_future_position_x\": 4",
             StringComparison.Ordinal);
@@ -267,14 +249,9 @@ public sealed partial class ReplayFixtureTests
             exception.Message);
     }
 
-    [Fact]
-    public void ChargedBoltObjectCollisionFixtureBreaksServerOwnedObject()
+    [ReplayCheck]
+    private static void ChargedBoltObjectCollisionFixtureBreaksServerOwnedObject(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-charged-bolt-object-collision.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadReplaySpells(fixture, "charged-bolt");
         var initial = fixture.InitialState;
         var @object = new AuthoritativeWorldObject(
@@ -322,11 +299,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayPortalFixtureExecutesLevelTransition()
+    [ReplayCheck]
+    private static void GameplayPortalFixtureExecutesLevelTransition(ReplayFixture fixture)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "gameplay-portal-transition.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var world = new AuthoritativeWorld();
         world.AddLevel(new AuthoritativeLevel(1, 40, 40, []));
         world.AddLevel(new AuthoritativeLevel(2, 40, 40, []));
@@ -352,11 +327,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(4, player.PositionY);
     }
 
-    [Fact]
-    public void GameplayMultiLevelFixtureRetainsEntitiesOnTheirOriginalLevel()
+    [ReplayCheck]
+    private static void GameplayMultiLevelFixtureRetainsEntitiesOnTheirOriginalLevel(ReplayFixture fixture)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "gameplay-multi-level-occupancy.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var world = new AuthoritativeWorld();
         world.AddLevel(new AuthoritativeLevel(1, 40, 40, []));
         world.AddLevel(new AuthoritativeLevel(2, 40, 40, []));
@@ -398,11 +371,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(1U, Assert.Single(result.FinalSnapshot.Objects).LevelId);
     }
 
-    [Fact]
-    public void GameplayWorldItemFixtureExecutesPickupTransition()
+    [ReplayCheck]
+    private static void GameplayWorldItemFixtureExecutesPickupTransition(ReplayFixture fixture)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "gameplay-world-item-pickup.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var item = new AuthoritativeWorldItem(
             fixture.InitialState.WorldItemEntityId,
             fixture.InitialState.LevelId,
@@ -431,14 +402,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(fixture.Checkpoints[0].StateSha256, result.Checkpoints[0].ActualStateSha256);
     }
 
-    [Fact]
-    public void GameplayPrimaryHeldItemPickupOnOccupiedTileIsRejected()
+    [ReplayCheck]
+    private static void GameplayPrimaryHeldItemPickupOnOccupiedTileIsRejected(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-primary-held-item-pickup-rejection.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var worldItemState = AuthoritativeItemState.Empty with {
             ItemType = 1,
             ItemIndex = 1,
@@ -492,14 +458,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Single(result.FinalSnapshot.WorldItems);
     }
 
-    [Fact]
-    public void GameplayPrimaryHeldItemPickupReplacesCursorAtPickupOrigin()
+    [ReplayCheck]
+    private static void GameplayPrimaryHeldItemPickupReplacesCursorAtPickupOrigin(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-primary-held-item-pickup-replacement.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var worldItemState = AuthoritativeItemState.Empty with {
             ItemType = 1,
             ItemIndex = 1,
@@ -561,10 +522,10 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(fixture.Checkpoints[0].StateSha256, result.Checkpoints[0].ActualStateSha256);
     }
 
-    [Fact]
-    public void GameplayStableItemDropFixtureUsesStableInventoryIdentity()
+    [ReplayCheck]
+    private static void GameplayStableItemDropFixtureUsesStableInventoryIdentity(ReplayCheckInput input)
     {
-        var result = ExecuteStableInventoryDropFixture("gameplay-stable-item-drop.json");
+        var result = ExecuteStableInventoryDropFixture(input.Fixture);
 
         Assert.Equal(CommandStatus.Accepted, Assert.Single(result.Results).Status);
         Assert.Empty(Assert.Single(result.FinalSnapshot.Players).Inventory);
@@ -573,10 +534,10 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(7001U, dropped.State.StableItemId);
     }
 
-    [Fact]
-    public void GameplayStableItemDropRetryFixtureRejectsStaleStableIdentity()
+    [ReplayCheck]
+    private static void GameplayStableItemDropRetryFixtureRejectsStaleStableIdentity(ReplayCheckInput input)
     {
-        var result = ExecuteStableInventoryDropFixture("gameplay-stable-item-drop-retry.json");
+        var result = ExecuteStableInventoryDropFixture(input.Fixture);
         Assert.Equal(
             [CommandStatus.Accepted, CommandStatus.Rejected],
             result.Results.Select(command => command.Status));
@@ -586,10 +547,10 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(7004U, dropped.State.StableItemId);
     }
 
-    [Fact]
-    public void GameplayStableBeltDropFixtureUsesStableBeltIdentity()
+    [ReplayCheck]
+    private static void GameplayStableBeltDropFixtureUsesStableBeltIdentity(ReplayCheckInput input)
     {
-        var result = ExecuteStableSlottedDropFixture("gameplay-stable-belt-drop.json");
+        var result = ExecuteStableSlottedDropFixture(input.Fixture);
         Assert.Equal(CommandStatus.Accepted, Assert.Single(result.Results).Status);
         var player = Assert.Single(result.FinalSnapshot.Players);
         Assert.Empty(player.Belt);
@@ -598,20 +559,20 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(7002U, dropped.State.StableItemId);
     }
 
-    [Fact]
-    public void GameplayStableBeltDropFixtureRejectsNonAdjacentDestination()
+    [ReplayCheck]
+    private static void GameplayStableBeltDropFixtureRejectsNonAdjacentDestination(ReplayCheckInput input)
     {
-        var result = ExecuteStableSlottedDropFixture("gameplay-stable-belt-drop-invalid-target.json");
+        var result = ExecuteStableSlottedDropFixture(input.Fixture);
         Assert.Equal(CommandStatus.Rejected, Assert.Single(result.Results).Status);
         var player = Assert.Single(result.FinalSnapshot.Players);
         Assert.Equal(7005U, Assert.Single(player.Belt).State.StableItemId);
         Assert.Empty(result.FinalSnapshot.WorldItems);
     }
 
-    [Fact]
-    public void GameplayStableEquipmentDropFixtureUsesStableEquipmentIdentity()
+    [ReplayCheck]
+    private static void GameplayStableEquipmentDropFixtureUsesStableEquipmentIdentity(ReplayCheckInput input)
     {
-        var result = ExecuteStableSlottedDropFixture("gameplay-stable-equipment-drop.json");
+        var result = ExecuteStableSlottedDropFixture(input.Fixture);
         Assert.Equal(CommandStatus.Accepted, Assert.Single(result.Results).Status);
         var player = Assert.Single(result.FinalSnapshot.Players);
         Assert.Empty(player.Equipment);
@@ -620,10 +581,8 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(7003U, dropped.State.StableItemId);
     }
 
-    private static ReplayExecutionResult ExecuteStableSlottedDropFixture(string fileName)
+    private static ReplayExecutionResult ExecuteStableSlottedDropFixture(ReplayFixture fixture)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", fileName);
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var world = new AuthoritativeWorld();
         world.AddLevel(new AuthoritativeLevel(fixture.InitialState.LevelId, 40, 40));
         var executor = new StoreSimulationExecutor(
@@ -651,10 +610,8 @@ public sealed partial class ReplayFixtureTests
             new AuthoritativeCommandServer(executor));
     }
 
-    private static ReplayExecutionResult ExecuteStableInventoryDropFixture(string fileName)
+    private static ReplayExecutionResult ExecuteStableInventoryDropFixture(ReplayFixture fixture)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", fileName);
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var goldState = AuthoritativeItemState.Empty with {
             ItemType = 11,
             ItemIndex = 0,
@@ -693,14 +650,9 @@ public sealed partial class ReplayFixtureTests
             new AuthoritativeCommandServer(executor));
     }
 
-    [Fact]
-    public void GameplayGoldOverflowFixtureCarriesAndDropsNativeRemainder()
+    [ReplayCheck]
+    private static void GameplayGoldOverflowFixtureCarriesAndDropsNativeRemainder(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-gold-pickup-overflow.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var rules = new AuthoritativeCombatRules(10, 1, 100);
         var goldState = AuthoritativeItemState.Empty with {
             ItemType = rules.DeathGoldItemType,
@@ -779,14 +731,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(0U, result.FinalSnapshot.RandomState);
     }
 
-    [Fact]
-    public void MultiplayerDeathSuppressionFixtureKeepsGoldAndRngState()
+    [ReplayCheck]
+    private static void MultiplayerDeathSuppressionFixtureKeepsGoldAndRngState(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-multiplayer-death-suppression.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var rules = new AuthoritativeCombatRules(10, 1, 100);
         var goldState = AuthoritativeItemState.Empty with {
@@ -863,11 +810,9 @@ public sealed partial class ReplayFixtureTests
                     $"tick {checkpoint.Tick}: {checkpoint.ActualStateSha256}")));
     }
 
-    [Fact]
-    public void GameplayObjectQuestFixtureExecutesAuthoritativeWorldTransitions()
+    [ReplayCheck]
+    private static void GameplayObjectQuestFixtureExecutesAuthoritativeWorldTransitions(ReplayFixture fixture)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "gameplay-object-quest.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var executor = new StoreSimulationExecutor(
             new StoreCatalog(),
             fixture.InitialState.Gold,
@@ -904,11 +849,9 @@ public sealed partial class ReplayFixtureTests
         Assert.True(quest.Completed);
     }
 
-    [Fact]
-    public void GameplayQuestSelectionFixtureRejectsUnavailableQuestTransitions()
+    [ReplayCheck]
+    private static void GameplayQuestSelectionFixtureRejectsUnavailableQuestTransitions(ReplayFixture fixture)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "gameplay-quest-selection.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         Assert.NotNull(fixture.QuestSelection);
         var selection = fixture.QuestSelection!;
         var selectedQuestIds = selection.SelectUnavailableQuestIds();
@@ -946,11 +889,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayAutonomousRegenerationSoakMatchesNativeCheckpoints()
+    [ReplayCheck]
+    private static void GameplayAutonomousRegenerationSoakMatchesNativeCheckpoints(ReplayFixture fixture)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "gameplay-autonomous-regen-soak.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var target = new AuthoritativeCombatTarget(
             fixture.InitialState.CombatTargetEntityId,
             fixture.InitialState.CombatTargetPositionX,
@@ -987,10 +928,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(305419896U, result.FinalSnapshot.RandomState);
     }
 
-    [Fact]
-    public void GameplayFallenStandAnimationMatchesNativeCheckpoint()
+    [ReplayCheck]
+    private static void GameplayFallenStandAnimationMatchesNativeCheckpoint(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-fallen-stand-animation.json");
         var target = new AuthoritativeCombatTarget(
             fixture.InitialState.CombatTargetEntityId,
             fixture.InitialState.CombatTargetPositionX,
@@ -1032,14 +972,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void HellfireBoneSpiritMonkBlocksWithoutEquipment()
+    [ReplayCheck]
+    private static void HellfireBoneSpiritMonkBlocksWithoutEquipment(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-bone-spirit-hellfire-monk-block.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadBaseSpells(fixture);
         var classes = AuthoritativePlayerClassCatalog.LoadTsv(
             "classes.tsv",
@@ -1090,10 +1025,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayFallenRallyAdmissionMatchesNativeCheckpoint()
+    [ReplayCheck]
+    private static void GameplayFallenRallyAdmissionMatchesNativeCheckpoint(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-fallen-rally.json");
         var target = new AuthoritativeCombatTarget(
             fixture.InitialState.CombatTargetEntityId,
             fixture.InitialState.CombatTargetPositionX,
@@ -1137,10 +1071,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayFallenFearRandomWalkMatchesNativeCheckpoint()
+    [ReplayCheck]
+    private static void GameplayFallenFearRandomWalkMatchesNativeCheckpoint(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-fallen-fear.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -1184,10 +1117,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayFallenFearMultiplayerStreamMatchesNativeCheckpoint()
+    [ReplayCheck]
+    private static void GameplayFallenFearMultiplayerStreamMatchesNativeCheckpoint(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-fallen-fear-multiplayer.json");
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var target = new AuthoritativeCombatTarget(
@@ -1242,26 +1174,19 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Theory]
-    [InlineData("\"combat_target_fallen_fear_ticks\": 1", "\"combat_target_fallen_fear_ticks\": 1025")]
-    [InlineData("\"combat_target_fallen_fear_direction\": 7", "\"combat_target_fallen_fear_direction\": 8")]
-    public void InvalidFallenFearStateIsRejected(string valid, string invalid)
+    [ReplayCheck]
+    private static void InvalidFallenFearStateIsRejected(ReplayCheckInput input, string valid, string invalid)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-fallen-fear.json");
-        var json = File.ReadAllText(path).Replace(valid, invalid, StringComparison.Ordinal);
+        var json = input.Json.Replace(valid, invalid, StringComparison.Ordinal);
 
         var exception = Assert.Throws<InvalidDataException>(() => ReplayFixtureLoader.Load(json));
 
         Assert.Equal("Replay fixture contains invalid combat-target occupancy state.", exception.Message);
     }
 
-    [Fact]
-    public void GameplayFallenRallyPursuitMatchesNativeCheckpoint()
+    [ReplayCheck]
+    private static void GameplayFallenRallyPursuitMatchesNativeCheckpoint(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-fallen-rally-pursuit.json");
         var target = new AuthoritativeCombatTarget(
             fixture.InitialState.CombatTargetEntityId,
             fixture.InitialState.CombatTargetPositionX,
@@ -1303,10 +1228,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayFallenRallyMultiplayerTargetSelectionMatchesNativeCheckpoint()
+    [ReplayCheck]
+    private static void GameplayFallenRallyMultiplayerTargetSelectionMatchesNativeCheckpoint(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-fallen-rally-multiplayer-target.json");
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var target = new AuthoritativeCombatTarget(
@@ -1358,10 +1282,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayFallenRallyPropagatesToNearbyCompanion()
+    [ReplayCheck]
+    private static void GameplayFallenRallyPropagatesToNearbyCompanion(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-fallen-rally-companion.json");
         var initial = fixture.InitialState;
         var leader = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -1421,36 +1344,23 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Theory]
-    [InlineData("\"combat_target_entity_id\": 9", "\"combat_target_entity_id\": 0", "Replay fixture contains invalid combat-target occupancy state.")]
-    [InlineData("\"combat_target_companion_entity_id\": 10", "\"combat_target_companion_entity_id\": 9", "Replay fixture contains invalid combat-target companion state.")]
-    [InlineData("\"combat_target_companion_native_ai\": \"Fallen\"", "\"combat_target_companion_native_ai\": \"GoatMelee\"", "Replay fixture contains invalid combat-target companion state.")]
-    [InlineData("\"combat_target_companion_level_id\": 1", "\"combat_target_companion_level_id\": 2", "Replay fixture contains invalid combat-target companion state.")]
-    [InlineData("\"combat_target_companion_max_hit_points\": 30", "\"combat_target_companion_max_hit_points\": 29", "Replay fixture contains invalid combat-target companion state.")]
-    [InlineData("\"combat_target_companion_native_ai\": \"Fallen\"", "\"combat_target_companion_native_ai\": \"Fallen\",\n            \"combat_target_companion_intelligence\": 256", "Replay fixture contains invalid combat-target companion state.")]
-    [InlineData("\"combat_target_companion_native_ai\": \"Fallen\"", "\"combat_target_companion_native_ai\": \"Fallen\",\n            \"combat_target_companion_fallen_stand_animation_frame\": 128", "Replay fixture contains invalid combat-target companion state.")]
-    [InlineData("\"combat_target_companion_native_ai\": \"Fallen\"", "\"combat_target_companion_native_ai\": \"Fallen\",\n            \"combat_target_companion_fallen_rally_ticks\": 4097", "Replay fixture contains invalid combat-target companion state.")]
-    public void InvalidFallenRallyCompanionStateIsRejected(
+    [ReplayCheck]
+    private static void InvalidFallenRallyCompanionStateIsRejected(
+        ReplayCheckInput input,
         string valid,
         string invalid,
         string expectedMessage)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-fallen-rally-companion.json");
-        var json = File.ReadAllText(path).Replace(valid, invalid, StringComparison.Ordinal);
+        var json = input.Json.Replace(valid, invalid, StringComparison.Ordinal);
 
         var exception = Assert.Throws<InvalidDataException>(() => ReplayFixtureLoader.Load(json));
 
         Assert.Equal(expectedMessage, exception.Message);
     }
 
-    [Fact]
-    public void GameplayMultiplayerAutonomousTickMatchesNativeParticipantHashes()
+    [ReplayCheck]
+    private static void GameplayMultiplayerAutonomousTickMatchesNativeParticipantHashes(ReplayFixture fixture)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "gameplay-multiplayer-autonomous-tick.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         Assert.Equal("B", fixture.Commands[0].Player);
         Assert.Equal(string.Empty, fixture.Commands[1].Player);
         var target = new AuthoritativeCombatTarget(

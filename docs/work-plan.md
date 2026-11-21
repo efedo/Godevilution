@@ -185,7 +185,7 @@ Current results are in [milestone verification](test-history.md#2026-11-20--art-
 
 Preserve behavior coverage and both CI tiers; consolidate in this order:
 
-1. Replay manifest.
+1. Done. Shared replay manifest and runners cover all 394 fixtures in both models.
 2. Generation/population runners.
 3. Combat/AI/missile oracle tables.
 4. Catalog conformance.

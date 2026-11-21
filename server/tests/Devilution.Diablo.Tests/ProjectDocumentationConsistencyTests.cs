@@ -325,24 +325,24 @@ public sealed class ProjectDocumentationConsistencyTests
         var root = FindRepositoryRoot();
         var replayRoot = Path.Combine(root, "test", "fixtures", "replay");
         var replaySource = Read(root, "test", "replay_test.cpp");
+        var manifest = File.ReadAllLines(Path.Combine(root, "test", "fixtures", "replay-manifest.tsv"));
         var replayDocumentation = Read(root, "docs", "replay-fixtures.md");
         Assert.Contains(
             "gameplay-apocalypse-secondary-cast-primary-player.json",
             replayDocumentation,
             StringComparison.Ordinal);
 
-        var fixtureCount = Directory.EnumerateFiles(
-                replayRoot,
-                "*.json",
-                SearchOption.AllDirectories)
-            .Count();
-        var referencedFixtures = Regex.Matches(
-                replaySource,
-                @"test/fixtures/replay/[A-Za-z0-9._/-]+\.json",
-                RegexOptions.CultureInvariant)
-            .Select(match => match.Value)
-            .Distinct(StringComparer.Ordinal)
-            .Count();
+        Assert.Equal("fixture\tnative\tmanaged", manifest[0]);
+        var fixtures = Directory.EnumerateFiles(replayRoot, "*.json", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(replayRoot, path).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        var registered = manifest.Skip(1).Select(line => line.Split('\t')).ToArray();
+        Assert.All(registered, row => {
+            Assert.Equal(3, row.Length);
+            Assert.All(row, field => Assert.False(string.IsNullOrWhiteSpace(field)));
+        });
+        Assert.Equal(fixtures, registered.Select(row => row[0]).Order(StringComparer.Ordinal));
         var nativeTestCount = Regex.Matches(
                 replaySource,
                 "(?m)^TEST\\(",
@@ -354,8 +354,7 @@ public sealed class ProjectDocumentationConsistencyTests
             RegexOptions.CultureInvariant);
 
         Assert.True(status.Success, "Replay-fixture documentation must publish the native gate inventory.");
-        Assert.Equal(fixtureCount, referencedFixtures);
-        Assert.Equal(fixtureCount, int.Parse(status.Groups["fixtures"].Value));
+        Assert.Equal(fixtures.Length, int.Parse(status.Groups["fixtures"].Value));
         Assert.Equal(nativeTestCount, int.Parse(status.Groups["tests"].Value));
     }
 

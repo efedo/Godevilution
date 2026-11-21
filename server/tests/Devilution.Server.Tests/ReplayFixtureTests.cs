@@ -266,10 +266,9 @@ public sealed partial class ReplayFixtureTests
             exception.Message);
     }
 
-    [Fact]
-    public void BasicBuyFixtureLoadsAndSortsByAuthoritativeOrder()
+    [ReplayCheck]
+    private static void BasicBuyFixtureLoadsAndSortsByAuthoritativeOrder(ReplayFixture fixture)
     {
-        var fixture = LoadFixture();
 
         Assert.Equal("stores/basic-buy", fixture.FixtureId);
         Assert.Equal(305419896UL, fixture.RngSeed);
@@ -279,10 +278,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(0U, fixture.OrderedCommands[1].StoreSlot);
     }
 
-    [Fact]
-    public void BasicBuyFixtureExecutesCommandsAndMatchesLegacyInitialHash()
+    [ReplayCheck]
+    private static void BasicBuyFixtureExecutesCommandsAndMatchesLegacyInitialHash(ReplayFixture fixture)
     {
-        var fixture = LoadFixture();
         var catalog = new StoreCatalog();
         catalog.AddStore(1, [new StoreItem(0, 42, 75)]);
         var executor = new StoreSimulationExecutor(
@@ -306,11 +304,9 @@ public sealed partial class ReplayFixtureTests
         Assert.NotEqual(checkpoint.StateSha256, result.InitialSnapshot.StateSha256);
     }
 
-    [Fact]
-    public void TransactionParityFixtureExecutesPurchaseSaleAndManaRefill()
+    [ReplayCheck]
+    private static void TransactionParityFixtureExecutesPurchaseSaleAndManaRefill(ReplayFixture fixture)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "transaction-parity.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var catalog = new StoreCatalog();
         catalog.AddStore(1, [new StoreItem(0, 42, 75, AuthoritativeItemState.Empty with { ItemType = 1, Value = 75, IdentifiedValue = 75, Durability = 1, MaxDurability = 1 })]);
         var executor = new StoreSimulationExecutor(
@@ -330,14 +326,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Empty(player.Inventory);
     }
 
-    [Fact]
-    public void GoldTopologyFixtureMatchesNativeStorePileAndGridTransitions()
+    [ReplayCheck]
+    private static void GoldTopologyFixtureMatchesNativeStorePileAndGridTransitions(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gold-topology-parity.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var catalog = new StoreCatalog();
         catalog.AddStore(1, [new StoreItem(
             0,
@@ -395,11 +386,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(expectedRandom.State, result.FinalSnapshot.RandomState);
     }
 
-    [Fact]
-    public void GameplayFixtureExecutesMovementAndCombatTransitions()
+    [ReplayCheck]
+    private static void GameplayFixtureExecutesMovementAndCombatTransitions(ReplayFixture fixture)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "gameplay-movement-combat.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var executor = new StoreSimulationExecutor(
             new StoreCatalog(),
             fixture.InitialState.Gold,
@@ -422,11 +411,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(40, player.Life);
     }
 
-    [Fact]
-    public void GameplaySpellFixtureExecutesDataDrivenHealingTransition()
+    [ReplayCheck]
+    private static void GameplaySpellFixtureExecutesDataDrivenHealingTransition(ReplayFixture fixture)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "gameplay-spell-cast.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadReplaySpells(fixture, "spell-cast");
         var executor = new StoreSimulationExecutor(
             new StoreCatalog(),
@@ -450,11 +437,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(40, player.Life);
     }
 
-    [Fact]
-    public void ChargedBoltFixtureMatchesNativeSpawnVectorAndRngState()
+    [ReplayCheck]
+    private static void ChargedBoltFixtureMatchesNativeSpawnVectorAndRngState(ReplayFixture fixture)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "gameplay-charged-bolt.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadReplaySpells(fixture, "charged-bolt");
         var executor = new StoreSimulationExecutor(
             new StoreCatalog(),
@@ -493,14 +478,9 @@ public sealed partial class ReplayFixtureTests
             result.FinalSnapshot.StateSha256);
     }
 
-    [Fact]
-    public void ChargedBoltResolutionFixtureAdvancesCheckpointOnlyTicks()
+    [ReplayCheck]
+    private static void ChargedBoltResolutionFixtureAdvancesCheckpointOnlyTicks(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-charged-bolt-resolution.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadReplaySpells(fixture, "charged-bolt");
         var target = new AuthoritativeCombatTarget(
             fixture.InitialState.CombatTargetEntityId,
@@ -559,10 +539,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void FireWallResolutionFixtureMatchesValidatedBaseContentAndNativeLifecycle()
+    [ReplayCheck]
+    private static void FireWallResolutionFixtureMatchesValidatedBaseContentAndNativeLifecycle(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-fire-wall-resolution.json");
         var contentRoot = Path.Combine(FindRepositoryRoot(), "server", "content", "base");
         AssertUsesBaseContentManifest(fixture, contentRoot);
         var spells = AuthoritativeSpellCatalog.LoadTsv(
@@ -615,10 +594,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void FireWallSecondaryCastDamagesOnlyThePrimaryPlayer()
+    [ReplayCheck]
+    private static void FireWallSecondaryCastDamagesOnlyThePrimaryPlayer(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-fire-wall-secondary-cast-primary-player.json");
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         Assert.Equal((DiabloPlayerDirection)2, secondary.FacingDirection);
@@ -687,10 +665,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void LightningWallSecondaryCastDamagesOnlyThePrimaryPlayer()
+    [ReplayCheck]
+    private static void LightningWallSecondaryCastDamagesOnlyThePrimaryPlayer(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-lightning-wall-secondary-cast-primary-player.json");
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         Assert.Equal((DiabloPlayerDirection)2, secondary.FacingDirection);
@@ -760,10 +737,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void DisabledFriendlyFireSkipsSecondaryFireWallPlayerCollision()
+    [ReplayCheck]
+    private static void DisabledFriendlyFireSkipsSecondaryFireWallPlayerCollision(ReplayFixture source)
     {
-        var source = LoadReplayFixture("gameplay-fire-wall-secondary-cast-primary-player.json");
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(source.InitialState.SecondaryPlayer) with {
             FriendlyMode = true,
         };
@@ -831,14 +807,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void LightningWallResolutionFixtureMatchesNativeControllerAndSegmentLifecycle()
+    [ReplayCheck]
+    private static void LightningWallResolutionFixtureMatchesNativeControllerAndSegmentLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-lightning-wall-resolution.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadBaseSpells(fixture);
         var world = new AuthoritativeWorld();
         world.AddLevel(new AuthoritativeLevel(fixture.InitialState.LevelId, 40, 40));
@@ -881,14 +852,9 @@ public sealed partial class ReplayFixtureTests
             });
     }
 
-    [Fact]
-    public void RingOfFireResolutionFixtureMatchesNativeCrawlAndWallSegments()
+    [ReplayCheck]
+    private static void RingOfFireResolutionFixtureMatchesNativeCrawlAndWallSegments(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-ring-of-fire-resolution.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadBaseSpells(fixture);
         var world = new AuthoritativeWorld();
         world.AddLevel(new AuthoritativeLevel(fixture.InitialState.LevelId, 40, 40));
@@ -928,14 +894,9 @@ public sealed partial class ReplayFixtureTests
             });
     }
 
-    [Fact]
-    public void NovaRadialFanFixtureMatchesNativeControllerAndBallAdmission()
+    [ReplayCheck]
+    private static void NovaRadialFanFixtureMatchesNativeControllerAndBallAdmission(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-nova-radial-fan-resolution.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadBaseSpells(fixture);
         var world = new AuthoritativeWorld();
         world.AddLevel(new AuthoritativeLevel(fixture.InitialState.LevelId, 40, 40));
@@ -974,10 +935,9 @@ public sealed partial class ReplayFixtureTests
             });
     }
 
-    [Fact]
-    public void NovaSecondaryCastUsesSecondaryCasterAndDamagesPrimaryPlayer()
+    [ReplayCheck]
+    private static void NovaSecondaryCastUsesSecondaryCasterAndDamagesPrimaryPlayer(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-nova-secondary-cast-primary-player.json");
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var prospectiveHitRolls = new DiabloRandom(checked((uint)fixture.RngSeed));
@@ -1068,14 +1028,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void FlameWaveFixtureMatchesNativeBranchAdmissionAndMovement()
+    [ReplayCheck]
+    private static void FlameWaveFixtureMatchesNativeBranchAdmissionAndMovement(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-flame-wave-resolution.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadBaseSpells(fixture);
         var world = new AuthoritativeWorld();
         world.AddLevel(new AuthoritativeLevel(fixture.InitialState.LevelId, 40, 40));
@@ -1114,10 +1069,9 @@ public sealed partial class ReplayFixtureTests
             });
     }
 
-    [Fact]
-    public void FlameWaveSecondaryCastDamagesOnlyThePrimaryPlayer()
+    [ReplayCheck]
+    private static void FlameWaveSecondaryCastDamagesOnlyThePrimaryPlayer(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-flame-wave-secondary-cast-primary-player.json");
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         Assert.Equal((DiabloPlayerDirection)2, secondary.FacingDirection);
@@ -1187,14 +1141,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void ChainLightningFixtureMatchesNativeFanOutAndImpactResolution()
+    [ReplayCheck]
+    private static void ChainLightningFixtureMatchesNativeFanOutAndImpactResolution(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-chain-lightning-resolution.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadBaseSpells(fixture);
         var target = new AuthoritativeCombatTarget(
             fixture.InitialState.CombatTargetEntityId,
@@ -1247,10 +1196,9 @@ public sealed partial class ReplayFixtureTests
             });
     }
 
-    [Fact]
-    public void SecondaryChainLightningMatchesNativeFanOutAndControllerOrdering()
+    [ReplayCheck]
+    private static void SecondaryChainLightningMatchesNativeFanOutAndControllerOrdering(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-chain-lightning-secondary-cast-primary-player.json");
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var classes = AuthoritativePlayerClassCatalog.LoadTsv(
@@ -1328,10 +1276,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void ChainLightningBoltsAdvanceInEntityOrderIncludingNewSegments()
+    [ReplayCheck]
+    private static void ChainLightningBoltsAdvanceInEntityOrderIncludingNewSegments(ReplayFixture sourceFixture)
     {
-        var sourceFixture = LoadReplayFixture("gameplay-chain-lightning-secondary-cast-primary-player.json");
         var fixture = sourceFixture with {
             Commands = [new ReplayFixtureCommand(1, 1, 1, "Move", 0, 0) {
                 DirectionY = 1,

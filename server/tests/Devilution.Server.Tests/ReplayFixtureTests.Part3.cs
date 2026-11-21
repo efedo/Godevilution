@@ -12,14 +12,9 @@ namespace Devilution.Server.Tests;
 
 public sealed partial class ReplayFixtureTests
 {
-    [Fact]
-    public void RageFixtureMatchesNativeActiveCooldownAndExpiryDamage()
+    [ReplayCheck]
+    private static void RageFixtureMatchesNativeActiveCooldownAndExpiryDamage(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-rage-resolution.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadBaseSpells(fixture);
         var initial = fixture.InitialState;
         var executor = new StoreSimulationExecutor(
@@ -50,14 +45,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Empty(result.FinalSnapshot.Projectiles);
     }
 
-    [Fact]
-    public void InfernoFixtureMatchesNativeControllerAndPersistentSegments()
+    [ReplayCheck]
+    private static void InfernoFixtureMatchesNativeControllerAndPersistentSegments(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-inferno-resolution.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadBaseSpells(fixture);
         var initial = fixture.InitialState;
         var world = new AuthoritativeWorld();
@@ -100,14 +90,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal([15U, 18U, 20U], projectiles.Select(projectile => projectile.RemainingTicks));
     }
 
-    [Fact]
-    public void ApocalypseFixtureMatchesNativeRowMajorScanAndBoomLifecycle()
+    [ReplayCheck]
+    private static void ApocalypseFixtureMatchesNativeRowMajorScanAndBoomLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-apocalypse-resolution.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadBaseSpells(fixture);
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
@@ -157,10 +142,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(1058065735U, result.FinalSnapshot.RandomState);
     }
 
-    [Fact]
-    public void SecondaryApocalypseFixtureMatchesNativeOwnerRngAndSameTickImpact()
+    [ReplayCheck]
+    private static void SecondaryApocalypseFixtureMatchesNativeOwnerRngAndSameTickImpact(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-apocalypse-secondary-cast-primary-player.json");
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var executor = CreateApocalypseSecondaryReplayExecutor(fixture);
@@ -197,10 +181,10 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(4107751618U, result.FinalSnapshot.RandomState);
     }
 
-    [Fact]
-    public void ApocalypseAdmissionMatchesNativeSolidAndHellfireMissileGeometry()
+    [ReplayCheck]
+    private static void ApocalypseAdmissionMatchesNativeSolidAndHellfireMissileGeometry(ReplayCheckInput input)
     {
-        var fixture = LoadReplayFixture("gameplay-apocalypse-secondary-cast-primary-player.json");
+        var fixture = input.Fixture;
         ReplayExecutionResult Run(
             ReplayFixture candidate,
             IReadOnlyList<AuthoritativeProjectile>? startingProjectiles = null)
@@ -408,10 +392,7 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(100, Assert.Single(movingTarget.FinalSnapshot.Monsters).HitPoints);
         Assert.Equal(fixture.RngSeed, movingTarget.FinalSnapshot.RandomState);
 
-        var seededJson = JsonNode.Parse(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-apocalypse-secondary-cast-primary-player.json")))!.AsObject();
+        var seededJson = JsonNode.Parse(input.Json)!.AsObject();
         seededJson["initial_projectiles"] = JsonNode.Parse("""
             [{
               "entity_id": 20,
@@ -443,10 +424,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(98U, hydratedSeed.RemainingTicks);
     }
 
-    [Fact]
-    public void ApocalypseControllersAndNewBoomsAdvanceInEntityIdOrder()
+    [ReplayCheck]
+    private static void ApocalypseControllersAndNewBoomsAdvanceInEntityIdOrder(ReplayFixture source)
     {
-        var source = LoadReplayFixture("gameplay-apocalypse-secondary-cast-primary-player.json");
         var fixture = source with {
             Commands = [],
             Checkpoints = [new ReplayCheckpoint(1, "timeline-apocalypse-controller-order-hit")],
@@ -503,14 +483,9 @@ public sealed partial class ReplayFixtureTests
         Assert.All(booms, projectile => Assert.True(projectile.ApocalypseHit));
     }
 
-    [Fact]
-    public void MagiFixtureMatchesNativeFullManaRestoration()
+    [ReplayCheck]
+    private static void MagiFixtureMatchesNativeFullManaRestoration(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-magi-resolution.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadBaseSpells(fixture);
         var initial = fixture.InitialState;
         var executor = new StoreSimulationExecutor(
@@ -540,14 +515,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(fixture.Checkpoints[0].StateSha256, result.Checkpoints[0].ActualStateSha256);
     }
 
-    [Fact]
-    public void ManaFixtureMatchesNativeSeededClassScaledRestoration()
+    [ReplayCheck]
+    private static void ManaFixtureMatchesNativeSeededClassScaledRestoration(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-mana-resolution.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadBaseSpells(fixture);
         var initial = fixture.InitialState;
         var repositoryRoot = FindRepositoryRoot();
@@ -582,10 +552,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(fixture.Checkpoints[0].StateSha256, result.Checkpoints[0].ActualStateSha256);
     }
 
-    [Fact]
-    public void ReflectFixtureMatchesNativeLevelScaledChargeCreation()
+    [ReplayCheck]
+    private static void ReflectFixtureMatchesNativeLevelScaledChargeCreation(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-reflect-resolution.json");
         var initial = fixture.InitialState;
         var spells = LoadBaseSpells(fixture);
         var executor = new StoreSimulationExecutor(
@@ -611,10 +580,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(fixture.Checkpoints[0].StateSha256, result.Checkpoints[0].ActualStateSha256);
     }
 
-    [Fact]
-    public void ReflectRetaliationFixtureMatchesNativeChargeConsumptionAndDamage()
+    [ReplayCheck]
+    private static void ReflectRetaliationFixtureMatchesNativeChargeConsumptionAndDamage(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-reflect-retaliation.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -657,13 +625,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(fixture.Checkpoints[0].StateSha256, result.Checkpoints[0].ActualStateSha256);
     }
 
-    [Theory]
-    [InlineData("gameplay-reflect-blocked-monster-melee.json")]
-    [InlineData("gameplay-singleplayer-blocked-monster-melee.json")]
-    [InlineData("gameplay-singleplayer-monster-melee-warrior-block-chance.json")]
-    public void BlockedMonsterMeleeReflectFixturesPreserveNativeTransition(string fixtureName)
+    [ReplayCheck]
+    private static void BlockedMonsterMeleeReflectFixturesPreserveNativeTransition(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture(fixtureName);
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -728,10 +692,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(fixture.Checkpoints[0].StateSha256, result.Checkpoints[0].ActualStateSha256);
     }
 
-    [Fact]
-    public void SinglePlayerMonsterMeleeRangeUsesNativeQ6DamageRoll()
+    [ReplayCheck]
+    private static void SinglePlayerMonsterMeleeRangeUsesNativeQ6DamageRoll(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-singleplayer-monster-melee-q6-range.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -778,10 +741,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(fixture.Checkpoints[0].StateSha256, result.Checkpoints[0].ActualStateSha256);
     }
 
-    [Fact]
-    public void EtherealizeFixtureMatchesNativePermanentStatusAndDamageImmunity()
+    [ReplayCheck]
+    private static void EtherealizeFixtureMatchesNativePermanentStatusAndDamageImmunity(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-etherealize-resolution.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -827,10 +789,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void BerserkFixtureMatchesNativeDamageMutationAndRecastRejection()
+    [ReplayCheck]
+    private static void BerserkFixtureMatchesNativeDamageMutationAndRecastRejection(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-berserk-resolution.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -891,14 +852,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void ChargedBoltPvpFixtureDamagesTheSecondAuthoritativeParticipant()
+    [ReplayCheck]
+    private static void ChargedBoltPvpFixtureDamagesTheSecondAuthoritativeParticipant(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-charged-bolt-pvp.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadReplaySpells(fixture, "charged-bolt");
         var initial = fixture.InitialState;
         var executor = new StoreSimulationExecutor(
@@ -940,14 +896,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void FireboltPvpFixtureDamagesTheSecondAuthoritativeParticipant()
+    [ReplayCheck]
+    private static void FireboltPvpFixtureDamagesTheSecondAuthoritativeParticipant(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-firebolt-pvp.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadBaseSpells(fixture);
         var initial = fixture.InitialState;
         var executor = new StoreSimulationExecutor(
@@ -988,14 +939,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void FireballPvpFixtureDamagesTheSecondAuthoritativeParticipant()
+    [ReplayCheck]
+    private static void FireballPvpFixtureDamagesTheSecondAuthoritativeParticipant(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-fireball-pvp.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadBaseSpells(fixture);
         var initial = fixture.InitialState;
         var executor = new StoreSimulationExecutor(
@@ -1035,14 +981,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void BoneSpiritPvpFixtureAppliesNativeCurrentLifeHalfDamage()
+    [ReplayCheck]
+    private static void BoneSpiritPvpFixtureAppliesNativeCurrentLifeHalfDamage(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-bone-spirit-pvp.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadBaseSpells(fixture);
         var initial = fixture.InitialState;
         var executor = new StoreSimulationExecutor(
@@ -1083,14 +1024,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void BoneSpiritHomingFixtureRetargetsAndAppliesResistantMonsterDamage()
+    [ReplayCheck]
+    private static void BoneSpiritHomingFixtureRetargetsAndAppliesResistantMonsterDamage(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-bone-spirit-homing.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadReplaySpells(fixture, "projectile-variants");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
@@ -1143,14 +1079,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void HellfireFireballBlockFixtureRetainsImpactAndResolvesSplash()
+    [ReplayCheck]
+    private static void HellfireFireballBlockFixtureRetainsImpactAndResolvesSplash(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-fireball-hellfire-block.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadReplaySpells(fixture, "projectile-variants");
         var initial = fixture.InitialState;
         var executor = new StoreSimulationExecutor(
@@ -1196,14 +1127,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void HellfireFireballSecondaryWarriorBlocksAtClassChanceBeforeSplash()
+    [ReplayCheck]
+    private static void HellfireFireballSecondaryWarriorBlocksAtClassChanceBeforeSplash(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-fireball-hellfire-secondary-warrior-block-chance.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadReplaySpells(fixture, "projectile-variants");
         var classes = AuthoritativePlayerClassCatalog.LoadTsv(
             "classes.tsv",
@@ -1254,14 +1180,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void HellfireChargedBoltBlockFixturePreservesLifeAndConsumesVariantRng()
+    [ReplayCheck]
+    private static void HellfireChargedBoltBlockFixturePreservesLifeAndConsumesVariantRng(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-charged-bolt-hellfire-block.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadReplaySpells(fixture, "charged-bolt");
         var initial = fixture.InitialState;
         var executor = new StoreSimulationExecutor(
@@ -1308,14 +1229,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void HellfireChargedBoltSecondaryWarriorUsesClassBlockChance()
+    [ReplayCheck]
+    private static void HellfireChargedBoltSecondaryWarriorUsesClassBlockChance(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-charged-bolt-hellfire-secondary-warrior-block-chance.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadReplaySpells(fixture, "charged-bolt");
         var classes = AuthoritativePlayerClassCatalog.LoadTsv(
             "classes.tsv",
@@ -1365,11 +1281,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void HellfireChargedBoltPrimaryWarriorUsesClassBlockChanceFromSecondaryCast()
+    [ReplayCheck]
+    private static void HellfireChargedBoltPrimaryWarriorUsesClassBlockChanceFromSecondaryCast(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture(
-            "gameplay-charged-bolt-hellfire-primary-warrior-block-chance.json");
         var spells = LoadReplaySpells(fixture, "charged-bolt");
         var classes = AuthoritativePlayerClassCatalog.LoadTsv(
             "classes.tsv",
@@ -1430,14 +1344,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void HellfireFireboltBlockFixtureRetainsImpactAndPreservesLife()
+    [ReplayCheck]
+    private static void HellfireFireboltBlockFixtureRetainsImpactAndPreservesLife(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-firebolt-hellfire-block.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadReplaySpells(fixture, "projectile-variants");
         var initial = fixture.InitialState;
         var executor = new StoreSimulationExecutor(

@@ -12,10 +12,9 @@ namespace Devilution.Server.Tests;
 
 public sealed partial class ReplayFixtureTests
 {
-    [Fact]
-    public void ChainLightningControllersAndPreexistingBoltsAdvanceInGlobalEntityOrder()
+    [ReplayCheck]
+    private static void ChainLightningControllersAndPreexistingBoltsAdvanceInGlobalEntityOrder(ReplayFixture sourceFixture)
     {
-        var sourceFixture = LoadReplayFixture("gameplay-chain-lightning-secondary-cast-primary-player.json");
         var fixture = sourceFixture with {
             Commands = [new ReplayFixtureCommand(1, 1, 1, "Move", 0, 0) {
                 DirectionY = 1,
@@ -134,10 +133,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(1914036127U, result.FinalSnapshot.RandomState);
     }
 
-    [Fact]
-    public void ChainLightningControllerBeforeHigherIdFireballMatchesNativeRngOrder()
+    [ReplayCheck]
+    private static void ChainLightningControllerBeforeHigherIdFireballMatchesNativeRngOrder(ReplayFixture sourceFixture)
     {
-        var sourceFixture = LoadReplayFixture("gameplay-chain-lightning-secondary-cast-primary-player.json");
         var initial = sourceFixture.InitialState with {
             Magic = 100,
             CombatTargetEntityId = 50,
@@ -256,10 +254,9 @@ public sealed partial class ReplayFixtureTests
             projectile => projectile.EntityId == 0x80000011).Phase);
     }
 
-    [Fact]
-    public void ChainLightningBoltsInterleaveWithFireballByEntityId()
+    [ReplayCheck]
+    private static void ChainLightningBoltsInterleaveWithFireballByEntityId(ReplayFixture sourceFixture)
     {
-        var sourceFixture = LoadReplayFixture("gameplay-chain-lightning-secondary-cast-primary-player.json");
         var initial = sourceFixture.InitialState with {
             Magic = 100,
             CombatTargetEntityId = 50,
@@ -407,10 +404,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(3647662738U, result.FinalSnapshot.RandomState);
     }
 
-    [Fact]
-    public void ChainLightningProjectilesRejectInvalidOwnerSpellAndLevelBeforeAdvancement()
+    [ReplayCheck]
+    private static void ChainLightningProjectilesRejectInvalidOwnerSpellAndLevelBeforeAdvancement(ReplayFixture sourceFixture)
     {
-        var sourceFixture = LoadReplayFixture("gameplay-chain-lightning-secondary-cast-primary-player.json");
         var fixture = sourceFixture with {
             Commands = [new ReplayFixtureCommand(1, 1, 1, "Move", 0, 0) {
                 DirectionX = 1,
@@ -536,14 +532,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(checked((uint)fixture.RngSeed), result.FinalSnapshot.RandomState);
     }
 
-    [Fact]
-    public void ImmolationRadialFanFixtureMatchesNativeControllerAndFireballs()
+    [ReplayCheck]
+    private static void ImmolationRadialFanFixtureMatchesNativeControllerAndFireballs(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-immolation-radial-fan-resolution.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadBaseSpells(fixture);
         var world = new AuthoritativeWorld();
         world.AddLevel(new AuthoritativeLevel(fixture.InitialState.LevelId, 40, 40));
@@ -584,10 +575,9 @@ public sealed partial class ReplayFixtureTests
             });
     }
 
-    [Fact]
-    public void SecondaryImmolationMatchesNativeFanOutAndPrimaryImpact()
+    [ReplayCheck]
+    private static void SecondaryImmolationMatchesNativeFanOutAndPrimaryImpact(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-immolation-secondary-cast-primary-player.json");
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var executor = CreateImmolationReplayExecutor(fixture);
@@ -648,10 +638,9 @@ public sealed partial class ReplayFixtureTests
         });
     }
 
-    [Fact]
-    public void ConcurrentImmolationControllersUseEntityOrderWithReversedStorage()
+    [ReplayCheck]
+    private static void ConcurrentImmolationControllersUseEntityOrderWithReversedStorage(ReplayFixture sourceFixture)
     {
-        var sourceFixture = LoadReplayFixture("gameplay-immolation-secondary-cast-primary-player.json");
         var fixture = sourceFixture with {
             Commands = [new ReplayFixtureCommand(1, 1, 1, "Move", 0, 0) {
                 DirectionY = 1,
@@ -713,10 +702,9 @@ public sealed partial class ReplayFixtureTests
         }
     }
 
-    [Fact]
-    public void InvalidImmolationSpellIsRemovedWithoutRngOrFanAllocation()
+    [ReplayCheck]
+    private static void InvalidImmolationSpellIsRemovedWithoutRngOrFanAllocation(ReplayFixture sourceFixture)
     {
-        var sourceFixture = LoadReplayFixture("gameplay-immolation-secondary-cast-primary-player.json");
         var fixture = sourceFixture with {
             Commands = [new ReplayFixtureCommand(1, 1, 1, "Move", 0, 0) {
                 DirectionY = 1,
@@ -754,14 +742,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(checked((uint)fixture.RngSeed), result.FinalSnapshot.RandomState);
     }
 
-    [Fact]
-    public void ElementalFixtureMatchesNativeRetargetingProjectileLifecycle()
+    [ReplayCheck]
+    private static void ElementalFixtureMatchesNativeRetargetingProjectileLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-elemental-resolution.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadBaseSpells(fixture);
         var world = new AuthoritativeWorld();
         world.AddLevel(new AuthoritativeLevel(fixture.InitialState.LevelId, 40, 40));
@@ -798,10 +781,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(14, projectile.ImpactLifetime);
     }
 
-    [Fact]
-    public void SecondaryElementalFixtureMatchesNativePlayerImpactAndLifetime()
+    [ReplayCheck]
+    private static void SecondaryElementalFixtureMatchesNativePlayerImpactAndLifetime(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-elemental-secondary-cast-primary-player.json");
         var result = ExecuteElementalFixtureThroughTick(fixture, 17);
         var primary = Assert.Single(result.FinalSnapshot.Players, player => player.EntityId == 1);
         var secondary = Assert.Single(result.FinalSnapshot.Players, player => player.EntityId == 8);
@@ -840,14 +822,11 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(1818985650U, finalImpactTick.FinalSnapshot.RandomState);
     }
 
-    [Fact]
-    public void ElementalGeometryFixtureMatchesSolidBurstAndMovingPetrifiedFutureTile()
+    [ReplayCheck]
+    private static void ElementalGeometryFixtureMatchesSolidBurstAndMovingPetrifiedFutureTile(ReplayCheckInput input)
     {
-        var fixture = LoadReplayFixture("gameplay-elemental-geometry-and-occupancy.json");
-        var fixtureJson = File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-elemental-geometry-and-occupancy.json"));
+        var fixture = input.Fixture;
+        var fixtureJson = input.Json;
         foreach (var invalidJson in new[] {
             fixtureJson.Replace("\"level_width\": 40", "\"level_width\": 0", StringComparison.Ordinal),
             fixtureJson.Replace("\"blocked_cells\": [413]", "\"blocked_cells\": [413, 413]", StringComparison.Ordinal),
@@ -951,10 +930,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal((12, 10), (boundaryImpact.TargetX, boundaryImpact.TargetY));
     }
 
-    [Fact]
-    public void ElementalProjectilesAdvanceInEntityOrderRegardlessOfStorageOrder()
+    [ReplayCheck]
+    private static void ElementalProjectilesAdvanceInEntityOrderRegardlessOfStorageOrder(ReplayFixture sourceFixture)
     {
-        var sourceFixture = LoadReplayFixture("gameplay-elemental-secondary-cast-primary-player.json");
         var secondaryInitial = Assert.IsType<ReplaySecondaryPlayer>(sourceFixture.InitialState.SecondaryPlayer);
         var fixture = sourceFixture with {
             InitialState = sourceFixture.InitialState with { Magic = 100 },
@@ -1027,10 +1005,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(1058065735U, reversed.FinalSnapshot.RandomState);
     }
 
-    [Fact]
-    public void ElementalProjectilesRejectInvalidOwnersSpellIdsLevelsAndLivesBeforeRng()
+    [ReplayCheck]
+    private static void ElementalProjectilesRejectInvalidOwnersSpellIdsLevelsAndLivesBeforeRng(ReplayFixture sourceFixture)
     {
-        var sourceFixture = LoadReplayFixture("gameplay-elemental-secondary-cast-primary-player.json");
         var secondaryInitial = Assert.IsType<ReplaySecondaryPlayer>(sourceFixture.InitialState.SecondaryPlayer);
         var fixture = sourceFixture with {
             Commands = [new ReplayFixtureCommand(1, 1, 1, "Move", 0, 0) { DirectionY = 1 }],
@@ -1227,14 +1204,9 @@ public sealed partial class ReplayFixtureTests
         Assert.True(Assert.Single(burstResult.FinalSnapshot.Objects).Destroyed);
     }
 
-    [Fact]
-    public void GuardianFixtureMatchesNativeTurretAndFireboltAdmission()
+    [ReplayCheck]
+    private static void GuardianFixtureMatchesNativeTurretAndFireboltAdmission(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-guardian-resolution.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadBaseSpells(fixture);
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
@@ -1287,10 +1259,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(1, bolt.ImpactLifetime);
     }
 
-    [Fact]
-    public void SecondaryGuardianFixtureMatchesNativeTurretOwnershipAndFireboltTiming()
+    [ReplayCheck]
+    private static void SecondaryGuardianFixtureMatchesNativeTurretOwnershipAndFireboltTiming(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-guardian-secondary-cast-primary-player.json");
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
 
@@ -1349,10 +1320,9 @@ public sealed partial class ReplayFixtureTests
             < initial.CombatTargetHitPoints * 64);
     }
 
-    [Fact]
-    public void GuardianRejectsBlockedTargetsAndMalformedControllersBeforeRngButKeepsDeadOwnerTurrets()
+    [ReplayCheck]
+    private static void GuardianRejectsBlockedTargetsAndMalformedControllersBeforeRngButKeepsDeadOwnerTurrets(ReplayFixture sourceFixture)
     {
-        var sourceFixture = LoadReplayFixture("gameplay-guardian-secondary-cast-primary-player.json");
         var fixture = sourceFixture with {
             Commands = sourceFixture.Commands.Append(new ReplayFixtureCommand(2, 17, 2, "Move", 0, 0) {
                 DirectionY = 1,

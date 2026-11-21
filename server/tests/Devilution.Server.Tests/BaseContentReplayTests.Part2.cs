@@ -10,14 +10,9 @@ namespace Devilution.Server.Tests;
 /** Executes a replay against the checked-in base store catalog. */
 public sealed partial class BaseContentReplayTests
 {
-    [Fact]
-    public void PlayerActionLifecycleUsesBaseAnimationContentAtSharedCheckpoints()
+    [ReplayCheck]
+    private static void PlayerActionLifecycleUsesBaseAnimationContentAtSharedCheckpoints(ReplayFixture fixture)
     {
-        var fixturePath = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-player-action-lifecycle.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(fixturePath));
         var timing = Assert.IsType<ReplayPlayerActionTiming>(fixture.PlayerActionTiming);
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
@@ -87,34 +82,15 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Theory]
-    [InlineData(
-        "gameplay-player-action-ranged-diablo.json",
-        DiabloGameVariant.Diablo,
-        15UL,
-        16UL,
-        20UL,
-        16UL)]
-    [InlineData(
-        "gameplay-player-action-ranged-hellfire.json",
-        DiabloGameVariant.Hellfire,
-        16UL,
-        17UL,
-        21UL,
-        17UL)]
-    public void RangedPlayerActionUsesSharedEquipmentAndVariantTiming(
-        string fixtureName,
+    [ReplayCheck]
+    private static void RangedPlayerActionUsesSharedEquipmentAndVariantTiming(
+        ReplayFixture fixture,
         DiabloGameVariant expectedVariant,
         ulong expectedEffectTick,
         ulong expectedReadyTick,
         ulong expectedEndTick,
         ulong chainedMoveTick)
     {
-        var fixturePath = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            fixtureName);
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(fixturePath));
         Assert.Equal(expectedVariant, fixture.GameVariant);
         var timing = Assert.IsType<ReplayPlayerActionTiming>(
             fixture.PlayerActionTiming);
@@ -238,13 +214,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void PlayerDeathCancelsMovementDropsGoldAndUsesBaseContentRules()
+    [ReplayCheck]
+    private static void PlayerDeathCancelsMovementDropsGoldAndUsesBaseContentRules(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-player-death-lifecycle.json")));
         var timing = Assert.IsType<ReplayPlayerActionTiming>(
             fixture.PlayerActionTiming);
         var contentRoot = Path.Combine(
@@ -394,13 +366,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void PlayerDeathDropsEquipmentWithNativeFacingAndSlotPlacement()
+    [ReplayCheck]
+    private static void PlayerDeathDropsEquipmentWithNativeFacingAndSlotPlacement(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-player-equipped-death-drops.json")));
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
             "server",
@@ -473,13 +441,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void RestartTownUsesBaseContentAndMatchesNativeTransitionTimeline()
+    [ReplayCheck]
+    private static void RestartTownUsesBaseContentAndMatchesNativeTransitionTimeline(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-player-restart-town.json")));
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
             "server",
@@ -556,13 +520,9 @@ public sealed partial class BaseContentReplayTests
                     $"tick {checkpoint.Tick}: {checkpoint.ActualStateSha256}")));
     }
 
-    [Fact]
-    public void HolyBoltUsesBaseContentAndMatchesNativeResolutionTimeline()
+    [ReplayCheck]
+    private static void HolyBoltUsesBaseContentAndMatchesNativeResolutionTimeline(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-holy-bolt-resolution.json")));
         var contentRoot = Path.Combine(FindRepositoryRoot(), "server", "content", "base");
         AssertUsesBaseContentManifest(fixture, contentRoot);
         var classes = AuthoritativePlayerClassCatalog.LoadTsv(
@@ -621,13 +581,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void HolyBoltPassesThroughLivingTargetAndMatchesNativeResolutionTimeline()
+    [ReplayCheck]
+    private static void HolyBoltPassesThroughLivingTargetAndMatchesNativeResolutionTimeline(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-holy-bolt-living-target.json")));
         var contentRoot = Path.Combine(FindRepositoryRoot(), "server", "content", "base");
         AssertUsesBaseContentManifest(fixture, contentRoot);
         var classes = AuthoritativePlayerClassCatalog.LoadTsv(
@@ -686,13 +642,9 @@ public sealed partial class BaseContentReplayTests
             fixture.Checkpoints.Select(checkpoint => checkpoint.StateSha256),
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
-    [Fact]
-    public void FireboltUsesBaseContentAndMatchesNativeResolutionTimeline()
+    [ReplayCheck]
+    private static void FireboltUsesBaseContentAndMatchesNativeResolutionTimeline(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-firebolt-resolution.json")));
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
             "server",
@@ -759,13 +711,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void FireballUsesBaseContentAndMatchesNativeAreaImpactTimeline()
+    [ReplayCheck]
+    private static void FireballUsesBaseContentAndMatchesNativeAreaImpactTimeline(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-fireball-resolution.json")));
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
             "server",
@@ -833,13 +781,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void PvpDeathCreatesTheNativeEarAndMatchesTheSharedReplayTimeline()
+    [ReplayCheck]
+    private static void PvpDeathCreatesTheNativeEarAndMatchesTheSharedReplayTimeline(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-pvp-ear-death.json")));
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
             "server",
@@ -914,13 +858,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void LightningUsesBaseContentAndMatchesNativeSegmentTimeline()
+    [ReplayCheck]
+    private static void LightningUsesBaseContentAndMatchesNativeSegmentTimeline(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-lightning-resolution.json")));
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
             "server",
@@ -992,13 +932,9 @@ public sealed partial class BaseContentReplayTests
                 && projectile.PositionY == 0);
     }
 
-    [Fact]
-    public void SecondaryLightningCastDamagesThePrimaryParticipant()
+    [ReplayCheck]
+    private static void SecondaryLightningCastDamagesThePrimaryParticipant(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-lightning-secondary-cast-primary-player.json")));
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
             "server",
@@ -1051,13 +987,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void SecondaryFlashCastDamagesThePrimaryParticipantWithoutHittingItsOwner()
+    [ReplayCheck]
+    private static void SecondaryFlashCastDamagesThePrimaryParticipantWithoutHittingItsOwner(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-flash-secondary-cast-primary-player.json")));
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
             "server",
@@ -1119,13 +1051,9 @@ public sealed partial class BaseContentReplayTests
                     $"tick {checkpoint.Tick}: {checkpoint.ActualStateSha256}")));
     }
 
-    [Fact]
-    public void FlashUsesBaseContentAndMatchesNativeLayerTimeline()
+    [ReplayCheck]
+    private static void FlashUsesBaseContentAndMatchesNativeLayerTimeline(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-flash-resolution.json")));
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
             "server",
@@ -1200,13 +1128,9 @@ public sealed partial class BaseContentReplayTests
                     $"tick {checkpoint.Tick}: {checkpoint.ActualStateSha256}")));
     }
 
-    [Fact]
-    public void HealingUsesBaseContentAndMatchesNativeRandomizedTimeline()
+    [ReplayCheck]
+    private static void HealingUsesBaseContentAndMatchesNativeRandomizedTimeline(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-healing-resolution.json")));
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
             "server",
@@ -1264,13 +1188,9 @@ public sealed partial class BaseContentReplayTests
                     $"tick {checkpoint.Tick}: {checkpoint.ActualStateSha256}")));
     }
 
-    [Fact]
-    public void ManaShieldUsesBaseContentAndMatchesNativeDamageConversionTimeline()
+    [ReplayCheck]
+    private static void ManaShieldUsesBaseContentAndMatchesNativeDamageConversionTimeline(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-mana-shield-resolution.json")));
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
             "server",
@@ -1343,13 +1263,9 @@ public sealed partial class BaseContentReplayTests
                     $"tick {checkpoint.Tick}: {checkpoint.ActualStateSha256}")));
     }
 
-    [Fact]
-    public void StoneCurseUsesBaseContentAndMatchesNativeStatusTimeline()
+    [ReplayCheck]
+    private static void StoneCurseUsesBaseContentAndMatchesNativeStatusTimeline(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-stone-curse-resolution.json")));
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
             "server",
@@ -1427,13 +1343,9 @@ public sealed partial class BaseContentReplayTests
                     $"tick {checkpoint.Tick}: {checkpoint.ActualStateSha256}")));
     }
 
-    [Fact]
-    public void InfravisionConsumablesUseBaseContentAndMatchNativeStatusTimeline()
+    [ReplayCheck]
+    private static void InfravisionConsumablesUseBaseContentAndMatchNativeStatusTimeline(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-infravision-resolution.json")));
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
             "server",

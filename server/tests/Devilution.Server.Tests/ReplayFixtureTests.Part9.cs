@@ -12,14 +12,9 @@ namespace Devilution.Server.Tests;
 
 public sealed partial class ReplayFixtureTests
 {
-    [Fact]
-    public void GameplaySuccubusBloodStarMultiplayerTargetSelectionMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplaySuccubusBloodStarMultiplayerTargetSelectionMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-blood-star-multiplayer-target.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var target = new AuthoritativeCombatTarget(
@@ -75,14 +70,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayHorkDemonHorkSpawnMonkBlocksWithoutEquipment()
+    [ReplayCheck]
+    private static void GameplayHorkDemonHorkSpawnMonkBlocksWithoutEquipment(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-hork-spawn-primary-monk-block.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var executor = CreateHorkSpawnExecutor(fixture, enableSpawnPlanner: false);
 
         var result = ReplayFixtureExecutor.Execute(
@@ -102,28 +92,13 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Theory]
-    [InlineData(
-        "\"combat_target_ranged_retreat_minimum_distance\": 1",
-        "\"combat_target_ranged_retreat_minimum_distance\": 65")]
-    [InlineData(
-        "\"combat_target_ranged_retreat_chance_base\": 1",
-        "\"combat_target_ranged_retreat_chance_base\": 101")]
-    [InlineData(
-        "\"combat_target_ranged_retreat_chance_intelligence_scale\": 1",
-        "\"combat_target_ranged_retreat_chance_intelligence_scale\": 101")]
-    [InlineData(
-        "\"combat_target_ranged_retreat_chance_base\": 1",
-        "\"combat_target_ranged_retreat_chance_base\": 0")]
-    public void InvalidCombatTargetRangedRetreatTuningIsRejected(
+    [ReplayCheck]
+    private static void InvalidCombatTargetRangedRetreatTuningIsRejected(
+        ReplayCheckInput input,
         string valid,
         string invalid)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-monster-arrow-autonomous.json");
-        var json = File.ReadAllText(path).Replace(valid, invalid, StringComparison.Ordinal);
+        var json = input.Json.Replace(valid, invalid, StringComparison.Ordinal);
 
         var exception = Assert.Throws<InvalidDataException>(
             () => ReplayFixtureLoader.Load(json));
@@ -172,14 +147,9 @@ public sealed partial class ReplayFixtureTests
             exception.Message);
     }
 
-    [Fact]
-    public void GameplayLazarusSuccubusBloodStarMultiplayerTargetSelectionMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayLazarusSuccubusBloodStarMultiplayerTargetSelectionMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-blood-star-lazarus-succubus-multiplayer-target.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var target = new AuthoritativeCombatTarget(
@@ -235,14 +205,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayFireBatFireboltMultiplayerTargetSelectionMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayFireBatFireboltMultiplayerTargetSelectionMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-fire-bat-multiplayer-target.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var target = new AuthoritativeCombatTarget(
@@ -300,10 +265,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayFireBatFireboltAutonomousMultiplayerMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayFireBatFireboltAutonomousMultiplayerMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-fire-bat-autonomous-multiplayer.json");
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(fixture.InitialState.SecondaryPlayer);
         var executor = CreateMonsterMagicExecutor(fixture, "monster-firebolt");
 
@@ -323,14 +287,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayTorchantFireballMultiplayerTargetSelectionMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayTorchantFireballMultiplayerTargetSelectionMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-torchant-multiplayer-target.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var target = new AuthoritativeCombatTarget(
@@ -388,10 +347,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayTorchantFireballAutonomousMultiplayerMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayTorchantFireballAutonomousMultiplayerMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-torchant-autonomous-multiplayer.json");
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(fixture.InitialState.SecondaryPlayer);
         var executor = CreateMonsterMagicExecutor(fixture, "monster-fireball");
 
@@ -412,16 +370,13 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Theory]
-    [InlineData("gameplay-fire-bat-secondary-warrior-block-chance.json", "monster-firebolt", AuthoritativeProjectileBehavior.Firebolt, 1U)]
-    [InlineData("gameplay-torchant-secondary-warrior-block-chance.json", "monster-fireball", AuthoritativeProjectileBehavior.Fireball, 12U)]
-    public void GameplayMonsterRangedAliasesSecondaryWarriorBlockAtClassChance(
-        string fixtureName,
+    [ReplayCheck]
+    private static void GameplayMonsterRangedAliasesSecondaryWarriorBlockAtClassChance(
+        ReplayFixture fixture,
         string missilePackDirectory,
         AuthoritativeProjectileBehavior expectedBehavior,
         uint expectedSpellId)
     {
-        var fixture = LoadReplayFixture(fixtureName);
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(fixture.InitialState.SecondaryPlayer);
         var executor = CreateMonsterMagicExecutor(fixture, missilePackDirectory);
 
@@ -452,25 +407,15 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Theory]
-    [InlineData("gameplay-fire-bat-primary-warrior-block-chance.json", "monster-firebolt", AuthoritativeProjectileBehavior.Firebolt, 1U, 13UL, 17UL)]
-    [InlineData("gameplay-torchant-primary-warrior-block-chance.json", "monster-fireball", AuthoritativeProjectileBehavior.Fireball, 12U, 13UL, 17UL)]
-    [InlineData("gameplay-magma-primary-warrior-block-chance.json", "monster-magma", AuthoritativeProjectileBehavior.MonsterMagic, 1U, 2UL, 6UL)]
-    [InlineData("gameplay-blood-star-primary-warrior-block-chance.json", "blood-star", AuthoritativeProjectileBehavior.BloodStar, 36U, 27UL, 31UL)]
-    [InlineData("gameplay-blood-star-lazarus-succubus-primary-warrior-block-chance.json", "blood-star", AuthoritativeProjectileBehavior.BloodStar, 36U, 27UL, 31UL)]
-    [InlineData("gameplay-monster-magic-arch-lich-primary-warrior-block-chance.json", "monster-magic", AuthoritativeProjectileBehavior.MonsterMagic, 1U, 27UL, 31UL)]
-    [InlineData("gameplay-monster-magic-psychorb-primary-warrior-block-chance.json", "monster-magic", AuthoritativeProjectileBehavior.MonsterMagic, 1U, 27UL, 31UL)]
-    [InlineData("gameplay-monster-magic-necromorb-primary-warrior-block-chance.json", "monster-magic", AuthoritativeProjectileBehavior.MonsterMagic, 1U, 27UL, 31UL)]
-    [InlineData("gameplay-monster-magic-bone-demon-primary-warrior-block-chance.json", "monster-magic", AuthoritativeProjectileBehavior.MonsterMagic, 1U, 27UL, 31UL)]
-    public void GameplayMonsterProjectileAliasesPrimaryWarriorBlockAtClassChance(
-        string fixtureName,
+    [ReplayCheck]
+    private static void GameplayMonsterProjectileAliasesPrimaryWarriorBlockAtClassChance(
+        ReplayFixture fixture,
         string missilePackDirectory,
         AuthoritativeProjectileBehavior expectedBehavior,
         uint expectedSpellId,
         ulong expectedTick,
         ulong expectedBlockEndTick)
     {
-        var fixture = LoadReplayFixture(fixtureName);
         var executor = CreateMonsterMagicExecutor(fixture, missilePackDirectory);
 
         var result = ReplayFixtureExecutor.Execute(
@@ -494,14 +439,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayMagmaMagmaBallMultiplayerTargetSelectionMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayMagmaMagmaBallMultiplayerTargetSelectionMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-magma-multiplayer-target.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var target = new AuthoritativeCombatTarget(
@@ -564,14 +504,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayStormThinLightningMultiplayerTargetSelectionMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayStormThinLightningMultiplayerTargetSelectionMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-storm-multiplayer-target.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var target = new AuthoritativeCombatTarget(
@@ -641,10 +576,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayStormThinLightningAutonomousMultiplayerMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayStormThinLightningAutonomousMultiplayerMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-storm-autonomous-multiplayer.json");
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(fixture.InitialState.SecondaryPlayer);
         var executor = CreateStormExecutor(fixture);
 
@@ -667,21 +601,15 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Theory]
-    [InlineData("gameplay-fire-bat-multiplayer-secondary-impact.json", "monster-firebolt", 2, 1U, 1, 6144)]
-    [InlineData("gameplay-torchant-multiplayer-secondary-impact.json", "monster-fireball", 16, 12U, 1, 6144)]
-    [InlineData("gameplay-torchant-multiplayer-secondary-miss.json", "monster-fireball", 16, 12U, 1, 6400)]
-    [InlineData("gameplay-magma-multiplayer-secondary-impact.json", "monster-magma", 50, 1U, 1, 6144)]
-    public void MonsterProjectileSecondaryLifecyclesMatchNativeLifecycle(
-        string fixtureName,
+    [ReplayCheck]
+    private static void MonsterProjectileSecondaryLifecyclesMatchNativeLifecycle(
+        ReplayFixture fixture,
         string missileId,
         int behavior,
         uint spellId,
         int damageType,
         int expectedSecondaryLife)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", fixtureName);
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var initialProjectile = Assert.Single(fixture.InitialProjectiles);
@@ -772,14 +700,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySuccubusBloodStarImpactMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplaySuccubusBloodStarImpactMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-blood-star-impact.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -832,14 +755,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySuccubusBloodStarSecondaryBlockMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplaySuccubusBloodStarSecondaryBlockMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-blood-star-secondary-block.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var target = new AuthoritativeCombatTarget(
@@ -898,16 +816,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Theory]
-    [InlineData("gameplay-blood-star-secondary-warrior-block-chance.json")]
-    [InlineData("gameplay-blood-star-lazarus-succubus-secondary-warrior-block-chance.json")]
-    public void GameplayBloodStarAliasesSecondaryWarriorUseClassBlockChance(string fixtureName)
+    [ReplayCheck]
+    private static void GameplayBloodStarAliasesSecondaryWarriorUseClassBlockChance(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            fixtureName);
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var classes = AuthoritativePlayerClassCatalog.LoadTsv(
@@ -936,14 +847,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySuccubusBloodStarNativeAiSeedMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplaySuccubusBloodStarNativeAiSeedMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-blood-star-native-ai-seed.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(fixture.InitialState.SecondaryPlayer);
         var executor = CreateBloodStarExecutor(fixture);
 
@@ -968,12 +874,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Theory]
-    [InlineData("gameplay-blood-star-autonomous-multiplayer.json")]
-    [InlineData("gameplay-blood-star-lazarus-succubus-autonomous-multiplayer.json")]
-    public void GameplayBloodStarAliasesAutonomousMultiplayerMatchNativeLifecycle(string fixtureName)
+    [ReplayCheck]
+    private static void GameplayBloodStarAliasesAutonomousMultiplayerMatchNativeLifecycle(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture(fixtureName);
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(fixture.InitialState.SecondaryPlayer);
         var executor = CreateBloodStarExecutor(fixture);
 
@@ -999,14 +902,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySuccubusBloodStarCloseNativeAiSeedMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplaySuccubusBloodStarCloseNativeAiSeedMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-blood-star-close-native-ai-seed.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var executor = CreateBloodStarExecutor(fixture);
 
         var result = ReplayFixtureExecutor.Execute(
@@ -1029,14 +927,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayMegaInfernoMatchesNativeControllerLifecycle()
+    [ReplayCheck]
+    private static void GameplayMegaInfernoMatchesNativeControllerLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-mega-inferno.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var executor = CreateMegaInfernoExecutor(fixture);
 
         var result = ReplayFixtureExecutor.Execute(
@@ -1068,14 +961,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayMegaInfernoNativeAiSeedMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayMegaInfernoNativeAiSeedMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-mega-inferno-native-ai-seed.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var executor = CreateMegaInfernoExecutor(fixture);
 
         var result = ReplayFixtureExecutor.Execute(
@@ -1106,14 +994,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayMegaInfernoMultiplayerTargetSelectionMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayMegaInfernoMultiplayerTargetSelectionMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-mega-inferno-multiplayer-target.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(fixture.InitialState.SecondaryPlayer);
         var executor = CreateMegaInfernoExecutor(fixture);
 
@@ -1148,10 +1031,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayMegaInfernoAutonomousMultiplayerMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayMegaInfernoAutonomousMultiplayerMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-mega-inferno-autonomous-multiplayer.json");
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(fixture.InitialState.SecondaryPlayer);
         var executor = CreateMegaInfernoExecutor(fixture);
 
@@ -1187,14 +1069,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayLichMonsterMagicMultiplayerTargetSelectionMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayLichMonsterMagicMultiplayerTargetSelectionMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-monster-magic-multiplayer-target.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(fixture.InitialState.SecondaryPlayer);
         var executor = CreateMonsterMagicExecutor(fixture);
 
@@ -1219,15 +1096,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Theory]
-    [InlineData("gameplay-monster-magic-bone-demon-multiplayer-target.json")]
-    [InlineData("gameplay-monster-magic-arch-lich-multiplayer-target.json")]
-    [InlineData("gameplay-monster-magic-psychorb-multiplayer-target.json")]
-    [InlineData("gameplay-monster-magic-necromorb-multiplayer-target.json")]
-    public void GameplayMonsterMagicAliasesMultiplayerTargetSelectionMatchesNativeLifecycle(string fixtureName)
+    [ReplayCheck]
+    private static void GameplayMonsterMagicAliasesMultiplayerTargetSelectionMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", fixtureName);
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(fixture.InitialState.SecondaryPlayer);
         var executor = CreateMonsterMagicExecutor(fixture);
 
@@ -1252,14 +1123,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayLichMonsterMagicActiveProjectilePersistsAcrossSaveRestore()
+    [ReplayCheck]
+    private static void GameplayLichMonsterMagicActiveProjectilePersistsAcrossSaveRestore(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-monster-magic-miss.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var executor = CreateMonsterMagicExecutor(fixture);
 
         var result = ReplayFixtureExecutor.Execute(
@@ -1298,14 +1164,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(continued.StateSha256, restoredContinued.StateSha256);
     }
 
-    [Fact]
-    public void GameplayBoneDemonMonsterMagicMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayBoneDemonMonsterMagicMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-monster-magic-bone-demon.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var executor = CreateMonsterMagicExecutor(fixture);
 
         var result = ReplayFixtureExecutor.Execute(
@@ -1325,14 +1186,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayArchLichMonsterMagicMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayArchLichMonsterMagicMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-monster-magic-arch-lich.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var executor = CreateMonsterMagicExecutor(fixture);
 
         var result = ReplayFixtureExecutor.Execute(
@@ -1352,14 +1208,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayPsychorbMonsterMagicMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayPsychorbMonsterMagicMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-monster-magic-psychorb.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var executor = CreateMonsterMagicExecutor(fixture);
 
         var result = ReplayFixtureExecutor.Execute(
@@ -1379,14 +1230,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayNecromorbMonsterMagicMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayNecromorbMonsterMagicMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-monster-magic-necromorb.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var executor = CreateMonsterMagicExecutor(fixture);
 
         var result = ReplayFixtureExecutor.Execute(
@@ -1406,14 +1252,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySkeletonRangedMonsterArrowMultiplayerTargetSelectionMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplaySkeletonRangedMonsterArrowMultiplayerTargetSelectionMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-monster-arrow-multiplayer-target.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(fixture.InitialState.SecondaryPlayer);
         var executor = CreateMonsterArrowExecutor(fixture);
 
@@ -1438,14 +1279,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayGoatRangedMonsterArrowMultiplayerTargetSelectionMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayGoatRangedMonsterArrowMultiplayerTargetSelectionMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-monster-arrow-goat-ranged-multiplayer-target.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(fixture.InitialState.SecondaryPlayer);
         var executor = CreateMonsterArrowExecutor(fixture);
 
@@ -1470,10 +1306,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayGoatRangedSecondaryMonsterArrowUsesQ6ImpactDamageRange()
+    [ReplayCheck]
+    private static void GameplayGoatRangedSecondaryMonsterArrowUsesQ6ImpactDamageRange(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-monster-arrow-goat-ranged-secondary-q6-range.json");
         var executor = CreateMonsterArrowExecutor(fixture);
 
         var result = ReplayFixtureExecutor.Execute(

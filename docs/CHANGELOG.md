@@ -10,6 +10,8 @@ contracts stay in their existing guides.
 
 ## 2026-11-20
 
+- One replay manifest drives both test runners and names each fixture and its additional checks in failures.
+
 - Native panel, dialogue, automap and movie art, full sound and music, and original options in the temporary menus are implemented.
   The Release presentation capture, Godot audio underrun probe and Town smoke passed. See [milestone verification](test-history.md#2026-11-20--art-audio-and-menu-milestone).
 

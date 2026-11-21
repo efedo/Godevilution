@@ -679,11 +679,13 @@ The compact native replay projection now carries the same server-owned corpse
 tile representation and per-tick monster regeneration as the C# checkpoints.
 Ordinary-death and Firebolt, Fireball, Lightning, Flash, and Elemental
 spell/projectile-timeline checkpoints have recorded coverage in both runners.
-As inventoried on 2026-09-29,
-the native replay gate contains 394 checked-in JSON fixtures and 423 registered
-tests; the test count also includes parser and validation cases that do not
-introduce another fixture file. It is not a fresh execution result or the count
-of all native project tests. Coverage includes seeded and autonomous MonsterArrow
+The native replay gate contains 394 checked-in JSON fixtures and 27 registered
+tests, including focused parser and hash tests. Add fixture rows to
+[test/fixtures/replay-manifest.tsv](../test/fixtures/replay-manifest.tsv) with
+named native and managed checks. Separate checks with a semicolon and any
+typed operands with a pipe. Managed string operands use JSON quoting. Both
+runners verify that the manifest covers every fixture and report its path and
+check name on failure. Coverage includes seeded and autonomous MonsterArrow
 source coverage, Hellfire HorkDemon Hork Spawn admission, player impact, and
 miss-before-expiry, secondary-player Hork Spawn block and impact, current-tile
 breakable-object removal, primary-player Hork Spawn block, multiplayer
