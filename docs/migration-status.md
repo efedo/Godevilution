@@ -1,7 +1,7 @@
 # Godevilution Working Status and Memory
 
 As of 2026-11-20 on master `37dbf26b7`. Native art, sound and music, and original menu options are implemented.
-Caves and Hell user exit playtests remain open. Test-suite consolidation is done; see the [work plan](work-plan.md).
+Caves and Hell user exit playtests remain open. Test-suite consolidation is done; the base-game quest campaign is next in the [work plan](work-plan.md).
 
 This file contains current facts, unresolved limits and session memory. It is
 revised in place. Git history preserves superseded versions; do not add archive

@@ -194,6 +194,20 @@ Behavior coverage and both CI tiers were preserved:
 7. Done. Reproducible fixtures cover historical regressions and preserve legacy save checks.
 8. Done. Class fixtures reuse compiled Cathedral depth inputs and PowerShell startup for data guards.
 
+### Base-game quest campaign (current queue)
+
+Batch contracts are in [the quest campaign plan](ai/quest-campaign-plan.md). Q1 lands first; Q2/Q3 and then Q4/Q5 may run in parallel; Q6-Q8 are serial. D1 runs alongside.
+
+- D1. Known defects: native RNG for the seeded hit/affix roll (2.8), quote omission and empty-quote replay (4.19, 12.9), Crown `INT_MIN` life steal (2.10).
+- Q1. Quest-enabled New Game and Town: quest pools, Wounded Townsman, Butcher journal, fresh-host resume.
+- Q2. Cathedral quests: Butcher, Ogden's Sign, Gharbad; Leoric and Poisoned Water entrances.
+- Q3. Catacombs quests: Magic Rock, Halls of the Blind, Valor, Zhar; Chamber of Bone entrance.
+- Q4. Set levels: Leoric's tomb, Poisoned Water, Chamber of Bone, with exact returns.
+- Q5. Caves quests: Anvil of Fury, Black Mushroom.
+- Q6. Hell side quests: Warlord of Blood, Lachdanan.
+- Q7. Lazarus, the Vile Betrayer lair and the L15 gate.
+- Q8. Diablo, ending and the normal-launch Town-to-Diablo exit.
+
 ### Open items
 
 - Open journey-bot acceptance gaps. Sarcophagus reports "Town could not replenish the Warrior's L4 healing reserve".
