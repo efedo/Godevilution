@@ -16,17 +16,17 @@ public sealed class AuthoritativeCathedralFullPopulationNativeOracleTests
     private const int Cells = 112 * 112;
     private static readonly int[] ThemeTypes = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 14, 15];
 
-    public static TheoryData<int, uint, string> Cases => AuthoritativeCathedralEncounterNativeOracleTests.Cases;
+    [Fact(Explicit = true)]
+    [Trait("Category", "Slow")]
+    public void FullPopulationMatchesNative()
+        => NativeDungeonCaseRunner.RunCathedralPopulation(
+            (depth, seed, entry) => CompareFullPopulation(depth, seed, entry, useCompiledMetadata: false));
 
-    [Theory(Explicit = true)]
-    [MemberData(nameof(Cases))]
-    public void FullPopulationMatchesNative(int depth, uint seed, string entry)
-        => CompareFullPopulation(depth, seed, entry, useCompiledMetadata: false);
-
-    [Theory(Explicit = true)]
-    [MemberData(nameof(Cases))]
-    public void CompiledMetadataPopulationMatchesNative(int depth, uint seed, string entry)
-        => CompareFullPopulation(depth, seed, entry, useCompiledMetadata: true);
+    [Fact(Explicit = true)]
+    [Trait("Category", "Slow")]
+    public void CompiledMetadataPopulationMatchesNative()
+        => NativeDungeonCaseRunner.RunCathedralPopulation(
+            (depth, seed, entry) => CompareFullPopulation(depth, seed, entry, useCompiledMetadata: true));
 
     private static void CompareFullPopulation(int depth, uint seed, string entry, bool useCompiledMetadata)
     {

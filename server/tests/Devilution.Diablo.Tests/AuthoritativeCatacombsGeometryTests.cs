@@ -62,28 +62,31 @@ public sealed class AuthoritativeCatacombsGeometryTests
     }
 
     [Fact(Explicit = true)]
+    [Trait("Category", "Slow")]
     public void EverySupportedNativeCaseMatchesFineGeometry()
     {
         var reference = NativeCatacombsGenerationReference.Load();
-        var compared = 0;
-        foreach (var item in reference.Cases) {
-            if (item.Result is not { } result) continue;
-            // Native coarse output is an input to this materializer test only.
-            // Production generation never reads a native captured map.
-            var geometry = AuthoritativeCatacombsGeometryMaterializer.Materialize((uint)result.Depth,
-                result, reference.Pieces, reference.Sol, "catacombs-" + result.Depth);
-            Assert.Equal(item.FinePieces, geometry.Level.NativePieceLayer);
-            Assert.Equal(item.FineSpecials.Select(v => (ushort)v), geometry.Level.NativeSpecialLayer);
-            Assert.Equal(result.NativeTransparency.Select(v => (ushort)v), geometry.Level.NativeTransparency);
-            Assert.Equal(item.EffectiveSol, geometry.EffectivePieceProperties);
-            Assert.Equal(item.Triggers, geometry.Triggers);
-            Assert.Equal(item.FinePieces.Select((piece, cell) => (piece, cell))
-                .Where(v => (item.EffectiveSol[v.piece] & 1) != 0).Select(v => v.cell), geometry.Level.NativePieceCollisionCells);
-            Assert.Equal(item.FinePieces.Select((piece, cell) => (piece, cell))
-                .Where(v => (item.EffectiveSol[v.piece] & 4) != 0).Select(v => v.cell), geometry.Level.NativePieceMissileBlockedCells);
-            compared++;
-        }
-        Assert.Equal(66, compared);
+        var cases = reference.Cases.Where(item => item.Result is not null).ToArray();
+        Assert.Equal(66, cases.Length);
+        NativeDungeonCaseRunner.Run(cases, item => item.Id, item => CompareFineGeometry(reference, item));
+    }
+
+    private static void CompareFineGeometry(NativeCatacombsGenerationReference reference, NativeCatacombsGenerationCase item)
+    {
+        var result = item.Result!;
+        // Native coarse output is an input to this materializer test only.
+        // Production generation never reads a native captured map.
+        var geometry = AuthoritativeCatacombsGeometryMaterializer.Materialize((uint)result.Depth,
+            result, reference.Pieces, reference.Sol, "catacombs-" + result.Depth);
+        Assert.Equal(item.FinePieces, geometry.Level.NativePieceLayer);
+        Assert.Equal(item.FineSpecials.Select(v => (ushort)v), geometry.Level.NativeSpecialLayer);
+        Assert.Equal(result.NativeTransparency.Select(v => (ushort)v), geometry.Level.NativeTransparency);
+        Assert.Equal(item.EffectiveSol, geometry.EffectivePieceProperties);
+        Assert.Equal(item.Triggers, geometry.Triggers);
+        Assert.Equal(item.FinePieces.Select((piece, cell) => (piece, cell))
+            .Where(v => (item.EffectiveSol[v.piece] & 1) != 0).Select(v => v.cell), geometry.Level.NativePieceCollisionCells);
+        Assert.Equal(item.FinePieces.Select((piece, cell) => (piece, cell))
+            .Where(v => (item.EffectiveSol[v.piece] & 4) != 0).Select(v => v.cell), geometry.Level.NativePieceMissileBlockedCells);
     }
 
     private static AuthoritativeCatacombsGenerationResult Synthetic()

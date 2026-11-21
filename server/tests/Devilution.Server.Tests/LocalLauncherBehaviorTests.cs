@@ -320,28 +320,30 @@ public sealed partial class LocalLauncherBehaviorTests
                 }
                 $type='Devilution.Diablo.Tests.AuthoritativeCathedralFullPopulationNativeOracleTests'
                 foreach ($method in @('ExportCompleteMetadataInputs','CompiledMetadataPopulationMatchesNative')) {
-                    $names=@($type+'.'+$method)
-                    if ($method -ceq 'CompiledMetadataPopulationMatchesNative') {
-                        $names=@(foreach ($depth in 1..4) { foreach ($seed in @(2588,743271966)) { foreach ($entry in @('main','previous')) {
-                            $type+'.'+$method+'(depth: '+$depth+', seed: '+$seed+', entry: \"'+$entry+'\")'
+                    $output = if ($method -ceq 'CompiledMetadataPopulationMatchesNative') {
+                        $ids = @(foreach ($depth in 1..4) { foreach ($seed in @(2588,743271966)) { foreach ($entry in @('main','previous')) {
+                            "Native case: L$depth/$seed/$entry"
                         } } })
-                    }
-                    $nodes=@($names | ForEach-Object { '<test type="'+$type+'" method="'+$method+'" name="'+
-                        [Security.SecurityElement]::Escape($_)+'" result="Pass" />' })
-                    $valid='<assemblies><assembly total="'+$names.Count+'" passed="'+$names.Count+
-                        '" failed="0" skipped="0" errors="0" not-run="0"><collection>'+($nodes -join '')+'</collection></assembly></assemblies>'
+                        '<output>' + ($ids -join "`n") + '</output>'
+                    } else { '' }
+                    $node = '<test type="'+$type+'" method="'+$method+'" name="'+$type+'.'+$method+
+                        '" result="Pass">'+$output+'</test>'
+                    $valid='<assemblies><assembly total="1" passed="1" failed="0" skipped="0" errors="0" not-run="0"><collection>'+
+                        $node+'</collection></assembly></assemblies>'
                     [IO.File]::WriteAllText($path,$valid); Assert-CathedralMetadataManagedReport $path $method
                     foreach ($bad in @(
                         $valid.Replace('result="Pass"','result="Skip"'), $valid.Replace('method="'+$method+'"','method="replacement"'),
-                        $valid.Replace($nodes[0],''), $valid.Replace('errors="0"','errors="1"'),
+                        $valid.Replace($node,''), $valid.Replace('errors="0"','errors="1"'),
                         $valid.Replace(' errors="0"',''), $valid.Replace('not-run="0"','not-run="1"'),
                         $valid.Replace('</collection>','</collection><errors><error /></errors>'))) {
                         [IO.File]::WriteAllText($path,$bad)
                         Expect-Rejected { Assert-CathedralMetadataManagedReport $path $method }
                     }
-                    if ($names.Count -eq 16) {
-                        [IO.File]::WriteAllText($path,$valid.Replace('depth: 4','depth: 3'))
-                        Expect-Rejected { Assert-CathedralMetadataManagedReport $path $method }
+                    if ($method -ceq 'CompiledMetadataPopulationMatchesNative') {
+                        foreach ($bad in @($valid.Replace('L4/2588/main','L3/2588/main'), $valid.Replace($output,''))) {
+                            [IO.File]::WriteAllText($path,$bad)
+                            Expect-Rejected { Assert-CathedralMetadataManagedReport $path $method }
+                        }
                     }
                 }
                 Expect-Rejected { Assert-CathedralMetadataManagedReport $path 'replacement' }
@@ -426,18 +428,19 @@ public sealed partial class LocalLauncherBehaviorTests
                     Expect-Rejected { Assert-CathedralFullNativeReport $nativePath }
                 }
                 $type='Devilution.Diablo.Tests.AuthoritativeCathedralFullPopulationNativeOracleTests'
-                $nodes=@(foreach ($depth in 1..4) { foreach ($seed in @(2588,743271966)) { foreach ($entry in @('main','previous')) {
-                    '<test type="' + $type + '" method="FullPopulationMatchesNative" name="' + $type +
-                    '.FullPopulationMatchesNative(depth: ' + $depth + ', seed: ' + $seed + ', entry: \&quot;' + $entry + '\&quot;)" result="Pass" />'
+                $ids = @(foreach ($depth in 1..4) { foreach ($seed in @(2588,743271966)) { foreach ($entry in @('main','previous')) {
+                    "Native case: L$depth/$seed/$entry"
                 } } })
-                $valid='<assemblies><assembly total="16" passed="16" failed="0" skipped="0" errors="0" not-run="0"><collection>' +
-                    ($nodes -join '') + '</collection></assembly></assemblies>'
+                $output = '<output>' + ($ids -join "`n") + '</output>'
+                $valid='<assemblies><assembly total="1" passed="1" failed="0" skipped="0" errors="0" not-run="0"><collection>' +
+                    '<test type="'+$type+'" method="FullPopulationMatchesNative" name="'+$type+
+                    '.FullPopulationMatchesNative" result="Pass">'+$output+'</test></collection></assembly></assemblies>'
                 [IO.File]::WriteAllText($managedPath,$valid); Assert-CathedralFullManagedReport $managedPath
                 foreach ($bad in @(
                     $valid.Replace('result="Pass"','result="Skip"'),
                     $valid.Replace('method="FullPopulationMatchesNative"','method="replacement"'),
-                    $valid.Replace('depth: 4','depth: 3'), $valid.Replace($nodes[0],''),
-                    $valid.Replace('\&quot;','&quot;'),
+                    $valid.Replace('L4/2588/main','L3/2588/main'), $valid.Replace($ids[0],''),
+                    $valid.Replace($output,''),
                     $valid.Replace(' errors="0"',''), $valid.Replace('errors="0"','errors="1"'),
                     $valid.Replace('not-run="0"','not-run="1"'),
                     $valid.Replace('</collection>','</collection><errors><error type="fatal" /></errors>'))) {
@@ -605,14 +608,17 @@ public sealed partial class LocalLauncherBehaviorTests
                 Require-Rejection { Assert-CathedralFreshNativeReport $nativePath }
                 $managedPath = Join-Path $work 'managed.xml'
                 $type = 'Devilution.Diablo.Tests.AuthoritativeCathedralFreshLevelNativeOracleTests'
-                $tests = @(foreach ($depth in 1..4) { foreach ($seed in @(2588, 743271966)) { foreach ($entry in @('main', 'previous')) {
-                    $name = $type + '.FreshLevelMatchesNative(depth: ' + $depth + ', seed: ' + $seed + ', entry: \"' + $entry + '\")'
-                    '<test name="' + [Security.SecurityElement]::Escape($name) + '" type="' + $type + '" method="FreshLevelMatchesNative" result="Pass" />'
+                $ids = @(foreach ($depth in 1..4) { foreach ($seed in @(2588, 743271966)) { foreach ($entry in @('main', 'previous')) {
+                    "Native case: L$depth/$seed/$entry"
                 } } })
-                $xml = '<assemblies><assembly total="16" passed="16" failed="0" skipped="0" errors="0" not-run="0"><collection>' + ($tests -join '') + '</collection></assembly></assemblies>'
+                $xml = '<assemblies><assembly total="1" passed="1" failed="0" skipped="0" errors="0" not-run="0"><collection>' +
+                    '<test name="'+$type+'.FreshLevelMatchesNative" type="'+$type+'" method="FreshLevelMatchesNative" result="Pass"><output>' +
+                    ($ids -join "`n") + '</output></test></collection></assembly></assemblies>'
                 [IO.File]::WriteAllText($managedPath, $xml)
                 Assert-CathedralFreshManagedReport $managedPath
-                [IO.File]::WriteAllText($managedPath, $xml.Replace('seed: 2588', 'seed: 7'))
+                [IO.File]::WriteAllText($managedPath, $xml.Replace('L1/2588/main', 'L1/7/main'))
+                Require-Rejection { Assert-CathedralFreshManagedReport $managedPath }
+                [IO.File]::WriteAllText($managedPath, $xml.Replace($ids[0], ''))
                 Require-Rejection { Assert-CathedralFreshManagedReport $managedPath }
                 [IO.File]::WriteAllText($managedPath, $xml.Replace('result="Pass"', 'result="Skip"'))
                 Require-Rejection { Assert-CathedralFreshManagedReport $managedPath }
@@ -757,14 +763,17 @@ public sealed partial class LocalLauncherBehaviorTests
                 Require-Rejection { Assert-CathedralReadyNativeReport $nativePath }
                 $managedPath = Join-Path $work 'managed.xml'
                 $type = 'Devilution.Diablo.Tests.AuthoritativeCathedralLevelReadyNativeOracleTests'
-                $tests = @(foreach ($depth in 1..4) { foreach ($seed in @(2588, 743271966)) { foreach ($entry in @('main', 'previous')) {
-                    $name = $type + '.LevelReadyMatchesNative(depth: ' + $depth + ', seed: ' + $seed + ', entry: \"' + $entry + '\")'
-                    '<test name="' + [Security.SecurityElement]::Escape($name) + '" type="' + $type + '" method="LevelReadyMatchesNative" result="Pass" />'
+                $ids = @(foreach ($depth in 1..4) { foreach ($seed in @(2588, 743271966)) { foreach ($entry in @('main', 'previous')) {
+                    "Native case: L$depth/$seed/$entry"
                 } } })
-                $xml = '<assemblies><assembly total="16" passed="16" failed="0" skipped="0" errors="0" not-run="0"><collection>' + ($tests -join '') + '</collection></assembly></assemblies>'
+                $xml = '<assemblies><assembly total="1" passed="1" failed="0" skipped="0" errors="0" not-run="0"><collection>' +
+                    '<test name="'+$type+'.LevelReadyMatchesNative" type="'+$type+'" method="LevelReadyMatchesNative" result="Pass"><output>' +
+                    ($ids -join "`n") + '</output></test></collection></assembly></assemblies>'
                 [IO.File]::WriteAllText($managedPath, $xml)
                 Assert-CathedralReadyManagedReport $managedPath
-                [IO.File]::WriteAllText($managedPath, $xml.Replace('seed: 2588', 'seed: 7'))
+                [IO.File]::WriteAllText($managedPath, $xml.Replace('L1/2588/main', 'L1/7/main'))
+                Require-Rejection { Assert-CathedralReadyManagedReport $managedPath }
+                [IO.File]::WriteAllText($managedPath, $xml.Replace($ids[0], ''))
                 Require-Rejection { Assert-CathedralReadyManagedReport $managedPath }
                 [IO.File]::WriteAllText($managedPath, $xml.Replace('result="Pass"', 'result="Skip"'))
                 Require-Rejection { Assert-CathedralReadyManagedReport $managedPath }

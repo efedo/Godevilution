@@ -54,43 +54,22 @@ public sealed class AuthoritativeCathedralNativeGeometryOracleTests
         Assert.Throws<InvalidDataException>(() => PreparePaddedSol(new byte[length]));
     }
 
-    [Theory(Explicit = true)]
-    [InlineData("cathedral-2588-main.json", 2588U, "main")]
-    [InlineData("cathedral-2588-previous.json", 2588U, "previous")]
-    [InlineData("cathedral-743271966-main.json", 743271966U, "main")]
-    [InlineData("cathedral-743271966-previous.json", 743271966U, "previous")]
-    [InlineData("cathedral-0-main.json", 0U, "main")]
-    [InlineData("cathedral-0-previous.json", 0U, "previous")]
-    [InlineData("cathedral-1-main.json", 1U, "main")]
-    [InlineData("cathedral-1-previous.json", 1U, "previous")]
-    [InlineData("cathedral-2147483648-main.json", 2147483648U, "main")]
-    [InlineData("cathedral-2147483648-previous.json", 2147483648U, "previous")]
-    [InlineData("cathedral-4294967295-main.json", 4294967295U, "main")]
-    [InlineData("cathedral-4294967295-previous.json", 4294967295U, "previous")]
-    public void NativeLocalAssetFineGeometryMatchesManagedMaterializer(
-        string snapshotFileName,
-        uint seed,
-        string entryName)
-        => CompareNativeFineGeometry(snapshotFileName, seed, entryName);
+    private static readonly uint[] GeometrySeeds = [2588, 743271966, 0, 1, 0x80000000, uint.MaxValue];
 
-    public static TheoryData<int, uint, string> CathedralDepthCases
-    {
-        get {
-            var cases = new TheoryData<int, uint, string>();
-            foreach (var depth in Enumerable.Range(1, 4)) {
-                foreach (var seed in new uint[] { 2588, 743271966, 0, 1, 0x80000000, uint.MaxValue }) {
-                    foreach (var entry in new[] { "main", "previous" })
-                        cases.Add(depth, seed, entry);
-                }
-            }
-            return cases;
-        }
-    }
+    [Fact(Explicit = true)]
+    [Trait("Category", "Slow")]
+    public void NativeLocalAssetFineGeometryMatchesManagedMaterializer()
+        => NativeDungeonCaseRunner.Run(NativeDungeonCaseRunner.CathedralCases([1], GeometrySeeds),
+            row => $"cathedral-{row.Seed}-{row.Entry}.json",
+            row => CompareNativeFineGeometry($"cathedral-{row.Seed}-{row.Entry}.json", row.Seed, row.Entry));
 
-    [Theory(Explicit = true)]
-    [MemberData(nameof(CathedralDepthCases))]
-    public void NativeLocalAssetDepthFineGeometryMatchesManagedMaterializer(int depth, uint seed, string entryName)
-        => CompareNativeFineGeometry($"cathedral-depth-{depth}-{seed}-{entryName}.json", seed, entryName, depth);
+    [Fact(Explicit = true)]
+    [Trait("Category", "Slow")]
+    public void NativeLocalAssetDepthFineGeometryMatchesManagedMaterializer()
+        => NativeDungeonCaseRunner.Run(NativeDungeonCaseRunner.CathedralCases(Enumerable.Range(1, 4), GeometrySeeds),
+            row => $"cathedral-depth-{row.Depth}-{row.Seed}-{row.Entry}.json",
+            row => CompareNativeFineGeometry($"cathedral-depth-{row.Depth}-{row.Seed}-{row.Entry}.json",
+                row.Seed, row.Entry, row.Depth));
 
     private static void CompareNativeFineGeometry(
         string snapshotFileName,

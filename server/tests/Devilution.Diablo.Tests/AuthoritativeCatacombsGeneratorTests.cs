@@ -6,12 +6,22 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeCatacombsGeneratorTests
 {
-    [Theory]
-    [InlineData(5, 1677631846U, 3738464040U, 927053264U, 27, 28, 26, 62)]
-    [InlineData(6, 2034738122U, 3211844236U, 3785622512U, 33, 26, 34, 52)]
-    [InlineData(7, 680552750U, 2378242562U, 3180734697U, 27, 26, 78, 52)]
-    [InlineData(8, 1999936419U, 2237732347U, 972963310U, 39, 74, 48, 46)]
-    public void OrdinaryFamilyMatchesExistingNativeGolden(int depth, uint seed, uint attempt, uint final,
+    [Fact]
+    public void OrdinaryFamilyMatchesExistingNativeGolden()
+    {
+        (int Depth, uint Seed, uint Attempt, uint Final, int MainX,
+            int MainY, int PreviousX, int PreviousY)[] cases = [
+            (5, 1677631846U, 3738464040U, 927053264U, 27, 28, 26, 62),
+            (6, 2034738122U, 3211844236U, 3785622512U, 33, 26, 34, 52),
+            (7, 680552750U, 2378242562U, 3180734697U, 27, 26, 78, 52),
+            (8, 1999936419U, 2237732347U, 972963310U, 39, 74, 48, 46),
+        ];
+        NativeDungeonCaseRunner.Run(cases, row => $"L{row.Depth}/{row.Seed}",
+            row => CompareGolden(row.Depth, row.Seed, row.Attempt, row.Final, row.MainX, row.MainY,
+                row.PreviousX, row.PreviousY));
+    }
+
+    private static void CompareGolden(int depth, uint seed, uint attempt, uint final,
         int mainX, int mainY, int previousX, int previousY)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
@@ -79,33 +89,40 @@ public sealed class AuthoritativeCatacombsGeneratorTests
     private static readonly Lazy<NativeCatacombsGenerationReference> NativeReference =
         new(NativeCatacombsGenerationReference.Load);
 
-    public static IEnumerable<object?[]> NativeCaseInputs()
+    private static IEnumerable<(int Depth, uint Seed, AuthoritativeCatacombsEntry Entry, uint? InitialLevelSeed)> NativeCaseInputs()
     {
         uint[] common = [0, 1, 2588, 0x80000000, uint.MaxValue];
         uint[] legacy = [1677631846, 2034738122, 680552750, 1999936419];
         for (var depth = 5; depth <= 8; depth++) {
             foreach (var seed in common.Append(legacy[depth - 5])) {
-                yield return [depth, seed, AuthoritativeCatacombsEntry.Main, null];
-                yield return [depth, seed, AuthoritativeCatacombsEntry.Previous, null];
-                if (depth == 5) yield return [depth, seed, AuthoritativeCatacombsEntry.TownWarpDown, null];
+                yield return (depth, seed, AuthoritativeCatacombsEntry.Main, null);
+                yield return (depth, seed, AuthoritativeCatacombsEntry.Previous, null);
+                if (depth == 5) yield return (depth, seed, AuthoritativeCatacombsEntry.TownWarpDown, null);
             }
             var supplied = 0x13579BDFU + (uint)depth;
             var retained = 0x2468ACE0U + (uint)depth;
-            yield return [depth, retained, AuthoritativeCatacombsEntry.Main, null];
-            yield return [depth, supplied, AuthoritativeCatacombsEntry.Main, 0U];
-            yield return [depth, supplied, AuthoritativeCatacombsEntry.Main, retained];
+            yield return (depth, retained, AuthoritativeCatacombsEntry.Main, null);
+            yield return (depth, supplied, AuthoritativeCatacombsEntry.Main, 0U);
+            yield return (depth, supplied, AuthoritativeCatacombsEntry.Main, retained);
         }
     }
 
-    [Theory(Explicit = true)]
-    [MemberData(nameof(NativeCaseInputs))]
-    public void PureGenerationAndMaterializationMatchNativeCase(int depth, uint seed,
-        AuthoritativeCatacombsEntry entry, uint? initialLevelSeed)
+    [Fact(Explicit = true)]
+    [Trait("Category", "Slow")]
+    public void PureGenerationAndMaterializationMatchNativeCase()
     {
         var reference = NativeReference.Value;
-        var item = Assert.Single(reference.Cases, item => item.Result is { } result
-            && result.Depth == depth && result.InputSeed == seed && result.Entry == entry
-            && result.InitialLevelSeed == initialLevelSeed);
+        NativeDungeonCaseRunner.Run(NativeCaseInputs(),
+            row => $"L{row.Depth}/{row.Seed}/{row.Entry}/retained={row.InitialLevelSeed?.ToString() ?? "none"}",
+            row => {
+                var item = Assert.Single(reference.Cases, item => item.Result is { } result &&
+                    (result.Depth, result.InputSeed, result.Entry, result.InitialLevelSeed) == row);
+                CompareGeneration(reference, item);
+            });
+    }
+
+    private static void CompareGeneration(NativeCatacombsGenerationReference reference, NativeCatacombsGenerationCase item)
+    {
         var expected = item.Result!;
         var actual = AuthoritativeCatacombsGenerator.Generate(expected.Depth, expected.InputSeed, expected.Entry,
             expected.InitialLevelSeed, expected.Policy);

@@ -33,22 +33,10 @@ public sealed class AuthoritativeCathedralEncounterNativeOracleTests
 	private const int MaxMetadataBytes = 4 * 1024 * 1024;
 	private const int MaxDepth = 128;
 
-	public static TheoryData<int, uint, string> Cases
-	{
-		get {
-			var result = new TheoryData<int, uint, string>();
-			foreach (var depth in Enumerable.Range(1, 4))
-				foreach (var seed in new uint[] { 2588, 743271966 })
-					foreach (var entry in new[] { "main", "previous" })
-						result.Add(depth, seed, entry);
-			return result;
-		}
-	}
-
-	[Theory(Explicit = true)]
-	[MemberData(nameof(Cases))]
-	public void EncounterMatchesNativeOracle(int depth, uint inputSeed, string entry)
-		=> _ = GenerateManagedCase(depth, inputSeed, entry);
+	[Fact(Explicit = true)]
+	[Trait("Category", "Slow")]
+	public void EncounterMatchesNativeOracle()
+		=> NativeDungeonCaseRunner.RunCathedralPopulation((depth, seed, entry) => GenerateManagedCase(depth, seed, entry));
 
 	/** Composes real managed upstream phases for the later item comparison. */
 	internal static ManagedEncounterCase GenerateManagedCase(int depth, uint inputSeed, string entry)

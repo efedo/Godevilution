@@ -45,11 +45,17 @@ public sealed class AuthoritativeCatacombsInitialPopulationNativeOracleTests
 		}
 	}
 
-	[Theory(Explicit = true)]
-	[MemberData(nameof(Cases))]
-	public void CatacombsInitialPopulationMatchesNativeStages(
-		string file, string characterClass, int characterClassId, int depth, string entry, uint seed, bool retainedUniqueHistory)
+	internal static void RunPopulationCases(Action<CaseSpec> compare)
+		=> NativeDungeonCaseRunner.Run(CaseMatrix, row => row.File, compare);
+
+	[Fact(Explicit = true)]
+	[Trait("Category", "Slow")]
+	public void CatacombsInitialPopulationMatchesNativeStages()
+		=> RunPopulationCases(CompareInitialPopulation);
+
+	private static void CompareInitialPopulation(CaseSpec input)
 	{
+		var (file, characterClass, characterClassId, depth, entry, seed, retainedUniqueHistory) = input;
 		var spec = CaseMatrix.Single(row => row.File == file);
 		Assert.Equal(spec, new CaseSpec(file, characterClass, characterClassId, depth, entry, seed, retainedUniqueHistory));
 		var corpus = LoadedCorpus.Value;
@@ -611,7 +617,7 @@ public sealed class AuthoritativeCatacombsInitialPopulationNativeOracleTests
 		return File.ReadAllBytes(path);
 	}
 
-	private sealed record CaseSpec(
+	internal sealed record CaseSpec(
 		string File, string CharacterClass, int CharacterClassId, int Depth, string Entry, uint Seed, bool RetainedUniqueHistory);
 	private sealed record ManifestCase(
 		string File, string CharacterClass, int CharacterClassId, int LevelId, string Entry, uint InputSeed, bool RetainedUniqueHistory);

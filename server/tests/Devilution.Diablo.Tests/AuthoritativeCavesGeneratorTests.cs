@@ -5,13 +5,23 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeCavesGeneratorTests
 {
-    [Theory]
-    [InlineData(9, 262005438U, 41, 73, 73, 59, false)]
-    [InlineData(10, 1630062353U, 55, 37, 19, 47, false)]
-    [InlineData(10, 879635115U, 75, 41, 27, 45, true)]
-    [InlineData(11, 384626536U, 29, 19, 65, 65, false)]
-    [InlineData(12, 2104541047U, 35, 23, 21, 83, false)]
-    public void EveryBundledNativeCavesFixtureMatchesAllMegaTilesTransparencyAndEntryPoints(int depth, uint seed,
+    [Fact]
+    public void EveryBundledNativeCavesFixtureMatchesAllMegaTilesTransparencyAndEntryPoints()
+    {
+        (int Depth, uint Seed, int MainX, int MainY,
+            int PreviousX, int PreviousY, bool Anvil)[] cases = [
+            (9, 262005438U, 41, 73, 73, 59, false),
+            (10, 1630062353U, 55, 37, 19, 47, false),
+            (10, 879635115U, 75, 41, 27, 45, true),
+            (11, 384626536U, 29, 19, 65, 65, false),
+            (12, 2104541047U, 35, 23, 21, 83, false),
+        ];
+        NativeDungeonCaseRunner.Run(cases, row => $"L{row.Depth}/{row.Seed}/anvil={row.Anvil}",
+            row => CompareGolden(row.Depth, row.Seed, row.MainX, row.MainY, row.PreviousX, row.PreviousY,
+                row.Anvil));
+    }
+
+    private static void CompareGolden(int depth, uint seed,
         int mainX, int mainY, int previousX, int previousY, bool anvil)
     {
         var words = Words(Path.Combine("diablo", $"{depth}-{seed}.dun"));

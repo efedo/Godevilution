@@ -23,6 +23,7 @@ public sealed class AuthoritativeCathedralThemeRoomNativeOracleTests
     };
 
     [Theory(Explicit = true)]
+    [Trait("Category", "Slow")]
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(3)]
@@ -34,20 +35,24 @@ public sealed class AuthoritativeCathedralThemeRoomNativeOracleTests
         Assert.Equal(new[] { FileName }, AuthoritativeCathedralEncounterNativeOracleTests.RegularEntries(directory).Select(Path.GetFileName));
         var corpus = ReadCorpus(AuthoritativeCathedralEncounterNativeOracleTests.ParseFile(
             Path.Combine(directory, FileName), 128 * 1024 * 1024));
-        foreach (var row in corpus.Cases.Where(row => row.Depth == depth)) {
-            var callerBefore = JsonSerializer.Serialize(row.Input.State, Options);
-            var request = new AuthoritativeCathedralThemeRoomRequest(row.Input.State, corpus.RoomCatalog,
-                corpus.ItemCatalog, new(depth), row.Themes, row.Seed, row.Player,
-                new(MaximumLifeBase: corpus.MaximumLife, MaximumManaBase: corpus.MaximumMana),
-                row.Loading, row.Input.ThemeVar1, InitialThemeOrigin: row.Input.Origin);
-            var result = AuthoritativeCathedralThemeRoomGenerator.Generate(request);
-            EqualWorld(row.Name, row.Expected, new(result.State, result.FinalRandomState,
-                result.FinalThemeOrigin, result.FinalThemeVar1));
-            Assert.Equal(callerBefore, JsonSerializer.Serialize(row.Input.State, Options));
-            Assert.NotSame(row.Input.State.ObjectSlots, result.State.ObjectSlots);
-            Assert.NotSame(row.Input.State.MonsterSlots, result.State.MonsterSlots);
-            Assert.NotSame(row.Input.State.ItemSlots, result.State.ItemSlots);
-        }
+        NativeDungeonCaseRunner.Run(corpus.Cases.Where(row => row.Depth == depth),
+            row => $"L{row.Depth}/{row.Name}", row => CompareThemeRoom(row, corpus));
+    }
+
+    private static void CompareThemeRoom(Case row, Corpus corpus)
+    {
+        var callerBefore = JsonSerializer.Serialize(row.Input.State, Options);
+        var request = new AuthoritativeCathedralThemeRoomRequest(row.Input.State, corpus.RoomCatalog,
+            corpus.ItemCatalog, new(row.Depth), row.Themes, row.Seed, row.Player,
+            new(MaximumLifeBase: corpus.MaximumLife, MaximumManaBase: corpus.MaximumMana),
+            row.Loading, row.Input.ThemeVar1, InitialThemeOrigin: row.Input.Origin);
+        var result = AuthoritativeCathedralThemeRoomGenerator.Generate(request);
+        EqualWorld(row.Name, row.Expected, new(result.State, result.FinalRandomState,
+            result.FinalThemeOrigin, result.FinalThemeVar1));
+        Assert.Equal(callerBefore, JsonSerializer.Serialize(row.Input.State, Options));
+        Assert.NotSame(row.Input.State.ObjectSlots, result.State.ObjectSlots);
+        Assert.NotSame(row.Input.State.MonsterSlots, result.State.MonsterSlots);
+        Assert.NotSame(row.Input.State.ItemSlots, result.State.ItemSlots);
     }
 
     internal static void EqualWorld(string name, World expected, World actual)

@@ -94,9 +94,33 @@ function Assert-CathedralManagedReport([string]$LogPath, [ValidateRange(1, 48)] 
     $summaries = [regex]::Matches($output,
         '(?s)Test run summary: Passed!.*?total:\s*(\d+)\s+failed:\s*(\d+)\s+succeeded:\s*(\d+)\s+skipped:\s*(\d+)')
     if ([regex]::Matches($output, 'Test run summary:').Count -ne 1 -or
-        $summaries.Count -ne 1 -or [int]$summaries[0].Groups[1].Value -ne $ExpectedComparisons -or
-        $summaries[0].Groups[2].Value -ne '0' -or [int]$summaries[0].Groups[3].Value -ne $ExpectedComparisons -or
+        $summaries.Count -ne 1 -or $summaries[0].Groups[2].Value -ne '0' -or
         $summaries[0].Groups[4].Value -ne '0') {
+        throw "All $ExpectedComparisons managed native-geometry comparisons must pass without exclusions."
+    }
+    $total = [int]$summaries[0].Groups[1].Value
+    $passed = [int]$summaries[0].Groups[3].Value
+    if ($total -eq $ExpectedComparisons -and $passed -eq $ExpectedComparisons) { return }
+
+    # Consolidated runners report one framework pass plus the exact successfully compared native rows.
+    $compared = @([regex]::Matches($output, '(?m)Native case: ([^\r\n]+)\r?$') | ForEach-Object { $_.Groups[1].Value })
+    $ids = if ($ExpectedComparisons -eq 16) {
+        @(foreach ($depth in 1..4) { foreach ($seed in @(2588, 743271966)) { foreach ($entry in @('main', 'previous')) {
+            "L$depth/$seed/$entry"
+        } } })
+    } elseif ($ExpectedComparisons -in @(12, 48)) {
+        $depths = if ($ExpectedComparisons -eq 48) { 1..4 } else { @(1) }
+        @(foreach ($depth in $depths) {
+            foreach ($seed in @(2588, 743271966, 0, 1, 2147483648, 4294967295)) {
+                foreach ($entry in @('main', 'previous')) {
+                    if ($ExpectedComparisons -eq 48) { "cathedral-depth-$depth-$seed-$entry.json" }
+                    else { "cathedral-$seed-$entry.json" }
+                }
+            }
+        })
+    } else { @() }
+    if ($total -ne 1 -or $passed -ne 1 -or $compared.Count -ne $ExpectedComparisons -or
+        @($ids).Count -ne $ExpectedComparisons -or @(Compare-Object $ids $compared -CaseSensitive).Count -ne 0) {
         throw "All $ExpectedComparisons managed native-geometry comparisons must pass without exclusions."
     }
 }
@@ -1202,7 +1226,7 @@ if ($CathedralPopulation) {
             $managedLog = Join-Path $evidenceRoot 'managed-tests.log'
             $managedExecutable = Join-Path $repositoryRoot 'server/tests/Devilution.Diablo.Tests/bin/Debug/net8.0/Devilution.Diablo.Tests.exe'
             $record.Stage = 'managed-comparison'
-            $record.ManagedOutcome = Invoke-CathedralPopulationOwnedProcess $managedExecutable '--no-ansi --filter-class *AuthoritativeCathedralInitialObjectNativeOracleTests --explicit only --fail-skips on' $managedLog 180000
+            $record.ManagedOutcome = Invoke-CathedralPopulationOwnedProcess $managedExecutable '--no-ansi --show-live-output on --filter-class *AuthoritativeCathedralInitialObjectNativeOracleTests --explicit only --fail-skips on' $managedLog 180000
             if ($null -ne $record.ManagedOutcome.Error) { throw $record.ManagedOutcome.Error }
             if ($record.ManagedOutcome.ExitCode -ne 0) { throw "The managed initial-object oracle failed with exit code $($record.ManagedOutcome.ExitCode)." }
             Assert-CathedralManagedReport $managedLog 16
@@ -1212,7 +1236,7 @@ if ($CathedralPopulation) {
             [Environment]::SetEnvironmentVariable($encounterDirectoryVariable, $record.Captures[0].EncounterDirectory, 'Process')
             $record.Stage = 'managed-encounter-comparison'
             $encounterLog = Join-Path $evidenceRoot 'managed-encounter-tests.log'
-            $record.EncounterManagedOutcome = Invoke-CathedralPopulationOwnedProcess $managedExecutable '--no-ansi --filter-method *AuthoritativeCathedralEncounterNativeOracleTests.EncounterMatchesNativeOracle --explicit only --fail-skips on' $encounterLog 180000
+            $record.EncounterManagedOutcome = Invoke-CathedralPopulationOwnedProcess $managedExecutable '--no-ansi --show-live-output on --filter-method *AuthoritativeCathedralEncounterNativeOracleTests.EncounterMatchesNativeOracle --explicit only --fail-skips on' $encounterLog 180000
             if ($null -ne $record.EncounterManagedOutcome.Error) { throw $record.EncounterManagedOutcome.Error }
             if ($record.EncounterManagedOutcome.ExitCode -ne 0) { throw "The managed encounter oracle failed with exit code $($record.EncounterManagedOutcome.ExitCode)." }
             Assert-CathedralManagedReport $encounterLog 16
@@ -1222,7 +1246,7 @@ if ($CathedralPopulation) {
             [Environment]::SetEnvironmentVariable($initialItemDirectoryVariable, $record.Captures[0].InitialItemDirectory, 'Process')
             $record.Stage = 'managed-initial-item-comparison'
             $itemLog = Join-Path $evidenceRoot 'managed-initial-item-tests.log'
-            $record.InitialItemManagedOutcome = Invoke-CathedralPopulationOwnedProcess $managedExecutable '--no-ansi --filter-method *AuthoritativeCathedralInitialItemNativeOracleTests.ItemsMatchNativeOracle --explicit only --fail-skips on' $itemLog 180000
+            $record.InitialItemManagedOutcome = Invoke-CathedralPopulationOwnedProcess $managedExecutable '--no-ansi --show-live-output on --filter-method *AuthoritativeCathedralInitialItemNativeOracleTests.ItemsMatchNativeOracle --explicit only --fail-skips on' $itemLog 180000
             if ($null -ne $record.InitialItemManagedOutcome.Error) { throw $record.InitialItemManagedOutcome.Error }
             if ($record.InitialItemManagedOutcome.ExitCode -ne 0) { throw "The managed initial-item oracle failed with exit code $($record.InitialItemManagedOutcome.ExitCode)." }
             Assert-CathedralManagedReport $itemLog 16
@@ -1427,7 +1451,7 @@ try {
     $record.Artifacts = @(Get-CathedralOracleArtifacts $artifactRoot -CathedralDepths:$CathedralDepths)
 
     $managedLog = Join-Path $evidenceRoot 'managed-tests.log'
-    & server/tests/Devilution.Diablo.Tests/bin/Debug/net8.0/Devilution.Diablo.Tests.exe --no-ansi --filter-method "Devilution.Diablo.Tests.AuthoritativeCathedralNativeGeometryOracleTests.$managedTestName" --explicit only 2>&1 |
+    & server/tests/Devilution.Diablo.Tests/bin/Debug/net8.0/Devilution.Diablo.Tests.exe --no-ansi --show-live-output on --filter-method "Devilution.Diablo.Tests.AuthoritativeCathedralNativeGeometryOracleTests.$managedTestName" --explicit only 2>&1 |
         Tee-Object -FilePath $managedLog
     $record.ManagedExitCode = $LASTEXITCODE
     if ($record.ManagedExitCode -ne 0) { throw "The managed oracle failed with exit code $($record.ManagedExitCode)." }

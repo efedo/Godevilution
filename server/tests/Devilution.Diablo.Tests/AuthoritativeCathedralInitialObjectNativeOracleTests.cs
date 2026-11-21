@@ -62,23 +62,12 @@ public sealed class AuthoritativeCathedralInitialObjectNativeOracleTests
 		"reducePlayerVitality", "reducePlayerMaxHP", "reducePlayerMaxMana",
 	];
 
-	public static TheoryData<int, uint, string> Cases
-	{
-		get {
-			var result = new TheoryData<int, uint, string>();
-			foreach (var depth in Enumerable.Range(1, 4)) {
-				foreach (var seed in new uint[] { 2588, 743271966 }) {
-					result.Add(depth, seed, "main");
-					result.Add(depth, seed, "previous");
-				}
-			}
-			return result;
-		}
-	}
+	[Fact(Explicit = true)]
+	[Trait("Category", "Slow")]
+	public void InitialObjectsMatchNativeOracle()
+		=> NativeDungeonCaseRunner.RunCathedralPopulation(CompareInitialObjectsMatchNativeOracle);
 
-	[Theory(Explicit = true)]
-	[MemberData(nameof(Cases))]
-	public void InitialObjectsMatchNativeOracle(int depth, uint populationSeed, string entry)
+	private static void CompareInitialObjectsMatchNativeOracle(int depth, uint populationSeed, string entry)
 	{
 		var corpus = LoadedCorpus.Value;
 		var caseName = $"cathedral-population-depth-{depth}-{populationSeed}-{entry}.json";

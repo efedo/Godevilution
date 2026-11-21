@@ -11,11 +11,12 @@ public sealed class AuthoritativeCathedralLevelReadyNativeOracleTests
 {
     internal const string Policy = "fresh-cold-original-diablo-single-player-normal-post-theme-through-light-vision-before-join";
     internal const string FileName = "native-level-ready.json";
-    public static TheoryData<int, uint, string> Cases => AuthoritativeCathedralEncounterNativeOracleTests.Cases;
+    [Fact(Explicit = true)]
+    [Trait("Category", "Slow")]
+    public void LevelReadyMatchesNative()
+        => NativeDungeonCaseRunner.RunCathedralPopulation(CompareLevelReadyMatchesNative);
 
-    [Theory(Explicit = true)]
-    [MemberData(nameof(Cases))]
-    public void LevelReadyMatchesNative(int depth, uint seed, string entry)
+    private static void CompareLevelReadyMatchesNative(int depth, uint seed, string entry)
     {
         var directory = AuthoritativeCathedralEncounterNativeOracleTests.RequiredExternalDirectory(
             "GODEVILUTION_CATHEDRAL_LEVEL_READY_ORACLE_DIRECTORY");
