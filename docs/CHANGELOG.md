@@ -10,19 +10,21 @@ contracts stay in their existing guides.
 
 ## 2026-11-20
 
+- Native panel, dialogue, automap and movie art, full sound and music, and original options in the temporary menus are implemented.
+  The Release presentation capture, Godot audio underrun probe and Town smoke passed. See [milestone verification](test-history.md#2026-11-20--art-audio-and-menu-milestone).
+
 - Depth journeys refresh melee aim before spending a swing, credit new ground on detours, and fight from cover instead of advancing into packs or incoming acid.
-- Headless journeys reuse locked Godot imports. Town Smoke exercises the shared Town controls at 200 Hz before a section run.
-- Launches remove their staged projects and retain bounded logs. Test assemblies clean their owned temp roots, and CI checks for stale temp data. Server persistence and package fixtures dispose their test directories, and launcher fragments load the temp-owner helper.
+- Cached Godot imports cut repeat staging imports from 56 s to about 6 s. `-TownSmoke` exercises the shared Town controls at 200 Hz.
+- Launches delete staged projects and retain bounded logs. Test projects fail on temp leaks and `tools/check-temp-leaks.ps1` checks captures, journeys and CI tests.
 
-- Native melee publishes during swings and retains its aim through cohort restore. Deathspit keeps its selected enemy, elemental melee uses the swing cell, portals enter before missile advancement, and blocked short returns resume stair recovery.
-
-- Native timed melee aims at the reserved tile and standing on a Town Portal activates it. Shallow journeys leave acid and finish door approaches without restarting a floor survey.
+- Replay versions 3–6 cover Deathspit's native `AiRanged` acid with retained aim and target,
+  reserved-tile melee and standing-player Town Portal entry before missiles. Older versions use their recorded rules.
+- Native melee aim publishes during swings and survives cohort restore. Blocked short returns resume stair recovery.
 
 - Shallow journeys explore quiet floors, regroup before pursuing new packs, and reach rejected long return routes through bounded steps to the same stairs.
 
-- Armed acid specials keep their aim after the target dies, shallow descent stops for emergency defense, and movie capture measures decoded playback through the mixer.
-
-- Deathspit and its pack cast through the native Acid special attack. Shallow journeys disengage earlier, keep Town Portal scrolls, and route around visible acid.
+- Shallow descent stops for emergency defense. Movie capture measures decoded playback through the mixer.
+- Shallow journeys disengage earlier, keep Town Portal scrolls and route around visible acid.
 
 - Native inventory, spellbook and Town shop panels use the imported artwork and drive authoritative item and trade actions. The character sheet wraps labels beside their native stat fields.
 
@@ -47,7 +49,7 @@ contracts stay in their existing guides.
 
 - The opt-in presentation capture drives the native roster and Town/L1 UI, saving private step screenshots and mixer playback counts.
 
-- The art, sound and menu batches (A1–A4, B1–B4, C1–C3) and their review fixes are merged; the temporary batch plan is removed and the combined Godot test pass follows.
+- The art, sound and menu batches (A1–A4, B1–B4, C1–C3) and their review fixes are merged. The temporary batch plan is removed.
 
 - A4 keeps restored victory banners on reconnect, protects the death countdown from menu pause, and primes movie audio at handoff. The Lazarus movie awaits the quest encounter and greeting completion.
 

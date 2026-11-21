@@ -1,8 +1,7 @@
 # Godevilution Working Status and Memory
 
-As of 2026-11-18 on master `85edd274b`. Caves/Hell implementation is complete;
-user exit playtests remain open. Test-suite consolidation is next in the
-[work plan](work-plan.md).
+As of 2026-11-20 on master `37dbf26b7`. Native art, sound and music, and original menu options are implemented.
+Caves and Hell user exit playtests remain open. Test-suite consolidation is next in the [work plan](work-plan.md).
 
 This file contains current facts, unresolved limits and session memory. It is
 revised in place. Git history preserves superseded versions; do not add archive
@@ -10,17 +9,20 @@ copies, per-run diaries or repeated verification transcripts here.
 
 ## Current delivery position and verification limits
 
-- A1 supplies private indexed art and fonts for the HUD, menus and screens. A2 draws native HUD panels,
-  cursors, loot labels and the Town/L1-L16 automap. Standalone inventory, spellbook and Town shop panels use existing authoritative actions. Per-viewer discovery survives a cold resume. Live visual checks remain open.
+- A1–A3 import private indexed art and fonts and draw the native inventory, spellbook, character sheet,
+  store and dialogue text boxes, and automap, including the Cathedral layer. Native cursors and loot labels are also available.
+  Per-viewer discovery survives a cold resume.
 
 - B1 imports and validates native audio. Schema 17 binds the published pack ID and checks required clips.
   Primed, driver-sized queues keep effects, speech, music and movie audio refilling independently of rendering. Clip IDs are case-sensitive `sfx/<SfxID>` (symbol from `effects.tsv`),
   `monster/<zero-based monstdat row>/<attack|hit|death|special>/<1|2>`, and `music/<intro|town|cathedral|catacombs|caves|hell|nest|crypt>`.
-  Dialogue resolves `TEXT_*` to its SfxID through `textdat.tsv`. B2/B3 pass the already chosen variant.
+  Dialogue resolves `TEXT_*` to the native sample through `textdat.tsv`. Town greetings and separately rolled resident gossip play natively.
+  B2/B3 pass the already chosen variant.
 - B4 selects music from the menu or admitted level, stops it before known cross-family loads and retries failed tracks
   on the next floor admission. Same-family floors and focus mute preserve the stream. Native local interface cues are bound,
   and A4 can suspend music during movies.
-- C1 exposes audio, gamma, host-authorized single-player speed, display and HUD preferences in the game menu.
+- The temporary interface implements the original Music and Sound volume/off controls, Gamma, Speed and Previous Menu.
+  C1 persists display and HUD preferences alongside them. The host authorizes single-player speed.
   Normal windowed launches migrate staged settings when no user file exists. Windowed clients merge individual edits
   into versioned `user://settings.cfg`, retaining legacy keys. Shift+Alt saves the Ground Labels preference.
   Walking volume controls B3 footsteps. Run-in-Town, friendly-fire, quest and pickup rules await host support.
@@ -49,19 +51,24 @@ copies, per-run diaries or repeated verification transcripts here.
   Unversioned command logs and format-1 replay fixtures retain their recorded RNG order.
   Existing saves resume under live rules.
 - A4 publishes eight private movies as compressed indexed frames plus streamed PCM, under setup schema 18.
-  Native loading screens follow admitted travel. Death uses the pause palette and the existing restart command.
-  The title flow awaits Main.PlayIntro. Intro Once is consumed after the Diablo movie. Restored victory on reconnect keeps its banner.
+  The logo and intro show decoded frames with streamed audio. Native loading follows admitted travel, and death uses the pause palette and restart command.
+  Intro Once is consumed after the Diablo movie. Restored victory on reconnect keeps its banner.
   The imported Lazarus movie awaits the Lair portal, encounter placement and authoritative greeting completion.
-- Launches stage only the selected packs. Setup retains current and leased art generations.
-  C1 uses `NativeAudioSettings` and `Main.ApplyAudioSettings` for the persisted native -1600 to 0 sliders and independent mutes.
-- Depth journeys select a section and enter its real Town stairs/warp using saved hero flags; fresh-host revisits cover that section's floors. Section-scoped Godot runs await the orchestrator.
+- Launches copy selected packs and reuse a locked Godot import cache (56 s cold, about 6 s on a hit).
+  The launcher deletes its stages, C# test projects fail on temp leaks, and `tools/check-temp-leaks.ps1` checks runs.
+  The [worker guide](ai/worker-guide.md#verification) defines focused batch checks, full suites per merge and milestone-only live verification.
+- The windowed Release capture, Godot audio underrun probe and `-TownSmoke` passed. Section journeys use native Town entrances and fresh-host revisits.
+  Current results are in [milestone verification](test-history.md#2026-11-20--art-audio-and-menu-milestone). Open bot gaps are tracked in [the work plan](work-plan.md#open-items).
+- Command-log replay v3 enables Deathspit's native `AiRanged` acid and v4 retains its aim through target death.
+  V5 adds reserved-tile melee and standing-player Town Portal entry. V6 retains Deathspit's chosen target and
+  orders portal entry before missiles. Each older log uses its recorded rules.
+- Native sell rows match quoted item references by location, slot and stable ID.
 - 4.21 — Implemented: native Diablo Adria stock, prices, buy/sell and paid recharge; 360 native cases.
   Purchases bind hydrated offers when supported; legacy peers retain the opening-sequence guard.
   Stairs, warp, Town Portal and death restart refresh stock; host checkpoint resume preserves it and RNG.
   Normal-launch visual shop check and Hellfire stock remain open.
 - Caves/Hell (2.7a–2.7g, 2.8a–2.8f) — Implemented: native profile inputs, generation, population,
   routing/warps, AI, art and lighting through L16; quest-disabled L15 routing opens the gate/pentagram.
-- Acceptance: nine headless journeys (normal, door, shrine, theme, sarc, micro10, micro20, caves, hell) on master: all passed at 200 Hz on d21a4d2f8 (batch 28ao), with kills on L9–L12 and L13–L16 and Town Portal escape and restock round trips. QA on db97c7dd1: Diablo 4,957, server 2,721 (one known flaky trap test passed alone), client 3,192, native parity 5 + 564.
 
 The migration is incomplete. The C# authority, content, protocol and persistence
 infrastructure are substantial, while full native campaigns and the complete
@@ -70,9 +77,8 @@ Godot presentation client remain unfinished. The server does not require MPQs.
 - The native Original Diablo, single-player Normal Rogue route passes Town ->
   L1 earned equipment/Gold -> Pepin purchase/healing -> actual L2 combat -> Town,
   followed by exact fresh-host restore and retained two-floor revisit.
-- Cathedral L1-L4 generation, lazy floor owners, destination walking and pending
-  bow/cold-state support exist behind explicit profiles. Backend proof does not
-  establish a completed four-floor application journey.
+- The default native profile supports Cathedral L1–L4 generation, walking and retained floors.
+  The Cathedral section journey verifies the route and fresh-host revisit.
 - Explicit Warrior/Sorcerer profiles pass canonical native preparation, generated
   L1 combat, Repair/Recharge and exact fresh-host player/items/world/RNG/cursor
   continuity. Their later-floor class campaigns remain unqualified.
@@ -135,11 +141,11 @@ meaningful delivered changes. There is no calibrated overall percentage.
 
 | Gate | Status | Current position / remaining exit requirement |
 | --- | --- | --- |
-| M0: Launch and acceptance | Partial | Scoped launch, transport, cohort recovery and shutdown checks pass. Normal-profile adoption, C++ native compatibility-client moved-position cold resume and broader platform/fault/budget acceptance remain open. |
-| M1: Usable Godot loop | Partial | Scoped authored/native journeys, headless session flow and Warrior/Sorcerer L1 admission pass. Rendered session usability and broader class/death/quest/service campaigns remain incomplete. |
+| M0: Launch and acceptance | Partial | Normal native profile launch, scoped transport, cohort recovery and shutdown checks pass. C++ compatibility-client cold resume after movement and broader platform, fault and budget coverage remain open. |
+| M1: Usable Godot loop | Partial | Windowed Release capture verifies the native panels, audio, menus and Town-to-Cathedral flow through death/restart and exit. Broader class, quest, service and multiplayer acceptance remains open. |
 | M2: Native world | Partial | Quest-disabled Cathedral, Catacombs, Caves and Hell generate, populate and route through L16. Caves/Hell user exit playtests, quests/set levels and Hellfire remain open. |
 | M3: Base/Hellfire campaigns | Partial | Many gameplay systems and native comparisons exist. Complete supported campaigns, final encounters, classes/difficulties and campaign-wide multiplayer retention are unproved or incomplete. |
-| M4: Release client and operation | Partial | Client-pack and packaging foundations exist. Full graphical parity, audio/input/accessibility, clean-install coverage and measured release performance/soaks remain open. |
+| M4: Release client and operation | Partial | Private art and audio packs, scoped Release presentation and packaging foundations exist. Matched rendering, input/accessibility, clean installs and release performance/soaks remain open. |
 | M5: Legacy retirement | Partial | Authoritative execution is Lua-free. Production C++/SDL retirement and physical Lua removal still depend on replacement and compatibility closure. |
 
 The [completion plan](completion-plan.md) defines dependencies and exit criteria.

@@ -1,6 +1,6 @@
 # Near-term work plan
 
-Updated 2026-11-19. The playable-first recovery plan began on 2026-10-23.
+Updated 2026-11-20 against master `37dbf26b7`. The playable-first recovery plan began on 2026-10-23.
 This file owns the execution order. [Working status](migration-status.md) owns
 current facts, the [feature inventory](feature-gap-inventory.md) owns completion
 states, and the [completion plan](completion-plan.md) keeps the full M0–M5 exits.
@@ -8,14 +8,10 @@ Workers follow the [worker guide](ai/worker-guide.md).
 
 ## Why the reset
 
-Backend infrastructure is substantial, but nothing a person can launch shows a
-playable native Diablo world. The normal client draws authored content with SVG
-stand-ins. Native Town/Cathedral routes run only as headless scripted journeys on
-profiles compiled by hand from extracted retail files, and a stale local profile
-is already rejected by the current launcher. Each native feature was rebuilt
-inside bespoke owner/registry/fingerprint/admission plumbing (Catacombs: about 10k
-C# lines plus 10k test lines against the 2.9k-line native `level_l2.cpp`, with no
-playable floor). CI had been red since 2026-08-01.
+At the reset, the normal launcher opened authored content with SVG stand-ins. Native
+Town/Cathedral ran as headless journeys on manually compiled profiles. Separate
+owners and registries made each new native family costly to integrate, and CI
+had been red since 2026-08-01.
 
 ## Adopted decisions
 
@@ -44,7 +40,7 @@ playable floor). CI had been red since 2026-08-01.
 | 0 | Stabilize | CI green on `master`, clean tree, CI-runnable parity tests in CI | Done |
 | 1 | Playable native Cathedral | A human plays Town→L4→Town in a window through `run-godot-client.ps1` with native art, any supported class, save/resume and a two-player smoke | Done except the user's 1.4 playtest |
 | 2 | Faithful native port, by family | Each dungeon family is playable the same way (rendered, all classes, resumable), with CI-run parity for its ported modules | Family lines implemented; Caves/Hell user playtests pending |
-| 3 | Complete client | Every panel, quest, store and effect needed for Town to Diablo, plus audio and menus; a human plays Town to Diablo | Pending |
+| 3 | Complete client | Every panel, quest, store and effect needed for Town to Diablo, plus audio and menus. A human plays Town to Diablo. | Native art, audio and original menu options implemented. Campaign exit pending. |
 | 4 | Finish and harden | Hellfire, multiplayer/recovery hardening, packaging, M5 legacy retirement | Pending |
 
 ### Phase 0: Stabilize (done 2026-10-23)
@@ -104,7 +100,7 @@ play needs. Quests and set levels stay out until their own phase.
 | 2.2a+ Cohort checkpoint cost | Polls no longer save the cohort; it saves every 20 ticks or on a due command, with geometry written once. | L8 poll median well below 250 ms; headless L8 journey and resume on the Debug server; suites green. | Done |
 | 2.2b Multiplayer Catacombs | Native multiplayer rules on L5–L8; the clvl 8 Town warp reaches L5. | Two-client L5 smoke with resume; Diablo/Server suites green. | Done |
 | 2.2c Single-player Town warp | L5's warp-up returns to Town and unlocks the Catacombs Town warp, which then leads back to L5; the unlock survives resume. | Headless single-player journey L5→Town→L5 by the warps with fresh-host resume; Diablo/Server suites green. | Done |
-| 2.3 Render the Catacombs | Setup imports the native L2 tiles, walls, palette and objects; the client draws L5–L8 natively, including doors. Lighting, palette cycling and wall blending stay Phase 3 for every level. | Headless draw checks per floor; a visible capture run with the user's approval. | Done (headless); visible capture awaits approval |
+| 2.3 Render the Catacombs | Setup imports the native L2 tiles, walls, palette and objects; the client draws L5–L8 natively, including doors. Lighting, palette cycling and wall blending stay Phase 3 for every level. | Headless draw checks per floor; a visible capture run with the user's approval. | Done. Headless and visible L8 render evidence is in [test history](test-history.md). |
 | 2.4a Catacombs melee monsters | Sneak, Gargoyle, Goat melee, Fat, Bat and the C1 families fight as native on L5–L8. | Per-tick native AI traces in CI; a Warrior kill on each of L1–L8 with resume; suites green. | Done |
 | 2.4b Catacombs ranged and missile monsters | Acid spit and puddles, Magma bolts, the shelved Magma/Acid chains and Familiar lightning fight as native; archers rechecked. | CI-run native comparisons for each family; journey fights against them. | Done |
 | 2.5a Traps, chests and drops | Trapped doors and chests fire natively on L1–L8; chests and monster drops give native items at the right item level, with legacy seeded item rolls replaced where these paths reach them. | CI-run comparisons for traps, chests, drops and item levels; the journey opens a chest on a Catacombs floor, picks up a drop and resumes on a fresh host, and `-CatacombsSeed 0 -RequireTrappedDoor` fires the armed L7 door at (68,74), since a Warrior cannot see which doors are armed. | Done |
@@ -115,8 +111,8 @@ play needs. Quests and set levels stay out until their own phase.
 | 2.6a Responsive, smooth play | Walking by click or held keys starts on the next frame; the player, camera and other actors move smoothly between tiles; a static Town costs a small fraction of a core. | Unit tests for prediction, camera, presentation clock, command lead, retained terrain and HUD change gating; 200 Hz and 10/20 Hz journeys; an automated windowed Town capture (`tools/run-auto-capture.ps1`); user re-playtest. | Done; user re-playtest pending |
 | 2.6c Game speed | A single-player host runs 1x–20x (`+`/`-` in the client, saved); multiplayer speed is fixed by the host's `--game-speed`. Results per tick are unchanged. | Server/client xUnit for negotiation, clock scaling, policy and 1x/20x determinism; explicit headless 20x budget run. | Done (headless); windowed check with the user pending |
 | 2.6d Bounded late-input retry | The client resubmits a still-valid, ledger-backed `TooLate` intent at most twice with fresh identities and adaptive ticks. | Unit tests for bounds, identity, stale targets and outcome correlation; a real-host refusal/retry/deduplication test; client/server suites green. | Done (headless); real-host checks pass at 20/200 Hz |
-| 2.6e Native monster art | Setup imports every L1–L8 monster's native sprites (with unique and colour-variant remaps); the client draws them standing, walking, attacking, hit, special and dying in all eight directions, and corpses as their last death frame, instead of coloured squares. | Importer, catalog and presentation unit tests; server projection tests for the action cursor; the headless L8 journey requires native monster draws on L1–L8 and resumes; an automated windowed capture; suites green. | Done: all seven headless journeys pass with native monster draws required; a visible L8 run captures each fight and corpse |
-| 2.6f Bot chase against ranged monsters | The journey bot closes on retreating archers and casters instead of trailing them: it predicts their retreat, cuts corners, and switches to reachable targets. | Unit tests for target choice and interception; journeys after 2.6i. | Done: all seven journeys pass |
+| 2.6e Native monster art | Setup imports every L1–L8 monster's native sprites (with unique and colour-variant remaps); the client draws them standing, walking, attacking, hit, special and dying in all eight directions, and corpses as their last death frame, instead of coloured squares. | Importer, catalog and presentation unit tests; server projection tests for the action cursor; the headless L8 journey requires native monster draws on L1–L8 and resumes; an automated windowed capture; suites green. | Done. Seven headless journeys passed at 2.6e, and a visible L8 run captured each fight and corpse. |
+| 2.6f Bot chase against ranged monsters | The journey bot closes on retreating archers and casters instead of trailing them: it predicts their retreat, cuts corners, and switches to reachable targets. | Unit tests for target choice and interception; journeys after 2.6i. | Done. All seven journeys passed at 2.6i. |
 | 2.6g Native item graphics | Setup imports native item art: floor items show their native drop animation and resting frame, and inventory, belt, stash, store and cursor items show their native icons. | Importer, catalog and presentation unit tests; journeys and a visible capture after 2.6i. | Done: journeys require native item draws |
 | 2.6h Native missile graphics | Setup imports native missile art; arrows, bolts, fire, lightning, acid and the other projectiles and impacts draw with their native animations and directions instead of coloured shapes. | Importer, catalog and presentation unit tests; journeys and a visible capture after 2.6i. | Done (Spectral Arrow keeps plain flight art) |
 | 2.6i Dungeon lighting | L1–L8 are dark outside native light: the player's light radius, object and missile lights shade tiles, actors and items with native falloff; Town stays lit. | Light computation unit tests against native lighting; journeys and a visible capture after this batch. | Done (RGBA luminance approximation of native light tables) |
@@ -174,7 +170,7 @@ The shared family chain now supplies native profile inputs, generation, populati
 | 2.8f Render Hell | Setup imports L4 tiles, palettes, objects and L13–L16 monster art; Hell's light table; the client draws and lights L13–L16 natively. | Headless draw checks; journeys fail on any fallback; a visible capture. | Done (`09ed96bdf`) |
 | 2.8 Hell exit | A human plays Town→L16→Town in a window with any class, saves and resumes. | Visible L16 run; user playtest report. | Pending |
 
-Bot tactics, potion reserves and Town Portal escape are Done: ranged pursuit and boxed-in recovery
+Journey tactics, potion reserves and Town Portal escape are implemented: ranged pursuit and boxed-in recovery
 (`bacecd8c1`, `501cd3892`, `a735209e2`), shared healing/reserve checks (`e5d7af647`,
 `862f7e0dd`, `408688e66`), and native portal escape/restock/return (`801ee7cc2`, `7db3fa6a9`).
 
@@ -182,11 +178,8 @@ Bot tactics, potion reserves and Town Portal escape are Done: ranged pursuit and
 
 Done (`79eea7092`, `c8546dd4a`, `47cb48152`, `cd91bcda8`, `0fdf58476`): native Diablo stock, prices, buy/sell and paid recharge; 360 native cases. Purchases bind hydrated offers when supported; legacy peers retain the opening-sequence guard. Stock refreshes on stairs, warp, Town Portal and death restart, never host checkpoint resume. Visual shop check and Hellfire stock remain open.
 
-Acceptance: nine headless journeys (normal, door, shrine, theme, sarc, micro10, micro20, caves, hell) on master: all passed at 200 Hz on d21a4d2f8 (batch 28ao), with kills on L9–L12 and L13–L16 and Town Portal escape and restock round trips. QA on db97c7dd1: Diablo 4,957, server 2,721 (one known flaky trap test passed alone), client 3,192, native parity 5 + 564.
-
-Depth journeys now use `-Section Cathedral|Catacombs|Caves|Hell`: native saved-hero Town entrances,
-section-only combat and fresh-host retained revisits. Unit/suite verification is recorded in the handoff;
-section-scoped Godot journeys await the orchestrator (no change to queue order).
+Section journeys use `-Section Cathedral|Catacombs|Caves|Hell` with native Town entrances and fresh-host revisits.
+Current results are in [milestone verification](test-history.md#2026-11-20--art-audio-and-menu-milestone).
 
 ### Test-suite consolidation (next queued work)
 
@@ -203,51 +196,24 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
 
 ### Open items
 
-- User checks: Caves exit, Hell exit and Adria normal-launch visual shop check; Hellfire stock stays deferred.
+- Open journey-bot acceptance gaps. Sarcophagus reports "Town could not replenish the Warrior's L4 healing reserve".
+  Shrine dies on L7 after `InvalidTarget` against a moving monster. Theme room dies in L6 melee pursuit. Hell cannot reach L14.
+- User checks remain open for Caves, Hell and Adria's shop. Hellfire stock is deferred.
 - Parity/robustness: Crown `INT_MIN` life steal and persistent `WeaponExplosion` (inventory 2.10);
   quote omission/empty-quote replay (4.19, 12.9); profile existing-cohort restores (27–35 s, 180 s allowance; 12.7).
 
 ### Phase 3: Complete client
 
-- A1 publishes an indexed UI pack with palettes and font metrics.
-- A2 uses the pack for the native HUD, automap, character sheet, inventory, spellbook and Town shop menus. The windowed capture and depth journeys exercise the native controls.
-  Discovery survives a cold resume. Depth journeys require the UI pack and exercise the native controls.
-- A3 uses indexed world palettes and lighting, Caves/Hell cycling, vision-driven wall masks, native
-  foreground order and stone shatter. Palette selection copies generation RNG, and walls blend indices.
-  Setup schema 15 combines A2 and A3. GPU comparison awaits the
-  art/audio/menu pass.
-- B1 adds positional effects, streamed speech/music and persisted bus settings. Schema 17 validates the
-  published audio identity and inventory alongside the art packs. One worker refills all four audio outputs.
-  Launches stage selected packs, and setup reclaims art once all current markers and leases release it.
-- B2 publishes scoped native cues with the chosen variant. B3 plays live, admitted cues and footsteps
-  through the native mixer and stops speech on dismissal or scene change. B2 review aligned shared
-  combat RNG and added an initial audio sequence watermark. Audible verification remains.
-- B4 binds streamed music to the title and admitted dungeon family, stops before known cross-family loads
-  and retries failed streams on floor admission. Same-family playback, focus mute and native interface cues are supported.
-- A4 adds private schema-18 Smacker conversion, native loading art and progress, palette fades, death/restart and ending screens.
-  C3 wires startup movies, title and 30-second attract playback. Lazarus playback awaits the native Lair encounter and greeting completion. Windowed playback evidence remains open.
-- C1 adds the temporary game-menu Options screen, migrates staged preferences once and merges edits from shared clients.
-  Gamma uses the existing brightness value, and speed uses negotiated single-player control.
-  Walking volume controls B3 footsteps. Run-in-Town, friendly-fire, quest and pickup rules await host support.
-- C2 adds the temporary title/menu flow, hero roster, local hosting and direct join, and authority-paused single-player
-  Save and Load. Review checks cover multiplayer hero and stash persistence, difficulty gates and pause through reconnect.
-  C3 adds native Help, Support and Credits, persistent keyboard/gamepad bindings,
-  language selection from the public catalogs and additional local settings. Unsupported rules display
-  their host requirement. C3 review covers focus-pause recovery, spell hotkeys and native input, audio and startup edge cases.
-  Menu verification covers legacy receipt conflicts, archive recovery from Create Game, bounded save history, roster proof, replay and legacy names.
-  Multiplayer transport limitations are recorded in the [feature-gap inventory](feature-gap-inventory.md).
-  Full menu styling and live Godot checks remain open.
+- **Remaining native artwork. Implemented.** Native inventory, spellbook, character sheet, store and dialogue text boxes, Cathedral automap layer and movies.
+- **Sound and music. Implemented.** Native gameplay and interface cues, streamed music, movie audio, Town greetings and per-resident gossip.
+- **Original menu options. Implemented.** The temporary interface supports the original Options, main, hero and game flows. Host-dependent settings follow their advertised capabilities.
 
-- Remaining UI work includes quest and store flows, belt and spellbook details, live HUD and automap
-  parity and native menus.
-- Move the acceptance harness out of the shipped client assembly or behind a
-  build flag; stop adding a root launcher per scenario.
+The full Town-to-Diablo playthrough, paired native/Godot rendering comparisons and final native menu styling remain open. Lazarus movie playback depends on the quest encounter and greeting.
 
 ## Working rules
 
 The [worker guide](ai/worker-guide.md) expands these into batch contracts,
-porting and verification rules, a documentation budget, stop conditions and
-a reviewer checklist.
+porting rules, tiered verification, a documentation budget and a reviewer checklist.
 
 - **Done means playable.** Each batch ends with a gameplay demonstration through
   the normal launch, not only a scoped check.

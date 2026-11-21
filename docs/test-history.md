@@ -9,6 +9,13 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-11-20 — Art, audio and menu milestone
+
+Master `37dbf26b7`. Unit suites passed (client 3,836, Diablo 6,053, server about 2,804, with known load-sensitive tests passing in isolation).
+Native parity passed 32 corpora and 606 comparisons. The Godot audio underrun probe and Town smoke check passed.
+The windowed Release presentation capture passed through movies with audio, Town panels, stores, gossip, Cathedral, death, menus and exit.
+Cathedral, Catacombs and Catacombs door passed at 200 Hz. Caves passed at 200 Hz on `de5ae9708`. `micro10` and `micro20` passed.
+
 ### 2026-11-18 — Caves/Hell, Adria and journey recovery
 
 Master `85edd274b`: trusted fixed-Witch carried-item aliases (`7db3fa6a9`) admit L2 and later families;
