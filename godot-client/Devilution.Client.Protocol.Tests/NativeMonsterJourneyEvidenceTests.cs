@@ -22,15 +22,17 @@ public sealed class NativeMonsterJourneyEvidenceTests
         var late = new NativeMonsterJourneyEvidence();
         Assert.True(late.Observe(4, 2, 100, [Draw(4)])); Assert.Single(late.Capture(4, 4));
     }
-    [Theory]
-    [InlineData("fallback")] [InlineData("type")] [InlineData("atlas")]
-    public void AnyVisibleMonsterFallbackFailsEvenIfTheIntendedTargetDrewNatively(string kind)
+    [Fact]
+    public void AnyVisibleMonsterFallbackFailsEvenIfTheIntendedTargetDrewNatively()
     {
-        var bad = Draw(target: 3);
-        bad = kind switch { "fallback" => bad with { NativeArt = false, GenericFallback = true },
-            "type" => bad with { NativeMonsterType = null }, _ => bad with { AtlasPath = null } };
-        var error = Assert.Throws<InvalidOperationException>(() => new NativeMonsterJourneyEvidence().Observe(1, 2, 100, [Draw(), bad]));
-        Assert.Contains("monster 3", error.Message); Assert.Contains("square", error.Message);
+        string[] cases = ["fallback", "type", "atlas"];
+        Assert.All(cases, kind => {
+            var bad = Draw(target: 3);
+            bad = kind switch { "fallback" => bad with { NativeArt = false, GenericFallback = true },
+                "type" => bad with { NativeMonsterType = null }, _ => bad with { AtlasPath = null } };
+            var error = Assert.Throws<InvalidOperationException>(() => new NativeMonsterJourneyEvidence().Observe(1, 2, 100, [Draw(), bad]));
+            Assert.Contains("monster 3", error.Message); Assert.Contains("square", error.Message);
+        });
     }
     [Fact]
     public void StaleOffscreenOtherLevelAndCorpseDrawsCannotProveTheFight()
@@ -38,30 +40,34 @@ public sealed class NativeMonsterJourneyEvidenceTests
         Assert.False(new NativeMonsterJourneyEvidence().Observe(1, 2, 100, [Draw() with { SnapshotTick = 99 },
             Draw() with { AnchorInsideViewport = false }, Draw(2), Draw() with { Corpse = true, Graphic = MonsterGraphic.Death }]));
     }
-    [Theory]
-    [InlineData(56U)] [InlineData(57U)] [InlineData(58U)] [InlineData(59U)]
-    public void MissingUnspawnedWormArtIsExemptWithoutCountingItsSquareAsANativeDraw(uint type)
+    [Fact]
+    public void MissingUnspawnedWormArtIsExemptWithoutCountingItsSquareAsANativeDraw()
     {
-        var worm = Draw(target: 3) with { NativeMonsterType = type, NativeArt = false, GenericFallback = true, AtlasPath = null };
-        var evidence = new NativeMonsterJourneyEvidence();
-        Assert.True(evidence.Observe(1, 2, 100, [Draw(), worm]));
-        var real = Assert.Single(evidence.Capture(1, 1));
-        Assert.Equal(1, real.NativeDraws); Assert.Equal(new uint[] { 0 }, real.NativeTypes); Assert.Empty(real.ExemptedTypes);
-        Assert.True(evidence.Observe(1, 3, 100, [worm]));
-        var mixed = Assert.Single(evidence.Capture(1, 1));
-        Assert.Equal(1, mixed.NativeDraws); Assert.Equal(2, mixed.Entities); Assert.Equal(new[] { type }, mixed.ExemptedTypes);
-        var onlyWorm = new NativeMonsterJourneyEvidence();
-        Assert.True(onlyWorm.Observe(1, 3, 100, [worm]));
-        var exempt = Assert.Single(onlyWorm.Capture(1, 1));
-        Assert.Equal(0, exempt.NativeDraws); Assert.Empty(exempt.NativeTypes); Assert.Equal(new[] { type }, exempt.ExemptedTypes);
+        uint[] cases = [56U, 57U, 58U, 59U];
+        Assert.All(cases, type => {
+            var worm = Draw(target: 3) with { NativeMonsterType = type, NativeArt = false, GenericFallback = true, AtlasPath = null };
+            var evidence = new NativeMonsterJourneyEvidence();
+            Assert.True(evidence.Observe(1, 2, 100, [Draw(), worm]));
+            var real = Assert.Single(evidence.Capture(1, 1));
+            Assert.Equal(1, real.NativeDraws); Assert.Equal(new uint[] { 0 }, real.NativeTypes); Assert.Empty(real.ExemptedTypes);
+            Assert.True(evidence.Observe(1, 3, 100, [worm]));
+            var mixed = Assert.Single(evidence.Capture(1, 1));
+            Assert.Equal(1, mixed.NativeDraws); Assert.Equal(2, mixed.Entities); Assert.Equal(new[] { type }, mixed.ExemptedTypes);
+            var onlyWorm = new NativeMonsterJourneyEvidence();
+            Assert.True(onlyWorm.Observe(1, 3, 100, [worm]));
+            var exempt = Assert.Single(onlyWorm.Capture(1, 1));
+            Assert.Equal(0, exempt.NativeDraws); Assert.Empty(exempt.NativeTypes); Assert.Equal(new[] { type }, exempt.ExemptedTypes);
+        });
     }
 
-    [Theory]
-    [InlineData(55U)] [InlineData(60U)]
-    public void ExemptingWormsDoesNotSuppressOtherMissingMonsterArt(uint type)
+    [Fact]
+    public void ExemptingWormsDoesNotSuppressOtherMissingMonsterArt()
     {
-        var missing = Draw() with { NativeMonsterType = type, NativeArt = false, GenericFallback = true, AtlasPath = null };
-        Assert.Throws<InvalidOperationException>(() => new NativeMonsterJourneyEvidence().Observe(1, 2, 100, [missing]));
+        uint[] cases = [55U, 60U];
+        Assert.All(cases, type => {
+            var missing = Draw() with { NativeMonsterType = type, NativeArt = false, GenericFallback = true, AtlasPath = null };
+            Assert.Throws<InvalidOperationException>(() => new NativeMonsterJourneyEvidence().Observe(1, 2, 100, [missing]));
+        });
     }
 
     private static Snapshot Live(uint level = 1) => new() { Tick = 100,
@@ -74,24 +80,31 @@ public sealed class NativeMonsterJourneyEvidenceTests
         return dead;
     }
 
-    [Theory]
-    [InlineData(MonsterGraphic.Attack, false)] [InlineData(MonsterGraphic.GotHit, false)]
-    [InlineData(MonsterGraphic.Special, false)] [InlineData(MonsterGraphic.Death, false)]
-    [InlineData(MonsterGraphic.Death, true)]
-    public void ContinuousFrameSamplingLatchesASingleActionOrCorpseFallbackBetweenClicks(MonsterGraphic graphic, bool corpse)
+    [Fact]
+    public void ContinuousFrameSamplingLatchesASingleActionOrCorpseFallbackBetweenClicks()
     {
-        var evidence = new NativeMonsterJourneyEvidence(); var live = Live();
-        Assert.True(evidence.Observe(1, 2, 100, [Draw()])); // The only pre-click query passes.
-        evidence.ObserveFrame(live, [Draw()]);
-        var bad = Draw() with { SnapshotTick = 101, Graphic = graphic, Corpse = corpse,
-            NativeArt = false, GenericFallback = true, AtlasPath = null };
-        // No further combat click occurs while attack, recovery, special or death settlement runs.
-        evidence.ObserveFrame(corpse ? Killed(live) : live, [bad]);
-        evidence.ObserveFrame(live, [Draw()]); // A later successful frame cannot erase the failed one.
-        var error = Assert.Throws<InvalidOperationException>(() => evidence.ThrowIfFailed());
-        Assert.Contains(graphic.ToString(), error.Message); Assert.Contains("tick 101", error.Message);
-        Assert.Throws<InvalidOperationException>(() => evidence.Capture(1, 1));
-        Assert.Throws<InvalidOperationException>(() => evidence.Observe(1, 2, 100, [Draw()]));
+        (MonsterGraphic graphic, bool corpse)[] cases = [
+            (MonsterGraphic.Attack, false),
+            (MonsterGraphic.GotHit, false),
+            (MonsterGraphic.Special, false),
+            (MonsterGraphic.Death, false),
+            (MonsterGraphic.Death, true),
+        ];
+        Assert.All(cases, row => {
+            var (graphic, corpse) = row;
+            var evidence = new NativeMonsterJourneyEvidence(); var live = Live();
+            Assert.True(evidence.Observe(1, 2, 100, [Draw()])); // The only pre-click query passes.
+            evidence.ObserveFrame(live, [Draw()]);
+            var bad = Draw() with { SnapshotTick = 101, Graphic = graphic, Corpse = corpse,
+                NativeArt = false, GenericFallback = true, AtlasPath = null };
+            // No further combat click occurs while attack, recovery, special or death settlement runs.
+            evidence.ObserveFrame(corpse ? Killed(live) : live, [bad]);
+            evidence.ObserveFrame(live, [Draw()]); // A later successful frame cannot erase the failed one.
+            var error = Assert.Throws<InvalidOperationException>(() => evidence.ThrowIfFailed());
+            Assert.Contains(graphic.ToString(), error.Message); Assert.Contains("tick 101", error.Message);
+            Assert.Throws<InvalidOperationException>(() => evidence.Capture(1, 1));
+            Assert.Throws<InvalidOperationException>(() => evidence.Observe(1, 2, 100, [Draw()]));
+        });
     }
 
     [Fact]
@@ -146,19 +159,21 @@ public sealed class NativeMonsterJourneyEvidenceTests
         Assert.Contains("L1", error.Message);
     }
 
-    [Theory]
-    [InlineData(56U)] [InlineData(57U)] [InlineData(58U)] [InlineData(59U)]
-    public void WormExemptionAlsoAppliesToContinuousDeathEvidence(uint type)
+    [Fact]
+    public void WormExemptionAlsoAppliesToContinuousDeathEvidence()
     {
-        var evidence = new NativeMonsterJourneyEvidence(); var live = Live(); live.Monsters[0].NativeMonsterType = type;
-        var worm = Draw() with { NativeMonsterType = type, NativeArt = false, GenericFallback = true, AtlasPath = null };
-        evidence.ObserveFrame(live, [worm]);
-        Assert.True(evidence.Observe(1, 2, 100, [worm]));
-        evidence.RecordKill(1, 2);
-        var dead = Killed(live); dead.Corpses[0].NativeMonsterType = type;
-        evidence.ObserveFrame(dead, [worm with { Corpse = true, Graphic = MonsterGraphic.Death }]);
-        var recorded = Assert.Single(evidence.Capture(1, 1));
-        Assert.Equal(0, recorded.Kills); Assert.Equal(0, recorded.NativeCorpseDraws); Assert.Equal(0, recorded.NativeDraws);
+        uint[] cases = [56U, 57U, 58U, 59U];
+        Assert.All(cases, type => {
+            var evidence = new NativeMonsterJourneyEvidence(); var live = Live(); live.Monsters[0].NativeMonsterType = type;
+            var worm = Draw() with { NativeMonsterType = type, NativeArt = false, GenericFallback = true, AtlasPath = null };
+            evidence.ObserveFrame(live, [worm]);
+            Assert.True(evidence.Observe(1, 2, 100, [worm]));
+            evidence.RecordKill(1, 2);
+            var dead = Killed(live); dead.Corpses[0].NativeMonsterType = type;
+            evidence.ObserveFrame(dead, [worm with { Corpse = true, Graphic = MonsterGraphic.Death }]);
+            var recorded = Assert.Single(evidence.Capture(1, 1));
+            Assert.Equal(0, recorded.Kills); Assert.Equal(0, recorded.NativeCorpseDraws); Assert.Equal(0, recorded.NativeDraws);
+        });
     }
 
     [Fact]
@@ -192,15 +207,17 @@ public sealed class NativeMonsterJourneyEvidenceTests
         Assert.Contains("monster 2", Assert.Throws<InvalidOperationException>(() => evidence.Capture(1, 1)).Message);
     }
 
-    [Theory]
-    [InlineData(56U)] [InlineData(57U)] [InlineData(58U)] [InlineData(59U)]
-    public void PerEntityCorpseWaitPreservesTheExplicitWormExemption(uint type)
+    [Fact]
+    public void PerEntityCorpseWaitPreservesTheExplicitWormExemption()
     {
-        var evidence = new NativeMonsterJourneyEvidence();
-        evidence.Observe(1, 2, 100, [Draw() with { NativeMonsterType = type, NativeArt = false, GenericFallback = true, AtlasPath = null }]);
-        evidence.RecordKill(1, 2);
-        Assert.True(evidence.HasRequiredCorpseDraw(1, 2)); Assert.True(evidence.HasRequiredCorpseDraw(1));
-        Assert.Equal(0, Assert.Single(evidence.Capture(1, 1)).Kills);
+        uint[] cases = [56U, 57U, 58U, 59U];
+        Assert.All(cases, type => {
+            var evidence = new NativeMonsterJourneyEvidence();
+            evidence.Observe(1, 2, 100, [Draw() with { NativeMonsterType = type, NativeArt = false, GenericFallback = true, AtlasPath = null }]);
+            evidence.RecordKill(1, 2);
+            Assert.True(evidence.HasRequiredCorpseDraw(1, 2)); Assert.True(evidence.HasRequiredCorpseDraw(1));
+            Assert.Equal(0, Assert.Single(evidence.Capture(1, 1)).Kills);
+        });
     }
 
 }

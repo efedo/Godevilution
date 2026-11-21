@@ -19,17 +19,18 @@ public sealed class NativeDoorOpeningEvidenceTests
         Assert.Equal((20U, 21U), (shot.DoorEntity, shot.TrapEntity));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void APreviouslyFiredOrRestoredLinkCannotBecomeFreshOpeningEvidence(bool restored)
+    [Fact]
+    public void APreviouslyFiredOrRestoredLinkCannotBecomeFreshOpeningEvidence()
     {
-        var before = Fired(90); before.Tick = 100; before.Objects[0].MissilePassable = false;
-        if (restored) before = Snapshot.Parser.ParseFrom(before.ToByteArray());
-        var opening = new NativeCatacombsDoorTrapObservation.Opened(new(before, 20), 110, 210);
-        Assert.Null(opening.Find(Fired(90)));
-        // Even relabeling the same source with a later tick cannot bypass the pre-opening baseline.
-        Assert.Null(opening.Find(Fired(111)));
+        bool[] cases = [false, true];
+        Assert.All(cases, restored => {
+            var before = Fired(90); before.Tick = 100; before.Objects[0].MissilePassable = false;
+            if (restored) before = Snapshot.Parser.ParseFrom(before.ToByteArray());
+            var opening = new NativeCatacombsDoorTrapObservation.Opened(new(before, 20), 110, 210);
+            Assert.Null(opening.Find(Fired(90)));
+            // Even relabeling the same source with a later tick cannot bypass the pre-opening baseline.
+            Assert.Null(opening.Find(Fired(111)));
+        });
     }
 
     [Fact]
@@ -57,16 +58,21 @@ public sealed class NativeDoorOpeningEvidenceTests
         Assert.Null(reopened.Find(after));
     }
 
-    [Theory]
-    [InlineData(109UL, false)]
-    [InlineData(110UL, true)]
-    [InlineData(209UL, true)]
-    [InlineData(210UL, false)]
-    [InlineData(211UL, false)]
-    public void FiringMustFallInsideTheOpeningCommandAndItsDeadline(ulong firedTick, bool accepted)
+    [Fact]
+    public void FiringMustFallInsideTheOpeningCommandAndItsDeadline()
     {
-        var opening = new NativeCatacombsDoorTrapObservation.Opened(new(Baseline(), 20), 110, 210);
-        Assert.Equal(accepted, opening.Find(Fired(firedTick)) is not null);
+        (ulong firedTick, bool accepted)[] cases = [
+            (109UL, false),
+            (110UL, true),
+            (209UL, true),
+            (210UL, false),
+            (211UL, false),
+        ];
+        Assert.All(cases, row => {
+            var (firedTick, accepted) = row;
+            var opening = new NativeCatacombsDoorTrapObservation.Opened(new(Baseline(), 20), 110, 210);
+            Assert.Equal(accepted, opening.Find(Fired(firedTick)) is not null);
+        });
     }
 
     [Fact]

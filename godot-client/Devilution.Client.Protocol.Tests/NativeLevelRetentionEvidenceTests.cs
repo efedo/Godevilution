@@ -36,24 +36,25 @@ public sealed class NativeLevelRetentionEvidenceTests
         Assert.Contains("L1 retention baseline is empty", empty.Message);
     }
 
-    [Theory]
-    [InlineData("missing corpse")] [InlineData("moved corpse")] [InlineData("revived corpse")]
-    [InlineData("missing dead actor")] [InlineData("revived dead actor")]
-    public void RevisitRejectsLostMovedAndResurrectedFloorState(string mutation)
+    [Fact]
+    public void RevisitRejectsLostMovedAndResurrectedFloorState()
     {
-        var before = Floor(1);
-        var baseline = NativeLevelRetentionEvidence.Capture(before, 1);
-        var after = before.Clone();
-        switch (mutation) {
-        case "missing corpse": after.Corpses.Clear(); break;
-        case "moved corpse": after.Corpses[0].PositionX++; break;
-        case "revived corpse":
-            after.Monsters.Add(new MonsterSnapshot { EntityId = after.Corpses[0].EntityId, LevelId = 1, Alive = true }); break;
-        case "missing dead actor": after.Monsters.Clear(); break;
-        case "revived dead actor": after.Monsters[0].Alive = true; break;
-        }
-        var error = Assert.Throws<InvalidOperationException>(() => NativeLevelRetentionEvidence.Verify(after, baseline));
-        Assert.Contains("L1", error.Message);
+        string[] cases = ["missing corpse", "moved corpse", "revived corpse", "missing dead actor", "revived dead actor"];
+        Assert.All(cases, mutation => {
+            var before = Floor(1);
+            var baseline = NativeLevelRetentionEvidence.Capture(before, 1);
+            var after = before.Clone();
+            switch (mutation) {
+            case "missing corpse": after.Corpses.Clear(); break;
+            case "moved corpse": after.Corpses[0].PositionX++; break;
+            case "revived corpse":
+                after.Monsters.Add(new MonsterSnapshot { EntityId = after.Corpses[0].EntityId, LevelId = 1, Alive = true }); break;
+            case "missing dead actor": after.Monsters.Clear(); break;
+            case "revived dead actor": after.Monsters[0].Alive = true; break;
+            }
+            var error = Assert.Throws<InvalidOperationException>(() => NativeLevelRetentionEvidence.Verify(after, baseline));
+            Assert.Contains("L1", error.Message);
+        });
     }
 
     [Fact]

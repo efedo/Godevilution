@@ -190,7 +190,7 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
 3. Done. Shared combat, AI and missile oracle tables cover the crafted RNG seeds and per-case regressions.
 4. Done. Shared catalog conformance preserves all 408 case rows and the catalog-specific mutations.
 5. Done. One shared host/client admission corpus preserves all 108 cases and 159 checks.
-6. Launcher/evidence tables.
+6. Done. Launcher and evidence guards use named behavioral tables.
 7. Private reproducers.
 8. Runtime amortization.
 

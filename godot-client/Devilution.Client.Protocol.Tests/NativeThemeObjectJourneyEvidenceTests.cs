@@ -7,66 +7,75 @@ namespace Devilution.Client.Protocol.Tests;
 
 public sealed class NativeThemeObjectJourneyEvidenceTests
 {
-    [Theory]
-    [InlineData(61U, 4U, 6U)]
-    [InlineData(62U, 4U, 2U)]
-    [InlineData(63U, 4U, 2U)]
-    [InlineData(64U, 4U, 6U)]
-    [InlineData(67U, 4U, 4U)]
-    [InlineData(77U, 4U, 5U)]
-    [InlineData(89U, 4U, 5U)]
-    [InlineData(90U, 4U, 5U)]
-    [InlineData(92U, 4U, 5U)]
-    public void ItemObjectsRequireTheirNativeConsumedFrameAndOneUseStateAfterWireResume(uint type, uint frame, uint usedFrame)
+    [Fact]
+    public void ItemObjectsRequireTheirNativeConsumedFrameAndOneUseStateAfterWireResume()
     {
-        var target = Target(type); target.AnimationFrame = frame;
-        Assert.True(NativeThemeObjectJourneyEvidence.CanDemonstrate(target, Player()));
-        Assert.True(NativeThemeObjectJourneyEvidence.IsLoot(type));
-        Assert.Equal(usedFrame, NativeThemeObjectJourneyEvidence.UsedFrame(target));
-        Assert.Throws<InvalidOperationException>(() => NativeThemeObjectJourneyEvidence.VerifyRetained(target, 5, type, usedFrame));
-        target.Activated = true; target.NativeThemeObjectInteractable = false; target.AnimationFrame = usedFrame;
-        var resumed = ObjectSnapshot.Parser.ParseFrom(target.ToByteArray());
-        NativeThemeObjectJourneyEvidence.VerifyRetained(resumed, 5, type, usedFrame);
-        foreach (var corrupt in new Action<ObjectSnapshot>[] {
-            value => value.Activated = false, value => value.NativeThemeObjectInteractable = true,
-            value => value.Destroyed = true, value => value.LevelId++, value => value.AnimationFrame++, value => value.NativeObjectId = 5,
-        }) {
-            var broken = resumed.Clone(); corrupt(broken);
-            Assert.Throws<InvalidOperationException>(() => NativeThemeObjectJourneyEvidence.VerifyRetained(broken, 5, type, usedFrame));
-        }
+        (uint type, uint frame, uint usedFrame)[] cases = [
+            (61U, 4U, 6U),
+            (62U, 4U, 2U),
+            (63U, 4U, 2U),
+            (64U, 4U, 6U),
+            (67U, 4U, 4U),
+            (77U, 4U, 5U),
+            (89U, 4U, 5U),
+            (90U, 4U, 5U),
+            (92U, 4U, 5U),
+        ];
+        Assert.All(cases, row => {
+            var (type, frame, usedFrame) = row;
+            var target = Target(type); target.AnimationFrame = frame;
+            Assert.True(NativeThemeObjectJourneyEvidence.CanDemonstrate(target, Player()));
+            Assert.True(NativeThemeObjectJourneyEvidence.IsLoot(type));
+            Assert.Equal(usedFrame, NativeThemeObjectJourneyEvidence.UsedFrame(target));
+            Assert.Throws<InvalidOperationException>(() => NativeThemeObjectJourneyEvidence.VerifyRetained(target, 5, type, usedFrame));
+            target.Activated = true; target.NativeThemeObjectInteractable = false; target.AnimationFrame = usedFrame;
+            var resumed = ObjectSnapshot.Parser.ParseFrom(target.ToByteArray());
+            NativeThemeObjectJourneyEvidence.VerifyRetained(resumed, 5, type, usedFrame);
+            foreach (var corrupt in new Action<ObjectSnapshot>[] {
+                value => value.Activated = false, value => value.NativeThemeObjectInteractable = true,
+                value => value.Destroyed = true, value => value.LevelId++, value => value.AnimationFrame++, value => value.NativeObjectId = 5,
+            }) {
+                var broken = resumed.Clone(); corrupt(broken);
+                Assert.Throws<InvalidOperationException>(() => NativeThemeObjectJourneyEvidence.VerifyRetained(broken, 5, type, usedFrame));
+            }
+        });
     }
 
-    [Theory]
-    [InlineData(1U)] [InlineData(4U)] [InlineData(5U)] [InlineData(8U)]
-    public void LootEvidenceRequiresTheNativeDoubleDepthItemLevelAndStableIdentity(uint depth)
+    [Fact]
+    public void LootEvidenceRequiresTheNativeDoubleDepthItemLevelAndStableIdentity()
     {
-        var item = new WorldItemSnapshot { EntityId = 15, LevelId = depth, ItemSeed = 17,
-            State = new ItemStateSnapshot { StableItemId = 21, CreateInfo = 2 * depth } };
-        NativeThemeObjectJourneyEvidence.VerifyDrop(WorldItemSnapshot.Parser.ParseFrom(item.ToByteArray()), depth);
-        item.State.CreateInfo = depth;
-        Assert.Throws<InvalidOperationException>(() => NativeThemeObjectJourneyEvidence.VerifyDrop(item, depth));
-        item.State.CreateInfo = 2 * depth; item.State.StableItemId = 0;
-        Assert.Throws<InvalidOperationException>(() => NativeThemeObjectJourneyEvidence.VerifyDrop(item, depth));
+        uint[] cases = [1U, 4U, 5U, 8U];
+        Assert.All(cases, depth => {
+            var item = new WorldItemSnapshot { EntityId = 15, LevelId = depth, ItemSeed = 17,
+                State = new ItemStateSnapshot { StableItemId = 21, CreateInfo = 2 * depth } };
+            NativeThemeObjectJourneyEvidence.VerifyDrop(WorldItemSnapshot.Parser.ParseFrom(item.ToByteArray()), depth);
+            item.State.CreateInfo = depth;
+            Assert.Throws<InvalidOperationException>(() => NativeThemeObjectJourneyEvidence.VerifyDrop(item, depth));
+            item.State.CreateInfo = 2 * depth; item.State.StableItemId = 0;
+            Assert.Throws<InvalidOperationException>(() => NativeThemeObjectJourneyEvidence.VerifyDrop(item, depth));
+        });
     }
 
-    [Theory]
-    [InlineData(66U)] [InlineData(76U)]
-    public void ReusableFountainsRequireOneNativeHitPointPerUseIncludingClamping(uint type)
+    [Fact]
+    public void ReusableFountainsRequireOneNativeHitPointPerUseIncludingClamping()
     {
-        var before = Player(); var after = before.Clone();
-        Assert.True(NativeThemeObjectJourneyEvidence.CanDemonstrate(Target(type), before));
-        Assert.False(NativeThemeObjectJourneyEvidence.EffectApplied(type, before, after));
-        if (type == 66) after.Life += 64; else after.Mana += 64;
-        Assert.True(NativeThemeObjectJourneyEvidence.EffectApplied(type, before, after));
-        before.Life = 990; before.Mana = 990; after.Life = 1000; after.Mana = 1000;
-        Assert.True(NativeThemeObjectJourneyEvidence.EffectApplied(type, before, after));
-        Assert.False(NativeThemeObjectJourneyEvidence.CanDemonstrate(Target(type), after));
-        // A second accepted use at full resources is legal and still proves reusable admission.
-        Assert.True(NativeThemeObjectJourneyEvidence.EffectApplied(type, after, after.Clone()));
-        var fountain = Target(type);
-        NativeThemeObjectJourneyEvidence.VerifyRetained(fountain, 5, type, 4);
-        fountain.Activated = true;
-        Assert.Throws<InvalidOperationException>(() => NativeThemeObjectJourneyEvidence.VerifyRetained(fountain, 5, type, 4));
+        uint[] cases = [66U, 76U];
+        Assert.All(cases, type => {
+            var before = Player(); var after = before.Clone();
+            Assert.True(NativeThemeObjectJourneyEvidence.CanDemonstrate(Target(type), before));
+            Assert.False(NativeThemeObjectJourneyEvidence.EffectApplied(type, before, after));
+            if (type == 66) after.Life += 64; else after.Mana += 64;
+            Assert.True(NativeThemeObjectJourneyEvidence.EffectApplied(type, before, after));
+            before.Life = 990; before.Mana = 990; after.Life = 1000; after.Mana = 1000;
+            Assert.True(NativeThemeObjectJourneyEvidence.EffectApplied(type, before, after));
+            Assert.False(NativeThemeObjectJourneyEvidence.CanDemonstrate(Target(type), after));
+            // A second accepted use at full resources is legal and still proves reusable admission.
+            Assert.True(NativeThemeObjectJourneyEvidence.EffectApplied(type, after, after.Clone()));
+            var fountain = Target(type);
+            NativeThemeObjectJourneyEvidence.VerifyRetained(fountain, 5, type, 4);
+            fountain.Activated = true;
+            Assert.Throws<InvalidOperationException>(() => NativeThemeObjectJourneyEvidence.VerifyRetained(fountain, 5, type, 4));
+        });
     }
 
     [Fact]

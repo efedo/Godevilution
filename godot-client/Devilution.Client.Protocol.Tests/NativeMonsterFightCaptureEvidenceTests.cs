@@ -14,19 +14,24 @@ public sealed class NativeMonsterFightCaptureEvidenceTests
         var request = evidence.Select([draw]); Assert.NotNull(request); evidence.Saved(request.Value);
     }
 
-    [Theory]
-    [InlineData(9U, 12U, true)]
-    [InlineData(1U, 12U, true)]
-    [InlineData(0U, 4U, false)]
-    [InlineData(9U, 13U, true)]
-    [InlineData(13U, 16U, true)]
-    [InlineData(1U, 16U, true)]
-    [InlineData(9U, 17U, false)]
-    [InlineData(12U, 9U, false)]
-    public void FloorRangeCoversEveryDungeonFloorWithNativeArt(uint first, uint last, bool valid)
+    [Fact]
+    public void FloorRangeCoversEveryDungeonFloorWithNativeArt()
     {
-        if (valid) Assert.True(new NativeMonsterFightCaptureEvidence(first, last).Includes(last));
-        else Assert.Throws<ArgumentOutOfRangeException>(() => new NativeMonsterFightCaptureEvidence(first, last));
+        (uint first, uint last, bool valid)[] cases = [
+            (9U, 12U, true),
+            (1U, 12U, true),
+            (0U, 4U, false),
+            (9U, 13U, true),
+            (13U, 16U, true),
+            (1U, 16U, true),
+            (9U, 17U, false),
+            (12U, 9U, false),
+        ];
+        Assert.All(cases, row => {
+            var (first, last, valid) = row;
+            if (valid) Assert.True(new NativeMonsterFightCaptureEvidence(first, last).Includes(last));
+            else Assert.Throws<ArgumentOutOfRangeException>(() => new NativeMonsterFightCaptureEvidence(first, last));
+        });
     }
 
     [Fact]

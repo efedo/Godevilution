@@ -6,26 +6,34 @@ namespace Devilution.Client.Protocol.Tests;
 
 public sealed class AcceptanceCommandBoundaryTests
 {
-    [Theory]
-    [InlineData(Command.IntentOneofCase.DropItemRequested)]
-    [InlineData(Command.IntentOneofCase.DropHeldItemRequested)]
-    [InlineData(Command.IntentOneofCase.MoveRequested)]
-    [InlineData(Command.IntentOneofCase.DisarmTrapRequested)]
-    public void AWorldClickWithAnotherIntentCannotProveAnObjectOpening(Command.IntentOneofCase intent)
+    [Fact]
+    public void AWorldClickWithAnotherIntentCannotProveAnObjectOpening()
     {
-        var error = Assert.Throws<InvalidOperationException>(() => AcceptanceCommandBoundary.RequireObjectOperation(
-            267, 268, intent, 0, 151199857, "Open the required native trapped sarcophagus"));
-        Assert.Contains(intent.ToString(), error.Message);
-        Assert.Contains("OperateObjectRequested", error.Message);
-        Assert.Contains("151199857", error.Message);
-        Assert.Contains("queuedSequence=268", error.Message);
+        Command.IntentOneofCase[] cases = [Command.IntentOneofCase.DropItemRequested, Command.IntentOneofCase.DropHeldItemRequested, Command.IntentOneofCase.MoveRequested, Command.IntentOneofCase.DisarmTrapRequested];
+        Assert.All(cases, intent => {
+            var error = Assert.Throws<InvalidOperationException>(() => AcceptanceCommandBoundary.RequireObjectOperation(
+                267, 268, intent, 0, 151199857, "Open the required native trapped sarcophagus"));
+            Assert.Contains(intent.ToString(), error.Message);
+            Assert.Contains("OperateObjectRequested", error.Message);
+            Assert.Contains("151199857", error.Message);
+            Assert.Contains("queuedSequence=268", error.Message);
+        });
     }
 
-    [Theory]
-    [InlineData(267UL, 151199857U)] [InlineData(268UL, 151199858U)] [InlineData(268UL, 0U)]
-    public void AnOpeningRequiresANewOperationForTheExactObject(ulong sequence, uint target)
-        => Assert.Throws<InvalidOperationException>(() => AcceptanceCommandBoundary.RequireObjectOperation(
-            267, sequence, Command.IntentOneofCase.OperateObjectRequested, target, 151199857, "Open sarcophagus"));
+    [Fact]
+    public void AnOpeningRequiresANewOperationForTheExactObject()
+    {
+        (ulong sequence, uint target)[] cases = [
+            (267UL, 151199857U),
+            (268UL, 151199858U),
+            (268UL, 0U),
+        ];
+        Assert.All(cases, row => {
+            var (sequence, target) = row;
+            Assert.Throws<InvalidOperationException>(() => AcceptanceCommandBoundary.RequireObjectOperation(
+                267, sequence, Command.IntentOneofCase.OperateObjectRequested, target, 151199857, "Open sarcophagus"));
+        });
+    }
 
     [Fact]
     public void TheActualQueuedOperationCanProveTheOpening()
@@ -109,66 +117,67 @@ public sealed class AcceptanceCommandBoundaryTests
         Assert.Equal(1, frames);
     }
 
-    [Theory]
-    [InlineData(Command.IntentOneofCase.DropItemRequested)]
-    [InlineData(Command.IntentOneofCase.DropHeldItemRequested)]
-    [InlineData(Command.IntentOneofCase.DisarmTrapRequested)]
-    [InlineData(Command.IntentOneofCase.UseConsumableRequested)]
-    [InlineData(Command.IntentOneofCase.CastRequested)]
-    [InlineData(Command.IntentOneofCase.None)]
-    public async Task AnApproachCannotHideAnotherCommandInsteadOfOperating(Command.IntentOneofCase intent)
+    [Fact]
+    public async Task AnApproachCannotHideAnotherCommandInsteadOfOperating()
     {
-        var queued = new AcceptanceCommandBoundary.QueuedCommandObservation(ReadyNativeBoundary(), Command.IntentOneofCase.MoveRequested, 0);
-        var frames = 0;
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptanceCommandBoundary.WaitForObjectOperationAsync(
-            () => queued, () => {
-                frames++;
-                queued = new(queued.Boundary with { LastQueuedSequence = 125 }, intent, 0);
-                return Task.CompletedTask;
-            }, _ => frames >= 2, 123, 151199857, "Open sarcophagus"));
-        Assert.Equal(1, frames);
-        Assert.Contains(intent.ToString(), error.Message);
-        Assert.Contains("expected OperateObjectRequested for object 151199857", error.Message);
+        Command.IntentOneofCase[] cases = [Command.IntentOneofCase.DropItemRequested, Command.IntentOneofCase.DropHeldItemRequested, Command.IntentOneofCase.DisarmTrapRequested, Command.IntentOneofCase.UseConsumableRequested, Command.IntentOneofCase.CastRequested, Command.IntentOneofCase.None];
+        await Assert.AllAsync(cases, async intent => {
+            var queued = new AcceptanceCommandBoundary.QueuedCommandObservation(ReadyNativeBoundary(), Command.IntentOneofCase.MoveRequested, 0);
+            var frames = 0;
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptanceCommandBoundary.WaitForObjectOperationAsync(
+                () => queued, () => {
+                    frames++;
+                    queued = new(queued.Boundary with { LastQueuedSequence = 125 }, intent, 0);
+                    return Task.CompletedTask;
+                }, _ => frames >= 2, 123, 151199857, "Open sarcophagus"));
+            Assert.Equal(1, frames);
+            Assert.Contains(intent.ToString(), error.Message);
+            Assert.Contains("expected OperateObjectRequested for object 151199857", error.Message);
+        });
     }
 
-    [Theory]
-    [InlineData(0U)] [InlineData(151199858U)]
-    public async Task AnApproachCannotCompleteByOperatingAnotherTarget(uint target)
+    [Fact]
+    public async Task AnApproachCannotCompleteByOperatingAnotherTarget()
     {
-        var queued = new AcceptanceCommandBoundary.QueuedCommandObservation(ReadyNativeBoundary(), Command.IntentOneofCase.MoveRequested, 0);
-        var frames = 0;
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptanceCommandBoundary.WaitForObjectOperationAsync(
-            () => queued, () => {
-                frames++;
-                queued = new(queued.Boundary with { LastQueuedSequence = 125 }, Command.IntentOneofCase.OperateObjectRequested, target);
-                return Task.CompletedTask;
-            }, _ => frames >= 2, 123, 151199857, "Open sarcophagus"));
-        Assert.Equal(1, frames);
-        Assert.Contains($"for object {target}", error.Message);
-        Assert.Contains("expected OperateObjectRequested for object 151199857", error.Message);
+        uint[] cases = [0U, 151199858U];
+        await Assert.AllAsync(cases, async target => {
+            var queued = new AcceptanceCommandBoundary.QueuedCommandObservation(ReadyNativeBoundary(), Command.IntentOneofCase.MoveRequested, 0);
+            var frames = 0;
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptanceCommandBoundary.WaitForObjectOperationAsync(
+                () => queued, () => {
+                    frames++;
+                    queued = new(queued.Boundary with { LastQueuedSequence = 125 }, Command.IntentOneofCase.OperateObjectRequested, target);
+                    return Task.CompletedTask;
+                }, _ => frames >= 2, 123, 151199857, "Open sarcophagus"));
+            Assert.Equal(1, frames);
+            Assert.Contains($"for object {target}", error.Message);
+            Assert.Contains("expected OperateObjectRequested for object 151199857", error.Message);
+        });
     }
 
-    [Theory]
-    [InlineData(123UL)] [InlineData(124UL)]
-    public async Task AnApproachOrAnUnqueuedClickHasABoundedDeadlineWithItsLatestState(ulong sequence)
+    [Fact]
+    public async Task AnApproachOrAnUnqueuedClickHasABoundedDeadlineWithItsLatestState()
     {
-        var boundary = ReadyNativeBoundary() with { LastQueuedSequence = sequence, PendingCount = 1 };
-        boundary.Receipt!.ClientSequence = 123;
-        var queued = new AcceptanceCommandBoundary.QueuedCommandObservation(boundary, Command.IntentOneofCase.MoveRequested, 0);
-        var frames = 0;
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptanceCommandBoundary.WaitForObjectOperationAsync(
-            () => queued, () => {
-                frames++;
-                boundary.Snapshot!.Tick++;
-                return Task.CompletedTask;
-            }, _ => frames >= 2, 123, 151199857, "Open sarcophagus"));
-        Assert.Equal(2, frames);
-        Assert.Contains("timed out waiting for OperateObjectRequested for object 151199857", error.Message);
-        Assert.Contains("intent=MoveRequested", error.Message);
-        Assert.Contains($"queued={sequence}", error.Message);
-        Assert.Contains("receipt=123/6625", error.Message);
-        Assert.Contains("snapshotTick=6771", error.Message);
-        Assert.Contains("pending=1", error.Message);
+        ulong[] cases = [123UL, 124UL];
+        await Assert.AllAsync(cases, async sequence => {
+            var boundary = ReadyNativeBoundary() with { LastQueuedSequence = sequence, PendingCount = 1 };
+            boundary.Receipt!.ClientSequence = 123;
+            var queued = new AcceptanceCommandBoundary.QueuedCommandObservation(boundary, Command.IntentOneofCase.MoveRequested, 0);
+            var frames = 0;
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptanceCommandBoundary.WaitForObjectOperationAsync(
+                () => queued, () => {
+                    frames++;
+                    boundary.Snapshot!.Tick++;
+                    return Task.CompletedTask;
+                }, _ => frames >= 2, 123, 151199857, "Open sarcophagus"));
+            Assert.Equal(2, frames);
+            Assert.Contains("timed out waiting for OperateObjectRequested for object 151199857", error.Message);
+            Assert.Contains("intent=MoveRequested", error.Message);
+            Assert.Contains($"queued={sequence}", error.Message);
+            Assert.Contains("receipt=123/6625", error.Message);
+            Assert.Contains("snapshotTick=6771", error.Message);
+            Assert.Contains("pending=1", error.Message);
+        });
     }
 
     [Fact]
@@ -206,44 +215,52 @@ public sealed class AcceptanceCommandBoundaryTests
         Assert.True(AcceptanceCommandBoundary.HasLatestAppliedReceipt(13640, receipt, 275));
     }
 
-    [Theory]
-    [InlineData(0UL)] [InlineData(274UL)] [InlineData(276UL)]
-    public void AReceiptForAnotherOrUnqueuedCommandCannotCompleteArrival(ulong queued)
-        => Assert.False(AcceptanceCommandBoundary.HasLatestAppliedReceipt(13632,
-            new CommandResult {ClientSequence = 275, AppliedTick = 13632, Status = CommandStatus.Accepted}, queued));
+    [Fact]
+    public void AReceiptForAnotherOrUnqueuedCommandCannotCompleteArrival()
+    {
+        ulong[] cases = [0UL, 274UL, 276UL];
+        Assert.All(cases, queued => {
+            Assert.False(AcceptanceCommandBoundary.HasLatestAppliedReceipt(13632,
+                new CommandResult {ClientSequence = 275, AppliedTick = 13632, Status = CommandStatus.Accepted}, queued));
+        });
+    }
 
     [Fact]
     public void MissingReceiptDoesNotCompleteArrival()
         => Assert.False(AcceptanceCommandBoundary.HasLatestAppliedReceipt(13632, null, 275));
 
-    [Theory]
-    [InlineData(CommandStatus.Accepted)] [InlineData(CommandStatus.Duplicate)]
-    [InlineData(CommandStatus.Rejected)] [InlineData(CommandStatus.Rescheduled)]
-    public void BoundaryDoesNotReclassifyTheCallersReceiptOutcome(CommandStatus status)
-        => Assert.True(AcceptanceCommandBoundary.HasLatestAppliedReceipt(13632,
-            new CommandResult {ClientSequence = 275, AppliedTick = 13632, Status = status}, 275));
-
-    [Theory]
-    [InlineData(PlayerCombatMode.Attack)] [InlineData(PlayerCombatMode.GotHit)]
-    [InlineData(PlayerCombatMode.Block)] [InlineData(PlayerCombatMode.WalkNorthwards)]
-    public async Task ObjectApproachWaitsForRecoveryAndPlansFromTheNewPosition(PlayerCombatMode mode)
+    [Fact]
+    public void BoundaryDoesNotReclassifyTheCallersReceiptOutcome()
     {
-        var state = ReadyNativeBoundary();
-        state.Player!.CombatMode = mode;
-        state.Player.CurrentAction = new PlayerActionSnapshot { Kind = PlayerActionKind.Attack };
-        var frames = 0;
-        await AcceptanceCommandBoundary.WaitAsync(() => state, () => {
-            frames++;
-            state.Snapshot!.Tick++;
-            state.Player.CombatMode = PlayerCombatMode.Stand;
-            state.Player.CurrentAction = null;
-            state.Player.PositionX = 43;
-            return Task.CompletedTask;
-        }, _ => frames >= 2, "Native object approach");
+        CommandStatus[] cases = [CommandStatus.Accepted, CommandStatus.Duplicate, CommandStatus.Rejected, CommandStatus.Rescheduled];
+        Assert.All(cases, status => {
+            Assert.True(AcceptanceCommandBoundary.HasLatestAppliedReceipt(13632,
+                new CommandResult {ClientSequence = 275, AppliedTick = 13632, Status = status}, 275));
+        });
+    }
 
-        Assert.Equal(1, frames);
-        Assert.Equal(43, state.Player.PositionX);
-        Assert.Equal(6770UL, state.Snapshot!.Tick);
+    [Fact]
+    public async Task ObjectApproachWaitsForRecoveryAndPlansFromTheNewPosition()
+    {
+        PlayerCombatMode[] cases = [PlayerCombatMode.Attack, PlayerCombatMode.GotHit, PlayerCombatMode.Block, PlayerCombatMode.WalkNorthwards];
+        await Assert.AllAsync(cases, async mode => {
+            var state = ReadyNativeBoundary();
+            state.Player!.CombatMode = mode;
+            state.Player.CurrentAction = new PlayerActionSnapshot { Kind = PlayerActionKind.Attack };
+            var frames = 0;
+            await AcceptanceCommandBoundary.WaitAsync(() => state, () => {
+                frames++;
+                state.Snapshot!.Tick++;
+                state.Player.CombatMode = PlayerCombatMode.Stand;
+                state.Player.CurrentAction = null;
+                state.Player.PositionX = 43;
+                return Task.CompletedTask;
+            }, _ => frames >= 2, "Native object approach");
+
+            Assert.Equal(1, frames);
+            Assert.Equal(43, state.Player.PositionX);
+            Assert.Equal(6770UL, state.Snapshot!.Tick);
+        });
     }
 
     [Fact]
@@ -300,16 +317,17 @@ public sealed class AcceptanceCommandBoundaryTests
             _ => true, "Native object approach");
     }
 
-    [Theory]
-    [InlineData(CommandStatus.Accepted)] [InlineData(CommandStatus.Duplicate)]
-    [InlineData(CommandStatus.Rejected)] [InlineData(CommandStatus.Rescheduled)]
-    public async Task TerminalReceiptOutcomesDoNotKeepTheBoundaryWaiting(CommandStatus status)
+    [Fact]
+    public async Task TerminalReceiptOutcomesDoNotKeepTheBoundaryWaiting()
     {
-        var state = ReadyNativeBoundary();
-        state.Receipt!.Status = status;
-        await AcceptanceCommandBoundary.WaitAsync(() => state,
-            () => throw new InvalidOperationException("Receipt success belongs to the command's caller."),
-            _ => true, "Native object approach");
+        CommandStatus[] cases = [CommandStatus.Accepted, CommandStatus.Duplicate, CommandStatus.Rejected, CommandStatus.Rescheduled];
+        await Assert.AllAsync(cases, async status => {
+            var state = ReadyNativeBoundary();
+            state.Receipt!.Status = status;
+            await AcceptanceCommandBoundary.WaitAsync(() => state,
+                () => throw new InvalidOperationException("Receipt success belongs to the command's caller."),
+                _ => true, "Native object approach");
+        });
     }
 
     [Fact]
