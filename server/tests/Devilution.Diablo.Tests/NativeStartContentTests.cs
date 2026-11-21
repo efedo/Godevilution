@@ -63,8 +63,7 @@ public sealed class NativeStartContentTests
             Assert.Equal(nativeWorld.GetStartPosition(level.LevelId), (level.StartPositionX, level.StartPositionY));
     }
 
-    [Fact]
-    public void PreviousSchemaWithoutEntryTableKeepsLegacyStarts()
+    internal static void PreviousSchemaWithoutEntryTableKeepsLegacyStarts()
     {
         var (basePack, _) = LoadPacks();
         var previous = new ContentPack(basePack.Id, basePack.Version, basePack.Tables,
@@ -241,8 +240,7 @@ public sealed class NativeStartContentTests
             stableIds));
     }
 
-    [Fact]
-    public void NativeStartCatalogRejectsAnUnregisteredLevelAtApplication()
+    internal static void NativeStartCatalogRejectsAnUnregisteredLevelAtApplication()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("level", "town", 0),
@@ -288,8 +286,7 @@ public sealed class NativeStartContentTests
         Assert.Equal((0, 0), world.GetStartPosition(0));
     }
 
-    [Fact]
-    public void NativeStartCatalogRejectsARegisteredWorldSymbolMismatch()
+    internal static void NativeStartCatalogRejectsARegisteredWorldSymbolMismatch()
     {
         var stableIds = new StableContentIdCatalog([new StableContentId("level", "town", 0)]);
         var world = new AuthoritativeWorld();

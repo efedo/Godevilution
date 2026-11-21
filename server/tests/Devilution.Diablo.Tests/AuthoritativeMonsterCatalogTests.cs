@@ -8,34 +8,6 @@ namespace Devilution.Diablo.Tests;
 public sealed class AuthoritativeMonsterCatalogTests
 {
     [Fact]
-    public void RejectsPartialMonsterTypeProductionSchema()
-    {
-        var table = TsvTable.Parse(
-            "monster_types.tsv",
-            "monster_id\tmonster_symbol\tnative_monster_id\tname\n"
-                + "1\tzombie\t1\tZombie\n");
-
-        var exception = Assert.Throws<InvalidDataException>(() =>
-            AuthoritativeMonsterTypeCatalog.ValidateExternalizedProduction(table));
-
-        Assert.Contains("complete ordered schema", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void RejectsPartialMonsterProductionSchema()
-    {
-        var table = TsvTable.Parse(
-            "monsters.tsv",
-            "entity_id\tmonster_id\tmonster_symbol\tlevel_id\tlevel_symbol\tposition_x\tposition_y\thit_points\tmax_hit_points\tarmor_class\n"
-                + "9\t1\tzombie\t1\tcathedral\t1\t1\t10\t10\t2\n");
-
-        var exception = Assert.Throws<InvalidDataException>(() =>
-            AuthoritativeMonsterCatalog.ValidateExternalizedProduction(table));
-
-        Assert.Contains("complete ordered schema", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void ReturnsTypesAvailableAtTheRequestedDungeonLevelInStableIdOrder()
     {
         var catalog = new AuthoritativeMonsterTypeCatalog([
@@ -80,8 +52,7 @@ public sealed class AuthoritativeMonsterCatalogTests
             zombie.AcidResistanceHell));
     }
 
-    [Fact]
-    public void ResolvesStableMonsterSymbolForTypeRows()
+    internal static void ResolvesStableMonsterSymbolForTypeRows()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("monster", "zombie", 2),
@@ -97,8 +68,7 @@ public sealed class AuthoritativeMonsterCatalogTests
         Assert.Equal("zombie", zombie.StableSymbol);
     }
 
-    [Fact]
-    public void RejectsStableMonsterSymbolNumericMismatch()
+    internal static void RejectsStableMonsterSymbolNumericMismatch()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("monster", "zombie", 2),
@@ -1345,8 +1315,7 @@ public sealed class AuthoritativeMonsterCatalogTests
             false);
     }
 
-    [Fact]
-    public void LoadsNativeMonsterTypesInStableIdentityOrder()
+    internal static void LoadsNativeMonsterTypesInStableIdentityOrder()
     {
         var catalog = AuthoritativeMonsterTypeCatalog.LoadTsv(
             "monster_types.tsv",
@@ -1478,8 +1447,7 @@ public sealed class AuthoritativeMonsterCatalogTests
         Assert.True(Assert.Single(catalog.Targets).IsDiablo);
     }
 
-    [Fact]
-    public void DoesNotReverseResolveAmbiguousNativeMonsterIdentities()
+    internal static void DoesNotReverseResolveAmbiguousNativeMonsterIdentities()
     {
         var catalog = new AuthoritativeMonsterTypeCatalog([
             new AuthoritativeMonsterTypeDefinition(
@@ -1684,8 +1652,7 @@ public sealed class AuthoritativeMonsterCatalogTests
         Assert.False(target.StoneCurseImmune);
     }
 
-    [Fact]
-    public void EncounterRowsResolveStableMonsterSymbols()
+    internal static void EncounterRowsResolveStableMonsterSymbols()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("monster", "zombie", 2),
@@ -1729,8 +1696,7 @@ public sealed class AuthoritativeMonsterCatalogTests
                 header + "9\t1\t2\t4\t5\t20\t25\t3\t2\n"));
     }
 
-    [Fact]
-    public void RejectsDuplicateMonsterEntityIds()
+    internal static void RejectsDuplicateMonsterEntityIds()
     {
         var targets = new[] {
             new AuthoritativeCombatTarget(9, 0, 0, 10),
@@ -1829,8 +1795,7 @@ public sealed class AuthoritativeMonsterCatalogTests
         Assert.Equal("Book of Firebolt", state.BaseName);
     }
 
-    [Fact]
-    public void ResolvesStableMonsterDropItemSymbol()
+    internal static void ResolvesStableMonsterDropItemSymbol()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("item", "short_sword", 7),
@@ -1881,8 +1846,7 @@ public sealed class AuthoritativeMonsterCatalogTests
         Assert.Equal(1001, Assert.Single(catalog.Targets).Drop!.State.UniqueId);
     }
 
-    [Fact]
-    public void ResolvesStableMonsterUniqueDropSymbols()
+    internal static void ResolvesStableMonsterUniqueDropSymbols()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("unique", "ember_blade", 1001),

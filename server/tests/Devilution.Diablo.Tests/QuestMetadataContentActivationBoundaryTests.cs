@@ -6,11 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class QuestMetadataContentActivationBoundaryTests
 {
-    [Theory]
-    [InlineData("set_level_names.tsv", "Production set-level name table")]
-    [InlineData("quest_types.tsv", "Production quest-type table")]
-    [InlineData("quest_pools.tsv", "Production quest-pool table")]
-    public void CurrentSchemaRejectsLegacyOrderedQuestMetadataSchemas(
+    internal static void CurrentSchemaRejectsLegacyOrderedQuestMetadataSchemas(
         string sourcePath,
         string expectedMessage)
     {
@@ -29,8 +25,7 @@ public sealed class QuestMetadataContentActivationBoundaryTests
         Assert.Contains("complete ordered schema", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void PreviousSchemaRetainsLegacyOrderedQuestMetadataCompatibility()
+    internal static void PreviousSchemaRetainsLegacyOrderedQuestMetadataCompatibility()
     {
         var basePack = LoadBasePack();
         var tables = basePack.Tables

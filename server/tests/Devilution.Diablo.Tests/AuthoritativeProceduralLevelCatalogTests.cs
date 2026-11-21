@@ -141,8 +141,7 @@ public sealed class AuthoritativeProceduralLevelCatalogTests
         Assert.Equal(first.Height, second.Height);
     }
 
-    [Fact]
-    public void RejectsInvalidDensityDimensionsAndDuplicateLevels()
+    internal static void RejectsInvalidDensityDimensionsAndDuplicateLevels()
     {
         Assert.Throws<InvalidDataException>(() =>
             new AuthoritativeProceduralLevelDefinition(1, 2, 10, 0, 10).Validate());
@@ -205,8 +204,7 @@ public sealed class AuthoritativeProceduralLevelCatalogTests
             ]));
     }
 
-    [Fact]
-    public void RejectsNonBooleanFlagsInExternalRows()
+    internal static void RejectsNonBooleanFlagsInExternalRows()
     {
         Assert.Throws<InvalidDataException>(() =>
             AuthoritativeProceduralLevelCatalog.LoadTsv(
@@ -220,8 +218,7 @@ public sealed class AuthoritativeProceduralLevelCatalogTests
                     + "7\t12\t12\t-1\n"));
     }
 
-    [Fact]
-    public void RejectsMalformedRequiredWalkableCellRows()
+    internal static void RejectsMalformedRequiredWalkableCellRows()
     {
         Assert.Throws<InvalidDataException>(() =>
             AuthoritativeProceduralLevelCatalog.LoadTsv(

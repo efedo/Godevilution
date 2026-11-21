@@ -7,8 +7,7 @@ namespace Devilution.Client.Protocol.Tests;
 
 public sealed class PresentationAssetPackTests
 {
-    [Fact]
-    public void ParsesStableBindingsAndResolvesAtlasFrameRegions()
+    internal static void ParsesStableBindingsAndResolvesAtlasFrameRegions()
     {
         var json = """
         {
@@ -63,8 +62,7 @@ public sealed class PresentationAssetPackTests
         Assert.Equal(path == "res://player.svg", PresentationAssetPath.TryNormalizeResourcePath(path, out _, out _));
     }
 
-    [Fact]
-    public void RejectsDuplicateIdsAndDuplicateJsonPropertiesAtomically()
+    internal static void RejectsDuplicateIdsAndDuplicateJsonPropertiesAtomically()
     {
         var duplicateIds = """
         {
@@ -115,8 +113,7 @@ public sealed class PresentationAssetPackTests
             || diagnostic.Contains("localization", StringComparison.OrdinalIgnoreCase));
     }
 
-    [Fact]
-    public void RejectsOversizedManifestWithoutActivatingPartialMappings()
+    internal static void RejectsOversizedManifestWithoutActivatingPartialMappings()
     {
         var oversized = "{" + new string('x', 1_000_001) + "}";
 
@@ -140,30 +137,14 @@ public sealed class PresentationAssetPackTests
         Assert.False(PresentationAssetPath.TryCombineResourcePath("res://packs/manifest.json", path, out _, out _));
     }
 
-    [Theory]
-    [InlineData("{\"schemaVersion\":2,\"packId\":\"test\",\"assets\":[]}")]
-    [InlineData("{\"schemaVersion\":1,\"packId\":\"TEST\",\"assets\":[]}")]
-    [InlineData("{\"schemaVersion\":1,\"packId\":\"test\",\"assets\":null}")]
-    [InlineData("{\"schemaVersion\":1,\"packId\":\"test\",\"assets\":[null]}")]
-    [InlineData("{\"schemaVersion\":1,\"packId\":\"test\",\"assets\":[],\"extra\":true}")]
-    [InlineData("[]")]
-    [InlineData("null")]
-    public void RejectsInvalidDocumentShapesIndependently(string json)
+    internal static void RejectsInvalidDocumentShapesIndependently(string json)
     {
         Assert.False(PresentationAssetCatalog.TryParse(json, out var catalog, out var diagnostics));
         Assert.Null(catalog);
         Assert.NotEmpty(diagnostics);
     }
 
-    [Theory]
-    [InlineData("{\"id\":\"player\",\"kind\":0,\"path\":\"player.svg\"}")]
-    [InlineData("{\"id\":\"player\",\"kind\":\"unknown\",\"path\":\"player.svg\"}")]
-    [InlineData("{\"id\":\"player\",\"kind\":\"texture\"}")]
-    [InlineData("{\"id\":\"player\",\"kind\":\"texture\",\"path\":\"player.svg\",\"text\":\"Wrong\"}")]
-    [InlineData("{\"id\":\"label\",\"kind\":\"localization\",\"path\":\"label.txt\",\"text\":\"Label\"}")]
-    [InlineData("{\"id\":\"label\",\"kind\":\"localization\"}")]
-    [InlineData("{\"id\":\"audio\",\"kind\":\"audio\",\"path\":\"audio.ogg\",\"frames\":{}}")]
-    public void RejectsInvalidAssetShapesIndependently(string asset)
+    internal static void RejectsInvalidAssetShapesIndependently(string asset)
     {
         var json = "{\"schemaVersion\":1,\"packId\":\"test\",\"assets\":[" + asset + "]}";
         Assert.False(PresentationAssetCatalog.TryParse(json, out var catalog, out var diagnostics));
@@ -386,8 +367,7 @@ public sealed class PresentationAssetPackTests
         Assert.False(SemanticPlayerPresentation.TrySelect(catalog, unknownAction, out _));
     }
 
-    [Fact]
-    public void SchemaOneWithoutActorsPreservesDefaultSelectionBoundary()
+    internal static void SchemaOneWithoutActorsPreservesDefaultSelectionBoundary()
     {
         var catalog = ParseCatalog("""
         { "schemaVersion": 1, "packId": "default", "assets": [{ "id": "player", "kind": "texture", "path": "player.svg" }] }

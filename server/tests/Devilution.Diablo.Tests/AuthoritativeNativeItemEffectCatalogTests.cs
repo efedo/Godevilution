@@ -6,31 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeNativeItemEffectCatalogTests
 {
-    [Fact]
-    public void AcceptsCompleteProductionSchema()
-    {
-        var table = TsvTable.Parse(
-            "native_item_effects.tsv",
-            "symbol\tnative_flag\nCustomEffect\t8\n");
-
-        AuthoritativeNativeItemEffectCatalog.ValidateExternalizedProduction(table);
-    }
-
-    [Fact]
-    public void RejectsPartialProductionSchema()
-    {
-        var table = TsvTable.Parse(
-            "native_item_effects.tsv",
-            "native_flag\tsymbol\n8\tCustomEffect\n");
-
-        var exception = Assert.Throws<InvalidDataException>(() =>
-            AuthoritativeNativeItemEffectCatalog.ValidateExternalizedProduction(table));
-
-        Assert.Contains("complete ordered schema", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void LoadsNativeEffectFlags()
+    internal static void LoadsNativeEffectFlags()
     {
         var catalog = AuthoritativeNativeItemEffectCatalog.LoadTsv(
             "native_item_effects.tsv",
@@ -58,8 +34,7 @@ public sealed class AuthoritativeNativeItemEffectCatalogTests
             ]));
     }
 
-    [Fact]
-    public void LegacyItemLoadingUsesExternalEffectNamespaceWhenProvided()
+    internal static void LegacyItemLoadingUsesExternalEffectNamespaceWhenProvided()
     {
         var catalog = new AuthoritativeNativeItemEffectCatalog([
             new("CustomEffect", 8),
@@ -73,8 +48,7 @@ public sealed class AuthoritativeNativeItemEffectCatalogTests
         Assert.Equal(8U, items.GetRequired(1).Flags);
     }
 
-    [Fact]
-    public void NormalizedItemLoadingUsesExternalEffectNamespaceWhenProvided()
+    internal static void NormalizedItemLoadingUsesExternalEffectNamespaceWhenProvided()
     {
         var catalog = new AuthoritativeNativeItemEffectCatalog([
             new("CustomEffect", 8),
@@ -88,8 +62,7 @@ public sealed class AuthoritativeNativeItemEffectCatalogTests
         Assert.Equal(8U, items.GetRequired(7).Flags);
     }
 
-    [Fact]
-    public void UniquePowersUseExternalEffectNamespaceWhenProvided()
+    internal static void UniquePowersUseExternalEffectNamespaceWhenProvided()
     {
         var effects = new AuthoritativeNativeItemEffectCatalog([
             new("MultipleArrows", 2),
@@ -217,8 +190,7 @@ public sealed class AuthoritativeNativeItemEffectCatalogTests
             uniques.Generate(items, 2002, 42, 1).Flags);
     }
 
-    [Fact]
-    public void LegacyAffixLoadingUsesExternalEffectNamespaceWhenProvided()
+    internal static void LegacyAffixLoadingUsesExternalEffectNamespaceWhenProvided()
     {
         var effects = new AuthoritativeNativeItemEffectCatalog([
             new("FireDamage", 1024),

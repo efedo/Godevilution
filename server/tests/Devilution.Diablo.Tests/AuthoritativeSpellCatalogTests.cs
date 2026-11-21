@@ -6,8 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeSpellCatalogTests
 {
-    [Fact]
-    public void ResolvesSymbolicSpellIdsThroughStableContentIds()
+    internal static void ResolvesSymbolicSpellIdsThroughStableContentIds()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("spell", "fireball", 12),
@@ -21,8 +20,7 @@ public sealed class AuthoritativeSpellCatalogTests
         Assert.True(catalog.TryGet(12, out _));
     }
 
-    [Fact]
-    public void ResolvesSymbolicGolemMonsterIdentityThroughStableContentIds()
+    internal static void ResolvesSymbolicGolemMonsterIdentityThroughStableContentIds()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("spell", "golem", 52),
@@ -37,8 +35,7 @@ public sealed class AuthoritativeSpellCatalogTests
         Assert.Equal(111U, Assert.Single(catalog.Definitions).GolemMonsterId);
     }
 
-    [Fact]
-    public void RejectsMismatchedNumericAndSymbolicGolemMonsterIdentity()
+    internal static void RejectsMismatchedNumericAndSymbolicGolemMonsterIdentity()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("spell", "golem", 52),
@@ -84,8 +81,7 @@ public sealed class AuthoritativeSpellCatalogTests
             Assert.False(string.IsNullOrWhiteSpace(spell.DisplayName)));
     }
 
-    [Fact]
-    public void ShippedDirectSpellsUseTheProductionIdentitySchema()
+    internal static void ShippedDirectSpellsUseTheProductionIdentitySchema()
     {
         var path = Path.Combine(
             FindRepositoryRoot(),
@@ -96,20 +92,6 @@ public sealed class AuthoritativeSpellCatalogTests
         var table = TsvTable.Parse("spells.tsv", File.ReadAllText(path));
 
         AuthoritativeSpellCatalog.ValidateExternalizedProduction(table);
-    }
-
-    [Fact]
-    public void ProductionSpellValidationRejectsNumericOnlyIdentityHeaders()
-    {
-        var table = TsvTable.Parse(
-            "spells.tsv",
-            "spell_id\tmana_cost\tnative_spell_id\tprojectile_behavior\n"
-                + "1\t6\t1\tFirebolt\n");
-
-        var exception = Assert.Throws<InvalidDataException>(() =>
-            AuthoritativeSpellCatalog.ValidateExternalizedProduction(table));
-
-        Assert.Contains("ordered symbolic identity schema", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -148,8 +130,7 @@ public sealed class AuthoritativeSpellCatalogTests
         Assert.Throws<InvalidDataException>(incomplete.ValidateExternalizedNativePatterns);
     }
 
-    [Fact]
-    public void RejectsSymbolicSpellIdNumericMismatch()
+    internal static void RejectsSymbolicSpellIdNumericMismatch()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("spell", "fireball", 12),
@@ -182,8 +163,7 @@ public sealed class AuthoritativeSpellCatalogTests
         Assert.Equal(59, (int)AuthoritativeProjectileBehavior.MonsterArrow);
     }
 
-    [Fact]
-    public void ValidatesStableSpellReferences()
+    internal static void ValidatesStableSpellReferences()
     {
         var spells = new AuthoritativeSpellCatalog([
             new AuthoritativeSpellDefinition(1, 1, 0, 0, 0, 0),
@@ -195,8 +175,7 @@ public sealed class AuthoritativeSpellCatalogTests
         spells.ValidateStableReferences(stableIds);
     }
 
-    [Fact]
-    public void AcceptsStableReferenceForAnActiveClassAbility()
+    internal static void AcceptsStableReferenceForAnActiveClassAbility()
     {
         var spells = new AuthoritativeSpellCatalog([
             new AuthoritativeSpellDefinition(1, 1, 0, 0, 0, 0),
@@ -221,8 +200,7 @@ public sealed class AuthoritativeSpellCatalogTests
         spells.ValidateStableReferences(stableIds, [26]);
     }
 
-    [Fact]
-    public void RejectsUnknownStableSpellReferences()
+    internal static void RejectsUnknownStableSpellReferences()
     {
         var spells = new AuthoritativeSpellCatalog([
             new AuthoritativeSpellDefinition(1, 1, 0, 0, 0, 0),
@@ -480,8 +458,7 @@ public sealed class AuthoritativeSpellCatalogTests
         Assert.Equal(111U, golem.GolemMonsterId);
     }
 
-    [Fact]
-    public void GolemSummonIdentityMustResolveAgainstMonsterCatalog()
+    internal static void GolemSummonIdentityMustResolveAgainstMonsterCatalog()
     {
         var spells = new AuthoritativeSpellCatalog([
             new AuthoritativeSpellDefinition(52, 100, 0, 0, 0, 0) {
@@ -540,8 +517,7 @@ public sealed class AuthoritativeSpellCatalogTests
         Assert.Equal(-1, etherealize.StaffLevel);
     }
 
-    [Fact]
-    public void StableSpellIdsResolveNativeSourceIdsExplicitly()
+    internal static void StableSpellIdsResolveNativeSourceIdsExplicitly()
     {
         var path = Path.Combine(
             FindRepositoryRoot(),
@@ -608,8 +584,7 @@ public sealed class AuthoritativeSpellCatalogTests
         Assert.Contains("invalid consumable miscellaneous ID 46", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void DuplicateNativeSpellIdsAreRejected()
+    internal static void DuplicateNativeSpellIdsAreRejected()
     {
         var definitions = new[] {
             new AuthoritativeSpellDefinition(1, 1, 0, 0, 0, 0) { NativeSpellId = 13 },

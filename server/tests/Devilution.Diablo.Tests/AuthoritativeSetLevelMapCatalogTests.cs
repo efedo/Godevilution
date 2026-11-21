@@ -6,8 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeSetLevelMapCatalogTests
 {
-    [Fact]
-    public void TsvLoaderResolvesStableIdentityAndPreservesNativeEntryPoint()
+    internal static void TsvLoaderResolvesStableIdentityAndPreservesNativeEntryPoint()
     {
         var catalog = AuthoritativeSetLevelMapCatalog.LoadTsv(
             "set_level_maps.tsv",

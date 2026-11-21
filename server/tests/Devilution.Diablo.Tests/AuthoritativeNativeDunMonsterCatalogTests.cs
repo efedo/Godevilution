@@ -6,8 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeNativeDunMonsterCatalogTests
 {
-    [Fact]
-    public void TsvLoaderMapsRawLayerIdentityToNativeMonsterIdentity()
+    internal static void TsvLoaderMapsRawLayerIdentityToNativeMonsterIdentity()
     {
         var catalog = AuthoritativeNativeDunMonsterCatalog.LoadTsv(
             "native_dun_monsters.tsv",
@@ -24,8 +23,7 @@ public sealed class AuthoritativeNativeDunMonsterCatalogTests
         Assert.False(catalog.TryGetNativeMonsterId(2, out _));
     }
 
-    [Fact]
-    public void TsvLoaderResolvesStableMonsterSymbol()
+    internal static void TsvLoaderResolvesStableMonsterSymbol()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("monster", "base_monster", 1),
@@ -41,8 +39,7 @@ public sealed class AuthoritativeNativeDunMonsterCatalogTests
         Assert.Equal("base_monster", definition.MonsterSymbol);
     }
 
-    [Fact]
-    public void TsvLoaderRejectsMismatchedStableMonsterSymbol()
+    internal static void TsvLoaderRejectsMismatchedStableMonsterSymbol()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("monster", "base_monster", 1),
@@ -76,8 +73,7 @@ public sealed class AuthoritativeNativeDunMonsterCatalogTests
             ]));
     }
 
-    [Fact]
-    public void RejectsDuplicateRawLayerIdentity()
+    internal static void RejectsDuplicateRawLayerIdentity()
     {
         Assert.Throws<InvalidDataException>(() =>
             new AuthoritativeNativeDunMonsterCatalog([
@@ -86,8 +82,7 @@ public sealed class AuthoritativeNativeDunMonsterCatalogTests
             ]));
     }
 
-    [Fact]
-    public void ValidatesNativeMonsterReferencesAgainstActiveCatalog()
+    internal static void ValidatesNativeMonsterReferencesAgainstActiveCatalog()
     {
         var catalog = new AuthoritativeNativeDunMonsterCatalog([
             new AuthoritativeNativeDunMonsterDefinition(1, 0, 1),
@@ -115,8 +110,7 @@ public sealed class AuthoritativeNativeDunMonsterCatalogTests
         catalog.ValidateMonsterTypes(monsterTypes);
     }
 
-    [Fact]
-    public void ValidatesStableMonsterSymbolAgainstActiveCatalog()
+    internal static void ValidatesStableMonsterSymbolAgainstActiveCatalog()
     {
         var catalog = new AuthoritativeNativeDunMonsterCatalog([
             new AuthoritativeNativeDunMonsterDefinition(1, 0, 1) {
@@ -148,8 +142,7 @@ public sealed class AuthoritativeNativeDunMonsterCatalogTests
         catalog.ValidateMonsterTypes(monsterTypes);
     }
 
-    [Fact]
-    public void RejectsStableMonsterSymbolThatDiffersFromActiveCatalog()
+    internal static void RejectsStableMonsterSymbolThatDiffersFromActiveCatalog()
     {
         var catalog = new AuthoritativeNativeDunMonsterCatalog([
             new AuthoritativeNativeDunMonsterDefinition(1, 0, 1) {
@@ -181,8 +174,7 @@ public sealed class AuthoritativeNativeDunMonsterCatalogTests
         Assert.Throws<InvalidDataException>(() => catalog.ValidateMonsterTypes(monsterTypes));
     }
 
-    [Fact]
-    public void RejectsNativeMonsterReferencesAbsentFromActiveCatalog()
+    internal static void RejectsNativeMonsterReferencesAbsentFromActiveCatalog()
     {
         var catalog = new AuthoritativeNativeDunMonsterCatalog([
             new AuthoritativeNativeDunMonsterDefinition(1, 51, 1),

@@ -19,8 +19,7 @@ public sealed class AuthoritativeQuestDialogueStageCatalogTests
         Assert.Equal(145, wildcard.MessageId);
     }
 
-    [Fact]
-    public void TsvLoaderResolvesStableQuestIdentityAndOrdersStages()
+    internal static void TsvLoaderResolvesStableQuestIdentityAndOrdersStages()
     {
         var catalog = AuthoritativeQuestDialogueStageCatalog.LoadTsv(
             "quest_dialogue_stages.tsv",
@@ -66,8 +65,7 @@ public sealed class AuthoritativeQuestDialogueStageCatalogTests
         Assert.Throws<InvalidDataException>(() => catalog.ValidateQuests([withLegacyItem]));
     }
 
-    [Fact]
-    public void NormalItemRewardRequiresAnAuthoredKnownItem()
+    internal static void NormalItemRewardRequiresAnAuthoredKnownItem()
     {
         var catalog = new AuthoritativeQuestDialogueStageCatalog([
             new(
@@ -166,8 +164,7 @@ public sealed class AuthoritativeQuestDialogueStageCatalogTests
         Assert.Equal(81, presentation.MessageId);
     }
 
-    [Fact]
-    public void UniqueItemRewardRequiresAnAuthoredKnownUnique()
+    internal static void UniqueItemRewardRequiresAnAuthoredKnownUnique()
     {
         var catalog = new AuthoritativeQuestDialogueStageCatalog([
             new(

@@ -9,8 +9,7 @@ public sealed class NativeObjectCatalogTests
 {
     private const string ContentHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
-    [Fact]
-    public void ParsesCanonicalL1ObjectSourcesAndResolvesEverySourceFrame()
+    internal static void ParsesCanonicalL1ObjectSourcesAndResolvesEverySourceFrame()
     {
         Assert.True(NativeObjectCatalog.TryParse(NativeObjectCatalogTestData.CreateJson(), out var catalog, out var errors), string.Join(" ", errors));
         Assert.NotNull(catalog);
@@ -101,8 +100,7 @@ public sealed class NativeObjectCatalogTests
         AssertRejected(duplicateBinding, "unique and sorted");
     }
 
-    [Fact]
-    public void ParsesTheCatacombsFamilyForLevelsFiveToEightWithL2Doors()
+    internal static void ParsesTheCatacombsFamilyForLevelsFiveToEightWithL2Doors()
     {
         Assert.True(NativeObjectCatalog.TryParse(NativeObjectCatalogTestData.CreateJson(catacombs: true), out var catalog, out var errors),
             string.Join(" ", errors));

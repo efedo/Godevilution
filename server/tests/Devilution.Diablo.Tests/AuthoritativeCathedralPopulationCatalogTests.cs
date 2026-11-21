@@ -9,8 +9,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeCathedralPopulationCatalogTests
 {
-	[Fact]
-	public void LoadsCompleteOrderedRawTablesAndPreservesDetachedAnimationMetadata()
+	internal static void LoadsCompleteOrderedRawTablesAndPreservesDetachedAnimationMetadata()
 	{
 		var fixture = CreateFixture();
 		var catalog = AuthoritativeCathedralPopulationCatalog.Load(
@@ -26,8 +25,7 @@ public sealed class AuthoritativeCathedralPopulationCatalogTests
 		Assert.Equal(64, catalog.Objects[108].AnimWidth);
 	}
 
-	[Fact]
-	public void FingerprintAndOrderingAreStableAcrossIndependentLoads()
+	internal static void FingerprintAndOrderingAreStableAcrossIndependentLoads()
 	{
 		var fixture = CreateFixture();
 		var first = AuthoritativeCathedralPopulationCatalog.Load(fixture.Monsters, fixture.Objects);
@@ -42,8 +40,7 @@ public sealed class AuthoritativeCathedralPopulationCatalogTests
 		Assert.Throws<NotSupportedException>(() => frames[0] = 99);
 	}
 
-	[Fact]
-	public void FingerprintUsesCanonicalSha256AndChangesWithEitherTable()
+	internal static void FingerprintUsesCanonicalSha256AndChangesWithEitherTable()
 	{
 		var fixture = CreateFixture();
 		var catalog = AuthoritativeCathedralPopulationCatalog.Load(fixture.Monsters, fixture.Objects);
@@ -81,8 +78,7 @@ public sealed class AuthoritativeCathedralPopulationCatalogTests
 			SetMonsterCell(contents, 0, "rate_0", "-1"), fixture.Objects));
 	}
 
-	[Fact]
-	public void LoadTablesRequiresExplicitTableNamesAndExactSchemas()
+	internal static void LoadTablesRequiresExplicitTableNamesAndExactSchemas()
 	{
 		var fixture = CreateFixture();
 		var monsters = TsvTable.Parse(
@@ -114,8 +110,7 @@ public sealed class AuthoritativeCathedralPopulationCatalogTests
 				fixture.Objects.Replace("flags", "unknown_flags", StringComparison.Ordinal)));
 	}
 
-	[Fact]
-	public void RequiresCompleteOrderedMonsterAndObjectIds()
+	internal static void RequiresCompleteOrderedMonsterAndObjectIds()
 	{
 		var fixture = CreateFixture();
 

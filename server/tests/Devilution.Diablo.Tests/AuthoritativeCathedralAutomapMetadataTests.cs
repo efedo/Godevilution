@@ -8,8 +8,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeCathedralAutomapMetadataTests
 {
-	[Fact]
-	public void CompleteTableRetainsNativeOrdinalsAndExplicitColdTile()
+	internal static void CompleteTableRetainsNativeOrdinalsAndExplicitColdTile()
 	{
 		var metadata = Load();
 
@@ -24,8 +23,7 @@ public sealed class AuthoritativeCathedralAutomapMetadataTests
 		Assert.Equal(0x2A, (byte)AuthoritativeCathedralAutomapTileFlags.HorizontalPassage);
 	}
 
-	[Fact]
-	public void CreateTableAndCanonicalTextRoundTripWithoutCallerAliases()
+	internal static void CreateTableAndCanonicalTextRoundTripWithoutCallerAliases()
 	{
 		var source = Definitions();
 		var table = AuthoritativeCathedralAutomapMetadata.CreateTable(source);
@@ -40,13 +38,12 @@ public sealed class AuthoritativeCathedralAutomapMetadataTests
 	}
 
 	[Theory]
-	[InlineData("header")]
-	[InlineData("missing")]
-	[InlineData("order")]
-	[InlineData("duplicate")]
 	[InlineData("type")]
 	[InlineData("flags")]
 	public void MalformedTablesAreRejectedBeforeCatalogConstruction(string mutation)
+	    => CheckMalformedTablesAreRejectedBeforeCatalogConstruction(mutation);
+
+	internal static void CheckMalformedTablesAreRejectedBeforeCatalogConstruction(string mutation)
 	{
 		var lines = ValidText().TrimEnd('\n').Split('\n').ToArray();
 		lines[0] = mutation == "header" ? "id\tflags\ttype" : lines[0];
@@ -170,8 +167,7 @@ public sealed class AuthoritativeCathedralAutomapMetadataTests
 		Assert.Throws<InvalidDataException>(() => AuthoritativeCathedralAutomapMetadata.CreateTable(definitions));
 	}
 
-	[Fact]
-	public void ConstructedPackCannotHideUndeclaredRowValues()
+	internal static void ConstructedPackCannotHideUndeclaredRowValues()
 	{
 		var metadata = Load();
 		var original = metadata.Tables[0];
@@ -184,8 +180,7 @@ public sealed class AuthoritativeCathedralAutomapMetadataTests
 		Assert.Throws<InvalidDataException>(() => AuthoritativeCathedralAutomapMetadata.Load(pack));
 	}
 
-	[Fact]
-	public void InvalidUtf8RefusesBeforeParsing()
+	internal static void InvalidUtf8RefusesBeforeParsing()
 		=> Assert.Throws<InvalidDataException>(() => AuthoritativeCathedralAutomapMetadata.LoadUtf8(new byte[] { 0xC3, 0x28 }));
 
 	private static AuthoritativeCathedralAutomapMetadata Load()

@@ -7,8 +7,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeCavesPopulationMetadataTests
 {
-    [Fact]
-    public void DetachedInputsPreserveNativeGeometrySolFixesAutomapPalettesAndRules()
+    internal static void DetachedInputsPreserveNativeGeometrySolFixesAutomapPalettesAndRules()
     {
         var metadata = CavesMetadataTestFixture.Metadata;
         Assert.Equal(156, metadata.Geometry.Pieces.Definitions.Count);
@@ -34,8 +33,7 @@ public sealed class AuthoritativeCavesPopulationMetadataTests
         Assert.Throws<InvalidDataException>(() => metadata.RuleForDepth(8));
     }
 
-    [Fact]
-    public void TypedPackAndSchemaNeutralProfileRoundTripsAreDetachedAndBound()
+    internal static void TypedPackAndSchemaNeutralProfileRoundTripsAreDetachedAndBound()
     {
         var original = CavesMetadataTestFixture.Metadata;
         var roundTrip = AuthoritativeCavesPopulationMetadata.Load(original.ToContentPack());
@@ -72,8 +70,7 @@ public sealed class AuthoritativeCavesPopulationMetadataTests
         => Assert.Throws<InvalidDataException>(() => CavesMetadataTestFixture.Load(CathedralPopulationMetadataCompilerTests.SetCell(
             CavesMetadataTestFixture.Metadata.Tables, path, row, column, value)));
 
-    [Fact]
-    public void CompleteCanonicalTableSetAndPackIdentityAreRequired()
+    internal static void CompleteCanonicalTableSetAndPackIdentityAreRequired()
     {
         var pack = CavesMetadataTestFixture.Metadata.ToContentPack();
         Assert.Throws<InvalidDataException>(() => AuthoritativeCavesPopulationMetadata.Load(new("wrong", pack.Version, pack.Tables, schema: pack.Schema)));

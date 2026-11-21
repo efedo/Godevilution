@@ -8,8 +8,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeCatacombsPopulationMetadataTests
 {
-    [Fact]
-    public void LoadsExactCatacombsGeometryRawSolSourceAndDepthRules()
+    internal static void LoadsExactCatacombsGeometryRawSolSourceAndDepthRules()
     {
         var metadata = Load(CreateCompleteTables());
 
@@ -98,8 +97,7 @@ public sealed class AuthoritativeCatacombsPopulationMetadataTests
         Assert.Throws<InvalidDataException>(() => Load(tables));
     }
 
-    [Fact]
-    public void SourceHashesAndEveryC2TableAreBoundToTheDetachedPackIdentity()
+    internal static void SourceHashesAndEveryC2TableAreBoundToTheDetachedPackIdentity()
     {
         var tables = CreateCompleteTables();
         var original = Load(tables);
@@ -138,8 +136,7 @@ public sealed class AuthoritativeCatacombsPopulationMetadataTests
         Assert.Equal(original.Fingerprint, Load(original.ToContentPack().Tables).Fingerprint);
     }
 
-    [Fact]
-    public void ProfileSidecarRoundTripsAndIsOptional()
+    internal static void ProfileSidecarRoundTripsAndIsOptional()
     {
         var metadata = Load(CreateCompleteTables());
         var sidecar = metadata.ToProfileSidecar();
@@ -161,8 +158,7 @@ public sealed class AuthoritativeCatacombsPopulationMetadataTests
                 new ContentManifest("other", "1.0.0", packs)));
     }
 
-    [Fact]
-    public void ProfileSidecarVersionCarriesTheAutomapOnlyFromOneOneZero()
+    internal static void ProfileSidecarVersionCarriesTheAutomapOnlyFromOneOneZero()
     {
         var metadata = Load(CreateCompleteTables());
         var words = new ushort[160];

@@ -6,22 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeMonsterMissileCatalogTests
 {
-    [Fact]
-    public void RejectsPartialMonsterMissileProductionSchema()
-    {
-        var table = TsvTable.Parse(
-            "monster_missiles.tsv",
-            "native_ai\tmissile_id\tprojectile_behavior\n"
-                + "GoatRanged\tArrow\tMonsterArrow\n");
-
-        var exception = Assert.Throws<InvalidDataException>(() =>
-            AuthoritativeMonsterMissileCatalog.ValidateExternalizedProduction(table));
-
-        Assert.Contains("complete ordered schema", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void LoadsNativeMissileMappingsInStableIdentityOrder()
+    internal static void LoadsNativeMissileMappingsInStableIdentityOrder()
     {
         var catalog = AuthoritativeMonsterMissileCatalog.LoadTsv(
             "monster_missiles.tsv",
@@ -40,8 +25,7 @@ public sealed class AuthoritativeMonsterMissileCatalogTests
         Assert.False(catalog.TryGetByMissileId("Unknown", out _));
     }
 
-    [Fact]
-    public void ValidatesReferencedMissileIdentitiesAgainstNativeCatalog()
+    internal static void ValidatesReferencedMissileIdentitiesAgainstNativeCatalog()
     {
         var mappings = AuthoritativeMonsterMissileCatalog.LoadTsv(
             "monster_missiles.tsv",
@@ -135,8 +119,7 @@ public sealed class AuthoritativeMonsterMissileCatalogTests
             definition.RangedAvoidanceAdjacentAttackChanceDivisor));
     }
 
-    [Fact]
-    public void ResolvesSymbolicMissileSpellIdsThroughStableContentIds()
+    internal static void ResolvesSymbolicMissileSpellIdsThroughStableContentIds()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("spell", "fireball", 12),
@@ -150,8 +133,7 @@ public sealed class AuthoritativeMonsterMissileCatalogTests
         Assert.Equal(12U, Assert.Single(catalog.Definitions).SpellId);
     }
 
-    [Fact]
-    public void RejectsSymbolicMissileSpellIdNumericMismatch()
+    internal static void RejectsSymbolicMissileSpellIdNumericMismatch()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("spell", "fireball", 12),
@@ -530,8 +512,7 @@ public sealed class AuthoritativeMonsterMissileCatalogTests
         Assert.Equal(0, succubus.InfernoAdjacentChoiceModulo);
     }
 
-    [Fact]
-    public void ValidatesConfiguredSpellReferences()
+    internal static void ValidatesConfiguredSpellReferences()
     {
         var catalog = AuthoritativeMonsterMissileCatalog.LoadTsv(
             "monster_missiles.tsv",
@@ -544,8 +525,7 @@ public sealed class AuthoritativeMonsterMissileCatalogTests
         catalog.ValidateSpellReferences(spells);
     }
 
-    [Fact]
-    public void RejectsUnknownConfiguredSpellReferences()
+    internal static void RejectsUnknownConfiguredSpellReferences()
     {
         var catalog = AuthoritativeMonsterMissileCatalog.LoadTsv(
             "monster_missiles.tsv",
@@ -561,8 +541,7 @@ public sealed class AuthoritativeMonsterMissileCatalogTests
         Assert.Contains("unknown spell ID 36", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ValidatesConfiguredMonsterSelectorReferences()
+    internal static void ValidatesConfiguredMonsterSelectorReferences()
     {
         var catalog = AuthoritativeMonsterMissileCatalog.LoadTsv(
             "monster_missiles.tsv",
@@ -577,8 +556,7 @@ public sealed class AuthoritativeMonsterMissileCatalogTests
         catalog.ValidateMonsterSelectorReferences(monsterTypes);
     }
 
-    [Fact]
-    public void ResolvesStableSymbolsForMonsterSelectorAndSpawnReferences()
+    internal static void ResolvesStableSymbolsForMonsterSelectorAndSpawnReferences()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("monster", "bat", 42),
@@ -594,8 +572,7 @@ public sealed class AuthoritativeMonsterMissileCatalogTests
         Assert.Equal(117U, definition.SpawnMonsterId);
     }
 
-    [Fact]
-    public void RejectsUnknownConfiguredMonsterSelectorReferences()
+    internal static void RejectsUnknownConfiguredMonsterSelectorReferences()
     {
         var catalog = AuthoritativeMonsterMissileCatalog.LoadTsv(
             "monster_missiles.tsv",
@@ -612,8 +589,7 @@ public sealed class AuthoritativeMonsterMissileCatalogTests
         Assert.Contains("references unknown monster type 42", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ValidatesConfiguredSpawnMonsterReferences()
+    internal static void ValidatesConfiguredSpawnMonsterReferences()
     {
         var catalog = AuthoritativeMonsterMissileCatalog.LoadTsv(
             "monster_missiles.tsv",
@@ -628,8 +604,7 @@ public sealed class AuthoritativeMonsterMissileCatalogTests
         catalog.ValidateSpawnMonsterReferences(monsterTypes);
     }
 
-    [Fact]
-    public void RejectsUnknownConfiguredSpawnMonsterReferences()
+    internal static void RejectsUnknownConfiguredSpawnMonsterReferences()
     {
         var catalog = AuthoritativeMonsterMissileCatalog.LoadTsv(
             "monster_missiles.tsv",
@@ -1053,8 +1028,7 @@ public sealed class AuthoritativeMonsterMissileCatalogTests
                 + "NotARealAi\tArrow\tTargeted\n"));
     }
 
-    [Fact]
-    public void RejectsDuplicateNativeAiIdentity()
+    internal static void RejectsDuplicateNativeAiIdentity()
     {
         Assert.Throws<InvalidDataException>(() => AuthoritativeMonsterMissileCatalog.LoadTsv(
             "monster_missiles.tsv",

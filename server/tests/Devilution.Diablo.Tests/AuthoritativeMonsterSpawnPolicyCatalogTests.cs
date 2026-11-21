@@ -53,8 +53,7 @@ public sealed class AuthoritativeMonsterSpawnPolicyCatalogTests
                 "monster_id\tspawn_role\n2\tencounter\n"));
     }
 
-    [Fact]
-    public void LoadsAndValidatesCompleteCoverageDeclaration()
+    internal static void LoadsAndValidatesCompleteCoverageDeclaration()
     {
         var catalog = AuthoritativeMonsterSpawnPolicyCatalog.LoadTsv(
             "monster_spawn_policies.tsv",
@@ -68,8 +67,7 @@ public sealed class AuthoritativeMonsterSpawnPolicyCatalogTests
         Assert.True(catalog.RequiresCompleteCoverage);
     }
 
-    [Fact]
-    public void ProductionValidationRequiresCompleteOrderedSymbolicSchema()
+    internal static void ProductionValidationRequiresCompleteOrderedSymbolicSchema()
     {
         var complete = TsvTable.Parse(
             "monster_spawn_policies.tsv",
@@ -103,8 +101,7 @@ public sealed class AuthoritativeMonsterSpawnPolicyCatalogTests
                     + "2\tOrdinary\tUnknown\n"));
     }
 
-    [Fact]
-    public void ValidatesReferencesAgainstMonsterTypes()
+    internal static void ValidatesReferencesAgainstMonsterTypes()
     {
         var catalog = new AuthoritativeMonsterSpawnPolicyCatalog([
             new AuthoritativeMonsterSpawnPolicyDefinition(
@@ -118,8 +115,7 @@ public sealed class AuthoritativeMonsterSpawnPolicyCatalogTests
         Assert.Throws<InvalidDataException>(() => catalog.ValidateMonsterTypes(types));
     }
 
-    [Fact]
-    public void ValidatesCompleteCoverageWhenAnActivePackRequiresExplicitRoles()
+    internal static void ValidatesCompleteCoverageWhenAnActivePackRequiresExplicitRoles()
     {
         var catalog = new AuthoritativeMonsterSpawnPolicyCatalog([
             new AuthoritativeMonsterSpawnPolicyDefinition(

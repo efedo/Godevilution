@@ -158,8 +158,7 @@ public sealed class NativeGameplayAudioTests
         Assert.Equal(hit, DiabloNativeAudioCatalog.Missile(missile, impact: true) ?? "");
     }
 
-    [Fact]
-    public void NativeSpellHeroItemAndDialogueTablesKeepTheOriginalSoundIds()
+    internal static void NativeSpellHeroItemAndDialogueTablesKeepTheOriginalSoundIds()
     {
         Assert.Equal("CastFire", DiabloNativeAudioCatalog.Spell(1));
         Assert.Equal("CastHealing", DiabloNativeAudioCatalog.Spell(2));

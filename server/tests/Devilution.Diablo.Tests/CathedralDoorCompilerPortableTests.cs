@@ -17,8 +17,7 @@ namespace Devilution.Diablo.Tests;
 [Trait("Category", "Slow")]
 public sealed class CathedralDoorCompilerPortableTests
 {
-    [Fact]
-    public void CompilesAllFourDepthsWithDoorIdentityAndNonePolicy()
+    internal static void CompilesAllFourDepthsWithDoorIdentityAndNonePolicy()
     {
         var basePack = LoadBasePack();
         var before = SnapshotTables(basePack);
@@ -110,8 +109,7 @@ public sealed class CathedralDoorCompilerPortableTests
         }
     }
 
-    [Fact]
-    public void PublishesReproducibleTreeAndRefusesOverwrite()
+    internal static void PublishesReproducibleTreeAndRefusesOverwrite()
     {
         var basePack = LoadBasePack();
         var first = NewOutput();

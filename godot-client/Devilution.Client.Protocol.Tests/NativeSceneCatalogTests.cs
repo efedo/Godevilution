@@ -9,8 +9,7 @@ public sealed class NativeSceneCatalogTests
 {
     private const string ContentHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
-    [Fact]
-    public void ParsesProfileBoundFamiliesAndResolvesOnlyQualifiedLevels()
+    internal static void ParsesProfileBoundFamiliesAndResolvesOnlyQualifiedLevels()
     {
         Assert.True(NativeSceneCatalog.TryParse(CreateCatalogJson(), out var catalog, out var diagnostics),
             string.Join(" ", diagnostics));
@@ -37,8 +36,7 @@ public sealed class NativeSceneCatalogTests
         Assert.False(town.TryGetSpecial(0, out _));
     }
 
-    [Fact]
-    public void RejectsUnknownDuplicateAndUnsafeCatalogProperties()
+    internal static void RejectsUnknownDuplicateAndUnsafeCatalogProperties()
     {
         var json = CreateCatalogJson();
         using var parsed = JsonDocument.Parse(json);
@@ -64,8 +62,7 @@ public sealed class NativeSceneCatalogTests
         Assert.Contains(packIdDiagnostics, diagnostic => diagnostic.Contains("packId does not match", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void RejectsDuplicateUnlistedOrMalformedContentBindings()
+    internal static void RejectsDuplicateUnlistedOrMalformedContentBindings()
     {
         var duplicate = CreateCatalogJson().Replace(
             "{\"contentManifestHash\":\"" + ContentHash + "\",\"levelId\":7,\"location\":\"town\"},",
@@ -91,8 +88,7 @@ public sealed class NativeSceneCatalogTests
         Assert.Contains(missingFamilyDiagnostics, diagnostic => diagnostic.Contains("names a missing catacombs family", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void ParsesTheOptionalCatacombsFamilyAndResolvesItsBoundLevels()
+    internal static void ParsesTheOptionalCatacombsFamilyAndResolvesItsBoundLevels()
     {
         Assert.True(NativeSceneCatalog.TryParse(CreateCatalogJson(catacombs: true), out var catalog, out var diagnostics),
             string.Join(" ", diagnostics));

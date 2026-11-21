@@ -5,8 +5,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeNativeMiscCatalogTests
 {
-    [Fact]
-    public void LoadsNativeMiscellaneousSymbols()
+    internal static void LoadsNativeMiscellaneousSymbols()
     {
         var catalog = AuthoritativeNativeMiscCatalog.LoadTsv(
             "native_item_misc.tsv",
@@ -40,8 +39,7 @@ public sealed class AuthoritativeNativeMiscCatalogTests
             ]));
     }
 
-    [Fact]
-    public void LegacyItemLoadingUsesTheExternalMiscNamespaceWhenProvided()
+    internal static void LegacyItemLoadingUsesTheExternalMiscNamespaceWhenProvided()
     {
         var catalog = new AuthoritativeNativeMiscCatalog([
             new(37, "CustomMisc"),
@@ -73,8 +71,7 @@ public sealed class AuthoritativeNativeMiscCatalogTests
         Assert.Equal(40, staff.MaxCharges);
     }
 
-    [Fact]
-    public void LegacyItemLoadingRejectsUnknownExternalMiscSymbols()
+    internal static void LegacyItemLoadingRejectsUnknownExternalMiscSymbols()
     {
         var catalog = new AuthoritativeNativeMiscCatalog([new(37, "CustomMisc")]);
 

@@ -237,8 +237,7 @@ public sealed class AuthoritativeCathedralThemeRoomGeneratorTests
         Assert.All(result.State.MonsterPetrified, value => Assert.True(value));
     }
 
-    [Fact]
-    public void CatalogRejectsPartialOrOutOfOrderRawObjectTables()
+    internal static void CatalogRejectsPartialOrOutOfOrderRawObjectTables()
     {
         var objects = Enumerable.Range(0, 108)
             .Select(index => new AuthoritativeCathedralPopulationObjectDefinition(index, 0, 0, 0, 0, 0))

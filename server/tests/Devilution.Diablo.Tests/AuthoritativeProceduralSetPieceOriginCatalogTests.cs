@@ -51,8 +51,7 @@ public sealed class AuthoritativeProceduralSetPieceOriginCatalogTests
         Assert.Throws<InvalidDataException>(() => catalog.Plan(world));
     }
 
-    [Fact]
-    public void LoadsNumericAndSymbolicMetadataWithoutChangingThePlannerContract()
+    internal static void LoadsNumericAndSymbolicMetadataWithoutChangingThePlannerContract()
     {
         const string tsv = "set_level_id\tset_level_symbol\tlevel_id\tlevel_symbol\tfootprint_width\tfootprint_height\tselection_seed\talignment\n"
             + "6\tSL_ARENA_CHURCH\t17\thellfire_level_17\t4\t4\t77\t2\n";

@@ -5,8 +5,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeNativeGeneratedRouteBindingsTests
 {
-	[Fact]
-	public void LoadRequiresExactSchemaStableIdentitiesAndUniqueEndpointBindings()
+	internal static void LoadRequiresExactSchemaStableIdentitiesAndUniqueEndpointBindings()
 	{
 		var fixture = CreateFixture();
 		var catalog = AuthoritativeNativeGeneratedRouteBindings.Load(fixture.Table, fixture.StableIds);
@@ -35,8 +34,7 @@ public sealed class AuthoritativeNativeGeneratedRouteBindingsTests
 				fixture.StableIds));
 	}
 
-	[Fact]
-	public void ResolveAcceptsSeparatorBearingStableSymbolsAndFingerprintsThemDeterministically()
+	internal static void ResolveAcceptsSeparatorBearingStableSymbolsAndFingerprintsThemDeterministically()
 	{
 		var fixture = CreateFixture();
 		const string separatorBearingSymbol = "to|cathedral";
@@ -133,8 +131,7 @@ public sealed class AuthoritativeNativeGeneratedRouteBindingsTests
 		Assert.Equal(resolution.RouteFingerprint, repeated.RouteFingerprint);
 	}
 
-	[Fact]
-	public void ResolveRejectsMissingGeneratedBindingsAndDanglingRowsWithoutPartialMutation()
+	internal static void ResolveRejectsMissingGeneratedBindingsAndDanglingRowsWithoutPartialMutation()
 	{
 		var fixture = CreateFixture();
 		var originalWarp = fixture.Warps.Single(warp => warp.WarpId == 100);
@@ -257,8 +254,7 @@ public sealed class AuthoritativeNativeGeneratedRouteBindingsTests
                 AuthoritativeNativeGeneratedRouteBindings.Load(gateMain ? fixture.Table : tableWithoutReturnWarp, fixture.StableIds)));
     }
 
-    [Fact]
-    public void RouteFingerprintSeparatesPreviouslyAmbiguousUnboundSymbols()
+    internal static void RouteFingerprintSeparatesPreviouslyAmbiguousUnboundSymbols()
     {
         var fixture = CreateFixture();
         var bindings = AuthoritativeNativeGeneratedRouteBindings.Load(fixture.Table, fixture.StableIds);

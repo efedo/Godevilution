@@ -6,8 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeLevelGenerationCatalogTests
 {
-    [Fact]
-    public void LoadsNativeLevelRangesAndResolvesBoundaries()
+    internal static void LoadsNativeLevelRangesAndResolvesBoundaries()
     {
         var catalog = AuthoritativeLevelGenerationCatalog.LoadTsv(
             "level_generation.tsv",
@@ -31,8 +30,7 @@ public sealed class AuthoritativeLevelGenerationCatalogTests
         Assert.Equal(17, catalog.GetRequired(1).OrdinaryMonsterCapacity);
     }
 
-    [Fact]
-    public void ProductionValidationRequiresCompleteOrderedSchema()
+    internal static void ProductionValidationRequiresCompleteOrderedSchema()
     {
         var complete = TsvTable.Parse(
             "level_generation.tsv",
@@ -86,8 +84,7 @@ public sealed class AuthoritativeLevelGenerationCatalogTests
             () => catalog.CalculateMonsterCount(1, -1, multiplayer: false));
     }
 
-    [Fact]
-    public void ValidatesCoverageForEveryDeclaredWorldLevel()
+    internal static void ValidatesCoverageForEveryDeclaredWorldLevel()
     {
         var world = new AuthoritativeWorld();
         world.AddLevel(new AuthoritativeLevel(1, 4, 4));

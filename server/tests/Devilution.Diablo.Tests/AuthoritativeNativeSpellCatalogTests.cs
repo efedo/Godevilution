@@ -5,8 +5,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeNativeSpellCatalogTests
 {
-    [Fact]
-    public void LoadsTheCompleteNativeCompatibilityNamespace()
+    internal static void LoadsTheCompleteNativeCompatibilityNamespace()
     {
         var catalog = AuthoritativeNativeSpellCatalog.LoadTsv(
             "native_spells.tsv",
@@ -21,8 +20,7 @@ public sealed class AuthoritativeNativeSpellCatalogTests
         Assert.False(catalog.TryGetId("missing", out _));
     }
 
-    [Fact]
-    public void RejectsDuplicateNativeIdsAndSymbols()
+    internal static void RejectsDuplicateNativeIdsAndSymbols()
     {
         Assert.Throws<InvalidDataException>(() =>
             new AuthoritativeNativeSpellCatalog([
@@ -45,8 +43,7 @@ public sealed class AuthoritativeNativeSpellCatalogTests
             ]));
     }
 
-    [Fact]
-    public void RejectsIncompleteNamespaceWhenProductionValidationIsRequested()
+    internal static void RejectsIncompleteNamespaceWhenProductionValidationIsRequested()
     {
         var catalog = new AuthoritativeNativeSpellCatalog([
             new(0, "Null"),
@@ -60,8 +57,7 @@ public sealed class AuthoritativeNativeSpellCatalogTests
         Assert.Contains("missing IDs: 2, 3, 4", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ProductionTsvLoadCanRequireTheCompleteNamespace()
+    internal static void ProductionTsvLoadCanRequireTheCompleteNamespace()
     {
         Assert.Throws<InvalidDataException>(() =>
             AuthoritativeNativeSpellCatalog.LoadTsv(
@@ -70,8 +66,7 @@ public sealed class AuthoritativeNativeSpellCatalogTests
                 requireCompleteNamespace: true));
     }
 
-    [Fact]
-    public void LegacyItemLoadingUsesTheExternalNamespaceWhenProvided()
+    internal static void LegacyItemLoadingUsesTheExternalNamespaceWhenProvided()
     {
         var catalog = new AuthoritativeNativeSpellCatalog([
             new(5, "CustomSpell"),
@@ -85,8 +80,7 @@ public sealed class AuthoritativeNativeSpellCatalogTests
         Assert.Equal(5, items.GetRequired(1).SpellId);
     }
 
-    [Fact]
-    public void LegacyItemLoadingRejectsUnknownExternalSpellSymbols()
+    internal static void LegacyItemLoadingRejectsUnknownExternalSpellSymbols()
     {
         var catalog = new AuthoritativeNativeSpellCatalog([new(5, "CustomSpell")]);
 

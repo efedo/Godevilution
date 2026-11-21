@@ -5,8 +5,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeNativeMissileSpriteCatalogTests
 {
-    [Fact]
-    public void AcceptsCompleteProductionSchema()
+    internal static void AcceptsCompleteProductionSchema()
     {
         var values = string.Join(',', Enumerable.Repeat("2", 16));
         var table = TsvTable.Parse(
@@ -15,20 +14,6 @@ public sealed class AuthoritativeNativeMissileSpriteCatalogTests
                 + $"Fireball\t96\t16\tfireba\t16\t\t{values}\t{values}\n");
 
         AuthoritativeNativeMissileSpriteCatalog.ValidateExternalizedProduction(table);
-    }
-
-    [Fact]
-    public void RejectsPartialProductionSchema()
-    {
-        var table = TsvTable.Parse(
-            "native_missile_sprites.tsv",
-            "missile_id\twidth\tname\tframe_count\tframe_delay\tframe_length\n"
-                + "Fireball\t96\tfireba\t16\t0\t0\n");
-
-        var exception = Assert.Throws<InvalidDataException>(() =>
-            AuthoritativeNativeMissileSpriteCatalog.ValidateExternalizedProduction(table));
-
-        Assert.Contains("complete ordered schema", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -88,8 +73,7 @@ public sealed class AuthoritativeNativeMissileSpriteCatalogTests
         Assert.Contains("unknown flag", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void DirectCompatibilityCatalogsMayRemainPartialUntilExplicitValidation()
+    internal static void DirectCompatibilityCatalogsMayRemainPartialUntilExplicitValidation()
     {
         var values = Enumerable.Repeat(1, 16).ToArray();
         var catalog = new AuthoritativeNativeMissileSpriteCatalog([

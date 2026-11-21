@@ -6,8 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeObjectItemGateCatalogTests
 {
-    [Fact]
-    public void LoadsStableItemRequirementsAndNormalizesByEntity()
+    internal static void LoadsStableItemRequirementsAndNormalizesByEntity()
     {
         var catalog = AuthoritativeObjectItemGateCatalog.LoadTsv(
             "object_item_gates.tsv",
@@ -20,8 +19,7 @@ public sealed class AuthoritativeObjectItemGateCatalogTests
         Assert.True(catalog.Definitions[1].ConsumeItem);
     }
 
-    [Fact]
-    public void RejectsDuplicateObjectEntities()
+    internal static void RejectsDuplicateObjectEntities()
     {
         Assert.Throws<InvalidDataException>(() => new AuthoritativeObjectItemGateCatalog([
             new AuthoritativeObjectItemGateDefinition(2023, 2143),

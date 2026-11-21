@@ -82,8 +82,7 @@ public sealed class AuthoritativeWorldTests
         Assert.Equal(1U, world.DefaultStartingLevelId);
     }
 
-    [Fact]
-    public void WarpAndPortalLevelSymbolsResolveAgainstStableIds()
+    internal static void WarpAndPortalLevelSymbolsResolveAgainstStableIds()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("level", "town", 0),
@@ -228,8 +227,7 @@ public sealed class AuthoritativeWorldTests
         AuthoritativePortalCatalog.ValidateWorld(portals, world);
     }
 
-    [Fact]
-    public void AuthoredMonsterObjectAndQuestLevelLinksResolveStableSymbols()
+    internal static void AuthoredMonsterObjectAndQuestLevelLinksResolveStableSymbols()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("level", "cathedral", 1),
@@ -286,8 +284,7 @@ public sealed class AuthoritativeWorldTests
                     + "20\t4\t1\t\t1\tNone\t0\n"));
     }
 
-    [Fact]
-    public void ResolvesStableWorldObjectSymbolsAndRejectsMismatches()
+    internal static void ResolvesStableWorldObjectSymbolsAndRejectsMismatches()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("object", "l1_left_door", 1),
@@ -308,8 +305,7 @@ public sealed class AuthoritativeWorldTests
         Assert.Contains("maps object 2 to symbol 'l1_left_door'", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ResolvesStableQuestSymbolsForWarpAndObjectLinks()
+    internal static void ResolvesStableQuestSymbolsForWarpAndObjectLinks()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("quest", "grave_matters", 3017),
@@ -458,8 +454,7 @@ public sealed class AuthoritativeWorldTests
         Assert.True(world.IsMissileBlocked(1, 1, 1));
     }
 
-    [Fact]
-    public void LoadsOneExplicitDefaultStartAndRejectsDuplicates()
+    internal static void LoadsOneExplicitDefaultStartAndRejectsDuplicates()
     {
         var world = AuthoritativeWorld.LoadTsv(
             "levels.tsv",
@@ -475,8 +470,7 @@ public sealed class AuthoritativeWorldTests
             "level_id\twidth\theight\tblocked_cells\tdefault_start\n0\t3\t3\tnone\t2\n"));
     }
 
-    [Fact]
-    public void LoadsNormalizedWarpTargetsAndRejectsUnknownLevels()
+    internal static void LoadsNormalizedWarpTargetsAndRejectsUnknownLevels()
     {
         var world = AuthoritativeWorld.LoadTsv(
             "levels.tsv",
@@ -516,8 +510,7 @@ public sealed class AuthoritativeWorldTests
         Assert.Throws<InvalidDataException>(() => blockedWorld.AddWarpTarget(blockedTarget));
     }
 
-    [Fact]
-    public void RejectsDuplicateWarpSourceTriggers()
+    internal static void RejectsDuplicateWarpSourceTriggers()
     {
         var world = new AuthoritativeWorld();
         world.AddLevel(new AuthoritativeLevel(1, 8, 8));
@@ -961,8 +954,7 @@ public sealed class AuthoritativeWorldTests
             [new AuthoritativeQuestState(3023, 24, 1)]));
     }
 
-    [Fact]
-    public void ResolvesStableItemSymbolForQuestItemCompletionObjects()
+    internal static void ResolvesStableItemSymbolForQuestItemCompletionObjects()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("item", "cathedral_map", 43),

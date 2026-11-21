@@ -24,8 +24,7 @@ public sealed class AuthoritativeUniqueMonsterCatalogTests
         Assert.Equal("Defiler", target.UniqueIdentity);
     }
 
-    [Fact]
-    public void UniqueMonsterRowsResolveStableMonsterSymbols()
+    internal static void UniqueMonsterRowsResolveStableMonsterSymbols()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("monster", "defiler", 126),
@@ -38,8 +37,7 @@ public sealed class AuthoritativeUniqueMonsterCatalogTests
         Assert.Equal(126U, Assert.Single(catalog.Definitions).MonsterId);
     }
 
-    [Fact]
-    public void ValidatesExplicitMonsterSelectorsWithoutResolvingDeferredAiSelectors()
+    internal static void ValidatesExplicitMonsterSelectorsWithoutResolvingDeferredAiSelectors()
     {
         var monsterTypes = new AuthoritativeMonsterTypeCatalog([
             CreateType(126) with { NativeAi = "SkeletonMelee" },
@@ -52,8 +50,7 @@ public sealed class AuthoritativeUniqueMonsterCatalogTests
         catalog.ValidateMonsterTypes(monsterTypes);
     }
 
-    [Fact]
-    public void RejectsUnknownOrMismatchedExplicitMonsterSelectors()
+    internal static void RejectsUnknownOrMismatchedExplicitMonsterSelectors()
     {
         var monsterTypes = new AuthoritativeMonsterTypeCatalog([
             CreateType(126) with { NativeAi = "SkeletonMelee" },

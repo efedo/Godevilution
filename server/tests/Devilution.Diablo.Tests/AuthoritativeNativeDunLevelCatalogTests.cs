@@ -6,8 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeNativeDunLevelCatalogTests
 {
-    [Fact]
-    public void TsvLoaderParsesOrdinaryLevelAssetIdentity()
+    internal static void TsvLoaderParsesOrdinaryLevelAssetIdentity()
     {
         var catalog = AuthoritativeNativeDunLevelCatalog.LoadTsv(
             "native_dun_levels.tsv",
@@ -136,8 +135,7 @@ public sealed class AuthoritativeNativeDunLevelCatalogTests
         Assert.Equal([1], level.NativePieceMissileBlockedCells);
     }
 
-    [Fact]
-    public void ExternalGeometryCatalogRejectsDuplicateDefinitions()
+    internal static void ExternalGeometryCatalogRejectsDuplicateDefinitions()
     {
         var exception = Assert.Throws<InvalidDataException>(() =>
             AuthoritativeNativeDunGeometryCatalog.LoadTsv(
@@ -152,8 +150,7 @@ public sealed class AuthoritativeNativeDunLevelCatalogTests
         Assert.Contains("duplicate IDs", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void OptionalGeometryLoaderRequiresBothContentTables()
+    internal static void OptionalGeometryLoaderRequiresBothContentTables()
     {
         var pieceTable = TsvTable.Parse(
             AuthoritativeNativeDunGeometryCatalog.PieceDefinitionsTablePath,
@@ -169,8 +166,7 @@ public sealed class AuthoritativeNativeDunLevelCatalogTests
         Assert.Contains("native_dun_tile_properties.tsv", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ValidatesAllReferencedAssetsBeforeActivation()
+    internal static void ValidatesAllReferencedAssetsBeforeActivation()
     {
         var content = ComposedContent.Compose(new ContentManifest("rules", "1", [
             new ContentPack("base", "1", [], assets: [

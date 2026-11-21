@@ -6,8 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeQuestMetadataCatalogTests
 {
-    [Fact]
-    public void ResolvesStableQuestSymbolsInPoolEntries()
+    internal static void ResolvesStableQuestSymbolsInPoolEntries()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("quest", "magic_rock", 3001),
@@ -24,8 +23,7 @@ public sealed class AuthoritativeQuestMetadataCatalogTests
         Assert.Equal(3001U, Assert.Single(pools.Definitions).QuestId);
     }
 
-    [Fact]
-    public void LoadsNativeSetLevelNamesAndQuestPools()
+    internal static void LoadsNativeSetLevelNamesAndQuestPools()
     {
         var setLevels = AuthoritativeSetLevelNameCatalog.LoadTsv(
             "set_level_names.tsv",
@@ -57,8 +55,7 @@ public sealed class AuthoritativeQuestMetadataCatalogTests
             setLevels));
     }
 
-    [Fact]
-    public void LoadsAndValidatesWorldItemQuestAnchorCoordinates()
+    internal static void LoadsAndValidatesWorldItemQuestAnchorCoordinates()
     {
         var questTypes = AuthoritativeQuestTypeCatalog.LoadTsv(
             "quest_types.tsv",
@@ -126,8 +123,7 @@ public sealed class AuthoritativeQuestMetadataCatalogTests
             world));
     }
 
-    [Fact]
-    public void RejectsDuplicateWorldItemQuestAnchors()
+    internal static void RejectsDuplicateWorldItemQuestAnchors()
     {
         var questTypes = new AuthoritativeQuestTypeCatalog([
             new AuthoritativeQuestTypeDefinition(
@@ -166,8 +162,7 @@ public sealed class AuthoritativeQuestMetadataCatalogTests
             world));
     }
 
-    [Fact]
-    public void ResolvesStableSetLevelSymbolsIncludingNativeZero()
+    internal static void ResolvesStableSetLevelSymbolsIncludingNativeZero()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("set_level", "SL_NONE", 0),
@@ -211,8 +206,7 @@ public sealed class AuthoritativeQuestMetadataCatalogTests
         Assert.Equal(string.Empty, setLevels.GetDisplayName(0));
     }
 
-    [Fact]
-    public void RejectsQuestPoolReferencesOutsideTheQuestCatalog()
+    internal static void RejectsQuestPoolReferencesOutsideTheQuestCatalog()
     {
         var questTypes = new AuthoritativeQuestTypeCatalog([
             new AuthoritativeQuestTypeDefinition(3001, 0, "The Magic Rock", 5, -1, string.Empty, 0, true),

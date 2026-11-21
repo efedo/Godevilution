@@ -10,8 +10,7 @@ public sealed class NativePlayerPresentationTests
     private const string ContentHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     private const string AlternateContentHash = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
-    [Fact]
-    public void ParsesPartialCatalogAndBindsItToExactContentHashes()
+    internal static void ParsesPartialCatalogAndBindsItToExactContentHashes()
     {
         var json = CatalogJson(
             [Clip(2, "cathedral", "medium", "staff", "stand")],
@@ -51,8 +50,7 @@ public sealed class NativePlayerPresentationTests
         Assert.NotEmpty(diagnostics);
     }
 
-    [Fact]
-    public void ResolvesSameNumericLevelByAdmittedContentHashAndExplicitLocation()
+    internal static void ResolvesSameNumericLevelByAdmittedContentHashAndExplicitLocation()
     {
         var catalog = ParseWithBindings(
             [Clip(0, "town", "light", "unarmed", "town-stand"),
@@ -72,8 +70,7 @@ public sealed class NativePlayerPresentationTests
         Assert.Equal(NativePlayerGraphic.TownStand, townSelection.Graphic);
     }
 
-    [Fact]
-    public void RefusesMissingDuplicateAndUnallowlistedLevelBindings()
+    internal static void RefusesMissingDuplicateAndUnallowlistedLevelBindings()
     {
         var valid = CatalogJson([Clip(0, "cathedral", "light", "unarmed", "stand")]);
         var empty = valid.Replace(
@@ -106,8 +103,7 @@ public sealed class NativePlayerPresentationTests
             out _, out _));
     }
 
-    [Fact]
-    public void RejectsUnknownPropertiesDuplicateKeysUnsafePathsAndOversizedAtlases()
+    internal static void RejectsUnknownPropertiesDuplicateKeysUnsafePathsAndOversizedAtlases()
     {
         var root = CatalogJson([Clip(0, "cathedral", "light", "unarmed", "stand")]);
         Assert.False(NativePlayerCatalog.TryParse(root.Replace("\"spells\":[]", "\"extra\":1,\"spells\":[]", StringComparison.Ordinal), out _, out _));

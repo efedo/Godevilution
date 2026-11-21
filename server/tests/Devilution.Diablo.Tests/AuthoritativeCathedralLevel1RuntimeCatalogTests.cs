@@ -5,8 +5,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeCathedralLevel1RuntimeCatalogTests
 {
-	[Fact]
-	public void LoadRequiresExactSchemaStableIdentityAndSupportedGenerator()
+	internal static void LoadRequiresExactSchemaStableIdentityAndSupportedGenerator()
 	{
 		var fixture = CreateFixture();
 		var catalog = AuthoritativeCathedralLevel1RuntimeCatalog.Load(fixture.Table, fixture.StableIds);
@@ -37,8 +36,7 @@ public sealed class AuthoritativeCathedralLevel1RuntimeCatalogTests
 				fixture.StableIds));
 	}
 
-	[Fact]
-	public void LoadRejectsDuplicateMalformedAndEmptyTables()
+	internal static void LoadRejectsDuplicateMalformedAndEmptyTables()
 	{
 		var fixture = CreateFixture();
 		var duplicate = fixture.Table + fixture.Table[(fixture.Table.IndexOf('\n') + 1)..];

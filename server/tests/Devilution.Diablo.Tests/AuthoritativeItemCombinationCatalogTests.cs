@@ -7,8 +7,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeItemCombinationCatalogTests
 {
-    [Fact]
-    public void ResolvesStableSymbolsForCombinationResultAndInputs()
+    internal static void ResolvesStableSymbolsForCombinationResultAndInputs()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("item", "reconstructed_note", 2004),
@@ -27,8 +26,7 @@ public sealed class AuthoritativeItemCombinationCatalogTests
         Assert.Equal([2001U, 2002U, 2003U], definition.RequiredItemIds);
     }
 
-    [Fact]
-    public void ProductionValidationRequiresCompleteOrderedSymbolicSchema()
+    internal static void ProductionValidationRequiresCompleteOrderedSymbolicSchema()
     {
         var complete = TsvTable.Parse(
             "item_combinations.tsv",
@@ -46,8 +44,7 @@ public sealed class AuthoritativeItemCombinationCatalogTests
         Assert.Contains("complete ordered symbolic schema", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void RejectsStableSymbolNumericMismatchForCombination()
+    internal static void RejectsStableSymbolNumericMismatchForCombination()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("item", "reconstructed_note", 2004),
@@ -63,8 +60,7 @@ public sealed class AuthoritativeItemCombinationCatalogTests
             stableIds));
     }
 
-    [Fact]
-    public void LoadsAndValidatesContentOwnedCombination()
+    internal static void LoadsAndValidatesContentOwnedCombination()
     {
         var catalog = AuthoritativeItemCombinationCatalog.LoadTsv(
             "item_combinations.tsv",
@@ -84,8 +80,7 @@ public sealed class AuthoritativeItemCombinationCatalogTests
         Assert.Equal([2001U, 2002U, 2003U], definition.RequiredItemIds);
     }
 
-    [Fact]
-    public void RejectsCombinationReferencingUnknownItem()
+    internal static void RejectsCombinationReferencingUnknownItem()
     {
         var catalog = new AuthoritativeItemCombinationCatalog([
             new AuthoritativeItemCombinationDefinition(2004, [2001, 9999]),

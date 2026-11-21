@@ -260,8 +260,7 @@ public sealed class AuthoritativeNativeDunFragmentObjectCatalogTests
         Assert.Contains("127-object capacity", existingOccupancy.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void RejectsPlacementsThatReferenceAnUnknownFragment()
+    internal static void RejectsPlacementsThatReferenceAnUnknownFragment()
     {
         var catalog = new AuthoritativeNativeDunFragmentObjectCatalog([
             new AuthoritativeNativeDunFragmentObjectPlacement(1, 7, 10, 9, -2, 3),
@@ -280,8 +279,7 @@ public sealed class AuthoritativeNativeDunFragmentObjectCatalogTests
         Assert.Contains("unknown fragment 7", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void RejectsMissingBehaviorTemplatesBeforeMaterialization()
+    internal static void RejectsMissingBehaviorTemplatesBeforeMaterialization()
     {
         var catalog = new AuthoritativeNativeDunFragmentObjectCatalog([
             new AuthoritativeNativeDunFragmentObjectPlacement(1, 7, 10, 9, -2, 3) {

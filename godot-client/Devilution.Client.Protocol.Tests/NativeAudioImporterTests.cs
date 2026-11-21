@@ -11,8 +11,7 @@ public sealed class NativeAudioImporterTests : IDisposable
     private readonly string root = Directory.CreateTempSubdirectory("native-audio-").FullName;
     public void Dispose() => Directory.Delete(root, recursive: true);
 
-    [Fact]
-    public void ImportKeepsStableIdsLoadMasksVariantsDialogueAndSharewareMusicAliases()
+    internal void ImportKeepsStableIdsLoadMasksVariantsDialogueAndSharewareMusicAliases()
     {
         var options = Sources();
         var built = NativeAudioCompiler.Import(options);

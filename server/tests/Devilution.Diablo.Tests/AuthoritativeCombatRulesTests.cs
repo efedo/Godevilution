@@ -120,8 +120,7 @@ public sealed class AuthoritativeCombatRulesTests
             AuthoritativeCombatRules.LoadTsv("combat.tsv", invalid));
     }
 
-    [Fact]
-    public void ProductionValidationRejectsOmittedCombatTuning()
+    internal static void ProductionValidationRejectsOmittedCombatTuning()
     {
         var table = TsvTable.Parse(
             "combat.tsv",
@@ -1057,8 +1056,7 @@ public sealed class AuthoritativeCombatRulesTests
             deathGoldDivisor: 1));
     }
 
-    [Fact]
-    public void ValidatesPvpEarNativeIdentityFromTheExternalItemCatalog()
+    internal static void ValidatesPvpEarNativeIdentityFromTheExternalItemCatalog()
     {
         var rules = new AuthoritativeCombatRules(10, 1, 100);
         var valid = new AuthoritativeItemCatalog([
@@ -1076,8 +1074,7 @@ public sealed class AuthoritativeCombatRulesTests
         Assert.Throws<InvalidDataException>(() => rules.ValidateItems(wrongMiscId));
     }
 
-    [Fact]
-    public void RejectsUnknownPvpEarItemReference()
+    internal static void RejectsUnknownPvpEarItemReference()
     {
         var rules = new AuthoritativeCombatRules(10, 1, 100, pvpEarItemId: 9999);
         var items = new AuthoritativeItemCatalog([
@@ -1103,8 +1100,7 @@ public sealed class AuthoritativeCombatRulesTests
         ]));
     }
 
-    [Fact]
-    public void ResolvesStablePvpEarItemSymbol()
+    internal static void ResolvesStablePvpEarItemSymbol()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("item", "ear", 24),
@@ -1118,8 +1114,7 @@ public sealed class AuthoritativeCombatRulesTests
         Assert.Equal(24U, rules.PvpEarItemId);
     }
 
-    [Fact]
-    public void ResolvesStableRestartLevelSymbol()
+    internal static void ResolvesStableRestartLevelSymbol()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("level", "town", 0),

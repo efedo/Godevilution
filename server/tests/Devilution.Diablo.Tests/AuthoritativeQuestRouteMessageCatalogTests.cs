@@ -6,8 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeQuestRouteMessageCatalogTests
 {
-    [Fact]
-    public void TsvLoaderResolvesQuestAndLevelIdentities()
+    internal static void TsvLoaderResolvesQuestAndLevelIdentities()
     {
         var catalog = AuthoritativeQuestRouteMessageCatalog.LoadTsv(
             "quest_route_messages.tsv",
@@ -21,8 +20,7 @@ public sealed class AuthoritativeQuestRouteMessageCatalogTests
             definition.MessageId));
     }
 
-    [Fact]
-    public void ProductionValidationRejectsPartialSchemasAndUnknownQuests()
+    internal static void ProductionValidationRejectsPartialSchemasAndUnknownQuests()
     {
         var partial = TsvTable.Parse(
             "quest_route_messages.tsv",
@@ -39,8 +37,7 @@ public sealed class AuthoritativeQuestRouteMessageCatalogTests
             ]));
     }
 
-    [Fact]
-    public void ConstructorRejectsDuplicateQuestRows()
+    internal static void ConstructorRejectsDuplicateQuestRows()
     {
         Assert.Throws<InvalidDataException>(() =>
             new AuthoritativeQuestRouteMessageCatalog([

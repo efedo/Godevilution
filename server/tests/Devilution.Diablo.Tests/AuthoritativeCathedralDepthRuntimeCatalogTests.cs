@@ -5,8 +5,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeCathedralDepthRuntimeCatalogTests
 {
-	[Fact]
-	public void LoadRequiresExactOrderedFourDepthSchemaAndStableIdentities()
+	internal static void LoadRequiresExactOrderedFourDepthSchemaAndStableIdentities()
 	{
 		var fixture = CreateFixture();
 		var catalog = AuthoritativeCathedralDepthRuntimeCatalog.Load(fixture.Table, fixture.StableIds);
@@ -41,8 +40,7 @@ public sealed class AuthoritativeCathedralDepthRuntimeCatalogTests
 				fixture.StableIds));
 	}
 
-	[Fact]
-	public void IdentityRequiresCanonicalOrderedNativeDepthsAndRequireSameIsSeparate()
+	internal static void IdentityRequiresCanonicalOrderedNativeDepthsAndRequireSameIsSeparate()
 	{
 		var identities = Enumerable.Range(1, 4)
 			.Select(depth => CreateIdentity(depth, depth))

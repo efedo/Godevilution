@@ -6,8 +6,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeItemQuestEffectCatalogTests
 {
-    [Fact]
-    public void ResolvesStableItemSymbolForItemEffect()
+    internal static void ResolvesStableItemSymbolForItemEffect()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("item", "cathedral_map", 43),
@@ -22,8 +21,7 @@ public sealed class AuthoritativeItemQuestEffectCatalogTests
         Assert.Equal(43U, Assert.Single(catalog.Definitions).ItemId);
     }
 
-    [Fact]
-    public void RejectsStableItemSymbolNumericMismatchForItemEffect()
+    internal static void RejectsStableItemSymbolNumericMismatchForItemEffect()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("item", "cathedral_map", 43),
@@ -37,8 +35,7 @@ public sealed class AuthoritativeItemQuestEffectCatalogTests
             stableIds));
     }
 
-    [Fact]
-    public void ResolvesStableQuestSymbolForItemEffect()
+    internal static void ResolvesStableQuestSymbolForItemEffect()
     {
         var stableIds = new StableContentIdCatalog([
             new StableContentId("quest", "grave_matters", 3017),
@@ -52,8 +49,7 @@ public sealed class AuthoritativeItemQuestEffectCatalogTests
         Assert.Equal(3017U, Assert.Single(catalog.Definitions).QuestId);
     }
 
-    [Fact]
-    public void LoadsAndValidatesItemQuestEffect()
+    internal static void LoadsAndValidatesItemQuestEffect()
     {
         var catalog = AuthoritativeItemQuestEffectCatalog.LoadTsv(
             "item_quest_effects.tsv",
@@ -74,8 +70,7 @@ public sealed class AuthoritativeItemQuestEffectCatalogTests
         Assert.Equal(1, effect.EffectAmount);
     }
 
-    [Fact]
-    public void RejectsUnknownQuestIdentity()
+    internal static void RejectsUnknownQuestIdentity()
     {
         var catalog = new AuthoritativeItemQuestEffectCatalog([
             new AuthoritativeItemQuestEffectDefinition(

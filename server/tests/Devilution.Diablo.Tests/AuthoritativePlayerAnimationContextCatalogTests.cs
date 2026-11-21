@@ -1,10 +1,25 @@
 using Devilution.Diablo;
 using Xunit;
+using Devilution.Tests;
+using static Devilution.Tests.CatalogAssertion;
+using static Devilution.Tests.CatalogConformance;
 
 namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativePlayerAnimationContextCatalogTests
 {
+    [Fact]
+    public void CatalogRowsConform()
+        => Verify(new CatalogCases("AuthoritativePlayerAnimationContextCatalog",
+        [
+            Check(References, AuthoritativePlayerAnimationContextCatalogTests.UnknownClassesLevelsAndGraphicsFailClosed),
+            Check(References, AuthoritativePlayerAnimationContextCatalogTests.SpellRowsRequireCompleteStableNativeBindings),
+            Check(References, AuthoritativePlayerAnimationContextCatalogTests.StableAndNativeSpellIdentitiesDoNotFallbackAcrossNamespaces),
+            Check(Ids | RoundTrip, AuthoritativePlayerAnimationContextCatalogTests.FingerprintIsDetachedUppercaseAndInputSensitive),
+            Check(Ids | RoundTrip, AuthoritativePlayerAnimationContextCatalogTests.RowOrderDoesNotChangeFingerprint),
+            Check(Ids | RoundTrip, AuthoritativePlayerAnimationContextCatalogTests.InputRowsAndGetterSnapshotsAreDetached),
+        ]));
+
     [Fact]
     public void ResolvesExplicitDungeonExceptionsFromPreparedGraphics()
     {
@@ -42,8 +57,7 @@ public sealed class AuthoritativePlayerAnimationContextCatalogTests
             (after.DeathFrames, after.CastingFrames, after.CastingActionFrame));
     }
 
-    [Fact]
-    public void UnknownClassesLevelsAndGraphicsFailClosed()
+    internal static void UnknownClassesLevelsAndGraphicsFailClosed()
     {
         var source = CreateSource();
         var catalog = CreateCatalog(source);
@@ -74,8 +88,7 @@ public sealed class AuthoritativePlayerAnimationContextCatalogTests
         Assert.Equal(DiabloPlayerAnimationMagicType.Lightning, catalog.ResolveNativeSpell(first.NativeSpellId));
     }
 
-    [Fact]
-    public void SpellRowsRequireCompleteStableNativeBindings()
+    internal static void SpellRowsRequireCompleteStableNativeBindings()
     {
         var source = CreateSource();
         Assert.Throws<InvalidDataException>(() => CreateCatalog(source, spellRows: source.SpellRows.Skip(1)));
@@ -92,8 +105,7 @@ public sealed class AuthoritativePlayerAnimationContextCatalogTests
         Assert.Throws<InvalidDataException>(() => CreateCatalog(source, spellRows: duplicate));
     }
 
-    [Fact]
-    public void FingerprintIsDetachedUppercaseAndInputSensitive()
+    internal static void FingerprintIsDetachedUppercaseAndInputSensitive()
     {
         var source = CreateSource();
         var first = CreateCatalog(source);
@@ -146,8 +158,7 @@ public sealed class AuthoritativePlayerAnimationContextCatalogTests
             AuthoritativePlayerAnimationContextCatalog.GetTiming(frames, 9));
     }
 
-    [Fact]
-    public void RowOrderDoesNotChangeFingerprint()
+    internal static void RowOrderDoesNotChangeFingerprint()
     {
         var source = CreateSource();
         var normal = CreateCatalog(source);
@@ -172,8 +183,7 @@ public sealed class AuthoritativePlayerAnimationContextCatalogTests
             row with { VariantIdentity = "bad\nidentity" })));
     }
 
-    [Fact]
-    public void InputRowsAndGetterSnapshotsAreDetached()
+    internal static void InputRowsAndGetterSnapshotsAreDetached()
     {
         var source = CreateSource();
         var levels = source.Levels.ToArray();
@@ -233,8 +243,7 @@ public sealed class AuthoritativePlayerAnimationContextCatalogTests
             })));
     }
 
-    [Fact]
-    public void StableAndNativeSpellIdentitiesDoNotFallbackAcrossNamespaces()
+    internal static void StableAndNativeSpellIdentitiesDoNotFallbackAcrossNamespaces()
     {
         var source = CreateSource();
         var spells = new AuthoritativeSpellCatalog([

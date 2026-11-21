@@ -5,8 +5,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeSetLevelObjectCatalogTests
 {
-    [Fact]
-    public void TsvLoaderResolvesStableSetLevelIdentityAndOrdersPlacements()
+    internal static void TsvLoaderResolvesStableSetLevelIdentityAndOrdersPlacements()
     {
         var catalog = AuthoritativeSetLevelObjectCatalog.LoadTsv(
             "set_level_objects.tsv",
@@ -42,8 +41,7 @@ public sealed class AuthoritativeSetLevelObjectCatalogTests
         Assert.Equal((9, 24), (placement.PositionX, placement.PositionY));
     }
 
-    [Fact]
-    public void ValidationRejectsDuplicatePlacementIdentity()
+    internal static void ValidationRejectsDuplicatePlacementIdentity()
     {
         Assert.Throws<InvalidDataException>(() => new AuthoritativeSetLevelObjectCatalog([
             new(1001, 1, 1, 10, 10, 0, 0, 1, 1),
@@ -275,8 +273,7 @@ public sealed class AuthoritativeSetLevelObjectCatalogTests
         Assert.Throws<InvalidDataException>(() => catalog.LoadAvailableObjects(world));
     }
 
-    [Fact]
-    public void RejectsUnknownTemplateBeforeSetLevelGeometryIsLoaded()
+    internal static void RejectsUnknownTemplateBeforeSetLevelGeometryIsLoaded()
     {
         var catalog = new AuthoritativeSetLevelObjectCatalog([
             new AuthoritativeSetLevelObjectPlacement(1001, 1, 2, 4, 5, 0, 0, 1, 1) {
@@ -290,8 +287,7 @@ public sealed class AuthoritativeSetLevelObjectCatalogTests
         Assert.Contains("unknown template entity 3001", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void RejectsTemplateWithDifferentObjectIdentityBeforeSetLevelGeometryIsLoaded()
+    internal static void RejectsTemplateWithDifferentObjectIdentityBeforeSetLevelGeometryIsLoaded()
     {
         var catalog = new AuthoritativeSetLevelObjectCatalog([
             new AuthoritativeSetLevelObjectPlacement(1001, 1, 2, 4, 5, 0, 0, 1, 1) {

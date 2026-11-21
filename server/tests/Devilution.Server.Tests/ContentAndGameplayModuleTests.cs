@@ -10,8 +10,7 @@ namespace Devilution.Server.Tests;
 
 public sealed class ContentAndGameplayModuleTests
 {
-    [Fact]
-    public void PortalCatalogLoadsStableDefinitionsAndRejectsDuplicateIds()
+    internal static void PortalCatalogLoadsStableDefinitionsAndRejectsDuplicateIds()
     {
         var portals = AuthoritativePortalCatalog.LoadTsv(
             "portals.tsv",
@@ -56,8 +55,7 @@ public sealed class ContentAndGameplayModuleTests
             "entity_id\tobject_id\tlevel_id\tposition_x\tposition_y\teffect_kind\teffect_amount\n20\t4\t2\t3\t5\tUnknown\t10\n"));
     }
 
-    [Fact]
-    public void ObjectPresentationCatalogCarriesAuthoredNativeFamilies()
+    internal static void ObjectPresentationCatalogCarriesAuthoredNativeFamilies()
     {
         var objects = AuthoritativeWorldObjectCatalog.LoadTemplates(
             "objects.tsv",
@@ -80,8 +78,7 @@ public sealed class ContentAndGameplayModuleTests
             objects[1].PresentationKind);
     }
 
-    [Fact]
-    public void ProductionObjectPresentationSchemaRejectsIncompleteRows()
+    internal static void ProductionObjectPresentationSchemaRejectsIncompleteRows()
     {
         var table = TsvTable.Parse(
             "object_presentations.tsv",

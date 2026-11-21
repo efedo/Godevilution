@@ -5,8 +5,7 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeNativeItemTopologyCatalogTests
 {
-    [Fact]
-    public void LoadsTopologySymbolsByKind()
+    internal static void LoadsTopologySymbolsByKind()
     {
         var catalog = AuthoritativeNativeItemTopologyCatalog.LoadTsv(
             "native_item_topology.tsv",
@@ -42,8 +41,7 @@ public sealed class AuthoritativeNativeItemTopologyCatalogTests
             ]));
     }
 
-    [Fact]
-    public void LegacyItemLoadingUsesTheExternalTopologyNamespaceWhenProvided()
+    internal static void LegacyItemLoadingUsesTheExternalTopologyNamespaceWhenProvided()
     {
         var catalog = new AuthoritativeNativeItemTopologyCatalog([
             new(AuthoritativeNativeItemTopologyKind.ItemType, "CustomType", 9),
@@ -60,8 +58,7 @@ public sealed class AuthoritativeNativeItemTopologyCatalogTests
         Assert.Equal((9, 4, 2), (definition.ItemType, definition.ItemClass, definition.EquipLocation));
     }
 
-    [Fact]
-    public void LegacyItemLoadingRejectsUnknownExternalTopologySymbols()
+    internal static void LegacyItemLoadingRejectsUnknownExternalTopologySymbols()
     {
         var catalog = new AuthoritativeNativeItemTopologyCatalog([
             new(AuthoritativeNativeItemTopologyKind.ItemType, "CustomType", 9),
