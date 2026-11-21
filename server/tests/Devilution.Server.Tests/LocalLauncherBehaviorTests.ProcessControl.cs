@@ -43,7 +43,7 @@ public sealed partial class LocalLauncherBehaviorTests
             if ($output -notcontains 'GUARDS-PASSED') { throw 'Normal interactive defaults changed.' }
             Write-Output 'PASS'
             """);
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public sealed partial class LocalLauncherBehaviorTests
             if ($observed -cne 'original native engine failure') { throw 'Cleanup replaced the original launch error.' }
             Write-Output 'PASS'
             """);
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -207,7 +207,7 @@ public static class InheritedModeProbe
             }
             Write-Output 'PASS'
             """);
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]

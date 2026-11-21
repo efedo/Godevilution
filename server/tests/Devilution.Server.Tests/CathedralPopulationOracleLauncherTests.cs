@@ -6,7 +6,8 @@ using Xunit;
 
 namespace Devilution.Server.Tests;
 
-public sealed class CathedralPopulationOracleLauncherTests
+public sealed class CathedralPopulationOracleLauncherTests(PowerShellGuardFixture guardShell)
+    : IClassFixture<PowerShellGuardFixture>
 {
     [Fact]
     [Trait("Category", "Slow")]
@@ -83,7 +84,7 @@ public sealed class CathedralPopulationOracleLauncherTests
                 else {Write-Warning -WarningAction Continue "Failed monster-loot report evidence retained at $work"}
             }
             """, "tools/test-cathedral-monster-loot.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", guardShell.Run(script, timeoutMilliseconds: 45_000), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -140,7 +141,7 @@ public sealed class CathedralPopulationOracleLauncherTests
                 else {Write-Warning -WarningAction Continue "Failed monster-loot artifact evidence retained at $work"}
             }
             """, "tools/test-cathedral-monster-loot.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", guardShell.Run(script, timeoutMilliseconds: 45_000), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -203,7 +204,7 @@ public sealed class CathedralPopulationOracleLauncherTests
             } catch { $primaryFailure=$_; throw }
             finally { Remove-PopulationTestDirectory $work $primaryFailure }
             """, "tools/test-theme-item-placement.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", guardShell.Run(script, timeoutMilliseconds: 45_000), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -241,7 +242,7 @@ public sealed class CathedralPopulationOracleLauncherTests
             } catch { $primaryFailure=$_; throw }
             finally { Remove-PopulationTestDirectory $work $primaryFailure }
             """, "tools/test-theme-item-placement.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", guardShell.Run(script, timeoutMilliseconds: 45_000), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -290,7 +291,7 @@ public sealed class CathedralPopulationOracleLauncherTests
             }
             Write-Output 'PASS'
             """, "tools/test-theme-item-generation.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", guardShell.Run(script, timeoutMilliseconds: 45_000), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -329,7 +330,7 @@ public sealed class CathedralPopulationOracleLauncherTests
             } catch { $primaryFailure=$_; throw }
             finally { Remove-PopulationTestDirectory $work $primaryFailure }
             """, "tools/test-theme-item-generation.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", guardShell.Run(script, timeoutMilliseconds: 45_000), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -508,7 +509,7 @@ public sealed class CathedralPopulationOracleLauncherTests
             } catch { $primaryFailure = $_; throw }
             finally { Remove-PopulationTestDirectory $work $primaryFailure }
             """);
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", guardShell.Run(script, timeoutMilliseconds: 45_000), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -565,7 +566,7 @@ public sealed class CathedralPopulationOracleLauncherTests
             } catch { $primaryFailure = $_; throw }
             finally { Remove-PopulationTestDirectory $work $primaryFailure }
             """);
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", guardShell.Run(script, timeoutMilliseconds: 45_000), StringComparison.Ordinal);
     }
 
     [Fact]

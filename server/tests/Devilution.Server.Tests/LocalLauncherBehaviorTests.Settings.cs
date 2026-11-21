@@ -36,7 +36,7 @@ public sealed partial class LocalLauncherBehaviorTests
                 [IO.Directory]::Delete($resolved, $true)
             }
             """);
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -105,6 +105,6 @@ public sealed partial class LocalLauncherBehaviorTests
                 }
             }
             """);
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 }

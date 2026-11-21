@@ -79,7 +79,7 @@ public sealed partial class LocalLauncherBehaviorTests
             }
             Write-Output 'PASS'
             """, "tools/NativeMonsterPack.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
     [Fact]
     public void MonsterImportMarkerIsPresentForExistingSetupPacksWithoutHidingOtherNativePacks()
@@ -133,7 +133,7 @@ public sealed partial class LocalLauncherBehaviorTests
                 }
             }
             """, "tools/NativeMonsterPack.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
 }

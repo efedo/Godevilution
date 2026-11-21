@@ -48,7 +48,7 @@ public sealed partial class LocalLauncherBehaviorTests
             catch { if ($_.Exception.Message -eq 'Accepted an unrelated phase.') { throw } }
             'PASS'
             """);
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public sealed partial class LocalLauncherBehaviorTests
             }
             'PASS'
             """);
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -127,7 +127,7 @@ public sealed partial class LocalLauncherBehaviorTests
             }
             'PASS'
             """, "tools/run-auto-capture.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -173,7 +173,7 @@ public sealed partial class LocalLauncherBehaviorTests
             catch { if ($_.Exception.Message -eq 'Accepted missing phases.') { throw } }
             'PASS'
             """, "tools/run-auto-capture.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
     [Fact]
     public void AutoCaptureHoldsItsPublishedPackLeaseUntilTheStagingChildReturns()

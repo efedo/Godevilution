@@ -124,7 +124,7 @@ public sealed partial class LocalLauncherBehaviorTests
         if (!OperatingSystem.IsWindows())
             return;
 
-        var output = RunPowerShell(BuildPowerShellHarness(["Start-SceneClient"], """
+        var output = RunGuard(BuildPowerShellHarness(["Start-SceneClient"], """
             $sessionDirectory = Join-Path ([IO.Path]::GetTempPath()) ('resume-route-' + [guid]::NewGuid().ToString('N'))
             $captureRoot = $sessionDirectory
             $clientProject = Join-Path $sessionDirectory 'stage'

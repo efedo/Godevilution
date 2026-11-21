@@ -4,8 +4,11 @@ using Xunit;
 
 namespace Devilution.Server.Tests;
 
-public sealed partial class LocalLauncherBehaviorTests
+public sealed partial class LocalLauncherBehaviorTests(PowerShellGuardFixture guardShell)
+    : IClassFixture<PowerShellGuardFixture>
 {
+    // Process-lifecycle and process-wide settings checks use the dedicated runner below.
+    private string RunGuard(string script) => guardShell.Run(script);
 
     private static string BuildPowerShellHarness(
         string[] functionNames,

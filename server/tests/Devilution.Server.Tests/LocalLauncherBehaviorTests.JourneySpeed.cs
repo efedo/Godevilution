@@ -116,7 +116,7 @@ public sealed partial class LocalLauncherBehaviorTests
                 }
             }
             """);
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
