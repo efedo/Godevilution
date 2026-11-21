@@ -26,17 +26,15 @@ public sealed partial class DiabloCombatCommandProcessor
             || gameMode == DiabloGameMode.Multiplayer
                 && target.UsesNativeRandomSeeds;
         var attackToHit = attackToHitOverride ?? GetEffectiveMonsterToHit(target, usesSpecialAttack);
-        if (usesNativeCombatStream && attackToHit > 0) {
-            var hitChance = rules.ResolveMonsterAttackHitChance(
-                attackToHit,
-                GetEffectiveMonsterLevel(target),
-                victim.CharacterLevel,
-                target.LevelId,
-                armorClass);
-            var hitRoll = random.RandomIntLessThan(100);
+        var usesNativeFixedPointDamage = attackToHit > 0 && (usesNativeCombatStream || UsesNativeSeededRolls);
+        if (usesNativeFixedPointDamage || UsesNativeSeededRolls) {
+            var hitChance = attackToHit == 0 ? rules.HitChancePercent
+                : rules.ResolveMonsterAttackHitChance(
+                    attackToHit, GetEffectiveMonsterLevel(target), victim.CharacterLevel, target.LevelId, armorClass);
+            var hitRoll = UsesNativeSeededRolls ? random.GenerateRnd(100) : random.RandomIntLessThan(100);
             // Native MonsterAttackPlayer draws an eligible shield roll even on a
             // miss. Keep the authored compatibility stream's historical early exit.
-            if (hitRoll >= hitChance && !OwnsNativeMonsterTiming(target))
+            if (!UsesNativeSeededRolls && hitRoll >= hitChance && !nativeMonster)
                 return;
 
             var victimClass = GetPlayerClass(victim);
@@ -44,20 +42,15 @@ public sealed partial class DiabloCombatCommandProcessor
                     or DiabloPlayerCombatMode.Attack)
                 && CanBlock(victim);
             var blockRoll = canBlock
-                ? random.RandomIntLessThan(100)
+                ? UsesNativeSeededRolls ? random.GenerateRnd(100) : random.RandomIntLessThan(100)
                 : 100;
             if (hitRoll >= hitChance)
                 return;
-            var blockChance = Math.Clamp(
-                victim.Attributes.Dexterity.Current
-                    + (victimClass?.BaseBlockChance ?? 0)
-                    + checked((int)victim.CharacterLevel
-                        * rules.MonsterPlayerBlockLevelScale)
-                    - (rules.MonsterPlayerBlockLevelScale
-                        * GetEffectiveMonsterLevel(target)),
-                0,
-                100);
+            var blockChance = MonsterPlayerBlockChance(victim, victimClass, GetEffectiveMonsterLevel(target));
             if (blockRoll < blockChance) {
+                if (UsesNativeSeededRolls && !nativeMonster)
+                    victim.FacingDirection = (DiabloPlayerDirection)GetDirection(
+                        victim.PositionX, victim.PositionY, target.PositionX, target.PositionY);
                 StartBlock(victim, victimClass, tick);
                 // Native MonsterAttackPlayer still resolves Reflect on
                 // a blocked hit. The blocked player takes no damage,
@@ -94,21 +87,10 @@ public sealed partial class DiabloCombatCommandProcessor
             }
         }
 
-        var usesNativeFixedPointDamage = usesNativeCombatStream
-            && attackToHit > 0;
         int damageQ6;
         if (usesNativeFixedPointDamage) {
             damageQ6 = RollMonsterMeleeDamageQ6(target, victim, usesSpecialAttack, damageAdjustment, nativeChargeDamage);
         } else {
-            // MonsterAttackPlayer rolls admission before damage. The old
-            // authored fallback instead used a tick-derived hit seed.
-            if (UsesNativeSeededRolls) {
-                var hitChance = attackToHit == 0 ? rules.HitChancePercent
-                    : rules.ResolveMonsterAttackHitChance(attackToHit, GetEffectiveMonsterLevel(target),
-                        victim.CharacterLevel, target.LevelId, armorClass);
-                if (!rules.ResolveAttackHit(hitChance, attackSeed, random))
-                    return;
-            }
             var attackDamage = usesSpecialAttack
                 ? usesNativeCombatStream
                     ? RollEffectiveMonsterDamage(target, special: true)

@@ -12,7 +12,10 @@ public sealed partial class DiabloCombatCommandProcessor
         ulong tick,
         IReadOnlyList<AuthoritativePlayerState> players)
     {
-        if (player.Life >= 64 || player.LevelId == 0 || !world.OwnsNativePopulationLevel(player.LevelId)
+        var hasNoLife = world.OwnsNativePopulationLevel(player.LevelId)
+            ? player.Life < DeterministicFixedPointQ6.Scale
+            : UsesNativeSeededRolls && player.Life == 0;
+        if (!hasNoLife || player.LevelId == 0
             || player.CombatMode is DiabloPlayerCombatMode.Death or DiabloPlayerCombatMode.Quit or DiabloPlayerCombatMode.NewLevel)
             return;
 
@@ -569,13 +572,21 @@ public sealed partial class DiabloCombatCommandProcessor
         AuthoritativePlayerState target,
         ulong tick)
     {
+        if (!RollPlayerBlock(attacker, target, nativeRoll: false))
+            return false;
+        StartBlock(target, GetPlayerClass(target), tick);
+        return true;
+    }
+
+    private bool RollPlayerBlock(AuthoritativePlayerState attacker, AuthoritativePlayerState target, bool nativeRoll)
+    {
         if (target.CombatMode is not (DiabloPlayerCombatMode.Stand
                 or DiabloPlayerCombatMode.Attack)
             || !CanBlock(target))
             return false;
 
         var targetClass = GetPlayerClass(target);
-        var blockRoll = random.RandomIntLessThan(100);
+        var blockRoll = nativeRoll ? random.GenerateRnd(100) : random.RandomIntLessThan(100);
         var blockChance = Math.Clamp(
             target.Attributes.Dexterity.Current
                 + (targetClass?.BaseBlockChance ?? 0)
@@ -583,11 +594,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 - checked((int)attacker.CharacterLevel * rules.PvpBlockLevelScale),
             0,
             100);
-        if (blockRoll >= blockChance)
-            return false;
-
-        StartBlock(target, targetClass, tick);
-        return true;
+        return blockRoll < blockChance;
     }
 
     private static bool HasUsableEquipmentFlag(AuthoritativePlayerState player, uint flag)

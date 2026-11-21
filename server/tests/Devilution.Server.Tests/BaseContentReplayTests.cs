@@ -1352,7 +1352,8 @@ public sealed partial class BaseContentReplayTests
         var items = AuthoritativeItemCatalog.LoadTsv(
             "items.tsv",
             File.ReadAllText(Path.Combine(contentRoot, "items.tsv")),
-            cursorCatalog: cursorCatalog);
+            cursorCatalog: cursorCatalog)
+            .WithRecordedSeededRolls(ReplayFixtureExecutor.RulesVersion(fixture) < DiabloSimulation.NativeSeededRollReplayVersion);
         var catalog = StoreCatalog.LoadTsv("stores.tsv", File.ReadAllText(Path.Combine(contentRoot, "stores.tsv")), items);
         var executor = new StoreSimulationExecutor(
             catalog,

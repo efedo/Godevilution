@@ -96,6 +96,9 @@ public sealed class AuthoritativeProjectile
     /** Present while this native-owned arrow still needs collision-time hit resolution. */
     public AuthoritativeNativeWeaponArrowState? NativeWeaponArrow { get; set; }
 
+    /** Present on v7 authored arrows whose hit is resolved against the contacted actor. */
+    public int? AuthoredArrowDistance { get; set; }
+
     /** Native wall-trap source and flight clock, separate from player bow authority. */
     public AuthoritativeNativeTrapArrowState? NativeTrapArrow { get; set; }
 

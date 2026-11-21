@@ -406,7 +406,7 @@ public sealed partial class DiabloCombatCommandProcessor
             out var perilSelfDamageQ6,
             out var perilActive,
             out var doppelgangerProc,
-            out var attackHit);
+            out var attackHit, out _);
         if (gargoyleWake)
             attackHit = true;
         if (doppelgangerProc)
@@ -726,6 +726,10 @@ public sealed partial class DiabloCombatCommandProcessor
             AuthoritativeEquipmentAttackEffectRules.MultipleArrowsFlag)
             ? rules.MultipleArrowsCount
             : 1;
+        if (UsesNativeSeededRolls && !world.OwnsNativePopulationLevel(player.LevelId))
+            return ResolveWeaponArrowVolley(
+                player, null, target.EntityId, target.PositionX, target.PositionY, appliedTick, arrowCount);
+
         for (var arrowIndex = 0; arrowIndex < arrowCount; arrowIndex++) {
             var damageQ6 = ResolvePlayerAttackDamageQ6(
                 player,
@@ -739,7 +743,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 out var perilSelfDamageQ6,
                 out var perilActive,
                 out var doppelgangerProc,
-                out var attackHit);
+                out var attackHit, out _);
             var elemental = attackHit
                 ? AuthoritativeEquipmentElementalDamageRules.Resolve(
                     player.Equipment,
@@ -851,7 +855,7 @@ public sealed partial class DiabloCombatCommandProcessor
             out var perilSelfDamageQ6,
             out var perilActive,
             out _,
-            out var attackHit);
+            out var attackHit, out _);
         var events = new List<DiabloGameplayEvent>();
         if (perilActive) {
             var selfDamageResult = playerDamage.Apply(player, perilSelfDamageQ6);
@@ -999,13 +1003,14 @@ public sealed partial class DiabloCombatCommandProcessor
             (DeterministicGridDirection)direction);
         var perpendicular = (-directionDisplacement.Y, directionDisplacement.X);
         var nativePopulationArrow = world.OwnsNativePopulationLevel(player.LevelId);
+        var authoredArrow = UsesNativeSeededRolls && !nativePopulationArrow;
         for (var arrowIndex = 0; arrowIndex < arrowCount; arrowIndex++) {
             var damageQ6 = 0;
             var perilSelfDamageQ6 = 0;
             var perilActive = false;
             var doppelgangerProc = false;
             var attackHit = false;
-            if (!nativePopulationArrow) {
+            if (!nativePopulationArrow && !authoredArrow) {
                 var damageTarget = target
                     ?? throw new InvalidOperationException(
                         "A non-native weapon arrow requires a live combat target.");
@@ -1021,7 +1026,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     out perilSelfDamageQ6,
                     out perilActive,
                     out doppelgangerProc,
-                    out attackHit);
+                    out attackHit, out _);
             }
             var elemental = attackHit
                 ? AuthoritativeEquipmentElementalDamageRules.Resolve(
@@ -1045,10 +1050,11 @@ public sealed partial class DiabloCombatCommandProcessor
                 arrowPositionX = player.PositionX;
                 arrowPositionY = player.PositionY;
             }
-            var (arrowSpeed, arrowLifetime) = ResolveWeaponArrowTravelTiming(
-                player,
-                targetDistance);
-            var arrowRemainingTicks = arrowLifetime;
+            var flightDistance = authoredArrow
+                ? DeterministicGridMetrics.ChebyshevDistance(arrowPositionX, arrowPositionY, targetX, targetY)
+                : targetDistance;
+            var (arrowSpeed, arrowRemainingTicks) = ResolveWeaponArrowTravelTiming(
+                player, flightDistance, visitFinalTile: authoredArrow);
             var arrowVelocityX = 0;
             var arrowVelocityY = 0;
             var arrowDirection = 0;
@@ -1097,6 +1103,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 NativeWeaponArrow = nativePopulationArrow
                     ? new AuthoritativeNativeWeaponArrowState(0)
                     : null,
+                AuthoredArrowDistance = authoredArrow ? 0 : null,
                 VelocityX = arrowVelocityX,
                 VelocityY = arrowVelocityY,
                 OriginalDirection = arrowDirection,

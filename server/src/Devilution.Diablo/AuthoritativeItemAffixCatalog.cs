@@ -265,7 +265,8 @@ public sealed class AuthoritativeItemAffixCatalog
 
     // items.cpp GetItemPowerPrefixAndSuffix invokes the prefix's power before selecting a suffix.
     internal AuthoritativeItemState ApplyNativeSeeded(
-        AuthoritativeItemState state, DeterministicLegacyRandom random, int itemLevel, IReadOnlySet<string> itemTags)
+        AuthoritativeItemState state, DeterministicLegacyRandom random, int itemLevel,
+        IReadOnlySet<string> itemTags, bool onlyGood = false)
     {
         var allocatePrefix = random.GenerateRnd(100) < generationRules.PrefixPercent;
         var allocateSuffix = random.GenerateRnd(100) < generationRules.SuffixPercent;
@@ -274,7 +275,7 @@ public sealed class AuthoritativeItemAffixCatalog
             allocateSuffix = !allocatePrefix;
         }
 
-        var onlyGood = random.GenerateRnd(100) < generationRules.OnlyGoodChance;
+        onlyGood = onlyGood || random.GenerateRnd(100) < generationRules.OnlyGoodChance;
         var prefix = allocatePrefix ? SelectLegacy(prefixes, random, itemLevel, itemTags, "Any", onlyGood) : null;
         if (prefix is not null)
             state = ApplyLegacyPower(state, prefix, random, isPrefix: true, nativePowerRoll: true);

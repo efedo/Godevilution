@@ -236,6 +236,8 @@ public sealed class DiabloSimulationOptions
     /** Explicit session mode; it must not be inferred from connected participants. */
     public DiabloGameMode GameMode { get; init; } = DiabloGameMode.SinglePlayer;
 
+    internal uint? ReplayRulesVersion { get; init; }
+
     /** Native difficulty selected for this authoritative simulation. */
     public DiabloDifficulty Difficulty { get; init; } = DiabloDifficulty.Normal;
 
@@ -365,7 +367,7 @@ public sealed class DiabloSimulationFactory : IDiabloCohortSimulationFactory
                     options.MonsterTypes);
             }
         }
-        var recordedItemRolls = combatRules.GameVariant == DiabloGameVariant.Hellfire;
+        var recordedItemRolls = DiabloSimulation.UsesRecordedItemRolls(combatRules.GameVariant, options.ReplayRulesVersion);
         var items = options.Items?.WithRecordedSeededRolls(recordedItemRolls);
         var spawnPlanner = options.MonsterSpawnPlanner?.WithRecordedSeededRolls(recordedItemRolls);
         var random = new DeterministicLegacyRandom(options.RandomSeed);
@@ -499,6 +501,8 @@ public sealed class DiabloSimulationFactory : IDiabloCohortSimulationFactory
                 options.NativeMonsterMetadataFingerprint, options.Items, spells);
             worldState.ConfigureNativeProgression(options.NativeProgression);
         }
+        if (options.ReplayRulesVersion is { } version)
+            simulation.UseSoundRandomForReplay(version);
         return simulation;
     }
 

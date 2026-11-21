@@ -2636,7 +2636,7 @@ public sealed class DiabloCombatCommandProcessorTests
         Assert.True(result.Succeeded);
         var projectile = Assert.Single(world.Projectiles.Values);
         Assert.Equal(AuthoritativeProjectileBehavior.WeaponArrow, projectile.Behavior);
-        Assert.Equal(640, projectile.DamageQ6);
+        Assert.Equal(0, projectile.DamageQ6); // Contact has not rolled the hit yet.
         Assert.Equal(5000, target.HitPoints);
 
         processor.AdvanceTick(1, [player]);
@@ -2695,7 +2695,8 @@ public sealed class DiabloCombatCommandProcessorTests
         Assert.True(result.Succeeded, result.Failure?.ToString());
         Assert.True(target.GargoyleSpecialActive);
         Assert.Equal(5000, target.HitPoints);
-        Assert.Equal(4, Assert.Single(player.Equipment).State.Durability);
+        // DamageWeapon draws at release, before the Gargoyle's contact roll.
+        Assert.Equal(3, Assert.Single(player.Equipment).State.Durability);
 
         processor.AdvanceTick(1, [player]);
         processor.AdvanceTick(2, [player]);
@@ -2705,7 +2706,7 @@ public sealed class DiabloCombatCommandProcessorTests
         Assert.False(target.GargoyleSpecialActive);
         Assert.Equal(5000, target.HitPoints);
         Assert.Empty(deliveries);
-        Assert.Equal(4, Assert.Single(player.Equipment).State.Durability);
+        Assert.Equal(3, Assert.Single(player.Equipment).State.Durability);
     }
 
     [Fact]
@@ -2754,7 +2755,7 @@ public sealed class DiabloCombatCommandProcessorTests
     [Fact]
     public void PlayerArrowResolvesTheFirstCombatantOnItsTravelPath()
     {
-        var endpoint = new AuthoritativeCombatTarget(9, 8, 5, 5000);
+        var endpoint = new AuthoritativeCombatTarget(9, 8, 5, 5000, armorClass: 9);
         var intervening = new AuthoritativeCombatTarget(10, 6, 5, 5000);
         var world = new DiabloWorldState(combatTargets: [endpoint, intervening]);
         var bow = AuthoritativeItemState.Empty with {
@@ -2839,8 +2840,8 @@ public sealed class DiabloCombatCommandProcessorTests
         Assert.True(result.Succeeded);
         var projectile = Assert.Single(world.Projectiles.Values);
         Assert.InRange(projectile.Speed, 16, 47);
-        var travelTiles = 4;
-        var expectedLifetime = (uint)((travelTiles * 32 + projectile.Speed - 1) / projectile.Speed + 1);
+        var travelTiles = 5;
+        var expectedLifetime = (uint)((travelTiles * 32 + projectile.Speed - 1) / projectile.Speed);
         Assert.Equal(expectedLifetime, projectile.RemainingTicks);
         Assert.Equal(0, projectile.PathTicks);
 
@@ -3009,7 +3010,7 @@ public sealed class DiabloCombatCommandProcessorTests
                 .OrderBy(projectile => projectile.EntityId)
                 .Select(projectile => projectile.ActivationDelayTicks)
                 .ToArray());
-        Assert.All(world.Projectiles.Values, projectile => Assert.Equal(640, projectile.DamageQ6));
+        Assert.All(world.Projectiles.Values, projectile => Assert.Equal(0, projectile.DamageQ6));
         Assert.Equal(5000, target.HitPoints);
 
         processor.AdvanceTick(1, [player]);
@@ -10109,7 +10110,6 @@ public sealed class DiabloCombatCommandProcessorTests
         var world = new DiabloWorldState(combatTargets: [monster]);
         var random = new DiabloRandom(initSeed);
         var expected = new DiabloRandom(initSeed);
-        _ = expected.GenerateRnd(100); // The authored arrow records hit admission before its delay.
         var delayRoll = expected.RandomIntLessThan(20);
         var processor = CreateProcessor(
             world,
@@ -11443,9 +11443,11 @@ public sealed class DiabloCombatCommandProcessorTests
         Assert.Equal((2, 9), (arrow.DamageMinimum, arrow.DamageMaximum));
         Assert.Equal(3, arrow.Speed);
         Assert.Equal(8U, arrow.RemainingTicks);
-        Assert.Equal(1U, random.State); // The arrow admission consumed one hit roll.
-        var expectedImpactDamage = new DiabloRandom(random.State)
-            .RandomIntBetween(arrow.DamageMinimum, arrow.DamageMaximum);
+        Assert.Equal(0U, random.State); // Release and first travel tick did not touch the hit stream.
+        var impactRandom = new DiabloRandom(random.State);
+        Assert.Equal(0, impactRandom.GenerateRnd(100));
+        var expectedImpactDamageQ6 = impactRandom.RandomIntBetween(arrow.DamageMinimum * 64, arrow.DamageMaximum * 64);
+        var expectedImpactDamage = expectedImpactDamageQ6 / 64;
 
         for (ulong tick = 15; tick < 32 && world.Projectiles.Count != 0; tick++)
             deliveries = deliveries.Concat(processor.AdvanceTick(tick, [player])).ToList();
@@ -11455,6 +11457,7 @@ public sealed class DiabloCombatCommandProcessorTests
         var damage = Assert.Single(deliveries).Event;
         Assert.Equal((9U, 7U), (damage.SourceEntityId, damage.TargetEntityId));
         Assert.Equal(expectedImpactDamage, damage.Amount);
+        Assert.Equal(expectedImpactDamageQ6, damage.AmountQ6);
     }
 
     [Fact]
@@ -11763,7 +11766,7 @@ public sealed class DiabloCombatCommandProcessorTests
             processor.AdvanceTick(tick, [player]);
 
         Assert.Empty(world.Projectiles);
-        Assert.Equal(98, player.Life); // The 4 HP impact loses half to resistance.
+        Assert.Equal(97, player.Life); // The 474-Q6 roll is halved to 237 before whole-life conversion.
     }
 
     [Fact]
@@ -14928,7 +14931,6 @@ public sealed class DiabloCombatCommandProcessorTests
             monsterMissiles: CreateArrowMissileCatalog("GoatRanged"));
         var expected = new DiabloRandom(aiSeed);
         var expectedAiSeed = unchecked((uint)expected.AdvanceRndSeed());
-        _ = expected.GenerateRnd(100); // The authored arrow records hit admission before its delay.
         var delayRoll = expected.RandomIntLessThan(20);
         var player = CreatePlayer(
             entityId: 7,
@@ -27090,8 +27092,7 @@ public sealed class DiabloCombatCommandProcessorTests
         var attackRoll = expected.RandomIntLessThan(100);
         Assert.Equal(73, movementRoll);
         Assert.True(attackRoll < 9);
-        _ = expected.GenerateRnd(100); // Authored arrow admission.
-
+        // Hit admission belongs to the later missile collision.
         var player = CreatePlayer(
             entityId: 7,
             positionX: 7,

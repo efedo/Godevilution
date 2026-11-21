@@ -194,7 +194,7 @@ public sealed partial class DiabloCombatCommandProcessor
         return true;
     }
 
-    /** Native Arrow admission captures the resolved hit before travel. */
+    /** Creates an authored Arrow, deferring hit admission to ProcessArrow for v7. */
     private bool CreateNativeRangedAttackProjectile(
         AuthoritativeCombatTarget monster,
         AuthoritativePlayerState player,
@@ -229,7 +229,8 @@ public sealed partial class DiabloCombatCommandProcessor
                     ? damageRange.Maximum
                     : monster.AttackDamage
                 : damageRange.Maximum;
-        var damage = rules.ResolveMonsterRangedAttackDamage(
+        var authoredArrow = UsesNativeSeededRolls && !world.OwnsNativePopulationLevel(monster.LevelId);
+        var damage = authoredArrow ? baseDamage : rules.ResolveMonsterRangedAttackDamage(
             baseDamage,
             GetEffectiveMonsterToHit(monster, special: false),
             GetEffectiveMonsterLevel(monster),
@@ -266,6 +267,7 @@ public sealed partial class DiabloCombatCommandProcessor
             // resolves both explicit MonsterArrow rows and legacy Targeted
             // overlays to this server-owned monster lifecycle.
             Behavior = AuthoritativeProjectileBehavior.MonsterArrow,
+            AuthoredArrowDistance = authoredArrow ? 0 : null,
             Speed = projectileSpeed,
             ImpactLifetime = ResolveMonsterProjectileImpactLifetime(missile),
             ResistantDamageDivisor = 1,

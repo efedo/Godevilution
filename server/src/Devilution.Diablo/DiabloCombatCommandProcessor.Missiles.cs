@@ -291,7 +291,10 @@ public sealed partial class DiabloCombatCommandProcessor
             projectile.ActivationDelayTicks--;
             return;
         }
-        if (projectile.RemainingTicks > 1) {
+        var authoredArrow = projectile.AuthoredArrowDistance.HasValue;
+        if (projectile.AuthoredArrowDistance is { } distance)
+            projectile.AuthoredArrowDistance = checked(distance + 1);
+        if (projectile.RemainingTicks > 1 || authoredArrow) {
             // Legacy hand-built fixtures used Speed=1 as a one-step marker;
             // native AddArrow speeds occupy the 16..74 range after class and
             // Hellfire attack-speed modifiers are applied.
@@ -328,6 +331,8 @@ public sealed partial class DiabloCombatCommandProcessor
                     world.Projectiles.Remove(projectile.EntityId);
                     return;
                 }
+                if (authoredArrow && (projectile.PositionX != nextX || projectile.PositionY != nextY))
+                    projectile.LastCollisionTargetEntityId = 0;
                 projectile.PositionX = nextX;
                 projectile.PositionY = nextY;
                 if (TryResolveWeaponArrowTileCollision(
@@ -342,6 +347,8 @@ public sealed partial class DiabloCombatCommandProcessor
                     return;
             }
             projectile.RemainingTicks--;
+            if (projectile.RemainingTicks == 0)
+                world.Projectiles.Remove(projectile.EntityId);
             return;
         }
 
@@ -489,8 +496,9 @@ public sealed partial class DiabloCombatCommandProcessor
             projectile.LevelId,
             projectile.PositionX,
             projectile.PositionY);
+        var deferredImpact = projectile.NativeWeaponArrow is not null || projectile.AuthoredArrowDistance.HasValue;
         if (target is not null) {
-            if (projectile.NativeWeaponArrow is null) {
+            if (!deferredImpact) {
                 _ = ResolveWeaponArrowImpact(tick, projectile, target, players, events);
                 return true;
             }
@@ -507,12 +515,12 @@ public sealed partial class DiabloCombatCommandProcessor
             projectile.PositionX,
             projectile.PositionY);
         if (playerTarget is null) {
-            if (projectile.NativeWeaponArrow is not null)
+            if (deferredImpact)
                 projectile.LastCollisionTargetEntityId = 0;
             return false;
         }
 
-        if (projectile.NativeWeaponArrow is not null) {
+        if (deferredImpact) {
             if (projectile.LastCollisionTargetEntityId == playerTarget.EntityId)
                 return false;
             var stops = ResolveNativePlayerWeaponArrowImpact(
@@ -551,6 +559,9 @@ public sealed partial class DiabloCombatCommandProcessor
             return;
         }
 
+        var authoredArrow = projectile.AuthoredArrowDistance.HasValue;
+        if (projectile.AuthoredArrowDistance is { } distance)
+            projectile.AuthoredArrowDistance = checked(distance + 1);
         var travelSteps = Math.Max(1, projectile.Speed);
         for (var step = 0; step < travelSteps; step++) {
             var nextX = projectile.PositionX
@@ -564,6 +575,8 @@ public sealed partial class DiabloCombatCommandProcessor
                 return;
             }
 
+            if (authoredArrow && (projectile.PositionX != nextX || projectile.PositionY != nextY))
+                projectile.LastCollisionTargetEntityId = 0;
             projectile.PositionX = nextX;
             projectile.PositionY = nextY;
             var target = FindProjectilePlayer(
@@ -571,16 +584,26 @@ public sealed partial class DiabloCombatCommandProcessor
                 players,
                 nextX,
                 nextY);
-            if (target is not null) {
+            if (authoredArrow && target is null)
+                projectile.LastCollisionTargetEntityId = 0;
+            if (target is not null
+                && (!authoredArrow || projectile.LastCollisionTargetEntityId != target.EntityId)) {
+                if (authoredArrow)
+                    projectile.LastCollisionTargetEntityId = target.EntityId;
                 // Native PlayerMHit returns false for temporary player
                 // protection (for example Etherealize). In that case the
                 // arrow continues through the occupied tile instead of being
                 // consumed as a successful collision.
                 if (ResolveMonsterArrowImpact(tick, projectile, target, players, events)) {
-                    if (projectile.ImpactLifetime > 0)
+                    if (projectile.ImpactLifetime > 0) {
+                        if (authoredArrow) {
+                            projectile.AuthoredArrowDistance = null;
+                            projectile.LastCollisionTargetEntityId = 0;
+                        }
                         EnterProjectileImpact(projectile);
-                    else
+                    } else {
                         world.Projectiles.Remove(projectile.EntityId);
+                    }
                     return;
                 }
             }
@@ -607,6 +630,9 @@ public sealed partial class DiabloCombatCommandProcessor
         if (IsPlayerProtectedByFlash(target) || IsPlayerEtherealized(target))
             return false;
 
+        if (projectile.AuthoredArrowDistance is { } distance)
+            return ResolveAuthoredMonsterArrowHit(tick, projectile, target, distance, players, events);
+
         var targetClass = GetPlayerClass(target);
         var resistance = GetPlayerResistance(target, targetClass, projectile.DamageType);
         var damage = projectile.Damage;
@@ -626,16 +652,8 @@ public sealed partial class DiabloCombatCommandProcessor
         var canBlock = (target.CombatMode is DiabloPlayerCombatMode.Stand
                 or DiabloPlayerCombatMode.Attack)
             && CanBlock(target);
-        var blockChance = Math.Clamp(
-            target.Attributes.Dexterity.Current
-                + (targetClass?.BaseBlockChance ?? 0)
-                + checked((int)target.CharacterLevel * rules.MonsterPlayerBlockLevelScale)
-                - checked((sourceMonster is null
-                    ? 0
-                    : GetEffectiveMonsterLevel(sourceMonster))
-                    * rules.MonsterPlayerBlockLevelScale),
-            0,
-            100);
+        var blockChance = MonsterPlayerBlockChance(target, targetClass,
+            sourceMonster is null ? 0 : GetEffectiveMonsterLevel(sourceMonster));
         var blockRoll = canBlock ? random.RandomIntLessThan(100) : 100;
         if (canBlock && blockRoll < blockChance) {
             StartBlock(target, targetClass, tick);
@@ -649,7 +667,63 @@ public sealed partial class DiabloCombatCommandProcessor
             target.Equipment);
         if (resistance > 0)
             damage -= damage * resistance / 100;
-        var incomingDamageQ6 = DeterministicFixedPointQ6.FromWhole(Math.Max(0, damage));
+        ApplyMonsterArrowHit(tick, projectile, target, players, events,
+            DeterministicFixedPointQ6.FromWhole(Math.Max(0, damage)), nativeHit: false);
+        return true;
+    }
+
+    // missiles.cpp PlayerMHit reads the struck player's current armor and block stance.
+    private bool ResolveAuthoredMonsterArrowHit(
+        ulong tick, AuthoritativeProjectile projectile, AuthoritativePlayerState target, int distance,
+        IReadOnlyList<AuthoritativePlayerState> players, ICollection<DiabloDirectedGameplayEvent> events)
+    {
+        if (target.LevelId != 0 && target.Life < DeterministicFixedPointQ6.Scale
+            && target.LifeMaximum % DeterministicFixedPointQ6.Scale == 0)
+            return false;
+        var source = world.CombatTargets[projectile.SourceEntityId];
+        var sourceLevel = GetEffectiveMonsterLevel(source);
+        var hitChance = rules.ResolveMonsterRangedAttackHitChance(
+            GetEffectiveMonsterToHit(source, special: false), sourceLevel, target.CharacterLevel,
+            target.LevelId, target.ArmorClass, distance);
+        var hitRoll = random.GenerateRnd(100);
+        var targetClass = GetPlayerClass(target);
+        var canBlock = target.CombatMode is DiabloPlayerCombatMode.Stand or DiabloPlayerCombatMode.Attack
+            && CanBlock(target);
+        var blockRoll = canBlock ? random.GenerateRnd(100) : 100;
+        if (hitRoll >= hitChance)
+            return false;
+
+        var minDamage = projectile.DamageMinimum > 0 ? projectile.DamageMinimum : projectile.Damage;
+        var maxDamage = projectile.DamageMinimum > 0 ? projectile.DamageMaximum : projectile.Damage;
+        var damageQ6 = random.RandomIntBetween(
+            DeterministicFixedPointQ6.FromWhole(minDamage), DeterministicFixedPointQ6.FromWhole(maxDamage));
+        damageQ6 = Math.Max(DeterministicFixedPointQ6.Scale, checked(damageQ6
+            + DeterministicFixedPointQ6.FromWhole(
+                AuthoritativeEquipmentIncomingDamageRules.ResolveGetHitBonus(target.Equipment))));
+        var resistance = GetPlayerResistance(target, targetClass, projectile.DamageType);
+        if (resistance <= 0 && blockRoll < MonsterPlayerBlockChance(target, targetClass, sourceLevel)) {
+            target.FacingDirection = (DiabloPlayerDirection)GetDirection(
+                target.PositionX, target.PositionY, source.PositionX, source.PositionY);
+            StartBlock(target, targetClass, tick);
+            return true;
+        }
+        if (resistance > 0)
+            damageQ6 -= damageQ6 * resistance / 100;
+        ApplyMonsterArrowHit(tick, projectile, target, players, events, damageQ6, nativeHit: true);
+        return true;
+    }
+
+    private int MonsterPlayerBlockChance(
+        AuthoritativePlayerState player, AuthoritativePlayerClassDefinition? playerClass, int monsterLevel)
+        => Math.Clamp(player.Attributes.Dexterity.Current + (playerClass?.BaseBlockChance ?? 0)
+            + checked((int)player.CharacterLevel * rules.MonsterPlayerBlockLevelScale)
+            - checked(monsterLevel * rules.MonsterPlayerBlockLevelScale), 0, 100);
+
+    private void ApplyMonsterArrowHit(
+        ulong tick, AuthoritativeProjectile projectile, AuthoritativePlayerState target,
+        IReadOnlyList<AuthoritativePlayerState> players, ICollection<DiabloDirectedGameplayEvent> events,
+        int incomingDamageQ6, bool nativeHit)
+    {
         var usesLegacyWholeLife = target.LifeMaximum % DeterministicFixedPointQ6.Scale != 0;
         var appliedDamageQ6 = usesLegacyWholeLife
             ? DeterministicFixedPointQ6.ToWholeTruncated(incomingDamageQ6)
@@ -669,14 +743,14 @@ public sealed partial class DiabloCombatCommandProcessor
                     AmountQ6 = eventDamageQ6,
                 }));
         }
-        if (target.Life == 0)
-            StartPlayerDeath(
-                target,
-                projectile.SourceEntityId,
-                tick,
-                players,
-                PlayerDeathReason.MonsterOrTrap);
-        return true;
+        if (target.Life == 0 || nativeHit && !usesLegacyWholeLife && target.Life < DeterministicFixedPointQ6.Scale)
+            StartPlayerDeath(target, projectile.SourceEntityId, tick, players, PlayerDeathReason.MonsterOrTrap);
+        else if (nativeHit) {
+            PlayNativePlayerHitSound(target);
+            var targetClass = GetPlayerClass(target);
+            if (ShouldStartHit(target, targetClass, incomingDamageQ6))
+                StartHit(target, targetClass, tick, playSound: false);
+        }
     }
 
     private bool ResolvePlayerWeaponArrowImpact(
@@ -792,10 +866,12 @@ public sealed partial class DiabloCombatCommandProcessor
             || (projectile.SourceEntityId == 1 && player.EntityId == 0));
         if (owner is null)
             return true;
-        if (!world.OwnsNativePopulationLevel(projectile.LevelId)
+        var authoredArrow = projectile.AuthoredArrowDistance.HasValue;
+        if (authoredArrow && owner.LevelId != projectile.LevelId)
+            return true;
+        if (!authoredArrow && (!world.OwnsNativePopulationLevel(projectile.LevelId)
             || owner.LevelId != projectile.LevelId
-            || projectile.NativeWeaponArrow is not { } nativeState
-            || nativeState.MissileDistance > int.MaxValue)
+            || projectile.NativeWeaponArrow is not { MissileDistance: <= int.MaxValue }))
             throw new InvalidDataException(
                 "A pending native arrow has an invalid player collision owner or distance.");
 
@@ -813,17 +889,22 @@ public sealed partial class DiabloCombatCommandProcessor
             monsterTarget: false,
             ranged: true,
             deferGargoyleWake: true,
-            targetDistance: checked((int)nativeState.MissileDistance),
+            targetDistance: projectile.AuthoredArrowDistance ?? checked((int)projectile.NativeWeaponArrow!.MissileDistance),
             adjacentDamage: false,
             seed: 0,
             out _,
             out _,
             out _,
             out var attackHit,
-            nativeImpactRoll: true);
+            out var blocked,
+            nativeImpactRoll: true,
+            authoredArrowImpact: authoredArrow,
+            authoredArrowVictim: authoredArrow ? target : null);
         if (!attackHit)
             return false;
-        if (TryResolvePlayerBlock(owner, target, tick))
+        if (authoredArrow && blocked)
+            StartBlock(target, GetPlayerClass(target), tick);
+        if (authoredArrow ? blocked : TryResolvePlayerBlock(owner, target, tick))
             return true;
 
         var nativeEvents = new List<DiabloGameplayEvent>();
@@ -880,17 +961,21 @@ public sealed partial class DiabloCombatCommandProcessor
         if (owner is null)
             return true;
 
-        if (projectile.NativeWeaponArrow is { } nativeState) {
-            if (!world.OwnsNativePopulationLevel(projectile.LevelId)
-                || owner.LevelId != projectile.LevelId)
+        if (projectile.NativeWeaponArrow is not null || projectile.AuthoredArrowDistance.HasValue) {
+            var authoredArrow = projectile.AuthoredArrowDistance.HasValue;
+            if (authoredArrow && owner.LevelId != projectile.LevelId)
+                return true;
+            if (!authoredArrow && (!world.OwnsNativePopulationLevel(projectile.LevelId)
+                || owner.LevelId != projectile.LevelId))
                 throw new InvalidDataException(
                     "A pending native arrow has no current owner on its population level.");
-            if (nativeState.MissileDistance > int.MaxValue)
+            if (projectile.NativeWeaponArrow is { MissileDistance: > int.MaxValue })
                 throw new InvalidDataException(
                     "A pending native arrow has an invalid missile distance.");
             // MonsterMHit's isPossibleToHit guards precede its first RNG draw.
             // Physical arrows have no elemental-immunity channel in native isImmune.
-            if (target.HitPointsQ6 <= 0 || target.LevelId != projectile.LevelId
+            if (target.HitPointsQ6 <= 0
+                || target.LevelId != projectile.LevelId && (!authoredArrow || target.LevelId != 0)
                 || target.DialogueMessageId != 0
                 || target.DialogueState == AuthoritativeMonsterDialogueState.Inquiring
                 || IsQuestDialogueTarget(target) || IsNativeRetreatTarget(target))
@@ -907,14 +992,16 @@ public sealed partial class DiabloCombatCommandProcessor
                 monsterTarget: true,
                 ranged: true,
                 deferGargoyleWake: true,
-                targetDistance: checked((int)nativeState.MissileDistance),
+                targetDistance: projectile.AuthoredArrowDistance ?? checked((int)projectile.NativeWeaponArrow!.MissileDistance),
                 adjacentDamage: false,
                 seed: 0,
                 out var perilSelfDamageQ6,
                 out var perilActive,
                 out var doppelgangerProc,
                 out var attackHit,
-                nativeImpactRoll: true);
+                out _,
+                nativeImpactRoll: true,
+                authoredArrowImpact: authoredArrow);
             if (gargoyleWasSpecial && !target.GargoyleSpecialActive)
                 return true;
             if (!attackHit)

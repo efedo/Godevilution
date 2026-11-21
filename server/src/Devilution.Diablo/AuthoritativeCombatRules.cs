@@ -928,8 +928,14 @@ public sealed class AuthoritativeCombatRules
     {
         if (baseDamage <= 0 || monsterToHit <= 0)
             return 0;
-        // Nightmare/Hell add native accuracy bonuses after the byte-sized
-        // content value; the final hit chance is clamped below.
+        var hitChance = ResolveMonsterRangedAttackHitChance(
+            monsterToHit, monsterLevel, targetCharacterLevel, targetLevelId, targetArmorClass, distance);
+        return ResolveAttackHit(hitChance, seed, attackRandom) ? Math.Max(1, baseDamage) : 0;
+    }
+
+    internal int ResolveMonsterRangedAttackHitChance(
+        int monsterToHit, int monsterLevel, uint targetCharacterLevel, uint targetLevelId, int targetArmorClass, int distance)
+    {
         if (monsterToHit < 0
             || monsterLevel < 0
             || targetArmorClass < 0
@@ -948,9 +954,7 @@ public sealed class AuthoritativeCombatRules
                 + MonsterToHitBaseBonus
                 - (MonsterRangedDistancePenalty * distance)
                 - targetArmorClass));
-        if (!ResolveAttackHit(Math.Clamp(hitChance, 0, 100), seed, attackRandom))
-            return 0;
-        return Math.Max(1, baseDamage);
+        return Math.Clamp(hitChance, 0, 100);
     }
 
     /** Resolves the native admission chance for a monster-owned magic projectile. */

@@ -1200,7 +1200,9 @@ public sealed class AuthoritativeItemCatalog
                 random,
                 out var uniqueDefinition))
             return uniqueItems.ApplyDefinition(state, uniqueDefinition!, random);
-        var result = affixes.Apply(state, random, monsterLevel, definition.GenerationTags);
+        var result = useRecordedSeededRolls
+            ? affixes.Apply(state, random, monsterLevel, definition.GenerationTags)
+            : affixes.ApplyNativeSeeded(state, random, monsterLevel, definition.GenerationTags, onlyGood);
         if (result.Magical != 2 && result.MaxDurability > 0 && result.MaxDurability != 255)
             result = result with {
                 Durability = random.Next(result.MaxDurability / 2) + result.MaxDurability / 4 + 1,

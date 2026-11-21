@@ -1,3 +1,5 @@
+using Devilution.Data;
+using Devilution.Diablo;
 using Devilution.Protocol.V1;
 using Devilution.Server.Commands;
 using Devilution.Server.Stores;
@@ -15,6 +17,25 @@ public sealed record ReplayExecutionResult(
 /** Executes the fixture's supported authoritative commands and validates receipts. */
 public static class ReplayFixtureExecutor
 {
+    // Format 1 keeps the original shared fixtures. Format 2 uses command-log rules v7.
+    internal static uint RulesVersion(ReplayFixture fixture) => fixture.FormatVersion == 1 ? 0U : 7U;
+
+    public static ReplayExecutionResult Execute(
+        ReplayFixture fixture, ComposedContent content, DiabloPlayerTemplate playerTemplate, uint entityId = 1)
+    {
+        var activation = ActivateAuthoredContent(fixture, content);
+        var executor = new StoreSimulationExecutor(activation, playerTemplate);
+        return Execute(fixture, executor, new AuthoritativeCommandServer(executor), entityId);
+    }
+
+    internal static DiabloContentActivation ActivateAuthoredContent(ReplayFixture fixture, ComposedContent content)
+    {
+        ArgumentNullException.ThrowIfNull(fixture);
+        return DiabloModule.Instance.ActivateAuthoredContentForReplay(
+            content, checked((uint)fixture.RngSeed), fixture.GameMode, fixture.Difficulty, RulesVersion(fixture));
+    }
+
+    /** Executes against literal fixture state or content materialized with ActivateAuthoredContent. */
     public static ReplayExecutionResult Execute(
         ReplayFixture fixture,
         StoreSimulationExecutor executor,
@@ -25,9 +46,7 @@ public static class ReplayFixtureExecutor
         ArgumentNullException.ThrowIfNull(executor);
         ArgumentNullException.ThrowIfNull(commandServer);
 
-        // Format 1 preserves the original shared fixtures. Format 2 records
-        // the native hit stream introduced by command-log replay version 7.
-        executor.UseRulesForReplay(fixture.FormatVersion == 1 ? 0U : 7U);
+        executor.UseRulesForReplay(RulesVersion(fixture));
 
         var sessionId = fixture.InitialState.Player;
         if (fixture.InitialState.SecondaryPlayer is { } secondary) {

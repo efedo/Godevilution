@@ -4646,17 +4646,15 @@ int32_t ResolveReplayWeaponArrowSpeed(ReplayFixtureExecutionState &state)
 	return speed;
 }
 
-void CreateReplayWeaponArrow(
+void ResolveReplayWeaponArrowPayload(
     ReplayFixtureExecutionState &state,
+    ReplayFixtureProjectileState &projectile,
     uint32_t targetEntityId,
     uint32_t arrowIndex,
-    uint32_t arrowCount,
     uint64_t tick,
+    int32_t targetDistance,
     bool consumeRandom)
 {
-	const int32_t targetDistance = std::max(
-	    std::abs(state.combatTargetPositionX - state.positionX),
-	    std::abs(state.combatTargetPositionY - state.positionY));
 	int32_t damage = 1;
 	bool attackHit = true;
 	int32_t perilSelfDamageQ6 = 0;
@@ -4782,8 +4780,11 @@ void CreateReplayWeaponArrow(
 		    ^ targetEntityId
 		    ^ (state.entityId == 0 ? 1U : state.entityId)
 		    ^ arrowIndex;
-		// missiles.cpp MonsterMHit: hit admission precedes weapon damage.
-		attackHit = RollReplayHit(state, hitSeed) < hitChance;
+		// missiles.cpp MonsterMHit: the clamped admission roll precedes weapon damage.
+		const int32_t hitRoll = state.usesNativeSeededRolls
+		    ? std::max(0, GenerateRnd(state, 100))
+		    : RollReplayHit(state, hitSeed);
+		attackHit = (state.usesNativeSeededRolls && state.combatTargetPetrified ? 0 : hitRoll) < hitChance;
 		const int32_t rolledBaseDamage = !state.usesNativeSeededRolls ? recordedBaseDamage
 		    : attackHit ? minimumDamage + std::max(0, GenerateRnd(state, maximumDamage - minimumDamage + 1))
 		                : 0;
@@ -4792,7 +4793,9 @@ void CreateReplayWeaponArrow(
 			perilSelfDamageQ6 = std::max(0, damageBeforeFlat + getHitBonus) * 64;
 		damage = 0;
 		if (attackHit) {
-			int32_t damageAfterClassModifiers = damageBeforeFlat + damageFlat + damageModifier;
+			const auto arrowModifier = state.usesNativeSeededRolls && state.characterClassId != 1
+			    ? damageModifier / 2 : damageModifier;
+			int32_t damageAfterClassModifiers = damageBeforeFlat + damageFlat + arrowModifier;
 			if (!state.usesNativeSeededRolls && (state.characterClassId == 0 || state.characterClassId == 5)
 			    && GenerateRnd(state, 100) < std::min(100, static_cast<int32_t>(state.characterLevel)))
 				damageAfterClassModifiers *= 2;
@@ -4816,7 +4819,9 @@ void CreateReplayWeaponArrow(
 		    && HasReplayEquipmentFlag(state, TripleDemonDamageFlag))
 			damage *= 3;
 	} else if (state.usesNativeSeededRolls) {
-		attackHit = RollReplayHit(state, 0) < 100;
+		attackHit = std::max(0, GenerateRnd(state, 100)) < 100;
+		if (attackHit)
+			static_cast<void>(GenerateRnd(state, 1));
 	} else if (consumeRandom) {
 		static_cast<void>(GenerateRnd(state, 1));
 	}
@@ -4865,11 +4870,35 @@ void CreateReplayWeaponArrow(
 	          &ReplayFixtureItemState::lightningMinDamage,
 	          &ReplayFixtureItemState::lightningMaxDamage)
 	    : 0;
+	projectile.damage = damageQ6 / 64;
+	projectile.damageQ6 = damageQ6;
+	projectile.perilSelfDamageQ6 = perilSelfDamageQ6;
+	projectile.doppelgangerProc = doppelgangerProc;
+	projectile.elementalFireDamage = fireDamage;
+	projectile.elementalLightningDamage = lightningDamage;
+	projectile.attackHit = attackHit;
+}
+
+void CreateReplayWeaponArrow(
+    ReplayFixtureExecutionState &state,
+    uint32_t targetEntityId,
+    uint32_t arrowIndex,
+    uint32_t arrowCount,
+    uint64_t tick,
+    bool consumeRandom)
+{
+	const int32_t targetDistance = std::max(
+	    std::abs(state.combatTargetPositionX - state.positionX),
+	    std::abs(state.combatTargetPositionY - state.positionY));
 	uint32_t nextEntityId = 0x80000000U;
 	for (const auto &projectile : state.projectiles)
 		nextEntityId = std::max(nextEntityId, projectile.entityId + 1U);
 
 	ReplayFixtureProjectileState projectile;
+	if (state.usesNativeSeededRolls)
+		projectile.authoredArrowDistance = 0;
+	else
+		ResolveReplayWeaponArrowPayload(state, projectile, targetEntityId, arrowIndex, tick, targetDistance, consumeRandom);
 	projectile.entityId = nextEntityId;
 	projectile.sourceEntityId = state.entityId == 0 ? 1U : state.entityId;
 	projectile.targetEntityId = targetEntityId;
@@ -4895,20 +4924,17 @@ void CreateReplayWeaponArrow(
 	}
 	projectile.startX = projectile.positionX;
 	projectile.startY = projectile.positionY;
-	projectile.damage = damageQ6 / 64;
-	projectile.damageQ6 = damageQ6;
-	projectile.perilSelfDamageQ6 = perilSelfDamageQ6;
-	projectile.doppelgangerProc = doppelgangerProc;
-	projectile.elementalFireDamage = fireDamage;
-	projectile.elementalLightningDamage = lightningDamage;
 	projectile.damageType = 0;
 	const int32_t speed = ResolveReplayWeaponArrowSpeed(state);
 	const int32_t travelTiles = std::max(targetDistance - 1, 0);
-	projectile.remainingTicks = static_cast<uint32_t>(
-	    (travelTiles * 32 + speed - 1) / speed + 1);
+	const int32_t flightDistance = std::max(
+	    std::abs(projectile.targetX - projectile.positionX),
+	    std::abs(projectile.targetY - projectile.positionY));
+	projectile.remainingTicks = static_cast<uint32_t>(state.usesNativeSeededRolls
+	        ? std::max(1, (flightDistance * 32 + speed - 1) / speed)
+	        : (travelTiles * 32 + speed - 1) / speed + 1);
 	projectile.speed = speed == 32 ? 0 : speed;
 	projectile.behavior = WeaponArrowBehavior;
-	projectile.attackHit = attackHit;
 	projectile.activationDelayTicks = arrowIndex == 0 ? 0 : 2;
 	state.projectiles.push_back(projectile);
 }
@@ -4969,7 +4995,10 @@ void AdvanceReplayWeaponArrowsOneTick(ReplayFixtureExecutionState &state)
 			++iterator;
 			continue;
 		}
-		if (projectile.remainingTicks > 1) {
+		const bool deferredHit = projectile.authoredArrowDistance >= 0;
+		if (deferredHit)
+			++projectile.authoredArrowDistance;
+		if (projectile.remainingTicks > 1 || deferredHit) {
 			const int32_t velocity = projectile.speed >= 16 && projectile.speed <= 74
 			    ? projectile.speed
 			    : 32;
@@ -4999,13 +5028,32 @@ void AdvanceReplayWeaponArrowsOneTick(ReplayFixtureExecutionState &state)
 					removed = true;
 					break;
 				}
+				if (deferredHit && (nextX != projectile.positionX || nextY != projectile.positionY))
+					projectile.lastCollisionTargetEntityId = 0;
 				projectile.positionX = nextX;
 				projectile.positionY = nextY;
+				if (deferredHit && projectile.lastCollisionTargetEntityId == 0
+				    && state.combatTargetHitPointsQ6 > 0
+				    && (state.combatTargetLevelId == 0 || state.combatTargetLevelId == projectile.levelId)
+				    && state.combatTargetPositionX == nextX && state.combatTargetPositionY == nextY) {
+					projectile.targetEntityId = state.combatTargetEntityId;
+					projectile.lastCollisionTargetEntityId = state.combatTargetEntityId;
+					ResolveReplayWeaponArrowPayload(state, projectile, projectile.targetEntityId, 0, 0,
+					    projectile.authoredArrowDistance, false);
+					if (projectile.attackHit) {
+						ApplyReplayWeaponArrowImpact(state, projectile);
+						iterator = state.projectiles.erase(iterator);
+						removed = true;
+						break;
+					}
+				}
 			}
 			if (removed)
 				continue;
-			--projectile.remainingTicks;
-			++iterator;
+			if (--projectile.remainingTicks == 0)
+				iterator = state.projectiles.erase(iterator);
+			else
+				++iterator;
 			continue;
 		}
 		ApplyReplayWeaponArrowImpact(state, projectile);

@@ -46,6 +46,36 @@ public sealed class SeededItemRollTests
         Assert.Equal(26, catalog.GenerateUnique(1, 42, 5).PlusVitality);
     }
 
+    [Theory]
+    [InlineData(false, false, 44, 0, 13)]
+    [InlineData(false, true, 91, 0, 9)]
+    [InlineData(true, false, 0, 91, 9)]
+    [InlineData(true, true, 0, 91, 9)]
+    public void NormalizedDropAffixesApplyThePrefixBeforeSelectingTheSuffix(
+        bool recorded, bool onlyGood, int vitality, int dexterity, int durability)
+    {
+        var rules = AuthoritativeItemGenerationRules.Default with {
+            MagicChanceBase = 100, PrefixPercent = 100, SuffixPercent = 100, OnlyGoodChance = 0,
+        };
+        var affixes = new AuthoritativeItemAffixCatalog(
+            [new("Stout", "STR", 2, 2, 0, new HashSet<string>(), 1, true)],
+            [
+                new("of Life", "VIT", 1, 100, 0, new HashSet<string>(), 1, true),
+                new("of Agility", "DEX", 1, 100, 0, new HashSet<string>(), 1, false),
+            ],
+            rules, usesLegacyRandom: true);
+        var catalog = new AuthoritativeItemCatalog([BaseItem()], affixes).WithRecordedSeededRolls(recorded);
+
+        // After the base item and quality rolls, native rolls the prefix's fixed
+        // power before the suffix chooser. onlyGood skips a draw and excludes the non-useful suffix.
+        var drop = catalog.GenerateDrop(1, 9, 5, onlyGood);
+
+        Assert.Equal(2, drop.PlusStrength);
+        Assert.Equal(vitality, drop.PlusVitality);
+        Assert.Equal(dexterity, drop.PlusDexterity);
+        Assert.Equal(durability, drop.Durability);
+    }
+
     private static AuthoritativeItemDefinition BaseItem()
         => new(1, 7, 50, 50, 0, 0, 1, 20, 20, 2, 2, false) {
             Name = "Test Helm", MinArmorClass = 1, MaxArmorClass = 10,
