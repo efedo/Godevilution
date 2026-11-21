@@ -181,9 +181,9 @@ Done (`79eea7092`, `c8546dd4a`, `47cb48152`, `cd91bcda8`, `0fdf58476`): native D
 Section journeys use `-Section Cathedral|Catacombs|Caves|Hell` with native Town entrances and fresh-host revisits.
 Current results are in [milestone verification](test-history.md#2026-11-20--art-audio-and-menu-milestone).
 
-### Test-suite consolidation (next queued work)
+### Test-suite consolidation (done 2026-11-20)
 
-Preserve behavior coverage and both CI tiers; consolidate in this order:
+Behavior coverage and both CI tiers were preserved:
 
 1. Done. Shared replay manifest and runners cover all 394 fixtures in both models.
 2. Done. Shared generation/population runners preserve all 771 native phase/case IDs.
