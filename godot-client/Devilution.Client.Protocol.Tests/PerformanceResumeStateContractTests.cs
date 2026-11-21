@@ -188,26 +188,28 @@ public sealed class PerformanceResumeStateContractTests
             baseline, command, 122, finalPlayer with { FacingDirection = PlayerDirection.South.ToString() }, control));
     }
 
-    [Theory]
-    [InlineData(1UL)] [InlineData(2UL)]
-    public void ACorrelatedRetryCanSettleTheNextInputWhileUnrelatedCommandsStillFail(ulong retry)
+    [Fact]
+    public void ACorrelatedRetryCanSettleTheNextInputWhileUnrelatedCommandsStillFail()
     {
-        var baseline = CreateBaseline();
-        var root = baseline.LastCommand.ClientSequence + 1;
-        var command = new PerformanceResumeCommandReceipt(root + retry, 26, 121,
-            CommandStatus.Accepted.ToString(), CommandRejectReason.Unspecified.ToString());
-        var control = new PerformanceResumeLegalControl(PerformanceResumeDirection.Right, 1, 3, PlayerDirection.SouthEast);
-        var player = baseline.Player with { PositionX = control.TargetX, PositionY = control.TargetY,
-            FacingDirection = control.ExpectedFacing.ToString() };
-        PerformanceResumeStateContract.ValidateNextCommandReceipt(baseline, command, root);
-        Assert.True(PerformanceResumeStateContract.IsSettledAtControlTarget(baseline, command, 122, player, control, root));
-        PerformanceResumeStateContract.ValidateNextCommand(baseline, command, 122, player, control, root);
-        Assert.Throws<InvalidDataException>(() => PerformanceResumeStateContract.ValidateNextCommandReceipt(baseline, command));
-        Assert.Throws<InvalidDataException>(() => PerformanceResumeStateContract.ValidateNextCommandReceipt(baseline, command, root + 1));
-        Assert.Throws<InvalidDataException>(() => PerformanceResumeStateContract.ValidateNextCommandReceipt(baseline,
-            command with { ClientSequence = root + 3 }, root));
-        Assert.Throws<InvalidDataException>(() => PerformanceResumeStateContract.ValidateNextCommandReceipt(baseline,
-            command with { Status = CommandStatus.Rejected.ToString(), RejectReason = CommandRejectReason.TooLate.ToString() }, root));
+        ulong[] cases = [1UL, 2UL];
+        Assert.All(cases, retry => {
+            var baseline = CreateBaseline();
+            var root = baseline.LastCommand.ClientSequence + 1;
+            var command = new PerformanceResumeCommandReceipt(root + retry, 26, 121,
+                CommandStatus.Accepted.ToString(), CommandRejectReason.Unspecified.ToString());
+            var control = new PerformanceResumeLegalControl(PerformanceResumeDirection.Right, 1, 3, PlayerDirection.SouthEast);
+            var player = baseline.Player with { PositionX = control.TargetX, PositionY = control.TargetY,
+                FacingDirection = control.ExpectedFacing.ToString() };
+            PerformanceResumeStateContract.ValidateNextCommandReceipt(baseline, command, root);
+            Assert.True(PerformanceResumeStateContract.IsSettledAtControlTarget(baseline, command, 122, player, control, root));
+            PerformanceResumeStateContract.ValidateNextCommand(baseline, command, 122, player, control, root);
+            Assert.Throws<InvalidDataException>(() => PerformanceResumeStateContract.ValidateNextCommandReceipt(baseline, command));
+            Assert.Throws<InvalidDataException>(() => PerformanceResumeStateContract.ValidateNextCommandReceipt(baseline, command, root + 1));
+            Assert.Throws<InvalidDataException>(() => PerformanceResumeStateContract.ValidateNextCommandReceipt(baseline,
+                command with { ClientSequence = root + 3 }, root));
+            Assert.Throws<InvalidDataException>(() => PerformanceResumeStateContract.ValidateNextCommandReceipt(baseline,
+                command with { Status = CommandStatus.Rejected.ToString(), RejectReason = CommandRejectReason.TooLate.ToString() }, root));
+        });
     }
 
     [Fact]
@@ -359,48 +361,56 @@ public sealed class PerformanceResumeStateContractTests
         }
     }
 
-    [Theory]
-    [InlineData(null, false)]
-    [InlineData("", false)]
-    [InlineData("0", false)]
-    [InlineData("true", false)]
-    [InlineData("01", false)]
-    [InlineData("1", true)]
-    public void CommandTimingTraceIsEnabledOnlyByLiteralOne(string? value, bool expected)
+    [Fact]
+    public void CommandTimingTraceIsEnabledOnlyByLiteralOne()
     {
-        Assert.Equal(expected, PerformanceResumeStateContract.IsCommandTimingTraceEnabled(value));
+        (string? value, bool expected)[] cases = [
+            (null, false),
+            ("", false),
+            ("0", false),
+            ("true", false),
+            ("01", false),
+            ("1", true),
+        ];
+        Assert.All(cases, row => {
+            var (value, expected) = row;
+            Assert.Equal(expected, PerformanceResumeStateContract.IsCommandTimingTraceEnabled(value));
+        });
     }
 
-    [Theory]
-    [InlineData(1UL)]
-    [InlineData(23UL)]
-    public void FreshResumeQueueIsIdleIndependentlyOfSavedServerCursor(ulong savedServerCursor)
+    [Fact]
+    public void FreshResumeQueueIsIdleIndependentlyOfSavedServerCursor()
     {
-        var baseline = CreateBaseline();
-        baseline = baseline with {
-            LastCommand = baseline.LastCommand with { ClientSequence = savedServerCursor },
-        };
+        ulong[] cases = [1UL, 23UL];
+        Assert.All(cases, savedServerCursor => {
+            var baseline = CreateBaseline();
+            baseline = baseline with {
+                LastCommand = baseline.LastCommand with { ClientSequence = savedServerCursor },
+            };
 
-        PerformanceResumeStateContract.ValidateResumeHandshakeAndFirstWire(
-            baseline, CreateHello(baseline), CreateSnapshot(baseline));
-        Assert.True(PerformanceResumeStateContract.IsFreshResumeClientQueueIdle(
-            observedLastQueuedSequence: 0, observedPendingCommandCount: 0, commandResultPresent: false));
+            PerformanceResumeStateContract.ValidateResumeHandshakeAndFirstWire(
+                baseline, CreateHello(baseline), CreateSnapshot(baseline));
+            Assert.True(PerformanceResumeStateContract.IsFreshResumeClientQueueIdle(
+                observedLastQueuedSequence: 0, observedPendingCommandCount: 0, commandResultPresent: false));
+        });
     }
 
-    [Theory]
-    [InlineData(23UL, 0, false)]
-    [InlineData(ulong.MaxValue, 0, false)]
-    [InlineData(0UL, 1, false)]
-    [InlineData(0UL, -1, false)]
-    [InlineData(0UL, int.MaxValue, false)]
-    [InlineData(0UL, 0, true)]
-    public void RejectsResumeClientQueueWithPriorInput(
-        ulong observedLastQueuedSequence,
-        int observedPendingCommandCount,
-        bool commandResultPresent)
+    [Fact]
+    public void RejectsResumeClientQueueWithPriorInput()
     {
-        Assert.False(PerformanceResumeStateContract.IsFreshResumeClientQueueIdle(
-            observedLastQueuedSequence, observedPendingCommandCount, commandResultPresent));
+        (ulong observedLastQueuedSequence, int observedPendingCommandCount, bool commandResultPresent)[] cases = [
+            (23UL, 0, false),
+            (ulong.MaxValue, 0, false),
+            (0UL, 1, false),
+            (0UL, -1, false),
+            (0UL, int.MaxValue, false),
+            (0UL, 0, true),
+        ];
+        Assert.All(cases, row => {
+            var (observedLastQueuedSequence, observedPendingCommandCount, commandResultPresent) = row;
+            Assert.False(PerformanceResumeStateContract.IsFreshResumeClientQueueIdle(
+                observedLastQueuedSequence, observedPendingCommandCount, commandResultPresent));
+        });
     }
 
     private static PerformanceResumeBaseline CreateBaseline()

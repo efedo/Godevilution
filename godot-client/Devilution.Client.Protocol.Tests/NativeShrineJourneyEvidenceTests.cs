@@ -6,37 +6,40 @@ namespace Devilution.Client.Protocol.Tests;
 
 public sealed class NativeShrineJourneyEvidenceTests
 {
-    [Theory]
-    [InlineData(0U)]
-    [InlineData(13U)]
-    [InlineData(19U)]
-    [InlineData(20U)]
-    [InlineData(21U)]
-    public void AttributeEvidenceRequiresAChangeAndSurvivesResourceAndPositionChanges(uint type)
+    [Fact]
+    public void AttributeEvidenceRequiresAChangeAndSurvivesResourceAndPositionChanges()
     {
-        var before = Player(); var after = before.Clone();
-        var shrine = new ObjectSnapshot { NativeShrineInteractable = true, NativeShrineType = type, LevelId = 5 };
-        Assert.True(NativeShrineJourneyEvidence.CanDemonstrate(shrine, before));
-        Assert.False(NativeShrineJourneyEvidence.Changed(type, 5, before, after));
-        after.Attributes.Strength.Base++;
-        Assert.True(NativeShrineJourneyEvidence.Changed(type, 5, before, after));
-        var resumed = after.Clone(); resumed.Mana = 99; resumed.Life = 1; resumed.PositionX = 80; resumed.LevelId = 0;
-        Assert.True(NativeShrineJourneyEvidence.Retained(type, 5, after, resumed));
-        resumed.Attributes.Strength.Base--;
-        Assert.False(NativeShrineJourneyEvidence.Retained(type, 5, after, resumed));
+        uint[] cases = [0U, 13U, 19U, 20U, 21U];
+        Assert.All(cases, type => {
+            var before = Player(); var after = before.Clone();
+            var shrine = new ObjectSnapshot { NativeShrineInteractable = true, NativeShrineType = type, LevelId = 5 };
+            Assert.True(NativeShrineJourneyEvidence.CanDemonstrate(shrine, before));
+            Assert.False(NativeShrineJourneyEvidence.Changed(type, 5, before, after));
+            after.Attributes.Strength.Base++;
+            Assert.True(NativeShrineJourneyEvidence.Changed(type, 5, before, after));
+            var resumed = after.Clone(); resumed.Mana = 99; resumed.Life = 1; resumed.PositionX = 80; resumed.LevelId = 0;
+            Assert.True(NativeShrineJourneyEvidence.Retained(type, 5, after, resumed));
+            resumed.Attributes.Strength.Base--;
+            Assert.False(NativeShrineJourneyEvidence.Retained(type, 5, after, resumed));
+        });
     }
 
-    [Theory]
-    [InlineData(9U, 1U)]
-    [InlineData(16U, 4U)]
-    [InlineData(23U, 22U)]
-    public void WisdomEvidenceRetainsTheNativeKnownSpellChange(uint type, uint spell)
+    [Fact]
+    public void WisdomEvidenceRetainsTheNativeKnownSpellChange()
     {
-        var before = Player(); var after = before.Clone();
-        after.MemorizedSpells.Add(new PlayerSpellLevelSnapshot { SpellId = spell, Level = 2 });
-        Assert.True(NativeShrineJourneyEvidence.Changed(type, 5, before, after));
-        Assert.True(NativeShrineJourneyEvidence.Retained(type, 5, after, after.Clone()));
-        Assert.False(NativeShrineJourneyEvidence.Retained(type, 5, after, before));
+        (uint type, uint spell)[] cases = [
+            (9U, 1U),
+            (16U, 4U),
+            (23U, 22U),
+        ];
+        Assert.All(cases, row => {
+            var (type, spell) = row;
+            var before = Player(); var after = before.Clone();
+            after.MemorizedSpells.Add(new PlayerSpellLevelSnapshot { SpellId = spell, Level = 2 });
+            Assert.True(NativeShrineJourneyEvidence.Changed(type, 5, before, after));
+            Assert.True(NativeShrineJourneyEvidence.Retained(type, 5, after, after.Clone()));
+            Assert.False(NativeShrineJourneyEvidence.Retained(type, 5, after, before));
+        });
     }
 
     [Fact]

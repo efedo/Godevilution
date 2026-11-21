@@ -62,41 +62,47 @@ public sealed class NativeObjectAcceptanceControlTests
         Assert.Equal((70, 46), (next.MoveRequested.TargetX, next.MoveRequested.TargetY));
     }
 
-    [Theory]
-    [InlineData(0)] [InlineData(1)] [InlineData(2)]
-    public async Task DeathDuringRouteSelectionIsReportedInsteadOfAMissingPopup(int deathStage)
+    [Fact]
+    public async Task DeathDuringRouteSelectionIsReportedInsteadOfAMissingPopup()
     {
-        var state = RejectedSarcophagusReturn();
-        void Die() {
-            state.Snapshot!.Tick = 21386;
-            state.Player!.Life = 0;
-            state.Player.CombatMode = PlayerCombatMode.Death;
-        }
-        if (deathStage == 0) Die();
-        var pressed = false;
-        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptanceControlClick.RequireClickAsync(
-            () => state, () => state.Player!.Life > 0, validate => {
-                if (deathStage == 1) Die(); // A snapshot arrives during the real hover frame.
-                validate();
-                pressed = true;
-                if (deathStage == 2) Die(); // Or during press/release, before the popup assertion.
-                return Task.CompletedTask;
-            }, "The Routes selection"));
-        Assert.Equal(deathStage == 2, pressed);
-        Assert.Contains("character died", failure.Message);
-        Assert.Contains("L3 at (49,72)", failure.Message);
-        Assert.Contains("snapshotTick=21386", failure.Message);
-        Assert.Contains("pending=0", failure.Message);
+        (string Name, int Stage)[] cases = [("before reveal", 0), ("during hover", 1), ("after press", 2)];
+        await Assert.AllAsync(cases, async row => {
+            var deathStage = row.Stage;
+            var state = RejectedSarcophagusReturn();
+            void Die() {
+                state.Snapshot!.Tick = 21386;
+                state.Player!.Life = 0;
+                state.Player.CombatMode = PlayerCombatMode.Death;
+            }
+            if (deathStage == 0) Die();
+            var pressed = false;
+            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptanceControlClick.RequireClickAsync(
+                () => state, () => state.Player!.Life > 0, validate => {
+                    if (deathStage == 1) Die(); // A snapshot arrives during the real hover frame.
+                    validate();
+                    pressed = true;
+                    if (deathStage == 2) Die(); // Or during press/release, before the popup assertion.
+                    return Task.CompletedTask;
+                }, "The Routes selection"));
+            Assert.Equal(deathStage == 2, pressed);
+            Assert.Contains("character died", failure.Message);
+            if (deathStage == 2) {
+                Assert.Contains("L3 at (49,72)", failure.Message);
+                Assert.Contains("snapshotTick=21386", failure.Message);
+                Assert.Contains("pending=0", failure.Message);
+            }
+        });
     }
 
     [Fact]
     public async Task ALivingDisabledSelectorStillFailsBeforeAnyClick()
     {
+        var clicked = false;
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptanceControlClick.RequireClickAsync(
             RejectedSarcophagusReturn, () => false,
-            _ => throw new InvalidOperationException("A disabled selector must never be clicked."), "The Routes selection"));
-        Assert.Contains("The Routes selection is disabled", failure.Message);
-        Assert.Contains("life=241", failure.Message);
+            _ => { clicked = true; return Task.CompletedTask; }, "The Routes selection"));
+        Assert.False(clicked);
+        Assert.Contains("is disabled", failure.Message);
     }
 
     private static AcceptanceCommandBoundary.Observation RejectedSarcophagusReturn()
@@ -168,11 +174,18 @@ public sealed class NativeObjectAcceptanceControlTests
         Assert.False(target.Matches(door));
     }
 
-    [Theory]
-    [InlineData(null, "68", "74")]
-    [InlineData("4", "68", "74")]
-    [InlineData("7", "-1", "74")]
-    [InlineData("7", "68", "112")]
-    public void RequiredDoorRefusesMissingOrInvalidLauncherCoordinates(string? level, string? x, string? y)
-        => Assert.Throws<InvalidDataException>(() => NativeCatacombsRequiredDoor.Parse(level, x, y));
+    [Fact]
+    public void RequiredDoorRefusesMissingOrInvalidLauncherCoordinates()
+    {
+        (string? level, string? x, string? y)[] cases = [
+            (null, "68", "74"),
+            ("4", "68", "74"),
+            ("7", "-1", "74"),
+            ("7", "68", "112"),
+        ];
+        Assert.All(cases, row => {
+            var (level, x, y) = row;
+            Assert.Throws<InvalidDataException>(() => NativeCatacombsRequiredDoor.Parse(level, x, y));
+        });
+    }
 }

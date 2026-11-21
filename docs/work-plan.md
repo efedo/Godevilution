@@ -190,7 +190,7 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
 3. Done. Shared combat, AI and missile oracle tables cover the crafted RNG seeds and per-case regressions.
 4. Catalog conformance.
 5. Admission mutation corpus.
-6. Launcher/evidence tables.
+6. Done. Launcher and evidence guards use named behavioral tables.
 7. Private reproducers.
 8. Runtime amortization.
 

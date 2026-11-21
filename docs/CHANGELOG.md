@@ -10,6 +10,8 @@ contracts stay in their existing guides.
 
 ## 2026-11-20
 
+- Launcher and acceptance tests use named behavior cases for launch routing, receipts, and evidence. Documentation checks validate local links and published inventories.
+
 - One replay manifest drives both test runners and names each fixture and its additional checks in failures.
 
 - Native panel, dialogue, automap and movie art, full sound and music, and original options in the temporary menus are implemented.

@@ -11,24 +11,42 @@ public sealed class NativeTrappedSarcophagusJourneyEvidenceTests
     private const uint SarcophagusEntity = 0x09032071;
     private const uint WallTrapEntity = 0x09032037;
     private const uint ReservedSkeletonEntity = 0x09031006;
-    [Theory]
-    [InlineData(1U, 53U)] [InlineData(2U, 54U)] [InlineData(3U, 53U)] [InlineData(4U, 54U)]
-    public void SparseSnapshotsRetainTheActualFiringTickAfterOpening(uint level, uint sourceType)
+    [Fact]
+    public void SparseSnapshotsRetainTheActualFiringTickAfterOpening()
     {
-        var before = Baseline(); var after = Fired(111);
-        foreach (var value in before.Objects.Concat(after.Objects)) value.LevelId = level;
-        before.Objects[1].NativeObjectId = after.Objects[1].NativeObjectId = sourceType;
-        after.Tick = 500; // The missile's entire flight has elapsed.
-        var opening = new NativeTrappedSarcophagusJourneyEvidence.Opening(Wire(before), SarcophagusEntity);
-        var firing = Assert.IsType<NativeTrappedSarcophagusJourneyEvidence.Firing>(opening.Find(Wire(after), 110, 210));
-        Assert.Equal((WallTrapEntity, 111UL), (firing.TrapSource, firing.Tick));
+        (uint level, uint sourceType)[] cases = [
+            (1U, 53U),
+            (2U, 54U),
+            (3U, 53U),
+            (4U, 54U),
+        ];
+        Assert.All(cases, row => {
+            var (level, sourceType) = row;
+            var before = Baseline(); var after = Fired(111);
+            foreach (var value in before.Objects.Concat(after.Objects)) value.LevelId = level;
+            before.Objects[1].NativeObjectId = after.Objects[1].NativeObjectId = sourceType;
+            after.Tick = 500; // The missile's entire flight has elapsed.
+            var opening = new NativeTrappedSarcophagusJourneyEvidence.Opening(Wire(before), SarcophagusEntity);
+            var firing = Assert.IsType<NativeTrappedSarcophagusJourneyEvidence.Firing>(opening.Find(Wire(after), 110, 210));
+            Assert.Equal((WallTrapEntity, 111UL), (firing.TrapSource, firing.Tick));
+        });
     }
 
-    [Theory]
-    [InlineData(109UL, false)] [InlineData(110UL, false)] [InlineData(111UL, true)]
-    [InlineData(209UL, true)] [InlineData(210UL, false)]
-    public void TheFiringTickMustBeStrictlyNewerThanOpeningAndInsideItsDeadline(ulong tick, bool accepted)
-        => Assert.Equal(accepted, new NativeTrappedSarcophagusJourneyEvidence.Opening(Baseline(), SarcophagusEntity).Find(Fired(tick), 110, 210) is not null);
+    [Fact]
+    public void TheFiringTickMustBeStrictlyNewerThanOpeningAndInsideItsDeadline()
+    {
+        (ulong tick, bool accepted)[] cases = [
+            (109UL, false),
+            (110UL, false),
+            (111UL, true),
+            (209UL, true),
+            (210UL, false),
+        ];
+        Assert.All(cases, row => {
+            var (tick, accepted) = row;
+            Assert.Equal(accepted, new NativeTrappedSarcophagusJourneyEvidence.Opening(Baseline(), SarcophagusEntity).Find(Fired(tick), 110, 210) is not null);
+        });
+    }
 
     [Fact]
     public void SpentSourcesAndPreexistingMissilesCannotBecomeFreshEvidence()
@@ -68,34 +86,36 @@ public sealed class NativeTrappedSarcophagusJourneyEvidenceTests
         }
     }
 
-    [Theory]
-    [InlineData(false)] [InlineData(true)]
-    public void LootOrSkeletonBirthSurvivesJsonWireAndFreshHostRetention(bool skeleton)
+    [Fact]
+    public void LootOrSkeletonBirthSurvivesJsonWireAndFreshHostRetention()
     {
-        var before = Baseline(); var after = Fired(111);
-        if (!skeleton) foreach (var value in before.Objects.Concat(after.Objects)) value.LevelId = 2;
-        AddRelease(after, skeleton);
-        var checkpoint = NativeTrappedSarcophagusJourneyEvidence.Capture(before, Wire(after), SarcophagusEntity, Receipt(), 210, 8);
-        var decoded = JsonSerializer.Deserialize<NativeTrappedSarcophagusCheckpoint>(JsonSerializer.Serialize(checkpoint))!;
-        var resumed = Wire(after); resumed.Tick = 700; resumed.Objects[0].AnimationFrame = 8;
-        NativeTrappedSarcophagusJourneyEvidence.VerifyRetained(resumed, decoded);
-        if (skeleton) {
-            resumed.Monsters.Clear(); resumed.Corpses.Add(new CorpseSnapshot {EntityId = ReservedSkeletonEntity, LevelId = 4});
+        bool[] cases = [false, true];
+        Assert.All(cases, skeleton => {
+            var before = Baseline(); var after = Fired(111);
+            if (!skeleton) foreach (var value in before.Objects.Concat(after.Objects)) value.LevelId = 2;
+            AddRelease(after, skeleton);
+            var checkpoint = NativeTrappedSarcophagusJourneyEvidence.Capture(before, Wire(after), SarcophagusEntity, Receipt(), 210, 8);
+            var decoded = JsonSerializer.Deserialize<NativeTrappedSarcophagusCheckpoint>(JsonSerializer.Serialize(checkpoint))!;
+            var resumed = Wire(after); resumed.Tick = 700; resumed.Objects[0].AnimationFrame = 8;
             NativeTrappedSarcophagusJourneyEvidence.VerifyRetained(resumed, decoded);
-            resumed.Corpses.Clear();
-            Assert.Throws<InvalidOperationException>(() => NativeTrappedSarcophagusJourneyEvidence.VerifyRetained(resumed, decoded));
-            AddRelease(resumed, true);
-        }
-        foreach (var mutate in new Action<Snapshot>[] {
-            value => value.Objects[0].Activated = false, value => value.Objects[0].TrapArmed = true,
-            value => value.Objects[0].NativeSarcophagusInteractable = true, value => value.Objects[0].AnimationFrame--,
-            value => value.Objects[1].NativeTrapFiredTick++, value => value.Objects[1].ClearNativeTrapFiredTick(),
-            value => value.Objects[1].TrapArmed = true, value => value.Objects[1].NativeTrapInteractable = true,
-            value => value.Objects[1].NativeTrapFiredTriggerEntityId = 0,
-        }) {
-            var broken = resumed.Clone(); mutate(broken);
-            Assert.Throws<InvalidOperationException>(() => NativeTrappedSarcophagusJourneyEvidence.VerifyRetained(broken, decoded));
-        }
+            if (skeleton) {
+                resumed.Monsters.Clear(); resumed.Corpses.Add(new CorpseSnapshot {EntityId = ReservedSkeletonEntity, LevelId = 4});
+                NativeTrappedSarcophagusJourneyEvidence.VerifyRetained(resumed, decoded);
+                resumed.Corpses.Clear();
+                Assert.Throws<InvalidOperationException>(() => NativeTrappedSarcophagusJourneyEvidence.VerifyRetained(resumed, decoded));
+                AddRelease(resumed, true);
+            }
+            foreach (var mutate in new Action<Snapshot>[] {
+                value => value.Objects[0].Activated = false, value => value.Objects[0].TrapArmed = true,
+                value => value.Objects[0].NativeSarcophagusInteractable = true, value => value.Objects[0].AnimationFrame--,
+                value => value.Objects[1].NativeTrapFiredTick++, value => value.Objects[1].ClearNativeTrapFiredTick(),
+                value => value.Objects[1].TrapArmed = true, value => value.Objects[1].NativeTrapInteractable = true,
+                value => value.Objects[1].NativeTrapFiredTriggerEntityId = 0,
+            }) {
+                var broken = resumed.Clone(); mutate(broken);
+                Assert.Throws<InvalidOperationException>(() => NativeTrappedSarcophagusJourneyEvidence.VerifyRetained(broken, decoded));
+            }
+        });
     }
 
     [Fact]
@@ -247,23 +267,27 @@ public sealed class NativeTrappedSarcophagusJourneyEvidenceTests
             SarcophagusEntity, Receipt(), 210, 8));
     }
 
-    [Theory]
-    [InlineData(false, 4U, 1U, 2U, 110UL, 111UL, true, "hasRecord")]
-    [InlineData(true, 0U, 1U, 2U, 110UL, 111UL, true, "level")]
-    [InlineData(true, 5U, 1U, 2U, 110UL, 111UL, true, "level")]
-    [InlineData(true, 4U, 0U, 2U, 110UL, 111UL, true, "entity")]
-    [InlineData(true, 4U, 1U, 0U, 110UL, 111UL, true, "source")]
-    [InlineData(true, 4U, 1U, 1U, 110UL, 111UL, true, "source")]
-    [InlineData(true, 4U, 1U, 2U, 0UL, 111UL, true, "openingTick")]
-    [InlineData(true, 4U, 1U, 2U, 110UL, 110UL, true, "firingTick")]
-    [InlineData(true, 4U, 1U, 2U, 110UL, 109UL, true, "firingTick")]
-    [InlineData(true, 4U, 1U, 2U, 110UL, 111UL, false, "hasOutcome")]
-    public void IncompleteResumeEvidenceNamesTheFailingField(bool hasRecord, uint level, uint entity, uint source,
-        ulong openingTick, ulong firingTick, bool hasOutcome, string field)
+    [Fact]
+    public void IncompleteResumeEvidenceNamesTheFailingField()
     {
-        var error = Assert.Throws<InvalidOperationException>(() => NativeDepthResumeEvidence.VerifyTrappedSarcophagus(
-            true, hasRecord, level, entity, source, openingTick, firingTick, hasOutcome));
-        Assert.Contains(field, error.Message);
+        (bool hasRecord, uint level, uint entity, uint source, ulong openingTick, ulong firingTick, bool hasOutcome, string field)[] cases = [
+            (false, 4U, 1U, 2U, 110UL, 111UL, true, "hasRecord"),
+            (true, 0U, 1U, 2U, 110UL, 111UL, true, "level"),
+            (true, 5U, 1U, 2U, 110UL, 111UL, true, "level"),
+            (true, 4U, 0U, 2U, 110UL, 111UL, true, "entity"),
+            (true, 4U, 1U, 0U, 110UL, 111UL, true, "source"),
+            (true, 4U, 1U, 1U, 110UL, 111UL, true, "source"),
+            (true, 4U, 1U, 2U, 0UL, 111UL, true, "openingTick"),
+            (true, 4U, 1U, 2U, 110UL, 110UL, true, "firingTick"),
+            (true, 4U, 1U, 2U, 110UL, 109UL, true, "firingTick"),
+            (true, 4U, 1U, 2U, 110UL, 111UL, false, "hasOutcome"),
+        ];
+        Assert.All(cases, row => {
+            var (hasRecord, level, entity, source, openingTick, firingTick, hasOutcome, field) = row;
+            var error = Assert.Throws<InvalidOperationException>(() => NativeDepthResumeEvidence.VerifyTrappedSarcophagus(
+                true, hasRecord, level, entity, source, openingTick, firingTick, hasOutcome));
+            Assert.Contains(field, error.Message);
+        });
     }
 
     [Fact]
@@ -335,36 +359,38 @@ public sealed class NativeTrappedSarcophagusJourneyEvidenceTests
         Assert.Contains("floor item 50", recorded.Message);
     }
 
-    [Theory]
-    [InlineData("floor")] [InlineData("inventory")] [InlineData("belt")] [InlineData("hand")]
-    public void NewEntityCannotReuseAnyItemIdentityVisibleBeforeOpening(string origin)
+    [Fact]
+    public void NewEntityCannotReuseAnyItemIdentityVisibleBeforeOpening()
     {
-        var before = Baseline(); var after = Fired(111);
-        foreach (var value in before.Objects.Concat(after.Objects)) value.LevelId = 2;
-        AddRelease(after, false);
-        var valid = NativeTrappedSarcophagusJourneyEvidence.Capture(before, after, SarcophagusEntity, Receipt(), 210, 8);
-        var drop = Assert.Single(after.WorldItems);
-        var item = new ItemSnapshot {ItemSeed = drop.ItemSeed, State = drop.State.Clone()};
-        item.State.PositionX = 80; item.State.PositionY = 80; item.State.Identified = true; item.State.Durability = 7;
-        var player = new PlayerSnapshot {EntityId = 1, LevelId = 2};
-        switch (origin) {
-        case "floor":
-            var old = new WorldItemSnapshot {EntityId = 50, LevelId = 2, PositionX = 80, PositionY = 80,
-                ItemSeed = item.ItemSeed, State = item.State.Clone()};
-            before.WorldItems.Add(old); after.WorldItems.Add(old.Clone()); // No disappearance/loss; identity alone must reject it.
-            break;
-        case "inventory": player.Inventory.Add(item); break;
-        case "belt": player.Belt.Add(new BeltItemSnapshot {ItemSeed = item.ItemSeed, State = item.State}); break;
-        case "hand": player.HeldItem = item; break;
-        }
-        before.Players.Add(player.Clone()); after.Players.Add(player.Clone());
-        var captured = Assert.Throws<InvalidOperationException>(() => NativeTrappedSarcophagusJourneyEvidence.Capture(
-            Wire(before), Wire(after), SarcophagusEntity, Receipt(), 210, 8));
-        Assert.Contains("preexisting item identity", captured.Message);
-        var recorded = Assert.Throws<InvalidOperationException>(() => NativeTrappedSarcophagusJourneyEvidence.VerifyRecorded(valid with {
-            Before = Convert.ToBase64String(Wire(before).ToByteArray()), After = Convert.ToBase64String(Wire(after).ToByteArray()),
-        }));
-        Assert.Contains("preexisting item identity", recorded.Message);
+        string[] cases = ["floor", "inventory", "belt", "hand"];
+        Assert.All(cases, origin => {
+            var before = Baseline(); var after = Fired(111);
+            foreach (var value in before.Objects.Concat(after.Objects)) value.LevelId = 2;
+            AddRelease(after, false);
+            var valid = NativeTrappedSarcophagusJourneyEvidence.Capture(before, after, SarcophagusEntity, Receipt(), 210, 8);
+            var drop = Assert.Single(after.WorldItems);
+            var item = new ItemSnapshot {ItemSeed = drop.ItemSeed, State = drop.State.Clone()};
+            item.State.PositionX = 80; item.State.PositionY = 80; item.State.Identified = true; item.State.Durability = 7;
+            var player = new PlayerSnapshot {EntityId = 1, LevelId = 2};
+            switch (origin) {
+            case "floor":
+                var old = new WorldItemSnapshot {EntityId = 50, LevelId = 2, PositionX = 80, PositionY = 80,
+                    ItemSeed = item.ItemSeed, State = item.State.Clone()};
+                before.WorldItems.Add(old); after.WorldItems.Add(old.Clone()); // No disappearance/loss; identity alone must reject it.
+                break;
+            case "inventory": player.Inventory.Add(item); break;
+            case "belt": player.Belt.Add(new BeltItemSnapshot {ItemSeed = item.ItemSeed, State = item.State}); break;
+            case "hand": player.HeldItem = item; break;
+            }
+            before.Players.Add(player.Clone()); after.Players.Add(player.Clone());
+            var captured = Assert.Throws<InvalidOperationException>(() => NativeTrappedSarcophagusJourneyEvidence.Capture(
+                Wire(before), Wire(after), SarcophagusEntity, Receipt(), 210, 8));
+            Assert.Contains("preexisting item identity", captured.Message);
+            var recorded = Assert.Throws<InvalidOperationException>(() => NativeTrappedSarcophagusJourneyEvidence.VerifyRecorded(valid with {
+                Before = Convert.ToBase64String(Wire(before).ToByteArray()), After = Convert.ToBase64String(Wire(after).ToByteArray()),
+            }));
+            Assert.Contains("preexisting item identity", recorded.Message);
+        });
     }
 
     [Fact]
