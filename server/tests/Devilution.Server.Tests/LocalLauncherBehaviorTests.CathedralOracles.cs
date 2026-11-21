@@ -80,6 +80,17 @@ public sealed partial class LocalLauncherBehaviorTests
                     [IO.File]::WriteAllText($managedPath, $badSummary)
                     Expect-Rejected { Assert-CathedralManagedReport $managedPath 48 }
                 }
+                $caseIds = @(foreach ($seed in @(2588, 743271966, 0, 1, 2147483648, 4294967295)) {
+                    foreach ($entry in @('main', 'previous')) { "Native case: cathedral-$seed-$entry.json" }
+                })
+                $batchSummary = ($caseIds -join "`r`n") + "`r`n" +
+                    $goodSummary.Replace('total: 12', 'total: 1').Replace('succeeded: 12', 'succeeded: 1')
+                [IO.File]::WriteAllText($managedPath, $batchSummary)
+                Assert-CathedralManagedReport $managedPath
+                foreach ($badBatch in @($batchSummary.Replace($caseIds[0], ''), $batchSummary.Replace($caseIds[0], $caseIds[1]))) {
+                    [IO.File]::WriteAllText($managedPath, $badBatch)
+                    Expect-Rejected { Assert-CathedralManagedReport $managedPath }
+                }
                 foreach ($badSummary in @('', 'Test run summary: Failed!',
                         $goodSummary.Replace('total: 12', 'total: 0'),
                         $goodSummary.Replace('total: 12', 'total: 4').Replace('succeeded: 12', 'succeeded: 4'),

@@ -64,17 +64,18 @@ function Assert-CathedralFullManagedReport([string]$Path) {
     [xml]$report = [IO.File]::ReadAllText($Path)
     $cases = @($report.SelectNodes('//test')); $assemblies = @($report.SelectNodes('//assembly'))
     $type = 'Devilution.Diablo.Tests.AuthoritativeCathedralFullPopulationNativeOracleTests'
-    $names = @(foreach ($depth in 1..4) { foreach ($seed in @(2588, 743271966)) {
-        foreach ($entry in @('main', 'previous')) {
-            $type + '.FullPopulationMatchesNative(depth: ' + $depth + ', seed: ' + $seed + ', entry: \"' + $entry + '\")'
-        }
-    } })
-    if ($assemblies.Count -ne 1 -or $assemblies[0].total -ne 16 -or $assemblies[0].passed -ne 16 -or
-        $assemblies[0].failed -ne 0 -or $assemblies[0].skipped -ne 0 -or $assemblies[0].errors -ne 0 -or
-        $assemblies[0].'not-run' -ne 0 -or @($report.SelectNodes('//errors/error')).Count -ne 0 -or
-        $cases.Count -ne 16 -or @($cases | Where-Object { $_.result -cne 'Pass' -or $_.type -cne $type -or
-            $_.method -cne 'FullPopulationMatchesNative' }).Count -ne 0 -or
-        @(Compare-Object $names @($cases.name) -CaseSensitive).Count -ne 0) {
+    $method = 'FullPopulationMatchesNative'
+    $ids = @(foreach ($depth in 1..4) { foreach ($seed in @(2588, 743271966)) { foreach ($entry in @('main', 'previous')) {
+        "Native case: L$depth/$seed/$entry"
+    } } })
+    $compared = @($report.SelectSingleNode('//test/output').InnerText -split '\r?\n' | Where-Object { $_ -clike 'Native case: *' })
+    if ($assemblies.Count -ne 1 -or $cases.Count -ne 1 -or $assemblies[0].total -ne 1 -or
+        $assemblies[0].passed -ne 1 -or $assemblies[0].failed -ne 0 -or $assemblies[0].skipped -ne 0 -or
+        $assemblies[0].errors -ne 0 -or $assemblies[0].'not-run' -ne 0 -or
+        @($report.SelectNodes('//errors/error')).Count -ne 0 -or
+        $cases[0].result -cne 'Pass' -or $cases[0].type -cne $type -or $cases[0].method -cne $method -or
+        $cases[0].name -cne "$type.$method" -or $compared.Count -ne $ids.Count -or
+        @(Compare-Object $ids $compared -CaseSensitive).Count -ne 0) {
         throw 'All sixteen exact explicit full-population comparisons must pass without exclusions.'
     }
 }

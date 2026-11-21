@@ -23,11 +23,12 @@ public sealed class AuthoritativeCathedralInitialItemNativeOracleTests
         "ticksPerFrame", "tickCounterOfCurrentFrame", "numberOfFrames", "currentFrame", "isPetrified",
     ];
 
-    public static TheoryData<int, uint, string> Cases => AuthoritativeCathedralEncounterNativeOracleTests.Cases;
+    [Fact(Explicit = true)]
+    [Trait("Category", "Slow")]
+    public void ItemsMatchNativeOracle()
+        => NativeDungeonCaseRunner.RunCathedralPopulation(CompareItemsMatchNativeOracle);
 
-    [Theory(Explicit = true)]
-    [MemberData(nameof(Cases))]
-    public void ItemsMatchNativeOracle(int depth, uint seed, string entry)
+    private static void CompareItemsMatchNativeOracle(int depth, uint seed, string entry)
     {
         var directory = AuthoritativeCathedralEncounterNativeOracleTests.RequiredExternalDirectory(DirectoryVariable);
         var entries = AuthoritativeCathedralEncounterNativeOracleTests.RegularEntries(directory);

@@ -6,10 +6,20 @@ namespace Devilution.Diablo.Tests;
 
 public sealed class AuthoritativeCathedralLevel1GeneratorTests
 {
-    [Theory]
-    [InlineData(2588U, 77, 46, 49, 49, 1779836089U, 1552486206U)]
-    [InlineData(743271966U, 51, 82, 81, 47, 283661120U, 980632310U)]
-    public void OrdinaryLevel1MatchesNativeGolden(
+    [Fact]
+    public void OrdinaryLevel1MatchesNativeGolden()
+    {
+        (uint Seed, int MainX, int MainY, int PreviousX,
+            int PreviousY, uint AttemptSeed, uint FinalRandomState)[] cases = [
+            (2588U, 77, 46, 49, 49, 1779836089U, 1552486206U),
+            (743271966U, 51, 82, 81, 47, 283661120U, 980632310U),
+        ];
+        NativeDungeonCaseRunner.Run(cases, row => $"L1/{row.Seed}",
+            row => CompareGolden(row.Seed, row.MainX, row.MainY, row.PreviousX, row.PreviousY, row.AttemptSeed,
+                row.FinalRandomState));
+    }
+
+    private static void CompareGolden(
         uint seed,
         int mainX,
         int mainY,

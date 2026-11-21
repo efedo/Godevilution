@@ -16,11 +16,12 @@ public sealed class AuthoritativeCathedralFreshLevelNativeOracleTests
     internal const string MultiplayerPolicy = "fresh-cold-original-diablo-multiplayer-normal-clear-before-createlevel-through-createthemerooms";
     private const string FileName = "native-fresh-population.json";
     private const string MultiplayerFileName = "native-fresh-multiplayer-population.json";
-    public static TheoryData<int, uint, string> Cases => AuthoritativeCathedralEncounterNativeOracleTests.Cases;
+    [Fact(Explicit = true)]
+    [Trait("Category", "Slow")]
+    public void FreshLevelMatchesNative()
+        => NativeDungeonCaseRunner.RunCathedralPopulation(CompareFreshLevelMatchesNative);
 
-    [Theory(Explicit = true)]
-    [MemberData(nameof(Cases))]
-    public void FreshLevelMatchesNative(int depth, uint seed, string entry)
+    private static void CompareFreshLevelMatchesNative(int depth, uint seed, string entry)
     {
         var directory = AuthoritativeCathedralEncounterNativeOracleTests.RequiredExternalDirectory(
             "GODEVILUTION_CATHEDRAL_FRESH_POPULATION_ORACLE_DIRECTORY");
@@ -52,9 +53,12 @@ public sealed class AuthoritativeCathedralFreshLevelNativeOracleTests
     }
 
     /** The same matrix with native gbIsMultiplayer (batch 1.5a). */
-    [Theory(Explicit = true)]
-    [MemberData(nameof(Cases))]
-    public void FreshMultiplayerLevelMatchesNative(int depth, uint seed, string entry)
+    [Fact(Explicit = true)]
+    [Trait("Category", "Slow")]
+    public void FreshMultiplayerLevelMatchesNative()
+        => NativeDungeonCaseRunner.RunCathedralPopulation(CompareFreshMultiplayerLevelMatchesNative);
+
+    private static void CompareFreshMultiplayerLevelMatchesNative(int depth, uint seed, string entry)
     {
         var directory = AuthoritativeCathedralEncounterNativeOracleTests.RequiredExternalDirectory(
             "GODEVILUTION_CATHEDRAL_FRESH_MULTIPLAYER_POPULATION_ORACLE_DIRECTORY");

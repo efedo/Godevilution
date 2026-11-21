@@ -13,20 +13,19 @@ public sealed class AuthoritativeCatacombsThemeRoomNativeOracleTests
         "item-full-gold", "item-full-minimum-gold", "item-full-nongold"];
     private static readonly Lazy<JsonElement> SinglePlayerCorpus = new(() => LoadCorpus(false));
     private static readonly Lazy<JsonElement> MultiplayerCorpus = new(() => LoadCorpus(true));
-    public static TheoryData<int, string, bool> Cases {
-        get {
-            var result = new TheoryData<int, string, bool>();
-            foreach (var multiplayer in new[] { false, true })
-                foreach (var depth in new[] { 5, 8 })
-                    foreach (var name in Names())
-                        result.Add(depth, name, multiplayer);
-            return result;
-        }
-    }
 
     [Theory(Explicit = true)]
-    [MemberData(nameof(Cases))]
-    public void CompleteCatacombsThemeBranchMatchesNative(int depth, string name, bool multiplayer)
+    [Trait("Category", "Slow")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CompleteCatacombsThemeBranchMatchesNative(bool multiplayer)
+    {
+        var cases = from depth in new[] { 5, 8 } from name in Names() select (Depth: depth, Name: name);
+        NativeDungeonCaseRunner.Run(cases, row => $"L{row.Depth}/{row.Name}",
+            row => CompareThemeRoom(row.Depth, row.Name, multiplayer));
+    }
+
+    private static void CompareThemeRoom(int depth, string name, bool multiplayer)
     {
         var corpus = multiplayer ? MultiplayerCorpus.Value : SinglePlayerCorpus.Value;
         var row = corpus.GetProperty("cases").EnumerateArray().Single(value =>

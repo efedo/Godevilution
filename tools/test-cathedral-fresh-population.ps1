@@ -56,11 +56,13 @@ function Assert-CathedralFreshManagedReport([string]$Path, [switch]$Factory) {
     if (-not $Factory) {
         # Recomputed here: the launcher tests load these functions without the script body.
         $freshParityMethod = if ($Multiplayer) { 'FreshMultiplayerLevelMatchesNative' } else { 'FreshLevelMatchesNative' }
-        $names = @(foreach ($depth in 1..4) { foreach ($seed in @(2588, 743271966)) { foreach ($entry in @('main', 'previous')) {
-            $type + '.' + $freshParityMethod + '(depth: ' + $depth + ', seed: ' + $seed + ', entry: \"' + $entry + '\")'
+        $ids = @(foreach ($depth in 1..4) { foreach ($seed in @(2588, 743271966)) { foreach ($entry in @('main', 'previous')) {
+            "Native case: L$depth/$seed/$entry"
         } } })
-        if ($cases.Count -ne 16 -or @($cases | Where-Object method -cne $freshParityMethod).Count -ne 0 -or
-            @(Compare-Object $names @($cases.name) -CaseSensitive).Count -ne 0) {
+        $compared = @($report.SelectSingleNode('//test/output').InnerText -split '\r?\n' | Where-Object { $_ -clike 'Native case: *' })
+        if ($cases.Count -ne 1 -or $cases[0].method -cne $freshParityMethod -or
+            $cases[0].name -cne "$type.$freshParityMethod" -or $compared.Count -ne $ids.Count -or
+            @(Compare-Object $ids $compared -CaseSensitive).Count -ne 0) {
             throw 'The exact sixteen fresh-population comparisons are required.'
         }
     } else {

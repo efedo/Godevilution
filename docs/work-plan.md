@@ -186,7 +186,7 @@ Current results are in [milestone verification](test-history.md#2026-11-20--art-
 Preserve behavior coverage and both CI tiers; consolidate in this order:
 
 1. Replay manifest.
-2. Generation/population runners.
+2. Generation/population runners. Done with all 771 native phase/case IDs preserved.
 3. Combat/AI/missile oracle tables.
 4. Catalog conformance.
 5. Admission mutation corpus.

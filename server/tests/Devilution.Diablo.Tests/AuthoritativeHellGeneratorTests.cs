@@ -12,16 +12,26 @@ public sealed class AuthoritativeHellGeneratorTests
         var bytes = File.ReadAllBytes(Path.Combine(HellMetadataTestFixture.RepositoryRoot(), "test/fixtures", name));
         return Enumerable.Range(0, bytes.Length / 2).Select(i => BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(i * 2))).ToArray();
     }
-    [Theory]
-    [InlineData(13, 428074402U, false, false, false, 26, 64, 49, 77)]
-    [InlineData(13, 594689775U, true, false, false, 72, 38, 33, 41)]
-    [InlineData(14, 717625719U, false, false, false, 90, 64, 51, 29)]
-    [InlineData(14, 815743776U, false, false, false, 66, 60, 27, 75)]
-    [InlineData(15, 1583642716U, false, false, false, 44, 26, 88, 67)]
-    [InlineData(15, 1583642716U, false, false, true, 44, 26, 88, 67)]
-    [InlineData(15, 1256511996U, false, true, false, 80, 70, 34, 65)]
-    [InlineData(16, 741281013U, false, false, false, 58, 42, 0, 0)]
-    public void EveryBundledHellDungeonMatchesNativeTilesTransparencyAndEntries(int depth, uint seed,
+    [Fact]
+    public void EveryBundledHellDungeonMatchesNativeTilesTransparencyAndEntries()
+    {
+        (int Depth, uint Seed, bool Warlord, bool MultiplayerQuests, bool GateOpen, int MainX,
+            int MainY, int PreviousX, int PreviousY)[] cases = [
+            (13, 428074402U, false, false, false, 26, 64, 49, 77),
+            (13, 594689775U, true, false, false, 72, 38, 33, 41),
+            (14, 717625719U, false, false, false, 90, 64, 51, 29),
+            (14, 815743776U, false, false, false, 66, 60, 27, 75),
+            (15, 1583642716U, false, false, false, 44, 26, 88, 67),
+            (15, 1583642716U, false, false, true, 44, 26, 88, 67),
+            (15, 1256511996U, false, true, false, 80, 70, 34, 65),
+            (16, 741281013U, false, false, false, 58, 42, 0, 0),
+        ];
+        NativeDungeonCaseRunner.Run(cases, row => $"L{row.Depth}/{row.Seed}/warlord={row.Warlord}/multiplayerQuests={row.MultiplayerQuests}/gateOpen={row.GateOpen}",
+            row => CompareGolden(row.Depth, row.Seed, row.Warlord, row.MultiplayerQuests, row.GateOpen,
+                row.MainX, row.MainY, row.PreviousX, row.PreviousY));
+    }
+
+    private static void CompareGolden(int depth, uint seed,
         bool warlord, bool multiplayerQuests, bool gateOpen, int mainX, int mainY, int previousX, int previousY)
     {
         var words = Words($"diablo/{depth}-{seed}{(gateOpen ? "-changed" : "")}.dun");

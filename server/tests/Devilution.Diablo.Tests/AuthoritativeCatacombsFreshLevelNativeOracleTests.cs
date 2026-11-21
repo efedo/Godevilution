@@ -13,26 +13,23 @@ public sealed class AuthoritativeCatacombsFreshLevelNativeOracleTests
     private const uint StorySeed = 0x1357_9BDF;
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static readonly Lazy<AuthoritativeCatacombsAutomapMetadata> Automap = new(LoadAutomap);
-    public static TheoryData<string, string, int, int, string, uint, bool> Cases
-        => AuthoritativeCatacombsInitialPopulationNativeOracleTests.Cases;
 
-    [Theory(Explicit = true)]
-    [MemberData(nameof(Cases))]
-    public void CompleteFreshAndReadyPhasesMatchNative(
-        string file, string characterClass, int characterClassId, int depth, string entry, uint seed, bool retainedUniqueHistory)
-        => CompareFreshAndReady(file, characterClass, characterClassId, depth, entry, seed, retainedUniqueHistory, false);
+    [Fact(Explicit = true)]
+    [Trait("Category", "Slow")]
+    public void CompleteFreshAndReadyPhasesMatchNative()
+        => AuthoritativeCatacombsInitialPopulationNativeOracleTests.RunPopulationCases(
+            input => CompareFreshAndReady(input, multiplayer: false));
 
     /** The same matrix captured with gbIsMultiplayer (batch 2.2b). */
-    [Theory(Explicit = true)]
-    [MemberData(nameof(Cases))]
-    public void CompleteMultiplayerFreshAndReadyPhasesMatchNative(
-        string file, string characterClass, int characterClassId, int depth, string entry, uint seed, bool retainedUniqueHistory)
-        => CompareFreshAndReady(file, characterClass, characterClassId, depth, entry, seed, retainedUniqueHistory, true);
+    [Fact(Explicit = true)]
+    [Trait("Category", "Slow")]
+    public void CompleteMultiplayerFreshAndReadyPhasesMatchNative()
+        => AuthoritativeCatacombsInitialPopulationNativeOracleTests.RunPopulationCases(
+            input => CompareFreshAndReady(input, multiplayer: true));
 
-    private static void CompareFreshAndReady(
-        string file, string characterClass, int characterClassId, int depth, string entry, uint seed, bool retainedUniqueHistory,
-        bool multiplayer)
+    private static void CompareFreshAndReady(AuthoritativeCatacombsInitialPopulationNativeOracleTests.CaseSpec input, bool multiplayer)
     {
+        var (file, characterClass, characterClassId, depth, entry, seed, retainedUniqueHistory) = input;
         var gameMode = multiplayer ? DiabloGameMode.Multiplayer : DiabloGameMode.SinglePlayer;
         var (_, metadata) = AuthoritativeCatacombsInitialPopulationNativeOracleTests.QualifiedInputs(multiplayer);
         using var document = AuthoritativeCatacombsInitialPopulationNativeOracleTests.OpenQualifiedCase(file, multiplayer);
