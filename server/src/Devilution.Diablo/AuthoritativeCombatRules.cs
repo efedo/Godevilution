@@ -831,16 +831,23 @@ public sealed class AuthoritativeCombatRules
         int hitChancePercent,
         uint seed)
     {
+        if (baseDamage <= 0 || !ResolveAttackHit(hitChancePercent, seed))
+            return 0;
+        return ResolveAttackDamageAfterHit(baseDamage, armorClass, seed, attackRandom: null);
+    }
+
+    internal int ResolveAttackDamageAfterHit(
+        int baseDamage, int armorClass, uint seed, DeterministicLegacyRandom? attackRandom)
+    {
         if (baseDamage <= 0)
             return 0;
-        if (hitChancePercent is < 0 or > 100)
-            throw new ArgumentOutOfRangeException(nameof(hitChancePercent));
-        if (!ResolveAttackHit(hitChancePercent, seed))
-            return 0;
         var damage = baseDamage;
-        var criticalRoll = unchecked(seed * 1103515245U + 12345U) % 100U;
-        if (criticalRoll < CriticalChancePercent)
-            damage = checked(damage * CriticalMultiplier);
+        if (CriticalChancePercent > 0) {
+            var criticalRoll = attackRandom?.GenerateRnd(100)
+                ?? (int)(unchecked(seed * 1103515245U + 12345U) % 100U);
+            if (criticalRoll < CriticalChancePercent)
+                damage = checked(damage * CriticalMultiplier);
+        }
         return Math.Max(0, Math.Max(MinimumDamage, damage - Math.Max(0, armorClass)));
     }
 
@@ -912,6 +919,12 @@ public sealed class AuthoritativeCombatRules
         int targetArmorClass,
         int distance,
         uint seed)
+        => ResolveMonsterRangedAttackDamage(baseDamage, monsterToHit, monsterLevel, targetCharacterLevel,
+            targetLevelId, targetArmorClass, distance, seed, attackRandom: null);
+
+    internal int ResolveMonsterRangedAttackDamage(
+        int baseDamage, int monsterToHit, int monsterLevel, uint targetCharacterLevel,
+        uint targetLevelId, int targetArmorClass, int distance, uint seed, DeterministicLegacyRandom? attackRandom)
     {
         if (baseDamage <= 0 || monsterToHit <= 0)
             return 0;
@@ -935,7 +948,7 @@ public sealed class AuthoritativeCombatRules
                 + MonsterToHitBaseBonus
                 - (MonsterRangedDistancePenalty * distance)
                 - targetArmorClass));
-        if (!ResolveAttackHit(Math.Clamp(hitChance, 0, 100), seed))
+        if (!ResolveAttackHit(Math.Clamp(hitChance, 0, 100), seed, attackRandom))
             return 0;
         return Math.Max(1, baseDamage);
     }
@@ -995,12 +1008,16 @@ public sealed class AuthoritativeCombatRules
             100);
     }
 
-    /** Resolves the native hit roll independently from post-armor damage. */
+    /** Native hit checks use GenerateRnd. A seed-only call preserves recorded compatibility rules. */
     public bool ResolveAttackHit(int hitChancePercent, uint seed)
+        => ResolveAttackHit(hitChancePercent, seed, attackRandom: null);
+
+    internal bool ResolveAttackHit(int hitChancePercent, uint seed, DeterministicLegacyRandom? attackRandom)
     {
         if (hitChancePercent is < 0 or > 100)
             throw new ArgumentOutOfRangeException(nameof(hitChancePercent));
-        var hitRoll = unchecked(seed * 1664525U + 1013904223U) % 100U;
+        var hitRoll = attackRandom?.GenerateRnd(100)
+            ?? (int)(unchecked(seed * 1664525U + 1013904223U) % 100U);
         return hitRoll < hitChancePercent;
     }
 

@@ -237,7 +237,8 @@ public sealed partial class DiabloCombatCommandProcessor
             monster.LevelId,
             armorClass,
             distance,
-            attackSeed);
+            attackSeed,
+            UsesNativeSeededRolls ? random : null);
         var projectileSpeed = missile?.ProjectileSpeed > 0
             ? missile.ProjectileSpeed
             : 1;
@@ -1086,11 +1087,8 @@ public sealed partial class DiabloCombatCommandProcessor
             minion.PositionX,
             minion.PositionY));
         if (distance <= 1) {
-            var rolledDamage = random.RandomIntBetween(minion.MinDamage, minion.MaxDamage);
-            var damage = rules.ResolveAttackDamage(
-                rolledDamage,
-                enemy,
-                unchecked((uint)tick ^ minion.EntityId ^ enemy.EntityId));
+            if (ResolvePlayerMinionAttackDamage(minion, enemy, tick) is not { } damage)
+                return;
             var minionEvents = new List<DiabloGameplayEvent>();
             ApplyResolvedDamageQ6(
                 owner,
@@ -1122,6 +1120,21 @@ public sealed partial class DiabloCombatCommandProcessor
                 break;
             }
         }
+    }
+
+    // monsters.cpp MonsterAttackMonster draws the hit roll before damage.
+    private int? ResolvePlayerMinionAttackDamage(AuthoritativeCombatTarget minion, AuthoritativeCombatTarget enemy, ulong tick)
+    {
+        var recordedSeed = unchecked((uint)tick ^ minion.EntityId ^ enemy.EntityId);
+        if (!UsesNativeSeededRolls) {
+            var recordedDamage = random.RandomIntBetween(minion.MinDamage, minion.MaxDamage);
+            return rules.ResolveAttackDamage(recordedDamage, enemy, recordedSeed);
+        }
+
+        if (!rules.ResolveAttackHit(rules.HitChancePercent, recordedSeed, random))
+            return null;
+        var rolledDamage = random.RandomIntBetween(minion.MinDamage, minion.MaxDamage);
+        return rules.ResolveAttackDamageAfterHit(rolledDamage, enemy.ArmorClass, recordedSeed, random);
     }
 
     private void TryBeginPlayerMinionIdleWalk(

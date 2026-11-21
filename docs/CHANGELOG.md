@@ -11,6 +11,7 @@ contracts stay in their existing guides.
 ## 2026-11-21
 
 - Hellfire is out of scope; the work plan, status and inventory no longer list it as open work.
+- Native streams replace seeded hit and item-power rolls in command-log v7 and replay fixture v2. Quote-capable peers must bind purchases, and Crown's signed roll can publish zero life before the native death check.
 
 ## 2026-11-20
 

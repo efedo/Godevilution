@@ -278,6 +278,7 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
                 SupportsGameSpeed = true,
                 SupportsSessionMenu = true,
                 SupportsPersistentSessionMenu = true,
+                SupportsStoreOfferQuotes = true,
                 SupportsNativePlayerNames = true,
                 GamePassword = options.GamePassword,
                 ExpectedGameMode = options.ExpectedGameMode,

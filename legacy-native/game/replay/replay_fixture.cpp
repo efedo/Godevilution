@@ -1206,6 +1206,13 @@ int32_t GenerateRnd(ReplayFixtureExecutionState &state, int32_t limit)
 	return (limit <= 0x7FFF ? value >> 16 : value) % limit;
 }
 
+int32_t RollReplayHit(ReplayFixtureExecutionState &state, uint32_t recordedSeed)
+{
+	if (state.usesNativeSeededRolls)
+		return GenerateRnd(state, 100);
+	return static_cast<int32_t>((recordedSeed * 1664525U + 1013904223U) % 100U);
+}
+
 void ApplyReplayQuestSelection(ReplayFixtureExecutionState &state, const ReplayFixture &fixture)
 {
 	if (!fixture.questSelection.defined || state.questId == 0)
@@ -4738,14 +4745,8 @@ void CreateReplayWeaponArrow(
 		                ? level * vitality / 100
 		                : 0)
 		    : strengthModifier / 100;
-		const int32_t rolledBaseDamage = minimumDamage
-		    + GenerateRnd(state, maximumDamage - minimumDamage + 1);
-		const int32_t damageBeforeFlat = rolledBaseDamage
-		    + rolledBaseDamage * damagePercent / 100;
-		if (state.hellfire
-		    && HasReplayHellfireEquipmentFlag(state, HellfirePerilFlag))
-			perilSelfDamageQ6 = std::max(0, damageBeforeFlat + getHitBonus) * 64;
-		damage = damageBeforeFlat + damageFlat + damageModifier;
+		const int32_t recordedBaseDamage = state.usesNativeSeededRolls ? 0
+		    : minimumDamage + GenerateRnd(state, maximumDamage - minimumDamage + 1);
 		const int32_t baseRangedToHit = state.characterClassId == 0
 		    ? 60
 		    : state.characterClassId == 1
@@ -4773,19 +4774,26 @@ void CreateReplayWeaponArrow(
 		        + baseRangedToHit
 		        + hitBonus
 		        + hitArmorPiercing
-		        - std::max(0, hitArmorClass),
+		        - std::max(0, hitArmorClass)
+		        - (state.usesNativeSeededRolls ? targetDistance * targetDistance / 2 : 0),
 		    5,
 		    95);
 		const uint32_t hitSeed = static_cast<uint32_t>(tick)
 		    ^ targetEntityId
 		    ^ (state.entityId == 0 ? 1U : state.entityId)
 		    ^ arrowIndex;
-		attackHit = (hitSeed * 1664525U + 1013904223U) % 100U < static_cast<uint32_t>(hitChance);
-		if (!attackHit)
-			damage = 0;
-		else {
-			int32_t damageAfterClassModifiers = damage;
-			if ((state.characterClassId == 0 || state.characterClassId == 5)
+		// missiles.cpp MonsterMHit: hit admission precedes weapon damage.
+		attackHit = RollReplayHit(state, hitSeed) < hitChance;
+		const int32_t rolledBaseDamage = !state.usesNativeSeededRolls ? recordedBaseDamage
+		    : attackHit ? minimumDamage + std::max(0, GenerateRnd(state, maximumDamage - minimumDamage + 1))
+		                : 0;
+		const int32_t damageBeforeFlat = rolledBaseDamage + rolledBaseDamage * damagePercent / 100;
+		if (state.hellfire && HasReplayHellfireEquipmentFlag(state, HellfirePerilFlag))
+			perilSelfDamageQ6 = std::max(0, damageBeforeFlat + getHitBonus) * 64;
+		damage = 0;
+		if (attackHit) {
+			int32_t damageAfterClassModifiers = damageBeforeFlat + damageFlat + damageModifier;
+			if (!state.usesNativeSeededRolls && (state.characterClassId == 0 || state.characterClassId == 5)
 			    && GenerateRnd(state, 100) < std::min(100, static_cast<int32_t>(state.characterLevel)))
 				damageAfterClassModifiers *= 2;
 			if (state.combatTargetUndead) {
@@ -4807,6 +4815,8 @@ void CreateReplayWeaponArrow(
 		    && state.combatTargetDemon
 		    && HasReplayEquipmentFlag(state, TripleDemonDamageFlag))
 			damage *= 3;
+	} else if (state.usesNativeSeededRolls) {
+		attackHit = RollReplayHit(state, 0) < 100;
 	} else if (consumeRandom) {
 		static_cast<void>(GenerateRnd(state, 1));
 	}
@@ -8221,9 +8231,8 @@ bool ApplyReplayAttack(
 		}
 		return true;
 	}
-	// Native attacks consume the deterministic damage-range draw even for the
-	// compact unarmed fallback used by replay fixtures.
-	if (consumeRandom)
+	// Historical timed fixtures account for an extra range roll here.
+	if (consumeRandom && !state.usesNativeSeededRolls)
 		static_cast<void>(GenerateRnd(state, 1));
 	int32_t damage = 1;
 	bool attackHit = false;
@@ -8313,8 +8322,8 @@ bool ApplyReplayAttack(
 		                ? level * vitality / 100
 		                : 0)
 		    : strengthModifier / 100;
-		const int32_t rolledBaseDamage = minimumDamage
-		    + GenerateRnd(state, maximumDamage - minimumDamage + 1);
+		const int32_t recordedBaseDamage = state.usesNativeSeededRolls ? 0
+		    : minimumDamage + GenerateRnd(state, maximumDamage - minimumDamage + 1);
 		const int32_t baseMeleeToHit = state.characterClassId == 0 ? 70 : 50;
 		const int32_t difficultyArmorBonus = state.difficulty == 2 ? 50 : state.difficulty == 3 ? 80
 		                                                                                        : 0;
@@ -8339,7 +8348,11 @@ bool ApplyReplayAttack(
 		const uint32_t hitSeed = static_cast<uint32_t>(tick)
 		    ^ targetEntityId
 		    ^ state.entityId;
-		attackHit = (hitSeed * 1664525U + 1013904223U) % 100U < static_cast<uint32_t>(hitChance);
+		// players.cpp PlrHitMonst: a miss consumes no damage or critical roll.
+		attackHit = RollReplayHit(state, hitSeed) < hitChance;
+		const int32_t rolledBaseDamage = !state.usesNativeSeededRolls ? recordedBaseDamage
+		    : attackHit ? minimumDamage + std::max(0, GenerateRnd(state, maximumDamage - minimumDamage + 1))
+		                : 0;
 		const int32_t damageBeforeFlat = rolledBaseDamage + rolledBaseDamage * damagePercent / 100;
 		if (state.hellfire
 		    && HasReplayHellfireEquipmentFlag(state, HellfirePerilFlag))
@@ -8376,6 +8389,8 @@ bool ApplyReplayAttack(
 		    && GenerateRnd(state, 100) < 5)
 			damage *= 3;
 	} else {
+		if (state.usesNativeSeededRolls)
+			static_cast<void>(RollReplayHit(state, 0));
 		damage = ranged ? 1 : std::max(1, 10 - state.combatTargetArmorClass);
 	}
 	int32_t damageQ6 = damage * 64;
@@ -16166,6 +16181,7 @@ bool ExecuteReplayFixture(
 		return false;
 	}
 	state.randomState = static_cast<uint32_t>(fixture.rngSeed);
+	state.usesNativeSeededRolls = fixture.formatVersion >= 2 && fixture.gameVariant != "Hellfire";
 	state.levelWidth = fixture.initialState.levelWidth;
 	state.levelHeight = fixture.initialState.levelHeight;
 	state.blockedCells = fixture.initialState.blockedCells;

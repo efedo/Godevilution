@@ -76,7 +76,7 @@ public sealed class BoundStoreOfferTests
             purchase["payload"]!["offer_id"] = offer.OfferId;
         }
         var fixture = ReplayFixtureLoader.Load(json.ToJsonString());
-        Assert.Equal(bound ? offer.OfferId : string.Empty, fixture.Commands.Single(row => row.Kind == "BuyItem").OfferId);
+        Assert.Equal(bound ? offer.OfferId : null, fixture.Commands.Single(row => row.Kind == "BuyItem").OfferId);
         var executor = new StoreSimulationExecutor(catalog, fixture.InitialState.Gold, fixture.InitialState.Experience,
             fixture.InitialState.Life, fixture.InitialState.Mana, startingRandomSeed: checked((uint)fixture.RngSeed));
         var replay = ReplayFixtureExecutor.Execute(fixture, executor, new AuthoritativeCommandServer(executor));
@@ -85,6 +85,43 @@ public sealed class BoundStoreOfferTests
         Assert.Equal(CommandRejectReason.Unspecified, replay.Results[1].RejectReason);
         Assert.Equal(25U, replay.FinalSnapshot.Players.Single().Gold);
         Assert.Single(replay.FinalSnapshot.Players.Single().Inventory);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void ExplicitInvalidQuoteInReplayGetsTheSameReceiptAsOnTheWire(string quote)
+    {
+        var catalog = new StoreCatalog();
+        catalog.AddStore(1, [new(0, 42, 75)]);
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "replay", "stores", "basic-buy.json");
+        var json = JsonNode.Parse(File.ReadAllText(path))!;
+        var purchase = json["commands"]!.AsArray().Single(row => row!["kind"]!.GetValue<string>() == "BuyItem")!;
+        purchase["payload"]!["offer_id"] = quote;
+        var fixture = ReplayFixtureLoader.Load(json.ToJsonString());
+        Assert.Equal(quote, fixture.Commands.Single(row => row.Kind == "BuyItem").OfferId);
+
+        var wireCatalog = new StoreCatalog();
+        wireCatalog.AddStore(1, [new(0, 42, 75)]);
+        var wireStore = new StoreSimulationExecutor(wireCatalog, 100);
+        var wireCommands = new AuthoritativeCommandServer(wireStore);
+        Assert.Equal(CommandStatus.Accepted, wireCommands.Process("A", new() {
+            ClientSequence = 1, RequestedTick = 10, OpenStoreRequested = new() { StoreId = 1 },
+        }, 10).Status);
+        var wirePurchase = Command.Parser.ParseFrom(new Command {
+            ClientSequence = 2, RequestedTick = 12,
+            PurchaseRequested = new() { StoreId = 1, StoreSlot = 0, OfferId = quote },
+        }.ToByteArray());
+        var expected = wireCommands.Process("A", wirePurchase, 12);
+        Assert.Equal(CommandRejectReason.NotAllowed, expected.RejectReason);
+
+        var executor = new StoreSimulationExecutor(catalog, fixture.InitialState.Gold, fixture.InitialState.Experience,
+            fixture.InitialState.Life, fixture.InitialState.Mana, startingRandomSeed: checked((uint)fixture.RngSeed));
+        var replay = ReplayFixtureExecutor.Execute(fixture, executor, new AuthoritativeCommandServer(executor));
+        Assert.Equal(expected, replay.Results[1]);
+        var player = Assert.Single(replay.FinalSnapshot.Players);
+        Assert.Equal(100U, player.Gold);
+        Assert.Empty(player.Inventory);
     }
 
     [Fact]

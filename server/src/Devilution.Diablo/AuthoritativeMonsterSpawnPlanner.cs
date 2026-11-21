@@ -79,6 +79,13 @@ public sealed class AuthoritativeMonsterSpawnPlanner
         this.spawnPolicies = spawnPolicies;
     }
 
+    internal AuthoritativeMonsterSpawnPlanner WithRecordedSeededRolls(bool recorded)
+    {
+        var itemsForReplay = itemCatalog?.WithRecordedSeededRolls(recorded);
+        return ReferenceEquals(itemsForReplay, itemCatalog) ? this : new AuthoritativeMonsterSpawnPlanner(
+            world, monsterTypes, levelGeneration, itemsForReplay, monsterCatalog, spellBooks, uniqueMonsters, spawnPolicies);
+    }
+
     /** Plans bounded deterministic placements while avoiding reserved cells. */
     public IReadOnlyList<AuthoritativeMonsterSpawn> Plan(
         uint levelId,

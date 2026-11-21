@@ -295,6 +295,7 @@ public sealed partial class BaseContentReplayTests
         }
 
         var probeExecutor = CreateExecutor();
+        probeExecutor.UseRulesForReplay(0); // The direct inspection uses the same rules as this format-1 fixture.
         var probeServer = new AuthoritativeCommandServer(probeExecutor);
         _ = probeExecutor.CreateSnapshot(
             fixture.InitialState.Player,

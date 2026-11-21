@@ -25,9 +25,9 @@ public static class ReplayFixtureExecutor
         ArgumentNullException.ThrowIfNull(executor);
         ArgumentNullException.ThrowIfNull(commandServer);
 
-        // Format 1 is shared with the native checkpoint fixtures recorded without sound draws.
-        if (fixture.FormatVersion == 1)
-            executor.UseLegacySoundRandomForReplay();
+        // Format 1 preserves the original shared fixtures. Format 2 records
+        // the native hit stream introduced by command-log replay version 7.
+        executor.UseRulesForReplay(fixture.FormatVersion == 1 ? 0U : 7U);
 
         var sessionId = fixture.InitialState.Player;
         if (fixture.InitialState.SecondaryPlayer is { } secondary) {
@@ -299,7 +299,8 @@ public static class ReplayFixtureExecutor
     {
         var request = new PurchaseRequested { StoreId = command.StoreId, StoreSlot = command.StoreSlot };
         // Older fixture payloads have no quote; preserve that absence through protobuf/replay.
-        if (!string.IsNullOrEmpty(command.OfferId)) request.OfferId = command.OfferId;
+        if (command.OfferId is { } offerId)
+            request.OfferId = offerId;
         return request;
     }
 

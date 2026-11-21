@@ -567,6 +567,7 @@ struct ReplayFixturePlayerActionState {
 
 /** Minimal protocol-shaped state used by native replay transition tests. */
 struct ReplayFixtureExecutionState {
+	bool usesNativeSeededRolls = false;
 	uint32_t entityId = 1;
 	std::string characterName;
 	int32_t positionX = 0;

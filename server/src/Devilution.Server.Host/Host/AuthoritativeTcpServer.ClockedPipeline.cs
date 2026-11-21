@@ -63,6 +63,7 @@ public sealed partial class AuthoritativeTcpServer
         ConnectionCloseContext close,
         bool supportsSessionMenu,
         bool supportsPersistentSessionMenu,
+        bool supportsStoreOfferQuotes,
         Devilution.Protocol.MultiplayerHeroChannel? heroChannel,
         string? heroWireId,
         CancellationToken hostCancellationToken)
@@ -76,6 +77,7 @@ public sealed partial class AuthoritativeTcpServer
         var lane = new ClockGatedCommandLane {
             SupportsSessionMenu = supportsSessionMenu,
             SupportsPersistentSessionMenu = supportsPersistentSessionMenu,
+            SupportsStoreOfferQuotes = supportsStoreOfferQuotes,
             HeroChannel = heroChannel,
             HeroWireId = heroWireId,
         };
@@ -225,6 +227,8 @@ public sealed partial class AuthoritativeTcpServer
                     }
                     try {
                         AuthoritativeCommandBatchValidator.Validate(envelope.CommandBatch);
+                        if (lane.SupportsStoreOfferQuotes)
+                            RequireStorePurchaseQuotes(envelope.CommandBatch);
                         var work = await AdmitClockGatedBatch(
                             sessionId,
                             entityId,

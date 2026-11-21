@@ -348,6 +348,7 @@ public sealed partial class DiabloCombatCommandProcessor
             Math.Max(0, player.ManaMaximum - player.Mana),
             gain.ManaQ6);
         player.Mana = checked(player.Mana + manaGain);
+        NormalizeSignedAttackLife(player);
         if (lifeGain > 0) {
             events.Add(new DiabloGameplayEvent(
                 DiabloGameplayEventKind.Healing,
@@ -570,6 +571,7 @@ public sealed partial class DiabloCombatCommandProcessor
             Math.Max(0, player.LifeMaximum - player.Life),
             gain.LifeQ6);
         player.Life = checked(player.Life + lifeGain);
+        NormalizeSignedAttackLife(player);
         if (lifeGain > 0) {
             events.Add(new DiabloGameplayEvent(
                 DiabloGameplayEventKind.Healing,
@@ -579,6 +581,18 @@ public sealed partial class DiabloCombatCommandProcessor
                 AmountQ6 = lifeGain,
             });
         }
+    }
+
+    private void NormalizeSignedAttackLife(AuthoritativePlayerState player)
+    {
+        // Preserve the signed GenerateRnd result through all steal effects.
+        // Negative life and zero have the same hasNoLife result. Keep the
+        // representable zero until ProcessPlayers runs syncKill(Unknown).
+        if (!UsesNativeSeededRolls || player.Life >= 0)
+            return;
+        player.Life = 0;
+        if (player.NativeLifeBase.HasValue)
+            player.RestoreNativeResourceBases(player.BaseLifeMaximum - player.LifeMaximum, player.NativeManaBase);
     }
 
     /** Mirrors native DamageArmor's helmet/chest selection and break path. */
@@ -702,9 +716,10 @@ public sealed partial class DiabloCombatCommandProcessor
         var nativeMeleeRoll = monsterTarget && !ranged
             && usesNativeClassProfile && OwnsNativeMonsterTiming(target);
         var nativeRoll = nativeImpactRoll || nativeMeleeRoll;
+        var useAttackStream = nativeRoll || UsesNativeSeededRolls;
         if (monsterTarget
             && !deferGargoyleWake
-            && !nativeRoll
+            && !useAttackStream
             && string.Equals(target.NativeAi, "Gargoyle", StringComparison.Ordinal)
             && IsNativeGargoyleWakePending(target)) {
             // Native PlrHitMonst/MonsterMHit calls tryLiftGargoyle before
@@ -725,7 +740,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 rules.BaseAttackDamage,
                 0);
         var rolledBaseDamage = usesNativeClassProfile
-            ? nativeRoll
+            ? useAttackStream
                 ? 0
                 : random.RandomIntBetween(
                     damageProfile.MinimumDamage,
@@ -823,10 +838,10 @@ public sealed partial class DiabloCombatCommandProcessor
         // petrified monster, making Stone Curse a guaranteed-hit boundary.
         if (monsterTarget && target.IsPetrified)
             effectiveHitChance = 100;
-        var nativeHitRoll = nativeRoll
-            ? random.RandomIntLessThan(100)
-            : 0;
-        if (nativeRoll
+        var nativeHitRoll = UsesNativeSeededRolls ? random.GenerateRnd(100)
+            : nativeRoll ? random.RandomIntLessThan(100) : 0;
+        if (useAttackStream
+            && (!deferGargoyleWake || nativeImpactRoll)
             && monsterTarget
             && string.Equals(target.NativeAi, "Gargoyle", StringComparison.Ordinal)
             && IsNativeGargoyleWakePending(target)) {
@@ -836,7 +851,7 @@ public sealed partial class DiabloCombatCommandProcessor
             attackHit = true;
             return 0;
         }
-        attackHit = nativeRoll
+        attackHit = useAttackStream
             ? nativeHitRoll < effectiveHitChance
             : rules.ResolveAttackHit(effectiveHitChance, seed);
         if (!attackHit) {
@@ -844,7 +859,7 @@ public sealed partial class DiabloCombatCommandProcessor
             perilSelfDamageQ6 = 0;
             return 0;
         }
-        if (nativeRoll) {
+        if (useAttackStream && usesNativeClassProfile) {
             // PlrHitMonst/MonsterMHit draw weapon damage only after the hit check passes.
             rolledBaseDamage = random.RandomIntBetween(
                 damageProfile.MinimumDamage,
@@ -865,8 +880,9 @@ public sealed partial class DiabloCombatCommandProcessor
         }
         var criticalDamage = damage;
         // MonsterMHit arrows never run PlrHitMonst's Warrior critical roll.
-        if (!nativeImpactRoll && playerClass?.Flags.HasFlag(DiabloPlayerClassFlags.CriticalStrike) == true
-            && random.RandomIntLessThan(100) < Math.Min(
+        if (!nativeImpactRoll && (!UsesNativeSeededRolls || !ranged)
+            && playerClass?.Flags.HasFlag(DiabloPlayerClassFlags.CriticalStrike) == true
+            && (UsesNativeSeededRolls ? random.GenerateRnd(100) : random.RandomIntLessThan(100)) < Math.Min(
                 100,
                 checked(
                     (int)player.CharacterLevel
@@ -886,14 +902,14 @@ public sealed partial class DiabloCombatCommandProcessor
             ? criticalDamage <= 0
                 ? 0
                 : Math.Max(rules.MinimumDamage, criticalDamage)
-            : rules.ResolveAttackDamage(
+            : rules.ResolveAttackDamageAfterHit(
                 criticalDamage,
                 // Fully initialized class profiles use native admission-only
                 // monster armor. Legacy compatibility templates have no class
                 // damage profile and retain the historical armor reduction.
                 !usesNativeClassProfile && monsterTarget ? targetArmorClass : 0,
-                effectiveHitChance,
-                seed);
+                seed,
+                UsesNativeSeededRolls ? random : null);
         if (target.IsDemon
             && (GetUsableEquipmentFlags(player)
                 & AuthoritativeEquipmentAttackEffectRules.TripleDemonDamageFlag) != 0) {

@@ -1203,7 +1203,8 @@ public sealed class DiabloCombatCommandProcessorTests
         };
         var target = new AuthoritativeCombatTarget(9, 1, 0, 100);
         var world = new DiabloWorldState(combatTargets: [target]);
-        var processor = CreateProcessor(world, random: new DiabloRandom(0));
+        // Draw 52 admits the hit. The next native roll wears the weapon.
+        var processor = CreateProcessor(world, random: new DiabloRandom(40));
         var player = CreatePlayer(
             entityId: 7,
             equipment: [new EquippedStoreItem(4, 42, weapon)]);
@@ -1245,6 +1246,7 @@ public sealed class DiabloCombatCommandProcessorTests
             [player]);
 
         Assert.True(result.Succeeded, result.Failure?.ToString());
+        _ = expected.GenerateRnd(100); // Hit admission is the only draw.
         Assert.Equal(expected.State, random.State);
         Assert.Equal(0, Assert.Single(player.Equipment).State.MaxDurability);
     }
@@ -1317,7 +1319,8 @@ public sealed class DiabloCombatCommandProcessorTests
         };
         var target = new AuthoritativeCombatTarget(9, 1, 0, 100);
         var world = new DiabloWorldState(combatTargets: [target]);
-        var processor = CreateProcessor(world, random: new DiabloRandom(0));
+        // Draw 52 admits the hit. The next native roll wears the weapon.
+        var processor = CreateProcessor(world, random: new DiabloRandom(40));
         var player = CreatePlayer(
             entityId: 7,
             life: 50,
@@ -1387,7 +1390,8 @@ public sealed class DiabloCombatCommandProcessorTests
         };
         var target = new AuthoritativeCombatTarget(9, 1, 0, 100);
         var world = new DiabloWorldState(combatTargets: [target]);
-        var processor = CreateProcessor(world, random: new DiabloRandom(0));
+        // Draw 52 admits the hit. The next native roll wears the weapon.
+        var processor = CreateProcessor(world, random: new DiabloRandom(40));
         var player = CreatePlayer(
             entityId: 7,
             equipment: [new EquippedStoreItem(5, 42, shield)]);
@@ -2068,11 +2072,10 @@ public sealed class DiabloCombatCommandProcessorTests
 
         Assert.True(result.Succeeded, result.Failure?.ToString());
         Assert.Equal(5760, victim.Life);
-        Assert.Equal(3000, attacker.Life);
+        Assert.Equal(3026, attacker.Life);
         Assert.Equal(1000, attacker.Mana);
-        Assert.DoesNotContain(
-            result.Events,
-            gameplayEvent => gameplayEvent.Kind == DiabloGameplayEventKind.Healing);
+        Assert.Equal(26, Assert.Single(result.Events,
+            gameplayEvent => gameplayEvent.Kind == DiabloGameplayEventKind.Healing).AmountQ6);
     }
 
     [Fact]
@@ -2432,6 +2435,7 @@ public sealed class DiabloCombatCommandProcessorTests
         var processor = CreateProcessor(
             world,
             rules: new AuthoritativeCombatRules(10, 1, 100),
+            random: new DiabloRandom(1), // Native roll 46 hits at close range and misses after the distance penalty.
             playerClasses: classes);
         var attacker = CreatePlayer(
             entityId: 7,
@@ -5077,6 +5081,7 @@ public sealed class DiabloCombatCommandProcessorTests
             lifeMaximum: 100);
         var expected = new DiabloRandom(aiSeed);
         var expectedAiSeed = unchecked((uint)expected.AdvanceRndSeed());
+        _ = expected.GenerateRnd(100);
         var expectedDamage = expected.RandomIntBetween(2, 4);
 
         var deliveries = processor.AdvanceTick(1, [player]);
@@ -5116,6 +5121,7 @@ public sealed class DiabloCombatCommandProcessorTests
             life: 100,
             lifeMaximum: 100);
         var expected = new DiabloRandom(0xCAFEBABE);
+        _ = expected.GenerateRnd(100);
         var expectedDamage = expected.RandomIntBetween(2, 4);
 
         var deliveries = processor.AdvanceTick(1, [player]);
@@ -6373,10 +6379,10 @@ public sealed class DiabloCombatCommandProcessorTests
         processor.AdvanceTick(1, [player]);
 
         // HorkDemonAi clears Move, consumes action=4 and admits melee. This
-        // processor integration also consumes the existing same-tick generic
-        // melee damage roll; the native decision-only oracle stops before it.
+        // The processor then draws the authored melee hit and damage rolls.
+        // The native decision-only oracle stops before those two draws.
         Assert.Equal(158868340U, hork.MonsterAiSeed);
-        Assert.Equal(2839396874U, random.State);
+        Assert.Equal(476854291U, random.State);
         Assert.Equal(-1, hork.HorkDemonMoveTicks);
         Assert.Equal(0, hork.HorkDemonMoveTurn);
         Assert.False(hork.IsMoving);
@@ -7219,7 +7225,8 @@ public sealed class DiabloCombatCommandProcessorTests
             nativeAi: "Gargoyle",
             gargoyleSpecialActive: true);
         var world = new DiabloWorldState(combatTargets: [target]);
-        var processor = CreateProcessor(world);
+        // Draw 52 admits the hit. The next native roll wears the weapon.
+        var processor = CreateProcessor(world, random: new DiabloRandom(40));
         var player = CreatePlayer(
             entityId: 7,
             equipment: [new EquippedStoreItem(
@@ -7299,6 +7306,7 @@ public sealed class DiabloCombatCommandProcessorTests
         var world = new DiabloWorldState(combatTargets: [primary, side]);
         var processor = CreateProcessor(
             world,
+            random: new DiabloRandom(414), // Native rolls 98 for the primary and 1 for the side.
             playerClasses: configuredClasses);
         var player = CreatePlayer(
             entityId: 7,
@@ -7422,9 +7430,9 @@ public sealed class DiabloCombatCommandProcessorTests
 
         Assert.True(rogueResult.Succeeded);
         Assert.Equal(90, rogueTarget.HitPoints);
-        // Native PlayerAttack only consumes the critical-strike roll for
-        // classes carrying CriticalStrike; Rogue leaves the stream untouched.
-        Assert.Equal(0U, rogueRandom.State);
+        // The Rogue only consumes hit admission. With this compatibility
+        // profile there is no class damage roll or Warrior critical roll.
+        Assert.Equal(1U, rogueRandom.State);
     }
 
     [Fact]
@@ -7686,13 +7694,13 @@ public sealed class DiabloCombatCommandProcessorTests
 
         Assert.True(result.Succeeded);
         Assert.Equal(90, target.HitPoints);
-        Assert.Equal(3019, player.Life);
+        Assert.Equal(3045, player.Life);
         Assert.Equal(1032, player.Mana);
-        Assert.Equal(1U, random.State);
+        Assert.Equal(22695478U, random.State);
         var healing = Assert.Single(result.Events, gameplayEvent =>
             gameplayEvent.Kind == DiabloGameplayEventKind.Healing);
         Assert.Equal(0, healing.Amount);
-        Assert.Equal(19, healing.AmountQ6);
+        Assert.Equal(45, healing.AmountQ6);
     }
 
     [Fact]
@@ -7769,7 +7777,7 @@ public sealed class DiabloCombatCommandProcessorTests
         var processor = CreateProcessor(
             world,
             rules: new AuthoritativeCombatRules(10, 1, 100, hitChancePercent: 5),
-            random: new DiabloRandom(0));
+            random: new DiabloRandom(1));
         var player = CreatePlayer(
             entityId: 7,
             equipment: [new EquippedStoreItem(
@@ -8820,7 +8828,7 @@ public sealed class DiabloCombatCommandProcessorTests
 
         Assert.Equal(0, player.Life);
         Assert.Equal(100U, player.Gold);
-        Assert.Equal(123U, random.State);
+        Assert.Equal(2791543672U, random.State); // Hit admission only.
         Assert.Null(player.HeldItem);
         Assert.Single(player.Equipment);
         Assert.Equal(heldItem.ItemSeed, Assert.Single(world.WorldItems.Values).ItemSeed);
@@ -10101,6 +10109,7 @@ public sealed class DiabloCombatCommandProcessorTests
         var world = new DiabloWorldState(combatTargets: [monster]);
         var random = new DiabloRandom(initSeed);
         var expected = new DiabloRandom(initSeed);
+        _ = expected.GenerateRnd(100); // The authored arrow records hit admission before its delay.
         var delayRoll = expected.RandomIntLessThan(20);
         var processor = CreateProcessor(
             world,
@@ -11434,7 +11443,7 @@ public sealed class DiabloCombatCommandProcessorTests
         Assert.Equal((2, 9), (arrow.DamageMinimum, arrow.DamageMaximum));
         Assert.Equal(3, arrow.Speed);
         Assert.Equal(8U, arrow.RemainingTicks);
-        Assert.Equal(0U, random.State);
+        Assert.Equal(1U, random.State); // The arrow admission consumed one hit roll.
         var expectedImpactDamage = new DiabloRandom(random.State)
             .RandomIntBetween(arrow.DamageMinimum, arrow.DamageMaximum);
 
@@ -11754,7 +11763,7 @@ public sealed class DiabloCombatCommandProcessorTests
             processor.AdvanceTick(tick, [player]);
 
         Assert.Empty(world.Projectiles);
-        Assert.Equal(99, player.Life);
+        Assert.Equal(98, player.Life); // The 4 HP impact loses half to resistance.
     }
 
     [Fact]
@@ -14919,6 +14928,7 @@ public sealed class DiabloCombatCommandProcessorTests
             monsterMissiles: CreateArrowMissileCatalog("GoatRanged"));
         var expected = new DiabloRandom(aiSeed);
         var expectedAiSeed = unchecked((uint)expected.AdvanceRndSeed());
+        _ = expected.GenerateRnd(100); // The authored arrow records hit admission before its delay.
         var delayRoll = expected.RandomIntLessThan(20);
         var player = CreatePlayer(
             entityId: 7,
@@ -27080,6 +27090,7 @@ public sealed class DiabloCombatCommandProcessorTests
         var attackRoll = expected.RandomIntLessThan(100);
         Assert.Equal(73, movementRoll);
         Assert.True(attackRoll < 9);
+        _ = expected.GenerateRnd(100); // Authored arrow admission.
 
         var player = CreatePlayer(
             entityId: 7,

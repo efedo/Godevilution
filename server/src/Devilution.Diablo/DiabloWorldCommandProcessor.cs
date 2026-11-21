@@ -18,7 +18,7 @@ public sealed partial class DiabloWorldCommandProcessor
     private readonly uint trapDisarmAbilitySpellId;
     private readonly AuthoritativeQuestTypeCatalog? questTypes;
     private readonly DiabloGameMode gameMode;
-    private readonly AuthoritativeItemCatalog? items;
+    private AuthoritativeItemCatalog? items;
     private readonly AuthoritativeObjectItemGateCatalog? objectItemGates;
     private readonly AuthoritativeSpellCatalog? spells;
     private readonly AuthoritativeItemCombinationCatalog? itemCombinations;
@@ -26,7 +26,7 @@ public sealed partial class DiabloWorldCommandProcessor
     private readonly AuthoritativeSpellBookCatalog? spellBooks;
     private readonly AuthoritativeQuestTownerInteractionCatalog? questTownerInteractions;
     private readonly AuthoritativeQuestDialogueStageCatalog? questDialogueStages;
-    private readonly AuthoritativeMonsterSpawnPlanner? monsterSpawnPlanner;
+    private AuthoritativeMonsterSpawnPlanner? monsterSpawnPlanner;
     private readonly DiabloDifficulty difficulty;
     private readonly DiabloGameVariant gameVariant;
     private readonly AuthoritativeMonsterTypeCatalog? monsterTypes;
