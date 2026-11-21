@@ -10,44 +10,15 @@ namespace Devilution.Server.Tests;
 /** Executes a replay against the checked-in base store catalog. */
 public sealed partial class BaseContentReplayTests
 {
-    [Theory]
-    [InlineData("gameplay-class-physical-damage.json", 1, 94)]
-    [InlineData("gameplay-class-physical-damage-knockback.json", 1, 94)]
-    [InlineData("gameplay-class-physical-damage-monk.json", 3, 93)]
-    [InlineData("gameplay-class-physical-damage-bard.json", 4, 93)]
-    [InlineData("gameplay-class-physical-damage-barbarian.json", 5, 89)]
-    [InlineData("gameplay-class-physical-damage-barbarian-armor-piercing.json", 5, 89)]
-    [InlineData("gameplay-class-physical-damage-warrior.json", 0, 93)]
-    [InlineData("gameplay-class-physical-damage-sorcerer.json", 2, 95)]
-    [InlineData("gameplay-class-physical-damage-armor.json", 0, 93)]
-    [InlineData("gameplay-class-physical-damage-miss.json", 2, 100)]
-    [InlineData("gameplay-class-physical-damage-miss-elemental.json", 2, 88)]
-    [InlineData("gameplay-class-physical-damage-armor-piercing.json", 0, 93)]
-    [InlineData("gameplay-class-physical-damage-hell.json", 0, 600)]
-    [InlineData("gameplay-class-physical-damage-modifiers.json", 0, 90)]
-    [InlineData("gameplay-class-physical-damage-to-hit.json", 0, 93)]
-    [InlineData("gameplay-class-physical-damage-undead-sword.json", 0, 96)]
-    [InlineData("gameplay-class-physical-damage-undead-mace.json", 0, 90)]
-    [InlineData("gameplay-class-physical-damage-animal-sword.json", 0, 90)]
-    [InlineData("gameplay-class-physical-damage-animal-mace.json", 0, 96)]
-    [InlineData("gameplay-class-physical-damage-demon-triple.json", 0, 79)]
-    [InlineData("gameplay-class-physical-damage-hellfire-devastation.json", 0, 58)]
-    [InlineData("gameplay-class-physical-damage-hellfire-armor-piercing.json", 0, 93)]
-    [InlineData("gameplay-class-physical-damage-hellfire-decay.json", 0, 93)]
-    [InlineData("gameplay-class-physical-damage-hellfire-jesters.json", 0, 95)]
-    [InlineData("gameplay-class-physical-damage-hellfire-peril.json", 0, 86)]
-    [InlineData("gameplay-class-physical-damage-hellfire-peril-get-hit.json", 0, 86)]
-    public void ClassPhysicalDamageUsesExplicitAttributesAtSharedCheckpoint(
-        string fixtureName,
+    [ReplayCheck]
+    private static void ClassPhysicalDamageUsesExplicitAttributesAtSharedCheckpoint(
+        ReplayCheckInput input,
         int expectedClassId,
         int expectedHitPoints,
-        int expectedMinimumDamage = 4,
-        int expectedMaximumDamage = 4)
+        int expectedMinimumDamage,
+        int expectedMaximumDamage)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            fixtureName)));
+        var fixture = input.Fixture;
         var contentRoot = Path.Combine(FindRepositoryRoot(), "server", "content", "base");
         AssertUsesBaseContentManifest(fixture, contentRoot);
         var initial = fixture.InitialState;
@@ -111,7 +82,7 @@ public sealed partial class BaseContentReplayTests
 
         Assert.Equal(CommandStatus.Accepted, Assert.Single(result.Results).Status);
         Assert.Equal(expectedHitPoints, Assert.Single(result.FinalSnapshot.Monsters).HitPoints);
-        if (fixtureName == "gameplay-class-physical-damage-knockback.json") {
+        if (input.FileName == "gameplay-class-physical-damage-knockback.json") {
             var monster = Assert.Single(result.FinalSnapshot.Monsters);
             Assert.Equal(2, monster.PositionX);
             Assert.Equal(0, monster.PositionY);
@@ -121,13 +92,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void ElementalEquipmentAttackMatchesNativeReplayCheckpoint()
+    [ReplayCheck]
+    private static void ElementalEquipmentAttackMatchesNativeReplayCheckpoint(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-elemental-equipment.json")));
         var contentRoot = Path.Combine(FindRepositoryRoot(), "server", "content", "base");
         AssertUsesBaseContentManifest(fixture, contentRoot);
         var initial = fixture.InitialState;
@@ -168,13 +135,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void RangedElementalAttackSelectsArrowChannelsAtSharedCheckpoint()
+    [ReplayCheck]
+    private static void RangedElementalAttackSelectsArrowChannelsAtSharedCheckpoint(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-elemental-arrows.json")));
         var contentRoot = Path.Combine(FindRepositoryRoot(), "server", "content", "base");
         AssertUsesBaseContentManifest(fixture, contentRoot);
         var initial = fixture.InitialState;
@@ -218,13 +181,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void MonkPhysicalDamageTreatsUnknownHandItemAsUnarmed()
+    [ReplayCheck]
+    private static void MonkPhysicalDamageTreatsUnknownHandItemAsUnarmed(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-class-physical-damage-monk-unknown-hand.json")));
         var contentRoot = Path.Combine(FindRepositoryRoot(), "server", "content", "base");
         AssertUsesBaseContentManifest(fixture, contentRoot);
         var initial = fixture.InitialState;
@@ -278,13 +237,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void MultipleArrowsPreservesVolleySpreadAndActivationDelay()
+    [ReplayCheck]
+    private static void MultipleArrowsPreservesVolleySpreadAndActivationDelay(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-ranged-multiple-arrows.json")));
         var contentRoot = Path.Combine(FindRepositoryRoot(), "server", "content", "base");
         AssertUsesBaseContentManifest(fixture, contentRoot);
         var initial = fixture.InitialState;
@@ -335,13 +290,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void ClassMultipleArrowsUsePerArrowHitSeeds()
+    [ReplayCheck]
+    private static void ClassMultipleArrowsUsePerArrowHitSeeds(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-ranged-class-multiple-arrows-hit-seeds.json")));
         var contentRoot = Path.Combine(FindRepositoryRoot(), "server", "content", "base");
         AssertUsesBaseContentManifest(fixture, contentRoot);
         var initial = fixture.InitialState;
@@ -406,13 +357,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void RangedElementalAttackAppliesChannelsAtProjectileImpact()
+    [ReplayCheck]
+    private static void RangedElementalAttackAppliesChannelsAtProjectileImpact(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-ranged-elemental-impact.json")));
         var contentRoot = Path.Combine(FindRepositoryRoot(), "server", "content", "base");
         AssertUsesBaseContentManifest(fixture, contentRoot);
         var initial = fixture.InitialState;
@@ -453,13 +400,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void RangedMissDoesNotCarryElementalChannels()
+    [ReplayCheck]
+    private static void RangedMissDoesNotCarryElementalChannels(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-ranged-miss-elemental.json")));
         var contentRoot = Path.Combine(FindRepositoryRoot(), "server", "content", "base");
         AssertUsesBaseContentManifest(fixture, contentRoot);
         var initial = fixture.InitialState;
@@ -521,13 +464,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void HellfireRangedMissSkipsPostHitEffectRolls()
+    [ReplayCheck]
+    private static void HellfireRangedMissSkipsPostHitEffectRolls(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-ranged-hellfire-miss-effects.json")));
         var repositoryRoot = FindRepositoryRoot();
         var basePack = ContentPackLoader.LoadManifestDirectory(
             Path.Combine(repositoryRoot, "server", "content", "base"));
@@ -595,13 +534,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void RangedClassDamageUsesAuthoredRogueBowProfile()
+    [ReplayCheck]
+    private static void RangedClassDamageUsesAuthoredRogueBowProfile(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-ranged-class-damage.json")));
         var contentRoot = Path.Combine(FindRepositoryRoot(), "server", "content", "base");
         AssertUsesBaseContentManifest(fixture, contentRoot);
         var initial = fixture.InitialState;
@@ -658,21 +593,13 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Theory]
-    [InlineData("gameplay-ranged-class-monk.json", 3, 5, 22695478U)]
-    [InlineData("gameplay-ranged-class-bard.json", 4, 6, 22695478U)]
-    [InlineData("gameplay-ranged-class-sorcerer.json", 2, 6, 22695478U)]
-    [InlineData("gameplay-ranged-class-barbarian.json", 5, 4, 2156045615U)]
-    public void RangedClassDamageUsesEachNativeClassProfile(
-        string fixtureName,
+    [ReplayCheck]
+    private static void RangedClassDamageUsesEachNativeClassProfile(
+        ReplayFixture fixture,
         int expectedClassId,
         int expectedDamage,
         uint expectedRandomState)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            fixtureName)));
         var contentRoot = Path.Combine(FindRepositoryRoot(), "server", "content", "base");
         AssertUsesBaseContentManifest(fixture, contentRoot);
         Assert.Equal(expectedClassId, fixture.InitialState.CharacterClass);
@@ -690,13 +617,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void RangedClassDamageUsesLegacyFallbackWhenStrengthIsZero()
+    [ReplayCheck]
+    private static void RangedClassDamageUsesLegacyFallbackWhenStrengthIsZero(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-ranged-class-zero-strength.json")));
         var contentRoot = Path.Combine(FindRepositoryRoot(), "server", "content", "base");
         AssertUsesBaseContentManifest(fixture, contentRoot);
 
@@ -713,13 +636,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void RangedClassAttackPreservesNativeLifeStealOrdering()
+    [ReplayCheck]
+    private static void RangedClassAttackPreservesNativeLifeStealOrdering(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-ranged-resource-restoration.json")));
         var contentRoot = Path.Combine(FindRepositoryRoot(), "server", "content", "base");
         AssertUsesBaseContentManifest(fixture, contentRoot);
 
@@ -736,13 +655,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void RangedClassDamageAppliesHellArmorBeforeProjectileCapture()
+    [ReplayCheck]
+    private static void RangedClassDamageAppliesHellArmorBeforeProjectileCapture(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-ranged-class-hell.json")));
         var contentRoot = Path.Combine(FindRepositoryRoot(), "server", "content", "base");
         AssertUsesBaseContentManifest(fixture, contentRoot);
         var initial = fixture.InitialState;
@@ -802,13 +717,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void RangedClassDamageAppliesTargetArmorAfterHitAdmission()
+    [ReplayCheck]
+    private static void RangedClassDamageAppliesTargetArmorAfterHitAdmission(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-ranged-class-armor.json")));
         var contentRoot = Path.Combine(FindRepositoryRoot(), "server", "content", "base");
         AssertUsesBaseContentManifest(fixture, contentRoot);
         var initial = fixture.InitialState;
@@ -865,13 +776,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void HellfireRangedClassDamageUsesShiftedArmorForHitAdmission()
+    [ReplayCheck]
+    private static void HellfireRangedClassDamageUsesShiftedArmorForHitAdmission(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-ranged-class-hellfire-armor-piercing.json")));
         var repositoryRoot = FindRepositoryRoot();
         var basePack = ContentPackLoader.LoadManifestDirectory(
             Path.Combine(repositoryRoot, "server", "content", "base"));
@@ -938,13 +845,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void RangedClassDamageAppliesCriticalAndDemonModifiers()
+    [ReplayCheck]
+    private static void RangedClassDamageAppliesCriticalAndDemonModifiers(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-ranged-class-critical-demon.json")));
         var contentRoot = Path.Combine(FindRepositoryRoot(), "server", "content", "base");
         AssertUsesBaseContentManifest(fixture, contentRoot);
         var initial = fixture.InitialState;
@@ -1002,13 +905,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void HellfireRangedAttackAppliesDecayBeforeProjectileResolution()
+    [ReplayCheck]
+    private static void HellfireRangedAttackAppliesDecayBeforeProjectileResolution(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-ranged-hellfire-decay.json")));
         var repositoryRoot = FindRepositoryRoot();
         var basePack = ContentPackLoader.LoadManifestDirectory(
             Path.Combine(repositoryRoot, "server", "content", "base"));
@@ -1057,13 +956,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void HellfireRangedAttackAppliesJestersBeforeElementalResolution()
+    [ReplayCheck]
+    private static void HellfireRangedAttackAppliesJestersBeforeElementalResolution(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-ranged-hellfire-jesters.json")));
         var repositoryRoot = FindRepositoryRoot();
         var basePack = ContentPackLoader.LoadManifestDirectory(
             Path.Combine(repositoryRoot, "server", "content", "base"));
@@ -1113,13 +1008,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void HellfireRangedAttackAppliesDevastationBeforeProjectileResolution()
+    [ReplayCheck]
+    private static void HellfireRangedAttackAppliesDevastationBeforeProjectileResolution(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-ranged-hellfire-devastation.json")));
         var repositoryRoot = FindRepositoryRoot();
         var basePack = ContentPackLoader.LoadManifestDirectory(
             Path.Combine(repositoryRoot, "server", "content", "base"));
@@ -1169,13 +1060,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void HellfireRangedAttackCarriesPerilSelfDamageAndMultiplier()
+    [ReplayCheck]
+    private static void HellfireRangedAttackCarriesPerilSelfDamageAndMultiplier(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-ranged-hellfire-peril.json")));
         var repositoryRoot = FindRepositoryRoot();
         var basePack = ContentPackLoader.LoadManifestDirectory(
             Path.Combine(repositoryRoot, "server", "content", "base"));
@@ -1226,17 +1113,11 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Theory]
-    [InlineData("gameplay-ranged-class-hellfire-peril-profile.json", 256)]
-    [InlineData("gameplay-ranged-class-hellfire-peril-get-hit.json", 448)]
-    public void HellfireRangedClassPerilUsesPreArmorDamagePayload(
-        string fixtureName,
+    [ReplayCheck]
+    private static void HellfireRangedClassPerilUsesPreArmorDamagePayload(
+        ReplayFixture fixture,
         int expectedPerilSelfDamageQ6)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            fixtureName)));
         var repositoryRoot = FindRepositoryRoot();
         var basePack = ContentPackLoader.LoadManifestDirectory(
             Path.Combine(repositoryRoot, "server", "content", "base"));
@@ -1304,13 +1185,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void HellfireRangedAttackCarriesDoppelgangerProcToProjectileImpact()
+    [ReplayCheck]
+    private static void HellfireRangedAttackCarriesDoppelgangerProcToProjectileImpact(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-ranged-hellfire-doppelganger.json")));
         var repositoryRoot = FindRepositoryRoot();
         var basePack = ContentPackLoader.LoadManifestDirectory(
             Path.Combine(repositoryRoot, "server", "content", "base"));
@@ -1359,15 +1236,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Theory]
-    [InlineData("gameplay-ranged-hellfire-doppelganger-unique.json")]
-    [InlineData("gameplay-ranged-hellfire-doppelganger-diablo.json")]
-    public void HellfireRangedAttackSkipsDoppelgangerRollForExcludedTargets(string fixtureName)
+    [ReplayCheck]
+    private static void HellfireRangedAttackSkipsDoppelgangerRollForExcludedTargets(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            fixtureName)));
         var repositoryRoot = FindRepositoryRoot();
         var basePack = ContentPackLoader.LoadManifestDirectory(
             Path.Combine(repositoryRoot, "server", "content", "base"));
@@ -1419,13 +1290,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void HellfireRangedPerilAppliesSelfDamageAtProjectileImpact()
+    [ReplayCheck]
+    private static void HellfireRangedPerilAppliesSelfDamageAtProjectileImpact(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-ranged-hellfire-peril-impact.json")));
         var repositoryRoot = FindRepositoryRoot();
         var basePack = ContentPackLoader.LoadManifestDirectory(
             Path.Combine(repositoryRoot, "server", "content", "base"));
@@ -1475,11 +1342,9 @@ public sealed partial class BaseContentReplayTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void BaseStorePurchaseAndSaleUseTheCheckedInCatalog()
+    [ReplayCheck]
+    private static void BaseStorePurchaseAndSaleUseTheCheckedInCatalog(ReplayFixture fixture)
     {
-        var fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "base-content-purchase.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(fixturePath));
         var contentRoot = Path.Combine(FindRepositoryRoot(), "server", "content", "base");
         var cursorCatalog = AuthoritativeItemCursorCatalog.LoadTsv(
             "item_cursor_graphics.tsv",

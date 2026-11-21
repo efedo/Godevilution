@@ -1,10 +1,16 @@
 #include <algorithm>
+#include <charconv>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -17,6 +23,70 @@
 
 namespace devilution {
 namespace {
+
+struct ReplayCheckInput {
+	const ReplayFixture &fixture;
+	const std::string &json;
+};
+
+using ReplayCheck = std::function<void(const ReplayCheckInput &, const std::vector<std::string_view> &)>;
+using ReplayCheckCatalog = std::map<std::string_view, ReplayCheck>;
+
+ReplayCheckCatalog &ReplayChecks()
+{
+	static ReplayCheckCatalog checks;
+	return checks;
+}
+
+template <typename T>
+bool ReadReplayOperand(std::string_view word, T &value)
+{
+	const auto result = std::from_chars(word.data(), word.data() + word.size(), value);
+	return result.ec == std::errc {} && result.ptr == word.data() + word.size();
+}
+
+bool ReadReplayOperand(std::string_view word, bool &value)
+{
+	value = word == "true";
+	return value || word == "false";
+}
+
+bool ReadReplayOperand(std::string_view word, std::string_view &value)
+{
+	value = word;
+	return !word.empty();
+}
+
+template <typename Input, typename... Operands>
+bool RegisterReplayCheck(std::string_view name, void (*check)(const Input &, Operands...))
+{
+	return ReplayChecks().emplace(name, [check](const ReplayCheckInput &input, const std::vector<std::string_view> &fields) {
+		ASSERT_EQ(fields.size(), sizeof...(Operands) + 1);
+		std::tuple<Operands...> operands;
+		if constexpr (sizeof...(Operands) > 0) {
+			size_t index = 1;
+			const bool parsed = std::apply([&](auto &...values) {
+				return (ReadReplayOperand(fields[index++], values) && ...);
+			}, operands);
+			ASSERT_TRUE(parsed) << "Invalid replay expectation operand.";
+		}
+		std::apply([&](const auto &...values) {
+			if constexpr (std::is_same_v<Input, ReplayFixture>)
+				check(input.fixture, values...);
+			else
+				check(input, values...);
+		}, operands);
+	}).second;
+}
+
+#define DEFINE_REPLAY_CHECK(name, ...)                             \
+	void name(__VA_ARGS__);                                        \
+	const bool Registered_##name = RegisterReplayCheck(#name, name); \
+	void name(__VA_ARGS__)
+
+#define REPLAY_CHECK(name) DEFINE_REPLAY_CHECK(name, const ReplayFixture &fixture)
+#define REPLAY_INPUT_CHECK(name) DEFINE_REPLAY_CHECK(name, const ReplayCheckInput &input)
+#define REPLAY_CHECK_ARGS(name, ...) DEFINE_REPLAY_CHECK(name, const ReplayFixture &fixture, __VA_ARGS__)
 
 void PopulateReplaySecondaryEquipment(ReplayFixtureExecutionState &state, const ReplayFixture &fixture);
 
@@ -51,14 +121,9 @@ ReplayFixtureExecutionState CreateMonsterProjectileImpactState(const ReplayFixtu
 	return state;
 }
 
-void ExecuteMonsterMagicAutonomousMultiplayerFixture(const char *fixturePath)
+REPLAY_CHECK(ExecuteMonsterMagicAutonomousMultiplayerFixture)
 {
-	std::ifstream file(fixturePath);
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -102,14 +167,9 @@ void ExecuteMonsterMagicAutonomousMultiplayerFixture(const char *fixturePath)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-void ExecuteBloodStarAutonomousMultiplayerFixture(const char *fixturePath)
+REPLAY_CHECK(ExecuteBloodStarAutonomousMultiplayerFixture)
 {
-	std::ifstream file(fixturePath);
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -154,14 +214,9 @@ void ExecuteBloodStarAutonomousMultiplayerFixture(const char *fixturePath)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-void ExecuteMegaInfernoAutonomousMultiplayerFixture(const char *fixturePath)
+REPLAY_CHECK(ExecuteMegaInfernoAutonomousMultiplayerFixture)
 {
-	std::ifstream file(fixturePath);
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -251,24 +306,18 @@ ReplayFixtureExecutionState CreateTelekinesisWorldItemState(const ReplayFixture 
 	return state;
 }
 
-void ExecuteClassPhysicalDamageFixture(
-    const char *fixturePath,
+REPLAY_CHECK_ARGS(ExecuteClassPhysicalDamageFixture,
     uint32_t expectedClassId,
     int32_t expectedStrength,
     int32_t expectedDexterity,
     int32_t expectedVitality,
     int32_t expectedHitPoints,
-    int32_t expectedMinimumDamage = 4,
-    int32_t expectedMaximumDamage = 4,
-    int32_t expectedTargetPositionX = 1,
-    int32_t expectedTargetPositionY = 0)
+    int32_t expectedMinimumDamage,
+    int32_t expectedMaximumDamage,
+    int32_t expectedTargetPositionX,
+    int32_t expectedTargetPositionY)
 {
-	std::ifstream file(fixturePath);
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(static_cast<uint32_t>(fixture.initialState.characterClass), expectedClassId);
 	ASSERT_EQ(fixture.initialState.strength, expectedStrength);
 	ASSERT_EQ(fixture.initialState.dexterity, expectedDexterity);
@@ -542,15 +591,8 @@ TEST(ReplayStateProjection, IncludesStoreInventoryAndSelection)
 	EXPECT_NE(first.Digest(), second.Digest());
 }
 
-TEST(ReplayFixture, ParsesAndHashesInitialStoreState)
+REPLAY_CHECK(ParsesAndHashesInitialStoreState)
 {
-	std::ifstream file("test/fixtures/replay/stores/basic-buy.json");
-	ASSERT_TRUE(file.is_open());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-
-	ReplayFixture fixture;
-	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	EXPECT_EQ(fixture.formatVersion, 1U);
 	EXPECT_EQ(fixture.fixtureId, "stores/basic-buy");
 	EXPECT_EQ(fixture.protocolSchemaVersion, "0.1.0");
@@ -791,14 +833,8 @@ TEST(ReplayFixture, RejectsOversizedCheckpointStateHash)
 	EXPECT_NE(error.find("checkpoint state_sha256 exceeds 64 characters"), std::string::npos);
 }
 
-TEST(ReplayFixture, ParsesTransactionParityCommands)
+REPLAY_CHECK(ParsesTransactionParityCommands)
 {
-	std::ifstream file("test/fixtures/replay/stores/transaction-parity.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
-	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	EXPECT_EQ(fixture.initialState.manaMaximum, 640);
 	ASSERT_EQ(fixture.commands.size(), 5U);
 	ASSERT_EQ(fixture.checkpoints.size(), 5U);
@@ -816,14 +852,9 @@ TEST(ReplayFixture, ParsesTransactionParityCommands)
 	EXPECT_EQ(fixture.commands[4].kind, "RefillMana");
 }
 
-TEST(ReplayFixture, ExecutesTransactionTransitionsAndMatchesCSharpCheckpoints)
+REPLAY_CHECK(ExecutesTransactionTransitionsAndMatchesCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/stores/transaction-parity.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -853,14 +884,9 @@ TEST(ReplayFixture, ExecutesTransactionTransitionsAndMatchesCSharpCheckpoints)
 	EXPECT_EQ(result.transitions.back().stateSha256, fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoldTopologyStoreTransitionsAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesGoldTopologyStoreTransitionsAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/stores/gold-topology-parity.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	EXPECT_EQ(fixture.initialState.goldStackSeed, 123U);
 	EXPECT_EQ(fixture.initialState.goldStackCell, 30U);
 	ASSERT_EQ(fixture.commands.size(), 5U);
@@ -899,14 +925,9 @@ TEST(ReplayFixture, ExecutesGoldTopologyStoreTransitionsAgainstCSharpCheckpoints
 	EXPECT_EQ(result.transitions.back().stateSha256, fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesElementalEquipmentAttackAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesElementalEquipmentAttackAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-elemental-equipment.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialState.equipment.size(), 2U);
 	EXPECT_EQ(fixture.initialState.equipment[0].fireMinDamage, 4);
 	EXPECT_EQ(fixture.initialState.equipment[1].lightningMaxDamage, 8);
@@ -929,160 +950,9 @@ TEST(ReplayFixture, ExecutesElementalEquipmentAttackAgainstCSharpCheckpoint)
 	EXPECT_EQ(result.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesClassPhysicalDamageAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesRangedElementalArrowAttackAgainstCSharpCheckpoint)
 {
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage.json", 1, 20, 30, 20, 94);
-}
-
-TEST(ReplayFixture, ExecutesMonkPhysicalDamageAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-monk.json", 3, 25, 25, 20, 93);
-}
-
-TEST(ReplayFixture, ExecutesEquipmentKnockbackAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-knockback.json", 1, 20, 30, 20, 94, 4, 4, 2, 0);
-}
-
-TEST(ReplayFixture, ExecutesMonkUnknownHandPhysicalDamageAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-monk-unknown-hand.json", 3, 25, 25, 20, 88, 0, 0);
-}
-
-TEST(ReplayFixture, ExecutesBardPhysicalDamageAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-bard.json", 4, 20, 25, 20, 93);
-}
-
-TEST(ReplayFixture, ExecutesBarbarianPhysicalDamageAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-barbarian.json", 5, 40, 20, 25, 89);
-}
-
-TEST(ReplayFixture, ExecutesBarbarianArmorPiercingAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-barbarian-armor-piercing.json", 5, 40, 20, 25, 89);
-}
-
-TEST(ReplayFixture, ExecutesWarriorPhysicalDamageAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-warrior.json", 0, 30, 20, 25, 93);
-}
-
-TEST(ReplayFixture, ExecutesSorcererPhysicalDamageAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-sorcerer.json", 2, 15, 35, 20, 95);
-}
-
-TEST(ReplayFixture, ExecutesPhysicalDamageAgainstArmorCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-armor.json", 0, 30, 20, 25, 93);
-}
-
-TEST(ReplayFixture, ExecutesPhysicalMissAgainstArmorCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-miss.json", 2, 15, 35, 20, 100);
-}
-
-TEST(ReplayFixture, ExecutesPhysicalMissWithMeleeElementalDamageAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-miss-elemental.json", 2, 15, 35, 20, 88);
-}
-
-TEST(ReplayFixture, ExecutesPhysicalArmorPiercingAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-armor-piercing.json", 0, 30, 20, 25, 93);
-}
-
-TEST(ReplayFixture, ExecutesPhysicalHellDifficultyAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-hell.json", 0, 30, 20, 25, 600);
-}
-
-TEST(ReplayFixture, ExecutesPhysicalDamageModifiersAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-modifiers.json", 0, 30, 20, 25, 90);
-}
-
-TEST(ReplayFixture, ExecutesPhysicalToHitBonusAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-to-hit.json", 0, 30, 20, 25, 93);
-}
-
-TEST(ReplayFixture, ExecutesPhysicalUndeadSwordAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-undead-sword.json", 0, 30, 20, 25, 96);
-}
-
-TEST(ReplayFixture, ExecutesPhysicalUndeadMaceAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-undead-mace.json", 0, 30, 20, 25, 90);
-}
-
-TEST(ReplayFixture, ExecutesPhysicalAnimalSwordAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-animal-sword.json", 0, 30, 20, 25, 90);
-}
-
-TEST(ReplayFixture, ExecutesPhysicalAnimalMaceAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-animal-mace.json", 0, 30, 20, 25, 96);
-}
-
-TEST(ReplayFixture, ExecutesPhysicalDemonTripleDamageAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-demon-triple.json", 0, 30, 20, 25, 79);
-}
-
-TEST(ReplayFixture, ExecutesPhysicalHellfireDevastationAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-hellfire-devastation.json", 0, 30, 20, 25, 58);
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-hellfire-decay.json", 0, 30, 20, 25, 93);
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-hellfire-jesters.json", 0, 30, 20, 25, 95);
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-hellfire-peril.json", 0, 30, 20, 25, 86);
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-hellfire-peril-get-hit.json", 0, 30, 20, 25, 86);
-}
-
-TEST(ReplayFixture, ExecutesPhysicalHellfireArmorPiercingAgainstCSharpCheckpoint)
-{
-	ExecuteClassPhysicalDamageFixture(
-	    "test/fixtures/replay/gameplay-class-physical-damage-hellfire-armor-piercing.json", 0, 30, 20, 25, 93);
-}
-
-TEST(ReplayFixture, ExecutesRangedElementalArrowAttackAgainstCSharpCheckpoint)
-{
-	std::ifstream file("test/fixtures/replay/gameplay-elemental-arrows.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialState.equipment.size(), 2U);
 	EXPECT_EQ(fixture.initialState.equipment[0].flags, 1U << 3);
 	EXPECT_EQ(fixture.initialState.equipment[1].flags, 1U << 4);
@@ -1108,205 +978,195 @@ TEST(ReplayFixture, ExecutesRangedElementalArrowAttackAgainstCSharpCheckpoint)
 	EXPECT_EQ(state.projectiles[0].elementalFireDamage, 4);
 	EXPECT_TRUE(state.projectiles[0].attackHit);
 	EXPECT_EQ(result.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
+}
 
-	std::ifstream decayFile("test/fixtures/replay/gameplay-ranged-hellfire-decay.json");
-	ASSERT_TRUE(decayFile.good());
-	const std::string decayJson((std::istreambuf_iterator<char>(decayFile)), std::istreambuf_iterator<char>());
-	ReplayFixture decayFixture;
-	ASSERT_TRUE(ParseReplayFixture(decayJson, decayFixture, error)) << error;
+REPLAY_CHECK(RangedHellfireDecay)
+{
+	std::string error;
 	ReplayFixtureExecutionState decayState;
-	decayState.life = decayFixture.initialState.life;
-	decayState.lifeMaximum = decayFixture.initialState.life;
-	decayState.mana = decayFixture.initialState.mana;
-	decayState.manaMaximum = decayFixture.initialState.manaMaximum;
-	decayState.positionX = decayFixture.initialState.positionX;
-	decayState.positionY = decayFixture.initialState.positionY;
+	decayState.life = fixture.initialState.life;
+	decayState.lifeMaximum = fixture.initialState.life;
+	decayState.mana = fixture.initialState.mana;
+	decayState.manaMaximum = fixture.initialState.manaMaximum;
+	decayState.positionX = fixture.initialState.positionX;
+	decayState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult decayResult;
-	ASSERT_TRUE(ExecuteReplayFixture(decayFixture, decayState, decayResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, decayState, decayResult, error)) << error;
 	ASSERT_EQ(decayState.equipment.size(), 1U);
 	EXPECT_EQ(decayState.equipment[0].state.plusDamage, -5);
 	ASSERT_EQ(decayState.projectiles.size(), 1U);
-	EXPECT_EQ(decayResult.transitions[0].stateSha256, decayFixture.checkpoints.back().stateSha256);
+	EXPECT_EQ(decayResult.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
+}
 
-	std::ifstream jestersFile("test/fixtures/replay/gameplay-ranged-hellfire-jesters.json");
-	ASSERT_TRUE(jestersFile.good());
-	const std::string jestersJson((std::istreambuf_iterator<char>(jestersFile)), std::istreambuf_iterator<char>());
-	ReplayFixture jestersFixture;
-	ASSERT_TRUE(ParseReplayFixture(jestersJson, jestersFixture, error)) << error;
+REPLAY_CHECK(RangedHellfireJesters)
+{
+	std::string error;
 	ReplayFixtureExecutionState jestersState;
-	jestersState.life = jestersFixture.initialState.life;
-	jestersState.lifeMaximum = jestersFixture.initialState.life;
-	jestersState.mana = jestersFixture.initialState.mana;
-	jestersState.manaMaximum = jestersFixture.initialState.manaMaximum;
-	jestersState.positionX = jestersFixture.initialState.positionX;
-	jestersState.positionY = jestersFixture.initialState.positionY;
+	jestersState.life = fixture.initialState.life;
+	jestersState.lifeMaximum = fixture.initialState.life;
+	jestersState.mana = fixture.initialState.mana;
+	jestersState.manaMaximum = fixture.initialState.manaMaximum;
+	jestersState.positionX = fixture.initialState.positionX;
+	jestersState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult jestersResult;
-	ASSERT_TRUE(ExecuteReplayFixture(jestersFixture, jestersState, jestersResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, jestersState, jestersResult, error)) << error;
 	ASSERT_EQ(jestersState.projectiles.size(), 1U);
 	EXPECT_EQ(jestersState.projectiles[0].damage, 3);
 	EXPECT_EQ(jestersState.projectiles[0].damageQ6, 208);
-	EXPECT_EQ(jestersResult.transitions[0].stateSha256, jestersFixture.checkpoints.back().stateSha256);
+	EXPECT_EQ(jestersResult.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
+}
 
-	std::ifstream devastationFile("test/fixtures/replay/gameplay-ranged-hellfire-devastation.json");
-	ASSERT_TRUE(devastationFile.good());
-	const std::string devastationJson((std::istreambuf_iterator<char>(devastationFile)), std::istreambuf_iterator<char>());
-	ReplayFixture devastationFixture;
-	ASSERT_TRUE(ParseReplayFixture(devastationJson, devastationFixture, error)) << error;
+REPLAY_CHECK(RangedHellfireDevastation)
+{
+	std::string error;
 	ReplayFixtureExecutionState devastationState;
-	devastationState.life = devastationFixture.initialState.life;
-	devastationState.lifeMaximum = devastationFixture.initialState.life;
-	devastationState.mana = devastationFixture.initialState.mana;
-	devastationState.manaMaximum = devastationFixture.initialState.manaMaximum;
-	devastationState.positionX = devastationFixture.initialState.positionX;
-	devastationState.positionY = devastationFixture.initialState.positionY;
+	devastationState.life = fixture.initialState.life;
+	devastationState.lifeMaximum = fixture.initialState.life;
+	devastationState.mana = fixture.initialState.mana;
+	devastationState.manaMaximum = fixture.initialState.manaMaximum;
+	devastationState.positionX = fixture.initialState.positionX;
+	devastationState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult devastationResult;
-	ASSERT_TRUE(ExecuteReplayFixture(devastationFixture, devastationState, devastationResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, devastationState, devastationResult, error)) << error;
 	ASSERT_EQ(devastationState.projectiles.size(), 1U);
 	EXPECT_EQ(devastationState.projectiles[0].damage, 3);
 	EXPECT_EQ(devastationState.projectiles[0].damageQ6, 192);
-	EXPECT_EQ(devastationResult.transitions[0].stateSha256, devastationFixture.checkpoints.back().stateSha256);
+	EXPECT_EQ(devastationResult.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
+}
 
-	std::ifstream perilFile("test/fixtures/replay/gameplay-ranged-hellfire-peril.json");
-	ASSERT_TRUE(perilFile.good());
-	const std::string perilJson((std::istreambuf_iterator<char>(perilFile)), std::istreambuf_iterator<char>());
-	ReplayFixture perilFixture;
-	ASSERT_TRUE(ParseReplayFixture(perilJson, perilFixture, error)) << error;
+REPLAY_CHECK(RangedHellfirePeril)
+{
+	std::string error;
 	ReplayFixtureExecutionState perilState;
-	perilState.life = perilFixture.initialState.life;
-	perilState.lifeMaximum = perilFixture.initialState.life;
-	perilState.mana = perilFixture.initialState.mana;
-	perilState.manaMaximum = perilFixture.initialState.manaMaximum;
-	perilState.positionX = perilFixture.initialState.positionX;
-	perilState.positionY = perilFixture.initialState.positionY;
+	perilState.life = fixture.initialState.life;
+	perilState.lifeMaximum = fixture.initialState.life;
+	perilState.mana = fixture.initialState.mana;
+	perilState.manaMaximum = fixture.initialState.manaMaximum;
+	perilState.positionX = fixture.initialState.positionX;
+	perilState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult perilResult;
-	ASSERT_TRUE(ExecuteReplayFixture(perilFixture, perilState, perilResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, perilState, perilResult, error)) << error;
 	ASSERT_EQ(perilState.projectiles.size(), 1U);
 	EXPECT_EQ(perilState.projectiles[0].damage, 2);
 	EXPECT_EQ(perilState.projectiles[0].damageQ6, 128);
 	EXPECT_EQ(perilState.projectiles[0].perilSelfDamageQ6, 64);
-	EXPECT_EQ(perilResult.transitions[0].stateSha256, perilFixture.checkpoints.back().stateSha256);
+	EXPECT_EQ(perilResult.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
+}
 
-	std::ifstream doppelgangerFile("test/fixtures/replay/gameplay-ranged-hellfire-doppelganger.json");
-	ASSERT_TRUE(doppelgangerFile.good());
-	const std::string doppelgangerJson((std::istreambuf_iterator<char>(doppelgangerFile)), std::istreambuf_iterator<char>());
-	ReplayFixture doppelgangerFixture;
-	ASSERT_TRUE(ParseReplayFixture(doppelgangerJson, doppelgangerFixture, error)) << error;
+REPLAY_CHECK(RangedHellfireDoppelganger)
+{
+	std::string error;
 	ReplayFixtureExecutionState doppelgangerState;
-	doppelgangerState.life = doppelgangerFixture.initialState.life;
-	doppelgangerState.lifeMaximum = doppelgangerFixture.initialState.life;
-	doppelgangerState.mana = doppelgangerFixture.initialState.mana;
-	doppelgangerState.manaMaximum = doppelgangerFixture.initialState.manaMaximum;
-	doppelgangerState.positionX = doppelgangerFixture.initialState.positionX;
-	doppelgangerState.positionY = doppelgangerFixture.initialState.positionY;
+	doppelgangerState.life = fixture.initialState.life;
+	doppelgangerState.lifeMaximum = fixture.initialState.life;
+	doppelgangerState.mana = fixture.initialState.mana;
+	doppelgangerState.manaMaximum = fixture.initialState.manaMaximum;
+	doppelgangerState.positionX = fixture.initialState.positionX;
+	doppelgangerState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult doppelgangerResult;
-	ASSERT_TRUE(ExecuteReplayFixture(doppelgangerFixture, doppelgangerState, doppelgangerResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, doppelgangerState, doppelgangerResult, error)) << error;
 	ASSERT_EQ(doppelgangerState.projectiles.size(), 1U);
 	EXPECT_TRUE(doppelgangerState.projectiles[0].doppelgangerProc);
-	EXPECT_EQ(doppelgangerResult.transitions[0].stateSha256, doppelgangerFixture.checkpoints.back().stateSha256);
+	EXPECT_EQ(doppelgangerResult.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
+}
 
-	std::ifstream doppelgangerUniqueFile("test/fixtures/replay/gameplay-ranged-hellfire-doppelganger-unique.json");
-	ASSERT_TRUE(doppelgangerUniqueFile.good());
-	const std::string doppelgangerUniqueJson((std::istreambuf_iterator<char>(doppelgangerUniqueFile)), std::istreambuf_iterator<char>());
-	ReplayFixture doppelgangerUniqueFixture;
-	ASSERT_TRUE(ParseReplayFixture(doppelgangerUniqueJson, doppelgangerUniqueFixture, error)) << error;
+REPLAY_CHECK(RangedHellfireDoppelgangerUnique)
+{
+	std::string error;
 	ReplayFixtureExecutionState doppelgangerUniqueState;
-	doppelgangerUniqueState.life = doppelgangerUniqueFixture.initialState.life;
-	doppelgangerUniqueState.lifeMaximum = doppelgangerUniqueFixture.initialState.life;
-	doppelgangerUniqueState.mana = doppelgangerUniqueFixture.initialState.mana;
-	doppelgangerUniqueState.manaMaximum = doppelgangerUniqueFixture.initialState.manaMaximum;
-	doppelgangerUniqueState.positionX = doppelgangerUniqueFixture.initialState.positionX;
-	doppelgangerUniqueState.positionY = doppelgangerUniqueFixture.initialState.positionY;
+	doppelgangerUniqueState.life = fixture.initialState.life;
+	doppelgangerUniqueState.lifeMaximum = fixture.initialState.life;
+	doppelgangerUniqueState.mana = fixture.initialState.mana;
+	doppelgangerUniqueState.manaMaximum = fixture.initialState.manaMaximum;
+	doppelgangerUniqueState.positionX = fixture.initialState.positionX;
+	doppelgangerUniqueState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult doppelgangerUniqueResult;
-	ASSERT_TRUE(ExecuteReplayFixture(doppelgangerUniqueFixture, doppelgangerUniqueState, doppelgangerUniqueResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, doppelgangerUniqueState, doppelgangerUniqueResult, error)) << error;
 	ASSERT_EQ(doppelgangerUniqueState.projectiles.size(), 1U);
 	EXPECT_FALSE(doppelgangerUniqueState.projectiles[0].doppelgangerProc);
 	EXPECT_EQ(doppelgangerUniqueState.randomState, 0U);
-	EXPECT_EQ(doppelgangerUniqueResult.transitions[0].stateSha256, doppelgangerUniqueFixture.checkpoints.back().stateSha256);
+	EXPECT_EQ(doppelgangerUniqueResult.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
+}
 
-	std::ifstream doppelgangerDiabloFile("test/fixtures/replay/gameplay-ranged-hellfire-doppelganger-diablo.json");
-	ASSERT_TRUE(doppelgangerDiabloFile.good());
-	const std::string doppelgangerDiabloJson((std::istreambuf_iterator<char>(doppelgangerDiabloFile)), std::istreambuf_iterator<char>());
-	ReplayFixture doppelgangerDiabloFixture;
-	ASSERT_TRUE(ParseReplayFixture(doppelgangerDiabloJson, doppelgangerDiabloFixture, error)) << error;
+REPLAY_CHECK(RangedHellfireDoppelgangerDiablo)
+{
+	std::string error;
 	ReplayFixtureExecutionState doppelgangerDiabloState;
-	doppelgangerDiabloState.life = doppelgangerDiabloFixture.initialState.life;
-	doppelgangerDiabloState.lifeMaximum = doppelgangerDiabloFixture.initialState.life;
-	doppelgangerDiabloState.mana = doppelgangerDiabloFixture.initialState.mana;
-	doppelgangerDiabloState.manaMaximum = doppelgangerDiabloFixture.initialState.manaMaximum;
-	doppelgangerDiabloState.positionX = doppelgangerDiabloFixture.initialState.positionX;
-	doppelgangerDiabloState.positionY = doppelgangerDiabloFixture.initialState.positionY;
+	doppelgangerDiabloState.life = fixture.initialState.life;
+	doppelgangerDiabloState.lifeMaximum = fixture.initialState.life;
+	doppelgangerDiabloState.mana = fixture.initialState.mana;
+	doppelgangerDiabloState.manaMaximum = fixture.initialState.manaMaximum;
+	doppelgangerDiabloState.positionX = fixture.initialState.positionX;
+	doppelgangerDiabloState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult doppelgangerDiabloResult;
-	ASSERT_TRUE(ExecuteReplayFixture(doppelgangerDiabloFixture, doppelgangerDiabloState, doppelgangerDiabloResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, doppelgangerDiabloState, doppelgangerDiabloResult, error)) << error;
 	ASSERT_EQ(doppelgangerDiabloState.projectiles.size(), 1U);
 	EXPECT_FALSE(doppelgangerDiabloState.projectiles[0].doppelgangerProc);
 	EXPECT_EQ(doppelgangerDiabloState.randomState, 0U);
-	EXPECT_EQ(doppelgangerDiabloResult.transitions[0].stateSha256, doppelgangerDiabloFixture.checkpoints.back().stateSha256);
+	EXPECT_EQ(doppelgangerDiabloResult.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
+}
 
-	std::ifstream perilImpactFile("test/fixtures/replay/gameplay-ranged-hellfire-peril-impact.json");
-	ASSERT_TRUE(perilImpactFile.good());
-	const std::string perilImpactJson((std::istreambuf_iterator<char>(perilImpactFile)), std::istreambuf_iterator<char>());
-	ReplayFixture perilImpactFixture;
-	ASSERT_TRUE(ParseReplayFixture(perilImpactJson, perilImpactFixture, error)) << error;
+REPLAY_CHECK(RangedHellfirePerilImpact)
+{
+	std::string error;
 	ReplayFixtureExecutionState perilImpactState;
-	perilImpactState.life = perilImpactFixture.initialState.life;
-	perilImpactState.lifeMaximum = perilImpactFixture.initialState.life;
-	perilImpactState.mana = perilImpactFixture.initialState.mana;
-	perilImpactState.manaMaximum = perilImpactFixture.initialState.manaMaximum;
-	perilImpactState.positionX = perilImpactFixture.initialState.positionX;
-	perilImpactState.positionY = perilImpactFixture.initialState.positionY;
+	perilImpactState.life = fixture.initialState.life;
+	perilImpactState.lifeMaximum = fixture.initialState.life;
+	perilImpactState.mana = fixture.initialState.mana;
+	perilImpactState.manaMaximum = fixture.initialState.manaMaximum;
+	perilImpactState.positionX = fixture.initialState.positionX;
+	perilImpactState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult perilImpactResult;
-	ASSERT_TRUE(ExecuteReplayFixture(perilImpactFixture, perilImpactState, perilImpactResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, perilImpactState, perilImpactResult, error)) << error;
 	ASSERT_EQ(perilImpactResult.transitions.size(), 1U);
 	EXPECT_EQ(perilImpactState.life, 936);
 	EXPECT_EQ(perilImpactState.combatTargetHitPoints, 98);
 	EXPECT_TRUE(perilImpactState.projectiles.empty());
-	EXPECT_EQ(perilImpactResult.transitions[0].stateSha256, perilImpactFixture.checkpoints[0].stateSha256);
-	EXPECT_EQ(ComputeReplayFixtureStateHash(perilImpactState), perilImpactFixture.checkpoints[1].stateSha256);
+	EXPECT_EQ(perilImpactResult.transitions[0].stateSha256, fixture.checkpoints[0].stateSha256);
+	EXPECT_EQ(ComputeReplayFixtureStateHash(perilImpactState), fixture.checkpoints[1].stateSha256);
+}
 
-	std::ifstream elementalImpactFile("test/fixtures/replay/gameplay-ranged-elemental-impact.json");
-	ASSERT_TRUE(elementalImpactFile.good());
-	const std::string elementalImpactJson((std::istreambuf_iterator<char>(elementalImpactFile)), std::istreambuf_iterator<char>());
-	ReplayFixture elementalImpactFixture;
-	ASSERT_TRUE(ParseReplayFixture(elementalImpactJson, elementalImpactFixture, error)) << error;
+REPLAY_CHECK(RangedElementalImpact)
+{
+	std::string error;
 	ReplayFixtureExecutionState elementalImpactState;
-	elementalImpactState.life = elementalImpactFixture.initialState.life;
-	elementalImpactState.lifeMaximum = elementalImpactFixture.initialState.life;
-	elementalImpactState.mana = elementalImpactFixture.initialState.mana;
-	elementalImpactState.manaMaximum = elementalImpactFixture.initialState.manaMaximum;
-	elementalImpactState.positionX = elementalImpactFixture.initialState.positionX;
-	elementalImpactState.positionY = elementalImpactFixture.initialState.positionY;
+	elementalImpactState.life = fixture.initialState.life;
+	elementalImpactState.lifeMaximum = fixture.initialState.life;
+	elementalImpactState.mana = fixture.initialState.mana;
+	elementalImpactState.manaMaximum = fixture.initialState.manaMaximum;
+	elementalImpactState.positionX = fixture.initialState.positionX;
+	elementalImpactState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult elementalImpactResult;
-	ASSERT_TRUE(ExecuteReplayFixture(elementalImpactFixture, elementalImpactState, elementalImpactResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, elementalImpactState, elementalImpactResult, error)) << error;
 	ASSERT_EQ(elementalImpactResult.transitions.size(), 1U);
 	EXPECT_EQ(elementalImpactState.combatTargetHitPoints, 97);
 	EXPECT_TRUE(elementalImpactState.projectiles.empty());
-	EXPECT_EQ(elementalImpactResult.transitions[0].stateSha256, elementalImpactFixture.checkpoints[0].stateSha256);
-	EXPECT_EQ(ComputeReplayFixtureStateHash(elementalImpactState), elementalImpactFixture.checkpoints[1].stateSha256);
+	EXPECT_EQ(elementalImpactResult.transitions[0].stateSha256, fixture.checkpoints[0].stateSha256);
+	EXPECT_EQ(ComputeReplayFixtureStateHash(elementalImpactState), fixture.checkpoints[1].stateSha256);
+}
 
-	std::ifstream rangedMissElementalFile("test/fixtures/replay/gameplay-ranged-miss-elemental.json");
-	ASSERT_TRUE(rangedMissElementalFile.good());
-	const std::string rangedMissElementalJson((std::istreambuf_iterator<char>(rangedMissElementalFile)), std::istreambuf_iterator<char>());
-	ReplayFixture rangedMissElementalFixture;
-	ASSERT_TRUE(ParseReplayFixture(rangedMissElementalJson, rangedMissElementalFixture, error)) << error;
+REPLAY_CHECK(RangedMissElemental)
+{
+	std::string error;
 	ReplayFixtureExecutionState rangedMissElementalState;
-	rangedMissElementalState.characterClassId = static_cast<uint32_t>(rangedMissElementalFixture.initialState.characterClass);
-	rangedMissElementalState.attributes[0] = rangedMissElementalFixture.initialState.strength;
-	rangedMissElementalState.attributes[1] = rangedMissElementalFixture.initialState.strength;
-	rangedMissElementalState.attributes[2] = rangedMissElementalFixture.initialState.magic;
-	rangedMissElementalState.attributes[3] = rangedMissElementalFixture.initialState.magic;
-	rangedMissElementalState.attributes[4] = rangedMissElementalFixture.initialState.dexterity;
-	rangedMissElementalState.attributes[5] = rangedMissElementalFixture.initialState.dexterity;
-	rangedMissElementalState.attributes[6] = rangedMissElementalFixture.initialState.vitality;
-	rangedMissElementalState.attributes[7] = rangedMissElementalFixture.initialState.vitality;
-	rangedMissElementalState.characterLevel = rangedMissElementalFixture.initialState.characterLevel;
-	rangedMissElementalState.life = rangedMissElementalFixture.initialState.life;
-	rangedMissElementalState.lifeMaximum = rangedMissElementalFixture.initialState.life;
-	rangedMissElementalState.mana = rangedMissElementalFixture.initialState.mana;
-	rangedMissElementalState.manaMaximum = rangedMissElementalFixture.initialState.manaMaximum;
-	rangedMissElementalState.positionX = rangedMissElementalFixture.initialState.positionX;
-	rangedMissElementalState.positionY = rangedMissElementalFixture.initialState.positionY;
+	rangedMissElementalState.characterClassId = static_cast<uint32_t>(fixture.initialState.characterClass);
+	rangedMissElementalState.attributes[0] = fixture.initialState.strength;
+	rangedMissElementalState.attributes[1] = fixture.initialState.strength;
+	rangedMissElementalState.attributes[2] = fixture.initialState.magic;
+	rangedMissElementalState.attributes[3] = fixture.initialState.magic;
+	rangedMissElementalState.attributes[4] = fixture.initialState.dexterity;
+	rangedMissElementalState.attributes[5] = fixture.initialState.dexterity;
+	rangedMissElementalState.attributes[6] = fixture.initialState.vitality;
+	rangedMissElementalState.attributes[7] = fixture.initialState.vitality;
+	rangedMissElementalState.characterLevel = fixture.initialState.characterLevel;
+	rangedMissElementalState.life = fixture.initialState.life;
+	rangedMissElementalState.lifeMaximum = fixture.initialState.life;
+	rangedMissElementalState.mana = fixture.initialState.mana;
+	rangedMissElementalState.manaMaximum = fixture.initialState.manaMaximum;
+	rangedMissElementalState.positionX = fixture.initialState.positionX;
+	rangedMissElementalState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult rangedMissElementalResult;
-	ASSERT_TRUE(ExecuteReplayFixture(rangedMissElementalFixture, rangedMissElementalState, rangedMissElementalResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, rangedMissElementalState, rangedMissElementalResult, error)) << error;
 	ASSERT_EQ(rangedMissElementalState.projectiles.size(), 1U);
 	EXPECT_FALSE(rangedMissElementalState.projectiles[0].attackHit);
 	EXPECT_EQ(rangedMissElementalState.projectiles[0].damage, 0);
@@ -1314,146 +1174,141 @@ TEST(ReplayFixture, ExecutesRangedElementalArrowAttackAgainstCSharpCheckpoint)
 	EXPECT_EQ(rangedMissElementalState.projectiles[0].elementalFireDamage, 0);
 	EXPECT_EQ(rangedMissElementalState.projectiles[0].elementalLightningDamage, 0);
 	EXPECT_EQ(rangedMissElementalState.randomState, 22695478U);
-	EXPECT_EQ(rangedMissElementalResult.transitions[0].stateSha256, rangedMissElementalFixture.checkpoints.back().stateSha256);
+	EXPECT_EQ(rangedMissElementalResult.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
+}
 
-	std::ifstream hellfireMissEffectsFile("test/fixtures/replay/gameplay-ranged-hellfire-miss-effects.json");
-	ASSERT_TRUE(hellfireMissEffectsFile.good());
-	const std::string hellfireMissEffectsJson((std::istreambuf_iterator<char>(hellfireMissEffectsFile)), std::istreambuf_iterator<char>());
-	ReplayFixture hellfireMissEffectsFixture;
-	ASSERT_TRUE(ParseReplayFixture(hellfireMissEffectsJson, hellfireMissEffectsFixture, error)) << error;
+REPLAY_CHECK(RangedHellfireMissEffects)
+{
+	std::string error;
 	ReplayFixtureExecutionState hellfireMissEffectsState;
-	hellfireMissEffectsState.characterClassId = static_cast<uint32_t>(hellfireMissEffectsFixture.initialState.characterClass);
-	hellfireMissEffectsState.attributes[0] = hellfireMissEffectsFixture.initialState.strength;
-	hellfireMissEffectsState.attributes[1] = hellfireMissEffectsFixture.initialState.strength;
-	hellfireMissEffectsState.attributes[2] = hellfireMissEffectsFixture.initialState.magic;
-	hellfireMissEffectsState.attributes[3] = hellfireMissEffectsFixture.initialState.magic;
-	hellfireMissEffectsState.attributes[4] = hellfireMissEffectsFixture.initialState.dexterity;
-	hellfireMissEffectsState.attributes[5] = hellfireMissEffectsFixture.initialState.dexterity;
-	hellfireMissEffectsState.attributes[6] = hellfireMissEffectsFixture.initialState.vitality;
-	hellfireMissEffectsState.attributes[7] = hellfireMissEffectsFixture.initialState.vitality;
-	hellfireMissEffectsState.characterLevel = hellfireMissEffectsFixture.initialState.characterLevel;
-	hellfireMissEffectsState.life = hellfireMissEffectsFixture.initialState.life;
-	hellfireMissEffectsState.lifeMaximum = hellfireMissEffectsFixture.initialState.life;
-	hellfireMissEffectsState.mana = hellfireMissEffectsFixture.initialState.mana;
-	hellfireMissEffectsState.manaMaximum = hellfireMissEffectsFixture.initialState.manaMaximum;
-	hellfireMissEffectsState.positionX = hellfireMissEffectsFixture.initialState.positionX;
-	hellfireMissEffectsState.positionY = hellfireMissEffectsFixture.initialState.positionY;
+	hellfireMissEffectsState.characterClassId = static_cast<uint32_t>(fixture.initialState.characterClass);
+	hellfireMissEffectsState.attributes[0] = fixture.initialState.strength;
+	hellfireMissEffectsState.attributes[1] = fixture.initialState.strength;
+	hellfireMissEffectsState.attributes[2] = fixture.initialState.magic;
+	hellfireMissEffectsState.attributes[3] = fixture.initialState.magic;
+	hellfireMissEffectsState.attributes[4] = fixture.initialState.dexterity;
+	hellfireMissEffectsState.attributes[5] = fixture.initialState.dexterity;
+	hellfireMissEffectsState.attributes[6] = fixture.initialState.vitality;
+	hellfireMissEffectsState.attributes[7] = fixture.initialState.vitality;
+	hellfireMissEffectsState.characterLevel = fixture.initialState.characterLevel;
+	hellfireMissEffectsState.life = fixture.initialState.life;
+	hellfireMissEffectsState.lifeMaximum = fixture.initialState.life;
+	hellfireMissEffectsState.mana = fixture.initialState.mana;
+	hellfireMissEffectsState.manaMaximum = fixture.initialState.manaMaximum;
+	hellfireMissEffectsState.positionX = fixture.initialState.positionX;
+	hellfireMissEffectsState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult hellfireMissEffectsResult;
-	ASSERT_TRUE(ExecuteReplayFixture(hellfireMissEffectsFixture, hellfireMissEffectsState, hellfireMissEffectsResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, hellfireMissEffectsState, hellfireMissEffectsResult, error)) << error;
 	ASSERT_EQ(hellfireMissEffectsState.projectiles.size(), 1U);
 	EXPECT_FALSE(hellfireMissEffectsState.projectiles[0].attackHit);
 	EXPECT_EQ(hellfireMissEffectsState.projectiles[0].damageQ6, 0);
 	EXPECT_FALSE(hellfireMissEffectsState.projectiles[0].doppelgangerProc);
 	EXPECT_EQ(hellfireMissEffectsState.randomState, 22695478U);
-	EXPECT_EQ(hellfireMissEffectsResult.transitions[0].stateSha256, hellfireMissEffectsFixture.checkpoints.back().stateSha256);
+	EXPECT_EQ(hellfireMissEffectsResult.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
+}
 
-	std::ifstream hellfireClassPerilFile("test/fixtures/replay/gameplay-ranged-class-hellfire-peril-profile.json");
-	ASSERT_TRUE(hellfireClassPerilFile.good());
-	const std::string hellfireClassPerilJson((std::istreambuf_iterator<char>(hellfireClassPerilFile)), std::istreambuf_iterator<char>());
-	ReplayFixture hellfireClassPerilFixture;
-	ASSERT_TRUE(ParseReplayFixture(hellfireClassPerilJson, hellfireClassPerilFixture, error)) << error;
+REPLAY_CHECK(RangedClassHellfirePerilProfile)
+{
+	std::string error;
 	ReplayFixtureExecutionState hellfireClassPerilState;
-	hellfireClassPerilState.characterClassId = static_cast<uint32_t>(hellfireClassPerilFixture.initialState.characterClass);
-	hellfireClassPerilState.attributes[0] = hellfireClassPerilFixture.initialState.strength;
-	hellfireClassPerilState.attributes[1] = hellfireClassPerilFixture.initialState.strength;
-	hellfireClassPerilState.attributes[2] = hellfireClassPerilFixture.initialState.magic;
-	hellfireClassPerilState.attributes[3] = hellfireClassPerilFixture.initialState.magic;
-	hellfireClassPerilState.attributes[4] = hellfireClassPerilFixture.initialState.dexterity;
-	hellfireClassPerilState.attributes[5] = hellfireClassPerilFixture.initialState.dexterity;
-	hellfireClassPerilState.attributes[6] = hellfireClassPerilFixture.initialState.vitality;
-	hellfireClassPerilState.attributes[7] = hellfireClassPerilFixture.initialState.vitality;
-	hellfireClassPerilState.characterLevel = hellfireClassPerilFixture.initialState.characterLevel;
-	hellfireClassPerilState.life = hellfireClassPerilFixture.initialState.life;
-	hellfireClassPerilState.lifeMaximum = hellfireClassPerilFixture.initialState.life;
-	hellfireClassPerilState.mana = hellfireClassPerilFixture.initialState.mana;
-	hellfireClassPerilState.manaMaximum = hellfireClassPerilFixture.initialState.manaMaximum;
-	hellfireClassPerilState.positionX = hellfireClassPerilFixture.initialState.positionX;
-	hellfireClassPerilState.positionY = hellfireClassPerilFixture.initialState.positionY;
+	hellfireClassPerilState.characterClassId = static_cast<uint32_t>(fixture.initialState.characterClass);
+	hellfireClassPerilState.attributes[0] = fixture.initialState.strength;
+	hellfireClassPerilState.attributes[1] = fixture.initialState.strength;
+	hellfireClassPerilState.attributes[2] = fixture.initialState.magic;
+	hellfireClassPerilState.attributes[3] = fixture.initialState.magic;
+	hellfireClassPerilState.attributes[4] = fixture.initialState.dexterity;
+	hellfireClassPerilState.attributes[5] = fixture.initialState.dexterity;
+	hellfireClassPerilState.attributes[6] = fixture.initialState.vitality;
+	hellfireClassPerilState.attributes[7] = fixture.initialState.vitality;
+	hellfireClassPerilState.characterLevel = fixture.initialState.characterLevel;
+	hellfireClassPerilState.life = fixture.initialState.life;
+	hellfireClassPerilState.lifeMaximum = fixture.initialState.life;
+	hellfireClassPerilState.mana = fixture.initialState.mana;
+	hellfireClassPerilState.manaMaximum = fixture.initialState.manaMaximum;
+	hellfireClassPerilState.positionX = fixture.initialState.positionX;
+	hellfireClassPerilState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult hellfireClassPerilResult;
-	ASSERT_TRUE(ExecuteReplayFixture(hellfireClassPerilFixture, hellfireClassPerilState, hellfireClassPerilResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, hellfireClassPerilState, hellfireClassPerilResult, error)) << error;
 	ASSERT_EQ(hellfireClassPerilState.projectiles.size(), 1U);
 	EXPECT_EQ(hellfireClassPerilState.projectiles[0].damage, 12);
 	EXPECT_EQ(hellfireClassPerilState.projectiles[0].damageQ6, 768);
 	EXPECT_EQ(hellfireClassPerilState.projectiles[0].perilSelfDamageQ6, 256);
 	EXPECT_EQ(hellfireClassPerilState.randomState, 22695478U);
-	EXPECT_EQ(hellfireClassPerilResult.transitions[0].stateSha256, hellfireClassPerilFixture.checkpoints.back().stateSha256);
+	EXPECT_EQ(hellfireClassPerilResult.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
+}
 
-	std::ifstream hellfireClassPerilGetHitFile("test/fixtures/replay/gameplay-ranged-class-hellfire-peril-get-hit.json");
-	ASSERT_TRUE(hellfireClassPerilGetHitFile.good());
-	const std::string hellfireClassPerilGetHitJson((std::istreambuf_iterator<char>(hellfireClassPerilGetHitFile)), std::istreambuf_iterator<char>());
-	ReplayFixture hellfireClassPerilGetHitFixture;
-	ASSERT_TRUE(ParseReplayFixture(hellfireClassPerilGetHitJson, hellfireClassPerilGetHitFixture, error)) << error;
+REPLAY_CHECK(RangedClassHellfirePerilGetHit)
+{
+	std::string error;
 	ReplayFixtureExecutionState hellfireClassPerilGetHitState;
-	hellfireClassPerilGetHitState.characterClassId = static_cast<uint32_t>(hellfireClassPerilGetHitFixture.initialState.characterClass);
-	hellfireClassPerilGetHitState.attributes[0] = hellfireClassPerilGetHitFixture.initialState.strength;
-	hellfireClassPerilGetHitState.attributes[1] = hellfireClassPerilGetHitFixture.initialState.strength;
-	hellfireClassPerilGetHitState.attributes[2] = hellfireClassPerilGetHitFixture.initialState.magic;
-	hellfireClassPerilGetHitState.attributes[3] = hellfireClassPerilGetHitFixture.initialState.magic;
-	hellfireClassPerilGetHitState.attributes[4] = hellfireClassPerilGetHitFixture.initialState.dexterity;
-	hellfireClassPerilGetHitState.attributes[5] = hellfireClassPerilGetHitFixture.initialState.dexterity;
-	hellfireClassPerilGetHitState.attributes[6] = hellfireClassPerilGetHitFixture.initialState.vitality;
-	hellfireClassPerilGetHitState.attributes[7] = hellfireClassPerilGetHitFixture.initialState.vitality;
-	hellfireClassPerilGetHitState.characterLevel = hellfireClassPerilGetHitFixture.initialState.characterLevel;
-	hellfireClassPerilGetHitState.life = hellfireClassPerilGetHitFixture.initialState.life;
-	hellfireClassPerilGetHitState.lifeMaximum = hellfireClassPerilGetHitFixture.initialState.life;
-	hellfireClassPerilGetHitState.mana = hellfireClassPerilGetHitFixture.initialState.mana;
-	hellfireClassPerilGetHitState.manaMaximum = hellfireClassPerilGetHitFixture.initialState.manaMaximum;
-	hellfireClassPerilGetHitState.positionX = hellfireClassPerilGetHitFixture.initialState.positionX;
-	hellfireClassPerilGetHitState.positionY = hellfireClassPerilGetHitFixture.initialState.positionY;
+	hellfireClassPerilGetHitState.characterClassId = static_cast<uint32_t>(fixture.initialState.characterClass);
+	hellfireClassPerilGetHitState.attributes[0] = fixture.initialState.strength;
+	hellfireClassPerilGetHitState.attributes[1] = fixture.initialState.strength;
+	hellfireClassPerilGetHitState.attributes[2] = fixture.initialState.magic;
+	hellfireClassPerilGetHitState.attributes[3] = fixture.initialState.magic;
+	hellfireClassPerilGetHitState.attributes[4] = fixture.initialState.dexterity;
+	hellfireClassPerilGetHitState.attributes[5] = fixture.initialState.dexterity;
+	hellfireClassPerilGetHitState.attributes[6] = fixture.initialState.vitality;
+	hellfireClassPerilGetHitState.attributes[7] = fixture.initialState.vitality;
+	hellfireClassPerilGetHitState.characterLevel = fixture.initialState.characterLevel;
+	hellfireClassPerilGetHitState.life = fixture.initialState.life;
+	hellfireClassPerilGetHitState.lifeMaximum = fixture.initialState.life;
+	hellfireClassPerilGetHitState.mana = fixture.initialState.mana;
+	hellfireClassPerilGetHitState.manaMaximum = fixture.initialState.manaMaximum;
+	hellfireClassPerilGetHitState.positionX = fixture.initialState.positionX;
+	hellfireClassPerilGetHitState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult hellfireClassPerilGetHitResult;
-	ASSERT_TRUE(ExecuteReplayFixture(hellfireClassPerilGetHitFixture, hellfireClassPerilGetHitState, hellfireClassPerilGetHitResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, hellfireClassPerilGetHitState, hellfireClassPerilGetHitResult, error)) << error;
 	ASSERT_EQ(hellfireClassPerilGetHitState.projectiles.size(), 1U);
 	EXPECT_EQ(hellfireClassPerilGetHitState.projectiles[0].damageQ6, 768);
 	EXPECT_EQ(hellfireClassPerilGetHitState.projectiles[0].perilSelfDamageQ6, 448);
 	EXPECT_EQ(hellfireClassPerilGetHitState.randomState, 22695478U);
-	EXPECT_EQ(hellfireClassPerilGetHitResult.transitions[0].stateSha256, hellfireClassPerilGetHitFixture.checkpoints.back().stateSha256);
+	EXPECT_EQ(hellfireClassPerilGetHitResult.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
+}
 
-	std::ifstream rangedHellFile("test/fixtures/replay/gameplay-ranged-class-hell.json");
-	ASSERT_TRUE(rangedHellFile.good());
-	const std::string rangedHellJson((std::istreambuf_iterator<char>(rangedHellFile)), std::istreambuf_iterator<char>());
-	ReplayFixture rangedHellFixture;
-	ASSERT_TRUE(ParseReplayFixture(rangedHellJson, rangedHellFixture, error)) << error;
+REPLAY_CHECK(RangedClassHell)
+{
+	std::string error;
 	ReplayFixtureExecutionState rangedHellState;
-	rangedHellState.characterClassId = static_cast<uint32_t>(rangedHellFixture.initialState.characterClass);
-	rangedHellState.attributes[0] = rangedHellFixture.initialState.strength;
-	rangedHellState.attributes[1] = rangedHellFixture.initialState.strength;
-	rangedHellState.attributes[2] = rangedHellFixture.initialState.magic;
-	rangedHellState.attributes[3] = rangedHellFixture.initialState.magic;
-	rangedHellState.attributes[4] = rangedHellFixture.initialState.dexterity;
-	rangedHellState.attributes[5] = rangedHellFixture.initialState.dexterity;
-	rangedHellState.attributes[6] = rangedHellFixture.initialState.vitality;
-	rangedHellState.attributes[7] = rangedHellFixture.initialState.vitality;
-	rangedHellState.characterLevel = rangedHellFixture.initialState.characterLevel;
-	rangedHellState.life = rangedHellFixture.initialState.life;
-	rangedHellState.lifeMaximum = rangedHellFixture.initialState.life;
-	rangedHellState.mana = rangedHellFixture.initialState.mana;
-	rangedHellState.manaMaximum = rangedHellFixture.initialState.manaMaximum;
-	rangedHellState.positionX = rangedHellFixture.initialState.positionX;
-	rangedHellState.positionY = rangedHellFixture.initialState.positionY;
+	rangedHellState.characterClassId = static_cast<uint32_t>(fixture.initialState.characterClass);
+	rangedHellState.attributes[0] = fixture.initialState.strength;
+	rangedHellState.attributes[1] = fixture.initialState.strength;
+	rangedHellState.attributes[2] = fixture.initialState.magic;
+	rangedHellState.attributes[3] = fixture.initialState.magic;
+	rangedHellState.attributes[4] = fixture.initialState.dexterity;
+	rangedHellState.attributes[5] = fixture.initialState.dexterity;
+	rangedHellState.attributes[6] = fixture.initialState.vitality;
+	rangedHellState.attributes[7] = fixture.initialState.vitality;
+	rangedHellState.characterLevel = fixture.initialState.characterLevel;
+	rangedHellState.life = fixture.initialState.life;
+	rangedHellState.lifeMaximum = fixture.initialState.life;
+	rangedHellState.mana = fixture.initialState.mana;
+	rangedHellState.manaMaximum = fixture.initialState.manaMaximum;
+	rangedHellState.positionX = fixture.initialState.positionX;
+	rangedHellState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult rangedHellResult;
-	ASSERT_TRUE(ExecuteReplayFixture(rangedHellFixture, rangedHellState, rangedHellResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, rangedHellState, rangedHellResult, error)) << error;
 	ASSERT_EQ(rangedHellState.projectiles.size(), 1U);
 	EXPECT_TRUE(rangedHellState.projectiles[0].attackHit);
 	EXPECT_EQ(rangedHellState.projectiles[0].damage, 9);
 	EXPECT_EQ(rangedHellState.projectiles[0].damageQ6, 576);
 	EXPECT_EQ(rangedHellState.combatTargetMaxHitPoints, 600);
 	EXPECT_EQ(rangedHellState.randomState, 22695478U);
-	EXPECT_EQ(rangedHellResult.transitions[0].stateSha256, rangedHellFixture.checkpoints.back().stateSha256);
+	EXPECT_EQ(rangedHellResult.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
+}
 
-	std::ifstream multipleArrowsFile("test/fixtures/replay/gameplay-ranged-multiple-arrows.json");
-	ASSERT_TRUE(multipleArrowsFile.good());
-	const std::string multipleArrowsJson((std::istreambuf_iterator<char>(multipleArrowsFile)), std::istreambuf_iterator<char>());
-	ReplayFixture multipleArrowsFixture;
-	ASSERT_TRUE(ParseReplayFixture(multipleArrowsJson, multipleArrowsFixture, error)) << error;
+REPLAY_CHECK(RangedMultipleArrows)
+{
+	std::string error;
 	ReplayFixtureExecutionState multipleArrowsState;
-	multipleArrowsState.life = multipleArrowsFixture.initialState.life;
-	multipleArrowsState.lifeMaximum = multipleArrowsFixture.initialState.life;
-	multipleArrowsState.mana = multipleArrowsFixture.initialState.mana;
-	multipleArrowsState.manaMaximum = multipleArrowsFixture.initialState.manaMaximum;
-	multipleArrowsState.positionX = multipleArrowsFixture.initialState.positionX;
-	multipleArrowsState.positionY = multipleArrowsFixture.initialState.positionY;
+	multipleArrowsState.life = fixture.initialState.life;
+	multipleArrowsState.lifeMaximum = fixture.initialState.life;
+	multipleArrowsState.mana = fixture.initialState.mana;
+	multipleArrowsState.manaMaximum = fixture.initialState.manaMaximum;
+	multipleArrowsState.positionX = fixture.initialState.positionX;
+	multipleArrowsState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult multipleArrowsResult;
-	ASSERT_TRUE(ExecuteReplayFixture(multipleArrowsFixture, multipleArrowsState, multipleArrowsResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, multipleArrowsState, multipleArrowsResult, error)) << error;
 	ASSERT_EQ(multipleArrowsState.projectiles.size(), 3U);
 	EXPECT_EQ(multipleArrowsState.projectiles[0].positionX, 0);
 	EXPECT_EQ(multipleArrowsState.projectiles[0].positionY, 0);
@@ -1464,190 +1319,179 @@ TEST(ReplayFixture, ExecutesRangedElementalArrowAttackAgainstCSharpCheckpoint)
 	EXPECT_EQ(multipleArrowsState.projectiles[0].activationDelayTicks, 0U);
 	EXPECT_EQ(multipleArrowsState.projectiles[1].activationDelayTicks, 2U);
 	EXPECT_EQ(multipleArrowsState.projectiles[2].activationDelayTicks, 2U);
-	EXPECT_EQ(multipleArrowsResult.transitions[0].stateSha256, multipleArrowsFixture.checkpoints.back().stateSha256);
+	EXPECT_EQ(multipleArrowsResult.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
+}
 
-	std::ifstream rangedClassFile("test/fixtures/replay/gameplay-ranged-class-damage.json");
-	ASSERT_TRUE(rangedClassFile.good());
-	const std::string rangedClassJson((std::istreambuf_iterator<char>(rangedClassFile)), std::istreambuf_iterator<char>());
-	ReplayFixture rangedClassFixture;
-	ASSERT_TRUE(ParseReplayFixture(rangedClassJson, rangedClassFixture, error)) << error;
+REPLAY_CHECK_ARGS(RangedClassProfile,
+    int32_t expectedDamage,
+    uint32_t expectedRandomState)
+{
+	std::string error;
+	ReplayFixtureExecutionState state;
+	state.characterClassId = static_cast<uint32_t>(fixture.initialState.characterClass);
+	state.attributes[0] = fixture.initialState.strength;
+	state.attributes[1] = fixture.initialState.strength;
+	state.attributes[2] = fixture.initialState.magic;
+	state.attributes[3] = fixture.initialState.magic;
+	state.attributes[4] = fixture.initialState.dexterity;
+	state.attributes[5] = fixture.initialState.dexterity;
+	state.attributes[6] = fixture.initialState.vitality;
+	state.attributes[7] = fixture.initialState.vitality;
+	state.characterLevel = fixture.initialState.characterLevel;
+	state.life = fixture.initialState.life;
+	state.lifeMaximum = fixture.initialState.life;
+	state.mana = fixture.initialState.mana;
+	state.manaMaximum = fixture.initialState.manaMaximum;
+	state.positionX = fixture.initialState.positionX;
+	state.positionY = fixture.initialState.positionY;
+	ReplayFixtureExecutionResult result;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, state, result, error)) << error;
+	ASSERT_EQ(state.projectiles.size(), 1U);
+	EXPECT_TRUE(state.projectiles[0].attackHit);
+	EXPECT_EQ(state.projectiles[0].damage, expectedDamage);
+	EXPECT_EQ(state.projectiles[0].damageQ6, expectedDamage * 64);
+	EXPECT_EQ(state.randomState, expectedRandomState);
+	EXPECT_EQ(result.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
+}
+
+REPLAY_CHECK(RangedClassDamage)
+{
+	std::string error;
 	ReplayFixtureExecutionState rangedClassState;
-	rangedClassState.characterClassId = static_cast<uint32_t>(rangedClassFixture.initialState.characterClass);
-	rangedClassState.attributes[0] = rangedClassFixture.initialState.strength;
-	rangedClassState.attributes[1] = rangedClassFixture.initialState.strength;
-	rangedClassState.attributes[2] = rangedClassFixture.initialState.magic;
-	rangedClassState.attributes[3] = rangedClassFixture.initialState.magic;
-	rangedClassState.attributes[4] = rangedClassFixture.initialState.dexterity;
-	rangedClassState.attributes[5] = rangedClassFixture.initialState.dexterity;
-	rangedClassState.attributes[6] = rangedClassFixture.initialState.vitality;
-	rangedClassState.attributes[7] = rangedClassFixture.initialState.vitality;
-	rangedClassState.characterLevel = rangedClassFixture.initialState.characterLevel;
-	rangedClassState.life = rangedClassFixture.initialState.life;
-	rangedClassState.lifeMaximum = rangedClassFixture.initialState.life;
-	rangedClassState.mana = rangedClassFixture.initialState.mana;
-	rangedClassState.manaMaximum = rangedClassFixture.initialState.manaMaximum;
-	rangedClassState.positionX = rangedClassFixture.initialState.positionX;
-	rangedClassState.positionY = rangedClassFixture.initialState.positionY;
+	rangedClassState.characterClassId = static_cast<uint32_t>(fixture.initialState.characterClass);
+	rangedClassState.attributes[0] = fixture.initialState.strength;
+	rangedClassState.attributes[1] = fixture.initialState.strength;
+	rangedClassState.attributes[2] = fixture.initialState.magic;
+	rangedClassState.attributes[3] = fixture.initialState.magic;
+	rangedClassState.attributes[4] = fixture.initialState.dexterity;
+	rangedClassState.attributes[5] = fixture.initialState.dexterity;
+	rangedClassState.attributes[6] = fixture.initialState.vitality;
+	rangedClassState.attributes[7] = fixture.initialState.vitality;
+	rangedClassState.characterLevel = fixture.initialState.characterLevel;
+	rangedClassState.life = fixture.initialState.life;
+	rangedClassState.lifeMaximum = fixture.initialState.life;
+	rangedClassState.mana = fixture.initialState.mana;
+	rangedClassState.manaMaximum = fixture.initialState.manaMaximum;
+	rangedClassState.positionX = fixture.initialState.positionX;
+	rangedClassState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult rangedClassResult;
-	ASSERT_TRUE(ExecuteReplayFixture(rangedClassFixture, rangedClassState, rangedClassResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, rangedClassState, rangedClassResult, error)) << error;
 	ASSERT_EQ(rangedClassState.projectiles.size(), 1U);
 	EXPECT_EQ(rangedClassState.projectiles[0].damage, 6);
 	EXPECT_EQ(rangedClassState.projectiles[0].damageQ6, 384);
 	EXPECT_EQ(rangedClassState.randomState, 22695478U);
-	EXPECT_EQ(rangedClassResult.transitions[0].stateSha256, rangedClassFixture.checkpoints.back().stateSha256);
+	EXPECT_EQ(rangedClassResult.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
+}
 
-	auto executeRangedClassProfile = [&](const char *fixturePath, int32_t expectedDamage, uint32_t expectedRandomState) {
-		std::ifstream fixtureFile(fixturePath);
-		ASSERT_TRUE(fixtureFile.good());
-		const std::string fixtureJson((std::istreambuf_iterator<char>(fixtureFile)), std::istreambuf_iterator<char>());
-		ReplayFixture fixture;
-		ASSERT_TRUE(ParseReplayFixture(fixtureJson, fixture, error)) << error;
-		ReplayFixtureExecutionState state;
-		state.characterClassId = static_cast<uint32_t>(fixture.initialState.characterClass);
-		state.attributes[0] = fixture.initialState.strength;
-		state.attributes[1] = fixture.initialState.strength;
-		state.attributes[2] = fixture.initialState.magic;
-		state.attributes[3] = fixture.initialState.magic;
-		state.attributes[4] = fixture.initialState.dexterity;
-		state.attributes[5] = fixture.initialState.dexterity;
-		state.attributes[6] = fixture.initialState.vitality;
-		state.attributes[7] = fixture.initialState.vitality;
-		state.characterLevel = fixture.initialState.characterLevel;
-		state.life = fixture.initialState.life;
-		state.lifeMaximum = fixture.initialState.life;
-		state.mana = fixture.initialState.mana;
-		state.manaMaximum = fixture.initialState.manaMaximum;
-		state.positionX = fixture.initialState.positionX;
-		state.positionY = fixture.initialState.positionY;
-		ReplayFixtureExecutionResult result;
-		ASSERT_TRUE(ExecuteReplayFixture(fixture, state, result, error)) << error;
-		ASSERT_EQ(state.projectiles.size(), 1U);
-		EXPECT_TRUE(state.projectiles[0].attackHit);
-		EXPECT_EQ(state.projectiles[0].damage, expectedDamage);
-		EXPECT_EQ(state.projectiles[0].damageQ6, expectedDamage * 64);
-		EXPECT_EQ(state.randomState, expectedRandomState);
-		EXPECT_EQ(result.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
-	};
-	executeRangedClassProfile("test/fixtures/replay/gameplay-ranged-class-monk.json", 5, 22695478U);
-	executeRangedClassProfile("test/fixtures/replay/gameplay-ranged-class-bard.json", 6, 22695478U);
-	executeRangedClassProfile("test/fixtures/replay/gameplay-ranged-class-sorcerer.json", 6, 22695478U);
-	executeRangedClassProfile("test/fixtures/replay/gameplay-ranged-class-barbarian.json", 4, 2156045615U);
-	executeRangedClassProfile("test/fixtures/replay/gameplay-ranged-class-zero-strength.json", 1, 1U);
-
-	std::ifstream rangedClassArmorFile("test/fixtures/replay/gameplay-ranged-class-armor.json");
-	ASSERT_TRUE(rangedClassArmorFile.good());
-	const std::string rangedClassArmorJson((std::istreambuf_iterator<char>(rangedClassArmorFile)), std::istreambuf_iterator<char>());
-	ReplayFixture rangedClassArmorFixture;
-	ASSERT_TRUE(ParseReplayFixture(rangedClassArmorJson, rangedClassArmorFixture, error)) << error;
+REPLAY_CHECK(RangedClassArmor)
+{
+	std::string error;
 	ReplayFixtureExecutionState rangedClassArmorState;
-	rangedClassArmorState.characterClassId = static_cast<uint32_t>(rangedClassArmorFixture.initialState.characterClass);
-	rangedClassArmorState.attributes[0] = rangedClassArmorFixture.initialState.strength;
-	rangedClassArmorState.attributes[1] = rangedClassArmorFixture.initialState.strength;
-	rangedClassArmorState.attributes[2] = rangedClassArmorFixture.initialState.magic;
-	rangedClassArmorState.attributes[3] = rangedClassArmorFixture.initialState.magic;
-	rangedClassArmorState.attributes[4] = rangedClassArmorFixture.initialState.dexterity;
-	rangedClassArmorState.attributes[5] = rangedClassArmorFixture.initialState.dexterity;
-	rangedClassArmorState.attributes[6] = rangedClassArmorFixture.initialState.vitality;
-	rangedClassArmorState.attributes[7] = rangedClassArmorFixture.initialState.vitality;
-	rangedClassArmorState.characterLevel = rangedClassArmorFixture.initialState.characterLevel;
-	rangedClassArmorState.life = rangedClassArmorFixture.initialState.life;
-	rangedClassArmorState.lifeMaximum = rangedClassArmorFixture.initialState.life;
-	rangedClassArmorState.mana = rangedClassArmorFixture.initialState.mana;
-	rangedClassArmorState.manaMaximum = rangedClassArmorFixture.initialState.manaMaximum;
-	rangedClassArmorState.positionX = rangedClassArmorFixture.initialState.positionX;
-	rangedClassArmorState.positionY = rangedClassArmorFixture.initialState.positionY;
+	rangedClassArmorState.characterClassId = static_cast<uint32_t>(fixture.initialState.characterClass);
+	rangedClassArmorState.attributes[0] = fixture.initialState.strength;
+	rangedClassArmorState.attributes[1] = fixture.initialState.strength;
+	rangedClassArmorState.attributes[2] = fixture.initialState.magic;
+	rangedClassArmorState.attributes[3] = fixture.initialState.magic;
+	rangedClassArmorState.attributes[4] = fixture.initialState.dexterity;
+	rangedClassArmorState.attributes[5] = fixture.initialState.dexterity;
+	rangedClassArmorState.attributes[6] = fixture.initialState.vitality;
+	rangedClassArmorState.attributes[7] = fixture.initialState.vitality;
+	rangedClassArmorState.characterLevel = fixture.initialState.characterLevel;
+	rangedClassArmorState.life = fixture.initialState.life;
+	rangedClassArmorState.lifeMaximum = fixture.initialState.life;
+	rangedClassArmorState.mana = fixture.initialState.mana;
+	rangedClassArmorState.manaMaximum = fixture.initialState.manaMaximum;
+	rangedClassArmorState.positionX = fixture.initialState.positionX;
+	rangedClassArmorState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult rangedClassArmorResult;
-	ASSERT_TRUE(ExecuteReplayFixture(rangedClassArmorFixture, rangedClassArmorState, rangedClassArmorResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, rangedClassArmorState, rangedClassArmorResult, error)) << error;
 	ASSERT_EQ(rangedClassArmorState.projectiles.size(), 1U);
 	EXPECT_EQ(rangedClassArmorState.projectiles[0].damage, 6);
 	EXPECT_EQ(rangedClassArmorState.projectiles[0].damageQ6, 384);
 	EXPECT_EQ(rangedClassArmorState.randomState, 22695478U);
-	EXPECT_EQ(rangedClassArmorResult.transitions[0].stateSha256, rangedClassArmorFixture.checkpoints.back().stateSha256);
+	EXPECT_EQ(rangedClassArmorResult.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
+}
 
-	std::ifstream rangedClassHellfireArmorFile("test/fixtures/replay/gameplay-ranged-class-hellfire-armor-piercing.json");
-	ASSERT_TRUE(rangedClassHellfireArmorFile.good());
-	const std::string rangedClassHellfireArmorJson((std::istreambuf_iterator<char>(rangedClassHellfireArmorFile)), std::istreambuf_iterator<char>());
-	ReplayFixture rangedClassHellfireArmorFixture;
-	ASSERT_TRUE(ParseReplayFixture(rangedClassHellfireArmorJson, rangedClassHellfireArmorFixture, error)) << error;
+REPLAY_CHECK(RangedClassHellfireArmorPiercing)
+{
+	std::string error;
 	ReplayFixtureExecutionState rangedClassHellfireArmorState;
-	rangedClassHellfireArmorState.characterClassId = static_cast<uint32_t>(rangedClassHellfireArmorFixture.initialState.characterClass);
-	rangedClassHellfireArmorState.attributes[0] = rangedClassHellfireArmorFixture.initialState.strength;
-	rangedClassHellfireArmorState.attributes[1] = rangedClassHellfireArmorFixture.initialState.strength;
-	rangedClassHellfireArmorState.attributes[2] = rangedClassHellfireArmorFixture.initialState.magic;
-	rangedClassHellfireArmorState.attributes[3] = rangedClassHellfireArmorFixture.initialState.magic;
-	rangedClassHellfireArmorState.attributes[4] = rangedClassHellfireArmorFixture.initialState.dexterity;
-	rangedClassHellfireArmorState.attributes[5] = rangedClassHellfireArmorFixture.initialState.dexterity;
-	rangedClassHellfireArmorState.attributes[6] = rangedClassHellfireArmorFixture.initialState.vitality;
-	rangedClassHellfireArmorState.attributes[7] = rangedClassHellfireArmorFixture.initialState.vitality;
-	rangedClassHellfireArmorState.characterLevel = rangedClassHellfireArmorFixture.initialState.characterLevel;
-	rangedClassHellfireArmorState.life = rangedClassHellfireArmorFixture.initialState.life;
-	rangedClassHellfireArmorState.lifeMaximum = rangedClassHellfireArmorFixture.initialState.life;
-	rangedClassHellfireArmorState.mana = rangedClassHellfireArmorFixture.initialState.mana;
-	rangedClassHellfireArmorState.manaMaximum = rangedClassHellfireArmorFixture.initialState.manaMaximum;
-	rangedClassHellfireArmorState.positionX = rangedClassHellfireArmorFixture.initialState.positionX;
-	rangedClassHellfireArmorState.positionY = rangedClassHellfireArmorFixture.initialState.positionY;
+	rangedClassHellfireArmorState.characterClassId = static_cast<uint32_t>(fixture.initialState.characterClass);
+	rangedClassHellfireArmorState.attributes[0] = fixture.initialState.strength;
+	rangedClassHellfireArmorState.attributes[1] = fixture.initialState.strength;
+	rangedClassHellfireArmorState.attributes[2] = fixture.initialState.magic;
+	rangedClassHellfireArmorState.attributes[3] = fixture.initialState.magic;
+	rangedClassHellfireArmorState.attributes[4] = fixture.initialState.dexterity;
+	rangedClassHellfireArmorState.attributes[5] = fixture.initialState.dexterity;
+	rangedClassHellfireArmorState.attributes[6] = fixture.initialState.vitality;
+	rangedClassHellfireArmorState.attributes[7] = fixture.initialState.vitality;
+	rangedClassHellfireArmorState.characterLevel = fixture.initialState.characterLevel;
+	rangedClassHellfireArmorState.life = fixture.initialState.life;
+	rangedClassHellfireArmorState.lifeMaximum = fixture.initialState.life;
+	rangedClassHellfireArmorState.mana = fixture.initialState.mana;
+	rangedClassHellfireArmorState.manaMaximum = fixture.initialState.manaMaximum;
+	rangedClassHellfireArmorState.positionX = fixture.initialState.positionX;
+	rangedClassHellfireArmorState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult rangedClassHellfireArmorResult;
-	ASSERT_TRUE(ExecuteReplayFixture(rangedClassHellfireArmorFixture, rangedClassHellfireArmorState, rangedClassHellfireArmorResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, rangedClassHellfireArmorState, rangedClassHellfireArmorResult, error)) << error;
 	ASSERT_EQ(rangedClassHellfireArmorState.projectiles.size(), 1U);
 	EXPECT_EQ(rangedClassHellfireArmorState.projectiles[0].damage, 6);
 	EXPECT_EQ(rangedClassHellfireArmorState.projectiles[0].damageQ6, 384);
 	EXPECT_EQ(rangedClassHellfireArmorState.randomState, 22695478U);
-	EXPECT_EQ(rangedClassHellfireArmorResult.transitions[0].stateSha256, rangedClassHellfireArmorFixture.checkpoints.back().stateSha256);
+	EXPECT_EQ(rangedClassHellfireArmorResult.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
+}
 
-	std::ifstream rangedClassCriticalDemonFile("test/fixtures/replay/gameplay-ranged-class-critical-demon.json");
-	ASSERT_TRUE(rangedClassCriticalDemonFile.good());
-	const std::string rangedClassCriticalDemonJson((std::istreambuf_iterator<char>(rangedClassCriticalDemonFile)), std::istreambuf_iterator<char>());
-	ReplayFixture rangedClassCriticalDemonFixture;
-	ASSERT_TRUE(ParseReplayFixture(rangedClassCriticalDemonJson, rangedClassCriticalDemonFixture, error)) << error;
+REPLAY_CHECK(RangedClassCriticalDemon)
+{
+	std::string error;
 	ReplayFixtureExecutionState rangedClassCriticalDemonState;
-	rangedClassCriticalDemonState.characterClassId = static_cast<uint32_t>(rangedClassCriticalDemonFixture.initialState.characterClass);
-	rangedClassCriticalDemonState.attributes[0] = rangedClassCriticalDemonFixture.initialState.strength;
-	rangedClassCriticalDemonState.attributes[1] = rangedClassCriticalDemonFixture.initialState.strength;
-	rangedClassCriticalDemonState.attributes[2] = rangedClassCriticalDemonFixture.initialState.magic;
-	rangedClassCriticalDemonState.attributes[3] = rangedClassCriticalDemonFixture.initialState.magic;
-	rangedClassCriticalDemonState.attributes[4] = rangedClassCriticalDemonFixture.initialState.dexterity;
-	rangedClassCriticalDemonState.attributes[5] = rangedClassCriticalDemonFixture.initialState.dexterity;
-	rangedClassCriticalDemonState.attributes[6] = rangedClassCriticalDemonFixture.initialState.vitality;
-	rangedClassCriticalDemonState.attributes[7] = rangedClassCriticalDemonFixture.initialState.vitality;
-	rangedClassCriticalDemonState.characterLevel = rangedClassCriticalDemonFixture.initialState.characterLevel;
-	rangedClassCriticalDemonState.life = rangedClassCriticalDemonFixture.initialState.life;
-	rangedClassCriticalDemonState.lifeMaximum = rangedClassCriticalDemonFixture.initialState.life;
-	rangedClassCriticalDemonState.mana = rangedClassCriticalDemonFixture.initialState.mana;
-	rangedClassCriticalDemonState.manaMaximum = rangedClassCriticalDemonFixture.initialState.manaMaximum;
-	rangedClassCriticalDemonState.positionX = rangedClassCriticalDemonFixture.initialState.positionX;
-	rangedClassCriticalDemonState.positionY = rangedClassCriticalDemonFixture.initialState.positionY;
+	rangedClassCriticalDemonState.characterClassId = static_cast<uint32_t>(fixture.initialState.characterClass);
+	rangedClassCriticalDemonState.attributes[0] = fixture.initialState.strength;
+	rangedClassCriticalDemonState.attributes[1] = fixture.initialState.strength;
+	rangedClassCriticalDemonState.attributes[2] = fixture.initialState.magic;
+	rangedClassCriticalDemonState.attributes[3] = fixture.initialState.magic;
+	rangedClassCriticalDemonState.attributes[4] = fixture.initialState.dexterity;
+	rangedClassCriticalDemonState.attributes[5] = fixture.initialState.dexterity;
+	rangedClassCriticalDemonState.attributes[6] = fixture.initialState.vitality;
+	rangedClassCriticalDemonState.attributes[7] = fixture.initialState.vitality;
+	rangedClassCriticalDemonState.characterLevel = fixture.initialState.characterLevel;
+	rangedClassCriticalDemonState.life = fixture.initialState.life;
+	rangedClassCriticalDemonState.lifeMaximum = fixture.initialState.life;
+	rangedClassCriticalDemonState.mana = fixture.initialState.mana;
+	rangedClassCriticalDemonState.manaMaximum = fixture.initialState.manaMaximum;
+	rangedClassCriticalDemonState.positionX = fixture.initialState.positionX;
+	rangedClassCriticalDemonState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult rangedClassCriticalDemonResult;
-	ASSERT_TRUE(ExecuteReplayFixture(rangedClassCriticalDemonFixture, rangedClassCriticalDemonState, rangedClassCriticalDemonResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, rangedClassCriticalDemonState, rangedClassCriticalDemonResult, error)) << error;
 	ASSERT_EQ(rangedClassCriticalDemonState.projectiles.size(), 1U);
 	EXPECT_EQ(rangedClassCriticalDemonState.projectiles[0].damage, 42);
 	EXPECT_EQ(rangedClassCriticalDemonState.projectiles[0].damageQ6, 2688);
 	EXPECT_EQ(rangedClassCriticalDemonState.randomState, 2071244549U);
-	EXPECT_EQ(rangedClassCriticalDemonResult.transitions[0].stateSha256, rangedClassCriticalDemonFixture.checkpoints.back().stateSha256);
+	EXPECT_EQ(rangedClassCriticalDemonResult.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
+}
 
-	std::ifstream rangedClassMultipleArrowsFile("test/fixtures/replay/gameplay-ranged-class-multiple-arrows-hit-seeds.json");
-	ASSERT_TRUE(rangedClassMultipleArrowsFile.good());
-	const std::string rangedClassMultipleArrowsJson((std::istreambuf_iterator<char>(rangedClassMultipleArrowsFile)), std::istreambuf_iterator<char>());
-	ReplayFixture rangedClassMultipleArrowsFixture;
-	ASSERT_TRUE(ParseReplayFixture(rangedClassMultipleArrowsJson, rangedClassMultipleArrowsFixture, error)) << error;
+REPLAY_CHECK(RangedClassMultipleArrowsHitSeeds)
+{
+	std::string error;
 	ReplayFixtureExecutionState rangedClassMultipleArrowsState;
-	rangedClassMultipleArrowsState.characterClassId = static_cast<uint32_t>(rangedClassMultipleArrowsFixture.initialState.characterClass);
-	rangedClassMultipleArrowsState.attributes[0] = rangedClassMultipleArrowsFixture.initialState.strength;
-	rangedClassMultipleArrowsState.attributes[1] = rangedClassMultipleArrowsFixture.initialState.strength;
-	rangedClassMultipleArrowsState.attributes[2] = rangedClassMultipleArrowsFixture.initialState.magic;
-	rangedClassMultipleArrowsState.attributes[3] = rangedClassMultipleArrowsFixture.initialState.magic;
-	rangedClassMultipleArrowsState.attributes[4] = rangedClassMultipleArrowsFixture.initialState.dexterity;
-	rangedClassMultipleArrowsState.attributes[5] = rangedClassMultipleArrowsFixture.initialState.dexterity;
-	rangedClassMultipleArrowsState.attributes[6] = rangedClassMultipleArrowsFixture.initialState.vitality;
-	rangedClassMultipleArrowsState.attributes[7] = rangedClassMultipleArrowsFixture.initialState.vitality;
-	rangedClassMultipleArrowsState.characterLevel = rangedClassMultipleArrowsFixture.initialState.characterLevel;
-	rangedClassMultipleArrowsState.life = rangedClassMultipleArrowsFixture.initialState.life;
-	rangedClassMultipleArrowsState.lifeMaximum = rangedClassMultipleArrowsFixture.initialState.life;
-	rangedClassMultipleArrowsState.mana = rangedClassMultipleArrowsFixture.initialState.mana;
-	rangedClassMultipleArrowsState.manaMaximum = rangedClassMultipleArrowsFixture.initialState.manaMaximum;
-	rangedClassMultipleArrowsState.positionX = rangedClassMultipleArrowsFixture.initialState.positionX;
-	rangedClassMultipleArrowsState.positionY = rangedClassMultipleArrowsFixture.initialState.positionY;
+	rangedClassMultipleArrowsState.characterClassId = static_cast<uint32_t>(fixture.initialState.characterClass);
+	rangedClassMultipleArrowsState.attributes[0] = fixture.initialState.strength;
+	rangedClassMultipleArrowsState.attributes[1] = fixture.initialState.strength;
+	rangedClassMultipleArrowsState.attributes[2] = fixture.initialState.magic;
+	rangedClassMultipleArrowsState.attributes[3] = fixture.initialState.magic;
+	rangedClassMultipleArrowsState.attributes[4] = fixture.initialState.dexterity;
+	rangedClassMultipleArrowsState.attributes[5] = fixture.initialState.dexterity;
+	rangedClassMultipleArrowsState.attributes[6] = fixture.initialState.vitality;
+	rangedClassMultipleArrowsState.attributes[7] = fixture.initialState.vitality;
+	rangedClassMultipleArrowsState.characterLevel = fixture.initialState.characterLevel;
+	rangedClassMultipleArrowsState.life = fixture.initialState.life;
+	rangedClassMultipleArrowsState.lifeMaximum = fixture.initialState.life;
+	rangedClassMultipleArrowsState.mana = fixture.initialState.mana;
+	rangedClassMultipleArrowsState.manaMaximum = fixture.initialState.manaMaximum;
+	rangedClassMultipleArrowsState.positionX = fixture.initialState.positionX;
+	rangedClassMultipleArrowsState.positionY = fixture.initialState.positionY;
 	ReplayFixtureExecutionResult rangedClassMultipleArrowsResult;
-	ASSERT_TRUE(ExecuteReplayFixture(rangedClassMultipleArrowsFixture, rangedClassMultipleArrowsState, rangedClassMultipleArrowsResult, error)) << error;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, rangedClassMultipleArrowsState, rangedClassMultipleArrowsResult, error)) << error;
 	ASSERT_EQ(rangedClassMultipleArrowsState.projectiles.size(), 3U);
 	EXPECT_FALSE(rangedClassMultipleArrowsState.projectiles[0].attackHit);
 	EXPECT_EQ(rangedClassMultipleArrowsState.projectiles[0].damageQ6, 0);
@@ -1657,17 +1501,12 @@ TEST(ReplayFixture, ExecutesRangedElementalArrowAttackAgainstCSharpCheckpoint)
 	EXPECT_FALSE(rangedClassMultipleArrowsState.projectiles[2].attackHit);
 	EXPECT_EQ(rangedClassMultipleArrowsState.projectiles[2].damageQ6, 0);
 	EXPECT_EQ(rangedClassMultipleArrowsState.randomState, 2867233980U);
-	EXPECT_EQ(rangedClassMultipleArrowsResult.transitions[0].stateSha256, rangedClassMultipleArrowsFixture.checkpoints.back().stateSha256);
+	EXPECT_EQ(rangedClassMultipleArrowsResult.transitions[0].stateSha256, fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesRangedResourceRestorationAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesRangedResourceRestorationAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-ranged-resource-restoration.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.characterClassId = static_cast<uint32_t>(fixture.initialState.characterClass);
@@ -1696,14 +1535,9 @@ TEST(ReplayFixture, ExecutesRangedResourceRestorationAgainstCSharpCheckpoints)
 	EXPECT_EQ(result.transitions[0].stateSha256, fixture.checkpoints.front().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesBaseContentPurchaseAndSaleAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesBaseContentPurchaseAndSaleAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/stores/base-content-purchase.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -1756,14 +1590,9 @@ TEST(ReplayFixture, ExecutesBaseContentPurchaseAndSaleAgainstCSharpCheckpoints)
 		EXPECT_EQ(result.transitions[index].stateSha256, fixture.checkpoints[index].stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGameplayTransitionsAndMatchesCSharpCheckpoints)
+REPLAY_CHECK(ExecutesGameplayTransitionsAndMatchesCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-movement-combat.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -1791,14 +1620,9 @@ TEST(ReplayFixture, ExecutesGameplayTransitionsAndMatchesCSharpCheckpoints)
 	EXPECT_EQ(result.transitions.back().stateSha256, fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesNativeTimedPlayerActionsAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesNativeTimedPlayerActionsAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-player-action-lifecycle.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.playerActionTiming.defined);
 	EXPECT_EQ(fixture.playerActionTiming.walkingFrames, 8U);
 	EXPECT_EQ(fixture.playerActionTiming.attackFrames, 16U);
@@ -1835,14 +1659,10 @@ TEST(ReplayFixture, ExecutesNativeTimedPlayerActionsAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, AppliesQuickAttackFirstFrameSkipToChainedMeleeAction)
+REPLAY_INPUT_CHECK(AppliesQuickAttackFirstFrameSkipToChainedMeleeAction)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-player-action-lifecycle.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
+	ReplayFixture fixture = input.fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	fixture.initialState.combatTargetHitPoints = 100;
 	fixture.initialState.combatTargetMaxHitPoints = 100;
@@ -1889,20 +1709,14 @@ TEST(ReplayFixture, AppliesQuickAttackFirstFrameSkipToChainedMeleeAction)
 	EXPECT_EQ(state.currentAction.endTick, 42U);
 }
 
-void VerifyNativeTimedRangedPlayerAction(
-    const char *fixturePath,
+REPLAY_CHECK_ARGS(VerifyNativeTimedRangedPlayerAction,
     std::string_view expectedVariant,
     uint64_t expectedEffectTick,
     uint64_t expectedReadyTick,
     uint64_t expectedEndTick,
     uint64_t expectedMoveTick)
 {
-	std::ifstream file(fixturePath);
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	EXPECT_EQ(fixture.gameVariant, expectedVariant);
 	ASSERT_TRUE(fixture.playerActionTiming.defined);
 	EXPECT_EQ(fixture.playerActionTiming.walkingFrames, 8U);
@@ -1970,36 +1784,9 @@ void VerifyNativeTimedRangedPlayerAction(
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesDiabloFastBowTimelineAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesPlayerDeathLifecycleAgainstCSharpCheckpoints)
 {
-	VerifyNativeTimedRangedPlayerAction(
-	    "test/fixtures/replay/gameplay-player-action-ranged-diablo.json",
-	    "Diablo",
-	    15,
-	    16,
-	    20,
-	    16);
-}
-
-TEST(ReplayFixture, ExecutesHellfireFastBowTimelineAgainstCSharpCheckpoints)
-{
-	VerifyNativeTimedRangedPlayerAction(
-	    "test/fixtures/replay/gameplay-player-action-ranged-hellfire.json",
-	    "Hellfire",
-	    16,
-	    17,
-	    21,
-	    17);
-}
-
-TEST(ReplayFixture, ExecutesPlayerDeathLifecycleAgainstCSharpCheckpoints)
-{
-	std::ifstream file("test/fixtures/replay/gameplay-player-death-lifecycle.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	EXPECT_EQ(fixture.playerActionTiming.deathFrames, 20U);
 	EXPECT_EQ(fixture.initialState.combatTargetAttackDamage, 5);
 	EXPECT_EQ(fixture.initialState.combatTargetAggroRange, 2);
@@ -2075,14 +1862,9 @@ TEST(ReplayFixture, ExecutesPlayerDeathLifecycleAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerDeathSuppressionAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesMultiplayerDeathSuppressionAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-death-suppression.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	EXPECT_EQ(fixture.gameMode, "Multiplayer");
 	EXPECT_TRUE(fixture.initialState.suppressMultiplayerDeathDrops);
 
@@ -2113,14 +1895,9 @@ TEST(ReplayFixture, ExecutesMultiplayerDeathSuppressionAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesEquippedDeathDropsAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesEquippedDeathDropsAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-player-equipped-death-drops.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	EXPECT_EQ(fixture.initialState.facingDirection, 6U);
 	ASSERT_EQ(fixture.initialState.equipment.size(), 3U);
 
@@ -2162,14 +1939,9 @@ TEST(ReplayFixture, ExecutesEquippedDeathDropsAgainstCSharpCheckpoints)
 	}));
 }
 
-TEST(ReplayFixture, ExecutesPlayerRestartTownAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesPlayerRestartTownAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-player-restart-town.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	EXPECT_EQ(fixture.initialState.combatTargetLevelId, 1U);
 
 	auto CreateState = [&fixture]() {
@@ -2226,14 +1998,9 @@ TEST(ReplayFixture, ExecutesPlayerRestartTownAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesPlayerLevelTransitionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesPlayerLevelTransitionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-player-level-transition.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	auto CreateState = [&fixture]() {
 		ReplayFixtureExecutionState state;
@@ -2286,11 +2053,9 @@ TEST(ReplayFixture, ExecutesPlayerLevelTransitionAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, RejectsInvalidPlayerActionTiming)
+REPLAY_INPUT_CHECK(RejectsInvalidPlayerActionTiming)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-player-action-lifecycle.json");
-	ASSERT_TRUE(file.good());
-	std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	auto json = input.json;
 	const std::string valid = "\"walking_frames\": 8";
 	const size_t position = json.find(valid);
 	ASSERT_NE(position, std::string::npos);
@@ -2302,11 +2067,9 @@ TEST(ReplayFixture, RejectsInvalidPlayerActionTiming)
 	EXPECT_EQ(error, "Replay fixture contains invalid player-action timing.");
 }
 
-TEST(ReplayFixture, RejectsInvalidPlayerDeathTiming)
+REPLAY_INPUT_CHECK(RejectsInvalidPlayerDeathTiming)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-player-death-lifecycle.json");
-	ASSERT_TRUE(file.good());
-	std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	auto json = input.json;
 	const std::string valid = "\"death_frames\": 20";
 	const size_t position = json.find(valid);
 	ASSERT_NE(position, std::string::npos);
@@ -2318,11 +2081,9 @@ TEST(ReplayFixture, RejectsInvalidPlayerDeathTiming)
 	EXPECT_EQ(error, "Replay fixture contains invalid player-action timing.");
 }
 
-TEST(ReplayFixture, RejectsNegativeCombatTargetAttackDamage)
+REPLAY_INPUT_CHECK(RejectsNegativeCombatTargetAttackDamage)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-player-death-lifecycle.json");
-	ASSERT_TRUE(file.good());
-	std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	auto json = input.json;
 	const std::string valid = "\"combat_target_attack_damage\": 5";
 	const size_t position = json.find(valid);
 	ASSERT_NE(position, std::string::npos);
@@ -2334,11 +2095,9 @@ TEST(ReplayFixture, RejectsNegativeCombatTargetAttackDamage)
 	EXPECT_EQ(error, "Replay fixture contains invalid combat-target occupancy state.");
 }
 
-TEST(ReplayFixture, RejectsInvalidInitialEquipment)
+REPLAY_INPUT_CHECK(RejectsInvalidInitialEquipment)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-player-action-ranged-diablo.json");
-	ASSERT_TRUE(file.good());
-	std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	auto json = input.json;
 	const std::string valid = "\"item_seed\": 100";
 	const size_t position = json.find(valid);
 	ASSERT_NE(position, std::string::npos);
@@ -2350,14 +2109,9 @@ TEST(ReplayFixture, RejectsInvalidInitialEquipment)
 	EXPECT_NE(error.find("invalid or duplicate equipment item"), std::string::npos);
 }
 
-TEST(ReplayFixture, ExecutesDataDrivenSpellTransition)
+REPLAY_CHECK(ExecutesDataDrivenSpellTransition)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-spell-cast.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -2375,14 +2129,9 @@ TEST(ReplayFixture, ExecutesDataDrivenSpellTransition)
 	EXPECT_EQ(state.mana, 5);
 }
 
-TEST(ReplayFixture, ExecutesChargedBoltSpawnVectorAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesChargedBoltSpawnVectorAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-charged-bolt.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.commands.size(), 1U);
 	EXPECT_EQ(fixture.commands[0].targetX, 4);
 	EXPECT_EQ(fixture.commands[0].targetY, 0);
@@ -2416,14 +2165,9 @@ TEST(ReplayFixture, ExecutesChargedBoltSpawnVectorAgainstCSharpCheckpoint)
 	EXPECT_EQ(result.transitions[0].stateSha256, fixture.checkpoints[0].stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesChargedBoltResolutionTimelineAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesChargedBoltResolutionTimelineAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-charged-bolt-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -2465,14 +2209,9 @@ TEST(ReplayFixture, ExecutesChargedBoltResolutionTimelineAgainstCSharpCheckpoint
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesFireboltResolutionTimelineAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesFireboltResolutionTimelineAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-firebolt-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	EXPECT_EQ(fixture.initialState.combatTargetFireResistance, 25);
 
 	ReplayFixtureExecutionState state;
@@ -2503,14 +2242,9 @@ TEST(ReplayFixture, ExecutesFireboltResolutionTimelineAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHolyBoltResolutionTimelineAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHolyBoltResolutionTimelineAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-holy-bolt-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -2544,14 +2278,9 @@ TEST(ReplayFixture, ExecutesHolyBoltResolutionTimelineAgainstCSharpCheckpoints)
 	EXPECT_TRUE(state.projectiles.empty());
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
-TEST(ReplayFixture, ExecutesHolyBoltLivingTargetPassThroughAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHolyBoltLivingTargetPassThroughAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-holy-bolt-living-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -2585,14 +2314,9 @@ TEST(ReplayFixture, ExecutesHolyBoltLivingTargetPassThroughAgainstCSharpCheckpoi
 	EXPECT_EQ(state.projectiles.size(), 1U);
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
-TEST(ReplayFixture, ExecutesFireballResolutionTimelineAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesFireballResolutionTimelineAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fireball-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	EXPECT_TRUE(fixture.initialState.combatTargetPetrified);
 
 	ReplayFixtureExecutionState state;
@@ -2623,11 +2347,9 @@ TEST(ReplayFixture, ExecutesFireballResolutionTimelineAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, RejectsInvalidFireboltResistance)
+REPLAY_INPUT_CHECK(RejectsInvalidFireboltResistance)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-firebolt-resolution.json");
-	ASSERT_TRUE(file.good());
-	std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	auto json = input.json;
 	const std::string valid = R"("combat_target_fire_resistance": 25)";
 	const size_t position = json.find(valid);
 	ASSERT_NE(position, std::string::npos);
@@ -2639,14 +2361,9 @@ TEST(ReplayFixture, RejectsInvalidFireboltResistance)
 	EXPECT_EQ(error, "Replay fixture contains invalid combat-target occupancy state.");
 }
 
-TEST(ReplayFixture, ExecutesLightningResolutionTimelineAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesLightningResolutionTimelineAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-lightning-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	EXPECT_EQ(fixture.initialState.combatTargetLightningResistance, 25);
 	EXPECT_TRUE(fixture.initialState.combatTargetPetrified);
 
@@ -2686,14 +2403,9 @@ TEST(ReplayFixture, ExecutesLightningResolutionTimelineAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSecondaryLightningCastAgainstPrimaryPlayer)
+REPLAY_CHECK(ExecutesSecondaryLightningCastAgainstPrimaryPlayer)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-lightning-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.multiplayer = true;
@@ -2720,14 +2432,9 @@ TEST(ReplayFixture, ExecutesSecondaryLightningCastAgainstPrimaryPlayer)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSecondaryNovaCastAgainstPrimaryPlayer)
+REPLAY_CHECK(ExecutesSecondaryNovaCastAgainstPrimaryPlayer)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-nova-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.multiplayer = true;
@@ -2786,14 +2493,9 @@ TEST(ReplayFixture, ExecutesSecondaryNovaCastAgainstPrimaryPlayer)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSecondaryFireWallCastAgainstPrimaryPlayer)
+REPLAY_CHECK(ExecutesSecondaryFireWallCastAgainstPrimaryPlayer)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fire-wall-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	EXPECT_EQ(fixture.initialState.secondaryPlayer.facingDirection, 2U);
 	ReplayFixtureExecutionState state;
 	state.multiplayer = true;
@@ -2836,14 +2538,9 @@ TEST(ReplayFixture, ExecutesSecondaryFireWallCastAgainstPrimaryPlayer)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSecondaryFlameWaveCastAgainstPrimaryPlayer)
+REPLAY_CHECK(ExecutesSecondaryFlameWaveCastAgainstPrimaryPlayer)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-flame-wave-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	EXPECT_EQ(fixture.initialState.secondaryPlayer.facingDirection, 2U);
 	ReplayFixtureExecutionState state;
 	state.multiplayer = true;
@@ -2990,14 +2687,10 @@ TEST(ReplayFixture, AdvancesEveryConcurrentFlameWaveController)
 	    18);
 }
 
-TEST(ReplayFixture, UsesClassAndEquipmentRecoveryDurationsForSecondaryFlameWaveHits)
+REPLAY_INPUT_CHECK(UsesClassAndEquipmentRecoveryDurationsForSecondaryFlameWaveHits)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-flame-wave-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
+	ReplayFixture fixture = input.fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	fixture.contentManifest = {};
 	fixture.checkpoints.clear();
 	fixture.initialState.characterClass = 2;
@@ -3047,14 +2740,10 @@ TEST(ReplayFixture, UsesClassAndEquipmentRecoveryDurationsForSecondaryFlameWaveH
 	EXPECT_EQ(fastestState.combatModeEndTick, 14U);
 }
 
-TEST(ReplayFixture, UsesClassBlockingDurationForSecondaryFlameWaveHits)
+REPLAY_INPUT_CHECK(UsesClassBlockingDurationForSecondaryFlameWaveHits)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-flame-wave-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
+	ReplayFixture fixture = input.fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	fixture.contentManifest = {};
 	fixture.checkpoints.clear();
 	fixture.initialState.characterClass = 2;
@@ -3093,14 +2782,10 @@ TEST(ReplayFixture, UsesClassBlockingDurationForSecondaryFlameWaveHits)
 	EXPECT_EQ(state.combatModeEndTick, 25U);
 }
 
-TEST(ReplayFixture, SecondaryFlameWavePrimaryPvpDeathDropsEarAndRetainsItems)
+REPLAY_INPUT_CHECK(SecondaryFlameWavePrimaryPvpDeathDropsEarAndRetainsItems)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-flame-wave-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
+	ReplayFixture fixture = input.fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	fixture.contentManifest = {};
 	fixture.checkpoints.clear();
 	fixture.initialState.characterName = "Primary";
@@ -3155,14 +2840,9 @@ TEST(ReplayFixture, SecondaryFlameWavePrimaryPvpDeathDropsEarAndRetainsItems)
 	EXPECT_EQ(ear.state.nativeCursorGraphic, 20);
 }
 
-TEST(ReplayFixture, ExecutesSecondaryLightningWallCastAgainstPrimaryPlayer)
+REPLAY_CHECK(ExecutesSecondaryLightningWallCastAgainstPrimaryPlayer)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-lightning-wall-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	EXPECT_EQ(fixture.initialState.secondaryPlayer.facingDirection, 2U);
 	ReplayFixtureExecutionState state;
 	state.multiplayer = true;
@@ -3205,14 +2885,10 @@ TEST(ReplayFixture, ExecutesSecondaryLightningWallCastAgainstPrimaryPlayer)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, DisabledFriendlyFireSkipsSecondaryFireWallPlayerCollision)
+REPLAY_INPUT_CHECK(DisabledFriendlyFireSkipsSecondaryFireWallPlayerCollision)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fire-wall-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
+	ReplayFixture fixture = input.fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	fixture.checkpoints.resize(2);
 	fixture.checkpoints.front().stateSha256 = "3c3ad004d5c54cba18eb4a72aa1345f9d2912113cc5eda43c136b6d7c0befbde";
 	fixture.checkpoints.back().stateSha256 = "d0a03f9cfc6aa3d0defbb94c4e6606514e77877b6d0c43ab538288bf13683905";
@@ -3248,11 +2924,9 @@ TEST(ReplayFixture, DisabledFriendlyFireSkipsSecondaryFireWallPlayerCollision)
 	}));
 }
 
-TEST(ReplayFixture, RejectsInvalidLightningResistance)
+REPLAY_INPUT_CHECK(RejectsInvalidLightningResistance)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-lightning-resolution.json");
-	ASSERT_TRUE(file.good());
-	std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	auto json = input.json;
 	const std::string valid = R"("combat_target_lightning_resistance": 25)";
 	const size_t position = json.find(valid);
 	ASSERT_NE(position, std::string::npos);
@@ -3264,14 +2938,9 @@ TEST(ReplayFixture, RejectsInvalidLightningResistance)
 	EXPECT_EQ(error, "Replay fixture contains invalid combat-target occupancy state.");
 }
 
-TEST(ReplayFixture, ExecutesFlashResolutionTimelineAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesFlashResolutionTimelineAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-flash-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	EXPECT_EQ(fixture.initialState.combatTargetMagicResistance, 25);
 	EXPECT_TRUE(fixture.initialState.combatTargetPetrified);
 
@@ -3304,14 +2973,9 @@ TEST(ReplayFixture, ExecutesFlashResolutionTimelineAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSecondaryFlashCastAgainstPrimaryPlayer)
+REPLAY_CHECK(ExecutesSecondaryFlashCastAgainstPrimaryPlayer)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-flash-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.multiplayer = true;
@@ -3342,14 +3006,9 @@ TEST(ReplayFixture, ExecutesSecondaryFlashCastAgainstPrimaryPlayer)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHealingResolutionTimelineAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHealingResolutionTimelineAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-healing-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	EXPECT_EQ(fixture.initialState.lifeMaximum, 5000);
 
 	ReplayFixtureExecutionState state;
@@ -3377,14 +3036,9 @@ TEST(ReplayFixture, ExecutesHealingResolutionTimelineAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHealOtherResolutionTimelineAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHealOtherResolutionTimelineAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-heal-other-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	EXPECT_EQ(fixture.initialState.secondaryPlayer.life, 1000);
 	EXPECT_EQ(fixture.initialState.secondaryPlayer.lifeMaximum, 10000);
@@ -3417,14 +3071,9 @@ TEST(ReplayFixture, ExecutesHealOtherResolutionTimelineAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesManaShieldResolutionTimelineAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesManaShieldResolutionTimelineAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-mana-shield-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -3452,14 +3101,9 @@ TEST(ReplayFixture, ExecutesManaShieldResolutionTimelineAgainstCSharpCheckpoints
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesStoneCurseResolutionTimelineAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesStoneCurseResolutionTimelineAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-stone-curse-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -3492,14 +3136,9 @@ TEST(ReplayFixture, ExecutesStoneCurseResolutionTimelineAgainstCSharpCheckpoints
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesInfravisionResolutionTimelineAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesInfravisionResolutionTimelineAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-infravision-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -3526,14 +3165,9 @@ TEST(ReplayFixture, ExecutesInfravisionResolutionTimelineAgainstCSharpCheckpoint
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSearchResolutionTimelineAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSearchResolutionTimelineAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-search-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -3561,14 +3195,9 @@ TEST(ReplayFixture, ExecutesSearchResolutionTimelineAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesTeleportResolutionTimelineAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesTeleportResolutionTimelineAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-teleport-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -3603,14 +3232,9 @@ TEST(ReplayFixture, ExecutesTeleportResolutionTimelineAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesPhasingResolutionTimelineAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesPhasingResolutionTimelineAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-phasing-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -3642,14 +3266,9 @@ TEST(ReplayFixture, ExecutesPhasingResolutionTimelineAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesResurrectionResolutionTimelineAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesResurrectionResolutionTimelineAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-resurrection-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	EXPECT_EQ(fixture.initialState.secondaryPlayer.life, 0);
 	EXPECT_EQ(fixture.initialState.secondaryPlayer.lifeMaximum, 1000);
@@ -3681,11 +3300,9 @@ TEST(ReplayFixture, ExecutesResurrectionResolutionTimelineAgainstCSharpCheckpoin
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, RejectsInitialLifeMaximumBelowCurrentLife)
+REPLAY_INPUT_CHECK(RejectsInitialLifeMaximumBelowCurrentLife)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-healing-resolution.json");
-	ASSERT_TRUE(file.good());
-	std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	auto json = input.json;
 	const std::string valid = R"("life_maximum": 5000)";
 	const size_t position = json.find(valid);
 	ASSERT_NE(position, std::string::npos);
@@ -3697,11 +3314,9 @@ TEST(ReplayFixture, RejectsInitialLifeMaximumBelowCurrentLife)
 	EXPECT_EQ(error, "Replay fixture contains invalid initial player life.");
 }
 
-TEST(ReplayFixture, RejectsInvalidFlashResistance)
+REPLAY_INPUT_CHECK(RejectsInvalidFlashResistance)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-flash-resolution.json");
-	ASSERT_TRUE(file.good());
-	std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	auto json = input.json;
 	const std::string valid = R"("combat_target_magic_resistance": 25)";
 	const size_t position = json.find(valid);
 	ASSERT_NE(position, std::string::npos);
@@ -3713,14 +3328,9 @@ TEST(ReplayFixture, RejectsInvalidFlashResistance)
 	EXPECT_EQ(error, "Replay fixture contains invalid combat-target occupancy state.");
 }
 
-TEST(ReplayFixture, ExecutesChargedBoltPvpAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesChargedBoltPvpAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-charged-bolt-pvp.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -3743,14 +3353,9 @@ TEST(ReplayFixture, ExecutesChargedBoltPvpAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesFireboltPvpAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesFireboltPvpAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-firebolt-pvp.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -3774,14 +3379,9 @@ TEST(ReplayFixture, ExecutesFireboltPvpAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesFireballPvpAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesFireballPvpAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fireball-pvp.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -3804,14 +3404,9 @@ TEST(ReplayFixture, ExecutesFireballPvpAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesFireWallControllerAndSegmentLifecycle)
+REPLAY_CHECK(ExecutesFireWallControllerAndSegmentLifecycle)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fire-wall-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -3926,14 +3521,9 @@ TEST(ReplayFixture, AdvancesEveryConcurrentFireWallController)
 	}));
 }
 
-TEST(ReplayFixture, ExecutesLightningWallControllerAndSegmentLifecycle)
+REPLAY_CHECK(ExecutesLightningWallControllerAndSegmentLifecycle)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-lightning-wall-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -3965,14 +3555,9 @@ TEST(ReplayFixture, ExecutesLightningWallControllerAndSegmentLifecycle)
 	}));
 }
 
-TEST(ReplayFixture, ExecutesRingOfFireCrawlAndWallSegments)
+REPLAY_CHECK(ExecutesRingOfFireCrawlAndWallSegments)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-ring-of-fire-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -3999,14 +3584,9 @@ TEST(ReplayFixture, ExecutesRingOfFireCrawlAndWallSegments)
 	}));
 }
 
-TEST(ReplayFixture, ExecutesNovaRadialFanControllerAndBalls)
+REPLAY_CHECK(ExecutesNovaRadialFanControllerAndBalls)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-nova-radial-fan-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -4035,14 +3615,9 @@ TEST(ReplayFixture, ExecutesNovaRadialFanControllerAndBalls)
 	}));
 }
 
-TEST(ReplayFixture, ExecutesFlameWaveBranchesAndSegmentMovement)
+REPLAY_CHECK(ExecutesFlameWaveBranchesAndSegmentMovement)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-flame-wave-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -4071,14 +3646,9 @@ TEST(ReplayFixture, ExecutesFlameWaveBranchesAndSegmentMovement)
 	}));
 }
 
-TEST(ReplayFixture, ExecutesChainLightningFanOutAndImpactResolution)
+REPLAY_CHECK(ExecutesChainLightningFanOutAndImpactResolution)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-chain-lightning-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -4114,14 +3684,9 @@ TEST(ReplayFixture, ExecutesChainLightningFanOutAndImpactResolution)
 	}));
 }
 
-TEST(ReplayFixture, ExecutesSecondaryChainLightningCastWithConcurrentControllers)
+REPLAY_CHECK(ExecutesSecondaryChainLightningCastWithConcurrentControllers)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-chain-lightning-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.multiplayer = true;
@@ -4157,14 +3722,10 @@ TEST(ReplayFixture, ExecutesSecondaryChainLightningCastWithConcurrentControllers
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, RemovesInvalidChainLightningControllersWithoutRandomness)
+REPLAY_INPUT_CHECK(RemovesInvalidChainLightningControllersWithoutRandomness)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-chain-lightning-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
+	ReplayFixture fixture = input.fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	fixture.contentManifest = {};
 	fixture.checkpoints.clear();
 	fixture.commands.clear();
@@ -4214,14 +3775,10 @@ TEST(ReplayFixture, RemovesInvalidChainLightningControllersWithoutRandomness)
 	    0);
 }
 
-TEST(ReplayFixture, RemovesInvalidChainLightningBoltsBeforeAdvancement)
+REPLAY_INPUT_CHECK(RemovesInvalidChainLightningBoltsBeforeAdvancement)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-chain-lightning-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
+	ReplayFixture fixture = input.fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	fixture.contentManifest = {};
 	fixture.checkpoints.clear();
 	fixture.initialProjectiles.clear();
@@ -4290,14 +3847,10 @@ TEST(ReplayFixture, RemovesInvalidChainLightningBoltsBeforeAdvancement)
 	EXPECT_TRUE(state.projectiles.empty());
 }
 
-TEST(ReplayFixture, AdvancesChainLightningBoltsByEntityIdIncludingNewSegments)
+REPLAY_INPUT_CHECK(AdvancesChainLightningBoltsByEntityIdIncludingNewSegments)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-chain-lightning-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
+	ReplayFixture fixture = input.fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	fixture.contentManifest = {};
 	fixture.checkpoints.clear();
 	fixture.initialProjectiles.clear();
@@ -4377,14 +3930,10 @@ TEST(ReplayFixture, AdvancesChainLightningBoltsByEntityIdIncludingNewSegments)
 	EXPECT_EQ(state.randomState, 3892940362U);
 }
 
-TEST(ReplayFixture, AdvancesChainLightningControllersAndBoltsInGlobalEntityOrder)
+REPLAY_INPUT_CHECK(AdvancesChainLightningControllersAndBoltsInGlobalEntityOrder)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-chain-lightning-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
+	ReplayFixture fixture = input.fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	fixture.contentManifest = {};
 	fixture.checkpoints.clear();
 	fixture.initialProjectiles.clear();
@@ -4486,14 +4035,10 @@ TEST(ReplayFixture, AdvancesChainLightningControllersAndBoltsInGlobalEntityOrder
 	EXPECT_EQ(state.randomState, 1914036127U);
 }
 
-TEST(ReplayFixture, AdvancesChainLightningControllerBeforeHigherIdFireball)
+REPLAY_INPUT_CHECK(AdvancesChainLightningControllerBeforeHigherIdFireball)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-chain-lightning-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
+	ReplayFixture fixture = input.fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	fixture.contentManifest = {};
 	fixture.checkpoints.clear();
 	fixture.initialProjectiles.clear();
@@ -4597,14 +4142,10 @@ TEST(ReplayFixture, AdvancesChainLightningControllerBeforeHigherIdFireball)
 	EXPECT_EQ(state.randomState, 3657601072U);
 }
 
-TEST(ReplayFixture, AdvancesChainLightningBoltsAndFireballByGlobalEntityOrder)
+REPLAY_INPUT_CHECK(AdvancesChainLightningBoltsAndFireballByGlobalEntityOrder)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-chain-lightning-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
+	ReplayFixture fixture = input.fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	fixture.contentManifest = {};
 	fixture.checkpoints.clear();
 	fixture.initialProjectiles.clear();
@@ -4726,14 +4267,9 @@ TEST(ReplayFixture, AdvancesChainLightningBoltsAndFireballByGlobalEntityOrder)
 	EXPECT_EQ(state.randomState, 3647662738U);
 }
 
-TEST(ReplayFixture, ExecutesImmolationRadialFanControllerAndFireballs)
+REPLAY_CHECK(ExecutesImmolationRadialFanControllerAndFireballs)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-immolation-radial-fan-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -4764,14 +4300,9 @@ TEST(ReplayFixture, ExecutesImmolationRadialFanControllerAndFireballs)
 	}
 }
 
-TEST(ReplayFixture, ExecutesSecondaryImmolationCastAgainstPrimaryPlayer)
+REPLAY_CHECK(ExecutesSecondaryImmolationCastAgainstPrimaryPlayer)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-immolation-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.checkpoints.size(), 4U);
 	std::vector<uint32_t> tickThreeImpactedIds;
 
@@ -4864,14 +4395,10 @@ TEST(ReplayFixture, ExecutesSecondaryImmolationCastAgainstPrimaryPlayer)
 	}
 }
 
-TEST(ReplayFixture, AdvancesConcurrentImmolationControllersInEntityOrder)
+REPLAY_INPUT_CHECK(AdvancesConcurrentImmolationControllersInEntityOrder)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-immolation-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
+	ReplayFixture fixture = input.fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	fixture.contentManifest = {};
 	fixture.checkpoints.clear();
 	fixture.commands.clear();
@@ -4930,14 +4457,10 @@ TEST(ReplayFixture, AdvancesConcurrentImmolationControllersInEntityOrder)
 	}
 }
 
-TEST(ReplayFixture, RejectsInvalidImmolationSpellBeforeFanAllocation)
+REPLAY_INPUT_CHECK(RejectsInvalidImmolationSpellBeforeFanAllocation)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-immolation-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
+	ReplayFixture fixture = input.fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	fixture.contentManifest = {};
 	fixture.checkpoints.clear();
 	fixture.commands.clear();
@@ -4979,14 +4502,9 @@ TEST(ReplayFixture, RejectsInvalidImmolationSpellBeforeFanAllocation)
 	EXPECT_EQ(state.randomState, static_cast<uint32_t>(fixture.rngSeed));
 }
 
-TEST(ReplayFixture, ExecutesElementalRetargetingProjectileLifecycle)
+REPLAY_CHECK(ExecutesElementalRetargetingProjectileLifecycle)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-elemental-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -5017,14 +4535,11 @@ TEST(ReplayFixture, ExecutesElementalRetargetingProjectileLifecycle)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ElementalGeometryAndFutureTileTargetingMatchNativeRules)
+REPLAY_INPUT_CHECK(ElementalGeometryAndFutureTileTargetingMatchNativeRules)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-elemental-geometry-and-occupancy.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
+	const auto &json = input.json;
+	const auto &fixture = input.fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	const auto execute = [&error](const ReplayFixture &caseFixture) {
 		ReplayFixtureExecutionState state;
@@ -5153,14 +4668,9 @@ TEST(ReplayFixture, ElementalGeometryAndFutureTileTargetingMatchNativeRules)
 	EXPECT_EQ(boundaryState.projectiles[0].positionY, 10);
 }
 
-TEST(ReplayFixture, ExecutesSecondaryElementalAgainstPrimaryPlayerCheckpoints)
+REPLAY_CHECK(ExecutesSecondaryElementalAgainstPrimaryPlayerCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-elemental-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.multiplayer = true;
@@ -5193,14 +4703,10 @@ TEST(ReplayFixture, ExecutesSecondaryElementalAgainstPrimaryPlayerCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, AdvancesSecondaryElementalImpactsInEntityOrderRegardlessOfStorageOrder)
+REPLAY_INPUT_CHECK(AdvancesSecondaryElementalImpactsInEntityOrderRegardlessOfStorageOrder)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-elemental-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
+	ReplayFixture fixture = input.fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	fixture.contentManifest = {};
 	fixture.checkpoints.clear();
 	fixture.commands.clear();
@@ -5273,14 +4779,10 @@ TEST(ReplayFixture, AdvancesSecondaryElementalImpactsInEntityOrderRegardlessOfSt
 	EXPECT_TRUE(std::get<4>(sortedStorage).empty());
 }
 
-TEST(ReplayFixture, RejectsInvalidElementalOwnerSpellLevelAndLifeBeforeRng)
+REPLAY_INPUT_CHECK(RejectsInvalidElementalOwnerSpellLevelAndLifeBeforeRng)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-elemental-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
+	ReplayFixture fixture = input.fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	fixture.contentManifest = {};
 	fixture.checkpoints.clear();
 	fixture.commands.clear();
@@ -5457,14 +4959,9 @@ TEST(ReplayFixture, RejectsInvalidElementalOwnerSpellLevelAndLifeBeforeRng)
 	EXPECT_TRUE(std::get<5>(burstBlocker));
 }
 
-TEST(ReplayFixture, ExecutesGuardianTurretAndFireboltAdmission)
+REPLAY_CHECK(ExecutesGuardianTurretAndFireboltAdmission)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-guardian-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -5520,14 +5017,9 @@ TEST(ReplayFixture, ExecutesGuardianTurretAndFireboltAdmission)
 	EXPECT_FALSE(ComputeReplayFixtureStateHash(state).empty());
 }
 
-TEST(ReplayFixture, ExecutesSecondaryGuardianCastAndFireboltFromTurretAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSecondaryGuardianCastAndFireboltFromTurretAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-guardian-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_EQ(fixture.initialProjectiles.size(), 0U);
 
@@ -5605,14 +5097,10 @@ TEST(ReplayFixture, ExecutesSecondaryGuardianCastAndFireboltFromTurretAgainstCSh
 	EXPECT_LT(damageState.combatTargetHitPointsQ6, fixture.initialState.combatTargetHitPoints * 64);
 }
 
-TEST(ReplayFixture, AdvancesConcurrentGuardiansInEntityOrderAndFailsClosedOnInvalidOwner)
+REPLAY_INPUT_CHECK(AdvancesConcurrentGuardiansInEntityOrderAndFailsClosedOnInvalidOwner)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-guardian-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
+	ReplayFixture fixture = input.fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	fixture.contentManifest = {};
 	fixture.checkpoints.clear();
 	fixture.commands.clear();
@@ -5750,14 +5238,9 @@ TEST(ReplayFixture, AdvancesConcurrentGuardiansInEntityOrderAndFailsClosedOnInva
 	EXPECT_EQ(minionState.randomState, static_cast<uint32_t>(fixture.rngSeed));
 }
 
-TEST(ReplayFixture, ExecutesRageActiveCooldownAndExpiryDamage)
+REPLAY_CHECK(ExecutesRageActiveCooldownAndExpiryDamage)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-rage-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -5784,14 +5267,9 @@ TEST(ReplayFixture, ExecutesRageActiveCooldownAndExpiryDamage)
 	EXPECT_FALSE(ComputeReplayFixtureStateHash(state).empty());
 }
 
-TEST(ReplayFixture, ExecutesInfernoControllerAndPersistentSegments)
+REPLAY_CHECK(ExecutesInfernoControllerAndPersistentSegments)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-inferno-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -5822,14 +5300,9 @@ TEST(ReplayFixture, ExecutesInfernoControllerAndPersistentSegments)
 	EXPECT_FALSE(ComputeReplayFixtureStateHash(state).empty());
 }
 
-TEST(ReplayFixture, ExecutesApocalypseRowMajorScanAndBoomLifecycle)
+REPLAY_CHECK(ExecutesApocalypseRowMajorScanAndBoomLifecycle)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-apocalypse-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -5870,14 +5343,9 @@ TEST(ReplayFixture, ExecutesApocalypseRowMajorScanAndBoomLifecycle)
 	EXPECT_FALSE(ComputeReplayFixtureStateHash(state).empty());
 }
 
-TEST(ReplayFixture, ExecutesSecondaryApocalypseWithOwnerRngAndSameTickImpact)
+REPLAY_CHECK(ExecutesSecondaryApocalypseWithOwnerRngAndSameTickImpact)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-apocalypse-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -5924,15 +5392,8 @@ TEST(ReplayFixture, ExecutesSecondaryApocalypseWithOwnerRngAndSameTickImpact)
 	EXPECT_EQ(state.randomState, 4107751618U);
 }
 
-TEST(ReplayFixture, ApocalypseAdmissionAndMissRngMatchNativeBoundaries)
+REPLAY_CHECK(ApocalypseAdmissionAndMissRngMatchNativeBoundaries)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-apocalypse-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
-	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
-
 	const auto run = [](
 	                     const ReplayFixture &candidate,
 	                     bool seedVacatedTileBoom = false,
@@ -6121,14 +5582,9 @@ TEST(ReplayFixture, ApocalypseAdmissionAndMissRngMatchNativeBoundaries)
 	EXPECT_EQ(movingState.randomState, static_cast<uint32_t>(fixture.rngSeed));
 }
 
-TEST(ReplayFixture, ApocalypseControllersAndNewBoomsAdvanceInEntityIdOrder)
+REPLAY_INPUT_CHECK(ApocalypseControllersAndNewBoomsAdvanceInEntityIdOrder)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-apocalypse-secondary-cast-primary-player.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
-	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
+	ReplayFixture fixture = input.fixture;
 	fixture.commands.clear();
 	fixture.checkpoints = { { 1, "timeline-apocalypse-controller-order-hit" } };
 
@@ -6196,14 +5652,9 @@ TEST(ReplayFixture, ApocalypseControllersAndNewBoomsAdvanceInEntityIdOrder)
 	EXPECT_EQ(boomSources(forward), (std::vector<uint32_t> { 8, 1 }));
 }
 
-TEST(ReplayFixture, ExecutesMagiFullManaRestorationAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMagiFullManaRestorationAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-magi-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -6227,14 +5678,9 @@ TEST(ReplayFixture, ExecutesMagiFullManaRestorationAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesManaSeededClassScaledRestorationAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesManaSeededClassScaledRestorationAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-mana-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -6259,14 +5705,9 @@ TEST(ReplayFixture, ExecutesManaSeededClassScaledRestorationAgainstCSharpCheckpo
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesReflectChargeCreationAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesReflectChargeCreationAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-reflect-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -6286,14 +5727,9 @@ TEST(ReplayFixture, ExecutesReflectChargeCreationAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesReflectRetaliationAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesReflectRetaliationAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-reflect-retaliation.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -6321,14 +5757,9 @@ TEST(ReplayFixture, ExecutesReflectRetaliationAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesBlockedMonsterMeleeReflectAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesBlockedMonsterMeleeReflectAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-reflect-blocked-monster-melee.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.characterClassId = static_cast<uint32_t>(fixture.initialState.characterClass);
@@ -6361,14 +5792,9 @@ TEST(ReplayFixture, ExecutesBlockedMonsterMeleeReflectAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSinglePlayerZeroSeedBlockedMonsterMeleeReflectAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesSinglePlayerZeroSeedBlockedMonsterMeleeReflectAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-singleplayer-blocked-monster-melee.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.characterClassId = static_cast<uint32_t>(fixture.initialState.characterClass);
@@ -6401,14 +5827,9 @@ TEST(ReplayFixture, ExecutesSinglePlayerZeroSeedBlockedMonsterMeleeReflectAgains
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSinglePlayerWarriorBlockChanceAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesSinglePlayerWarriorBlockChanceAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-singleplayer-monster-melee-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.characterClassId = static_cast<uint32_t>(fixture.initialState.characterClass);
@@ -6441,14 +5862,9 @@ TEST(ReplayFixture, ExecutesSinglePlayerWarriorBlockChanceAgainstCSharpCheckpoin
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSinglePlayerMonsterMeleeQ6RangeAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesSinglePlayerMonsterMeleeQ6RangeAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-singleplayer-monster-melee-q6-range.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -6467,14 +5883,9 @@ TEST(ReplayFixture, ExecutesSinglePlayerMonsterMeleeQ6RangeAgainstCSharpCheckpoi
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesEtherealizeStatusAndDamageImmunityAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesEtherealizeStatusAndDamageImmunityAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-etherealize-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -6508,14 +5919,9 @@ TEST(ReplayFixture, ExecutesEtherealizeStatusAndDamageImmunityAgainstCSharpCheck
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesBerserkMutationAndRecastRejectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesBerserkMutationAndRecastRejectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-berserk-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -6557,14 +5963,9 @@ TEST(ReplayFixture, ExecutesBerserkMutationAndRecastRejectionAgainstCSharpCheckp
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesBoneSpiritPvpAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesBoneSpiritPvpAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-bone-spirit-pvp.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -6589,14 +5990,9 @@ TEST(ReplayFixture, ExecutesBoneSpiritPvpAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHellfireBoneSpiritMonkBlockAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHellfireBoneSpiritMonkBlockAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-bone-spirit-hellfire-monk-block.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.multiplayer = true;
@@ -6626,14 +6022,9 @@ TEST(ReplayFixture, ExecutesHellfireBoneSpiritMonkBlockAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHellfireBoneSpiritSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHellfireBoneSpiritSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-bone-spirit-hellfire-secondary-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.multiplayer = true;
@@ -6663,14 +6054,9 @@ TEST(ReplayFixture, ExecutesHellfireBoneSpiritSecondaryWarriorBlockChanceAgainst
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHellfireBoneSpiritPrimaryWarriorBlockChanceFromSecondaryCast)
+REPLAY_CHECK(ExecutesHellfireBoneSpiritPrimaryWarriorBlockChanceFromSecondaryCast)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-bone-spirit-hellfire-primary-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.multiplayer = true;
@@ -6699,14 +6085,9 @@ TEST(ReplayFixture, ExecutesHellfireBoneSpiritPrimaryWarriorBlockChanceFromSecon
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesWarpLevelTransitionAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesWarpLevelTransitionAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-warp-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
 	state.life = fixture.initialState.life;
@@ -6736,14 +6117,9 @@ TEST(ReplayFixture, ExecutesWarpLevelTransitionAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGolemSummonAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesGolemSummonAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-golem-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -6787,14 +6163,9 @@ TEST(ReplayFixture, ExecutesGolemSummonAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSecondaryGolemSummonFromActualCasterState)
+REPLAY_CHECK(ExecutesSecondaryGolemSummonFromActualCasterState)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-golem-secondary-summon.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -6845,14 +6216,9 @@ TEST(ReplayFixture, ExecutesSecondaryGolemSummonFromActualCasterState)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesJesterFireboltDispatchAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesJesterFireboltDispatchAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-jester-firebolt-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -6889,14 +6255,9 @@ TEST(ReplayFixture, ExecutesJesterFireboltDispatchAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesTownPortalCastAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesTownPortalCastAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-town-portal-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -6930,14 +6291,9 @@ TEST(ReplayFixture, ExecutesTownPortalCastAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesCounselorDelayAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesCounselorDelayAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-counselor-delay.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -6973,14 +6329,9 @@ TEST(ReplayFixture, ExecutesCounselorDelayAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesTelekinesisWorldItemAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesTelekinesisWorldItemAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-telekinesis-world-item.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -7021,14 +6372,9 @@ TEST(ReplayFixture, ExecutesTelekinesisWorldItemAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesTelekinesisObjectAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesTelekinesisObjectAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-telekinesis-object.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -7061,14 +6407,9 @@ TEST(ReplayFixture, ExecutesTelekinesisObjectAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesTelekinesisMonsterKnockbackAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesTelekinesisMonsterKnockbackAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-telekinesis-monster-knockback.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -7095,14 +6436,9 @@ TEST(ReplayFixture, ExecutesTelekinesisMonsterKnockbackAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, RejectsTelekinesisInvalidTargetAgainstCSharpCheckpoint)
+REPLAY_CHECK(RejectsTelekinesisInvalidTargetAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-telekinesis-invalid-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	auto state = CreateTelekinesisWorldItemState(fixture);
 	ReplayFixtureExecutionResult result;
@@ -7114,14 +6450,9 @@ TEST(ReplayFixture, RejectsTelekinesisInvalidTargetAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, RejectsTelekinesisInsufficientManaAgainstCSharpCheckpoint)
+REPLAY_CHECK(RejectsTelekinesisInsufficientManaAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-telekinesis-insufficient-mana.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	auto state = CreateTelekinesisWorldItemState(fixture);
 	ReplayFixtureExecutionResult result;
@@ -7133,14 +6464,9 @@ TEST(ReplayFixture, RejectsTelekinesisInsufficientManaAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, RejectsTelekinesisUnmemorizedSpellAgainstCSharpCheckpoint)
+REPLAY_CHECK(RejectsTelekinesisUnmemorizedSpellAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-telekinesis-unmemorized.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	auto state = CreateTelekinesisWorldItemState(fixture);
 	ReplayFixtureExecutionResult result;
@@ -7152,14 +6478,9 @@ TEST(ReplayFixture, RejectsTelekinesisUnmemorizedSpellAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesCounselorRetreatAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesCounselorRetreatAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-counselor-retreat.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -7198,14 +6519,9 @@ TEST(ReplayFixture, ExecutesCounselorRetreatAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesCounselorMultiplayerTargetSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesCounselorMultiplayerTargetSelectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-counselor-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -7246,14 +6562,9 @@ TEST(ReplayFixture, ExecutesCounselorMultiplayerTargetSelectionAgainstCSharpChec
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesCounselorAutonomousMultiplayerSeededDelayAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesCounselorAutonomousMultiplayerSeededDelayAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-counselor-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -7294,14 +6605,9 @@ TEST(ReplayFixture, ExecutesCounselorAutonomousMultiplayerSeededDelayAgainstCSha
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-void ExecuteCounselorAliasMultiplayerTargetFixture(std::string_view path)
+REPLAY_CHECK(ExecuteCounselorAliasMultiplayerTargetFixture)
 {
-	std::ifstream file { std::string(path) };
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -7342,24 +6648,9 @@ void ExecuteCounselorAliasMultiplayerTargetFixture(std::string_view path)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesZharMultiplayerTargetSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecuteNonCombatNativeAiFixture)
 {
-	ExecuteCounselorAliasMultiplayerTargetFixture("test/fixtures/replay/gameplay-zhar-multiplayer-target.json");
-}
-
-TEST(ReplayFixture, ExecutesLazarusMultiplayerTargetSelectionAgainstCSharpCheckpoints)
-{
-	ExecuteCounselorAliasMultiplayerTargetFixture("test/fixtures/replay/gameplay-lazarus-multiplayer-target.json");
-}
-
-void ExecuteNonCombatNativeAiFixture(std::string_view path)
-{
-	std::ifstream file { std::string(path) };
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.entityId = 1;
@@ -7397,24 +6688,9 @@ void ExecuteNonCombatNativeAiFixture(std::string_view path)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesLachdananNonCombatAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesBoneSpiritHomingAgainstCSharpCheckpoints)
 {
-	ExecuteNonCombatNativeAiFixture("test/fixtures/replay/gameplay-lachdanan-non-combat.json");
-}
-
-TEST(ReplayFixture, ExecutesFireManNonCombatAgainstCSharpCheckpoints)
-{
-	ExecuteNonCombatNativeAiFixture("test/fixtures/replay/gameplay-fireman-non-combat.json");
-}
-
-TEST(ReplayFixture, ExecutesBoneSpiritHomingAgainstCSharpCheckpoints)
-{
-	std::ifstream file("test/fixtures/replay/gameplay-bone-spirit-homing.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -7453,14 +6729,9 @@ TEST(ReplayFixture, ExecutesBoneSpiritHomingAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHellfireFireballBlockAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHellfireFireballBlockAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fireball-hellfire-block.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -7483,14 +6754,9 @@ TEST(ReplayFixture, ExecutesHellfireFireballBlockAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHellfireFireballSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHellfireFireballSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fireball-hellfire-secondary-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -7514,14 +6780,9 @@ TEST(ReplayFixture, ExecutesHellfireFireballSecondaryWarriorBlockChanceAgainstCS
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHellfireFireboltBlockAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHellfireFireboltBlockAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-firebolt-hellfire-block.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -7545,14 +6806,9 @@ TEST(ReplayFixture, ExecutesHellfireFireboltBlockAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHellfireFireboltSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHellfireFireboltSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-firebolt-hellfire-secondary-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -7577,14 +6833,9 @@ TEST(ReplayFixture, ExecutesHellfireFireboltSecondaryWarriorBlockChanceAgainstCS
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHellfireFireballPrimaryWarriorBlockChanceFromSecondaryCast)
+REPLAY_CHECK(ExecutesHellfireFireballPrimaryWarriorBlockChanceFromSecondaryCast)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fireball-hellfire-primary-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.multiplayer = true;
@@ -7609,14 +6860,9 @@ TEST(ReplayFixture, ExecutesHellfireFireballPrimaryWarriorBlockChanceFromSeconda
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHellfireFireboltPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHellfireFireboltPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-firebolt-hellfire-primary-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.multiplayer = true;
@@ -7641,14 +6887,9 @@ TEST(ReplayFixture, ExecutesHellfireFireboltPrimaryWarriorBlockChanceAgainstCSha
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, CreatesPvpEarAgainstCSharpCheckpoints)
+REPLAY_CHECK(CreatesPvpEarAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-pvp-ear-death.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -7689,14 +6930,9 @@ TEST(ReplayFixture, CreatesPvpEarAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHellfireChargedBoltBlockAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHellfireChargedBoltBlockAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-charged-bolt-hellfire-block.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -7719,14 +6955,9 @@ TEST(ReplayFixture, ExecutesHellfireChargedBoltBlockAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHellfireChargedBoltSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHellfireChargedBoltSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-charged-bolt-hellfire-secondary-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -7750,14 +6981,9 @@ TEST(ReplayFixture, ExecutesHellfireChargedBoltSecondaryWarriorBlockChanceAgains
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHellfireChargedBoltPrimaryWarriorBlockChanceFromSecondaryCast)
+REPLAY_CHECK(ExecutesHellfireChargedBoltPrimaryWarriorBlockChanceFromSecondaryCast)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-charged-bolt-hellfire-primary-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.multiplayer = true;
@@ -7784,14 +7010,9 @@ TEST(ReplayFixture, ExecutesHellfireChargedBoltPrimaryWarriorBlockChanceFromSeco
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesChargedBoltObjectCollisionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesChargedBoltObjectCollisionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-charged-bolt-object-collision.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -7824,14 +7045,9 @@ TEST(ReplayFixture, ExecutesChargedBoltObjectCollisionAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesChargedBoltPetrifiedMovingOccupancyAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesChargedBoltPetrifiedMovingOccupancyAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-charged-bolt-moving-occupancy.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	EXPECT_TRUE(fixture.initialState.combatTargetMoving);
 	EXPECT_TRUE(fixture.initialState.combatTargetPetrified);
 
@@ -7859,11 +7075,9 @@ TEST(ReplayFixture, ExecutesChargedBoltPetrifiedMovingOccupancyAgainstCSharpChec
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, RejectsChargedBoltNonAdjacentMovingOccupancy)
+REPLAY_INPUT_CHECK(RejectsChargedBoltNonAdjacentMovingOccupancy)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-charged-bolt-moving-occupancy.json");
-	ASSERT_TRUE(file.good());
-	std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	auto json = input.json;
 	const std::string validFuturePosition = R"("combat_target_future_position_x": 1)";
 	const size_t position = json.find(validFuturePosition);
 	ASSERT_NE(position, std::string::npos);
@@ -7875,14 +7089,9 @@ TEST(ReplayFixture, RejectsChargedBoltNonAdjacentMovingOccupancy)
 	EXPECT_EQ(error, "Replay fixture contains invalid combat-target occupancy state.");
 }
 
-TEST(ReplayFixture, ExecutesPortalLevelTransition)
+REPLAY_CHECK(ExecutesPortalLevelTransition)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-portal-transition.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.levelId = fixture.initialState.levelId;
@@ -7902,14 +7111,9 @@ TEST(ReplayFixture, ExecutesPortalLevelTransition)
 	EXPECT_EQ(state.positionY, 4);
 }
 
-TEST(ReplayFixture, RetainsEntitiesOnTheirOriginalLevelAcrossPortalTransition)
+REPLAY_CHECK(RetainsEntitiesOnTheirOriginalLevelAcrossPortalTransition)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multi-level-occupancy.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.levelId = fixture.initialState.levelId;
@@ -7942,14 +7146,9 @@ TEST(ReplayFixture, RetainsEntitiesOnTheirOriginalLevelAcrossPortalTransition)
 	EXPECT_EQ(state.objectLevelId, 1U);
 }
 
-TEST(ReplayFixture, ExecutesWorldItemPickupTransition)
+REPLAY_CHECK(ExecutesWorldItemPickupTransition)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-world-item-pickup.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -7977,14 +7176,9 @@ TEST(ReplayFixture, ExecutesWorldItemPickupTransition)
 	EXPECT_EQ(result.transitions[0].stateSha256, fixture.checkpoints[0].stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesStableInventoryItemDropTransition)
+REPLAY_CHECK(ExecutesStableInventoryItemDropTransition)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-stable-item-drop.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -8008,14 +7202,9 @@ TEST(ReplayFixture, ExecutesStableInventoryItemDropTransition)
 	EXPECT_EQ(state.worldItemPositionY, 0);
 }
 
-TEST(ReplayFixture, RejectsStaleStableInventoryItemDropTransition)
+REPLAY_CHECK(RejectsStaleStableInventoryItemDropTransition)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-stable-item-drop-retry.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -8036,14 +7225,9 @@ TEST(ReplayFixture, RejectsStaleStableInventoryItemDropTransition)
 	EXPECT_EQ(state.worldItemState.stableItemId, fixture.initialState.goldStackStableItemId);
 }
 
-TEST(ReplayFixture, ExecutesStableBeltItemDropTransition)
+REPLAY_CHECK(ExecutesStableBeltItemDropTransition)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-stable-belt-drop.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -8059,14 +7243,9 @@ TEST(ReplayFixture, ExecutesStableBeltItemDropTransition)
 	EXPECT_EQ(state.worldItemState.stableItemId, 7002U);
 }
 
-TEST(ReplayFixture, RejectsStableBeltItemDropAtNonAdjacentDestination)
+REPLAY_CHECK(RejectsStableBeltItemDropAtNonAdjacentDestination)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-stable-belt-drop-invalid-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -8084,14 +7263,9 @@ TEST(ReplayFixture, RejectsStableBeltItemDropAtNonAdjacentDestination)
 	EXPECT_EQ(state.belt[0].state.stableItemId, 7005U);
 }
 
-TEST(ReplayFixture, ExecutesStableEquipmentItemDropTransition)
+REPLAY_CHECK(ExecutesStableEquipmentItemDropTransition)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-stable-equipment-drop.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -8107,14 +7281,9 @@ TEST(ReplayFixture, ExecutesStableEquipmentItemDropTransition)
 	EXPECT_EQ(state.worldItemState.stableItemId, 7003U);
 }
 
-TEST(ReplayFixture, ExecutesGoldPickupOverflowAndHeldItemDrop)
+REPLAY_CHECK(ExecutesGoldPickupOverflowAndHeldItemDrop)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-gold-pickup-overflow.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -8154,14 +7323,10 @@ TEST(ReplayFixture, ExecutesGoldPickupOverflowAndHeldItemDrop)
 	EXPECT_EQ(state.randomState, 0U);
 }
 
-TEST(ReplayFixture, GoldPickupCreditsBalanceAndRejectsMalformedStacks)
+REPLAY_INPUT_CHECK(GoldPickupCreditsBalanceAndRejectsMalformedStacks)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-world-item-pickup.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
+	ReplayFixture fixture = input.fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	fixture.contentManifest = {};
 
 	auto CreateState = [&fixture]() {
@@ -8204,14 +7369,9 @@ TEST(ReplayFixture, GoldPickupCreditsBalanceAndRejectsMalformedStacks)
 	EXPECT_EQ(malformed.worldItemEntityId, fixture.initialState.worldItemEntityId);
 }
 
-TEST(ReplayFixture, RejectsPrimaryHeldItemPickupOnOccupiedTile)
+REPLAY_CHECK(RejectsPrimaryHeldItemPickupOnOccupiedTile)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-primary-held-item-pickup-rejection.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -8249,14 +7409,9 @@ TEST(ReplayFixture, RejectsPrimaryHeldItemPickupOnOccupiedTile)
 	EXPECT_EQ(state.worldItemEntityId, fixture.initialState.worldItemEntityId);
 }
 
-TEST(ReplayFixture, ExecutesPrimaryHeldItemPickupReplacement)
+REPLAY_CHECK(ExecutesPrimaryHeldItemPickupReplacement)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-primary-held-item-pickup-replacement.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -8300,14 +7455,9 @@ TEST(ReplayFixture, ExecutesPrimaryHeldItemPickupReplacement)
 	EXPECT_EQ(state.worldItems[0].positionY, fixture.initialState.positionY);
 }
 
-TEST(ReplayFixture, ExecutesObjectQuestTransitions)
+REPLAY_CHECK(ExecutesObjectQuestTransitions)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-object-quest.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -8339,14 +7489,9 @@ TEST(ReplayFixture, ExecutesObjectQuestTransitions)
 	EXPECT_EQ(result.transitions[1].stateSha256, fixture.checkpoints[1].stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesQuestPoolSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesQuestPoolSelectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-quest-selection.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.questSelection.defined);
 	ASSERT_EQ(fixture.questSelection.pools.size(), 2U);
 
@@ -8371,14 +7516,9 @@ TEST(ReplayFixture, ExecutesQuestPoolSelectionAgainstCSharpCheckpoints)
 	EXPECT_EQ(result.transitions[1].stateSha256, fixture.checkpoints[1].stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesAutonomousRegenerationSoakAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesAutonomousRegenerationSoakAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-autonomous-regen-soak.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -8403,14 +7543,9 @@ TEST(ReplayFixture, ExecutesAutonomousRegenerationSoakAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesFallenStandAnimationAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesFallenStandAnimationAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fallen-stand-animation.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -8440,14 +7575,9 @@ TEST(ReplayFixture, ExecutesFallenStandAnimationAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesFallenRallyAdmissionAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesFallenRallyAdmissionAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fallen-rally.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -8482,14 +7612,9 @@ TEST(ReplayFixture, ExecutesFallenRallyAdmissionAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesFallenFearRandomWalkAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesFallenFearRandomWalkAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fallen-fear.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -8524,14 +7649,9 @@ TEST(ReplayFixture, ExecutesFallenFearRandomWalkAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesFallenFearMultiplayerStreamAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesFallenFearMultiplayerStreamAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fallen-fear-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -8574,11 +7694,9 @@ TEST(ReplayFixture, ExecutesFallenFearMultiplayerStreamAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, RejectsInvalidFallenFearState)
+REPLAY_INPUT_CHECK(RejectsInvalidFallenFearState)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fallen-fear.json");
-	ASSERT_TRUE(file.good());
-	const std::string source((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	const auto &source = input.json;
 	const std::vector<std::tuple<std::string, std::string>> mutations {
 		{ "\"combat_target_fallen_fear_ticks\": 1", "\"combat_target_fallen_fear_ticks\": 1025" },
 		{ "\"combat_target_fallen_fear_direction\": 7", "\"combat_target_fallen_fear_direction\": 8" },
@@ -8598,14 +7716,9 @@ TEST(ReplayFixture, RejectsInvalidFallenFearState)
 	}
 }
 
-TEST(ReplayFixture, ExecutesFallenRallyPursuitAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesFallenRallyPursuitAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fallen-rally-pursuit.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -8640,14 +7753,9 @@ TEST(ReplayFixture, ExecutesFallenRallyPursuitAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesFallenRallyMultiplayerTargetSelectionAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesFallenRallyMultiplayerTargetSelectionAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fallen-rally-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -8689,14 +7797,9 @@ TEST(ReplayFixture, ExecutesFallenRallyMultiplayerTargetSelectionAgainstCSharpCh
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesFallenRallyPropagationAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesFallenRallyPropagationAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fallen-rally-companion.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -8745,11 +7848,9 @@ TEST(ReplayFixture, ExecutesFallenRallyPropagationAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, RejectsInvalidFallenRallyCompanionState)
+REPLAY_INPUT_CHECK(RejectsInvalidFallenRallyCompanionState)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fallen-rally-companion.json");
-	ASSERT_TRUE(file.good());
-	const std::string source((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	const auto &source = input.json;
 	const std::vector<std::tuple<std::string, std::string, std::string>> mutations {
 		{ "\"combat_target_entity_id\": 9", "\"combat_target_entity_id\": 0", "Replay fixture contains invalid combat-target occupancy state." },
 		{ "\"combat_target_companion_entity_id\": 10", "\"combat_target_companion_entity_id\": 9", "Replay fixture contains invalid combat-target companion state." },
@@ -8775,11 +7876,9 @@ TEST(ReplayFixture, RejectsInvalidFallenRallyCompanionState)
 	}
 }
 
-TEST(ReplayFixture, RejectsInvalidRangedRetreatTuning)
+REPLAY_INPUT_CHECK(RejectsInvalidRangedRetreatTuning)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-autonomous.json");
-	ASSERT_TRUE(file.good());
-	const std::string source((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	const auto &source = input.json;
 	const std::vector<std::tuple<std::string, std::string>> mutations {
 		{ "\"combat_target_ranged_retreat_minimum_distance\": 1", "\"combat_target_ranged_retreat_minimum_distance\": 65" },
 		{ "\"combat_target_ranged_retreat_chance_base\": 1", "\"combat_target_ranged_retreat_chance_base\": 101" },
@@ -8835,14 +7934,9 @@ TEST(ReplayFixture, RejectsRangedRetreatTuningWithoutCombatTarget)
 	EXPECT_EQ(error, "Replay fixture contains invalid combat-target occupancy state.");
 }
 
-TEST(ReplayFixture, ExecutesGargoyleHealingAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesGargoyleHealingAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-gargoyle-healing.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -8876,14 +7970,9 @@ TEST(ReplayFixture, ExecutesGargoyleHealingAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), result.transitions[0].stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGargoyleAttackAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesGargoyleAttackAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-gargoyle-attack.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -8922,14 +8011,9 @@ TEST(ReplayFixture, ExecutesGargoyleAttackAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGargoyleAutonomousMultiplayerMeleeAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesGargoyleAutonomousMultiplayerMeleeAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-gargoyle-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -8971,14 +8055,9 @@ TEST(ReplayFixture, ExecutesGargoyleAutonomousMultiplayerMeleeAgainstCSharpCheck
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoatMeleeAttackAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesGoatMeleeAttackAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-goat-melee-attack.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9016,14 +8095,9 @@ TEST(ReplayFixture, ExecutesGoatMeleeAttackAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoatMeleeWoundedSpecialAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesGoatMeleeWoundedSpecialAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-goat-melee-special.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9061,14 +8135,9 @@ TEST(ReplayFixture, ExecutesGoatMeleeWoundedSpecialAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoatMeleeWoundedSpecialZeroSeedAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesGoatMeleeWoundedSpecialZeroSeedAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-goat-melee-special-zero-seed.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9103,14 +8172,9 @@ TEST(ReplayFixture, ExecutesGoatMeleeWoundedSpecialZeroSeedAgainstCSharpCheckpoi
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoatMeleeGetHitEquipmentAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesGoatMeleeGetHitEquipmentAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-goat-melee-get-hit.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9148,14 +8212,9 @@ TEST(ReplayFixture, ExecutesGoatMeleeGetHitEquipmentAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoatMeleeSecondaryQ6RangeAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesGoatMeleeSecondaryQ6RangeAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-goat-melee-secondary-q6-range.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9192,14 +8251,9 @@ TEST(ReplayFixture, ExecutesGoatMeleeSecondaryQ6RangeAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoatMeleeThornsAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesGoatMeleeThornsAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-goat-melee-thorns.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9236,14 +8290,9 @@ TEST(ReplayFixture, ExecutesGoatMeleeThornsAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGargoyleAvoidanceIdleAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesGargoyleAvoidanceIdleAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-gargoyle-avoidance-idle.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9276,14 +8325,9 @@ TEST(ReplayFixture, ExecutesGargoyleAvoidanceIdleAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGargoyleAvoidanceWalkAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesGargoyleAvoidanceWalkAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-gargoyle-avoidance-walk.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9329,14 +8373,9 @@ TEST(ReplayFixture, ExecutesGargoyleAvoidanceWalkAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGargoyleMultiplayerTargetSelectionAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesGargoyleMultiplayerTargetSelectionAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-gargoyle-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9372,14 +8411,9 @@ TEST(ReplayFixture, ExecutesGargoyleMultiplayerTargetSelectionAgainstCSharpCheck
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGargoyleAvoidanceMoveAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesGargoyleAvoidanceMoveAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-gargoyle-avoidance-move.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9421,14 +8455,9 @@ TEST(ReplayFixture, ExecutesGargoyleAvoidanceMoveAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSkeletonMeleeDelayAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSkeletonMeleeDelayAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-skeleton-melee-delay.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9460,14 +8489,9 @@ TEST(ReplayFixture, ExecutesSkeletonMeleeDelayAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSkeletonMeleeAttackDelayAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSkeletonMeleeAttackDelayAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-skeleton-melee-attack-delay.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9500,14 +8524,9 @@ TEST(ReplayFixture, ExecutesSkeletonMeleeAttackDelayAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSkeletonMeleeMultiplayerTargetSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSkeletonMeleeMultiplayerTargetSelectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-skeleton-melee-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9543,14 +8562,9 @@ TEST(ReplayFixture, ExecutesSkeletonMeleeMultiplayerTargetSelectionAgainstCSharp
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSkeletonMeleeAutonomousMultiplayerAttackAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesSkeletonMeleeAutonomousMultiplayerAttackAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-skeleton-melee-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -9591,14 +8605,9 @@ TEST(ReplayFixture, ExecutesSkeletonMeleeAutonomousMultiplayerAttackAgainstCShar
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSkeletonMeleeEquipmentEffectsAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesSkeletonMeleeEquipmentEffectsAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-skeleton-melee-equipment-effects.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9631,14 +8640,9 @@ TEST(ReplayFixture, ExecutesSkeletonMeleeEquipmentEffectsAgainstCSharpCheckpoint
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSkeletonMeleePrimaryShieldsAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesSkeletonMeleePrimaryShieldsAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-skeleton-melee-primary-shields.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9675,14 +8679,9 @@ TEST(ReplayFixture, ExecutesSkeletonMeleePrimaryShieldsAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesRhinoChargeAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesRhinoChargeAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-rhino-charge.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9720,14 +8719,9 @@ TEST(ReplayFixture, ExecutesRhinoChargeAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesRhinoChargeGetHitEquipmentAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesRhinoChargeGetHitEquipmentAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-rhino-charge-get-hit.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9765,14 +8759,9 @@ TEST(ReplayFixture, ExecutesRhinoChargeGetHitEquipmentAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesRhinoChargeNativeQ6RangeAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesRhinoChargeNativeQ6RangeAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-rhino-charge-native-q6-range.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9808,14 +8797,9 @@ TEST(ReplayFixture, ExecutesRhinoChargeNativeQ6RangeAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesRhinoChargeThornsBoundaryAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesRhinoChargeThornsBoundaryAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-rhino-charge-thorns-boundary.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9854,14 +8838,9 @@ TEST(ReplayFixture, ExecutesRhinoChargeThornsBoundaryAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesRhinoChargeAgainstNearestMultiplayerParticipant)
+REPLAY_CHECK(ExecutesRhinoChargeAgainstNearestMultiplayerParticipant)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-rhino-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9902,14 +8881,9 @@ TEST(ReplayFixture, ExecutesRhinoChargeAgainstNearestMultiplayerParticipant)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesRhinoAutonomousMultiplayerChargeAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesRhinoAutonomousMultiplayerChargeAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-rhino-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -9954,14 +8928,9 @@ TEST(ReplayFixture, ExecutesRhinoAutonomousMultiplayerChargeAgainstCSharpCheckpo
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSnakeDistantDelayAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSnakeDistantDelayAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-snake-distant-delay.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -9992,14 +8961,9 @@ TEST(ReplayFixture, ExecutesSnakeDistantDelayAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSnakeAdjacentDelayAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSnakeAdjacentDelayAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-snake-adjacent-delay.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -10030,14 +8994,9 @@ TEST(ReplayFixture, ExecutesSnakeAdjacentDelayAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSnakeChargeLifecycleAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSnakeChargeLifecycleAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-snake-charge-lifecycle.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -10073,14 +9032,9 @@ TEST(ReplayFixture, ExecutesSnakeChargeLifecycleAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSnakeMultiplayerTargetSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSnakeMultiplayerTargetSelectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-snake-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -10116,14 +9070,9 @@ TEST(ReplayFixture, ExecutesSnakeMultiplayerTargetSelectionAgainstCSharpCheckpoi
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSnakeAutonomousMultiplayerChargeAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSnakeAutonomousMultiplayerChargeAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-snake-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -10163,14 +9112,9 @@ TEST(ReplayFixture, ExecutesSnakeAutonomousMultiplayerChargeAgainstCSharpCheckpo
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSneakConcealmentAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesSneakConcealmentAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-sneak-conceal.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -10199,14 +9143,9 @@ TEST(ReplayFixture, ExecutesSneakConcealmentAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSneakRevealAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesSneakRevealAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-sneak-reveal.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -10236,14 +9175,9 @@ TEST(ReplayFixture, ExecutesSneakRevealAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSneakMultiplayerTargetSelectionAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesSneakMultiplayerTargetSelectionAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-sneak-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -10272,14 +9206,9 @@ TEST(ReplayFixture, ExecutesSneakMultiplayerTargetSelectionAgainstCSharpCheckpoi
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSneakAutonomousMultiplayerAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesSneakAutonomousMultiplayerAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-sneak-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -10312,14 +9241,9 @@ TEST(ReplayFixture, ExecutesSneakAutonomousMultiplayerAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesBatRetreatAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesBatRetreatAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-bat-retreat.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -10351,14 +9275,9 @@ TEST(ReplayFixture, ExecutesBatRetreatAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesBatMultiplayerTargetSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesBatMultiplayerTargetSelectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-bat-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -10395,14 +9314,9 @@ TEST(ReplayFixture, ExecutesBatMultiplayerTargetSelectionAgainstCSharpCheckpoint
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesBatAutonomousMultiplayerMeleeAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesBatAutonomousMultiplayerMeleeAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-bat-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -10443,14 +9357,9 @@ TEST(ReplayFixture, ExecutesBatAutonomousMultiplayerMeleeAgainstCSharpCheckpoint
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesFamiliarAutonomousMultiplayerLightningAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesFamiliarAutonomousMultiplayerLightningAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-familiar-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -10490,14 +9399,9 @@ TEST(ReplayFixture, ExecutesFamiliarAutonomousMultiplayerLightningAgainstCSharpC
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesFamiliarMovementMultiplayerAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesFamiliarMovementMultiplayerAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-familiar-movement-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -10532,14 +9436,9 @@ TEST(ReplayFixture, ExecutesFamiliarMovementMultiplayerAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesScavengerCorpseLifecycleAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesScavengerCorpseLifecycleAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-scavenger-corpse.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -10576,14 +9475,9 @@ TEST(ReplayFixture, ExecutesScavengerCorpseLifecycleAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesScavengerAutonomousMultiplayerAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesScavengerAutonomousMultiplayerAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-scavenger-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -10629,14 +9523,9 @@ TEST(ReplayFixture, ExecutesScavengerAutonomousMultiplayerAgainstCSharpCheckpoin
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesScavengerMultiCandidateSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesScavengerMultiCandidateSelectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-scavenger-multicandidate-selection.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -10673,14 +9562,9 @@ TEST(ReplayFixture, ExecutesScavengerMultiCandidateSelectionAgainstCSharpCheckpo
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesScavengerHellfireCorpseLifecycleAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesScavengerHellfireCorpseLifecycleAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-scavenger-hellfire-corpse.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -10718,14 +9602,9 @@ TEST(ReplayFixture, ExecutesScavengerHellfireCorpseLifecycleAgainstCSharpCheckpo
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesZombieActionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesZombieActionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-zombie-action.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -10755,14 +9634,9 @@ TEST(ReplayFixture, ExecutesZombieActionAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesZombieMultiplayerTargetSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesZombieMultiplayerTargetSelectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-zombie-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -10796,14 +9670,9 @@ TEST(ReplayFixture, ExecutesZombieMultiplayerTargetSelectionAgainstCSharpCheckpo
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesZombieAutonomousMultiplayerMeleeAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesZombieAutonomousMultiplayerMeleeAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-zombie-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -10844,14 +9713,9 @@ TEST(ReplayFixture, ExecutesZombieAutonomousMultiplayerMeleeAgainstCSharpCheckpo
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesFatMovementAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesFatMovementAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fat-movement.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -10887,14 +9751,9 @@ TEST(ReplayFixture, ExecutesFatMovementAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesFatMultiplayerTargetSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesFatMultiplayerTargetSelectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fat-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -10932,14 +9791,9 @@ TEST(ReplayFixture, ExecutesFatMultiplayerTargetSelectionAgainstCSharpCheckpoint
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesFatAutonomousMultiplayerMeleeAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesFatAutonomousMultiplayerMeleeAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fat-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -10980,14 +9834,9 @@ TEST(ReplayFixture, ExecutesFatAutonomousMultiplayerMeleeAgainstCSharpCheckpoint
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoatMeleeMovementAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesGoatMeleeMovementAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-goat-melee-movement.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -11021,14 +9870,9 @@ TEST(ReplayFixture, ExecutesGoatMeleeMovementAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoatMeleeAutonomousMultiplayerAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesGoatMeleeAutonomousMultiplayerAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-goat-melee-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -11065,14 +9909,9 @@ TEST(ReplayFixture, ExecutesGoatMeleeAutonomousMultiplayerAgainstCSharpCheckpoin
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoatMeleeSeededMovementMultiplayerAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesGoatMeleeSeededMovementMultiplayerAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-goat-melee-seeded-movement-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -11113,14 +9952,9 @@ TEST(ReplayFixture, ExecutesGoatMeleeSeededMovementMultiplayerAgainstCSharpCheck
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoatMeleeMultiplayerTargetSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesGoatMeleeMultiplayerTargetSelectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-goat-melee-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -11152,14 +9986,9 @@ TEST(ReplayFixture, ExecutesGoatMeleeMultiplayerTargetSelectionAgainstCSharpChec
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGharbadMultiplayerTargetSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesGharbadMultiplayerTargetSelectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-gharbad-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -11191,14 +10020,9 @@ TEST(ReplayFixture, ExecutesGharbadMultiplayerTargetSelectionAgainstCSharpCheckp
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerAutonomousTickAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMultiplayerAutonomousTickAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-autonomous-tick.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_EQ(fixture.commands[0].player, "B");
 	EXPECT_TRUE(fixture.commands[1].player.empty());
@@ -11237,14 +10061,9 @@ TEST(ReplayFixture, ExecutesMultiplayerAutonomousTickAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerSecondaryAttackAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesMultiplayerSecondaryAttackAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-secondary-attack.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_EQ(fixture.commands[0].player, "B");
 
@@ -11273,14 +10092,9 @@ TEST(ReplayFixture, ExecutesMultiplayerSecondaryAttackAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerSecondaryItemDropAgainstCSharpProjection)
+REPLAY_CHECK(ExecutesMultiplayerSecondaryItemDropAgainstCSharpProjection)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-secondary-item-drop.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.inventoryItemDefined);
 
@@ -11302,14 +10116,9 @@ TEST(ReplayFixture, ExecutesMultiplayerSecondaryItemDropAgainstCSharpProjection)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerSecondaryItemPickupAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesMultiplayerSecondaryItemPickupAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-secondary-item-pickup.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_EQ(fixture.commands[0].player, "B");
 
@@ -11345,14 +10154,9 @@ TEST(ReplayFixture, ExecutesMultiplayerSecondaryItemPickupAgainstCSharpCheckpoin
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerSecondaryItemPickupWithExistingItemAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesMultiplayerSecondaryItemPickupWithExistingItemAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-secondary-item-pickup-with-existing-item.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.inventoryItemDefined);
 
@@ -11389,14 +10193,9 @@ TEST(ReplayFixture, ExecutesMultiplayerSecondaryItemPickupWithExistingItemAgains
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerSecondaryItemPickupOverflowAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesMultiplayerSecondaryItemPickupOverflowAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-secondary-item-pickup-overflow.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	EXPECT_EQ(fixture.initialState.secondaryPlayer.inventoryFillerCount, 40U);
 
@@ -11434,14 +10233,9 @@ TEST(ReplayFixture, ExecutesMultiplayerSecondaryItemPickupOverflowAgainstCSharpC
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerSecondaryHeldItemPickupReplacement)
+REPLAY_CHECK(ExecutesMultiplayerSecondaryHeldItemPickupReplacement)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-secondary-held-item-pickup-replacement.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -11478,14 +10272,9 @@ TEST(ReplayFixture, ExecutesMultiplayerSecondaryHeldItemPickupReplacement)
 	EXPECT_EQ(state.worldItems[0].positionY, fixture.initialState.secondaryPlayer.positionY);
 }
 
-TEST(ReplayFixture, RejectsMultiplayerSecondaryHeldItemPickupOnOccupiedTile)
+REPLAY_CHECK(RejectsMultiplayerSecondaryHeldItemPickupOnOccupiedTile)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-secondary-held-item-pickup-rejection.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -11519,14 +10308,9 @@ TEST(ReplayFixture, RejectsMultiplayerSecondaryHeldItemPickupOnOccupiedTile)
 	EXPECT_TRUE(state.worldItems.empty());
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerSecondaryGoldPickupAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesMultiplayerSecondaryGoldPickupAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-secondary-gold-pickup.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -11561,14 +10345,9 @@ TEST(ReplayFixture, ExecutesMultiplayerSecondaryGoldPickupAgainstCSharpCheckpoin
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, RejectsMalformedMultiplayerSecondaryGoldPickup)
+REPLAY_CHECK(RejectsMalformedMultiplayerSecondaryGoldPickup)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-secondary-gold-pickup-malformed.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -11600,14 +10379,9 @@ TEST(ReplayFixture, RejectsMalformedMultiplayerSecondaryGoldPickup)
 	EXPECT_EQ(state.worldItemEntityId, fixture.initialState.worldItemEntityId);
 }
 
-TEST(ReplayFixture, RejectsMultiplayerSecondaryGoldPickupOnWalletOverflow)
+REPLAY_CHECK(RejectsMultiplayerSecondaryGoldPickupOnWalletOverflow)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-secondary-gold-pickup-overflow.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -11639,14 +10413,9 @@ TEST(ReplayFixture, RejectsMultiplayerSecondaryGoldPickupOnWalletOverflow)
 	EXPECT_EQ(state.worldItemEntityId, fixture.initialState.worldItemEntityId);
 }
 
-TEST(ReplayFixture, ExecutesMonsterArrowResolutionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMonsterArrowResolutionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-resolution.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
 
 	ReplayFixtureExecutionState state;
@@ -11673,14 +10442,9 @@ TEST(ReplayFixture, ExecutesMonsterArrowResolutionAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMonsterArrowPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMonsterArrowPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-primary-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
 
 	ReplayFixtureExecutionState state;
@@ -11712,14 +10476,10 @@ TEST(ReplayFixture, ExecutesMonsterArrowPrimaryWarriorBlockChanceAgainstCSharpCh
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-void ExecuteMonsterArrowSecondaryWarriorBlockChanceFixture(const char *fixturePath, uint64_t expectedImpactTick)
+REPLAY_CHECK_ARGS(ExecuteMonsterArrowSecondaryWarriorBlockChanceFixture,
+    uint64_t expectedImpactTick)
 {
-	std::ifstream file(fixturePath);
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -11784,30 +10544,10 @@ void ExecuteMonsterArrowSecondaryWarriorBlockChanceFixture(const char *fixturePa
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoatRangedMonsterArrowSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterArrowSecondaryWarriorBlockChanceFixture(
-	    "test/fixtures/replay/gameplay-monster-arrow-goat-ranged-secondary-warrior-block-chance.json",
-	    2);
-}
-
-TEST(ReplayFixture, ExecutesSkeletonRangedMonsterArrowSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterArrowSecondaryWarriorBlockChanceFixture(
-	    "test/fixtures/replay/gameplay-monster-arrow-skeleton-ranged-secondary-warrior-block-chance.json",
-	    7);
-}
-
-void ExecuteMonsterArrowPrimaryWarriorBlockChanceFixture(
-    const char *fixturePath,
+REPLAY_CHECK_ARGS(ExecuteMonsterArrowPrimaryWarriorBlockChanceFixture,
     uint32_t expectedImpactTick)
 {
-	std::ifstream file(fixturePath);
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 	ASSERT_FALSE(fixture.initialState.secondaryPlayer.defined);
 
@@ -11860,28 +10600,9 @@ void ExecuteMonsterArrowPrimaryWarriorBlockChanceFixture(
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoatRangedMonsterArrowPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMonsterArrowSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
 {
-	ExecuteMonsterArrowPrimaryWarriorBlockChanceFixture(
-	    "test/fixtures/replay/gameplay-monster-arrow-goat-ranged-primary-warrior-block-chance.json",
-	    2);
-}
-
-TEST(ReplayFixture, ExecutesSkeletonRangedMonsterArrowPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterArrowPrimaryWarriorBlockChanceFixture(
-	    "test/fixtures/replay/gameplay-monster-arrow-skeleton-ranged-primary-warrior-block-chance.json",
-	    7);
-}
-
-TEST(ReplayFixture, ExecutesMonsterArrowSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
-{
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-secondary-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
 
@@ -11957,14 +10678,9 @@ TEST(ReplayFixture, ExecutesMonsterArrowSecondaryWarriorBlockChanceAgainstCSharp
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMonsterArrowEtherealizePassThroughAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMonsterArrowEtherealizePassThroughAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-etherealized.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
 
 	ReplayFixtureExecutionState state;
@@ -11997,14 +10713,9 @@ TEST(ReplayFixture, ExecutesMonsterArrowEtherealizePassThroughAgainstCSharpCheck
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMonsterArrowFlashProtectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMonsterArrowFlashProtectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-flash-protected.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialProjectiles.size(), 2U);
 
 	ReplayFixtureExecutionState state;
@@ -12033,14 +10744,9 @@ TEST(ReplayFixture, ExecutesMonsterArrowFlashProtectionAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerMonsterArrowAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMultiplayerMonsterArrowAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-monster-arrow.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_EQ(fixture.initialState.secondaryPlayer.entityId, 8U);
 
@@ -12069,14 +10775,9 @@ TEST(ReplayFixture, ExecutesMultiplayerMonsterArrowAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerSecondaryPortalAgainstCSharpProjection)
+REPLAY_CHECK(ExecutesMultiplayerSecondaryPortalAgainstCSharpProjection)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-secondary-portal.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_EQ(fixture.commands[0].player, "B");
 
@@ -12107,14 +10808,9 @@ TEST(ReplayFixture, ExecutesMultiplayerSecondaryPortalAgainstCSharpProjection)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerSecondaryMonsterDeathDropsAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMultiplayerSecondaryMonsterDeathDropsAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-secondary-monster-death-drops.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_EQ(fixture.initialState.secondaryPlayer.equipment.size(), 1U);
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
@@ -12148,14 +10844,9 @@ TEST(ReplayFixture, ExecutesMultiplayerSecondaryMonsterDeathDropsAgainstCSharpCh
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerSecondaryMonsterMeleeAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMultiplayerSecondaryMonsterMeleeAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-secondary-monster-melee.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -12184,14 +10875,9 @@ TEST(ReplayFixture, ExecutesMultiplayerSecondaryMonsterMeleeAgainstCSharpCheckpo
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesButcherMultiplayerTargetSelectionAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesButcherMultiplayerTargetSelectionAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-butcher-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -12227,14 +10913,9 @@ TEST(ReplayFixture, ExecutesButcherMultiplayerTargetSelectionAgainstCSharpCheckp
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesButcherAutonomousMultiplayerAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesButcherAutonomousMultiplayerAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-butcher-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -12281,14 +10962,9 @@ TEST(ReplayFixture, ExecutesButcherAutonomousMultiplayerAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSkeletonKingMultiplayerTargetSelectionAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesSkeletonKingMultiplayerTargetSelectionAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-skeleton-king-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -12326,14 +11002,9 @@ TEST(ReplayFixture, ExecutesSkeletonKingMultiplayerTargetSelectionAgainstCSharpC
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSkeletonKingAutonomousMultiplayerMeleeAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesSkeletonKingAutonomousMultiplayerMeleeAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-skeleton-king-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -12372,14 +11043,9 @@ TEST(ReplayFixture, ExecutesSkeletonKingAutonomousMultiplayerMeleeAgainstCSharpC
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGharbadAutonomousMultiplayerMeleeAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesGharbadAutonomousMultiplayerMeleeAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-gharbad-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -12420,14 +11086,9 @@ TEST(ReplayFixture, ExecutesGharbadAutonomousMultiplayerMeleeAgainstCSharpCheckp
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSnotspillSkeletonAiAliasAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSnotspillSkeletonAiAliasAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-snotspill-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -12465,14 +11126,9 @@ TEST(ReplayFixture, ExecutesSnotspillSkeletonAiAliasAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSnotspillAutonomousMultiplayerAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSnotspillAutonomousMultiplayerAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-snotspill-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -12508,14 +11164,9 @@ TEST(ReplayFixture, ExecutesSnotspillAutonomousMultiplayerAgainstCSharpCheckpoin
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesWarlordSkeletonAiAliasAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesWarlordSkeletonAiAliasAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-warlord-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -12553,14 +11204,9 @@ TEST(ReplayFixture, ExecutesWarlordSkeletonAiAliasAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesWarlordAutonomousMultiplayerAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesWarlordAutonomousMultiplayerAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-warlord-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -12604,14 +11250,9 @@ TEST(ReplayFixture, ExecutesWarlordAutonomousMultiplayerAgainstCSharpCheckpoints
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerSecondaryMonsterNativeAiSeedAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMultiplayerSecondaryMonsterNativeAiSeedAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-secondary-monster-native-ai-seed.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -12646,14 +11287,9 @@ TEST(ReplayFixture, ExecutesMultiplayerSecondaryMonsterNativeAiSeedAgainstCSharp
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerSecondaryMonsterMonkBlockAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMultiplayerSecondaryMonsterMonkBlockAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-secondary-monster-monk-block.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -12691,14 +11327,9 @@ TEST(ReplayFixture, ExecutesMultiplayerSecondaryMonsterMonkBlockAgainstCSharpChe
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerSecondaryMonsterWarriorBlockChanceAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMultiplayerSecondaryMonsterWarriorBlockChanceAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-secondary-monster-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -12735,14 +11366,9 @@ TEST(ReplayFixture, ExecutesMultiplayerSecondaryMonsterWarriorBlockChanceAgainst
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerSecondaryMonsterNativeAiSeedImpactAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMultiplayerSecondaryMonsterNativeAiSeedImpactAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-secondary-monster-native-ai-seed-impact.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -12776,14 +11402,9 @@ TEST(ReplayFixture, ExecutesMultiplayerSecondaryMonsterNativeAiSeedImpactAgainst
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerSecondaryMonsterPathingAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMultiplayerSecondaryMonsterPathingAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-secondary-monster-pathing.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -12815,14 +11436,9 @@ TEST(ReplayFixture, ExecutesMultiplayerSecondaryMonsterPathingAgainstCSharpCheck
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerSecondaryMonsterObjectPathingAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMultiplayerSecondaryMonsterObjectPathingAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-secondary-monster-object-pathing.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
 	ReplayFixtureExecutionState state;
@@ -12862,14 +11478,9 @@ TEST(ReplayFixture, ExecutesMultiplayerSecondaryMonsterObjectPathingAgainstCShar
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMultiplayerMonsterArrowVolleyAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMultiplayerMonsterArrowVolleyAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-multiplayer-monster-arrow-volley.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_EQ(fixture.initialState.secondaryPlayer.entityId, 8U);
 	ASSERT_EQ(fixture.initialProjectiles.size(), 2U);
@@ -12899,14 +11510,9 @@ TEST(ReplayFixture, ExecutesMultiplayerMonsterArrowVolleyAgainstCSharpCheckpoint
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesAutonomousMonsterArrowAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesAutonomousMonsterArrowAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-autonomous.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -12946,14 +11552,9 @@ TEST(ReplayFixture, ExecutesAutonomousMonsterArrowAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesAutonomousMonsterArrowMultiplayerAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesAutonomousMonsterArrowMultiplayerAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -13000,14 +11601,9 @@ TEST(ReplayFixture, ExecutesAutonomousMonsterArrowMultiplayerAgainstCSharpCheckp
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSkeletonRangedAutonomousMultiplayerAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSkeletonRangedAutonomousMultiplayerAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-skeleton-ranged-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -13052,14 +11648,9 @@ TEST(ReplayFixture, ExecutesSkeletonRangedAutonomousMultiplayerAgainstCSharpChec
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSkeletonRangedMonsterArrowAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSkeletonRangedMonsterArrowAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-skeleton-ranged.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -13095,14 +11686,9 @@ TEST(ReplayFixture, ExecutesSkeletonRangedMonsterArrowAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHorkDemonHorkSpawnAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-hork-spawn-autonomous.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -13139,14 +11725,9 @@ TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesAcidLifecycleAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesAcidLifecycleAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-acid-lifecycle.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
 
 	ReplayFixtureExecutionState state;
@@ -13179,14 +11760,9 @@ TEST(ReplayFixture, ExecutesAcidLifecycleAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesAcidAutonomousMultiplayerAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesAcidAutonomousMultiplayerAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-acid-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -13231,19 +11807,13 @@ TEST(ReplayFixture, ExecutesAcidAutonomousMultiplayerAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-void ExecuteAcidAutonomousPrimaryFixture(
-    const char *fixturePath,
+REPLAY_CHECK_ARGS(ExecuteAcidAutonomousPrimaryFixture,
     uint32_t expectedTick,
     int32_t expectedBehavior,
     uint32_t expectedTargetEntityId,
     int32_t expectedLife)
 {
-	std::ifstream file(fixturePath);
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_FALSE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -13283,34 +11853,9 @@ void ExecuteAcidAutonomousPrimaryFixture(
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesAcidPrimaryAutonomousAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesAcidUniqueAutonomousMultiplayerAgainstCSharpCheckpoints)
 {
-	ExecuteAcidAutonomousPrimaryFixture(
-	    "test/fixtures/replay/gameplay-acid-primary-autonomous.json",
-	    5,
-	    53,
-	    0,
-	    6144);
-}
-
-TEST(ReplayFixture, ExecutesAcidUniquePrimaryAutonomousAgainstCSharpCheckpoints)
-{
-	ExecuteAcidAutonomousPrimaryFixture(
-	    "test/fixtures/replay/gameplay-acid-unique-primary-autonomous.json",
-	    1,
-	    51,
-	    1,
-	    6400);
-}
-
-TEST(ReplayFixture, ExecutesAcidUniqueAutonomousMultiplayerAgainstCSharpCheckpoints)
-{
-	std::ifstream file("test/fixtures/replay/gameplay-acid-unique-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -13355,14 +11900,9 @@ TEST(ReplayFixture, ExecutesAcidUniqueAutonomousMultiplayerAgainstCSharpCheckpoi
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesAcidPrimaryEquipmentAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesAcidPrimaryEquipmentAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-acid-primary-equipment.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
 
 	ReplayFixtureExecutionState state;
@@ -13401,14 +11941,9 @@ TEST(ReplayFixture, ExecutesAcidPrimaryEquipmentAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesAcidPuddlePrimaryEquipmentAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesAcidPuddlePrimaryEquipmentAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-acid-puddle-primary-equipment.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
 
 	ReplayFixtureExecutionState state;
@@ -13449,14 +11984,9 @@ TEST(ReplayFixture, ExecutesAcidPuddlePrimaryEquipmentAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesAcidPuddleObjectBreakAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesAcidPuddleObjectBreakAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-acid-puddle-object-break.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
 
 	ReplayFixtureExecutionState state;
@@ -13500,14 +12030,9 @@ TEST(ReplayFixture, ExecutesAcidPuddleObjectBreakAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesAcidUniqueLifecycleAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesAcidUniqueLifecycleAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-acid-unique-lifecycle.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
 	ASSERT_EQ(fixture.initialState.combatTargetNativeAi, "AcidUnique");
 
@@ -13529,16 +12054,10 @@ TEST(ReplayFixture, ExecutesAcidUniqueLifecycleAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-void ExecuteAcidMultiplayerSecondaryImpactFixture(
-    const char *path,
-    int32_t expectedSecondaryLife = 6336)
+REPLAY_CHECK_ARGS(ExecuteAcidMultiplayerSecondaryImpactFixture,
+    int32_t expectedSecondaryLife)
 {
-	std::ifstream file(path);
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
 
@@ -13619,31 +12138,9 @@ void ExecuteAcidMultiplayerSecondaryImpactFixture(
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesAcidMultiplayerSecondaryImpactAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHorkDemonMultiplayerTargetSelectionAgainstCSharpCheckpoints)
 {
-	ExecuteAcidMultiplayerSecondaryImpactFixture("test/fixtures/replay/gameplay-acid-multiplayer-secondary-impact.json");
-}
-
-TEST(ReplayFixture, ExecutesAcidUniqueMultiplayerSecondaryImpactAgainstCSharpCheckpoints)
-{
-	ExecuteAcidMultiplayerSecondaryImpactFixture("test/fixtures/replay/gameplay-acid-unique-multiplayer-secondary-impact.json");
-}
-
-TEST(ReplayFixture, ExecutesAcidPuddleSecondaryEquipmentAgainstCSharpCheckpoints)
-{
-	ExecuteAcidMultiplayerSecondaryImpactFixture(
-	    "test/fixtures/replay/gameplay-acid-puddle-secondary-equipment.json",
-	    6112);
-}
-
-TEST(ReplayFixture, ExecutesHorkDemonMultiplayerTargetSelectionAgainstCSharpCheckpoints)
-{
-	std::ifstream file("test/fixtures/replay/gameplay-hork-spawn-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -13679,14 +12176,9 @@ TEST(ReplayFixture, ExecutesHorkDemonMultiplayerTargetSelectionAgainstCSharpChec
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHorkDemonAutonomousMultiplayerAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHorkDemonAutonomousMultiplayerAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-hork-spawn-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -13732,14 +12224,9 @@ TEST(ReplayFixture, ExecutesHorkDemonAutonomousMultiplayerAgainstCSharpCheckpoin
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHorkDemonDelayAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHorkDemonDelayAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-hork-spawn-delay.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -13774,14 +12261,9 @@ TEST(ReplayFixture, ExecutesHorkDemonDelayAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnPlayerImpactAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHorkDemonHorkSpawnPlayerImpactAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-hork-spawn-impact.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
 
 	ReplayFixtureExecutionState state;
@@ -13814,14 +12296,9 @@ TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnPlayerImpactAgainstCSharpCheckpoin
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnMissAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHorkDemonHorkSpawnMissAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-hork-spawn-miss.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
 
 	ReplayFixtureExecutionState state;
@@ -13853,14 +12330,9 @@ TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnMissAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnSecondaryBlockAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHorkDemonHorkSpawnSecondaryBlockAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-hork-spawn-secondary-block.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
 
 	ReplayFixtureExecutionState state;
@@ -13894,14 +12366,9 @@ TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnSecondaryBlockAgainstCSharpCheckpo
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHorkDemonHorkSpawnSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-hork-spawn-secondary-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
 
 	ReplayFixtureExecutionState state;
@@ -13935,14 +12402,9 @@ TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnSecondaryWarriorBlockChanceAgainst
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHorkDemonHorkSpawnPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-hork-spawn-primary-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
 
 	ReplayFixtureExecutionState state;
@@ -13979,14 +12441,9 @@ TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnPrimaryWarriorBlockChanceAgainstCS
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnSecondaryImpactAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHorkDemonHorkSpawnSecondaryImpactAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-hork-spawn-secondary-impact.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
 
 	ReplayFixtureExecutionState state;
@@ -14020,14 +12477,9 @@ TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnSecondaryImpactAgainstCSharpCheckp
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnObjectBreakAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHorkDemonHorkSpawnObjectBreakAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-hork-spawn-object-break.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
 
 	ReplayFixtureExecutionState state;
@@ -14067,14 +12519,9 @@ TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnObjectBreakAgainstCSharpCheckpoint
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnPrimaryBlockAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHorkDemonHorkSpawnPrimaryBlockAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-hork-spawn-primary-block.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
 
 	ReplayFixtureExecutionState state;
@@ -14108,14 +12555,9 @@ TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnPrimaryBlockAgainstCSharpCheckpoin
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnPrimaryMonkBlockAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesHorkDemonHorkSpawnPrimaryMonkBlockAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-hork-spawn-primary-monk-block.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_EQ(fixture.initialProjectiles.size(), 1U);
 
 	ReplayFixtureExecutionState state;
@@ -14153,14 +12595,9 @@ TEST(ReplayFixture, ExecutesHorkDemonHorkSpawnPrimaryMonkBlockAgainstCSharpCheck
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSuccubusBloodStarAdmissionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSuccubusBloodStarAdmissionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-blood-star-autonomous.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -14202,14 +12639,9 @@ TEST(ReplayFixture, ExecutesSuccubusBloodStarAdmissionAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesLazarusSuccubusBloodStarAdmissionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesLazarusSuccubusBloodStarAdmissionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-blood-star-lazarus-succubus.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -14251,14 +12683,9 @@ TEST(ReplayFixture, ExecutesLazarusSuccubusBloodStarAdmissionAgainstCSharpCheckp
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSuccubusBloodStarMultiplayerTargetSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSuccubusBloodStarMultiplayerTargetSelectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-blood-star-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -14300,14 +12727,9 @@ TEST(ReplayFixture, ExecutesSuccubusBloodStarMultiplayerTargetSelectionAgainstCS
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesLazarusSuccubusBloodStarMultiplayerTargetSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesLazarusSuccubusBloodStarMultiplayerTargetSelectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-blood-star-lazarus-succubus-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -14349,14 +12771,9 @@ TEST(ReplayFixture, ExecutesLazarusSuccubusBloodStarMultiplayerTargetSelectionAg
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesFireBatFireboltMultiplayerTargetSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesFireBatFireboltMultiplayerTargetSelectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fire-bat-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -14399,14 +12816,9 @@ TEST(ReplayFixture, ExecutesFireBatFireboltMultiplayerTargetSelectionAgainstCSha
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesTorchantFireballMultiplayerTargetSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesTorchantFireballMultiplayerTargetSelectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-torchant-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -14449,14 +12861,9 @@ TEST(ReplayFixture, ExecutesTorchantFireballMultiplayerTargetSelectionAgainstCSh
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesTorchantFireballAutonomousMultiplayerAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesTorchantFireballAutonomousMultiplayerAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-torchant-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -14496,14 +12903,9 @@ TEST(ReplayFixture, ExecutesTorchantFireballAutonomousMultiplayerAgainstCSharpCh
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMagmaMagmaBallMultiplayerTargetSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMagmaMagmaBallMultiplayerTargetSelectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-magma-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -14546,18 +12948,12 @@ TEST(ReplayFixture, ExecutesMagmaMagmaBallMultiplayerTargetSelectionAgainstCShar
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-void ExecuteAutonomousMonsterRangedSecondaryWarriorBlockChanceFixture(
-    const char *fixturePath,
+REPLAY_CHECK_ARGS(ExecuteAutonomousMonsterRangedSecondaryWarriorBlockChanceFixture,
     int32_t expectedBehavior,
     uint32_t expectedSpellId,
     int32_t expectedDamageType)
 {
-	std::ifstream file(fixturePath);
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -14619,19 +13015,13 @@ void ExecuteAutonomousMonsterRangedSecondaryWarriorBlockChanceFixture(
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-void ExecuteMonsterProjectilePrimaryWarriorBlockChanceFixture(
-    const char *fixturePath,
+REPLAY_CHECK_ARGS(ExecuteMonsterProjectilePrimaryWarriorBlockChanceFixture,
     int32_t expectedBehavior,
     uint32_t expectedSpellId,
     uint32_t expectedTick,
     uint32_t expectedBlockEndTick)
 {
-	std::ifstream file(fixturePath);
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 	ASSERT_FALSE(fixture.initialState.secondaryPlayer.defined);
 
@@ -14677,122 +13067,9 @@ void ExecuteMonsterProjectilePrimaryWarriorBlockChanceFixture(
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMagmaMonsterMagicPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesFireBatFireboltAutonomousMultiplayerAgainstCSharpCheckpoints)
 {
-	ExecuteMonsterProjectilePrimaryWarriorBlockChanceFixture(
-	    "test/fixtures/replay/gameplay-magma-primary-warrior-block-chance.json",
-	    50,
-	    1,
-	    2,
-	    6);
-}
-
-TEST(ReplayFixture, ExecutesSuccubusBloodStarPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterProjectilePrimaryWarriorBlockChanceFixture(
-	    "test/fixtures/replay/gameplay-blood-star-primary-warrior-block-chance.json",
-	    20,
-	    36,
-	    27,
-	    31);
-}
-
-TEST(ReplayFixture, ExecutesLazarusSuccubusBloodStarPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterProjectilePrimaryWarriorBlockChanceFixture(
-	    "test/fixtures/replay/gameplay-blood-star-lazarus-succubus-primary-warrior-block-chance.json",
-	    20,
-	    36,
-	    27,
-	    31);
-}
-
-TEST(ReplayFixture, ExecutesArchLichMonsterMagicPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterProjectilePrimaryWarriorBlockChanceFixture(
-	    "test/fixtures/replay/gameplay-monster-magic-arch-lich-primary-warrior-block-chance.json",
-	    50,
-	    1,
-	    27,
-	    31);
-}
-
-TEST(ReplayFixture, ExecutesPsychorbMonsterMagicPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterProjectilePrimaryWarriorBlockChanceFixture(
-	    "test/fixtures/replay/gameplay-monster-magic-psychorb-primary-warrior-block-chance.json",
-	    50,
-	    1,
-	    27,
-	    31);
-}
-
-TEST(ReplayFixture, ExecutesNecromorbMonsterMagicPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterProjectilePrimaryWarriorBlockChanceFixture(
-	    "test/fixtures/replay/gameplay-monster-magic-necromorb-primary-warrior-block-chance.json",
-	    50,
-	    1,
-	    27,
-	    31);
-}
-
-TEST(ReplayFixture, ExecutesBoneDemonMonsterMagicPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterProjectilePrimaryWarriorBlockChanceFixture(
-	    "test/fixtures/replay/gameplay-monster-magic-bone-demon-primary-warrior-block-chance.json",
-	    50,
-	    1,
-	    27,
-	    31);
-}
-
-TEST(ReplayFixture, ExecutesFireBatFireboltSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
-{
-	ExecuteAutonomousMonsterRangedSecondaryWarriorBlockChanceFixture(
-	    "test/fixtures/replay/gameplay-fire-bat-secondary-warrior-block-chance.json",
-	    2,
-	    1,
-	    1);
-}
-
-TEST(ReplayFixture, ExecutesFireBatFireboltPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterProjectilePrimaryWarriorBlockChanceFixture(
-	    "test/fixtures/replay/gameplay-fire-bat-primary-warrior-block-chance.json",
-	    2,
-	    1,
-	    13,
-	    17);
-}
-
-TEST(ReplayFixture, ExecutesTorchantFireballSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
-{
-	ExecuteAutonomousMonsterRangedSecondaryWarriorBlockChanceFixture(
-	    "test/fixtures/replay/gameplay-torchant-secondary-warrior-block-chance.json",
-	    16,
-	    12,
-	    1);
-}
-
-TEST(ReplayFixture, ExecutesTorchantFireballPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterProjectilePrimaryWarriorBlockChanceFixture(
-	    "test/fixtures/replay/gameplay-torchant-primary-warrior-block-chance.json",
-	    16,
-	    12,
-	    13,
-	    17);
-}
-
-TEST(ReplayFixture, ExecutesFireBatFireboltAutonomousMultiplayerAgainstCSharpCheckpoints)
-{
-	std::ifstream file("test/fixtures/replay/gameplay-fire-bat-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -14829,14 +13106,9 @@ TEST(ReplayFixture, ExecutesFireBatFireboltAutonomousMultiplayerAgainstCSharpChe
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesStormThinLightningMultiplayerTargetSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesStormThinLightningMultiplayerTargetSelectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-storm-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -14889,14 +13161,9 @@ TEST(ReplayFixture, ExecutesStormThinLightningMultiplayerTargetSelectionAgainstC
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesStormThinLightningAutonomousMultiplayerAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesStormThinLightningAutonomousMultiplayerAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-storm-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -14941,14 +13208,9 @@ TEST(ReplayFixture, ExecutesStormThinLightningAutonomousMultiplayerAgainstCSharp
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesStormThinLightningPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesStormThinLightningPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-storm-primary-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 	ASSERT_FALSE(fixture.initialState.secondaryPlayer.defined);
 
@@ -14994,14 +13256,9 @@ TEST(ReplayFixture, ExecutesStormThinLightningPrimaryWarriorBlockChanceAgainstCS
 	EXPECT_EQ(controller->targetEntityId, state.entityId);
 }
 
-TEST(ReplayFixture, ExecutesStormThinLightningSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesStormThinLightningSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-storm-secondary-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 
@@ -15047,14 +13304,9 @@ TEST(ReplayFixture, ExecutesStormThinLightningSecondaryWarriorBlockChanceAgainst
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesFireBatFireboltMultiplayerSecondaryImpactAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesFireBatFireboltMultiplayerSecondaryImpactAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-fire-bat-multiplayer-secondary-impact.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ReplayFixtureExecutionState state = CreateMonsterProjectileImpactState(fixture);
 	ReplayFixtureExecutionResult result;
 	ASSERT_TRUE(ExecuteReplayFixture(fixture, state, result, error)) << error;
@@ -15067,14 +13319,9 @@ TEST(ReplayFixture, ExecutesFireBatFireboltMultiplayerSecondaryImpactAgainstCSha
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesTorchantFireballMultiplayerSecondaryImpactAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesTorchantFireballMultiplayerSecondaryImpactAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-torchant-multiplayer-secondary-impact.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ReplayFixtureExecutionState state = CreateMonsterProjectileImpactState(fixture);
 	ReplayFixtureExecutionResult result;
 	ASSERT_TRUE(ExecuteReplayFixture(fixture, state, result, error)) << error;
@@ -15087,14 +13334,9 @@ TEST(ReplayFixture, ExecutesTorchantFireballMultiplayerSecondaryImpactAgainstCSh
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesTorchantFireballMultiplayerSecondaryMissAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesTorchantFireballMultiplayerSecondaryMissAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-torchant-multiplayer-secondary-miss.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ReplayFixtureExecutionState state = CreateMonsterProjectileImpactState(fixture);
 	ReplayFixtureExecutionResult result;
 	ASSERT_TRUE(ExecuteReplayFixture(fixture, state, result, error)) << error;
@@ -15109,14 +13351,9 @@ TEST(ReplayFixture, ExecutesTorchantFireballMultiplayerSecondaryMissAgainstCShar
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMagmaMagmaBallMultiplayerSecondaryImpactAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMagmaMagmaBallMultiplayerSecondaryImpactAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-magma-multiplayer-secondary-impact.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ReplayFixtureExecutionState state = CreateMonsterProjectileImpactState(fixture);
 	ReplayFixtureExecutionResult result;
 	ASSERT_TRUE(ExecuteReplayFixture(fixture, state, result, error)) << error;
@@ -15129,14 +13366,9 @@ TEST(ReplayFixture, ExecutesMagmaMagmaBallMultiplayerSecondaryImpactAgainstCShar
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSuccubusBloodStarImpactAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSuccubusBloodStarImpactAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-blood-star-impact.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -15177,14 +13409,9 @@ TEST(ReplayFixture, ExecutesSuccubusBloodStarImpactAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSuccubusBloodStarNativeAiSeedAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSuccubusBloodStarNativeAiSeedAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-blood-star-native-ai-seed.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -15231,26 +13458,9 @@ TEST(ReplayFixture, ExecutesSuccubusBloodStarNativeAiSeedAgainstCSharpCheckpoint
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSuccubusBloodStarAutonomousMultiplayerAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSuccubusBloodStarCloseNativeAiSeedAgainstCSharpCheckpoints)
 {
-	ExecuteBloodStarAutonomousMultiplayerFixture(
-	    "test/fixtures/replay/gameplay-blood-star-autonomous-multiplayer.json");
-}
-
-TEST(ReplayFixture, ExecutesLazarusSuccubusBloodStarAutonomousMultiplayerAgainstCSharpCheckpoints)
-{
-	ExecuteBloodStarAutonomousMultiplayerFixture(
-	    "test/fixtures/replay/gameplay-blood-star-lazarus-succubus-autonomous-multiplayer.json");
-}
-
-TEST(ReplayFixture, ExecutesSuccubusBloodStarCloseNativeAiSeedAgainstCSharpCheckpoints)
-{
-	std::ifstream file("test/fixtures/replay/gameplay-blood-star-close-native-ai-seed.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -15296,14 +13506,9 @@ TEST(ReplayFixture, ExecutesSuccubusBloodStarCloseNativeAiSeedAgainstCSharpCheck
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSuccubusBloodStarSecondaryBlockAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSuccubusBloodStarSecondaryBlockAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-blood-star-secondary-block.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -15347,68 +13552,9 @@ TEST(ReplayFixture, ExecutesSuccubusBloodStarSecondaryBlockAgainstCSharpCheckpoi
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSuccubusBloodStarSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSuccubusBloodStarSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-blood-star-secondary-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
-	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
-	ASSERT_TRUE(fixture.initialProjectiles.empty());
-
-	ReplayFixtureExecutionState state;
-	state.multiplayer = true;
-	state.entityId = 1;
-	state.life = fixture.initialState.life;
-	state.lifeMaximum = fixture.initialState.lifeMaximum;
-	state.positionX = fixture.initialState.positionX;
-	state.positionY = fixture.initialState.positionY;
-	state.levelId = fixture.initialState.levelId;
-	state.characterLevel = fixture.initialState.characterLevel;
-	state.combatTargetEntityId = fixture.initialState.combatTargetEntityId;
-	state.combatTargetLevelId = fixture.initialState.combatTargetLevelId;
-	state.combatTargetPositionX = fixture.initialState.combatTargetPositionX;
-	state.combatTargetPositionY = fixture.initialState.combatTargetPositionY;
-	state.combatTargetHitPoints = fixture.initialState.combatTargetHitPoints;
-	state.combatTargetMaxHitPoints = fixture.initialState.combatTargetMaxHitPoints;
-	state.combatTargetAggroRange = fixture.initialState.combatTargetAggroRange;
-	state.combatTargetMonsterLevel = fixture.initialState.combatTargetMonsterLevel;
-	state.combatTargetNativeAi = fixture.initialState.combatTargetNativeAi;
-	state.combatTargetMonsterId = fixture.initialState.combatTargetMonsterId;
-	state.combatTargetToHit = fixture.initialState.combatTargetToHit;
-	state.combatTargetMinDamage = fixture.initialState.combatTargetMinDamage;
-	state.combatTargetMaxDamage = fixture.initialState.combatTargetMaxDamage;
-	state.combatTargetIntelligence = fixture.initialState.combatTargetIntelligence;
-
-	ReplayFixtureExecutionResult result;
-	ASSERT_TRUE(ExecuteReplayFixture(fixture, state, result, error)) << error;
-	ASSERT_EQ(result.transitions.size(), 1U);
-	EXPECT_TRUE(result.transitions[0].accepted);
-	EXPECT_EQ(state.lastAppliedTick, 27U);
-	EXPECT_EQ(state.life, 0);
-	EXPECT_EQ(state.secondaryPlayerCharacterClassId, 0U);
-	EXPECT_EQ(state.secondaryPlayerDexterity, 0);
-	EXPECT_EQ(state.secondaryPlayerLife, 6400);
-	EXPECT_EQ(state.secondaryPlayerCombatMode, 6U);
-	EXPECT_EQ(state.secondaryPlayerCombatModeEndTick, 31U);
-	ASSERT_EQ(state.projectiles.size(), 1U);
-	EXPECT_EQ(state.projectiles[0].behavior, 20);
-	EXPECT_EQ(state.projectiles[0].phase, 1);
-	EXPECT_EQ(state.projectiles[0].remainingTicks, 1U);
-	EXPECT_EQ(state.projectiles[0].lastCollisionTargetEntityId, 0U);
-	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
-}
-
-TEST(ReplayFixture, ExecutesLazarusSuccubusBloodStarSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
-{
-	std::ifstream file("test/fixtures/replay/gameplay-blood-star-lazarus-succubus-secondary-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
-	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -15455,14 +13601,58 @@ TEST(ReplayFixture, ExecutesLazarusSuccubusBloodStarSecondaryWarriorBlockChanceA
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMegaInfernoAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesLazarusSuccubusBloodStarSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-mega-inferno.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
+	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
+	ASSERT_TRUE(fixture.initialProjectiles.empty());
+
+	ReplayFixtureExecutionState state;
+	state.multiplayer = true;
+	state.entityId = 1;
+	state.life = fixture.initialState.life;
+	state.lifeMaximum = fixture.initialState.lifeMaximum;
+	state.positionX = fixture.initialState.positionX;
+	state.positionY = fixture.initialState.positionY;
+	state.levelId = fixture.initialState.levelId;
+	state.characterLevel = fixture.initialState.characterLevel;
+	state.combatTargetEntityId = fixture.initialState.combatTargetEntityId;
+	state.combatTargetLevelId = fixture.initialState.combatTargetLevelId;
+	state.combatTargetPositionX = fixture.initialState.combatTargetPositionX;
+	state.combatTargetPositionY = fixture.initialState.combatTargetPositionY;
+	state.combatTargetHitPoints = fixture.initialState.combatTargetHitPoints;
+	state.combatTargetMaxHitPoints = fixture.initialState.combatTargetMaxHitPoints;
+	state.combatTargetAggroRange = fixture.initialState.combatTargetAggroRange;
+	state.combatTargetMonsterLevel = fixture.initialState.combatTargetMonsterLevel;
+	state.combatTargetNativeAi = fixture.initialState.combatTargetNativeAi;
+	state.combatTargetMonsterId = fixture.initialState.combatTargetMonsterId;
+	state.combatTargetToHit = fixture.initialState.combatTargetToHit;
+	state.combatTargetMinDamage = fixture.initialState.combatTargetMinDamage;
+	state.combatTargetMaxDamage = fixture.initialState.combatTargetMaxDamage;
+	state.combatTargetIntelligence = fixture.initialState.combatTargetIntelligence;
+
+	ReplayFixtureExecutionResult result;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, state, result, error)) << error;
+	ASSERT_EQ(result.transitions.size(), 1U);
+	EXPECT_TRUE(result.transitions[0].accepted);
+	EXPECT_EQ(state.lastAppliedTick, 27U);
+	EXPECT_EQ(state.life, 0);
+	EXPECT_EQ(state.secondaryPlayerCharacterClassId, 0U);
+	EXPECT_EQ(state.secondaryPlayerDexterity, 0);
+	EXPECT_EQ(state.secondaryPlayerLife, 6400);
+	EXPECT_EQ(state.secondaryPlayerCombatMode, 6U);
+	EXPECT_EQ(state.secondaryPlayerCombatModeEndTick, 31U);
+	ASSERT_EQ(state.projectiles.size(), 1U);
+	EXPECT_EQ(state.projectiles[0].behavior, 20);
+	EXPECT_EQ(state.projectiles[0].phase, 1);
+	EXPECT_EQ(state.projectiles[0].remainingTicks, 1U);
+	EXPECT_EQ(state.projectiles[0].lastCollisionTargetEntityId, 0U);
+	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
+}
+
+REPLAY_CHECK(ExecutesMegaInfernoAgainstCSharpCheckpoints)
+{
+	std::string error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -15510,14 +13700,9 @@ TEST(ReplayFixture, ExecutesMegaInfernoAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMegaInfernoNativeAiSeedAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMegaInfernoNativeAiSeedAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-mega-inferno-native-ai-seed.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -15565,14 +13750,9 @@ TEST(ReplayFixture, ExecutesMegaInfernoNativeAiSeedAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMegaInfernoMultiplayerTargetSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMegaInfernoMultiplayerTargetSelectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-mega-inferno-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -15623,20 +13803,9 @@ TEST(ReplayFixture, ExecutesMegaInfernoMultiplayerTargetSelectionAgainstCSharpCh
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMegaInfernoAutonomousMultiplayerAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecuteMonsterMagicMultiplayerTargetFixture)
 {
-	ExecuteMegaInfernoAutonomousMultiplayerFixture(
-	    "test/fixtures/replay/gameplay-mega-inferno-autonomous-multiplayer.json");
-}
-
-void ExecuteMonsterMagicMultiplayerTargetFixture(const char *path)
-{
-	std::ifstream file(path);
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -15678,39 +13847,9 @@ void ExecuteMonsterMagicMultiplayerTargetFixture(const char *path)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesLichMonsterMagicMultiplayerTargetSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSkeletonRangedMonsterArrowMultiplayerTargetSelectionAgainstCSharpCheckpoints)
 {
-	ExecuteMonsterMagicMultiplayerTargetFixture("test/fixtures/replay/gameplay-monster-magic-multiplayer-target.json");
-}
-
-TEST(ReplayFixture, ExecutesBoneDemonMonsterMagicMultiplayerTargetSelectionAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterMagicMultiplayerTargetFixture("test/fixtures/replay/gameplay-monster-magic-bone-demon-multiplayer-target.json");
-}
-
-TEST(ReplayFixture, ExecutesArchLichMonsterMagicMultiplayerTargetSelectionAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterMagicMultiplayerTargetFixture("test/fixtures/replay/gameplay-monster-magic-arch-lich-multiplayer-target.json");
-}
-
-TEST(ReplayFixture, ExecutesPsychorbMonsterMagicMultiplayerTargetSelectionAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterMagicMultiplayerTargetFixture("test/fixtures/replay/gameplay-monster-magic-psychorb-multiplayer-target.json");
-}
-
-TEST(ReplayFixture, ExecutesNecromorbMonsterMagicMultiplayerTargetSelectionAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterMagicMultiplayerTargetFixture("test/fixtures/replay/gameplay-monster-magic-necromorb-multiplayer-target.json");
-}
-
-TEST(ReplayFixture, ExecutesSkeletonRangedMonsterArrowMultiplayerTargetSelectionAgainstCSharpCheckpoints)
-{
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -15752,14 +13891,9 @@ TEST(ReplayFixture, ExecutesSkeletonRangedMonsterArrowMultiplayerTargetSelection
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoatRangedMonsterArrowMultiplayerTargetSelectionAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesGoatRangedMonsterArrowMultiplayerTargetSelectionAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-goat-ranged-multiplayer-target.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -15802,14 +13936,9 @@ TEST(ReplayFixture, ExecutesGoatRangedMonsterArrowMultiplayerTargetSelectionAgai
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoatRangedSecondaryQ6ImpactDamageAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesGoatRangedSecondaryQ6ImpactDamageAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-goat-ranged-secondary-q6-range.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.multiplayer = true;
@@ -15845,14 +13974,9 @@ TEST(ReplayFixture, ExecutesGoatRangedSecondaryQ6ImpactDamageAgainstCSharpCheckp
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoatRangedSecondaryGetHitAgainstCSharpCheckpoint)
+REPLAY_CHECK(ExecutesGoatRangedSecondaryGetHitAgainstCSharpCheckpoint)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-goat-ranged-secondary-get-hit.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.multiplayer = true;
@@ -15888,14 +14012,9 @@ TEST(ReplayFixture, ExecutesGoatRangedSecondaryGetHitAgainstCSharpCheckpoint)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoatRangedCloseRetreatAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesGoatRangedCloseRetreatAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-goat-ranged-close-retreat.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -15938,14 +14057,9 @@ TEST(ReplayFixture, ExecutesGoatRangedCloseRetreatAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoatRangedDelayAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesGoatRangedDelayAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-goat-ranged-delay.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -15989,14 +14103,9 @@ TEST(ReplayFixture, ExecutesGoatRangedDelayAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSkeletonRangedCloseRetreatAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSkeletonRangedCloseRetreatAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-skeleton-ranged-close-retreat.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -16041,14 +14150,9 @@ TEST(ReplayFixture, ExecutesSkeletonRangedCloseRetreatAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesSkeletonRangedNativeAiSeedAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesSkeletonRangedNativeAiSeedAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-skeleton-ranged-native-ai-seed.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -16093,14 +14197,9 @@ TEST(ReplayFixture, ExecutesSkeletonRangedNativeAiSeedAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoatRangedNativeAiSeedAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesGoatRangedNativeAiSeedAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-goat-ranged-native-ai-seed.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -16146,14 +14245,9 @@ TEST(ReplayFixture, ExecutesGoatRangedNativeAiSeedAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesGoatRangedCloseNativeAiSeedAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesGoatRangedCloseNativeAiSeedAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-arrow-goat-ranged-close-native-ai-seed.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -16198,14 +14292,9 @@ TEST(ReplayFixture, ExecutesGoatRangedCloseNativeAiSeedAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesLichMonsterMagicAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesLichMonsterMagicAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-magic-autonomous.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -16245,14 +14334,9 @@ TEST(ReplayFixture, ExecutesLichMonsterMagicAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesLichMonsterMagicAutonomousMultiplayerAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesLichMonsterMagicAutonomousMultiplayerAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-magic-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -16296,14 +14380,9 @@ TEST(ReplayFixture, ExecutesLichMonsterMagicAutonomousMultiplayerAgainstCSharpCh
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesArchLichMonsterMagicAutonomousMultiplayerAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesArchLichMonsterMagicAutonomousMultiplayerAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-magic-arch-lich-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -16345,14 +14424,9 @@ TEST(ReplayFixture, ExecutesArchLichMonsterMagicAutonomousMultiplayerAgainstCSha
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMagmaMonsterMagicAutonomousMultiplayerAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMagmaMonsterMagicAutonomousMultiplayerAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-magma-autonomous-multiplayer.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -16389,14 +14463,9 @@ TEST(ReplayFixture, ExecutesMagmaMonsterMagicAutonomousMultiplayerAgainstCSharpC
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesMagmaMonsterMagicSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesMagmaMonsterMagicSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-magma-secondary-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -16442,32 +14511,9 @@ TEST(ReplayFixture, ExecutesMagmaMonsterMagicSecondaryWarriorBlockChanceAgainstC
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesPsychorbMonsterMagicAutonomousMultiplayerAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesLichMonsterMagicPrimaryShieldAgainstCSharpCheckpoints)
 {
-	ExecuteMonsterMagicAutonomousMultiplayerFixture(
-	    "test/fixtures/replay/gameplay-monster-magic-psychorb-autonomous-multiplayer.json");
-}
-
-TEST(ReplayFixture, ExecutesNecromorbMonsterMagicAutonomousMultiplayerAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterMagicAutonomousMultiplayerFixture(
-	    "test/fixtures/replay/gameplay-monster-magic-necromorb-autonomous-multiplayer.json");
-}
-
-TEST(ReplayFixture, ExecutesBoneDemonMonsterMagicAutonomousMultiplayerAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterMagicAutonomousMultiplayerFixture(
-	    "test/fixtures/replay/gameplay-monster-magic-bone-demon-autonomous-multiplayer.json");
-}
-
-TEST(ReplayFixture, ExecutesLichMonsterMagicPrimaryShieldAgainstCSharpCheckpoints)
-{
-	std::ifstream file("test/fixtures/replay/gameplay-monster-magic-primary-shield.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -16510,14 +14556,9 @@ TEST(ReplayFixture, ExecutesLichMonsterMagicPrimaryShieldAgainstCSharpCheckpoint
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesLichMonsterMagicPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesLichMonsterMagicPrimaryWarriorBlockChanceAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-magic-primary-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -16560,14 +14601,9 @@ TEST(ReplayFixture, ExecutesLichMonsterMagicPrimaryWarriorBlockChanceAgainstCSha
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesLichMonsterMagicPrimaryResistanceAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesLichMonsterMagicPrimaryResistanceAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-magic-primary-resistance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -16609,14 +14645,9 @@ TEST(ReplayFixture, ExecutesLichMonsterMagicPrimaryResistanceAgainstCSharpCheckp
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesLichMonsterMagicPrimaryNaturalResistanceAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesLichMonsterMagicPrimaryNaturalResistanceAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-magic-primary-natural-resistance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -16659,14 +14690,9 @@ TEST(ReplayFixture, ExecutesLichMonsterMagicPrimaryNaturalResistanceAgainstCShar
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesLichMonsterMagicPrimaryBlockAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesLichMonsterMagicPrimaryBlockAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-magic-primary-block.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -16710,66 +14736,9 @@ TEST(ReplayFixture, ExecutesLichMonsterMagicPrimaryBlockAgainstCSharpCheckpoints
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesLichMonsterMagicPrimaryMonkBlockAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesLichMonsterMagicPrimaryMonkBlockAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-magic-primary-monk-block.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
-	ASSERT_TRUE(fixture.initialProjectiles.empty());
-
-	ReplayFixtureExecutionState state;
-	state.life = fixture.initialState.life;
-	state.lifeMaximum = fixture.initialState.lifeMaximum;
-	state.mana = fixture.initialState.mana;
-	state.manaMaximum = fixture.initialState.manaMaximum;
-	state.memorizedSpells = fixture.initialState.memorizedSpells;
-	state.positionX = fixture.initialState.positionX;
-	state.positionY = fixture.initialState.positionY;
-	state.levelId = fixture.initialState.levelId;
-	state.characterClassId = static_cast<uint32_t>(fixture.initialState.characterClass);
-	state.characterLevel = fixture.initialState.characterLevel;
-	state.attributes[4] = fixture.initialState.dexterity;
-	state.attributes[5] = fixture.initialState.dexterity;
-	state.combatTargetEntityId = fixture.initialState.combatTargetEntityId;
-	state.combatTargetLevelId = fixture.initialState.combatTargetLevelId;
-	state.combatTargetPositionX = fixture.initialState.combatTargetPositionX;
-	state.combatTargetPositionY = fixture.initialState.combatTargetPositionY;
-	state.combatTargetHitPoints = fixture.initialState.combatTargetHitPoints;
-	state.combatTargetMaxHitPoints = fixture.initialState.combatTargetMaxHitPoints;
-	state.combatTargetAggroRange = fixture.initialState.combatTargetAggroRange;
-	state.combatTargetMonsterLevel = fixture.initialState.combatTargetMonsterLevel;
-	state.combatTargetNativeAi = fixture.initialState.combatTargetNativeAi;
-	state.combatTargetMonsterId = fixture.initialState.combatTargetMonsterId;
-	state.combatTargetMinDamage = fixture.initialState.combatTargetMinDamage;
-	state.combatTargetMaxDamage = fixture.initialState.combatTargetMaxDamage;
-
-	ReplayFixtureExecutionResult result;
-	ASSERT_TRUE(ExecuteReplayFixture(fixture, state, result, error)) << error;
-	ASSERT_EQ(result.transitions.size(), 1U);
-	EXPECT_TRUE(result.transitions[0].accepted);
-	EXPECT_EQ(state.lastAppliedTick, 27U);
-	EXPECT_EQ(state.life, 6400);
-	EXPECT_EQ(state.mana, 6000);
-	EXPECT_EQ(state.combatMode, 6U);
-	EXPECT_EQ(state.combatModeEndTick, 31U);
-	ASSERT_EQ(state.projectiles.size(), 1U);
-	EXPECT_EQ(state.projectiles[0].behavior, 50);
-	EXPECT_EQ(state.projectiles[0].phase, 1);
-	EXPECT_EQ(state.projectiles[0].remainingTicks, 1U);
-	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
-}
-
-TEST(ReplayFixture, ExecutesLichMonsterMagicPrimaryMonkOneHandedBlockAgainstCSharpCheckpoints)
-{
-	std::ifstream file("test/fixtures/replay/gameplay-monster-magic-primary-monk-one-handed-block.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
-	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -16814,14 +14783,56 @@ TEST(ReplayFixture, ExecutesLichMonsterMagicPrimaryMonkOneHandedBlockAgainstCSha
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesLichMonsterMagicPrimaryMonkTwoHandedNoBlockAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesLichMonsterMagicPrimaryMonkOneHandedBlockAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-magic-primary-monk-two-handed-no-block.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
+	ASSERT_TRUE(fixture.initialProjectiles.empty());
+
+	ReplayFixtureExecutionState state;
+	state.life = fixture.initialState.life;
+	state.lifeMaximum = fixture.initialState.lifeMaximum;
+	state.mana = fixture.initialState.mana;
+	state.manaMaximum = fixture.initialState.manaMaximum;
+	state.memorizedSpells = fixture.initialState.memorizedSpells;
+	state.positionX = fixture.initialState.positionX;
+	state.positionY = fixture.initialState.positionY;
+	state.levelId = fixture.initialState.levelId;
+	state.characterClassId = static_cast<uint32_t>(fixture.initialState.characterClass);
+	state.characterLevel = fixture.initialState.characterLevel;
+	state.attributes[4] = fixture.initialState.dexterity;
+	state.attributes[5] = fixture.initialState.dexterity;
+	state.combatTargetEntityId = fixture.initialState.combatTargetEntityId;
+	state.combatTargetLevelId = fixture.initialState.combatTargetLevelId;
+	state.combatTargetPositionX = fixture.initialState.combatTargetPositionX;
+	state.combatTargetPositionY = fixture.initialState.combatTargetPositionY;
+	state.combatTargetHitPoints = fixture.initialState.combatTargetHitPoints;
+	state.combatTargetMaxHitPoints = fixture.initialState.combatTargetMaxHitPoints;
+	state.combatTargetAggroRange = fixture.initialState.combatTargetAggroRange;
+	state.combatTargetMonsterLevel = fixture.initialState.combatTargetMonsterLevel;
+	state.combatTargetNativeAi = fixture.initialState.combatTargetNativeAi;
+	state.combatTargetMonsterId = fixture.initialState.combatTargetMonsterId;
+	state.combatTargetMinDamage = fixture.initialState.combatTargetMinDamage;
+	state.combatTargetMaxDamage = fixture.initialState.combatTargetMaxDamage;
+
+	ReplayFixtureExecutionResult result;
+	ASSERT_TRUE(ExecuteReplayFixture(fixture, state, result, error)) << error;
+	ASSERT_EQ(result.transitions.size(), 1U);
+	EXPECT_TRUE(result.transitions[0].accepted);
+	EXPECT_EQ(state.lastAppliedTick, 27U);
+	EXPECT_EQ(state.life, 6400);
+	EXPECT_EQ(state.mana, 6000);
+	EXPECT_EQ(state.combatMode, 6U);
+	EXPECT_EQ(state.combatModeEndTick, 31U);
+	ASSERT_EQ(state.projectiles.size(), 1U);
+	EXPECT_EQ(state.projectiles[0].behavior, 50);
+	EXPECT_EQ(state.projectiles[0].phase, 1);
+	EXPECT_EQ(state.projectiles[0].remainingTicks, 1U);
+	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
+}
+
+REPLAY_CHECK(ExecutesLichMonsterMagicPrimaryMonkTwoHandedNoBlockAgainstCSharpCheckpoints)
+{
+	std::string error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -16866,14 +14877,9 @@ TEST(ReplayFixture, ExecutesLichMonsterMagicPrimaryMonkTwoHandedNoBlockAgainstCS
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesBoneDemonMonsterMagicAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesBoneDemonMonsterMagicAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-magic-bone-demon.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -16913,14 +14919,9 @@ TEST(ReplayFixture, ExecutesBoneDemonMonsterMagicAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesArchLichMonsterMagicAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesArchLichMonsterMagicAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-magic-arch-lich.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -16960,14 +14961,9 @@ TEST(ReplayFixture, ExecutesArchLichMonsterMagicAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesPsychorbMonsterMagicAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesPsychorbMonsterMagicAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-magic-psychorb.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -17007,14 +15003,9 @@ TEST(ReplayFixture, ExecutesPsychorbMonsterMagicAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesNecromorbMonsterMagicAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesNecromorbMonsterMagicAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-magic-necromorb.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -17054,14 +15045,9 @@ TEST(ReplayFixture, ExecutesNecromorbMonsterMagicAgainstCSharpCheckpoints)
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesLichMonsterMagicMissAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesLichMonsterMagicMissAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-magic-miss.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
 	ReplayFixtureExecutionState state;
@@ -17136,18 +15122,12 @@ void PopulateReplaySecondaryEquipment(
 	}
 }
 
-void ExecuteMonsterMagicSecondaryImpactFixture(
-    const char *path,
-    int32_t expectedSecondaryLife = 6144,
-    int32_t expectedSecondaryMana = 0,
-    bool expectedSecondaryManaShieldActive = false)
+REPLAY_CHECK_ARGS(ExecuteMonsterMagicSecondaryImpactFixture,
+    int32_t expectedSecondaryLife,
+    int32_t expectedSecondaryMana,
+    bool expectedSecondaryManaShieldActive)
 {
-	std::ifstream file(path);
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -17217,55 +15197,9 @@ void ExecuteMonsterMagicSecondaryImpactFixture(
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesLichMonsterMagicSecondaryImpactAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesLichMonsterMagicSecondaryBlockAgainstCSharpCheckpoints)
 {
-	ExecuteMonsterMagicSecondaryImpactFixture("test/fixtures/replay/gameplay-monster-magic-secondary-impact.json");
-}
-
-TEST(ReplayFixture, ExecutesBoneDemonMonsterMagicSecondaryImpactAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterMagicSecondaryImpactFixture("test/fixtures/replay/gameplay-monster-magic-bone-demon-secondary-impact.json");
-}
-
-TEST(ReplayFixture, ExecutesArchLichMonsterMagicSecondaryImpactAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterMagicSecondaryImpactFixture("test/fixtures/replay/gameplay-monster-magic-arch-lich-secondary-impact.json");
-}
-
-TEST(ReplayFixture, ExecutesPsychorbMonsterMagicSecondaryImpactAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterMagicSecondaryImpactFixture("test/fixtures/replay/gameplay-monster-magic-psychorb-secondary-impact.json");
-}
-
-TEST(ReplayFixture, ExecutesNecromorbMonsterMagicSecondaryImpactAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterMagicSecondaryImpactFixture("test/fixtures/replay/gameplay-monster-magic-necromorb-secondary-impact.json");
-}
-
-TEST(ReplayFixture, ExecutesLichMonsterMagicSecondaryGetHitAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterMagicSecondaryImpactFixture(
-	    "test/fixtures/replay/gameplay-monster-magic-secondary-get-hit.json",
-	    6016);
-}
-
-TEST(ReplayFixture, ExecutesLichMonsterMagicSecondaryResistanceAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterMagicSecondaryImpactFixture(
-	    "test/fixtures/replay/gameplay-monster-magic-secondary-resistance.json",
-	    6400,
-	    5878,
-	    true);
-}
-
-TEST(ReplayFixture, ExecutesLichMonsterMagicSecondaryBlockAgainstCSharpCheckpoints)
-{
-	std::ifstream file("test/fixtures/replay/gameplay-monster-magic-secondary-block.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -17325,14 +15259,9 @@ TEST(ReplayFixture, ExecutesLichMonsterMagicSecondaryBlockAgainstCSharpCheckpoin
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-void ExecuteMonsterMagicSecondaryWarriorBlockChanceFixture(const char *fixturePath)
+REPLAY_CHECK(ExecuteMonsterMagicSecondaryWarriorBlockChanceFixture)
 {
-	std::ifstream file(fixturePath);
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -17396,38 +15325,9 @@ void ExecuteMonsterMagicSecondaryWarriorBlockChanceFixture(const char *fixturePa
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesArchLichMonsterMagicSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesLichMonsterMagicSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
 {
-	ExecuteMonsterMagicSecondaryWarriorBlockChanceFixture(
-	    "test/fixtures/replay/gameplay-monster-magic-arch-lich-secondary-warrior-block-chance.json");
-}
-
-TEST(ReplayFixture, ExecutesPsychorbMonsterMagicSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterMagicSecondaryWarriorBlockChanceFixture(
-	    "test/fixtures/replay/gameplay-monster-magic-psychorb-secondary-warrior-block-chance.json");
-}
-
-TEST(ReplayFixture, ExecutesNecromorbMonsterMagicSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterMagicSecondaryWarriorBlockChanceFixture(
-	    "test/fixtures/replay/gameplay-monster-magic-necromorb-secondary-warrior-block-chance.json");
-}
-
-TEST(ReplayFixture, ExecutesBoneDemonMonsterMagicSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
-{
-	ExecuteMonsterMagicSecondaryWarriorBlockChanceFixture(
-	    "test/fixtures/replay/gameplay-monster-magic-bone-demon-secondary-warrior-block-chance.json");
-}
-
-TEST(ReplayFixture, ExecutesLichMonsterMagicSecondaryWarriorBlockChanceAgainstCSharpCheckpoints)
-{
-	std::ifstream file("test/fixtures/replay/gameplay-monster-magic-secondary-warrior-block-chance.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -17487,14 +15387,9 @@ TEST(ReplayFixture, ExecutesLichMonsterMagicSecondaryWarriorBlockChanceAgainstCS
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesLichMonsterMagicSecondaryMonkBlockAgainstCSharpCheckpoints)
+REPLAY_CHECK(ExecutesLichMonsterMagicSecondaryMonkBlockAgainstCSharpCheckpoints)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-monster-magic-secondary-monk-block.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 	ASSERT_TRUE(fixture.initialState.secondaryPlayer.defined);
 	ASSERT_TRUE(fixture.initialProjectiles.empty());
 
@@ -17554,14 +15449,9 @@ TEST(ReplayFixture, ExecutesLichMonsterMagicSecondaryMonkBlockAgainstCSharpCheck
 	EXPECT_EQ(ComputeReplayFixtureStateHash(state), fixture.checkpoints.back().stateSha256);
 }
 
-TEST(ReplayFixture, ExecutesStatusExpiryByAuthoritativeTick)
+REPLAY_CHECK(ExecutesStatusExpiryByAuthoritativeTick)
 {
-	std::ifstream file("test/fixtures/replay/gameplay-status-expiry.json");
-	ASSERT_TRUE(file.good());
-	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	ReplayFixture fixture;
 	std::string error;
-	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
 
 	ReplayFixtureExecutionState state;
 	state.life = fixture.initialState.life;
@@ -17590,6 +15480,85 @@ TEST(ReplayFixture, RejectsMalformedJson)
 
 	EXPECT_FALSE(ParseReplayFixture(R"({ "format_version": 1, "commands": [ })", fixture, error));
 	EXPECT_FALSE(error.empty());
+}
+
+std::vector<std::string_view> SplitReplayManifestField(std::string_view field, char separator)
+{
+	std::vector<std::string_view> parts;
+	size_t next;
+	while ((next = field.find(separator)) != std::string_view::npos) {
+		parts.push_back(field.substr(0, next));
+		field.remove_prefix(next + 1);
+	}
+	parts.push_back(field);
+	return parts;
+}
+
+void RunNativeReplayChecks(const std::filesystem::path &path, std::string_view checks, std::set<std::string_view> &usedChecks)
+{
+	std::ifstream file(path);
+	ASSERT_TRUE(file.good()) << path;
+	const std::string json((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	ReplayFixture fixture;
+	std::string error;
+	ASSERT_TRUE(ParseReplayFixture(json, fixture, error)) << error;
+
+	for (const auto check : SplitReplayManifestField(checks, ';')) {
+		SCOPED_TRACE(std::string(check));
+		const auto fields = SplitReplayManifestField(check, '|');
+		const auto it = ReplayChecks().find(fields.front());
+		if (it == ReplayChecks().end()) {
+			ADD_FAILURE() << "Unknown native replay check '" << fields.front() << "'.";
+			continue;
+		}
+
+		usedChecks.insert(it->first);
+		it->second({ fixture, json }, fields);
+	}
+}
+
+TEST(ReplayFixture, RunsNativeExpectationsForEveryFixture)
+{
+	const std::filesystem::path directory("test/fixtures/replay");
+	std::ifstream manifest("test/fixtures/replay-manifest.tsv", std::ios::binary);
+	ASSERT_TRUE(manifest.good());
+	std::string line;
+	ASSERT_TRUE(std::getline(manifest, line));
+	if (line.ends_with('\r'))
+		line.pop_back();
+	ASSERT_EQ(line, "fixture\tnative\tmanaged");
+	ASSERT_TRUE(std::filesystem::is_directory(directory));
+
+	std::set<std::string> fixtures;
+	for (const auto &entry : std::filesystem::recursive_directory_iterator(directory)) {
+		if (entry.is_regular_file() && entry.path().extension() == ".json")
+			fixtures.insert(entry.path().lexically_relative(directory).generic_string());
+	}
+
+	std::set<std::string_view> usedChecks;
+	while (std::getline(manifest, line)) {
+		if (line.ends_with('\r'))
+			line.pop_back();
+		const auto fields = SplitReplayManifestField(line, '\t');
+		if (fields.size() != 3 || std::any_of(fields.begin(), fields.end(), [](std::string_view field) { return field.empty(); })) {
+			ADD_FAILURE() << "Invalid replay manifest row '" << line << "'.";
+			continue;
+		}
+		const std::string path(fields[0]);
+		SCOPED_TRACE(path);
+		if (fixtures.erase(path) != 1) {
+			ADD_FAILURE() << "Missing or repeated replay fixture.";
+			continue;
+		}
+		RunNativeReplayChecks(directory / path, fields[1], usedChecks);
+	}
+	EXPECT_TRUE(manifest.eof());
+	for (const auto &path : fixtures)
+		ADD_FAILURE() << "Unregistered replay fixture '" << path << "'.";
+	for (const auto &[name, check] : ReplayChecks()) {
+		if (!usedChecks.contains(name))
+			ADD_FAILURE() << "Unregistered native replay check '" << name << "'.";
+	}
 }
 
 } // namespace

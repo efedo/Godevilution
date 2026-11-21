@@ -32,15 +32,6 @@ jobs:
           8.0.x
           10.0.x
 
-    - name: Verify shared replay fixture registration
-      shell: bash
-      run: |
-        find test/fixtures/replay -type f -name '*.json' -printf '%P\n' | sort > /tmp/replay-fixtures.expected
-        grep -oE 'replay/[^[:space:]"<]+\.json' test/Fixtures.cmake | sed 's#^replay/##' | sort > /tmp/replay-fixtures.native
-        grep -oE 'replay/[^[:space:]"<]+\.json' server/tests/Devilution.Server.Tests/Devilution.Server.Tests.csproj | sed 's#^replay/##' | sort > /tmp/replay-fixtures.server
-        diff -u /tmp/replay-fixtures.expected /tmp/replay-fixtures.native
-        diff -u /tmp/replay-fixtures.expected /tmp/replay-fixtures.server
-
     - name: Verify shipped content contract documentation
       run: python3 tools/validate_content_contract.py
 

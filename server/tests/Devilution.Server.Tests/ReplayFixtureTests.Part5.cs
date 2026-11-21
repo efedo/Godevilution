@@ -12,14 +12,9 @@ namespace Devilution.Server.Tests;
 
 public sealed partial class ReplayFixtureTests
 {
-    [Fact]
-    public void GameplayMultiplayerSecondaryItemDropProjectsNativeParticipantState()
+    [ReplayCheck]
+    private static void GameplayMultiplayerSecondaryItemDropProjectsNativeParticipantState(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-multiplayer-secondary-item-drop.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var executor = new StoreSimulationExecutor(
             new StoreCatalog(),
             fixture.InitialState.Gold,
@@ -52,10 +47,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void WarpFixtureMatchesNativeLevelTransitionAndVisitedState()
+    [ReplayCheck]
+    private static void WarpFixtureMatchesNativeLevelTransitionAndVisitedState(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-warp-resolution.json");
         var initial = fixture.InitialState;
         var world = new AuthoritativeWorld();
         world.AddLevel(new AuthoritativeLevel(initial.LevelId, 5, 5));
@@ -105,10 +99,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GolemFixtureMatchesNativeSummonState()
+    [ReplayCheck]
+    private static void GolemFixtureMatchesNativeSummonState(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-golem-resolution.json");
         var initial = fixture.InitialState;
         var spells = LoadBaseSpells(fixture);
         var executor = new StoreSimulationExecutor(
@@ -165,10 +158,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void SecondaryGolemFixtureMatchesNativeSummonOwnerAndResources()
+    [ReplayCheck]
+    private static void SecondaryGolemFixtureMatchesNativeSummonOwnerAndResources(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-golem-secondary-summon.json");
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var classes = AuthoritativePlayerClassCatalog.LoadTsv(
@@ -238,10 +230,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(1058065735U, result.FinalSnapshot.RandomState);
     }
 
-    [Fact]
-    public void JesterFireboltFixtureMatchesNativeDispatchState()
+    [ReplayCheck]
+    private static void JesterFireboltFixtureMatchesNativeDispatchState(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-jester-firebolt-resolution.json");
         var initial = fixture.InitialState;
         var spells = LoadBaseSpells(fixture);
         var executor = new StoreSimulationExecutor(
@@ -288,10 +279,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void TownPortalFixtureMatchesNativeDynamicPortalState()
+    [ReplayCheck]
+    private static void TownPortalFixtureMatchesNativeDynamicPortalState(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-town-portal-resolution.json");
         var initial = fixture.InitialState;
         var spells = LoadBaseSpells(fixture);
         var world = new AuthoritativeWorld();
@@ -340,10 +330,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void TelekinesisWorldItemFixtureMatchesNativePickupAndManaCost()
+    [ReplayCheck]
+    private static void TelekinesisWorldItemFixtureMatchesNativePickupAndManaCost(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-telekinesis-world-item.json");
         var initial = fixture.InitialState;
         var spells = LoadBaseSpells(fixture);
         var world = new AuthoritativeWorld();
@@ -398,10 +387,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void TelekinesisObjectFixtureMatchesNativeActivationAndManaCost()
+    [ReplayCheck]
+    private static void TelekinesisObjectFixtureMatchesNativeActivationAndManaCost(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-telekinesis-object.json");
         var initial = fixture.InitialState;
         var spells = LoadBaseSpells(fixture);
         var world = new AuthoritativeWorld();
@@ -447,10 +435,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void TelekinesisMonsterFixtureMatchesNativeKnockbackAndManaCost()
+    [ReplayCheck]
+    private static void TelekinesisMonsterFixtureMatchesNativeKnockbackAndManaCost(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-telekinesis-monster-knockback.json");
         var initial = fixture.InitialState;
         var spells = LoadBaseSpells(fixture);
         var target = new AuthoritativeCombatTarget(
@@ -496,10 +483,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void TelekinesisInvalidTargetFixturePreservesWorldItemAndMana()
+    [ReplayCheck]
+    private static void TelekinesisInvalidTargetFixturePreservesWorldItemAndMana(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-telekinesis-invalid-target.json");
         var initial = fixture.InitialState;
         var spells = LoadBaseSpells(fixture);
         var world = new AuthoritativeWorld();
@@ -552,10 +538,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void TelekinesisInsufficientManaFixturePreservesWorldItemAndMana()
+    [ReplayCheck]
+    private static void TelekinesisInsufficientManaFixturePreservesWorldItemAndMana(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-telekinesis-insufficient-mana.json");
         var initial = fixture.InitialState;
         var spells = LoadBaseSpells(fixture);
         var world = new AuthoritativeWorld();
@@ -608,10 +593,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void TelekinesisUnmemorizedFixtureRejectsWithoutChangingWorldState()
+    [ReplayCheck]
+    private static void TelekinesisUnmemorizedFixtureRejectsWithoutChangingWorldState(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-telekinesis-unmemorized.json");
         var initial = fixture.InitialState;
         var spells = LoadBaseSpells(fixture);
         var world = new AuthoritativeWorld();
@@ -662,10 +646,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void CounselorDelayFixtureMatchesNativeState()
+    [ReplayCheck]
+    private static void CounselorDelayFixtureMatchesNativeState(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-counselor-delay.json");
         var executor = CreateCounselorExecutor(fixture);
         var result = ReplayFixtureExecutor.Execute(
             fixture,
@@ -683,10 +666,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void CounselorRetreatFixtureMatchesNativeMovementAndCountdown()
+    [ReplayCheck]
+    private static void CounselorRetreatFixtureMatchesNativeMovementAndCountdown(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-counselor-retreat.json");
         var executor = CreateCounselorExecutor(fixture);
         var result = ReplayFixtureExecutor.Execute(
             fixture,
@@ -705,10 +687,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void CounselorMultiplayerTargetSelectionMatchesNative()
+    [ReplayCheck]
+    private static void CounselorMultiplayerTargetSelectionMatchesNative(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-counselor-multiplayer-target.json");
         var executor = CreateCounselorExecutor(fixture);
         var result = ReplayFixtureExecutor.Execute(
             fixture,
@@ -732,10 +713,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void CounselorAutonomousMultiplayerSeededDelayMatchesNativeAiStream()
+    [ReplayCheck]
+    private static void CounselorAutonomousMultiplayerSeededDelayMatchesNativeAiStream(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-counselor-autonomous-multiplayer.json");
         var executor = CreateCounselorExecutor(fixture, useSeededState: true);
         var result = ReplayFixtureExecutor.Execute(
             fixture,
@@ -757,10 +737,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void ZharMultiplayerTargetSelectionMatchesNativeCounselorAlias()
+    [ReplayCheck]
+    private static void ZharMultiplayerTargetSelectionMatchesNativeCounselorAlias(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-zhar-multiplayer-target.json");
         var executor = CreateCounselorExecutor(fixture);
         var result = ReplayFixtureExecutor.Execute(
             fixture,
@@ -784,10 +763,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void LazarusMultiplayerTargetSelectionMatchesNativeCounselorAlias()
+    [ReplayCheck]
+    private static void LazarusMultiplayerTargetSelectionMatchesNativeCounselorAlias(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-lazarus-multiplayer-target.json");
         var executor = CreateCounselorExecutor(fixture);
         var result = ReplayFixtureExecutor.Execute(
             fixture,
@@ -811,10 +789,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void LachdananRemainsNonCombatDuringReplay()
+    [ReplayCheck]
+    private static void LachdananRemainsNonCombatDuringReplay(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-lachdanan-non-combat.json");
         var executor = CreateCounselorExecutor(fixture);
         var result = ReplayFixtureExecutor.Execute(
             fixture,
@@ -832,10 +809,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void FireManRemainsNonCombatDuringReplay()
+    [ReplayCheck]
+    private static void FireManRemainsNonCombatDuringReplay(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-fireman-non-combat.json");
         var executor = CreateCounselorExecutor(fixture);
         var result = ReplayFixtureExecutor.Execute(
             fixture,
@@ -853,14 +829,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayMultiplayerSecondaryItemPickupMatchesNativeParticipantHash()
+    [ReplayCheck]
+    private static void GameplayMultiplayerSecondaryItemPickupMatchesNativeParticipantHash(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-multiplayer-secondary-item-pickup.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var itemState = AuthoritativeItemState.Empty with {
             ItemType = 1,
             ItemIndex = 1,
@@ -913,14 +884,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayMultiplayerSecondaryItemPickupWithExistingItemMatchesNativeParticipantHash()
+    [ReplayCheck]
+    private static void GameplayMultiplayerSecondaryItemPickupWithExistingItemMatchesNativeParticipantHash(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-multiplayer-secondary-item-pickup-with-existing-item.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var itemState = AuthoritativeItemState.Empty with {
             ItemType = 1,
             ItemIndex = 1,
@@ -969,14 +935,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayMultiplayerSecondaryItemPickupOverflowMatchesNativeParticipantHash()
+    [ReplayCheck]
+    private static void GameplayMultiplayerSecondaryItemPickupOverflowMatchesNativeParticipantHash(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-multiplayer-secondary-item-pickup-overflow.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var itemState = AuthoritativeItemState.Empty with {
             ItemType = 1,
             ItemIndex = 1,
@@ -1028,14 +989,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayMultiplayerSecondaryHeldItemPickupReplacesCursorAtPickupOrigin()
+    [ReplayCheck]
+    private static void GameplayMultiplayerSecondaryHeldItemPickupReplacesCursorAtPickupOrigin(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-multiplayer-secondary-held-item-pickup-replacement.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var itemState = AuthoritativeItemState.Empty with {
             ItemType = 1,
             ItemIndex = 1,
@@ -1087,14 +1043,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(fixture.Checkpoints[0].StateSha256, result.Checkpoints[0].ActualStateSha256);
     }
 
-    [Fact]
-    public void GameplayMultiplayerSecondaryHeldItemPickupOnOccupiedTileIsRejected()
+    [ReplayCheck]
+    private static void GameplayMultiplayerSecondaryHeldItemPickupOnOccupiedTileIsRejected(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-multiplayer-secondary-held-item-pickup-rejection.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var itemState = AuthoritativeItemState.Empty with {
             ItemType = 1,
             ItemIndex = 1,
@@ -1147,14 +1098,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayMultiplayerSecondaryGoldPickupMatchesNativeParticipantHash()
+    [ReplayCheck]
+    private static void GameplayMultiplayerSecondaryGoldPickupMatchesNativeParticipantHash(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-multiplayer-secondary-gold-pickup.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var itemState = AuthoritativeItemState.Empty with {
             ItemType = 11,
             ItemIndex = 0,
@@ -1204,14 +1150,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayMultiplayerSecondaryGoldPickupRejectsMalformedStack()
+    [ReplayCheck]
+    private static void GameplayMultiplayerSecondaryGoldPickupRejectsMalformedStack(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-multiplayer-secondary-gold-pickup-malformed.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var itemState = AuthoritativeItemState.Empty with {
             ItemType = 11,
             ItemIndex = 0,
@@ -1258,14 +1199,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Single(result.FinalSnapshot.WorldItems);
     }
 
-    [Fact]
-    public void GameplayMultiplayerSecondaryGoldPickupRejectsWalletOverflow()
+    [ReplayCheck]
+    private static void GameplayMultiplayerSecondaryGoldPickupRejectsWalletOverflow(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-multiplayer-secondary-gold-pickup-overflow.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var itemState = AuthoritativeItemState.Empty with {
             ItemType = 11,
             ItemIndex = 0,
@@ -1312,14 +1248,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Single(result.FinalSnapshot.WorldItems);
     }
 
-    [Fact]
-    public void GameplayMultiplayerSecondaryAttackMatchesNativeParticipantHash()
+    [ReplayCheck]
+    private static void GameplayMultiplayerSecondaryAttackMatchesNativeParticipantHash(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-multiplayer-secondary-attack.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var target = new AuthoritativeCombatTarget(
             fixture.InitialState.CombatTargetEntityId,
             fixture.InitialState.CombatTargetPositionX,
@@ -1360,14 +1291,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayMonsterArrowResolutionMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayMonsterArrowResolutionMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-monster-arrow-resolution.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var target = new AuthoritativeCombatTarget(
             fixture.InitialState.CombatTargetEntityId,
             fixture.InitialState.CombatTargetPositionX,
@@ -1430,14 +1356,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void HellfireBoneSpiritSecondaryWarriorBlocksAtClassChance()
+    [ReplayCheck]
+    private static void HellfireBoneSpiritSecondaryWarriorBlocksAtClassChance(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-bone-spirit-hellfire-secondary-warrior-block-chance.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadBaseSpells(fixture);
         var classes = AuthoritativePlayerClassCatalog.LoadTsv(
             "classes.tsv",

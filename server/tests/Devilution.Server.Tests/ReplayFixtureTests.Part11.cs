@@ -12,14 +12,9 @@ namespace Devilution.Server.Tests;
 
 public sealed partial class ReplayFixtureTests
 {
-    [Fact]
-    public void GameplayMultiplayerMonsterArrowVolleyRoutesBothImpactsDeterministically()
+    [ReplayCheck]
+    private static void GameplayMultiplayerMonsterArrowVolleyRoutesBothImpactsDeterministically(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-multiplayer-monster-arrow-volley.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var target = new AuthoritativeCombatTarget(
             fixture.InitialState.CombatTargetEntityId,
             fixture.InitialState.CombatTargetPositionX,
@@ -85,14 +80,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayMultiplayerMonsterArrowVolleyContinuesAfterBothParticipantSavesRestore()
+    [ReplayCheck]
+    private static void GameplayMultiplayerMonsterArrowVolleyContinuesAfterBothParticipantSavesRestore(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-multiplayer-monster-arrow-volley.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var target = new AuthoritativeCombatTarget(
             fixture.InitialState.CombatTargetEntityId,
             fixture.InitialState.CombatTargetPositionX,
@@ -178,11 +168,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Empty(restoredAfterImpact.Projectiles);
     }
 
-    [Fact]
-    public void GameplayStatusExpiryFixtureAdvancesEffectsByAuthoritativeTick()
+    [ReplayCheck]
+    private static void GameplayStatusExpiryFixtureAdvancesEffectsByAuthoritativeTick(ReplayFixture fixture)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "gameplay-status-expiry.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var spells = LoadReplaySpells(fixture, "status-expiry");
         var executor = new StoreSimulationExecutor(
             new StoreCatalog(),
@@ -327,14 +315,10 @@ public sealed partial class ReplayFixtureTests
         Assert.Throws<InvalidDataException>(() => ReplayFixtureLoader.Load("{\"format_version\":1}"));
     }
 
-    [Fact]
-    public void SecondaryReplayParticipantRejectsUnsupportedCommand()
+    [ReplayCheck]
+    private static void SecondaryReplayParticipantRejectsUnsupportedCommand(ReplayCheckInput input)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-multiplayer-autonomous-tick.json");
-        var json = File.ReadAllText(path)
+        var json = input.Json
             .Replace("\"kind\": \"Move\"", "\"kind\": \"OpenStore\"", StringComparison.Ordinal);
 
         var exception = Assert.Throws<InvalidDataException>(
@@ -345,14 +329,10 @@ public sealed partial class ReplayFixtureTests
             exception.Message);
     }
 
-    [Fact]
-    public void InitialLifeMaximumBelowCurrentLifeIsRejected()
+    [ReplayCheck]
+    private static void InitialLifeMaximumBelowCurrentLifeIsRejected(ReplayCheckInput input)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-healing-resolution.json");
-        var json = File.ReadAllText(path)
+        var json = input.Json
             .Replace("\"life_maximum\": 5000", "\"life_maximum\": 999", StringComparison.Ordinal);
 
         var exception = Assert.Throws<InvalidDataException>(
@@ -363,14 +343,10 @@ public sealed partial class ReplayFixtureTests
             exception.Message);
     }
 
-    [Fact]
-    public void InvalidPlayerActionTimingIsRejected()
+    [ReplayCheck]
+    private static void InvalidPlayerActionTimingIsRejected(ReplayCheckInput input)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-player-action-lifecycle.json");
-        var json = File.ReadAllText(path)
+        var json = input.Json
             .Replace("\"walking_frames\": 8", "\"walking_frames\": 0", StringComparison.Ordinal);
 
         var exception = Assert.Throws<InvalidDataException>(
@@ -381,14 +357,10 @@ public sealed partial class ReplayFixtureTests
             exception.Message);
     }
 
-    [Fact]
-    public void InvalidPlayerDeathTimingIsRejected()
+    [ReplayCheck]
+    private static void InvalidPlayerDeathTimingIsRejected(ReplayCheckInput input)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-player-death-lifecycle.json");
-        var json = File.ReadAllText(path)
+        var json = input.Json
             .Replace("\"death_frames\": 20", "\"death_frames\": 128", StringComparison.Ordinal);
 
         var exception = Assert.Throws<InvalidDataException>(
@@ -399,14 +371,10 @@ public sealed partial class ReplayFixtureTests
             exception.Message);
     }
 
-    [Fact]
-    public void NegativeCombatTargetAttackDamageIsRejected()
+    [ReplayCheck]
+    private static void NegativeCombatTargetAttackDamageIsRejected(ReplayCheckInput input)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-player-death-lifecycle.json");
-        var json = File.ReadAllText(path)
+        var json = input.Json
             .Replace(
                 "\"combat_target_attack_damage\": 5",
                 "\"combat_target_attack_damage\": -1",
@@ -420,14 +388,10 @@ public sealed partial class ReplayFixtureTests
             exception.Message);
     }
 
-    [Fact]
-    public void InvalidCombatTargetFireResistanceIsRejected()
+    [ReplayCheck]
+    private static void InvalidCombatTargetFireResistanceIsRejected(ReplayCheckInput input)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-firebolt-resolution.json");
-        var json = File.ReadAllText(path)
+        var json = input.Json
             .Replace(
                 "\"combat_target_fire_resistance\": 25",
                 "\"combat_target_fire_resistance\": 101",
@@ -441,14 +405,10 @@ public sealed partial class ReplayFixtureTests
             exception.Message);
     }
 
-    [Fact]
-    public void InvalidCombatTargetLightningResistanceIsRejected()
+    [ReplayCheck]
+    private static void InvalidCombatTargetLightningResistanceIsRejected(ReplayCheckInput input)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-lightning-resolution.json");
-        var json = File.ReadAllText(path)
+        var json = input.Json
             .Replace(
                 "\"combat_target_lightning_resistance\": 25",
                 "\"combat_target_lightning_resistance\": 101",
@@ -462,14 +422,10 @@ public sealed partial class ReplayFixtureTests
             exception.Message);
     }
 
-    [Fact]
-    public void InvalidCombatTargetMagicResistanceIsRejected()
+    [ReplayCheck]
+    private static void InvalidCombatTargetMagicResistanceIsRejected(ReplayCheckInput input)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-flash-resolution.json");
-        var json = File.ReadAllText(path)
+        var json = input.Json
             .Replace(
                 "\"combat_target_magic_resistance\": 25",
                 "\"combat_target_magic_resistance\": 101",
@@ -483,14 +439,10 @@ public sealed partial class ReplayFixtureTests
             exception.Message);
     }
 
-    [Fact]
-    public void InvalidHorkDemonDelayIsRejected()
+    [ReplayCheck]
+    private static void InvalidHorkDemonDelayIsRejected(ReplayCheckInput input)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-hork-spawn-delay.json");
-        var json = File.ReadAllText(path)
+        var json = input.Json
             .Replace(
                 "\"combat_target_hork_demon_delay_ticks\": 2",
                 "\"combat_target_hork_demon_delay_ticks\": 1025",

@@ -10,13 +10,9 @@ namespace Devilution.Server.Tests;
 /** Executes a replay against the checked-in base store catalog. */
 public sealed partial class BaseContentReplayTests
 {
-    [Fact]
-    public void MonkSearchAbilityUsesBaseContentAndMatchesNativeAdditiveTimeline()
+    [ReplayCheck]
+    private static void MonkSearchAbilityUsesBaseContentAndMatchesNativeAdditiveTimeline(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-search-resolution.json")));
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
             "server",
@@ -74,13 +70,9 @@ public sealed partial class BaseContentReplayTests
                     $"tick {checkpoint.Tick}: {checkpoint.ActualStateSha256}")));
     }
 
-    [Fact]
-    public void TeleportUsesBaseContentAndMatchesNativeCrawlTimeline()
+    [ReplayCheck]
+    private static void TeleportUsesBaseContentAndMatchesNativeCrawlTimeline(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-teleport-resolution.json")));
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
             "server",
@@ -162,13 +154,9 @@ public sealed partial class BaseContentReplayTests
                     $"tick {checkpoint.Tick}: {checkpoint.ActualStateSha256}")));
     }
 
-    [Fact]
-    public void PhasingUsesBaseContentAndMatchesNativeRandomMovementTimeline()
+    [ReplayCheck]
+    private static void PhasingUsesBaseContentAndMatchesNativeRandomMovementTimeline(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-phasing-resolution.json")));
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
             "server",
@@ -237,13 +225,9 @@ public sealed partial class BaseContentReplayTests
                     $"tick {checkpoint.Tick}: {checkpoint.ActualStateSha256}")));
     }
 
-    [Fact]
-    public void ResurrectionUsesBaseContentAndMatchesNativeMultiplayerTimeline()
+    [ReplayCheck]
+    private static void ResurrectionUsesBaseContentAndMatchesNativeMultiplayerTimeline(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-resurrection-resolution.json")));
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
             "server",
@@ -312,13 +296,9 @@ public sealed partial class BaseContentReplayTests
                     $"tick {checkpoint.Tick}: {checkpoint.ActualStateSha256}")));
     }
 
-    [Fact]
-    public void HealOtherUsesBaseContentAndMatchesNativeMultiplayerTimeline()
+    [ReplayCheck]
+    private static void HealOtherUsesBaseContentAndMatchesNativeMultiplayerTimeline(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-heal-other-resolution.json")));
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
             "server",
@@ -387,13 +367,9 @@ public sealed partial class BaseContentReplayTests
                     $"tick {checkpoint.Tick}: {checkpoint.ActualStateSha256}")));
     }
 
-    [Fact]
-    public void PortalUseCreatesOneTickNewLevelBarrier()
+    [ReplayCheck]
+    private static void PortalUseCreatesOneTickNewLevelBarrier(ReplayFixture fixture)
     {
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-player-level-transition.json")));
         var contentRoot = Path.Combine(
             FindRepositoryRoot(),
             "server",

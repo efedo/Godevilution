@@ -12,14 +12,9 @@ namespace Devilution.Server.Tests;
 
 public sealed partial class ReplayFixtureTests
 {
-    [Fact]
-    public void GameplayGargoyleAvoidanceMoveMatchesNativeAdmission()
+    [ReplayCheck]
+    private static void GameplayGargoyleAvoidanceMoveMatchesNativeAdmission(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-gargoyle-avoidance-move.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -78,14 +73,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySkeletonMeleeDelayMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplaySkeletonMeleeDelayMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-skeleton-melee-delay.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -134,14 +124,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySecondaryMonsterNativeAiSeedMatchesNativeImpactLifecycle()
+    [ReplayCheck]
+    private static void GameplaySecondaryMonsterNativeAiSeedMatchesNativeImpactLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-multiplayer-secondary-monster-native-ai-seed-impact.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -189,14 +174,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySkeletonMeleeAttackDelayMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplaySkeletonMeleeAttackDelayMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-skeleton-melee-attack-delay.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -246,10 +226,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySkeletonMeleeTargetsNearestMultiplayerParticipant()
+    [ReplayCheck]
+    private static void GameplaySkeletonMeleeTargetsNearestMultiplayerParticipant(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-skeleton-melee-multiplayer-target.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -302,10 +281,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySkeletonMeleeAutonomousMultiplayerAttackMatchesNative()
+    [ReplayCheck]
+    private static void GameplaySkeletonMeleeAutonomousMultiplayerAttackMatchesNative(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-skeleton-melee-autonomous-multiplayer.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -360,10 +338,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySkeletonMeleeSpecialAttackAppliesEquipmentEffects()
+    [ReplayCheck]
+    private static void GameplaySkeletonMeleeSpecialAttackAppliesEquipmentEffects(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-skeleton-melee-equipment-effects.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -409,10 +386,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySkeletonMeleePrimaryAppliesReflectAndManaShield()
+    [ReplayCheck]
+    private static void GameplaySkeletonMeleePrimaryAppliesReflectAndManaShield(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-skeleton-melee-primary-shields.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -474,10 +450,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySkeletonKingTargetsNearestMultiplayerParticipant()
+    [ReplayCheck]
+    private static void GameplaySkeletonKingTargetsNearestMultiplayerParticipant(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-skeleton-king-multiplayer-target.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -527,10 +502,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySkeletonKingAutonomousMultiplayerMeleeMatchesNativeCheckpoint()
+    [ReplayCheck]
+    private static void GameplaySkeletonKingAutonomousMultiplayerMeleeMatchesNativeCheckpoint(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-skeleton-king-autonomous-multiplayer.json");
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var target = new AuthoritativeCombatTarget(
@@ -583,10 +557,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySnotspillUsesSkeletonAiAliasAgainstNativeCheckpoints()
+    [ReplayCheck]
+    private static void GameplaySnotspillUsesSkeletonAiAliasAgainstNativeCheckpoints(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-snotspill-multiplayer-target.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -636,10 +609,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySnotspillAutonomousMultiplayerMatchesNative()
+    [ReplayCheck]
+    private static void GameplaySnotspillAutonomousMultiplayerMatchesNative(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-snotspill-autonomous-multiplayer.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -694,10 +666,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayWarlordUsesSkeletonAiAliasAgainstNativeCheckpoints()
+    [ReplayCheck]
+    private static void GameplayWarlordUsesSkeletonAiAliasAgainstNativeCheckpoints(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-warlord-multiplayer-target.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -747,10 +718,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayWarlordAutonomousMultiplayerMatchesNative()
+    [ReplayCheck]
+    private static void GameplayWarlordAutonomousMultiplayerMatchesNative(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-warlord-autonomous-multiplayer.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -805,14 +775,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayRhinoChargeMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayRhinoChargeMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-rhino-charge.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -868,10 +833,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayRhinoChargeNativeStreamUsesQ6SpecialDamageRange()
+    [ReplayCheck]
+    private static void GameplayRhinoChargeNativeStreamUsesQ6SpecialDamageRange(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-rhino-charge-native-q6-range.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -917,10 +881,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(fixture.Checkpoints.Select(checkpoint => checkpoint.StateSha256), result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayRhinoChargeAppliesIncomingGetHitEquipment()
+    [ReplayCheck]
+    private static void GameplayRhinoChargeAppliesIncomingGetHitEquipment(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-rhino-charge-get-hit.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -975,10 +938,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayRhinoChargeDoesNotApplyGenericThornsRetaliation()
+    [ReplayCheck]
+    private static void GameplayRhinoChargeDoesNotApplyGenericThornsRetaliation(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-rhino-charge-thorns-boundary.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -1033,10 +995,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayRhinoChargeTargetsNearestMultiplayerParticipant()
+    [ReplayCheck]
+    private static void GameplayRhinoChargeTargetsNearestMultiplayerParticipant(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-rhino-multiplayer-target.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -1094,10 +1055,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayRhinoAutonomousMultiplayerChargeMatchesNative()
+    [ReplayCheck]
+    private static void GameplayRhinoAutonomousMultiplayerChargeMatchesNative(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-rhino-autonomous-multiplayer.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -1157,10 +1117,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySnakeDistantDelayMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplaySnakeDistantDelayMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-snake-distant-delay.json");
         var executor = CreateSnakeReplayExecutor(fixture);
 
         var result = ReplayFixtureExecutor.Execute(
@@ -1179,10 +1138,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySnakeAdjacentDelayMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplaySnakeAdjacentDelayMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-snake-adjacent-delay.json");
         var executor = CreateSnakeReplayExecutor(fixture);
 
         var result = ReplayFixtureExecutor.Execute(
@@ -1201,10 +1159,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySnakeChargeLifecycleMatchesNative()
+    [ReplayCheck]
+    private static void GameplaySnakeChargeLifecycleMatchesNative(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-snake-charge-lifecycle.json");
         var executor = CreateSnakeChargeReplayExecutor(fixture);
 
         var result = ReplayFixtureExecutor.Execute(
@@ -1230,10 +1187,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySnakeChargeTargetsNearestMultiplayerParticipant()
+    [ReplayCheck]
+    private static void GameplaySnakeChargeTargetsNearestMultiplayerParticipant(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-snake-multiplayer-target.json");
         var executor = CreateSnakeChargeReplayExecutor(fixture);
 
         var result = ReplayFixtureExecutor.Execute(
@@ -1258,10 +1214,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySnakeAutonomousMultiplayerChargeMatchesNative()
+    [ReplayCheck]
+    private static void GameplaySnakeAutonomousMultiplayerChargeMatchesNative(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-snake-autonomous-multiplayer.json");
         var executor = CreateSnakeChargeReplayExecutor(fixture);
 
         var result = ReplayFixtureExecutor.Execute(
@@ -1285,10 +1240,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySneakConcealmentMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplaySneakConcealmentMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-sneak-conceal.json");
         var executor = CreateStealthReplayExecutor(fixture, "sneak");
         var result = ReplayFixtureExecutor.Execute(
             fixture,
@@ -1304,10 +1258,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySneakRevealMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplaySneakRevealMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-sneak-reveal.json");
         var executor = CreateStealthReplayExecutor(fixture, "sneak");
         var result = ReplayFixtureExecutor.Execute(
             fixture,
@@ -1323,10 +1276,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySneakMultiplayerTargetSelectionMatchesNative()
+    [ReplayCheck]
+    private static void GameplaySneakMultiplayerTargetSelectionMatchesNative(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-sneak-multiplayer-target.json");
         var executor = CreateStealthReplayExecutor(fixture, "sneak");
         var result = ReplayFixtureExecutor.Execute(
             fixture,
@@ -1346,10 +1298,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySneakAutonomousMultiplayerMatchesNative()
+    [ReplayCheck]
+    private static void GameplaySneakAutonomousMultiplayerMatchesNative(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-sneak-autonomous-multiplayer.json");
         var executor = CreateStealthReplayExecutor(fixture, "sneak", useSeededState: true);
         var result = ReplayFixtureExecutor.Execute(
             fixture,
@@ -1370,10 +1321,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayBatRetreatMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayBatRetreatMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-bat-retreat.json");
         var executor = CreateStealthReplayExecutor(fixture, "bat-retreat");
         var result = ReplayFixtureExecutor.Execute(
             fixture,
@@ -1391,10 +1341,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayBatMultiplayerTargetSelectionMatchesNative()
+    [ReplayCheck]
+    private static void GameplayBatMultiplayerTargetSelectionMatchesNative(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-bat-multiplayer-target.json");
         var executor = CreateStealthReplayExecutor(fixture, "bat-retreat");
         var result = ReplayFixtureExecutor.Execute(
             fixture,
@@ -1418,10 +1367,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayBatAutonomousMultiplayerMeleeMatchesNative()
+    [ReplayCheck]
+    private static void GameplayBatAutonomousMultiplayerMeleeMatchesNative(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-bat-autonomous-multiplayer.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,

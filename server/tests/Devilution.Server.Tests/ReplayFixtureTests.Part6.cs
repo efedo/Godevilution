@@ -12,11 +12,9 @@ namespace Devilution.Server.Tests;
 
 public sealed partial class ReplayFixtureTests
 {
-    [Fact]
-    public void HellfireBoneSpiritPrimaryWarriorBlocksAtClassChanceFromSecondaryCast()
+    [ReplayCheck]
+    private static void HellfireBoneSpiritPrimaryWarriorBlocksAtClassChanceFromSecondaryCast(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture(
-            "gameplay-bone-spirit-hellfire-primary-warrior-block-chance.json");
         var spells = LoadBaseSpells(fixture);
         var classes = AuthoritativePlayerClassCatalog.LoadTsv(
             "classes.tsv",
@@ -71,11 +69,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayMonsterArrowPrimaryWarriorBlockChanceMatchesNative()
+    [ReplayCheck]
+    private static void GameplayMonsterArrowPrimaryWarriorBlockChanceMatchesNative(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture(
-            "gameplay-monster-arrow-primary-warrior-block-chance.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -160,11 +156,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayMonsterArrowSecondaryWarriorBlockChanceMatchesNative()
+    [ReplayCheck]
+    private static void GameplayMonsterArrowSecondaryWarriorBlockChanceMatchesNative(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture(
-            "gameplay-monster-arrow-secondary-warrior-block-chance.json");
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var target = new AuthoritativeCombatTarget(
@@ -244,10 +238,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayMonsterArrowEtherealizePassThroughMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayMonsterArrowEtherealizePassThroughMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-monster-arrow-etherealized.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -314,10 +307,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayMonsterArrowFlashProtectionMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayMonsterArrowFlashProtectionMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-monster-arrow-flash-protected.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -388,14 +380,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySecondaryMonsterDeathDropsMatchNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplaySecondaryMonsterDeathDropsMatchNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-multiplayer-secondary-monster-death-drops.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var target = new AuthoritativeCombatTarget(
             fixture.InitialState.CombatTargetEntityId,
             fixture.InitialState.CombatTargetPositionX,
@@ -466,14 +453,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySecondaryMonsterMeleeMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplaySecondaryMonsterMeleeMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-multiplayer-secondary-monster-melee.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var target = new AuthoritativeCombatTarget(
             fixture.InitialState.CombatTargetEntityId,
             fixture.InitialState.CombatTargetPositionX,
@@ -515,10 +497,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayButcherMultiplayerTargetSelectionMatchesNativeCheckpoint()
+    [ReplayCheck]
+    private static void GameplayButcherMultiplayerTargetSelectionMatchesNativeCheckpoint(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-butcher-multiplayer-target.json");
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var target = new AuthoritativeCombatTarget(
@@ -576,10 +557,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayButcherAutonomousMultiplayerMatchesNativeLifecycle()
+    [ReplayCheck]
+    private static void GameplayButcherAutonomousMultiplayerMatchesNativeLifecycle(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-butcher-autonomous-multiplayer.json");
         var initial = fixture.InitialState;
         var secondary = Assert.IsType<ReplaySecondaryPlayer>(initial.SecondaryPlayer);
         var target = new AuthoritativeCombatTarget(
@@ -639,14 +619,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayGargoyleHealingMatchesNativeSelfHealBoundary()
+    [ReplayCheck]
+    private static void GameplayGargoyleHealingMatchesNativeSelfHealBoundary(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-gargoyle-healing.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -697,14 +672,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayGargoyleAttackMatchesNativeAdjacentAdmission()
+    [ReplayCheck]
+    private static void GameplayGargoyleAttackMatchesNativeAdjacentAdmission(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-gargoyle-attack.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -761,10 +731,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayGargoyleAutonomousMultiplayerMeleeMatchesNative()
+    [ReplayCheck]
+    private static void GameplayGargoyleAutonomousMultiplayerMeleeMatchesNative(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-gargoyle-autonomous-multiplayer.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -819,14 +788,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayGoatMeleeAttackMatchesNativeAdjacentAdmission()
+    [ReplayCheck]
+    private static void GameplayGoatMeleeAttackMatchesNativeAdjacentAdmission(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-goat-melee-attack.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -882,10 +846,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayGoatMeleeWoundedSpecialMatchesNative()
+    [ReplayCheck]
+    private static void GameplayGoatMeleeWoundedSpecialMatchesNative(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-goat-melee-special.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -939,10 +902,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayGoatMeleeWoundedSpecialZeroSeedMatchesNative()
+    [ReplayCheck]
+    private static void GameplayGoatMeleeWoundedSpecialZeroSeedMatchesNative(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-goat-melee-special-zero-seed.json");
         var executor = CreateGoatMeleeReplayExecutor(fixture);
         var result = ReplayFixtureExecutor.Execute(
             fixture,
@@ -959,10 +921,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayGoatMeleeGetHitEquipmentAddsIncomingDamage()
+    [ReplayCheck]
+    private static void GameplayGoatMeleeGetHitEquipmentAddsIncomingDamage(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-goat-melee-get-hit.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -1011,10 +972,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayGoatMeleeSecondaryUsesQ6DamageRange()
+    [ReplayCheck]
+    private static void GameplayGoatMeleeSecondaryUsesQ6DamageRange(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-goat-melee-secondary-q6-range.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -1066,10 +1026,9 @@ public sealed partial class ReplayFixtureTests
         Assert.Equal(5917, secondary.Life);
     }
 
-    [Fact]
-    public void GameplayGoatMeleeThornsRetaliatesAgainstMonster()
+    [ReplayCheck]
+    private static void GameplayGoatMeleeThornsRetaliatesAgainstMonster(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-goat-melee-thorns.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -1120,14 +1079,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayGargoyleAvoidanceIdleMatchesNativeAdmission()
+    [ReplayCheck]
+    private static void GameplayGargoyleAvoidanceIdleMatchesNativeAdmission(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-gargoyle-avoidance-idle.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -1176,14 +1130,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySecondaryMonsterNativeAiSeedMatchesNativeBlockLifecycle()
+    [ReplayCheck]
+    private static void GameplaySecondaryMonsterNativeAiSeedMatchesNativeBlockLifecycle(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-multiplayer-secondary-monster-native-ai-seed.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -1232,14 +1181,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayGargoyleAvoidanceWalkMatchesNativeAdmission()
+    [ReplayCheck]
+    private static void GameplayGargoyleAvoidanceWalkMatchesNativeAdmission(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-gargoyle-avoidance-walk.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -1305,14 +1249,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySecondaryMonsterMonkBlocksWithoutEquipment()
+    [ReplayCheck]
+    private static void GameplaySecondaryMonsterMonkBlocksWithoutEquipment(ReplayFixture fixture)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-multiplayer-secondary-monster-monk-block.json");
-        var fixture = ReplayFixtureLoader.Load(File.ReadAllText(path));
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -1365,11 +1304,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplaySecondaryMonsterWarriorBlocksAtClassChance()
+    [ReplayCheck]
+    private static void GameplaySecondaryMonsterWarriorBlocksAtClassChance(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture(
-            "gameplay-multiplayer-secondary-monster-warrior-block-chance.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,
@@ -1429,10 +1366,9 @@ public sealed partial class ReplayFixtureTests
             result.Checkpoints.Select(checkpoint => checkpoint.ActualStateSha256));
     }
 
-    [Fact]
-    public void GameplayGargoyleMultiplayerTargetSelectionMatchesNative()
+    [ReplayCheck]
+    private static void GameplayGargoyleMultiplayerTargetSelectionMatchesNative(ReplayFixture fixture)
     {
-        var fixture = LoadReplayFixture("gameplay-gargoyle-multiplayer-target.json");
         var initial = fixture.InitialState;
         var target = new AuthoritativeCombatTarget(
             initial.CombatTargetEntityId,

@@ -12,14 +12,10 @@ namespace Devilution.Server.Tests;
 
 public sealed partial class ReplayFixtureTests
 {
-    [Fact]
-    public void InvalidInitialEquipmentIsRejected()
+    [ReplayCheck]
+    private static void InvalidInitialEquipmentIsRejected(ReplayCheckInput input)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            "Fixtures",
-            "gameplay-player-action-ranged-diablo.json");
-        var json = File.ReadAllText(path)
+        var json = input.Json
             .Replace("\"item_seed\": 100", "\"item_seed\": 0", StringComparison.Ordinal);
 
         var exception = Assert.Throws<InvalidDataException>(
@@ -568,12 +564,6 @@ public sealed partial class ReplayFixtureTests
             gameMode: fixture.GameMode);
     }
 
-    private static ReplayFixture LoadFixture()
-    {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "basic-buy.json");
-        return ReplayFixtureLoader.Load(File.ReadAllText(path));
-    }
-
     private static StoreSimulationExecutor CreateApocalypseSecondaryReplayExecutor(
         ReplayFixture fixture,
         IReadOnlyList<AuthoritativeProjectile>? startingProjectiles = null)
@@ -677,12 +667,6 @@ public sealed partial class ReplayFixtureTests
             startingCombatRules: CreateReplayCombatRules(fixture),
             startingRandomSeed: checked((uint)fixture.RngSeed),
             gameMode: fixture.GameMode);
-    }
-
-    private static ReplayFixture LoadReplayFixture(string fileName)
-    {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", fileName);
-        return ReplayFixtureLoader.Load(File.ReadAllText(path));
     }
 
     /** Builds the replay ruleset from fixture-owned variant metadata. */
