@@ -63,6 +63,7 @@ internal static partial class DiabloProtocolMapper
         (9, 58, 16, 1),
         (9, 56, 14, 3),
         (9, 59, 20, 4),
+        (2, 24, 32, 4),
     ];
     private const int MaximumNativeVisitedLevelCount = AuthoritativeProtocolLimits.MaximumNativeVisitedLevelCount;
 
@@ -1033,12 +1034,12 @@ internal static partial class DiabloProtocolMapper
         if (fingerprint.Length == 0 && residents.Count == 0)
             return;
         if (!IsLowerSha256Hex(fingerprint)
-            || residents.Count != CanonicalNativeTownResidents.Length) {
+            || residents.Count is not (11 or 12)) {
             throw new InvalidDataException(
                 "Native Town resident projection must include its catalog fingerprint and complete canonical roster.");
         }
 
-        for (var slot = 0; slot < CanonicalNativeTownResidents.Length; slot++) {
+        for (var slot = 0; slot < residents.Count; slot++) {
             var expected = CanonicalNativeTownResidents[slot];
             var resident = residents[slot];
             if (resident.ResidentSlot != slot
@@ -1052,12 +1053,11 @@ internal static partial class DiabloProtocolMapper
             }
         }
 
-        if (greetings.Count != 8) {
-            throw new InvalidDataException(
-                "Native Town resident projection requires exactly eight matching human greetings.");
-        }
-        for (var slot = 0; slot < 8; slot++) {
+        if (greetings.Count != residents.Count - 3)
+            throw new InvalidDataException("Native Town resident projection requires an interaction for each human.");
+        for (var slot = 0; slot < residents.Count; slot++) {
             var expected = CanonicalNativeTownResidents[slot];
+            if (expected.TownerId == 9) continue;
             if (!greetings.Any(greeting => greeting.TownerId == expected.TownerId
                     && greeting.LevelId == 0
                     && greeting.PositionX == expected.X
@@ -1075,18 +1075,18 @@ internal static partial class DiabloProtocolMapper
             throw new InvalidDataException(
                 "Native Town resident projection requires available 112 by 112 Town geometry.");
         }
-        var expectedOccupancy = CanonicalNativeTownOccupancy();
-        if (expectedOccupancy.Count != 20
+        var expectedOccupancy = CanonicalNativeTownOccupancy(residents.Count);
+        if (expectedOccupancy.Count != residents.Count + 9
             || expectedOccupancy.Any(cell => !town.StaticObjectBlockedCells.Contains(cell))) {
             throw new InvalidDataException(
                 "Native Town presentation geometry is missing canonical resident occupancy cells.");
         }
     }
 
-    private static HashSet<int> CanonicalNativeTownOccupancy()
+    private static HashSet<int> CanonicalNativeTownOccupancy(int residentCount)
     {
         var cells = new HashSet<int>();
-        for (var slot = 0; slot < CanonicalNativeTownResidents.Length; slot++) {
+        for (var slot = 0; slot < residentCount; slot++) {
             var resident = CanonicalNativeTownResidents[slot];
             Add(resident.X, resident.Y);
             if (resident.TownerId == 9) {

@@ -9,7 +9,8 @@ public sealed partial class DiabloWorldCommandProcessor
         AuthoritativePlayerState player,
         uint questId)
     {
-        if (!world.Quests.TryGetValue(questId, out var quest)
+        // Campaign quests advance through their native owners, outside the authored advance command.
+        if (world.NativeCampaign is not null || !world.Quests.TryGetValue(questId, out var quest)
             || quest.Unavailable
             || quest.Completed
             || quest.LevelId != player.LevelId) {
@@ -43,6 +44,9 @@ public sealed partial class DiabloWorldCommandProcessor
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
         }
 
+        if (townerId == AuthoritativeNativeCampaign.WoundedTowner && world.NativeCampaign is not null)
+            return TalkToDeadguy(player, greeting);
+
         if (townerId == HealerTownerId && player.Life > 0)
             player.Life = player.LifeMaximum;
 
@@ -53,6 +57,30 @@ public sealed partial class DiabloWorldCommandProcessor
                 0,
                 0) {
                 MessageId = greeting.MessageId,
+            });
+    }
+
+    // Native TalkToDeadguy starts the journal once; further visits play only the hero's reply.
+    private DiabloWorldIntentResult TalkToDeadguy(AuthoritativePlayerState player, AuthoritativeTownerGreetingDefinition greeting)
+    {
+        if (!world.Quests.TryGetValue(AuthoritativeNativeCampaign.Butcher, out var quest)
+            || quest.Unavailable)
+            return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
+        if (quest.Completed)
+            return DiabloWorldIntentResult.Accepted;
+        if (quest.Variable1 == 1) {
+            world.PlayNativeEffect(DiabloNativeAudioCatalog.Hero(player.CharacterClassId, "YourDeathWillBeAvenged"),
+                player.LevelId, player.PositionX, player.PositionY, player.EntityId, player.EntityId);
+            return DiabloWorldIntentResult.Accepted;
+        }
+
+        quest.Active = true;
+        quest.Logged = true;
+        quest.MessageId = greeting.MessageId;
+        quest.Variable1 = 1;
+        return DiabloWorldIntentResult.AcceptedWith(new DiabloGameplayEvent(
+            DiabloGameplayEventKind.Dialogue, player.EntityId, 0, 0) {
+                QuestId = quest.QuestId, MessageId = greeting.MessageId,
             });
     }
 

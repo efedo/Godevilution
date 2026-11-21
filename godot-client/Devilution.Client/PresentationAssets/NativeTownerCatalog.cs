@@ -113,9 +113,10 @@ public sealed class NativeTownerCatalog
     private static readonly string[] ResidentProperties = [
         "residentSlot", "townerId", "positionX", "positionY", "nativeDirection", "spriteId",
     ];
+    private const string WoundedSourcePath = "towners/butch/deadguy.cel";
     private static readonly string[] ExpectedSourcePaths = BuildExpectedSourcePaths();
     private static readonly (int AnimationFrames, int TicksPerFrame)[] ExpectedAnimation = [
-        (16, 3), (20, 6), (16, 3), (25, 3), (18, 3), (19, 6), (18, 6), (20, 6), (12, 3),
+        (16, 3), (20, 6), (16, 3), (25, 3), (18, 3), (19, 6), (18, 6), (20, 6), (12, 3), (8, 6),
     ];
     private static readonly string[] ExpectedAnimationOrderSha256 = [
         "286125321fbf34d12835b171db55132cdf3b2e676b25cb32c4f795da25940441",
@@ -124,6 +125,7 @@ public sealed class NativeTownerCatalog
         "465d37846c5b6b6d885a857d56cff5f55d4c3cadbffb0eb2a8b169fea14b8a19",
         "36c292d3c64257084bce44336d781179e1d2b6b329b4c6ecec7d7082e7902beb",
         "9b493ae976f31b0eabb2d94fb87cbab9978df164708ee1c329d44959e57e1ddc",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -140,6 +142,7 @@ public sealed class NativeTownerCatalog
         (9, 58, 16, 1, 8),
         (9, 56, 14, 3, 8),
         (9, 59, 20, 4, 8),
+        (2, 24, 32, 4, 9),
     ];
 
     private readonly IReadOnlySet<(string ContentManifestHash, string TownCatalogFingerprint)> bindings;
@@ -171,6 +174,7 @@ public sealed class NativeTownerCatalog
     public IReadOnlyList<NativeTownerAtlas> Atlases { get; }
     public IReadOnlyList<NativeTownerSprite> Sprites { get; }
     public IReadOnlyList<NativeTownerResident> Residents { get; }
+    public bool HasWoundedTownsman => Residents.Count == 12;
 
     public bool SupportsBinding(string? contentManifestHash, string? townCatalogFingerprint)
         => contentManifestHash is not null && townCatalogFingerprint is not null
@@ -186,7 +190,7 @@ public sealed class NativeTownerCatalog
         IReadOnlyList<(int ResidentSlot, int TownerId, int PositionX, int PositionY, int NativeDirection)> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        if (rows.Count != Residents.Count)
+        if (rows.Count != Residents.Count && !(rows.Count == 11 && HasWoundedTownsman))
             return false;
         for (var index = 0; index < rows.Count; index++) {
             var row = rows[index];
@@ -266,6 +270,9 @@ public sealed class NativeTownerCatalog
         var atlases = ParseAtlases(RequiredArray(root, "atlases"));
         var sprites = ParseSprites(RequiredArray(root, "sprites"), atlases);
         var residents = ParseResidents(RequiredArray(root, "residents"));
+        if (atlases.Count != sprites.Count || residents.Count != sprites.Count + 2
+            || sourceHashes.Count != sprites.Count + 2)
+            throw new InvalidDataException("The native Town resident catalog has inconsistent sprite and roster inventories.");
         return new NativeTownerCatalog(packId, bindings, sourceHashes, atlases, sprites, residents);
     }
 
@@ -293,8 +300,8 @@ public sealed class NativeTownerCatalog
 
     private static IReadOnlyList<NativeTownerSourceHash> ParseSourceHashes(JsonElement entries)
     {
-        if (entries.GetArrayLength() != ExpectedSourcePaths.Length)
-            throw new InvalidDataException("The native Town resident catalog must hash all nine CELs, the Town palette and canonical towner metadata.");
+        if (entries.GetArrayLength() is not (11 or 12))
+            throw new InvalidDataException("The native Town resident catalog must hash its CELs, the Town palette and canonical towner metadata.");
         var result = new List<NativeTownerSourceHash>(entries.GetArrayLength());
         string? previousPath = null;
         var observed = new HashSet<string>(StringComparer.Ordinal);
@@ -312,6 +319,8 @@ public sealed class NativeTownerCatalog
             result.Add(new NativeTownerSourceHash(path, sha256));
             previousPath = path;
         }
+        if (observed.Count == ExpectedSourcePaths.Length + 1)
+            observed.Remove(WoundedSourcePath);
         if (!observed.SetEquals(ExpectedSourcePaths))
             throw new InvalidDataException("The native Town resident catalog source-hash set is not the canonical Town palette, metadata and nine CEL families.");
         return result.AsReadOnly();
@@ -319,8 +328,8 @@ public sealed class NativeTownerCatalog
 
     private static IReadOnlyList<NativeTownerAtlas> ParseAtlases(JsonElement entries)
     {
-        if (entries.GetArrayLength() != 9)
-            throw new InvalidDataException("The native Town resident catalog must contain exactly nine sprite atlases.");
+        if (entries.GetArrayLength() is not (9 or 10))
+            throw new InvalidDataException("The native Town resident catalog has an incomplete sprite atlas inventory.");
         var result = new List<NativeTownerAtlas>(entries.GetArrayLength());
         var paths = new HashSet<string>(StringComparer.Ordinal);
         long totalPixels = 0;
@@ -351,9 +360,9 @@ public sealed class NativeTownerCatalog
 
     private static IReadOnlyList<NativeTownerSprite> ParseSprites(JsonElement entries, IReadOnlyList<NativeTownerAtlas> atlases)
     {
-        if (entries.GetArrayLength() != 9)
-            throw new InvalidDataException("The native Town resident catalog must contain exactly nine native sprite definitions.");
-        var result = new List<NativeTownerSprite>(9);
+        if (entries.GetArrayLength() != atlases.Count)
+            throw new InvalidDataException("The native Town resident catalog requires a sprite definition for each atlas.");
+        var result = new List<NativeTownerSprite>(atlases.Count);
         var totalFrameCount = 0;
         var index = 0;
         foreach (var entry in entries.EnumerateArray()) {
@@ -440,8 +449,8 @@ public sealed class NativeTownerCatalog
 
     private static IReadOnlyList<NativeTownerResident> ParseResidents(JsonElement entries)
     {
-        if (entries.GetArrayLength() != ExpectedResidents.Length)
-            throw new InvalidDataException("The native Town resident catalog must contain eight humans and three cows.");
+        if (entries.GetArrayLength() is not (11 or 12))
+            throw new InvalidDataException("The native Town resident catalog has an incomplete resident roster.");
         var result = new List<NativeTownerResident>(entries.GetArrayLength());
         var index = 0;
         foreach (var entry in entries.EnumerateArray()) {

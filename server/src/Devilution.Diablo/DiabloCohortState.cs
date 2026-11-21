@@ -170,12 +170,17 @@ public sealed partial record DiabloCohortState(
         if (FormatVersion == NativeTownProgressionFormatVersion) {
             (NativeTown ?? throw new InvalidDataException("Native Town cohorts require their complete backing checkpoint."))
                 .ValidateShape();
+            if (NativeProgression?.QuestMode is { } mode
+                ? !Enum.IsDefined(mode) || mode == NativeQuestMode.Multiplayer && Configuration.GameMode != DiabloGameMode.Multiplayer
+                : NativeTown.Settings!.WaterQuestState != AuthoritativeTownWaterQuestState.NotAvailable)
+                throw new InvalidDataException("The native Town checkpoint has invalid campaign rules.");
             // v11 adds one owner; inherited v10 state retains exactly its existing rules.
-            (this with { FormatVersion = NativeDepthProgressionFormatVersion, NativeTown = null }).ValidateShape();
+            (this with { FormatVersion = NativeDepthProgressionFormatVersion, NativeTown = null,
+                NativeProgression = NativeProgression is { } run ? run with { QuestMode = null } : null }).ValidateShape();
             ValidateNativeTownCopies();
             return;
         }
-        if (NativeTown is not null)
+        if (NativeTown is not null || NativeProgression?.QuestMode is not null)
             throw new InvalidDataException("Native Town backing cannot be down-converted to an older cohort.");
         if ((FormatVersion != CurrentFormatVersion && FormatVersion != CathedralDoorFormatVersion
                 && FormatVersion != NativeMonsterFormatVersion && FormatVersion != CathedralItemFormatVersion

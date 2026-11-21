@@ -166,7 +166,9 @@ public static partial class NativeSetupBuilder
                 NativePlayerArtCompiler.Import(new(string.Empty, Path.Combine(assets, "txtdata"), Path.Combine(repositoryRoot, "server", "content", "base"),
                     packs[0], "levels/towndata/town.pal", "levels/l1data/l1_1.pal", profileSet.ContentManifestHashes, profileSet.LevelBindings, source));
                 NativeSceneArtCompiler.Import(new(string.Empty, packs[1], "levels/towndata/town.pal", "levels/l1data/l1_1.pal", townProfiles, source));
-                NativeTownerArtCompiler.Import(new(string.Empty, Path.Combine(assets, "txtdata"), townProfiles, packs[2], source));
+                NativeTownerArtCompiler.Import(new(string.Empty, Path.Combine(assets, "txtdata"), townProfiles, packs[2], source) {
+                    IncludeWoundedTownsman = true,
+                });
                 NativeObjectArtCompiler.Import(new(string.Empty, Path.Combine(assets, "txtdata"), townProfiles, packs[3], source));
 
                 NativeMonsterArtCompiler.Import(new(string.Empty, Path.Combine(assets, "txtdata"), townProfiles, packs[4], source));

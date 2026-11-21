@@ -160,6 +160,10 @@ public sealed class AuthoritativeCathedralDepthRuntimeCatalogDefinition
 	public AuthoritativeCathedralDepthGenerationPlan Prepare(
 		AuthoritativeWorld world,
 		AuthoritativeNativeDunGeometryCatalog geometry)
+		=> Prepare(world, geometry, null);
+
+	internal AuthoritativeCathedralDepthGenerationPlan Prepare(
+		AuthoritativeWorld world, AuthoritativeNativeDunGeometryCatalog geometry, AuthoritativeNativeCampaign? campaign)
 	{
 		ArgumentNullException.ThrowIfNull(world);
 		ArgumentNullException.ThrowIfNull(geometry);
@@ -183,9 +187,10 @@ public sealed class AuthoritativeCathedralDepthRuntimeCatalogDefinition
 				throw new InvalidDataException(
 					$"Native Cathedral row level {definition.LevelId} has stable symbol '{definition.LevelSymbol}', but the world has '{original.StableSymbol}'.");
 
+			var seed = campaign?.SeedForDepth(definition.Depth) ?? definition.DungeonSeed;
 			var selected = AuthoritativeCathedralDepthGenerator.Generate(
 				definition.Depth,
-				definition.DungeonSeed,
+				seed,
 				definition.Entry,
 				definition.Policy);
 			var mainEntry = new AuthoritativeCathedralPoint(
@@ -217,7 +222,7 @@ public sealed class AuthoritativeCathedralDepthRuntimeCatalogDefinition
 				definition.LevelSymbol,
 				definition.Depth,
 				definition.Policy,
-				definition.DungeonSeed,
+				seed,
 				definition.Entry,
 				selected.AttemptSeed,
 				selected.FinalRandomState,

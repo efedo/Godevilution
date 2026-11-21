@@ -13,6 +13,7 @@ public sealed partial class DiabloWorldState
             deferCohortInitialization: true, cathedralDoors: options.CathedralDoors,
             cathedralDoorBackingGeometry: options.CathedralDoorBackingGeometry)
     {
+        NativeCampaign = options.NativeProgression?.Campaign;
         nativePopulationPolicy = options.NativePopulationPolicy?.Bindings
             ?? throw new InvalidDataException("Direct native population construction requires its immutable owner.");
         if (options.GameMode is not (DiabloGameMode.SinglePlayer or DiabloGameMode.Multiplayer)

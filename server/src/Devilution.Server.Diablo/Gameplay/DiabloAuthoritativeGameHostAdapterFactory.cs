@@ -69,6 +69,8 @@ public sealed class DiabloAuthoritativeGameHostAdapterFactory
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(playerStart);
+        if (playerStart.QuestMode is not null && adapterId != CathedralNativeAllClassTownId)
+            throw new NotSupportedException("Native quest campaigns require the all-class Town profile.");
         if ((adapterId is CathedralNativePopulationId or CathedralNativeProgressionId
                 or CathedralNativeDepthProgressionId or CathedralNativeClassProgressionId or CathedralNativeTownProgressionId
                 or CathedralNativeAllClassTownId)
@@ -107,7 +109,7 @@ public sealed class DiabloAuthoritativeGameHostAdapterFactory
                 ? NativeTestParticipant.Parse(definition).ClassSymbol : null;
             string[] classSymbols = ["warrior", "rogue", "sorcerer"];
             return new NativeClassSelectingGameHostAdapter(AllClassTownClassIds.ToDictionary(classId => classId,
-                classId => CreateExecutor(town.ActivateNativeTownClass(content, classId, playerStart.RandomSeed, gameMode),
+                classId => CreateExecutor(town.ActivateNativeTownClass(content, classId, playerStart.RandomSeed, gameMode, playerStart.QuestMode),
                     testClass is null || testClass == classSymbols[classId] ? playerStart : playerStart with { TestParticipantDefinition = null },
                     nativePopulation: true, classBound: true, nativeProtocol: true, allClass: true,
                     multiplayerClasses: gameMode == DiabloGameMode.Multiplayer ? AllClassTownClassIds : null)));

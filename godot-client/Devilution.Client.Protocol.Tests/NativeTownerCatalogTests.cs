@@ -148,11 +148,32 @@ public sealed class NativeTownerCatalogTests
         Assert.Contains(residentErrors, error => error.Contains("canonical base roster", StringComparison.Ordinal));
     }
 
-    internal static string CreateCatalogJson()
+    [Fact]
+    public void QuestCatalogAddsTheNativeWoundedCelWhileStillBindingLegacyRosters()
+    {
+        Assert.True(NativeTownerCatalog.TryParse(CreateCatalogJson(includeWoundedTownsman: true),
+            out var catalog, out var errors), string.Join("; ", errors));
+        Assert.True(catalog!.HasWoundedTownsman);
+        Assert.True(catalog.ResidentsMatches(CanonicalResidentTuples()));
+        var wounded = Assert.Single(catalog.Residents, row => row.TownerId == 2);
+        Assert.Equal(new NativeTownerResident(11, 2, 24, 32, 4, 9), wounded);
+        Assert.True(catalog.TryGetSprite(9, out var sprite));
+        Assert.Equal(8, sprite.AnimationFrames);
+        Assert.Equal(6, sprite.TicksPerFrame);
+        Assert.Equal(0, sprite.ResolveFrame(0, wounded.NativeDirection).FrameIndex);
+        Assert.Equal(7, sprite.ResolveFrame(42, wounded.NativeDirection).FrameIndex);
+        var missing = JsonNode.Parse(CreateCatalogJson(includeWoundedTownsman: true))!.AsObject();
+        missing["residents"]!.AsArray().RemoveAt(11);
+        Assert.False(NativeTownerCatalog.TryParse(Repack(missing), out _, out _));
+    }
+
+    internal static string CreateCatalogJson(bool includeWoundedTownsman = false)
     {
         var textDataRoot = Path.Combine(FindRepositoryRoot(), "assets", "txtdata");
-        var canonicalMetadata = NativeTownerArtCompiler.ReadBaseTownSpriteMetadata(textDataRoot);
-        var sprites = Enumerable.Range(0, 9).Select(spriteId => {
+        var canonicalMetadata = NativeTownerArtCompiler.ReadBaseTownSpriteMetadata(textDataRoot, includeWoundedTownsman);
+        if (includeWoundedTownsman)
+            Assert.Equal("towners/butch/deadguy.cel", canonicalMetadata[9].SourcePath);
+        var sprites = Enumerable.Range(0, canonicalMetadata.Count).Select(spriteId => {
             var groups = spriteId == 8 ? 8 : 1;
             var sourceFrames = canonicalMetadata[spriteId].AnimationFrames;
             var animationFrames = canonicalMetadata[spriteId].AnimationFrames;
@@ -193,7 +214,7 @@ public sealed class NativeTownerCatalogTests
             "towners/townwmn1/wmnn.cel",
             "towners/townwmn1/witch.cel",
             "towners/strytell/strytell.cel",
-        }.Order(StringComparer.Ordinal).Select(path => new {
+        }.Concat(includeWoundedTownsman ? ["towners/butch/deadguy.cel"] : []).Order(StringComparer.Ordinal).Select(path => new {
             path,
             sha256 = path == "assets/txtdata/towners/towners.tsv"
                 ? "91546c020a1a24b3cae189bcc80ef7bf2c50675f5b92243b43e6317dea993b9e"
@@ -204,19 +225,21 @@ public sealed class NativeTownerCatalogTests
             packId = string.Empty,
             profileBindings = new[] { new { contentManifestHash = ContentHash, townCatalogFingerprint = TownFingerprint, levelId = 0, location = "town" } },
             sourceHashes = sourcePaths,
-            atlases = Enumerable.Range(0, 9).Select(id => {
+            atlases = Enumerable.Range(0, canonicalMetadata.Count).Select(id => {
                 var frames = canonicalMetadata[id].AnimationFrames;
                 var groups = id == 8 ? 8 : 1;
                 return new { id, path = $"sprites/{id}.png", width = frames * 4, height = groups * 3, sha256 = new string('d', 64) };
             }).ToArray(),
             sprites,
-            residents = CanonicalResidentTuples().Select((row, slot) => new {
+            residents = (includeWoundedTownsman
+                ? CanonicalResidentTuples().Append((ResidentSlot: 11, TownerId: 2, PositionX: 24, PositionY: 32, NativeDirection: 4)) : CanonicalResidentTuples())
+                .Select((row, slot) => new {
                 residentSlot = row.ResidentSlot,
                 townerId = row.TownerId,
                 positionX = row.PositionX,
                 positionY = row.PositionY,
                 nativeDirection = row.NativeDirection,
-                spriteId = slot < 8 ? slot : 8,
+                spriteId = slot < 8 ? slot : slot == 11 ? 9 : 8,
             }).ToArray(),
         };
         return Repack(JsonNode.Parse(JsonSerializer.Serialize(document))!.AsObject());

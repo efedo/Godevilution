@@ -88,6 +88,7 @@ public sealed record AuthoritativePlayerStartConfiguration(
 
     /** Host-owned seed for the selected module's deterministic simulation. */
     public uint RandomSeed { get; init; }
+    public Devilution.Domain.NativeQuestMode? QuestMode { get; init; }
 
     public AuthoritativeGameMode GameMode { get; init; } = AuthoritativeGameMode.SinglePlayer;
 

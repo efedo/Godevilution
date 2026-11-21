@@ -5,6 +5,7 @@ public sealed partial class DiabloWorldState
     private AuthoritativeCathedralNativeProgression? nativeProgression;
 
     internal bool HasNativeProgression => nativeProgression is not null;
+    internal AuthoritativeNativeCampaign? NativeCampaign { get; }
     internal string? NativeProgressionFingerprint => nativeProgression?.Fingerprint;
     internal Func<DiabloContentActivation>? NativeProgressionFreshActivation => nativeProgression?.FreshActivation;
     internal int NativeProgressionCohortFormatVersion

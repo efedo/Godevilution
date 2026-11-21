@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Text;
+using Devilution.Domain;
+using Devilution.Server.Host;
 using Xunit;
 
 namespace Devilution.Server.Tests;
@@ -9,6 +11,19 @@ namespace Devilution.Server.Tests;
 public sealed class NativeTownLauncherContractTests
 {
     public static bool IsWindows => OperatingSystem.IsWindows();
+
+    [Theory]
+    [InlineData("Pooled", NativeQuestMode.Pooled)]
+    [InlineData("Full", NativeQuestMode.Full)]
+    [InlineData("multiplayer", NativeQuestMode.Multiplayer)]
+    public void NativeQuestModesAreExplicitLaunchOptions(string value, NativeQuestMode mode)
+    {
+        Assert.True(ServerHostOptions.TryParse([], out var legacy, out var legacyError), legacyError);
+        Assert.Null(legacy!.QuestMode);
+        Assert.True(ServerHostOptions.TryParse(["--native-quests", value], out var options, out var error), error);
+        Assert.Equal(mode, options!.QuestMode);
+        Assert.False(ServerHostOptions.TryParse(["--native-quests", "unknown"], out _, out _));
+    }
 
     [Fact(SkipUnless = nameof(IsWindows), Skip = "Uses the Windows PowerShell launcher runtime.")]
     public void TownAcceptanceRequiresExplicitTownOrClassProfileBeforeLaunchingProcesses()
@@ -25,6 +40,8 @@ public sealed class NativeTownLauncherContractTests
             "Assert-Rejected { & $launcherPath -AcceptancePhase NativeWarriorJourney -Headless -Automated -PersistenceMode cohort -SessionDirectory (Join-Path $env:TEMP 'town-guard-no-profile') } 'Native class acceptance requires its explicit class profile and automated headless cohort session.'",
             "Assert-Rejected { & $launcherPath -AcceptancePhase Resume -Headless -Automated -PersistenceMode cohort -SessionDirectory (Join-Path $env:TEMP 'town-guard-wrong-phase') -CathedralNativeTownProfileDirectory 'unused' } 'explicit acceptance phases'",
             "Assert-Rejected { & $launcherPath -AcceptancePhase NativeSorcererJourney -Headless -Automated -PersistenceMode cohort -SessionDirectory (Join-Path $env:TEMP 'town-guard-conflict') -CathedralNativeTownProfileDirectory 'unused' -CathedralNativeClassProfileDirectory 'unused' } 'Choose one explicit native Cathedral profile'",
+            "Assert-Rejected { & $launcherPath -AcceptancePhase NativeQuestResume -Headless -Automated -PersistenceMode cohort -QuestStage Town -QuestMode full -CathedralNativeTownProfileDirectory 'unused' } 'new quest journey only'",
+            "Assert-Rejected { & $launcherPath -AcceptancePhase NativeQuestJourney -Headless -Automated -PersistenceMode cohort -QuestStage Town -QuestMode pooled -CathedralNativeTownProfileDirectory 'unused' } 'new quest journey only'",
             "Write-Output 'PASS'",
         ]) + "\r\n";
 

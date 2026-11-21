@@ -83,6 +83,8 @@ internal sealed class AuthoritativeCathedralNativeProgression
     }
 
     internal Func<DiabloContentActivation>? FreshActivation { get; init; }
+    internal AuthoritativeNativeCampaign? Campaign { get; init; }
+    internal Func<NativeQuestMode?, DiabloContentActivation>? CampaignActivation { get; init; }
     /** Existing L8 saves keep their exact run definition and bytes. */
     internal Func<DiabloContentActivation>? LegacyActivation { get; init; }
     /** The trusted monster missile mappings Catacombs floors admit with. */

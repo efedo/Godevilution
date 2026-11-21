@@ -27,6 +27,7 @@ internal sealed class AuthoritativeCatacombsNativeDepths
     private readonly AuthoritativeCatacombsAutomapMetadata automap;
     private readonly uint storySeed;
     private readonly uint dungeonSeed;
+    private readonly AuthoritativeNativeCampaign? campaign;
     private readonly IReadOnlyDictionary<uint, AuthoritativeCathedralLevel1RoutePoints> routes;
     /** L5's piece-558 warp-up trigger and its native ENTRY_TWARPDN view position. */
     private readonly (AuthoritativeCathedralPoint Trigger, AuthoritativeCathedralPoint Entry) townWarp;
@@ -34,12 +35,13 @@ internal sealed class AuthoritativeCatacombsNativeDepths
     private AuthoritativeCatacombsNativeDepths(AuthoritativeCatacombsPopulationMetadata metadata,
         AuthoritativeCatacombsAutomapMetadata automap, uint storySeed, uint dungeonSeed, IReadOnlyList<AuthoritativeLevel> levels,
         IReadOnlyDictionary<uint, AuthoritativeCathedralLevel1RoutePoints> routes,
-        (AuthoritativeCathedralPoint Trigger, AuthoritativeCathedralPoint Entry) townWarp)
+        (AuthoritativeCathedralPoint Trigger, AuthoritativeCathedralPoint Entry) townWarp, AuthoritativeNativeCampaign? campaign)
     {
         this.metadata = metadata;
         this.automap = automap;
         this.storySeed = storySeed;
         this.dungeonSeed = dungeonSeed;
+        this.campaign = campaign;
         this.routes = routes;
         this.townWarp = townWarp;
         Levels = levels;
@@ -56,13 +58,13 @@ internal sealed class AuthoritativeCatacombsNativeDepths
     internal static bool Owns(uint levelId) => NativeDungeonFamilies.Catacombs.Contains(levelId);
 
     internal static AuthoritativeCatacombsNativeDepths Create(AuthoritativeCatacombsPopulationMetadata metadata,
-        AuthoritativeCatacombsAutomapMetadata automap, uint storySeed)
+        AuthoritativeCatacombsAutomapMetadata automap, uint storySeed, AuthoritativeNativeCampaign? campaign = null)
     {
         ArgumentNullException.ThrowIfNull(metadata);
         ArgumentNullException.ThrowIfNull(automap);
         // The existing journey launcher may select another native C2 seed; ordinary
         // launches and all existing saves keep 2588 and the same fingerprint bytes.
-        var selected = Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_CATACOMBS_SEED");
+        var selected = campaign is null ? Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_CATACOMBS_SEED") : null;
         var dungeonSeed = DungeonSeed;
         if (selected is not null && !uint.TryParse(selected, System.Globalization.NumberStyles.None,
                 System.Globalization.CultureInfo.InvariantCulture, out dungeonSeed))
@@ -71,7 +73,7 @@ internal sealed class AuthoritativeCatacombsNativeDepths
         var routes = new Dictionary<uint, AuthoritativeCathedralLevel1RoutePoints>();
         (AuthoritativeCathedralPoint Trigger, AuthoritativeCathedralPoint Entry)? townWarp = null;
         for (var depth = FirstDepth; depth <= LastDepth; depth++) {
-            var generation = AuthoritativeCatacombsGenerator.Generate(depth, dungeonSeed,
+            var generation = AuthoritativeCatacombsGenerator.Generate(depth, campaign?.SeedForDepth(depth) ?? dungeonSeed,
                 AuthoritativeCatacombsEntry.Main, null, AuthoritativeCatacombsGenerationPolicy.QuestDisabledOriginalDiabloStairs);
             var level = AuthoritativeCatacombsGeometryMaterializer.Materialize((uint)depth, generation,
                 metadata.Geometry.Pieces, metadata.EffectivePieceProperties, Symbol(depth)).Level;
@@ -98,7 +100,7 @@ internal sealed class AuthoritativeCatacombsNativeDepths
             routes.Add((uint)depth, points);
         }
         return new(metadata, automap, storySeed, dungeonSeed, levels, routes,
-            townWarp ?? throw new InvalidDataException("Native L5 requires its Town warp stair."));
+            townWarp ?? throw new InvalidDataException("Native L5 requires its Town warp stair."), campaign);
     }
 
     /**
@@ -138,7 +140,7 @@ internal sealed class AuthoritativeCatacombsNativeDepths
         var hero = new AuthoritativeCatacombsFreshLevelHeroContext(entry.Hero.MaximumLifeBase, entry.Hero.MaximumManaBase,
             entry.Hero.LightRadius, entry.Hero.IdleFrames, entry.Hero.PreEntryFuture, entry.Hero.LevelChanging,
             entry.Hero.LevelLoading);
-        var fresh = AuthoritativeCatacombsFreshLevelGenerator.Generate(metadata, depth, dungeonSeed, storySeed,
+        var fresh = AuthoritativeCatacombsFreshLevelGenerator.Generate(metadata, depth, campaign?.SeedForDepth(depth) ?? dungeonSeed, storySeed,
             entry.DungeonEntry ?? AuthoritativeCatacombsEntry.Main, hero, Symbol(depth), initialUniqueItemFlags: entry.InitialUniqueItemFlags.ToHashSet(),
             gameMode: gameMode);
         var ready = AuthoritativeCatacombsLevelReadyGenerator.Generate(new(fresh,

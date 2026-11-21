@@ -12,6 +12,11 @@ public sealed record LocalMenuHostRecipe(string Executable, string WorkingDirect
     bool SupportsHigherDifficulties, bool SupportsMultiplayer)
 {
     public const string EnvironmentVariable = "GODEVILUTION_MENU_HOST_RECIPE";
+    public bool SupportsNativeCampaign { get; init; }
+
+    public string NewGameCampaignArguments(LocalGameStart start, GameMode mode)
+        => !SupportsNativeCampaign || start != LocalGameStart.New ? ""
+            : mode == GameMode.Multiplayer ? " --native-quests multiplayer" : " --native-quests pooled";
 
     public bool Allows(GameDifficulty difficulty, GameMode mode, uint heroLevel = 1)
         => SessionMenuFlow.AllowsDifficulty(difficulty, mode, heroLevel,
@@ -86,7 +91,8 @@ public sealed class LocalMenuHost : IAsyncDisposable
         Directory.CreateDirectory(live);
         var saveRoot = Path.Combine(live, "save");
         var arguments = recipe.Arguments + $" --port 0 --save-root \"{saveRoot}\""
-            + $" --game-mode {(solo ? "single-player" : "multiplayer")} --difficulty {difficulty.ToString().ToLowerInvariant()}";
+            + $" --game-mode {(solo ? "single-player" : "multiplayer")} --difficulty {difficulty.ToString().ToLowerInvariant()}"
+            + recipe.NewGameCampaignArguments(start, hero.Mode);
         var process = new Process {
             StartInfo = new ProcessStartInfo(recipe.Executable, arguments) {
                 WorkingDirectory = recipe.WorkingDirectory, UseShellExecute = false, CreateNoWindow = true,

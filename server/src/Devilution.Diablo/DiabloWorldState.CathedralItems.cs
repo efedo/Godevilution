@@ -67,8 +67,10 @@ public sealed partial class DiabloWorldState
             throw new InvalidOperationException("Native item ownership is configured once on a detached world.");
         if (contentItems is null)
             throw new InvalidDataException("Native item projections require their stable content catalog.");
-        if (Quests.Count != 0)
-            throw new InvalidDataException("Native Cathedral death loot currently requires quests disabled.");
+        // Campaign quest state is native-owned; authored quest tables still cannot
+        // replace a generated floor's ordinary item/death-drop owner.
+        if (Quests.Count != 0 && NativeCampaign is null)
+            throw new InvalidDataException("Native Cathedral death loot requires native-owned quests.");
         var bindingMismatches = new List<string>();
         foreach (var binding in profile.ItemBindings.Values) {
             var definition = contentItems.Definitions.SingleOrDefault(value => value.ItemId == binding.StableItemId);

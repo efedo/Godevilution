@@ -13,13 +13,13 @@ internal sealed class AuthoritativeCavesNativeDepths
     internal uint Seed { get; }
     internal AuthoritativeCathedralLevel1RoutePoints LastRoutes => routes[(uint)NativeDungeonFamilies.Caves.LastDepth];
 
-    internal AuthoritativeCavesNativeDepths(AuthoritativeCavesPopulationMetadata metadata, uint seed = DungeonSeed)
+    internal AuthoritativeCavesNativeDepths(AuthoritativeCavesPopulationMetadata metadata, uint seed = DungeonSeed, AuthoritativeNativeCampaign? campaign = null)
     {
         Seed = seed;
         var levels = new List<AuthoritativeLevel>();
         (AuthoritativeCathedralPoint Trigger, AuthoritativeCathedralPoint Entry)? warp = null;
         foreach (var depth in NativeDungeonFamilies.Caves.Depths) {
-            var generation = AuthoritativeCavesGenerator.Generate(depth, Seed, AuthoritativeCavesEntry.Main);
+            var generation = AuthoritativeCavesGenerator.Generate(depth, campaign?.SeedForDepth(depth) ?? Seed, AuthoritativeCavesEntry.Main);
             var level = AuthoritativeCavesGeometryMaterializer.Materialize((uint)depth, generation, metadata,
                 AuthoritativeNativeDungeonStairs.Symbol(depth)).Level;
             var main = generation.EntryPosition;

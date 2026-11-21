@@ -52,7 +52,7 @@ public partial class SessionAcceptance : Node
                 ?? throw new InvalidOperationException("An isolated capture session is required."));
             return;
         }
-        if (phase is not ("Create" or "Resume" or "Recovery" or "Journey" or "JourneyResume" or "TownLoop" or "TownLoopResume" or "Lifecycle" or "LifecycleResume" or "MultiplayerCreate" or "MultiplayerResume" or "MultiplayerRecovery" or "MultiplayerPendingRecovery" or "CooperativeJourney" or "CooperativeResume" or "Performance" or "PerformanceCreate" or "PerformanceResume" or "CathedralJourney" or "CathedralResume" or "CathedralDepthJourney" or "CathedralDepthResume" or "CathedralDoorJourney" or "CathedralDoorResume" or "CathedralNativeJourney" or "CathedralNativeResume" or "CathedralNativeChestJourney" or "CathedralNativeChestResume" or "CathedralNativeSarcophagusJourney" or "CathedralNativeSarcophagusResume" or "CathedralNativeBarrelJourney" or "CathedralNativeBarrelResume" or "CathedralNativeTrapJourney" or "CathedralNativeTrapResume" or "CathedralNativeProgressionJourney" or "CathedralNativeProgressionResume" or "CathedralNativeDepthProgressionJourney" or "CathedralNativeDepthProgressionResume" or "NativeWarriorJourney" or "NativeWarriorResume" or "NativeSorcererJourney" or "NativeSorcererResume" or "NativeRogueJourney" or "NativeRogueResume" or "NativeDepthJourney" or "NativeDepthResume" or "TownSmoke" or "NativeMultiplayerCreate" or "NativeMultiplayerJourney" or "NativeMultiplayerResume"))
+        if (phase is not ("Create" or "Resume" or "Recovery" or "Journey" or "JourneyResume" or "TownLoop" or "TownLoopResume" or "Lifecycle" or "LifecycleResume" or "MultiplayerCreate" or "MultiplayerResume" or "MultiplayerRecovery" or "MultiplayerPendingRecovery" or "CooperativeJourney" or "CooperativeResume" or "Performance" or "PerformanceCreate" or "PerformanceResume" or "CathedralJourney" or "CathedralResume" or "CathedralDepthJourney" or "CathedralDepthResume" or "CathedralDoorJourney" or "CathedralDoorResume" or "CathedralNativeJourney" or "CathedralNativeResume" or "CathedralNativeChestJourney" or "CathedralNativeChestResume" or "CathedralNativeSarcophagusJourney" or "CathedralNativeSarcophagusResume" or "CathedralNativeBarrelJourney" or "CathedralNativeBarrelResume" or "CathedralNativeTrapJourney" or "CathedralNativeTrapResume" or "CathedralNativeProgressionJourney" or "CathedralNativeProgressionResume" or "CathedralNativeDepthProgressionJourney" or "CathedralNativeDepthProgressionResume" or "NativeWarriorJourney" or "NativeWarriorResume" or "NativeSorcererJourney" or "NativeSorcererResume" or "NativeRogueJourney" or "NativeRogueResume" or "NativeDepthJourney" or "NativeDepthResume" or "TownSmoke" or "NativeQuestJourney" or "NativeQuestResume" or "NativeMultiplayerCreate" or "NativeMultiplayerJourney" or "NativeMultiplayerResume"))
             throw new InvalidOperationException("Explicit acceptance phase is required.");
         var sessionMenuAcceptance = Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_SESSION_MENU") == "1";
         Require(!sessionMenuAcceptance || phase is "Create" or "Resume",
@@ -71,7 +71,8 @@ public partial class SessionAcceptance : Node
         var portalPreview = Environment.GetEnvironmentVariable("GODEVILUTION_PORTAL_PREVIEW") == "1";
         var directory = Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_DIRECTORY")
             ?? throw new InvalidOperationException("An isolated evidence directory is required.");
-        using var startup = phase is "NativeDepthJourney" or "NativeDepthResume" or "TownSmoke"
+        var questPhase = phase is "NativeQuestJourney" or "NativeQuestResume";
+        using var startup = questPhase || phase is "NativeDepthJourney" or "NativeDepthResume" or "TownSmoke"
             ? new AcceptanceStartupWatchdog(TimeSpan.FromSeconds(60), stage => {
                 var failure = $"Native acceptance startup stalled for 60s at: {stage}.";
                 System.IO.File.AppendAllText(System.IO.Path.Combine(directory, "native-startup.log"), failure + System.Environment.NewLine);
@@ -102,7 +103,7 @@ public partial class SessionAcceptance : Node
             return;
         }
         var bookmarkPath = System.IO.Path.Combine(directory, "resume-token.txt");
-        var creating = phase is "Create" or "Journey" or "TownLoop" or "Lifecycle" or "CathedralJourney" or "CathedralDepthJourney" or "CathedralDoorJourney" or "CathedralNativeJourney" or "CathedralNativeProgressionJourney" or "CathedralNativeDepthProgressionJourney" or "NativeWarriorJourney" or "NativeSorcererJourney" or "NativeRogueJourney" or "NativeDepthJourney" or "TownSmoke";
+        var creating = phase is "Create" or "Journey" or "TownLoop" or "Lifecycle" or "CathedralJourney" or "CathedralDepthJourney" or "CathedralDoorJourney" or "CathedralNativeJourney" or "CathedralNativeProgressionJourney" or "CathedralNativeDepthProgressionJourney" or "NativeWarriorJourney" or "NativeSorcererJourney" or "NativeRogueJourney" or "NativeDepthJourney" or "TownSmoke" or "NativeQuestJourney";
         if (creating) {
             Require(!System.IO.File.Exists(bookmarkPath), "Creation requires a fresh isolated bookmark directory.");
             System.IO.File.WriteAllText(bookmarkPath, "invalid token");
@@ -129,12 +130,12 @@ public partial class SessionAcceptance : Node
             Require(((Label)setup.FindChild("Validation", true, false)).Text.Contains("Could not read local resume bookmark"),
                 "The corrupt bookmark was not reported in the setup UI.");
             ((LineEdit)setup.FindChild("CharacterName", true, false)).Text = phase switch {
-                "NativeWarriorJourney" => "Native-Warrior", "NativeSorcererJourney" => "Native-Sorcerer", "NativeRogueJourney" => "Native-Rogue", "NativeDepthJourney" or "TownSmoke" => "Native-Warrior",
+                "NativeWarriorJourney" => "Native-Warrior", "NativeSorcererJourney" => "Native-Sorcerer", "NativeRogueJourney" => "Native-Rogue", "NativeDepthJourney" or "TownSmoke" or "NativeQuestJourney" => "Native-Warrior",
                 "Lifecycle" => "M1-Sorcerer", _ => "M0-Rogue",
             };
             var selector = (OptionButton)setup.FindChild("CharacterClass", true, false);
             selector.Select(selector.GetItemIndex(phase switch {
-                "NativeWarriorJourney" or "NativeDepthJourney" or "TownSmoke" => 0, "NativeSorcererJourney" or "Lifecycle" => 2, _ => 1,
+                "NativeWarriorJourney" or "NativeDepthJourney" or "TownSmoke" or "NativeQuestJourney" => 0, "NativeSorcererJourney" or "Lifecycle" => 2, _ => 1,
             }));
         } else {
             if (!nativeDepthEntryContinuation) {
@@ -144,6 +145,7 @@ public partial class SessionAcceptance : Node
                         "NativeSorcererResume" => "nativesorcererjourney.json",
                         "NativeRogueResume" => "nativeroguejourney.json",
                         "NativeDepthResume" => "nativedepthjourney.json",
+                        "NativeQuestResume" => "nativequestjourney.json",
                         "Recovery" => "resume.json", "JourneyResume" => "journey.json",
                         "TownLoopResume" => "townloop.json", "CathedralResume" => "cathedraljourney.json",
                         "CathedralDepthResume" => "cathedraldepthjourney.json", "CathedralDoorResume" => "cathedraldoorjourney.json",
@@ -234,7 +236,7 @@ public partial class SessionAcceptance : Node
         startup?.Dispose();
         var initial = main.ObservedSnapshot!.Players.Single();
         var lifecyclePhase = phase is "Lifecycle" or "LifecycleResume";
-        var warriorPhase = phase == "TownSmoke" || phase.StartsWith("NativeWarrior", StringComparison.Ordinal)
+        var warriorPhase = questPhase || phase == "TownSmoke" || phase.StartsWith("NativeWarrior", StringComparison.Ordinal)
             || phase.StartsWith("NativeDepth", StringComparison.Ordinal);
         var expectedClass = warriorPhase ? 0U
             : phase.StartsWith("NativeSorcerer", StringComparison.Ordinal) ? 2U : lifecyclePhase ? 2U : 1U;
@@ -273,6 +275,10 @@ public partial class SessionAcceptance : Node
         }
         Require(LocalSessionBookmark.Read(bookmarkPath) is not null,
             "No durable local resume bookmark was written.");
+        if (questPhase) {
+            await RunNativeQuestStageAsync(main, directory, phase, previous);
+            return;
+        }
         await VerifyResponsiveLayout(main, directory, visible && creating);
         TownPortalPurchaseEvidence? portalPurchase = null;
         if (phase == "TownLoop" && portalPreview) {

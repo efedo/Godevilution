@@ -17,7 +17,7 @@ param(
     [string]$CathedralDoorProfileDirectory,
     [string]$CathedralNativeProfileDirectory,
     [ValidateSet(1, 4)] [int]$PerformanceParticipants = 1,
-    [ValidateSet('Create', 'Resume', 'Recovery', 'Journey', 'JourneyResume', 'TownLoop', 'TownLoopResume', 'Lifecycle', 'LifecycleResume', 'MultiplayerCreate', 'MultiplayerResume', 'MultiplayerRecovery', 'MultiplayerPendingRecovery', 'CooperativeJourney', 'CooperativeResume', 'Performance', 'PerformanceCreate', 'PerformanceResume', 'CathedralJourney', 'CathedralResume', 'CathedralDepthJourney', 'CathedralDepthResume', 'CathedralDoorJourney', 'CathedralDoorResume', 'CathedralNativeJourney', 'CathedralNativeResume', 'CathedralNativeChestJourney', 'CathedralNativeChestResume', 'CathedralNativeSarcophagusJourney', 'CathedralNativeSarcophagusResume', 'CathedralNativeBarrelJourney', 'CathedralNativeBarrelResume', 'CathedralNativeTrapJourney', 'CathedralNativeTrapResume', 'CathedralNativeProgressionJourney', 'CathedralNativeProgressionResume', 'CathedralNativeDepthProgressionJourney', 'CathedralNativeDepthProgressionResume', 'NativeWarriorJourney', 'NativeWarriorResume', 'NativeSorcererJourney', 'NativeSorcererResume', 'NativeRogueJourney', 'NativeRogueResume', 'NativeDepthJourney', 'NativeDepthResume', 'TownSmoke', 'NativeMultiplayerCreate', 'NativeMultiplayerJourney', 'NativeMultiplayerResume', 'TownCapture', 'PresentationCapture')] [string]$AcceptancePhase,
+    [ValidateSet('Create', 'Resume', 'Recovery', 'Journey', 'JourneyResume', 'TownLoop', 'TownLoopResume', 'Lifecycle', 'LifecycleResume', 'MultiplayerCreate', 'MultiplayerResume', 'MultiplayerRecovery', 'MultiplayerPendingRecovery', 'CooperativeJourney', 'CooperativeResume', 'Performance', 'PerformanceCreate', 'PerformanceResume', 'CathedralJourney', 'CathedralResume', 'CathedralDepthJourney', 'CathedralDepthResume', 'CathedralDoorJourney', 'CathedralDoorResume', 'CathedralNativeJourney', 'CathedralNativeResume', 'CathedralNativeChestJourney', 'CathedralNativeChestResume', 'CathedralNativeSarcophagusJourney', 'CathedralNativeSarcophagusResume', 'CathedralNativeBarrelJourney', 'CathedralNativeBarrelResume', 'CathedralNativeTrapJourney', 'CathedralNativeTrapResume', 'CathedralNativeProgressionJourney', 'CathedralNativeProgressionResume', 'CathedralNativeDepthProgressionJourney', 'CathedralNativeDepthProgressionResume', 'NativeWarriorJourney', 'NativeWarriorResume', 'NativeSorcererJourney', 'NativeSorcererResume', 'NativeRogueJourney', 'NativeRogueResume', 'NativeDepthJourney', 'NativeDepthResume', 'TownSmoke', 'NativeQuestJourney', 'NativeQuestResume', 'NativeMultiplayerCreate', 'NativeMultiplayerJourney', 'NativeMultiplayerResume', 'TownCapture', 'PresentationCapture')] [string]$AcceptancePhase,
     [switch]$CommandTimingTrace,
     [switch]$Automated,
     [string]$PerformanceResumeBaselinePath,
@@ -34,10 +34,25 @@ param(
     # to shorten clock-bound journeys; the cohort identity records it, so a resume must use the same rate.
     [ValidateRange(1, 200)] [int]$TickRateHz = 20,
     [ValidateSet('Debug', 'Release')] [string]$ClientBuildConfiguration = 'Debug',
-    [switch]$TownCaptureSmoke
+    [switch]$TownCaptureSmoke,
+    [switch]$NativeCampaignProfile,
+    [ValidateSet('Town')] [string]$QuestStage,
+    [ValidateSet('pooled', 'full')] [string]$QuestMode,
+    [uint32]$QuestSeed
 )
 
 $ErrorActionPreference = 'Stop'
+
+$questJourney = $AcceptancePhase -in @('NativeQuestJourney', 'NativeQuestResume')
+if ($questJourney -ne [bool]$QuestStage -or ($questJourney -and
+    (!$Headless -or !$Automated -or $PersistenceMode -ne 'cohort' -or
+        !$CathedralNativeTownProfileDirectory -or $Multiplayer))) {
+    throw 'Quest stages require an isolated headless native Town cohort.'
+}
+if (($AcceptancePhase -eq 'NativeQuestJourney') -ne [bool]$QuestMode -or
+    ($AcceptancePhase -eq 'NativeQuestJourney') -ne $PSBoundParameters.ContainsKey('QuestSeed')) {
+    throw 'Set -QuestMode and -QuestSeed for the new quest journey only; resume uses the checkpoint.'
+}
 
 $presentationCapture = $AcceptancePhase -eq 'PresentationCapture'
 if ($presentationCapture -and ($Headless -or !$Automated -or $Multiplayer -or $PersistenceMode -ne 'cohort' -or
@@ -1283,7 +1298,7 @@ try {
     if ($nativeMultiplayer -and -not $allClassNativeTown) {
         throw 'Native multiplayer requires the all-class native Town profile.'
     }
-    $phaseClassId = if ($AcceptancePhase -like 'NativeWarrior*' -or $AcceptancePhase -like 'NativeDepth*' -or $AcceptancePhase -eq 'TownSmoke') { 0 } elseif ($AcceptancePhase -like 'NativeRogue*') { 1 } elseif ($AcceptancePhase -like 'NativeSorcerer*') { 2 } else { -1 }
+    $phaseClassId = if ($AcceptancePhase -like 'NativeWarrior*' -or $AcceptancePhase -like 'NativeDepth*' -or $AcceptancePhase -eq 'TownSmoke' -or $questJourney) { 0 } elseif ($AcceptancePhase -like 'NativeRogue*') { 1 } elseif ($AcceptancePhase -like 'NativeSorcerer*') { 2 } else { -1 }
     # The all-class profile starts the class the player (or the acceptance phase) picks.
     $boundNativeClassId = if ($allClassNativeTown) { if ($phaseClassId -ge 0) { $phaseClassId } else { $CharacterClassId } }
         elseif ($cathedralNativeTown) { $cathedralNativeTownProfile.ClassId } else { $cathedralNativeClassProfile.ClassId }
@@ -1382,6 +1397,11 @@ try {
         if ($cathedralNativeTownProfile.HellRoot) {
             $overlayArguments += ' --content-overlay "{0}"' -f $cathedralNativeTownProfile.HellRoot
         }
+    }
+    if ($QuestMode) {
+        $acceptanceArguments = '--starting-level 0 --random-seed {0} --native-quests {1}' -f $QuestSeed, $QuestMode
+    } elseif ($questJourney) {
+        $acceptanceArguments = '--starting-level 0'
     }
     function Start-SessionServer([int]$ListenPort, [string]$LogPrefix) {
         $commandTimingArguments = if ($CommandTimingTrace) { '--command-timing-trace true' } else { '' }
@@ -1506,6 +1526,7 @@ try {
                 StorageDirectory = $menuStorageDirectory
                 SupportsHigherDifficulties = !($cathedralNative -or $cathedralClassNative -or $cathedralNativeTown)
                 SupportsMultiplayer = !($cathedralNative -or $cathedralClassNative -or $cathedralNativeTown) -or $allClassNativeTown
+                SupportsNativeCampaign = $allClassNativeTown -and $NativeCampaignProfile
             } | ConvertTo-Json -Compress)
         }
         if ($PortalPreviewContent) { $clientEnvironment['GODEVILUTION_PORTAL_PREVIEW'] = '1' }
@@ -1571,6 +1592,7 @@ try {
         $clientEvidence = $null
         if ($AcceptancePhase) {
             $clientEnvironment['GODEVILUTION_ACCEPTANCE_PHASE'] = $AcceptancePhase
+            if ($questJourney) { $clientEnvironment['GODEVILUTION_ACCEPTANCE_QUEST_STAGE'] = $QuestStage }
             $clientEnvironment['GODEVILUTION_ACCEPTANCE_DIRECTORY'] = $clientDirectory
             if ($SessionMenuAcceptance) { $clientEnvironment['GODEVILUTION_ACCEPTANCE_SESSION_MENU'] = '1' }
             $godotArguments += ' --scene res://Acceptance/SessionAcceptance.tscn'

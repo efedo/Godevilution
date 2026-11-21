@@ -340,5 +340,10 @@ public interface IDiabloCathedralNativeTownProgressionBootstrap
         => gameMode == DiabloGameMode.SinglePlayer
             ? ActivateNativeTownClass(content, classId, randomSeed)
             : throw new NotSupportedException("This bootstrap does not activate multiplayer native profiles.");
+
+    DiabloContentActivation ActivateNativeTownClass(ComposedContent content, uint classId, uint randomSeed,
+        DiabloGameMode gameMode, Devilution.Domain.NativeQuestMode? questMode)
+        => questMode is null ? ActivateNativeTownClass(content, classId, randomSeed, gameMode)
+            : throw new NotSupportedException("This bootstrap does not activate native quest campaigns.");
 }
 

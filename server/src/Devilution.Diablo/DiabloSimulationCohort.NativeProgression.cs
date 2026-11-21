@@ -12,6 +12,13 @@ public sealed partial class DiabloSimulation
                 throw new InvalidDataException("The native progression profile requires its separate cohort schema.");
             return options;
         }
+        var savedQuestMode = state.NativeProgression?.QuestMode;
+        if (options.NativeProgression?.Campaign?.Mode != savedQuestMode) {
+            var activateCampaign = options.NativeProgression?.CampaignActivation
+                ?? throw new InvalidDataException("The profile cannot activate the saved native campaign.");
+            options = activateCampaign(savedQuestMode).TrustedOptions
+                ?? throw new InvalidDataException("Native campaign activation omitted trusted construction inputs.");
+        }
         // A newly installed family may follow several older run definitions (L16 -> L12 -> L8).
         // Bound the compatibility search by the declared family count; never relax a fingerprint fence.
         if (state.NativeProgression is { } saved) {

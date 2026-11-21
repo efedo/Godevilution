@@ -10,6 +10,7 @@ contracts stay in their existing guides.
 
 ## 2026-11-21
 
+- Native New Game derives dungeon seeds and quest pools before generation. The Wounded Townsman, poisoned water and Butcher journal use setup schema 19 and retain campaign rules across host restore.
 - Hellfire is out of scope; the work plan, status and inventory no longer list it as open work.
 
 ## 2026-11-20

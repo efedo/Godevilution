@@ -1470,7 +1470,7 @@ public sealed partial class DiabloSimulation
             NativeTraps = WorldState.HasNativeProgression || hasNativeTrapState ? WorldState.CaptureNativeTraps() : null,
             NativeProgression = WorldState.HasNativeProgression ? new(
                 WorldState.NativeProgressionFingerprint!, WorldState.CaptureNativeFloorEntries()!,
-                WorldState.CaptureNativeInitialSpecialStand()) : null,
+                WorldState.CaptureNativeInitialSpecialStand()) { QuestMode = WorldState.NativeCampaign?.Mode } : null,
             NativeCatacombs = WorldState.HasNativeProgression
                 && WorldState.NativeProgressionCohortFormatVersion == DiabloCohortState.NativeCatacombsProgressionFormatVersion
                 ? new(deferredValidations is null
