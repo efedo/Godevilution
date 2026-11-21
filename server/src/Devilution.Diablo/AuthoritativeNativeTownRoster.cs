@@ -41,6 +41,14 @@ public sealed class AuthoritativeNativeTownRoster
         new(9, "cow", "Cow", "cow", 59, 20, "north"),
     ];
 
+    internal static readonly AuthoritativeNativeTownResident WoundedTownsman =
+        new(2, "deadguy", "Wounded Townsman", "deadguy", 24, 32, "north");
+
+    // InitTowners admits the Wounded Townsman only when the Butcher was selected.
+    // The existing presentation slots keep their identities across both rosters.
+    internal AuthoritativeNativeTownRoster WithWoundedTownsman()
+        => new(residents.Append(WoundedTownsman).ToArray());
+
     private readonly IReadOnlyList<AuthoritativeNativeTownResident> residents;
     private readonly IReadOnlyList<AuthoritativeNativeTownResident> humans;
     private readonly IReadOnlyList<int> occupiedCells;
@@ -85,7 +93,7 @@ public sealed class AuthoritativeNativeTownRoster
             && occupiedCellSet.Contains(y * AuthoritativeTownGeometry.FineWidth + x);
 
     /**
-     * Validates the eight canonical human greeting rows while allowing only the native Smith
+     * Validates the canonical human interaction rows while allowing only the native Smith
      * position to overlap SOL scenery. General world walkability rules remain unchanged.
      */
     public void ValidateGreetings(

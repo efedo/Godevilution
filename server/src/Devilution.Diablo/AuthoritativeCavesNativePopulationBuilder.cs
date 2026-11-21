@@ -12,11 +12,12 @@ internal static class AuthoritativeCavesNativePopulationBuilder
         AuthoritativeCathedralMonsterRuntimeCatalog runtime, AuthoritativePlayerClassCatalog classes,
         AuthoritativeMonsterTypeCatalog monsters, AuthoritativeItemCatalog items, AuthoritativeSpellCatalog spells,
         IReadOnlyCollection<AuthoritativeItemState> storeItems, AuthoritativeCathedralNativeItemSidecars sidecars,
-        DiabloGameMode mode = DiabloGameMode.SinglePlayer)
+        DiabloGameMode mode = DiabloGameMode.SinglePlayer, AuthoritativeNativeCampaign? campaign = null)
         => new(NativeDungeonFamilies.Caves, entry => {
             if (entry.CurrentLifeQ6 is not { } life) throw new InvalidDataException("Caves entry needs sampled player life.");
             var hero = entry.Hero;
-            var fresh = AuthoritativeCavesPopulationGenerator.Generate(metadata, (int)entry.LevelId, seed, storySeed,
+            var fresh = AuthoritativeCavesPopulationGenerator.Generate(metadata, (int)entry.LevelId,
+                campaign?.SeedForDepth((int)entry.LevelId) ?? seed, storySeed,
                 new(hero.MaximumLifeBase, hero.MaximumManaBase, hero.LightRadius, hero.IdleFrames, hero.PreEntryFuture,
                     hero.LevelChanging, hero.LevelLoading), entry: (AuthoritativeCavesEntry)(entry.DungeonEntry ?? AuthoritativeCatacombsEntry.Main), initialUniqueItemFlags: entry.InitialUniqueItemFlags.ToHashSet(), gameMode: mode);
             return Build(fresh, life, character, runtime, classes, monsters, items, spells, [], storeItems, sidecars);

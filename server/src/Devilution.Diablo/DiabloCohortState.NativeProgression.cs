@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Devilution.Domain;
 namespace Devilution.Diablo;
 
@@ -5,7 +6,11 @@ namespace Devilution.Diablo;
 public sealed record DiabloNativeProgressionCheckpoint(
     string RunFingerprint,
     IReadOnlyList<DiabloNativeFloorEntry> Entries,
-    IReadOnlyList<AuthoritativeNativeInitialSpecialStand> InitialSpecialStand);
+    IReadOnlyList<AuthoritativeNativeInitialSpecialStand> InitialSpecialStand)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public NativeQuestMode? QuestMode { get; init; }
+}
 
 /** Mutable Catacombs owner state for the v12 run; door geometry is reapplied from Doors. */
 public sealed record DiabloNativeCatacombsCheckpoint(

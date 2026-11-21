@@ -11,7 +11,7 @@ namespace Godevilution.Tools.Setup;
  */
 public static class NativeSetupFingerprint
 {
-    public const int SchemaVersion = 18; // Private Smacker video and embedded PCM movie pack.
+    public const int SchemaVersion = 19; // Includes the quest-enabled Town resident atlas.
 
     /** Repository-relative inputs; directories are hashed recursively without bin/obj. */
     public static IReadOnlyList<string> InputPaths { get; } = [
@@ -56,6 +56,7 @@ public static class NativeSetupFingerprint
         "godot-client/Devilution.Client/PresentationAssets/NativeUiPack.cs",
         "godot-client/Devilution.Client/PresentationAssets/NativeUiAutomapData.cs",
         "godot-client/Devilution.Client/PresentationAssets/NativeMoviePack.cs",
+        "godot-client/Devilution.Client/PresentationAssets/NativeTownerCatalog.cs",
         "tools/Native.Setup",
     ];
 

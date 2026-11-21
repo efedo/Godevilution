@@ -13,11 +13,13 @@ internal static class AuthoritativeHellNativePopulationBuilder
         AuthoritativeMonsterTypeCatalog monsters, AuthoritativeItemCatalog items, AuthoritativeSpellCatalog spells,
         IReadOnlyCollection<AuthoritativeItemState> storeItems, AuthoritativeCathedralNativeItemSidecars sidecars,
         DiabloGameMode mode = DiabloGameMode.SinglePlayer,
-        AuthoritativeHellGenerationPolicy generationPolicy = AuthoritativeHellGenerationPolicy.QuestDisabledOriginalDiabloStairs)
+        AuthoritativeHellGenerationPolicy generationPolicy = AuthoritativeHellGenerationPolicy.QuestDisabledOriginalDiabloStairs,
+        AuthoritativeNativeCampaign? campaign = null)
         => new(NativeDungeonFamilies.Hell, entry => {
             if (entry.CurrentLifeQ6 is not { } life) throw new InvalidDataException("Hell entry needs sampled player life.");
             var hero = entry.Hero;
-            var fresh = AuthoritativeHellPopulationGenerator.Generate(metadata, (int)entry.LevelId, seed, storySeed,
+            var fresh = AuthoritativeHellPopulationGenerator.Generate(metadata, (int)entry.LevelId,
+                campaign?.SeedForDepth((int)entry.LevelId) ?? seed, storySeed,
                 new(hero.MaximumLifeBase, hero.MaximumManaBase, hero.LightRadius, hero.IdleFrames, hero.PreEntryFuture,
                     hero.LevelChanging, hero.LevelLoading), entry: (AuthoritativeHellEntry)(entry.DungeonEntry ?? AuthoritativeCatacombsEntry.Main), initialUniqueItemFlags: entry.InitialUniqueItemFlags.ToHashSet(), gameMode: mode, generationPolicy: generationPolicy);
             return Build(fresh, life, character, runtime, classes, monsters, items, spells, [], storeItems, sidecars);

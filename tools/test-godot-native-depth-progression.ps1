@@ -24,7 +24,10 @@ param(
     [switch]$Visible,
     # Development runs: server simulation rate for both phases; acceptance evidence uses the default 20 Hz.
     [ValidateRange(1, 200)] [int]$TickRateHz = 20,
-    [switch]$TownSmoke
+    [switch]$TownSmoke,
+    [ValidateSet('Town')] [string]$QuestStage,
+    [ValidateSet('pooled', 'full')] [string]$QuestMode = 'pooled',
+    [uint32]$QuestSeed = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,6 +36,14 @@ $profileRoot = (Resolve-Path -LiteralPath $ProfileDirectory).ProviderPath
 # The separate Rogue depth profile (format 3) or the default all-class Town profile (format 6), played as the Warrior.
 $allClassPath = Join-Path $profileRoot 'cathedral-native-all-class-town-playtest.json'
 $allClass = Test-Path -LiteralPath $allClassPath -PathType Leaf
+if ($QuestStage -and (!$allClass -or $TownSmoke -or $Visible -or $TestParticipant -or
+    $PSBoundParameters.ContainsKey('CatacombsSeed') -or $RequireTrappedDoor -or
+    $RequireTrappedSarcophagus -or $RequireShrine -or $RequireThemeObject)) {
+    throw '-QuestStage needs an all-class native profile and a fresh headless campaign.'
+}
+if (!$QuestStage -and ($PSBoundParameters.ContainsKey('QuestMode') -or $PSBoundParameters.ContainsKey('QuestSeed'))) {
+    throw '-QuestMode and -QuestSeed require -QuestStage.'
+}
 if ($TownSmoke) {
     if (-not $allClass -or $Visible -or $RequireTrappedDoor -or $RequireTrappedSarcophagus -or $RequireShrine -or $RequireThemeObject) {
         throw '-TownSmoke requires the all-class Town profile, headless, without required dungeon checks.'
@@ -134,7 +145,7 @@ if (-not $allClass -and ($TestParticipant -or $TargetDepth -ne 4 -or $Visible)) 
 }
 if ($allClass) {
     $arguments.CathedralNativeTownProfileDirectory = $profileRoot
-    if (-not $TestParticipant -and ($TownSmoke -or $StartDepth -gt 1 -or $PSBoundParameters.ContainsKey('Section'))) {
+    if (-not $QuestStage -and -not $TestParticipant -and ($TownSmoke -or $StartDepth -gt 1 -or $PSBoundParameters.ContainsKey('Section'))) {
         $TestParticipant = Join-Path $PSScriptRoot ('native-test-heroes/' + $sectionPlan.HeroFile)
     }
     if ($TestParticipant) {
@@ -174,13 +185,73 @@ try {
 # Select setup defaults from one generation and hold its reader lease until
 # the Journey and Resume launcher runs have both staged their packs.
 $setupPath = Join-Path $repositoryRoot '.local/godot/native/current.json'
-if ((Test-Path -LiteralPath $setupPath -PathType Leaf) -or @(
+if ($QuestStage -or (Test-Path -LiteralPath $setupPath -PathType Leaf) -or @(
         $previousMonsterPack, $previousItemPack, $previousMissilePack, $previousUiPack |
             Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -ne 0) {
     $setup = Read-PublishedNativeSetup $repositoryRoot $setupPath
 }
 $setupState = if ($null -ne $setup) { $setup.State } else { $null }
 $contentManifestHash = [string]$profileMetadata.contentManifestHash
+if ($QuestStage) {
+    if ($null -eq $setupState -or $setupState.schemaVersion -lt 19 -or
+        (Resolve-Path -LiteralPath $setupState.profileDirectory).ProviderPath -ne $profileRoot) {
+        throw 'Quest stages use the current SetupOnly profile with its Town assets.'
+    }
+    $stagePacks = [ordered]@{
+        GODEVILUTION_NATIVE_PLAYER_PACK = 'playerPack'
+        GODEVILUTION_NATIVE_SCENE_PACK = 'scenePack'
+        GODEVILUTION_NATIVE_TOWNER_PACK = 'townerPack'
+        GODEVILUTION_NATIVE_UI_PACK = 'uiPack'
+        GODEVILUTION_NATIVE_AUDIO_PACK = 'audioPack'
+    }
+    $previousStagePacks = @{}
+    $stageResume = Join-Path $profileRoot ('sessions/quest-resume-' + [guid]::NewGuid().ToString('N'))
+    try {
+        foreach ($variable in $stagePacks.Keys) {
+            $previousStagePacks[$variable] = [Environment]::GetEnvironmentVariable($variable)
+            [Environment]::SetEnvironmentVariable($variable, [string]$setupState.($stagePacks[$variable]))
+        }
+        $env:GODEVILUTION_NATIVE_DEPTH_CAVES = '1'
+        $env:GODEVILUTION_NATIVE_CATACOMBS_SEED = $null
+        $arguments.QuitAfterSeconds = [Math]::Min($QuitAfterSeconds, 180)
+        $arguments.QuestStage = $QuestStage
+        if ($GodotExecutable) { $arguments.GodotExecutable = $GodotExecutable }
+        if ($CommandTimingTrace) { $arguments.CommandTimingTrace = $true }
+        & $launcher @arguments -AcceptancePhase NativeQuestJourney -QuestSeed $QuestSeed -QuestMode $QuestMode
+        if ($LASTEXITCODE -ne 0) { throw "Native quest $QuestStage journey failed with exit $LASTEXITCODE." }
+        $created = Get-Content -LiteralPath (Join-Path $sessionDirectory 'nativequestjourney.json') -Raw | ConvertFrom-Json
+        if ($created.Passed -ne $true -or $created.Heard -ne $true -or !$created.Logged) {
+            throw "Native quest $QuestStage did not publish its quest introduction and journal evidence."
+        }
+        Copy-Item -LiteralPath $sessionDirectory -Destination $stageResume -Recurse
+        $arguments.SessionDirectory = $stageResume
+        & $launcher @arguments -AcceptancePhase NativeQuestResume
+        if ($LASTEXITCODE -ne 0) { throw "Native quest $QuestStage resume failed with exit $LASTEXITCODE." }
+        $resumed = Get-Content -LiteralPath (Join-Path $stageResume 'nativequestresume.json') -Raw | ConvertFrom-Json
+        $firstHost = Get-Content -LiteralPath (Join-Path $sessionDirectory 'nativequestjourney-processes.json') -Raw | ConvertFrom-Json
+        $secondHost = Get-Content -LiteralPath (Join-Path $stageResume 'nativequestresume-processes.json') -Raw | ConvertFrom-Json
+        if ($resumed.Passed -ne $true -or !$resumed.Logged -or $resumed.Heard -or
+            $resumed.MessageId -ne $created.MessageId -or $resumed.Variable1 -ne $created.Variable1 -or
+            ($firstHost.HostProcessId -eq $secondHost.HostProcessId -and $firstHost.HostStartedUtc -eq $secondHost.HostStartedUtc)) {
+            throw "Native quest $QuestStage did not retain its introduction through a fresh host."
+        }
+        Write-Output "Native quest $QuestStage passed at seed $QuestSeed ($QuestMode), including fresh-host resume."
+    } finally {
+        foreach ($variable in $previousStagePacks.Keys) {
+            [Environment]::SetEnvironmentVariable($variable, $previousStagePacks[$variable])
+        }
+        $sessionRoot = [IO.Path]::GetFullPath((Join-Path $profileRoot 'sessions'))
+        foreach ($directory in @($sessionDirectory, $stageResume)) {
+            if (-not (Test-Path -LiteralPath $directory -PathType Container)) { continue }
+            $run = Get-Item -LiteralPath $directory
+            if ($run.Parent.FullName -ne $sessionRoot -or ($run.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw "Refusing to remove a quest stage outside its isolated session root: $directory"
+            }
+            [IO.Directory]::Delete($run.FullName, $true)
+        }
+    }
+    return
+}
 $resolvedMonsterPack = Resolve-NativeMonsterPack $repositoryRoot $contentManifestHash $setupState
 $resolvedItemPack = Resolve-NativeSpritePack $repositoryRoot $contentManifestHash 'Item' $setupState
 $resolvedMissilePack = Resolve-NativeSpritePack $repositoryRoot $contentManifestHash 'Missile' $setupState

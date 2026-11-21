@@ -1,0 +1,83 @@
+using Devilution.Client.Protocol;
+using Devilution.Protocol.V1;
+using Godot;
+
+namespace Devilution.Client.Acceptance;
+
+public partial class SessionAcceptance
+{
+    private async Task RunNativeQuestStageAsync(Main main, string directory, string phase, Evidence? previous)
+    {
+        var stage = System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_QUEST_STAGE");
+        switch (stage?.ToLowerInvariant()) {
+        case "town":
+            await VerifyNativeCampaignTownAsync(main, directory, phase, previous);
+            break;
+        default:
+            throw new InvalidOperationException($"Unsupported native quest stage '{stage}'.");
+        }
+    }
+
+    private async Task VerifyNativeCampaignTownAsync(Main main, string directory, string phase, Evidence? previous)
+    {
+        const uint butcherId = 3007;
+        const int woundedSpeech = 63; // TEXT_BUTCH9, zero-based row in textdat.tsv.
+        var initial = main.ObservedSnapshot!;
+        var player = initial.Players.Single();
+        var identity = main.ObservedIdentity!;
+        Require(player.LevelId == 0 && initial.Quests.Any(quest => quest.QuestId == butcherId),
+            "The quest campaign did not start in Town.");
+        var wounded = initial.NativeTownResidents.SingleOrDefault(towner => towner.TownerId == 2);
+        Require(wounded is { PositionX: 24, PositionY: 32 }, "This campaign seed did not select the Butcher.");
+        var firstSequence = main.ObservedLastQueuedSequence;
+        var heard = false;
+        if (previous is null) {
+            Require(initial.Quests.Single(quest => quest.QuestId == butcherId) is { Initial: true, Logged: false },
+                "The Butcher must be unlogged before the Wounded Townsman speaks.");
+            await MoveAdjacentToNativePosition(main, _ => new ObjectSnapshot {
+                LevelId = 0, PositionX = wounded!.PositionX, PositionY = wounded.PositionY,
+            });
+            await Until(() => main.ObservedNativeTownerDrawing.Any(draw => draw.TownerId == 2 && draw.NativeArt),
+                "The Wounded Townsman did not draw with native art.", 5);
+            var mixer = main.GetNode<NativeAudioMixer>("NativeAudio");
+            var speech = NativeTownDialogue.Speech(woundedSpeech)!;
+            Require(mixer.Catalog?.TryGetDialogue(speech.Symbol, out _) == true, "The Wounded Townsman speech is missing.");
+            var priorEvent = main.ObservedRecentEventSequenceEnd;
+            var sequence = main.ObservedLastQueuedSequence;
+            await Click(() => CaptureResidentPoint(main, wounded!.PositionX, wounded.PositionY));
+            await AcceptedAndSettled(main, sequence, "Talk to the Wounded Townsman");
+            var hud = main.GetChildren().OfType<HudPresentation>().Single();
+            await Until(() => main.ObservedRecentEventSequenceEnd > priorEvent
+                && main.ObservedRecentEvents.Any(message => message.Dialogue is { } line
+                    && line.QuestId == butcherId && line.MessageId == woundedSpeech && line.Text == speech.Text)
+                && hud.NativeDialogueTextPaints && mixer.Catalog!.TryGetDialogue(speech.Symbol, out var clip)
+                && mixer.IsEffectPlaying(clip.Id), "The Wounded Townsman's native text and speech did not play.", 15);
+            heard = true;
+            await ClickPresentationControl(main, "CloseNativeDialogue");
+        } else {
+            Require(identity.ContentManifestHash == previous.ContentHash && identity.RulesetIdentityHash == previous.RulesetHash
+                && player.EntityId == previous.EntityId && player.PositionX == previous.X && player.PositionY == previous.Y,
+                "The fresh host changed the saved quest campaign or hero position.");
+            Require(main.ObservedRecentEvents.All(message => message.Dialogue?.MessageId != woundedSpeech),
+                "The fresh host replayed the Wounded Townsman's speech.");
+        }
+        var quest = main.ObservedSnapshot!.Quests.Single(state => state.QuestId == butcherId);
+        Require(quest is { Unavailable: false, Initial: false, Completed: false, Logged: true, Variable1: 1, MessageId: woundedSpeech },
+            "The Butcher journal does not contain the authoritative introduction.");
+        await ClickPresentationControl(main, "NativeQuestsButton");
+        var journal = (Control)main.FindChild("NativeQuestLog", true, false);
+        await Until(() => journal.IsVisibleInTree() && journal.GetChildren().OfType<Label>()
+            .Any(label => label.Text.Contains("The Butcher", StringComparison.Ordinal)), "The native journal omitted The Butcher.", 5);
+        if (previous is not null)
+            Require(main.ObservedLastQueuedSequence == firstSequence, "The fresh-host quest check sent gameplay input.");
+        player = main.ObservedSnapshot!.Players.Single();
+        WriteEvidence(directory, phase.ToLowerInvariant() + ".json", new {
+            Passed = true, Mode = identity.GameMode.ToString(), ContentHash = identity.ContentManifestHash,
+            RulesetHash = identity.RulesetIdentityHash, EntityId = player.EntityId, ClassId = player.CharacterClassId,
+            player.LevelId, X = player.PositionX, Y = player.PositionY, Sequence = main.ObservedLastQueuedSequence,
+            Heard = heard, quest.Logged, quest.Variable1, quest.MessageId,
+        });
+        GD.Print(previous is null ? "Native quest Town: heard the Wounded Townsman and opened The Butcher journal."
+            : "Native quest Town: fresh host retained The Butcher journal.");
+    }
+}

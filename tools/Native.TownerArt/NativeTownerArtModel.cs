@@ -51,6 +51,9 @@ public sealed record NativeTownerImportOptions(
     string TextDataRoot,
     IReadOnlyList<string> ProfileDirectories,
     string OutputRoot,
-    Godevilution.Tools.Archive.NativeArchiveSource? Archive = null);
+    Godevilution.Tools.Archive.NativeArchiveSource? Archive = null)
+{
+    public bool IncludeWoundedTownsman { get; init; }
+}
 
 public sealed record NativeTownerImportResult(string OutputDirectory, string PackId, int SpriteCount, int ResidentCount);

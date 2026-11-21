@@ -76,6 +76,8 @@ public partial class HudPresentation
         layoutDirty = true;
     }
 
+    internal bool NativeQuestTextOpen => nativeDialogue?.IsVisibleInTree() == true;
+
     internal bool NativeDialogueTextPaints => nativeDialogue?.IsVisibleInTree() == true
         && nativeDialogueText is { } text && NativeQuestTextScroll.HasVisibleText((int)text.Position.Y, text.GetLineCount());
 

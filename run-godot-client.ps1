@@ -61,6 +61,7 @@ if (-not $AuthoredContent) {
         $launchArguments = @{
             CathedralNativeTownProfileDirectory = $state.profileDirectory
             PersistenceMode = 'cohort'
+            NativeCampaignProfile = $true
             SessionDirectory = $sessionDirectory
         }
         if ($SetupOnly) {

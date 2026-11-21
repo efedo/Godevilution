@@ -205,6 +205,7 @@ internal static class Program
             TestParticipantDefinition = options.TestParticipantPath is { } testParticipant ? File.ReadAllText(testParticipant) : null,
             StartingLevelId = options.StartingLevelId,
             RandomSeed = randomSeed,
+            QuestMode = options.QuestMode,
             GameMode = options.GameMode,
             Difficulty = options.Difficulty,
             ProceduralMonsterLimit = options.ProceduralMonsterLimit,

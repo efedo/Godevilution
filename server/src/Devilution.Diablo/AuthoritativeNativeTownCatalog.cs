@@ -207,6 +207,20 @@ public sealed class AuthoritativeNativeTownCatalog
             Roster, fingerprint);
     }
 
+    internal AuthoritativeNativeTownCatalog ForCampaign(AuthoritativeNativeCampaign campaign)
+    {
+        // CreateTown seeds from DungeonSeeds[0] and draws the poisoned fountain
+        // while the water quest is selected and unfinished.
+        var settings = Settings with {
+            InitialRandomState = campaign.SeedForDepth(0),
+            WaterQuestState = campaign.IsSelected(AuthoritativeNativeCampaign.PoisonedWater)
+                ? AuthoritativeTownWaterQuestState.Init : AuthoritativeTownWaterQuestState.NotAvailable,
+        };
+        var roster = campaign.IsSelected(AuthoritativeNativeCampaign.Butcher) ? Roster.WithWoundedTownsman() : Roster;
+        return new(settings, PieceCatalog, TileProperties, nativeSourceFlags, sector1South, sector2South,
+            sector3South, sector4South, automap, roster, Fingerprint);
+    }
+
     /**
      * The same single-player Town after native WM_DIABTWARPUP set pTownWarps (batch 2.2c).
      * It is one run with the base catalog, so it keeps the fingerprint; CreateTown reseeds

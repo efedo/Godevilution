@@ -9,6 +9,9 @@ public partial class WorldPresentation
 {
     private readonly NativeTownerAssets nativeTownerAssets = new();
     private readonly NativeTownerPresentationClock nativeTownerClock = new();
+    private NativeWoundedTownsmanPose woundedPose;
+    private double woundedTownerTick;
+
     private readonly List<NativeTownerDrawObservation> nativeTownerDraws = [];
     private bool nativeTownerArtReady;
     private string? nativeTownerContentIdentity;
@@ -24,6 +27,7 @@ public partial class WorldPresentation
         nativeTownerContentIdentity = hash;
         cachedTownerPack = null;
         nativeTownerClock.Reset();
+        woundedPose = default;
         nativeTownerDraws.Clear();
         nativeTownerArtReady = false;
         nativeTownerAssets.Bind(hash, string.Empty, Array.Empty<NativeTownResidentSnapshot>());
@@ -31,8 +35,9 @@ public partial class WorldPresentation
 
     private void AdvanceNativeTowners(double delta, uint tickRate, bool connected, bool reset)
     {
-        var inTown = snapshot?.Players.FirstOrDefault()?.LevelId == 0 && snapshot.NativeTownResidents.Count == 11;
+        var inTown = snapshot?.Players.FirstOrDefault()?.LevelId == 0 && snapshot.NativeTownResidents.Count is 11 or 12;
         nativeTownerClock.Advance(delta, tickRate, inTown, connected && !presentationEpochPending, reset);
+        if (reset || !inTown) woundedPose = default;
         // Scoped dungeon views omit Town residents; validate their full roster on the next Town admission.
         if (snapshot is not null && townerBindingChanges.ShouldUpdate(
                 snapshot.PlayerRoster.Count == 0 || snapshot.Players[0].LevelId == 0,
@@ -40,6 +45,19 @@ public partial class WorldPresentation
             cachedTownerPack = null;
             nativeTownerArtReady = nativeTownerAssets.Bind(nativeTownerContentIdentity, snapshot.NativeTownCatalogFingerprint,
                 snapshot.NativeTownResidents);
+        }
+    }
+
+    internal void UpdateNativeTownerQuestPose(bool questTextOpen)
+    {
+        if (snapshot?.NativeTownResidents.Count != 12)
+            return;
+        for (var index = 0; index < snapshot.Quests.Count; index++) {
+            var quest = snapshot.Quests[index];
+            if (quest.QuestId != 3007) continue;
+            woundedTownerTick = woundedPose.Advance(nativeTownerClock.Tick,
+                quest.Variable1 == 1 || quest.Completed, questTextOpen);
+            break;
         }
     }
 
@@ -68,7 +86,7 @@ public partial class WorldPresentation
         var bounds = new NativeScenePixelBounds(anchor.X - 18, anchor.Y - 32, 36, 40);
         if (nativeTownerArtReady && nativeTownerAssets.Catalog is { } catalog
             && catalog.TryGetSprite(catalog.Residents[resident.ResidentSlot].SpriteId, out var sprite)) {
-            var frame = sprite.ResolveFrame(nativeTownerClock.Tick, resident.NativeDirection);
+            var frame = sprite.ResolveFrame(resident.TownerId == 2 ? woundedTownerTick : nativeTownerClock.Tick, resident.NativeDirection);
             bounds = NativeScenePlacement.ResolveResidentBounds(anchor.X, anchor.Y, sprite.AlignmentWidth, frame.Width, frame.Height);
         }
         return bounds.IntersectsViewport(view.ViewportWidth, view.ViewportHeight);
@@ -82,7 +100,7 @@ public partial class WorldPresentation
             return null;
         var point = ToLocal(screenPosition);
         var resident = NativeTownerPicking.Select(view, snapshot.NativeTownResidents, catalog,
-            nativeTownerAssets.PickingMasks, nativeTownerClock.Tick, point.X, point.Y);
+            nativeTownerAssets.PickingMasks, nativeTownerClock.Tick, point.X, point.Y, woundedTownerTick);
         return resident is null ? null : new(resident.PositionX, resident.PositionY);
     }
 
@@ -103,7 +121,7 @@ public partial class WorldPresentation
         if (nativeScene && nativeTownerArtReady && nativeTownerAssets.Catalog is { } catalog) {
             var metadata = catalog.Residents[resident.ResidentSlot];
             if (catalog.TryGetSprite(metadata.SpriteId, out var sprite)) {
-                var frame = sprite.ResolveFrame(nativeTownerClock.Tick, resident.NativeDirection);
+                var frame = sprite.ResolveFrame(resident.TownerId == 2 ? woundedTownerTick : nativeTownerClock.Tick, resident.NativeDirection);
                 if (nativeTownerAssets.TryGetTexture(frame.AtlasId, out var texture)) {
                     var bounds = NativeScenePlacement.ResolveResidentBounds(anchor.X, anchor.Y,
                         sprite.AlignmentWidth, frame.Width, frame.Height);

@@ -7,12 +7,13 @@ namespace Devilution.Client.PresentationAssets;
 public static class NativeTownerPicking
 {
     public static NativeTownResidentSnapshot? Select(NativeSceneViewport view, IReadOnlyList<NativeTownResidentSnapshot> residents,
-        NativeTownerCatalog? catalog, IReadOnlyDictionary<int, NativeTownerOpacityMask> masks, double tick, double x, double y)
+        NativeTownerCatalog? catalog, IReadOnlyDictionary<int, NativeTownerOpacityMask> masks, double tick, double x, double y,
+        double? woundedTick = null)
     {
         if (!view.ContainsViewportPoint(x, y)) return null;
         var tile = ResolveTile(view, x, y, out var flip);
         if (catalog is not null) {
-            var pixel = TrySelectPixelBased(view, residents, catalog, masks, tile, tick, x, y);
+            var pixel = TrySelectPixelBased(view, residents, catalog, masks, tile, tick, x, y, woundedTick);
             if (pixel is not null) return pixel;
         }
         return TrySelectTowner(view, residents, tile, flip);
@@ -37,7 +38,7 @@ public static class NativeTownerPicking
     /** cursor.cpp TrySelectPixelBased: reverse PointsInRectangle({-1,-1},{3,8}); signed division truncates toward zero. */
     private static NativeTownResidentSnapshot? TrySelectPixelBased(NativeSceneViewport view,
         IReadOnlyList<NativeTownResidentSnapshot> residents, NativeTownerCatalog catalog,
-        IReadOnlyDictionary<int, NativeTownerOpacityMask> masks, (int X, int Y) tile, double tick, double x, double y)
+        IReadOnlyDictionary<int, NativeTownerOpacityMask> masks, (int X, int Y) tile, double tick, double x, double y, double? woundedTick)
     {
         for (var row = 6; row >= -1; row--)
             for (var column = 1; column >= -1; column--) {
@@ -45,7 +46,7 @@ public static class NativeTownerPicking
                 var adjacentY = tile.Y - column + row / 2 + ((row & 1) != 0 ? 1 : 0);
                 var resident = FindTowner(view, residents, adjacentX, adjacentY);
                 if (resident is null || !catalog.TryGetSprite(catalog.Residents[resident.ResidentSlot].SpriteId, out var sprite)) continue;
-                var frame = sprite.ResolveFrame(tick, resident.NativeDirection);
+                var frame = sprite.ResolveFrame(resident.TownerId == 2 ? woundedTick ?? tick : tick, resident.NativeDirection);
                 var anchor = view.CellBottomAnchor(adjacentX, adjacentY);
                 if (masks.TryGetValue(frame.AtlasId, out var mask)
                     && mask.HitTest(frame, sprite.AlignmentWidth, (float)anchor.X, (float)anchor.Y, x, y)) return resident;

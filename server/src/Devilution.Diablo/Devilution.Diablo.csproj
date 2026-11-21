@@ -14,5 +14,8 @@
     <EmbeddedResource Include="../../../assets/txtdata/missiles/misdat.tsv" LogicalName="NativeAudio.Missiles.tsv" />
     <EmbeddedResource Include="../../../assets/txtdata/text/textdat.tsv" LogicalName="NativeAudio.Dialogue.tsv" />
     <EmbeddedResource Include="../../../assets/txtdata/classes/**/sounds.tsv" LogicalName="NativeAudio.%(RecursiveDir)sounds.tsv" />
+    <EmbeddedResource Include="../../content/base/quest_types.tsv" LogicalName="NativeCampaign.Types.tsv" />
+    <EmbeddedResource Include="../../content/base/quest_pools.tsv" LogicalName="NativeCampaign.Pools.tsv" />
+    <EmbeddedResource Include="../../../assets/txtdata/quests/questdat.tsv" LogicalName="NativeCampaign.Quests.tsv" />
   </ItemGroup>
 </Project>

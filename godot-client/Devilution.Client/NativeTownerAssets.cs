@@ -56,7 +56,7 @@ internal sealed class NativeTownerAssets
         contentHash = admittedHash;
         fingerprint = string.IsNullOrEmpty(townFingerprint) ? null : townFingerprint;
         var residents = rows.ToArray();
-        identityMatched = residents.Length == 11 && residents.All(row => row.LevelId == 0)
+        identityMatched = residents.Length is 11 or 12 && residents.All(row => row.LevelId == 0)
             && catalog is not null && admittedHash is not null && fingerprint is not null
             && catalog.SupportsBinding(admittedHash, fingerprint)
             && catalog.ResidentsMatches(residents.Select(row => (row.ResidentSlot, row.TownerId,

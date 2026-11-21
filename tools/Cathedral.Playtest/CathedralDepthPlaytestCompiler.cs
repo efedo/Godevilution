@@ -264,6 +264,8 @@ public static class CathedralDepthPlaytestCompiler
         tables.Remove("procedural_set_piece_origins.tsv");
         tables.Remove("procedural_quest_piece_origins.tsv");
         ClampLevelGeneration(tables);
+        // Native campaigns initialize their own quests before generation. Keep these
+        // profile bytes and authored anchors unchanged for frozen quest-disabled runs.
         foreach (var tableName in QuestTables)
         {
             if (tableName == "quests.tsv")

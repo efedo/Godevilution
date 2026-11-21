@@ -13,13 +13,13 @@ internal sealed class AuthoritativeHellNativeDepths
     internal string Fingerprint { get; }
     internal uint Seed { get; }
 
-    internal AuthoritativeHellNativeDepths(AuthoritativeHellPopulationMetadata metadata, uint seed = DungeonSeed)
+    internal AuthoritativeHellNativeDepths(AuthoritativeHellPopulationMetadata metadata, uint seed = DungeonSeed, AuthoritativeNativeCampaign? campaign = null)
     {
         Seed = seed;
         var levels = new List<AuthoritativeLevel>();
         (AuthoritativeCathedralPoint Trigger, AuthoritativeCathedralPoint Entry)? warp = null;
         foreach (var depth in NativeDungeonFamilies.Hell.Depths) {
-            var generation = AuthoritativeHellGenerator.Generate(depth, seed, AuthoritativeHellEntry.Main, metadata.SetPieces, policy: RoutingPolicy);
+            var generation = AuthoritativeHellGenerator.Generate(depth, campaign?.SeedForDepth(depth) ?? Seed, AuthoritativeHellEntry.Main, metadata.SetPieces, policy: RoutingPolicy);
             var level = AuthoritativeHellGeometryMaterializer.Materialize((uint)depth, generation, metadata,
                 AuthoritativeNativeDungeonStairs.Symbol(depth), RoutingPolicy).Level;
             var main = generation.EntryPosition;

@@ -184,7 +184,7 @@ public sealed record DiabloNativeTownCheckpoint
             || Settings.GraveQuestState != AuthoritativeTownGraveQuestState.Other
             || Settings.Entry != AuthoritativeTownEntry.Main
             || Settings.TownWarpFrom != 0
-            || Settings.WaterQuestState != AuthoritativeTownWaterQuestState.NotAvailable
+            || Settings.WaterQuestState is not (AuthoritativeTownWaterQuestState.NotAvailable or AuthoritativeTownWaterQuestState.Init)
             || InitialRandomState != Settings.InitialRandomState
             || WarpOpenings != new AuthoritativeTownWarpOpenings(catacombs, caves, hell, false, multiplayer)
             || (ViewPositionX, ViewPositionY) != (75, 68)

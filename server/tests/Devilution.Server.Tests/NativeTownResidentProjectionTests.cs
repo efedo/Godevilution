@@ -55,6 +55,27 @@ public sealed class NativeTownResidentProjectionTests
     }
 
     [Fact]
+    public void WoundedTownsmanUsesItsOwnCanonicalSlotGreetingAndSolidCell()
+    {
+        var legacy = CreateSource();
+        var source = legacy with {
+            NativeTownResidents = [.. legacy.NativeTownResidents, new(11, 2, 0, 24, 32, 4)],
+            TownerGreetings = [.. legacy.TownerGreetings, new(2, 0, 24, 32, 63)],
+        };
+        var town = new AuthoritativeLevel(0, 112, 112, blockedCells: [63 * 112 + 62],
+            staticObjectBlockedCells: [.. OccupiedCells(), 32 * 112 + 24]);
+        var projected = DiabloProtocolMapper.ToProtocolSnapshot(source, levelGeometry: [town]);
+        var wire = Snapshot.Parser.ParseFrom(projected.ToByteArray());
+        AuthoritativeSnapshotValidator.Validate(wire);
+        var wounded = Assert.Single(wire.NativeTownResidents, row => row.TownerId == 2);
+        Assert.Equal((11, 24, 32, 4), (wounded.ResidentSlot, wounded.PositionX, wounded.PositionY, wounded.NativeDirection));
+        wounded.PositionY++;
+        Assert.Throws<InvalidDataException>(() => AuthoritativeSnapshotValidator.Validate(wire));
+        Assert.Throws<InvalidDataException>(() => DiabloProtocolMapper.ToProtocolSnapshot(
+            source with { TownerGreetings = legacy.TownerGreetings }, levelGeometry: [town]));
+    }
+
+    [Fact]
     public void GenericSnapshotsKeepLegacyOmittedProjectionFieldsAndBytes()
     {
         var generic = DiabloProtocolMapper.ToProtocolSnapshot(CreateSource(nativeTown: false));

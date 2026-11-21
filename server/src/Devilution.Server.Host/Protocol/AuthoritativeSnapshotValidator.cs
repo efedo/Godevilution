@@ -695,7 +695,7 @@ public static class AuthoritativeSnapshotValidator
             && snapshot.NativeTownResidents.Count == 0)
             return;
         if (!IsLowerSha256Hex(snapshot.NativeTownCatalogFingerprint)
-            || snapshot.NativeTownResidents.Count != 11) {
+            || snapshot.NativeTownResidents.Count is not (11 or 12)) {
             throw new InvalidDataException(
                 "The authoritative snapshot contains an incomplete native Town resident projection.");
         }
@@ -712,8 +712,10 @@ public static class AuthoritativeSnapshotValidator
             (9, 58, 16, 1),
             (9, 56, 14, 3),
             (9, 59, 20, 4),
+            (2, 24, 32, 4),
         };
-        for (var slot = 0; slot < expected.Length; slot++) {
+        var residentCount = snapshot.NativeTownResidents.Count;
+        for (var slot = 0; slot < residentCount; slot++) {
             var resident = snapshot.NativeTownResidents[slot];
             var canonical = expected[slot];
             if (resident.ResidentSlot != slot
@@ -727,12 +729,11 @@ public static class AuthoritativeSnapshotValidator
             }
         }
 
-        if (snapshot.TownerGreetings.Count != 8) {
-            throw new InvalidDataException(
-                "The authoritative snapshot requires eight greetings for native Town human residents.");
-        }
-        for (var slot = 0; slot < 8; slot++) {
+        if (snapshot.TownerGreetings.Count != residentCount - 3)
+            throw new InvalidDataException("The authoritative snapshot requires an interaction for each native Town human.");
+        for (var slot = 0; slot < residentCount; slot++) {
             var resident = expected[slot];
+            if (resident.TownerId == 9) continue;
             if (!snapshot.TownerGreetings.Any(greeting => greeting.TownerId == resident.TownerId
                     && greeting.LevelId == 0
                     && greeting.PositionX == resident.X
@@ -750,7 +751,7 @@ public static class AuthoritativeSnapshotValidator
                 "The authoritative snapshot requires available 112 by 112 Town geometry for its resident roster.");
         }
         var occupied = new HashSet<int>();
-        foreach (var resident in expected) {
+        foreach (var resident in expected.AsSpan(0, residentCount)) {
             Add(resident.X, resident.Y);
             if (resident.TownerId == 9) {
                 Add(resident.X - 1, resident.Y);
@@ -758,7 +759,7 @@ public static class AuthoritativeSnapshotValidator
                 Add(resident.X - 1, resident.Y - 1);
             }
         }
-        if (occupied.Count != 20
+        if (occupied.Count != residentCount + 9
             || occupied.Any(cell => !town.StaticObjectBlockedCells.Contains(cell))) {
             throw new InvalidDataException(
                 "The authoritative snapshot Town geometry is missing canonical resident occupancy cells.");

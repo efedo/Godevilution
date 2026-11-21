@@ -155,6 +155,11 @@ public sealed class NativeSetupTests : IDisposable
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         File.WriteAllText(statePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         Assert.Equal(profile, NativeSetupBuilder.TryReuse(setup, repository, fingerprint)!.ProfileDirectory);
+        var town = Path.GetDirectoryName(NativeSetupBuilder.ResourceToFile(repository, state.TownerPack))!;
+        NativeSetupWorldArtFixture.WriteTownCatalog(town, "catalog.json", includeWounded: false);
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        NativeSetupWorldArtFixture.WriteTownCatalog(town, "catalog.json", includeWounded: true);
+        Assert.Equal(profile, NativeSetupBuilder.TryReuse(setup, repository, fingerprint)!.ProfileDirectory);
         var movie = NativeSetupBuilder.ResourceToFile(repository, movieFixture.Resource);
         var movieDirectory = Path.GetDirectoryName(movie)!;
         File.Delete(Path.Combine(movieDirectory, ".gdignore"));
@@ -223,9 +228,9 @@ public sealed class NativeSetupTests : IDisposable
         // A catalog and its RGBA PNG can survive from schema 14 while the A3 plane is absent.
         foreach (var resource in packs) {
             var packDirectory = Path.GetDirectoryName(NativeSetupBuilder.ResourceToFile(repository, resource))!;
-            var path = Path.Combine(packDirectory, NativeSetupWorldArtFixture.AtlasPath);
+            var path = Path.Combine(packDirectory, resource == packs[2] ? "sprites/0.png" : NativeSetupWorldArtFixture.AtlasPath);
             var indexed = File.ReadAllBytes(path);
-            File.WriteAllBytes(path, NativeSetupWorldArtFixture.WithoutIndexPlane());
+            File.WriteAllBytes(path, NativeSetupWorldArtFixture.WithoutIndexPlane(indexed));
             Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
             var type = indexed.AsSpan().IndexOf(Devilution.Client.PresentationAssets.NativeWorldAtlasIndices.ChunkName);
             var corrupt = (byte[])indexed.Clone();

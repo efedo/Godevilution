@@ -580,6 +580,7 @@ public partial class Main : Node2D
         selectedSpellSourceKey = selectedSpell?.Key;
         hud?.SetSpellSources(spellSources, selectedSpellSourceKey);
         hud?.Apply(model, client, connectionTask, world?.ActiveNativeDungeonPalette);
+        world?.UpdateNativeTownerQuestPose(hud?.NativeQuestTextOpen == true);
         hud?.SetSessionWarning(localSessionWarning);
         UpdateNativeHudFrame(selectedSpell);
         if (sessionStatusOverride is not null)

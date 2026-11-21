@@ -40,6 +40,10 @@ internal static class NativeSetupWorldArtPreflight
                 ValidateAtlases(directory, family.GetProperty("atlases"));
         } else {
             ValidateAtlases(directory, root.GetProperty("atlases"));
+            if (folder == "native-towners"
+                && (!NativeTownerCatalog.TryParse(root.GetRawText(), out var towners, out _)
+                    || towners?.HasWoundedTownsman != true))
+                throw new InvalidDataException("The native Town pack is missing the Wounded Townsman.");
         }
     }
 

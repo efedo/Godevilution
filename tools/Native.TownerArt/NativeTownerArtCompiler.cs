@@ -31,6 +31,7 @@ public static class NativeTownerArtCompiler
             ["TOWN_BMAID"] = (7, 6),
             ["TOWN_PEGBOY"] = (8, 7),
             ["TOWN_COW"] = (9, 8),
+            ["TOWN_DEADGUY"] = (2, 9),
         };
 
     private static readonly IReadOnlyDictionary<string, int> NativeDirections =
@@ -67,7 +68,7 @@ public static class NativeTownerArtCompiler
         var rosterBytes = ReadBoundedFile(metadataPath, 1024 * 1024, "Town towner metadata");
         if (NativeTownerArtPng.Sha256Hex(rosterBytes) != CanonicalTownerMetadataSha256)
             throw new InvalidDataException("Town towner metadata does not match the canonical base-game roster and animation order.");
-        var residentsAndSprites = ParseTownerMetadata(rosterBytes);
+        var residentsAndSprites = ParseTownerMetadata(rosterBytes, options.IncludeWoundedTownsman);
         var sourcePaths = residentsAndSprites.Sprites
             .OrderBy(sprite => sprite.SpriteId)
             .Select(sprite => (sprite.SpriteId, sprite.SourcePath, sprite.AlignmentWidth, sprite.AnimationFrames, sprite.TicksPerFrame, sprite.AnimationOrder))
@@ -191,22 +192,28 @@ public static class NativeTownerArtCompiler
 
     /** Reads only the canonical base roster used by the importer; conditional Hellfire rows are excluded. */
     public static IReadOnlyList<NativeTownerResidentMetadata> ReadBaseTownRoster(string textDataRoot)
+        => ReadBaseTownRoster(textDataRoot, includeWoundedTownsman: false);
+
+    public static IReadOnlyList<NativeTownerResidentMetadata> ReadBaseTownRoster(string textDataRoot, bool includeWoundedTownsman)
     {
         var root = RequireDirectory(textDataRoot, "text-data root");
         var metadataPath = ResolveFile(root, TownerMetadataPath, "Town towner metadata");
         var bytes = ReadBoundedFile(metadataPath, 1024 * 1024, "Town towner metadata");
-        return ParseTownerMetadata(bytes).Residents;
+        return ParseTownerMetadata(bytes, includeWoundedTownsman).Residents;
     }
 
     /** Reads canonical source animation controls without importing licensed sprite bytes. */
     public static IReadOnlyList<NativeTownerSpriteSourceMetadata> ReadBaseTownSpriteMetadata(string textDataRoot)
+        => ReadBaseTownSpriteMetadata(textDataRoot, includeWoundedTownsman: false);
+
+    public static IReadOnlyList<NativeTownerSpriteSourceMetadata> ReadBaseTownSpriteMetadata(string textDataRoot, bool includeWoundedTownsman)
     {
         var root = RequireDirectory(textDataRoot, "text-data root");
         var metadataPath = ResolveFile(root, TownerMetadataPath, "Town towner metadata");
         var bytes = ReadBoundedFile(metadataPath, 1024 * 1024, "Town towner metadata");
         if (NativeTownerArtPng.Sha256Hex(bytes) != CanonicalTownerMetadataSha256)
             throw new InvalidDataException("Town towner metadata does not match the canonical base-game roster and animation order.");
-        return ParseTownerMetadata(bytes).Sprites.Select(sprite => new NativeTownerSpriteSourceMetadata(
+        return ParseTownerMetadata(bytes, includeWoundedTownsman).Sprites.Select(sprite => new NativeTownerSpriteSourceMetadata(
             sprite.SpriteId, sprite.SourcePath, sprite.AlignmentWidth, sprite.AnimationFrames,
             sprite.TicksPerFrame, Array.AsReadOnly(sprite.AnimationOrder.ToArray()))).ToArray();
     }
@@ -221,7 +228,7 @@ public static class NativeTownerArtCompiler
 
     private sealed record ParsedMetadata(IReadOnlyList<SpriteSpec> Sprites, IReadOnlyList<NativeTownerResidentMetadata> Residents);
 
-    private static ParsedMetadata ParseTownerMetadata(byte[] bytes)
+    private static ParsedMetadata ParseTownerMetadata(byte[] bytes, bool includeWoundedTownsman = false)
     {
         string text;
         try {
@@ -244,7 +251,8 @@ public static class NativeTownerArtCompiler
             var fields = line.Split('\t');
             if (fields.Length != expectedHeader.Length)
                 throw new InvalidDataException($"towners.tsv row {lineIndex + 1} has the wrong number of fields.");
-            if (!SupportedTowners.TryGetValue(fields[0], out var identity))
+            if (!SupportedTowners.TryGetValue(fields[0], out var identity)
+                || identity.TownerId == 2 && !includeWoundedTownsman)
                 continue;
             typeCounts[fields[0]] = typeCounts.GetValueOrDefault(fields[0]) + 1;
             if (!TryParseInt(fields[3], 0, 111, out var x)
@@ -271,14 +279,12 @@ public static class NativeTownerArtCompiler
         }
 
         foreach (var entry in SupportedTowners) {
-            var expected = entry.Key == "TOWN_COW" ? 3 : 1;
+            var expected = entry.Key == "TOWN_COW" ? 3 : entry.Key == "TOWN_DEADGUY" && !includeWoundedTownsman ? 0 : 1;
             if (typeCounts.GetValueOrDefault(entry.Key) != expected)
                 throw new InvalidDataException($"towners.tsv must contain {expected} supported rows for {entry.Key}.");
         }
-        if (selected.Count != 11 || sprites.Count != 9)
-            throw new InvalidDataException("The base Town roster must contain eight humans, three cows, and nine native sprite families.");
-
-        var residents = selected.Select((entry, slot) => new NativeTownerResidentMetadata(
+        // The optional quest NPC is appended so existing profile and picking slots do not change.
+        var residents = selected.OrderBy(entry => entry.TownerId == 2).Select((entry, slot) => new NativeTownerResidentMetadata(
             slot, entry.TownerId, entry.X, entry.Y, entry.Direction, entry.SpriteId)).ToArray();
         return new ParsedMetadata(sprites.Values.OrderBy(sprite => sprite.SpriteId).ToArray(), residents);
     }
