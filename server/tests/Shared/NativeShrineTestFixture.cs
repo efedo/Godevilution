@@ -43,13 +43,17 @@ internal sealed class NativeShrineTestFixture
     internal AuthoritativeNativeDungeonFamilyContext FamilyContext { get; }
     internal AuthoritativeWorldObject Shrine => World.Objects[ShrineEntityId];
 
-    internal NativeShrineTestFixture(int depth, int shrineType, uint seed = 2588, DiabloGameMode mode = DiabloGameMode.SinglePlayer, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null, int? nativeCandleAnimationCount = null, bool nativeMovement = false, bool nativeVision = false, IReadOnlyList<AuthoritativeNativeMonsterPhase>? restoredMonsterPhases = null, IReadOnlyList<int>? nativeSolidCells = null)
-        : this(depth, shrineType, seed, Cathedral.Value.Items.Catalog, mode, restoredItems, chestItemCount, nativeObjectType, nativeObjectSelectable, additionalNativeObjectType, productionItemBindings, sarcophagusTrapMissile, restoredSarcophagi, restoredTraps, nativeActor, nativeMissile, nativeCandleAnimationCount, nativeMovement, nativeVision, restoredMonsterPhases, nativeSolidCells) { }
+    internal NativeShrineTestFixture(int depth, int shrineType, uint seed = 2588, DiabloGameMode mode = DiabloGameMode.SinglePlayer, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null, int? nativeCandleAnimationCount = null, bool nativeMovement = false, bool nativeVision = false, IReadOnlyList<AuthoritativeNativeMonsterPhase>? restoredMonsterPhases = null, IReadOnlyList<int>? nativeSolidCells = null, int? linkedChestTrapMissile = null)
+        : this(depth, shrineType, seed, Cathedral.Value.Items.Catalog, mode, restoredItems, chestItemCount, nativeObjectType, nativeObjectSelectable, additionalNativeObjectType, productionItemBindings, sarcophagusTrapMissile, restoredSarcophagi, restoredTraps, nativeActor, nativeMissile, nativeCandleAnimationCount, nativeMovement, nativeVision, restoredMonsterPhases, nativeSolidCells, linkedChestTrapMissile) { }
 
     internal NativeShrineTestFixture(int depth, int shrineType, uint seed,
-        AuthoritativeCathedralThemeItemCatalog nativeItems, DiabloGameMode mode, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null, int? nativeCandleAnimationCount = null, bool nativeMovement = false, bool nativeVision = false, IReadOnlyList<AuthoritativeNativeMonsterPhase>? restoredMonsterPhases = null, IReadOnlyList<int>? nativeSolidCells = null)
+        AuthoritativeCathedralThemeItemCatalog nativeItems, DiabloGameMode mode, DiabloCathedralItemCheckpoint? restoredItems = null, int chestItemCount = 0, int nativeObjectType = 0, bool nativeObjectSelectable = true, int additionalNativeObjectType = 0, bool productionItemBindings = false, int? sarcophagusTrapMissile = null, IReadOnlyList<DiabloNativeSarcophagusState>? restoredSarcophagi = null, IReadOnlyList<DiabloNativeTrapState>? restoredTraps = null, AuthoritativeCombatTarget? nativeActor = null, AuthoritativeMonsterMissileDefinition? nativeMissile = null, int? nativeCandleAnimationCount = null, bool nativeMovement = false, bool nativeVision = false, IReadOnlyList<AuthoritativeNativeMonsterPhase>? restoredMonsterPhases = null, IReadOnlyList<int>? nativeSolidCells = null, int? linkedChestTrapMissile = null)
     {
         if (sarcophagusTrapMissile is not null) { nativeObjectType = 48; additionalNativeObjectType = 53; }
+        if (linkedChestTrapMissile is not null) { nativeObjectType = 5; additionalNativeObjectType = 53; }
+        var wallTrapMissile = sarcophagusTrapMissile ?? linkedChestTrapMissile;
+        var reserveSkeleton = sarcophagusTrapMissile is not null && shrineType is 8 or 9;
+        var intrinsicChestType = linkedChestTrapMissile is not null && depth >= 5 ? 69U : 6U;
         level = (uint)depth;
         FamilyContext = AuthoritativeNativeDungeonFamilyContext.ForLevel(level);
         Spells = AuthoritativeSpellCatalog.LoadTsv("spells.tsv", File.ReadAllText(Path.Combine(RepositoryRoot(), "server/content/base/spells.tsv")));
@@ -85,12 +89,13 @@ internal sealed class NativeShrineTestFixture
         if (!nativeObjectSelectable && nativeObjectType is 61 or 64) initialFrame += 2;
         var initial = new[] {
             new AuthoritativeWorldObject(0x09003000, 5, level, 55, 50, nativeObjectId: 5, hideWhenActivated: false, animationFrame: 1),
-            new AuthoritativeWorldObject(0x09003001, 6, level, 56, 50, nativeObjectId: 6, hideWhenActivated: false, animationFrame: 1),
-            new AuthoritativeWorldObject(ShrineEntityId, objectType, level, 50, 50, trapArmed: sarcophagusTrapMissile is not null, nativeObjectId: objectType, hideWhenActivated: false, isShrine: false, animationFrame: initialFrame, missilePassable: nativeObjectType is 61 or 64 or 67),
+            new AuthoritativeWorldObject(0x09003001, intrinsicChestType, level, 56, 50, trapArmed: intrinsicChestType == 69,
+                nativeObjectId: intrinsicChestType, hideWhenActivated: false, animationFrame: 1),
+            new AuthoritativeWorldObject(ShrineEntityId, objectType, level, 50, 50, trapArmed: wallTrapMissile is not null, nativeObjectId: objectType, hideWhenActivated: false, isShrine: false, animationFrame: initialFrame, missilePassable: nativeObjectType is 61 or 64 or 67),
         };
         if (additionalNativeObjectType != 0) initial = [.. initial,
             new AuthoritativeWorldObject(AdditionalObjectEntityId, (uint)additionalNativeObjectType,
-                level, sarcophagusTrapMissile is not null ? 48 : 51, 50, nativeObjectId: (uint)additionalNativeObjectType,
+                level, wallTrapMissile is not null ? 48 : 51, 50, nativeObjectId: (uint)additionalNativeObjectType,
                 hideWhenActivated: false, animationFrame: 1),
         ];
         var slots = Enumerable.Range(0, 127).Select(slot => new AuthoritativeCathedralPopulationObjectState {
@@ -108,13 +113,14 @@ internal sealed class NativeShrineTestFixture
                 && value.NativeObjectId is not (26 or 59 or 60 or 66 or 76 or 79 or 80 or 81 or 82 or 91);
             slots[slot] = slots[slot] with { Type = (int)value.NativeObjectId,
                 Position = new(value.PositionX, value.PositionY), SelectionRegion = value.NativeObjectId is 26 or 91 || slot == 2 && !nativeObjectSelectable ? 0 : 3,
-                SolidFlag = itemObject,
+                SolidFlag = itemObject || intrinsicChestType == 69 && slot == 1,
                 AnimFrame = (uint)value.AnimationFrame, AnimDelay = value.NativeObjectId == 48 ? 1000 : 0,
                 AnimLength = value.NativeObjectId == 48 ? 8U : itemObject || value.NativeObjectId == 80 ? 0U : value.NativeObjectId == 82 ? 4U : 11U, MissilePassable = value.MissilePassable,
                 TrapFlag = value.TrapArmed,
-                RndSeed = slot >= 2 ? seed : (uint)(800 + slot), Var1 = sarcophagusTrapMissile is not null && slot == 3 ? 50 : slot >= 2 ? shrineType : chestItemCount,
-                Var2 = sarcophagusTrapMissile is not null && slot == 3 ? 50 : 0,
-                Var3 = sarcophagusTrapMissile is int missile && slot == 3 ? missile : 0,
+                RndSeed = slot >= 2 ? seed : (uint)(800 + slot), Var1 = wallTrapMissile is not null && slot == 3 ? 50 : slot < 2 || linkedChestTrapMissile is not null ? chestItemCount : shrineType,
+                Var2 = wallTrapMissile is not null && slot == 3 ? 50 : reserveSkeleton && slot == 2 ? 5 : 0,
+                Var3 = wallTrapMissile is int missile && slot == 3 ? missile : 0,
+                Var4 = intrinsicChestType == 69 && slot == 1 ? 1 : 0,
             };
             if (value.NativeObjectId == 79) slots[slot] = slots[slot] with { AnimFlag = 1, AnimDelay = 2, AnimCount = 1, AnimLength = 10 };
             if (value.NativeObjectId == 60) slots[slot] = slots[slot] with { AnimLength = 22 };
@@ -133,7 +139,8 @@ internal sealed class NativeShrineTestFixture
             Slot = slot, UniqueType = 255,
         }).ToArray();
         var records = new List<AuthoritativeCathedralMonsterRuntimeRecord>();
-        for (var slot = 0; slot < 5; slot++) {
+        var activeMonsters = reserveSkeleton ? 6 : 5;
+        for (var slot = 0; slot < activeMonsters; slot++) {
             if (slot == 4 && nativeActor is not null) {
                 var native = nativeActor.NativeInitialization!;
                 if (native.Binding.NativeSlot != slot || nativeActor.EntityId != CorpseId || nativeActor.LevelId != level)
@@ -141,6 +148,18 @@ internal sealed class NativeShrineTestFixture
                 monsters[slot] = native.InitialState;
                 records.Add(new(new(slot, nativeActor.EntityId, nativeActor.MonsterId, level), native.InitialState,
                     native, nativeActor, AuthoritativeCathedralMonsterRuntimeUnsupportedReason.None));
+                continue;
+            }
+            if (slot == 5 && reserveSkeleton) {
+                const int skeletonType = 20; // MT_WSKELBW
+                var ai = Enumerable.Range(0, 40).Single(value =>
+                    AuthoritativeCathedralMonsterRuntimeAdapter.GetNativeAi(value) == "SkeletonRanged");
+                var row = Cathedral.Value.Population.Monsters[skeletonType];
+                monsters[slot] = monsters[slot] with {
+                    Type = skeletonType, Ai = ai, Goal = 1, Leader = 255,
+                    HitPoints = 768, MaxHitPoints = 768,
+                    AnimNumberOfFrames = row.Frames[0], AnimTicksPerFrame = row.Rates[0],
+                };
                 continue;
             }
             var golem = slot < 4;
@@ -178,7 +197,7 @@ internal sealed class NativeShrineTestFixture
         var state = new AuthoritativeCathedralThemeRoomState(slots,
             active.Concat(Enumerable.Range(0, 127).Except(active)).ToArray(),
             Enumerable.Range(0, 127).Except(active).Concat(active).ToArray(), active.Count,
-            monsters, Enumerable.Range(0, 200).ToArray(), 5, 5, new int[Cells], new int[Cells],
+            monsters, Enumerable.Range(0, 200).ToArray(), activeMonsters, activeMonsters, new int[Cells], new int[Cells],
             Enumerable.Repeat(new AuthoritativeCathedralInitialItemState(), 128).ToArray(),
             Enumerable.Range(0, 127).ToArray(), 0, new int[Cells], new HashSet<int>(),
             pieces, transparency, new byte[Cells], new byte[1379], new byte[Cells], refs,
@@ -187,10 +206,21 @@ internal sealed class NativeShrineTestFixture
             itemBindings = AuthoritativeCathedralNativePopulationBuilder.BuildItemBindings(nativeItems, Items, Spells,
                 state, [(sbyte)(2 * depth)], [], [], production.Sidecars, includeUniqueLoot: true,
                 includeCompleteAllowlist: true, FamilyContext);
-        actors = new(Fingerprint, state.MonsterSlots, state.ActiveMonsterIds, 5, state.MonsterPetrified,
-            records, (_, _, _, _) => throw new InvalidOperationException("No skeleton reservations in this fixture."),
-            nativeActor?.NativeInitialization is { InitialState.Mode: 11 } emerging ? [new(4, nativeActor.EntityId, level,
-                emerging.InitialState.AnimNumberOfFrames, emerging.InitialState.AnimTicksPerFrame, 0, 0)] : []);
+        if (reserveSkeleton) {
+            var adapted = AuthoritativeCathedralMonsterRuntimeAdapter.AdaptLevelEntryWithBindings(state, MonsterCatalog.Value,
+                Fingerprint, [.. records.Select(value => value.Binding.NativeSlot < 4
+                    ? new AuthoritativeCathedralMonsterRuntimeBinding(value.Binding.NativeSlot, value.Binding.EntityId, 3, level)
+                    : value.Binding), new(5, CorpseId + 1, 2, level)],
+                metadata.Population.Monsters);
+            records.Add(adapted.Records.Single(value => value.Binding.NativeSlot == 5));
+            actors = new(Fingerprint, state.MonsterSlots, state.ActiveMonsterIds, activeMonsters, state.MonsterPetrified,
+                records, adapted.CreatePreSpawnTarget, []);
+        } else {
+            actors = new(Fingerprint, state.MonsterSlots, state.ActiveMonsterIds, activeMonsters, state.MonsterPetrified,
+                records, (_, _, _, _) => throw new InvalidOperationException("No skeleton reservations in this fixture."),
+                nativeActor?.NativeInitialization is { InitialState.Mode: 11 } emerging ? [new(4, nativeActor.EntityId, level,
+                    emerging.InitialState.AnimNumberOfFrames, emerging.InitialState.AnimTicksPerFrame, 0, 0)] : []);
+        }
         var bindings = active.Select(slot => {
             var raw = slots[slot];
             var value = initial.Single(value => value.PositionX == raw.Position.X && value.PositionY == raw.Position.Y);
@@ -268,7 +298,8 @@ internal sealed class NativeShrineTestFixture
             World.Objects[saved.EntityId].AnimationFrame = (int)saved.AnimationFrame;
         }
         foreach (var saved in restoredTraps ?? []) World.Objects[saved.Facts.TriggerEntityId].TrapArmed = saved.TriggerTrapArmed;
-        World.ConfigureNativePopulationBindings(owner, items, Fingerprint, 8, restoredSarcophagi ?? (nativeMovement ? owner.CreateInitialNativeSarcophagusStates() : []), owner.CreateInitialNativeBarrelStates(), restoredTraps ?? []);
+        World.ConfigureNativePopulationBindings(owner, items, Fingerprint, 8, restoredSarcophagi ?? (nativeMovement ? owner.CreateInitialNativeSarcophagusStates() : []), owner.CreateInitialNativeBarrelStates(),
+            restoredTraps ?? (linkedChestTrapMissile is null ? [] : owner.CreateInitialNativeTrapStates()));
         if (nativeActor is not null) Simulation.ConfigureNativeMonsterMetadata(Fingerprint);
         if (restoredItems is not null) {
             var raw = new AuthoritativeCathedralItemRuntime(items, restoredItems, null,

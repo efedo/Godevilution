@@ -1,4 +1,5 @@
 using Devilution.Data;
+using Devilution.Diablo;
 using Devilution.Engine;
 using Devilution.Protocol.CommandLog;
 using Devilution.Protocol.V1;
@@ -6,6 +7,7 @@ using Devilution.Server.Commands;
 using Devilution.Server.Gameplay;
 using Devilution.Server.Host;
 using Devilution.Server.Stores;
+using Devilution.Tests;
 using Xunit;
 
 namespace Devilution.Server.Tests;
@@ -31,6 +33,33 @@ public sealed partial class NativeShrineStartupTests
         Assert.Equal((11648, 1664), (hero.LifeMaximum, hero.ManaMaximum));
         Assert.Equal(beforeEquipment, hero.Equipment);
         Assert.Equal(beforeBelt, hero.Belt);
+    }
+
+    [Fact]
+    public void L7FamiliarLethalHitRejectsTheLaterPotionWithoutConsumingIt()
+    {
+        const ulong deathTick = 34009, potionTick = 34029;
+        const uint itemId = 2180, itemSeed = 1765365475;
+        var f = new NativeMonsterAnimationFixture(7, nativeType: 41, combatStats: true, nativeMovement: true);
+        var player = f.Player;
+        player.Life = 925;
+        var items = NativeShrineTestFixture.CreateProductionItemContent(true).Items;
+        player.Belt.Add(new(0, itemSeed, items.Generate(itemId, itemSeed)));
+        f.Target.MinDamage = f.Target.MaxDamage = 16; // A lethal roll in the Familiar's native 4?16 range.
+        f.Target.RestoreNativeMeleeCursor(new(f.Target.NativeInitialization!.AttackEffectFrame - 1, 0));
+        var processor = new DiabloCombatCommandProcessor(f.Simulation.WorldState, f.NativeWorld.Spells,
+            new AuthoritativeCombatRules(10, 1, 100), new DeterministicLegacyRandom(0), playerClasses: f.NativeWorld.Classes,
+            playerAnimations: f.Simulation.PlayerAnimations, useNativePlayerActionTiming: true);
+        processor.AdvanceTick(deathTick, [player]);
+        Assert.Equal(0, player.Life);
+        Assert.Equal(DiabloPlayerCombatMode.Death, player.CombatMode);
+        Assert.Equal(deathTick, player.CurrentAction!.StartedAtTick);
+
+        var stores = new DiabloStoreCommandProcessor(new StoreCatalog(), items: items);
+        var result = stores.Execute(player, new DiabloUseConsumableIntent(new(DiabloPlayerItemLocation.Belt, 0, itemId)), potionTick);
+        Assert.Equal(DiabloRuleFailure.NotAllowed, result.Failure);
+        Assert.Equal(itemSeed, Assert.Single(player.Belt).ItemSeed);
+        Assert.Equal(0, player.Life);
     }
 
     [Fact(Explicit = true)]

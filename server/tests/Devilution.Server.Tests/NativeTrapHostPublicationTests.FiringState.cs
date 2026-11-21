@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Devilution.Client.Acceptance;
 using Devilution.Client.Protocol;
 using Devilution.Diablo;
+using Devilution.Engine;
 using Devilution.Protocol.V1;
 using Devilution.Server.Protocol;
 using Devilution.Server.Stores;
@@ -66,6 +67,48 @@ public sealed partial class NativeTrapHostPublicationTests
             NativeCatacombsDoorTrapObservation.Find(resumed.Model.Snapshot!).Any());
         Assert.Equal(bytes, codec.Serialize(checkpoint));
         Assert.Null(resumed.Server.LastClientFailure);
+    }
+
+    [Theory]
+    [InlineData("LongFirebolt", 10, 76, true, 37, 46)]
+    [InlineData("ShortFirebolt", 16, 66, false, 21, 30)]
+    public async Task RequiredDoorFireboltPublishesFromFlightThroughExpiry(
+        string name, int damage, int wallX, bool advanceOnSpawn, int explosionAge, int expiryAge)
+    {
+        const int depth = 7;
+        var seed = Enumerable.Range(0, 256).Select(value => (uint)value)
+            .First(value => depth + new DeterministicLegacyRandom(value).GenerateRnd(2 * depth) == damage);
+        // The long-flight capture starts at the end of ProcessObjects and ProcessMissiles.
+        var missiles = new NativeMissileSnapshots(1, 53, 42, seed, wallX, advanceOnSpawn);
+        await using var host = new SnapshotHost(0, missiles.Build, missiles.AdvanceTo);
+        await host.ConnectAsync();
+        uint shot = 0;
+        int? explosion = null, expiry = null;
+        for (var age = 0; age <= expiryAge + 8; age++) {
+            var wire = await host.PollAsync((ulong)age + 1);
+            var projectile = wire.Projectiles.Count == 0 ? null : Assert.Single(wire.Projectiles);
+            if (age == 0) {
+                Assert.NotNull(projectile);
+                Assert.Equal(("Firebolt", 0U, damage, 151396408U, 151396470U),
+                    (projectile.NativeMissileId, projectile.SpellId, projectile.Damage, projectile.SourceEntityId, projectile.TargetEntityId));
+                Assert.Equal((54, 74, 67, 74), (projectile.StartX, projectile.StartY, projectile.TargetX, projectile.TargetY));
+                shot = projectile.EntityId;
+            }
+            if (projectile is { NativeMissileId: "Firebolt" })
+                Assert.Equal(shot, projectile.EntityId);
+            if (projectile is { NativeMissileId: "MagmaBallExplosion" } && explosion is null) {
+                explosion = age;
+                Assert.Equal((wallX - 1, 74), (projectile.PositionX, projectile.PositionY));
+            }
+            if (projectile is null)
+                expiry ??= age;
+            Assert.Equal(wire.Tick, host.Model.Snapshot!.Tick);
+            Assert.Equal(6400, missiles.PlayerLife); // The observer is outside this flight lane.
+        }
+        Assert.True(explosion == explosionAge && expiry == expiryAge,
+            $"{name} expected explosion at {explosionAge} and expiry at {expiryAge}. Actual {explosion}, {expiry}.");
+        Assert.Null(host.Server.LastClientFailure);
+        Assert.False(host.Server.Completion.IsCompleted);
     }
 
     [Fact]

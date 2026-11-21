@@ -15,6 +15,7 @@ contracts stay in their existing guides.
 - Table-driven catalog conformance preserves all 408 shape, ID, reference, round-trip and schema-version cases and retains focused catalog-specific mutation tests.
 - Shared snapshot admission tests exercise the host validator and client model with named monster cases.
 - Launcher and acceptance tests use named behavior cases for launch routing, receipts, and evidence. Documentation checks validate local links and published inventories.
+- Archive-free tests reproduce historical movement, trap, item and checkpoint regressions.
 - One replay manifest drives both test runners and names each fixture and its additional checks in failures.
 
 - Native panel, dialogue, automap and movie art, full sound and music, and original options in the temporary menus are implemented.

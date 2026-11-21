@@ -1,7 +1,9 @@
 using System.Text.Json.Nodes;
+using Devilution.Client.Acceptance;
 using Devilution.Client.Protocol;
 using Devilution.Diablo;
 using Devilution.Protocol.V1;
+using Devilution.Server.Commands;
 using Devilution.Server.Protocol;
 using Devilution.Server.Stores;
 using Devilution.Tests;
@@ -105,6 +107,52 @@ public sealed class NativeTrappedSarcophagusHostTests
         runtime.AdvanceTo(1);
         Assert.Equal(DiabloNativeTrapDisposition.Fired, Assert.Single(fresh.World.CaptureNativeTraps()!).Disposition);
         await RestoreAndPublish(fresh, restoredHero, 1, 0, 1, false);
+    }
+
+    [Fact]
+    public async Task ReservedRangedSkeletonPublishesFromSarcophagusReleaseThroughItsFirstWalk()
+    {
+        const int depth = 4;
+        var fixture = new NativeShrineTestFixture(depth, 8, sarcophagusTrapMissile: 0, nativeMovement: true);
+        var hero = NativeShrineHostPublicationTests.Player(fixture, depth);
+        var runtime = fixture.Simulation.CreateRuntime(DiabloPlayerTemplate.CreateDefault(0, 6400, 0, depth));
+        runtime.AddParticipant("hero", hero);
+        var reserve = Assert.Single(fixture.World.CaptureNativeSarcophagi()!);
+        Assert.Equal(DiabloNativeSarcophagusActorState.Reserved, reserve.ActorState);
+        Assert.NotEqual(0U, reserve.LinkedMonsterEntityId);
+        await using var host = new NativeTrapHostPublicationTests.SnapshotHost(1,
+            tick => Build(fixture, hero, tick), runtime.AdvanceTo, clockGated: false,
+            execute: (command, tick) => fixture.Simulation.Execute(hero,
+                new DiabloOperateObjectIntent(command.OperateObjectRequested.ObjectEntityId), tick, [hero]).Succeeded
+                    ? CommandExecutionResult.Accepted
+                    : CommandExecutionResult.Rejected(CommandRejectReason.NotAllowed));
+        await host.ConnectAsync();
+        var before = host.Model.Snapshot!.Clone();
+        Assert.DoesNotContain(before.Monsters, value => value.EntityId == reserve.LinkedMonsterEntityId);
+        var receipt = await host.ExecuteImmediateAsync(new Command {
+            ClientSequence = 1, RequestedTick = 1, OperateObjectRequested = new() { ObjectEntityId = fixture.Shrine.EntityId },
+        });
+        Assert.Equal(CommandStatus.Accepted, receipt.Status);
+        var first = await host.PollAsync(2);
+        var born = Assert.Single(first.Monsters, value => value.EntityId == reserve.LinkedMonsterEntityId);
+        Assert.True(born.Alive);
+        Assert.Equal("SkeletonRanged", born.NativeAi);
+        var proof = NativeTrappedSarcophagusJourneyEvidence.Capture(before, first, fixture.Shrine.EntityId,
+            receipt, 256, reserve.InitialAnimationLength);
+        var moved = first;
+        var walked = false;
+        for (ulong tick = 3; tick <= 256; tick++) {
+            moved = await host.PollAsync(tick);
+            var actor = Assert.Single(moved.Monsters, value => value.EntityId == reserve.LinkedMonsterEntityId);
+            walked |= actor.Alive && (actor.PositionX, actor.PositionY) != (born.PositionX, born.PositionY);
+            if (walked && moved.Objects.Single(value => value.EntityId == fixture.Shrine.EntityId).AnimationFrame == reserve.InitialAnimationLength)
+                break;
+        }
+        Assert.True(walked, "The released native skeleton never changed tiles.");
+        Assert.Equal(2UL, proof.FiringTick);
+        Assert.Equal(new[] { reserve.LinkedMonsterEntityId }, proof.Skeletons);
+        NativeTrappedSarcophagusJourneyEvidence.VerifyRetained(moved, proof);
+        Assert.Null(host.Server.LastClientFailure);
     }
 
     [Fact]

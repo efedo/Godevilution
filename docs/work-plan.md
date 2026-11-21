@@ -191,7 +191,7 @@ Preserve behavior coverage and both CI tiers; consolidate in this order:
 4. Done. Shared catalog conformance preserves all 408 case rows and the catalog-specific mutations.
 5. Done. One shared host/client admission corpus preserves all 108 cases and 159 checks.
 6. Done. Launcher and evidence guards use named behavioral tables.
-7. Private reproducers.
+7. Done. Reproducible fixtures cover historical regressions and preserve legacy save checks.
 8. Done. Class fixtures reuse compiled Cathedral depth inputs and PowerShell startup for data guards.
 
 ### Open items
