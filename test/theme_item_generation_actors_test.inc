@@ -109,6 +109,7 @@ struct CatacombsAiLane {
 	bool blockedStart = false;
 	int markerCase = 0; // 1 dying monster, 2 dead player, 3 leashed member.
 	uint32_t seed = 2588;
+	bool petrifiedMemory = false;
 };
 
 /**
@@ -178,6 +179,7 @@ void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesys
 			row.Number("depth", lane.depth);
 			if (lane.wallX >= 0) row.Number("wallX", lane.wallX);
 			if (lane.blockedStart) row.Boolean("blockedStart", true);
+			if (lane.petrifiedMemory) row.Boolean("petrifiedMemory", true);
 			if (lane.markerCase != 0) row.Number("markerCase", lane.markerCase);
 			row.Number("nativeType", lane.type);
 			const MonsterData &data = actor->data();
@@ -262,9 +264,9 @@ void CaptureNativeCatacombsAiLanes(PrepareActor prepareActor, const std::filesys
 			row.Number("initialRandom", GetLCGEngineState());
 			row.Key("ticks");
 			stream << '[';
-			for (int tick = 0; tick < tickCount; ++tick) {
+			for (int tick = 0; tick < (lane.petrifiedMemory ? 3 : tickCount); ++tick) {
 				if (beforeTick) beforeTick(lane, *actor, tick);
-				if (lane.doorType >= 0 || lane.blockedStart) {
+				if (lane.doorType >= 0 || lane.blockedStart || lane.petrifiedMemory) {
 					for (Tile &tile : tiles()) tile.removeFlags(DungeonFlag::Visible);
 					CurrentLightManager.DoVision(MyPlayer->position.tile, 10, MAP_EXP_NONE, true);
 				}
@@ -327,7 +329,7 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 	const std::filesystem::path root = std::filesystem::absolute(directory);
 	ASSERT_TRUE(std::filesystem::is_directory(root));
 	ASSERT_TRUE(std::filesystem::is_empty(root)) << "Never overwrite retained native AI evidence.";
-	const std::array<CatacombsAiLane, 21> lanes { {
+	const std::array<CatacombsAiLane, 29> lanes { {
 		{ "zombie", 5, MT_YZOMBIE },
 		{ "fallen", 5, MT_BFALLSP },
 		{ "skeleton", 5, MT_XSKELAX },
@@ -350,6 +352,14 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 		{ "goat-melee-unseen", 6, MT_BGOATMC, 59 },
 		{ "rhino-unseen", 7, MT_HORNED, 59 },
 		{ "fallen-unseen", 5, MT_BFALLSP, 59 },
+		{ .name = "petrified-memory-39", .depth = 5, .type = static_cast<_monster_id>(39), .petrifiedMemory = true },
+		{ .name = "petrified-memory-52", .depth = 5, .type = static_cast<_monster_id>(52), .petrifiedMemory = true },
+		{ .name = "petrified-memory-76", .depth = 5, .type = static_cast<_monster_id>(76), .petrifiedMemory = true },
+		{ .name = "petrified-memory-83", .depth = 5, .type = static_cast<_monster_id>(83), .petrifiedMemory = true },
+		{ .name = "petrified-memory-85", .depth = 5, .type = static_cast<_monster_id>(85), .petrifiedMemory = true },
+		{ .name = "petrified-memory-89", .depth = 5, .type = static_cast<_monster_id>(89), .petrifiedMemory = true },
+		{ .name = "petrified-memory-93", .depth = 5, .type = static_cast<_monster_id>(93), .petrifiedMemory = true },
+		{ .name = "petrified-memory-105", .depth = 5, .type = static_cast<_monster_id>(105), .petrifiedMemory = true },
 	} };
 	CaptureNativeCatacombsAiLanes(
 	    [this](const CatacombsAiLane &lane) {
@@ -367,7 +377,15 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeCatacombsMeleeAi)
 	    },
 	    root, "native-catacombs-melee-ai.json", "godevilution-catacombs-melee-ai",
 	    "prepared-original-diablo-catacombs-melee-ai-free-run", lanes, false,
-	    [](const CatacombsAiLane &lane, Monster &, int tick) {
+	    [](const CatacombsAiLane &lane, Monster &actor, int tick) {
+		    if (lane.petrifiedMemory) {
+			    actor.mode = MonsterMode::Petrified;
+			    const std::array<Point, 3> positions { { { 54, 50 }, { 54, 52 }, { 80, 80 } } };
+			    tileAt(MyPlayer->position.tile).setPlayer(0);
+			    MyPlayer->position.tile = MyPlayer->position.future = MyPlayer->position.old = positions[tick];
+			    tileAt(MyPlayer->position.tile).setPlayer(1);
+			    return;
+		    }
 		    if (std::string_view { lane.name }.find("-unseen") == std::string_view::npos) return;
 		    if (tick == 5 || tick == 10) {
 			    tileAt(MyPlayer->position.tile).setPlayer(0);

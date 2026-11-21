@@ -39,13 +39,14 @@ public sealed class AuthoritativeHellAiNativeOracleTests
                 Assert.Contains($"unique-{id}", LaneNames);
     }
 
-    public static TheoryData<string> Lanes => new(LaneNames);
+    [Fact(Explicit = true)]
+    public void NativeHellAiMatchesEveryTick()
+        => NativeOracleCaseTable.Run(Corpus.Value.RootElement.GetProperty("cases").EnumerateArray(),
+            row => S(row, "name"), CompareLane);
 
-    [Theory(Explicit = true)]
-    [MemberData(nameof(Lanes))]
-    public void NativeHellAiMatchesEveryTick(string lane)
+    private static void CompareLane(JsonElement row)
     {
-        var row = Corpus.Value.RootElement.GetProperty("cases").EnumerateArray().Single(value => S(value, "name") == lane);
+        var lane = S(row, "name");
         var run = Arena.Create(row, lane.EndsWith("-blocked", StringComparison.Ordinal) ? [50 * 112 + 55] : [], fullyVisible: !lane.EndsWith("-unseen", StringComparison.Ordinal));
         var ticks = row.GetProperty("ticks").EnumerateArray().ToArray();
         Assert.Equal(N(Corpus.Value.RootElement, "tickCount"), ticks.Length);
@@ -114,20 +115,7 @@ public sealed class AuthoritativeHellAiNativeOracleTests
                 Assert.True(match >= 0, $"{lane} tick {index}: unmatched native cursor for {ManagedMissileName(p)} ({p.PositionX},{p.PositionY}) {animation}");
                 var native = remainingNative[match];
                 remainingNative.RemoveAt(match);
-                var dx = p.PositionX - p.StartX; var dy = p.PositionY - p.StartY;
-                Assert.Equal((N(native.GetProperty("spriteOffset"), "x"), N(native.GetProperty("spriteOffset"), "y")),
-                    (animation.SpriteOffsetX ?? (p.TraveledX >> 16) - (dx - dy) * 32,
-                        animation.SpriteOffsetY ?? (p.TraveledY >> 16) - (dx + dy) * 16));
-                Assert.Equal((N(native, "graphic"), N(native, "animationFrame") - 1, N(native, "frameTick")),
-                    (animation.Graphic, animation.Frame, animation.FrameTick));
-                Assert.Equal(native.GetProperty("draw").GetBoolean(), p.NativeDrawFlag);
-                // The native global light pool may be exhausted; compare every allocated light's semantic radius/offset.
-                if (N(native, "lightRadius") > 0) {
-                    Assert.Equal(N(native, "lightRadius"), animation.LightRadius);
-                    Assert.Equal((N(native.GetProperty("lightOffset"), "x") + 8 * (N(native.GetProperty("lightTile"), "x") - p.PositionX),
-                        N(native.GetProperty("lightOffset"), "y") + 8 * (N(native.GetProperty("lightTile"), "y") - p.PositionY)),
-                        (animation.LightOffsetX, animation.LightOffsetY));
-                }
+                NativeMissileOracleCases.CompareNativeMissilePresentation(native, p, animation, compareSpriteOffset: true);
             }
             previousRandom = U(tick, "random");
         }

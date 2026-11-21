@@ -5,24 +5,30 @@ using Xunit;
 
 namespace Devilution.Diablo.Tests;
 
-public sealed class NativeMonsterShieldMissTests
+public sealed partial class NativeCombatBoundaryCases
 {
-    [Theory]
-    [InlineData(true, true, DiabloPlayerCombatMode.Stand, DiabloGameMode.SinglePlayer, 2)]
-    [InlineData(true, true, DiabloPlayerCombatMode.Attack, DiabloGameMode.SinglePlayer, 2)]
-    [InlineData(true, true, DiabloPlayerCombatMode.GotHit, DiabloGameMode.SinglePlayer, 1)]
-    [InlineData(true, false, DiabloPlayerCombatMode.Stand, DiabloGameMode.SinglePlayer, 1)]
-    [InlineData(false, true, DiabloPlayerCombatMode.Stand, DiabloGameMode.SinglePlayer, 1)]
-    [InlineData(true, true, DiabloPlayerCombatMode.Stand, DiabloGameMode.Multiplayer, 2)]
-    [InlineData(true, true, DiabloPlayerCombatMode.Attack, DiabloGameMode.Multiplayer, 2)]
-    [InlineData(true, true, DiabloPlayerCombatMode.GotHit, DiabloGameMode.Multiplayer, 1)]
-    [InlineData(true, true, DiabloPlayerCombatMode.Stand, DiabloGameMode.SinglePlayer, 2, 13U)]
-    [InlineData(true, true, DiabloPlayerCombatMode.Stand, DiabloGameMode.SinglePlayer, 2, 14U)]
-    [InlineData(true, true, DiabloPlayerCombatMode.Attack, DiabloGameMode.SinglePlayer, 2, 15U)]
-    [InlineData(true, true, DiabloPlayerCombatMode.Attack, DiabloGameMode.SinglePlayer, 2, 16U)]
-    [InlineData(true, true, DiabloPlayerCombatMode.Stand, DiabloGameMode.Multiplayer, 2, 16U)]
-    public void MissConsumesTheNativeBlockRollOnlyWhenEligible(
-        bool native, bool shield, DiabloPlayerCombatMode mode, DiabloGameMode gameMode, int expectedDraws, uint level = 5)
+    [Fact]
+    public void ShieldMissCases()
+        => NativeOracleCaseTable.Run([
+            .. NativeOracleCaseTable.Rows(nameof(MissConsumesTheNativeBlockRollOnlyWhenEligible), new (bool native, bool shield, DiabloPlayerCombatMode mode, DiabloGameMode gameMode, int expectedDraws, uint level)[] {
+                (true, true, DiabloPlayerCombatMode.Stand, DiabloGameMode.SinglePlayer, 2, 5U),
+                (true, true, DiabloPlayerCombatMode.Attack, DiabloGameMode.SinglePlayer, 2, 5U),
+                (true, true, DiabloPlayerCombatMode.GotHit, DiabloGameMode.SinglePlayer, 1, 5U),
+                (true, false, DiabloPlayerCombatMode.Stand, DiabloGameMode.SinglePlayer, 1, 5U),
+                (false, true, DiabloPlayerCombatMode.Stand, DiabloGameMode.SinglePlayer, 1, 5U),
+                (true, true, DiabloPlayerCombatMode.Stand, DiabloGameMode.Multiplayer, 2, 5U),
+                (true, true, DiabloPlayerCombatMode.Attack, DiabloGameMode.Multiplayer, 2, 5U),
+                (true, true, DiabloPlayerCombatMode.GotHit, DiabloGameMode.Multiplayer, 1, 5U),
+                (true, true, DiabloPlayerCombatMode.Stand, DiabloGameMode.SinglePlayer, 2, 13U),
+                (true, true, DiabloPlayerCombatMode.Stand, DiabloGameMode.SinglePlayer, 2, 14U),
+                (true, true, DiabloPlayerCombatMode.Attack, DiabloGameMode.SinglePlayer, 2, 15U),
+                (true, true, DiabloPlayerCombatMode.Attack, DiabloGameMode.SinglePlayer, 2, 16U),
+                (true, true, DiabloPlayerCombatMode.Stand, DiabloGameMode.Multiplayer, 2, 16U),
+            }, row => MissConsumesTheNativeBlockRollOnlyWhenEligible(row.native, row.shield, row.mode, row.gameMode, row.expectedDraws, row.level)),
+        ]);
+
+    private static void MissConsumesTheNativeBlockRollOnlyWhenEligible(
+        bool native, bool shield, DiabloPlayerCombatMode mode, DiabloGameMode gameMode, int expectedDraws, uint level)
     {
         var fixture = new NativeMonsterAnimationFixture(5, nativeType: 83, combatStats: true);
         var target = native ? fixture.Target : new AuthoritativeCombatTarget(

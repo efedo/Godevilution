@@ -28,6 +28,13 @@ public sealed class AuthoritativeNativeCatacombsRangedNativeOracleTests
         ComparePreparedBoundaries(cases);
     }
 
+    [Fact(Explicit = true)]
+    public void NativeMissileProjectionMatchesBirthAndTravel()
+    {
+        using var corpus = ReadCorpus();
+        NativeMissileOracleCases.CompareCapturedProjections(corpus.RootElement);
+    }
+
     private static void CompareNaturalAction(JsonElement row)
     {
         var identity = ResolveIdentity(S(row, "name"));

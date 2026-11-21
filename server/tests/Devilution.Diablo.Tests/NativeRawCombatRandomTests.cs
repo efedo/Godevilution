@@ -5,11 +5,39 @@ using Xunit;
 namespace Devilution.Diablo.Tests;
 
 /** Production combat checks at the signed INT_MIN remainder; native raw rolls must not clamp. */
-public sealed class NativeRawCombatRandomTests
+public sealed partial class NativeCombatBoundaryCases
 {
-    [Theory]
-    [InlineData(64)] [InlineData(100)] [InlineData(6400)]
-    public void ThornsPreservesTheNegativeNativeRoll(int hitPointsQ6)
+    [Fact]
+    public void RawCombatRandomCases()
+        => NativeOracleCaseTable.Run([
+            .. NativeOracleCaseTable.Rows(nameof(ThornsPreservesTheNegativeNativeRoll), new int[] {
+                64,
+                100,
+                6400,
+            }, row => ThornsPreservesTheNegativeNativeRoll(row)),
+            new(nameof(BlockedReflectRollsRawDamageButKeepsTheNativeClampedPercentage), BlockedReflectRollsRawDamageButKeepsTheNativeClampedPercentage),
+            new(nameof(UnblockedMonsterDamageStillUsesNativeRandomIntBetweenClamping), UnblockedMonsterDamageStillUsesNativeRandomIntBetweenClamping),
+            .. NativeOracleCaseTable.Rows(nameof(ManaUsesRawInitialAndSpellRollsButAClampedCharacterRoll), new uint[] {
+                1457187811U,
+                988045466U,
+                4203210069U,
+            }, row => ManaUsesRawInitialAndSpellRollsButAClampedCharacterRoll(row)),
+            new(nameof(JestersWeaponPreservesTheRawNegativeDamageMultiplier), JestersWeaponPreservesTheRawNegativeDamageMultiplier),
+            .. NativeOracleCaseTable.Rows(nameof(LethalNativeMeleeWithoutLeechStillRollsDeathSoundAfterLoot), new (int nativeType, bool petrified)[] {
+                (0, false),
+                (0, true),
+                (85, false),
+                (85, true),
+            }, row => LethalNativeMeleeWithoutLeechStillRollsDeathSoundAfterLoot(row.nativeType, row.petrified)),
+            new(nameof(LethalThornsAlsoRollsDeathSoundAfterLootBeforePlayerHitAndMonsterAttackSounds), LethalThornsAlsoRollsDeathSoundAfterLootBeforePlayerHitAndMonsterAttackSounds),
+            new(nameof(LethalBlockedReflectSharesTheNativeDeathSoundPathWithoutMeleeLeech), LethalBlockedReflectSharesTheNativeDeathSoundPathWithoutMeleeLeech),
+            .. NativeOracleCaseTable.Rows(nameof(AuthoredJesterNegativeRollHealsWithinItsExistingMaximumInsteadOfThrowing), new int[] {
+                50,
+                100,
+            }, row => AuthoredJesterNegativeRollHealsWithinItsExistingMaximumInsteadOfThrowing(row)),
+        ]);
+
+    private static void ThornsPreservesTheNegativeNativeRoll(int hitPointsQ6)
     {
         var f = new NativeMonsterAnimationFixture(11, nativeType: 85, combatStats: true);
         f.Target.RestoreHitPointsQ6(hitPointsQ6, 6400);
@@ -28,8 +56,7 @@ public sealed class NativeRawCombatRandomTests
         Assert.DoesNotContain(events, e => e.Event.TargetEntityId == f.Target.EntityId && e.Event.Kind == DiabloGameplayEventKind.Damage);
     }
 
-    [Fact]
-    public void BlockedReflectRollsRawDamageButKeepsTheNativeClampedPercentage()
+    private static void BlockedReflectRollsRawDamageButKeepsTheNativeClampedPercentage()
     {
         var f = new NativeMonsterAnimationFixture(11, nativeType: 85, combatStats: true);
         f.Target.MinDamage = 10; f.Target.MaxDamage = 11;
@@ -47,8 +74,7 @@ public sealed class NativeRawCombatRandomTests
         Assert.Equal(0U, f.Player.ReflectCharges);
     }
 
-    [Fact]
-    public void UnblockedMonsterDamageStillUsesNativeRandomIntBetweenClamping()
+    private static void UnblockedMonsterDamageStillUsesNativeRandomIntBetweenClamping()
     {
         var f = new NativeMonsterAnimationFixture(11, nativeType: 85, combatStats: true);
         f.Target.MinDamage = 10; f.Target.MaxDamage = 11;
@@ -59,9 +85,7 @@ public sealed class NativeRawCombatRandomTests
         Assert.Equal(2170179126U, random.State);
     }
 
-    [Theory]
-    [InlineData(1457187811U)] [InlineData(988045466U)] [InlineData(4203210069U)]
-    public void ManaUsesRawInitialAndSpellRollsButAClampedCharacterRoll(uint seed)
+    private static void ManaUsesRawInitialAndSpellRollsButAClampedCharacterRoll(uint seed)
     {
         var spell = new AuthoritativeSpellDefinition(41, 255, 0, 0, 0, 0) {
             NativeSpellId = 37, DamageType = AuthoritativeDamageType.Magic, ProjectileBehavior = AuthoritativeProjectileBehavior.Mana,
@@ -84,8 +108,7 @@ public sealed class NativeRawCombatRandomTests
         Assert.Equal(expected.State, random.State);
     }
 
-    [Fact]
-    public void JestersWeaponPreservesTheRawNegativeDamageMultiplier()
+    private static void JestersWeaponPreservesTheRawNegativeDamageMultiplier()
     {
         var f = new NativeMonsterAnimationFixture(11, nativeType: 85);
         f.Target.ArmorClass = 0;
@@ -101,9 +124,7 @@ public sealed class NativeRawCombatRandomTests
         Assert.Equal(6400 + 5 * 640 / 100, f.Target.HitPointsQ6); // GenerateRnd(201) == -5.
     }
 
-    [Theory]
-    [InlineData(0, false)] [InlineData(0, true)] [InlineData(85, false)] [InlineData(85, true)]
-    public void LethalNativeMeleeWithoutLeechStillRollsDeathSoundAfterLoot(int nativeType, bool petrified)
+    private static void LethalNativeMeleeWithoutLeechStillRollsDeathSoundAfterLoot(int nativeType, bool petrified)
     {
         var f = new NativeMonsterAnimationFixture(5, nativeType: nativeType);
         f.Target.RestoreHitPointsQ6(64, 6400); f.Target.ArmorClass = 0; f.Target.IsPetrified = petrified;
@@ -123,8 +144,7 @@ public sealed class NativeRawCombatRandomTests
         Assert.DoesNotContain(result.Events, e => e.Kind == DiabloGameplayEventKind.Healing);
     }
 
-    [Fact]
-    public void LethalThornsAlsoRollsDeathSoundAfterLootBeforePlayerHitAndMonsterAttackSounds()
+    private static void LethalThornsAlsoRollsDeathSoundAfterLootBeforePlayerHitAndMonsterAttackSounds()
     {
         var f = new NativeMonsterAnimationFixture(11, nativeType: 85, combatStats: true);
         f.Target.RestoreHitPointsQ6(64, 6400);
@@ -144,8 +164,7 @@ public sealed class NativeRawCombatRandomTests
         Assert.Equal(loot.Loot.Items, f.Simulation.WorldState.CaptureCathedralItems()!.Levels[0].Items);
     }
 
-    [Fact]
-    public void LethalBlockedReflectSharesTheNativeDeathSoundPathWithoutMeleeLeech()
+    private static void LethalBlockedReflectSharesTheNativeDeathSoundPathWithoutMeleeLeech()
     {
         var f = new NativeMonsterAnimationFixture(11, nativeType: 85, combatStats: true);
         f.Target.RestoreHitPointsQ6(64, 6400);
@@ -166,9 +185,7 @@ public sealed class NativeRawCombatRandomTests
         Assert.Equal(loot.Loot.Items, f.Simulation.WorldState.CaptureCathedralItems()!.Levels[0].Items);
     }
 
-    [Theory]
-    [InlineData(50)] [InlineData(100)]
-    public void AuthoredJesterNegativeRollHealsWithinItsExistingMaximumInsteadOfThrowing(int life)
+    private static void AuthoredJesterNegativeRollHealsWithinItsExistingMaximumInsteadOfThrowing(int life)
     {
         var target = new AuthoritativeCombatTarget(9, 1, 0, life, maxHitPoints: 100);
         var player = DiabloPlayerTemplate.CreateDefault(0, 6400, 0, 0).CreatePlayer();

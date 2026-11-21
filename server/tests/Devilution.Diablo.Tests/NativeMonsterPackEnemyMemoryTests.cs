@@ -4,11 +4,22 @@ using Xunit;
 
 namespace Devilution.Diablo.Tests;
 
-public sealed class NativeMonsterPackEnemyMemoryTests
+public sealed partial class NativeAiBoundaryCases
 {
-    [Theory]
-    [InlineData(false, 40)] [InlineData(true, 41)]
-    public void UnseenFallenUsesMemoryNormallyAndTheLiveEnemyOnlyWhileRallied(bool rallied, int expectedY)
+    [Fact]
+    public void PackEnemyMemoryCases()
+        => NativeOracleCaseTable.Run([
+            .. NativeOracleCaseTable.Rows(nameof(UnseenFallenUsesMemoryNormallyAndTheLiveEnemyOnlyWhileRallied), new (bool rallied, int expectedY)[] {
+                (false, 40),
+                (true, 41),
+            }, row => UnseenFallenUsesMemoryNormallyAndTheLiveEnemyOnlyWhileRallied(row.rallied, row.expectedY)),
+            .. NativeOracleCaseTable.Rows(nameof(PackActivationCopiesTheActivatingCurrentTileOnlyWhenActivityIsTransferred), new bool[] {
+                true,
+                false,
+            }, row => PackActivationCopiesTheActivatingCurrentTileOnlyWhenActivityIsTransferred(row)),
+        ]);
+
+    private static void UnseenFallenUsesMemoryNormallyAndTheLiveEnemyOnlyWhileRallied(bool rallied, int expectedY)
     {
         var f = new NativeMonsterAnimationFixture(5, nativeType: 7, nativeVision: true);
         f.Player.PositionX = 60; f.Player.PositionY = 60;
@@ -26,8 +37,7 @@ public sealed class NativeMonsterPackEnemyMemoryTests
         Assert.Equal(254, f.Target.ActiveForTicks);
     }
 
-    [Theory] [InlineData(true)] [InlineData(false)]
-    public void PackActivationCopiesTheActivatingCurrentTileOnlyWhenActivityIsTransferred(bool follower)
+    private static void PackActivationCopiesTheActivatingCurrentTileOnlyWhenActivityIsTransferred(bool follower)
     {
         var initialization = new NativeMonsterAnimationFixture(nativeType: 0).Target.NativeInitialization!;
         AuthoritativeCombatTarget Actor(uint id, int x, int y, int active, uint leader = 0)

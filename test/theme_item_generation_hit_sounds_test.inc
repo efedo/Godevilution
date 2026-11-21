@@ -22,7 +22,17 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 	enum Flag : unsigned { Petrified = 1, Resist = 2, Immune = 4, Zero = 8, Crown = 16,
 		Thorns = 32, Reflect = 64, Arrow = 128, Shifted = 256, Jester = 512, Sleeping = 1024, VariedDamage = 2048, GetHitBonus = 4096,
 		Life3 = 8192, Life5 = 16384, Mana3 = 32768, Mana5 = 65536, Knockback = 131072, Fire = 262144, Lightning = 524288, UnblockedReflect = 1048576, MovingArrowOwner = 2097152, LowLife = 4194304, DiagonalKnockback = 8388608, SolidCorner = 16777216, SkeletonDeath = 33554432 };
-	struct Case { const char *name; const char *source; _monster_id type; int damage; uint32_t seed; unsigned flags; };
+	struct Case {
+		std::string name;
+		const char *source;
+		_monster_id type;
+		int damage;
+		uint32_t seed;
+		unsigned flags;
+		int damageRange = 0;
+		int monsterLife = 6400;
+		int playerLife = 6000;
+	};
 	const Case cases[] {
 		{ "melee-soft", "melee", MT_NZOMBIE, 1, 0, 0 },
 		{ "melee-hard", "melee", MT_NZOMBIE, 20, 0, 0 },
@@ -94,6 +104,10 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 		{ "element-lightning-resist", "melee", MT_NZOMBIE, 1, 17, Lightning | Resist },
 		{ "element-knockback", "melee", MT_BLINK, 20, 0, Fire | Knockback },
 	};
+	struct CursorSpritesGuard {
+		OptionalOwnedClxSpriteList previous = SwapInventoryCursorSpritesForTesting(OwnedClxSpriteList { MakePlaceholderClxList(256, 28) });
+		~CursorSpritesGuard() { SwapInventoryCursorSpritesForTesting(std::move(previous)); }
+	} cursorSprites;
 	const auto placeholderSprites = MakePlaceholderClxList(32);
 	std::ofstream out(root / "native-monster-hit-sounds.json", std::ios::binary);
 	ASSERT_TRUE(out.good());
@@ -102,8 +116,8 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 		doc.String("format", "godevilution-monster-hit-sounds"); doc.Number("version", 2);
 		doc.Key("cases"); out << '[';
 		bool first = true;
-		for (const Case &value : cases) {
-			std::cout << "Hit case: " << value.name << std::endl;
+		auto capture = [&](const Case &value, bool seedSweep = false) {
+			SCOPED_TRACE(value.name);
 			Monster *actor = PrepareCatacombsActor(5, value.type, nullptr, 40);
 			ASSERT_NE(actor, nullptr);
 			for (AnimStruct &anim : const_cast<CMonster &>(actor->type()).anims)
@@ -125,19 +139,23 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 			actor->position.tile = actor->position.future = actor->position.old = Point { 40, 40 };
 			tileAt(actor->position.tile).setMonster(static_cast<int16_t>(actor->getId() + 1));
 			actor->enemyPosition = actor->position.last = MyPlayer->position.future;
-			actor->hitPoints = actor->maxHitPoints = 6400;
+			actor->maxHitPoints = 6400;
+			actor->hitPoints = value.monsterLife;
+			if (seedSweep)
+				actor->rndItemSeed = 13; // Ordinary gold drop on the lethal rows.
 			actor->armorClass = (std::string_view(value.name) == "melee-miss" || std::string_view(value.name) == "swing-miss") ? 100 : 0;
 			actor->resistance = (value.flags & Immune) != 0 ? IMMUNE_FIRE | IMMUNE_LIGHTNING : (value.flags & Resist) != 0 ? RESIST_FIRE | RESIST_LIGHTNING : 0;
 			actor->mode = (value.flags & Petrified) != 0 ? MonsterMode::Petrified : MonsterMode::Stand;
 			actor->flags &= ~(MFLAG_HIDDEN | MFLAG_ALLOW_SPECIAL);
 			if ((value.flags & Sleeping) != 0) { actor->mode = MonsterMode::SpecialMeleeAttack; actor->flags |= MFLAG_ALLOW_SPECIAL; }
-			MyPlayer->life.current = MyPlayer->life.base = (value.flags & LowLife) != 0 ? 64 : (value.flags & SkeletonDeath) != 0 ? 256 : 6000;
+			MyPlayer->life.current = MyPlayer->life.base = (value.flags & LowLife) != 0 ? 64 : (value.flags & SkeletonDeath) != 0 ? 256 : value.playerLife;
 			MyPlayer->life.maximum = MyPlayer->life.maximumBase = 6400;
             const bool manaLeech = (value.flags & (Mana3 | Mana5)) != 0;
             MyPlayer->mana.current = MyPlayer->mana.base = manaLeech ? 2000 : 0;
             MyPlayer->mana.maximum = MyPlayer->mana.maximumBase = manaLeech ? 3200 : 0;
             MyPlayer->_pIGetHit = (value.flags & GetHitBonus) != 0 ? 2 : 0;
-			MyPlayer->damageBonuses.physical.minimum = MyPlayer->damageBonuses.physical.maximum = value.damage;
+			MyPlayer->damageBonuses.physical.minimum = value.damage;
+			MyPlayer->damageBonuses.physical.maximum = value.damage + value.damageRange;
 			MyPlayer->damageBonuses.percent = (value.flags & Zero) != 0 ? -100 : 0;
 			MyPlayer->damageBonuses.flat = 0; MyPlayer->_pDamageMod = 0;
 			MyPlayer->InvBody[INVLOC_HAND_LEFT]._itype = ItemType::Sword;
@@ -164,8 +182,14 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
                 // No synthetic gear: still run the real MonsterOrTrap death path and CalcPlrInv.
                 MyPlayer->InvBody[INVLOC_HAND_LEFT].clear();
             }
-			SetRndSeed(value.seed);
 			const std::string_view source(value.source);
+			if (seedSweep && source == "monster" && value.monsterLife < actor->maxHitPoints) {
+				// The managed tick regenerates Q6 life before the swing. Get that
+				// boundary from ProcessMonsters while holding the actor's AI still.
+				actor->mode = MonsterMode::Petrified;
+				ProcessMonsters();
+			}
+			SetRndSeed(value.seed);
             const auto missile = (value.flags & Arrow) != 0 ? MissileID::Arrow
                 : source == "holy" ? MissileID::HolyBolt : source == "bone" ? MissileID::BoneSpirit : MissileID::Firebolt;
             const auto damageType = source == "holy" || source == "bone" ? DamageType::Magic
@@ -179,7 +203,15 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 			bool admitted = true;
 			std::array<uint32_t, 3> swingTicks {};
 			const bool timedSwing = std::string_view(value.name).starts_with("swing-");
-			if (timedSwing) {
+			if (source == "mana") {
+				MyPlayer->mana.current = MyPlayer->mana.base = 5000;
+				MyPlayer->mana.maximum = MyPlayer->mana.maximumBase = 10000;
+				Missile missile {};
+				missile._misource = MyPlayer->getId();
+				missile._mispllvl = 2;
+				AddMissileParameter parameter {};
+				AddMana(missile, parameter);
+			} else if (timedSwing) {
 				MyPlayer->InvBody[INVLOC_HAND_LEFT]._iClass = ICLASS_WEAPON;
 				MyPlayer->InvBody[INVLOC_HAND_LEFT]._iDurability = DUR_INDESTRUCTIBLE;
 				if ((value.flags & Petrified) == 0) {
@@ -236,8 +268,70 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
             row.Number("playerMana", MyPlayer->mana.current);
             row.Number("playerLifeBase", MyPlayer->life.base); row.Number("playerManaBase", MyPlayer->mana.base);
 			row.Number("x", actor->position.tile.x); row.Number("y", actor->position.tile.y);
-		}
+			if (seedSweep) {
+				if (std::string_view(value.name).ends_with("-lethal")) {
+					ASSERT_EQ(actor->hitPoints, 0);
+					ASSERT_EQ(ActiveItemCount, 1);
+				}
+				row.Number("damageRange", value.damageRange);
+				row.Number("initialMonsterLife", value.monsterLife);
+				row.Number("monsterItemSeed", actor->rndItemSeed);
+				row.Number("initialPlayerLife", value.playerLife);
+				row.Boolean("playerDead", MyPlayer->_pmode == PM_DEATH);
+				row.Boolean("blocked", MyPlayer->_pmode == PM_BLOCK);
+				row.Number("reflectCharges", MyPlayer->wReflections);
+				row.Number("monsterDamageQ6", value.monsterLife - actor->hitPoints);
+				row.Key("loot");
+				out << '[';
+				bool firstItem = true;
+				for (const Item &item : ItemPoolAdapter::ActiveItemsRange()) {
+					if (!firstItem) out << ',';
+					firstItem = false;
+					JsonObject loot(out);
+					loot.Number("itemIndex", item.IDidx);
+					loot.Number("seed", item._iSeed);
+					loot.Number("x", item.position.x);
+					loot.Number("y", item.position.y);
+					loot.Number("value", item._ivalue);
+				}
+				out << ']';
+			}
+		};
+		for (const Case &value : cases)
+			ASSERT_NO_FATAL_FAILURE(capture(value));
 		out << ']';
+
+		doc.Key("seedSweep");
+		out << '[';
+		first = true;
+		// Each seed puts INT_MIN at a different draw in the combat sequence.
+		for (const uint32_t seed : { 1457187811U, 988045466U, 4203210069U, 2557708932U }) {
+			const std::string suffix = "/" + std::to_string(seed);
+			const Case inputs[] {
+				{ "thorns" + suffix, "monster", static_cast<_monster_id>(85), 1, seed, Thorns },
+				{ "blocked-reflect" + suffix, "monster", static_cast<_monster_id>(85), 10, seed, Reflect | VariedDamage },
+				{ "unblocked-damage" + suffix, "monster", static_cast<_monster_id>(85), 10, seed, VariedDamage },
+				{ "clamped-sword" + suffix, "melee", static_cast<_monster_id>(85), 2, seed, 0, 4 },
+				{ "jester" + suffix, "melee", static_cast<_monster_id>(85), 10, seed, Jester },
+				{ "signed-leech" + suffix, "melee", static_cast<_monster_id>(85), 20, seed, Jester | Crown | Life3 | Life5 | Mana3 | Mana5 },
+				{ "mana" + suffix, "mana", static_cast<_monster_id>(85), 0, seed, 0 },
+			};
+			for (const Case &value : inputs)
+				ASSERT_NO_FATAL_FAILURE(capture(value, true));
+		}
+		// Low-XP Zombies keep this comparison on hit, death, loot and RNG without leveling the Warrior.
+		const Case boundaries[] {
+			{ "thorns-fractional", "monster", static_cast<_monster_id>(85), 1, 4203210069U, Thorns, 0, 100 },
+			{ "thorns-one-hp", "monster", static_cast<_monster_id>(85), 1, 4203210069U, Thorns, 0, 64 },
+			{ "signed-leech-one-hp", "melee", static_cast<_monster_id>(85), 20, 2557708932U, Jester | Life5, 0, 6400, 67 },
+			{ "crown-lethal", "melee", MT_NZOMBIE, 10, 988045466U, Crown | Life5, 0, 64 },
+			{ "thorns-lethal", "monster", MT_NZOMBIE, 1, 0, Thorns, 0, 64 },
+			{ "blocked-reflect-lethal", "monster", MT_NZOMBIE, 10, 0, Reflect, 0, 64 },
+		};
+		for (const Case &value : boundaries)
+			ASSERT_NO_FATAL_FAILURE(capture(value, true));
+		out << ']';
+
 		doc.Key("playerFirebolts");
 		out << '[';
 		first = true;
@@ -264,10 +358,6 @@ TEST_F(ThemeRoomGenerationTest, CaptureNativeMonsterHitSounds)
 		}
 		out << ']';
 
-		struct CursorSpritesGuard {
-			OptionalOwnedClxSpriteList previous = SwapInventoryCursorSpritesForTesting(OwnedClxSpriteList { MakePlaceholderClxList(64, 28) });
-			~CursorSpritesGuard() { SwapInventoryCursorSpritesForTesting(std::move(previous)); }
-		} cursorSprites;
 		doc.Key("combatReviewTicks");
 		out << '[';
 		first = true;

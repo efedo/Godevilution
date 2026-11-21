@@ -4,12 +4,23 @@ using Xunit;
 
 namespace Devilution.Diablo.Tests;
 
-public sealed class NativeMeleeDeathAndKnockbackTests
+public sealed partial class NativeCombatBoundaryCases
 {
-    [Theory]
-    [InlineData(1U, false)] [InlineData(1U, true)]
-    [InlineData(5U, false)] [InlineData(5U, true)]
-    public void SkeletonFractionalLethalHitKillsImmediatelyAndDropsEquipment(uint level, bool commands)
+    [Fact]
+    public void DeathAndKnockbackCases()
+        => NativeOracleCaseTable.Run([
+            .. NativeOracleCaseTable.Rows(nameof(SkeletonFractionalLethalHitKillsImmediatelyAndDropsEquipment), new (uint level, bool commands)[] {
+                (1U, false),
+                (1U, true),
+                (5U, false),
+                (5U, true),
+            }, row => SkeletonFractionalLethalHitKillsImmediatelyAndDropsEquipment(row.level, row.commands)),
+            new(nameof(FractionalLifeFromThePlayerPhaseIsNotReattributedToAMonster), FractionalLifeFromThePlayerPhaseIsNotReattributedToAMonster),
+            .. NativeOracleCaseTable.Rows(nameof(RealMeleeAndArrowHitsUseNativeRelativeMoveCorners), Corners(),
+                row => RealMeleeAndArrowHitsUseNativeRelativeMoveCorners(row.arrow, row.dx, row.dy, row.wallX, row.wallY, row.moves)),
+        ]);
+
+    private static void SkeletonFractionalLethalHitKillsImmediatelyAndDropsEquipment(uint level, bool commands)
     {
         var f = new NativeMonsterAnimationFixture(level, nativeType: 8, combatStats: true, exactNativeStats: true);
         var player = f.Player;
@@ -39,8 +50,7 @@ public sealed class NativeMeleeDeathAndKnockbackTests
         Assert.Single(f.Simulation.WorldState.WorldItems);
     }
 
-    [Fact]
-    public void FractionalLifeFromThePlayerPhaseIsNotReattributedToAMonster()
+    private static void FractionalLifeFromThePlayerPhaseIsNotReattributedToAMonster()
     {
         var f = new NativeMonsterAnimationFixture(5, nativeType: 8, combatStats: true, exactNativeStats: true);
         var player = f.Player;
@@ -65,26 +75,20 @@ public sealed class NativeMeleeDeathAndKnockbackTests
         Assert.Empty(f.Simulation.WorldState.WorldItems);
     }
 
-    public static TheoryData<bool, int, int, int, int, bool> Corners
+    private static IEnumerable<(bool arrow, int dx, int dy, int wallX, int wallY, bool moves)> Corners()
     {
-        get {
-            var data = new TheoryData<bool, int, int, int, int, bool>();
-            // Native IsRelativeMoveOK's asymmetric South/North and East/West corner checks.
-            (int dx, int dy, int wx, int wy, bool moves)[] cases = [
-                (1, 1, 1, 0, false), (1, 1, 0, 1, false),
-                (-1, -1, -1, 0, false), (-1, -1, 0, -1, false),
-                (1, -1, 1, 0, false), (1, -1, 0, -1, true),
-                (-1, 1, 0, 1, false), (-1, 1, -1, 0, true),
-            ];
-            foreach (var arrow in new[] { false, true })
-                foreach (var row in cases) data.Add(arrow, row.dx, row.dy, row.wx, row.wy, row.moves);
-            return data;
-        }
+        // Native IsRelativeMoveOK's asymmetric South/North and East/West corner checks.
+        (int dx, int dy, int wx, int wy, bool moves)[] cases = [
+            (1, 1, 1, 0, false), (1, 1, 0, 1, false),
+            (-1, -1, -1, 0, false), (-1, -1, 0, -1, false),
+            (1, -1, 1, 0, false), (1, -1, 0, -1, true),
+            (-1, 1, 0, 1, false), (-1, 1, -1, 0, true),
+        ];
+        foreach (var arrow in new[] { false, true })
+            foreach (var row in cases) yield return (arrow, row.dx, row.dy, row.wx, row.wy, row.moves);
     }
 
-    [Theory]
-    [MemberData(nameof(Corners))]
-    public void RealMeleeAndArrowHitsUseNativeRelativeMoveCorners(bool arrow, int dx, int dy, int wallX, int wallY, bool moves)
+    private static void RealMeleeAndArrowHitsUseNativeRelativeMoveCorners(bool arrow, int dx, int dy, int wallX, int wallY, bool moves)
     {
         var f = new NativeMonsterAnimationFixture(5, nativeType: 0, nativeSolidCells: [(40 + wallY) * 112 + 40 + wallX]);
         var world = f.Simulation.WorldState;

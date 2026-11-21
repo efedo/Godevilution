@@ -2,46 +2,78 @@ using System.Text.Json;
 using Devilution.Engine;
 using Devilution.Tests;
 using Xunit;
+using Behavior = Devilution.Diablo.AuthoritativeProjectileBehavior;
 
 namespace Devilution.Diablo.Tests;
 
-public sealed class NativeMissileAnimationProjectionTests
+public sealed partial class NativeMissileOracleCases
 {
-    public static IEnumerable<object[]> Families => new (AuthoritativeProjectileBehavior Behavior, string? Id, NativeMissileGraphic Graphic, int Direction)[] {
-        (AuthoritativeProjectileBehavior.WeaponArrow, null, NativeMissileGraphic.Arrow, 0),
-        (AuthoritativeProjectileBehavior.MonsterArrow, "Arrow", NativeMissileGraphic.Arrow, 0),
-        (AuthoritativeProjectileBehavior.ChargedBolt, null, NativeMissileGraphic.ChargedBolt, 0),
-        (AuthoritativeProjectileBehavior.MonsterChargedBolt, null, NativeMissileGraphic.ChargedBolt, 0),
-        (AuthoritativeProjectileBehavior.Firebolt, null, NativeMissileGraphic.Fireball, 0),
-        (AuthoritativeProjectileBehavior.Fireball, null, NativeMissileGraphic.Fireball, 0),
-        (AuthoritativeProjectileBehavior.HolyBolt, null, NativeMissileGraphic.HolyBolt, 0),
-        (AuthoritativeProjectileBehavior.BloodStar, null, NativeMissileGraphic.BloodStar, 0),
-        (AuthoritativeProjectileBehavior.BoneSpirit, null, NativeMissileGraphic.BoneSpirit, 0),
-        (AuthoritativeProjectileBehavior.FireWallSegment, null, NativeMissileGraphic.FireWall, 0),
-        (AuthoritativeProjectileBehavior.FlameWaveSegment, null, NativeMissileGraphic.FireWall, 0),
-        (AuthoritativeProjectileBehavior.InfernoSegment, null, NativeMissileGraphic.Inferno, 0),
-        (AuthoritativeProjectileBehavior.LightningSegment, null, NativeMissileGraphic.ThinLightning, 0),
-        (AuthoritativeProjectileBehavior.NovaBall, null, NativeMissileGraphic.Lightning, 0),
-        (AuthoritativeProjectileBehavior.ApocalypseBoom, null, NativeMissileGraphic.ApocalypseBoom, 0),
-        (AuthoritativeProjectileBehavior.Elemental, null, NativeMissileGraphic.Elemental, 0),
-        (AuthoritativeProjectileBehavior.GuardianController, null, NativeMissileGraphic.Guardian, 0),
-        (AuthoritativeProjectileBehavior.ResurrectionBeam, null, NativeMissileGraphic.Resurrect, 0),
-        (AuthoritativeProjectileBehavior.FlashBottom, null, NativeMissileGraphic.FlashBottom, 0),
-        (AuthoritativeProjectileBehavior.FlashTop, null, NativeMissileGraphic.FlashTop, 0),
-        (AuthoritativeProjectileBehavior.Acid, "Acid", NativeMissileGraphic.Acid, 0),
-        (AuthoritativeProjectileBehavior.AcidSplat, "AcidSplat", NativeMissileGraphic.AcidSplat, 0),
-        (AuthoritativeProjectileBehavior.AcidPuddle, "AcidPuddle", NativeMissileGraphic.AcidPuddle, 0),
-        (AuthoritativeProjectileBehavior.MonsterMagic, "Firebolt", NativeMissileGraphic.Fireball, 0),
-        (AuthoritativeProjectileBehavior.MonsterMagic, "MagmaBall", NativeMissileGraphic.MagmaBall, 0),
-        (AuthoritativeProjectileBehavior.MonsterMagic, "MagmaBallExplosion", NativeMissileGraphic.MagmaBallExplosion, 0),
-        (AuthoritativeProjectileBehavior.MonsterMagic, "Lightning", NativeMissileGraphic.Lightning, 0),
-        (AuthoritativeProjectileBehavior.MonsterMagic, "BloodStar", NativeMissileGraphic.BloodStar, 0),
-        (AuthoritativeProjectileBehavior.MonsterMagic, "BloodStarBlue", NativeMissileGraphic.BloodStarBlue, 0),
-    }.Select(x => new object[] { x.Behavior, x.Id!, x.Graphic, x.Direction });
+    [Fact]
+    public void AnimationCases()
+        => NativeOracleCaseTable.Run([
+            .. NativeOracleCaseTable.Rows(nameof(EveryBaseMissileFamilyCapturesItsNativeGraphicAndGroup), Families.Where(row => row.Graphic.HasValue),
+                row => EveryBaseMissileFamilyCapturesItsNativeGraphicAndGroup(row.Behavior, row.Id, row.Graphic!.Value, 0)),
+            .. NativeOracleCaseTable.Rows(nameof(ImpactSwitchResetsNativeFrameThenRunsTheSharedAnimationIncrement), new (AuthoritativeProjectileBehavior behavior, NativeMissileGraphic graphic)[] {
+                (AuthoritativeProjectileBehavior.Firebolt, NativeMissileGraphic.MagmaBallExplosion),
+                (AuthoritativeProjectileBehavior.Fireball, NativeMissileGraphic.BigExplosion),
+                (AuthoritativeProjectileBehavior.ChargedBolt, NativeMissileGraphic.Lightning),
+                (AuthoritativeProjectileBehavior.HolyBolt, NativeMissileGraphic.HolyBoltExplosion),
+                (AuthoritativeProjectileBehavior.BloodStar, NativeMissileGraphic.BloodStarExplosion),
+                (AuthoritativeProjectileBehavior.Elemental, NativeMissileGraphic.BigExplosion),
+            }, row => ImpactSwitchResetsNativeFrameThenRunsTheSharedAnimationIncrement(row.behavior, row.graphic)),
+            new(nameof(ArrowDirectionIsASetOfSixteenHeldFramesAndElementalArrowsUseTheirDirectionalSheets), ArrowDirectionIsASetOfSixteenHeldFramesAndElementalArrowsUseTheirDirectionalSheets),
+            new(nameof(RetargetingResetsTheNativeSheetEvenWhenItsCoarseDirectionStaysTheSame), RetargetingResetsTheNativeSheetEvenWhenItsCoarseDirectionStaysTheSame),
+            new(nameof(FireWallStartsCyclesAndReversesAtNativeDurationBoundariesWithoutAnyGameplayDrawOrMutation), FireWallStartsCyclesAndReversesAtNativeDurationBoundariesWithoutAnyGameplayDrawOrMutation),
+            new(nameof(GuardianOpeningAttackIdleAndReverseClosingUseNativeGroups), GuardianOpeningAttackIdleAndReverseClosingUseNativeGroups),
+            new(nameof(AcidPuddleEndingAndBoneSpiritImpactUseTheirTerminalGroups), AcidPuddleEndingAndBoneSpiritImpactUseTheirTerminalGroups),
+            new(nameof(InfernoRemainsDrawableBeforePutMissileAndKeepsTheNativeFrameReset), InfernoRemainsDrawableBeforePutMissileAndKeepsTheNativeFrameReset),
+            new(nameof(StoneCurseShatterIsPublishedByTheRealTickOwnerWhenThePetrifiedTargetDies), StoneCurseShatterIsPublishedByTheRealTickOwnerWhenThePetrifiedTargetDies),
+            .. NativeOracleCaseTable.Rows(nameof(TrapArrowIdentitySelectsTheNativeSheetsEvenWithoutElementalDamageOrBowState), new (string id, NativeMissileGraphic flight, NativeMissileGraphic impact)[] {
+                ("FireArrow", NativeMissileGraphic.FireArrow, NativeMissileGraphic.MagmaBallExplosion),
+                ("LightningArrow", NativeMissileGraphic.LightningArrow, NativeMissileGraphic.ChargedBolt),
+            }, row => TrapArrowIdentitySelectsTheNativeSheetsEvenWithoutElementalDamageOrBowState(row.id, row.flight, row.impact)),
+            new(nameof(UnconsumedVisualRandomnessIsDerivedStablyAndNeverTouchesAuthorityOrHashes), UnconsumedVisualRandomnessIsDerivedStablyAndNeverTouchesAuthorityOrHashes),
+            new(nameof(GameplayRecordIdentityExcludesOnlyLiveMissilePresentation), GameplayRecordIdentityExcludesOnlyLiveMissilePresentation),
+            new(nameof(RealTickOwnerAdvancesMissilePresentationAndRestoreStartsOnlyACosmeticCursor), RealTickOwnerAdvancesMissilePresentationAndRestoreStartsOnlyACosmeticCursor),
+        ]);
 
-    [Theory]
-    [MemberData(nameof(Families))]
-    public void EveryBaseMissileFamilyCapturesItsNativeGraphicAndGroup(AuthoritativeProjectileBehavior behavior, string? id, NativeMissileGraphic graphic, int direction)
+    private readonly record struct MissileFamily(Behavior Behavior, string? Id, NativeMissileGraphic? Graphic, int? Radius);
+
+    private static readonly MissileFamily[] Families = [
+        new(Behavior.WeaponArrow, null, NativeMissileGraphic.Arrow, 0),
+        new(Behavior.MonsterArrow, "Arrow", NativeMissileGraphic.Arrow, 0),
+        new(Behavior.ChargedBolt, null, NativeMissileGraphic.ChargedBolt, 5),
+        new(Behavior.MonsterChargedBolt, null, NativeMissileGraphic.ChargedBolt, 5),
+        new(Behavior.Firebolt, null, NativeMissileGraphic.Fireball, 8),
+        new(Behavior.Fireball, null, NativeMissileGraphic.Fireball, 8),
+        new(Behavior.HolyBolt, null, NativeMissileGraphic.HolyBolt, 8),
+        new(Behavior.BloodStar, null, NativeMissileGraphic.BloodStar, 8),
+        new(Behavior.BoneSpirit, null, NativeMissileGraphic.BoneSpirit, 8),
+        new(Behavior.FireWallSegment, null, NativeMissileGraphic.FireWall, 0),
+        new(Behavior.FlameWaveSegment, null, NativeMissileGraphic.FireWall, 0),
+        new(Behavior.InfernoSegment, null, NativeMissileGraphic.Inferno, 1),
+        new(Behavior.LightningSegment, null, NativeMissileGraphic.ThinLightning, 4),
+        new(Behavior.NovaBall, null, NativeMissileGraphic.Lightning, 0),
+        new(Behavior.ApocalypseBoom, null, NativeMissileGraphic.ApocalypseBoom, 0),
+        new(Behavior.Elemental, null, NativeMissileGraphic.Elemental, 8),
+        new(Behavior.GuardianController, null, NativeMissileGraphic.Guardian, 1),
+        new(Behavior.ResurrectionBeam, null, NativeMissileGraphic.Resurrect, 0),
+        new(Behavior.FlashBottom, null, NativeMissileGraphic.FlashBottom, 0),
+        new(Behavior.FlashTop, null, NativeMissileGraphic.FlashTop, 0),
+        new(Behavior.Acid, "Acid", NativeMissileGraphic.Acid, 0),
+        new(Behavior.AcidSplat, "AcidSplat", NativeMissileGraphic.AcidSplat, 0),
+        new(Behavior.AcidPuddle, "AcidPuddle", NativeMissileGraphic.AcidPuddle, 0),
+        new(Behavior.MonsterMagic, "Firebolt", NativeMissileGraphic.Fireball, null),
+        new(Behavior.MonsterMagic, "MagmaBall", NativeMissileGraphic.MagmaBall, 8),
+        new(Behavior.MonsterMagic, "MagmaBallExplosion", NativeMissileGraphic.MagmaBallExplosion, 0),
+        new(Behavior.MonsterMagic, "Lightning", NativeMissileGraphic.Lightning, 4),
+        new(Behavior.MonsterMagic, "BloodStar", NativeMissileGraphic.BloodStar, null),
+        new(Behavior.MonsterMagic, "BloodStarBlue", NativeMissileGraphic.BloodStarBlue, 8),
+        new(Behavior.Lightning, null, null, 0),
+        new(Behavior.ChainLightningBolt, null, null, 0),
+    ];
+
+    private static void EveryBaseMissileFamilyCapturesItsNativeGraphicAndGroup(AuthoritativeProjectileBehavior behavior, string? id, NativeMissileGraphic graphic, int direction)
     {
         var p = Projectile(behavior, id); p.NativePresentationInitialFrame = 3;
         var state = p.CaptureNativeAnimation()!;
@@ -51,14 +83,7 @@ public sealed class NativeMissileAnimationProjectionTests
         Assert.Equal(definition.Animated ? Math.Max(1, definition.Delays[direction]) : 0, state.TicksPerFrame);
         Assert.Equal(graphic is NativeMissileGraphic.ChargedBolt or NativeMissileGraphic.Lightning or NativeMissileGraphic.ThinLightning ? 3 : 0, state.Frame);
     }
-    [Theory]
-    [InlineData(AuthoritativeProjectileBehavior.Firebolt, NativeMissileGraphic.MagmaBallExplosion)]
-    [InlineData(AuthoritativeProjectileBehavior.Fireball, NativeMissileGraphic.BigExplosion)]
-    [InlineData(AuthoritativeProjectileBehavior.ChargedBolt, NativeMissileGraphic.Lightning)]
-    [InlineData(AuthoritativeProjectileBehavior.HolyBolt, NativeMissileGraphic.HolyBoltExplosion)]
-    [InlineData(AuthoritativeProjectileBehavior.BloodStar, NativeMissileGraphic.BloodStarExplosion)]
-    [InlineData(AuthoritativeProjectileBehavior.Elemental, NativeMissileGraphic.BigExplosion)]
-    public void ImpactSwitchResetsNativeFrameThenRunsTheSharedAnimationIncrement(AuthoritativeProjectileBehavior behavior, NativeMissileGraphic graphic)
+    private static void ImpactSwitchResetsNativeFrameThenRunsTheSharedAnimationIncrement(AuthoritativeProjectileBehavior behavior, NativeMissileGraphic graphic)
     {
         var p = Projectile(behavior); p.CaptureNativeAnimation();
         p.NativePresentation!.BeforeProcess(p); p.Phase = AuthoritativeProjectilePhase.Impact; p.RemainingTicks = 8;
@@ -66,8 +91,7 @@ public sealed class NativeMissileAnimationProjectionTests
         Assert.Equal((int)graphic, state.Graphic); Assert.Equal(1, state.Frame); Assert.Equal(0, state.FrameTick);
         p.NativePresentation.AfterProcess(p, 1); Assert.Equal(state, p.CaptureNativeAnimation()); // Duplicate capture/process cannot advance twice.
     }
-    [Fact]
-    public void ArrowDirectionIsASetOfSixteenHeldFramesAndElementalArrowsUseTheirDirectionalSheets()
+    private static void ArrowDirectionIsASetOfSixteenHeldFramesAndElementalArrowsUseTheirDirectionalSheets()
     {
         var p = Projectile(AuthoritativeProjectileBehavior.WeaponArrow); p.TargetX = p.StartX - 10; p.TargetY = p.StartY;
         Assert.Equal(6, p.CaptureNativeAnimation()!.Frame); Assert.Equal(0, p.CaptureNativeAnimation()!.TicksPerFrame);
@@ -78,8 +102,7 @@ public sealed class NativeMissileAnimationProjectionTests
         };
         Assert.Equal(((int)NativeMissileGraphic.FireArrow, 6), (fire.CaptureNativeAnimation()!.Graphic, fire.CaptureNativeAnimation()!.Direction));
     }
-    [Fact]
-    public void RetargetingResetsTheNativeSheetEvenWhenItsCoarseDirectionStaysTheSame()
+    private static void RetargetingResetsTheNativeSheetEvenWhenItsCoarseDirectionStaysTheSame()
     {
         var p = Projectile(AuthoritativeProjectileBehavior.BoneSpirit); p.CaptureNativeAnimation();
         for (ulong tick = 1; tick <= 5; tick++) { p.NativePresentation!.BeforeProcess(p); p.NativePresentation.AfterProcess(p, tick); }
@@ -87,8 +110,7 @@ public sealed class NativeMissileAnimationProjectionTests
         p.NativePresentation!.BeforeProcess(p); p.PathIndex = 1; p.NativePresentation.AfterProcess(p, 6);
         Assert.Equal(1, p.CaptureNativeAnimation()!.Frame);
     }
-    [Fact]
-    public void FireWallStartsCyclesAndReversesAtNativeDurationBoundariesWithoutAnyGameplayDrawOrMutation()
+    private static void FireWallStartsCyclesAndReversesAtNativeDurationBoundariesWithoutAnyGameplayDrawOrMutation()
     {
         var p = Projectile(AuthoritativeProjectileBehavior.FireWallSegment, lifetime: 80); p.CaptureNativeAnimation();
         for (ulong tick = 1; tick <= 70; tick++) {
@@ -101,8 +123,7 @@ public sealed class NativeMissileAnimationProjectionTests
             if (p.RemainingTicks == 10) Assert.Equal((0, 11, true), (a.Direction, a.Frame, a.Reverse));
         }
     }
-    [Fact]
-    public void GuardianOpeningAttackIdleAndReverseClosingUseNativeGroups()
+    private static void GuardianOpeningAttackIdleAndReverseClosingUseNativeGroups()
     {
         var p = Projectile(AuthoritativeProjectileBehavior.GuardianController, lifetime: 80); p.CaptureNativeAnimation();
         for (ulong tick = 1; tick <= 66; tick++) {
@@ -115,8 +136,7 @@ public sealed class NativeMissileAnimationProjectionTests
             if (tick == 66) Assert.Equal((0, 13, true), (a.Direction, a.Frame, a.Reverse));
         }
     }
-    [Fact]
-    public void AcidPuddleEndingAndBoneSpiritImpactUseTheirTerminalGroups()
+    private static void AcidPuddleEndingAndBoneSpiritImpactUseTheirTerminalGroups()
     {
         var acid = Projectile(AuthoritativeProjectileBehavior.AcidPuddle); acid.CaptureNativeAnimation(); acid.Phase = AuthoritativeProjectilePhase.Impact;
         acid.NativePresentation!.BeforeProcess(acid); acid.NativePresentation.AfterProcess(acid, 1);
@@ -124,8 +144,7 @@ public sealed class NativeMissileAnimationProjectionTests
         var spirit = Projectile(AuthoritativeProjectileBehavior.BoneSpirit); spirit.Phase = AuthoritativeProjectilePhase.Impact;
         Assert.Equal((8, 8), (spirit.CaptureNativeAnimation()!.Direction, spirit.CaptureNativeAnimation()!.FrameCount));
     }
-    [Fact]
-    public void InfernoRemainsDrawableBeforePutMissileAndKeepsTheNativeFrameReset()
+    private static void InfernoRemainsDrawableBeforePutMissileAndKeepsTheNativeFrameReset()
     {
         var p = Projectile(AuthoritativeProjectileBehavior.InfernoSegment, lifetime: 25); p.CaptureNativeAnimation(); Assert.True(p.NativeDrawFlag);
         for (ulong tick = 1; tick <= 5; tick++) {
@@ -134,8 +153,7 @@ public sealed class NativeMissileAnimationProjectionTests
         }
         Assert.Equal(0, p.CaptureNativeAnimation()!.Frame);
     }
-    [Fact]
-    public void StoneCurseShatterIsPublishedByTheRealTickOwnerWhenThePetrifiedTargetDies()
+    private static void StoneCurseShatterIsPublishedByTheRealTickOwnerWhenThePetrifiedTargetDies()
     {
         var f = new NativeMonsterAnimationFixture(); f.Target.IsPetrified = true;
         var p = new AuthoritativeProjectile(100, f.Player.EntityId, f.Target.EntityId, 3, 5,
@@ -156,10 +174,7 @@ public sealed class NativeMissileAnimationProjectionTests
         Assert.Equal(11, Assert.Single(f.Capture(11).Projectiles).NativeAnimation!.Frame);
         f.Simulation.AdvanceTick(12, [f.Player]); Assert.Empty(f.Capture(12).Projectiles);
     }
-    [Theory]
-    [InlineData("FireArrow", NativeMissileGraphic.FireArrow, NativeMissileGraphic.MagmaBallExplosion)]
-    [InlineData("LightningArrow", NativeMissileGraphic.LightningArrow, NativeMissileGraphic.ChargedBolt)]
-    public void TrapArrowIdentitySelectsTheNativeSheetsEvenWithoutElementalDamageOrBowState(string id, NativeMissileGraphic flight, NativeMissileGraphic impact)
+    private static void TrapArrowIdentitySelectsTheNativeSheetsEvenWithoutElementalDamageOrBowState(string id, NativeMissileGraphic flight, NativeMissileGraphic impact)
     {
         var p = new AuthoritativeProjectile(101, 999, 0, 3, 5, 40, 41, 48, 49, 1, AuthoritativeDamageType.Physical, 0, 100) {
             Behavior = AuthoritativeProjectileBehavior.WeaponArrow, NativeMissileId = id, NativePresentationArrowGraphic = NativeMissileGraphic.Arrow,
@@ -172,8 +187,7 @@ public sealed class NativeMissileAnimationProjectionTests
         Assert.Equal((int)impact, p.CaptureNativeAnimation()!.Graphic);
         Assert.True(p.NativeDrawFlag);
     }
-    [Fact]
-    public void UnconsumedVisualRandomnessIsDerivedStablyAndNeverTouchesAuthorityOrHashes()
+    private static void UnconsumedVisualRandomnessIsDerivedStablyAndNeverTouchesAuthorityOrHashes()
     {
         var a = Projectile(AuthoritativeProjectileBehavior.MonsterMagic, "Lightning");
         var b = Projectile(AuthoritativeProjectileBehavior.MonsterMagic, "Lightning");
@@ -185,8 +199,7 @@ public sealed class NativeMissileAnimationProjectionTests
         Assert.Equal(randomBefore, fixture.Simulation.RandomState);
         var json = JsonSerializer.Serialize(first); Assert.DoesNotContain("NativeAnimation", json);
     }
-    [Fact]
-    public void GameplayRecordIdentityExcludesOnlyLiveMissilePresentation()
+    private static void GameplayRecordIdentityExcludesOnlyLiveMissilePresentation()
     {
         var state = new DiabloProjectileState(100, 7, 0, 3, 5, 40, 41, 48, 49, 1, AuthoritativeDamageType.Fire, 0, 100);
         var live = state with { NativeAnimation = new(3, 0, 7, 0, 1, 8, false, true, LightRadius: 15), NativeDrawFlag = false };
@@ -195,8 +208,7 @@ public sealed class NativeMissileAnimationProjectionTests
         Assert.NotEqual(state, live with { RemainingTicks = 99 });
         Assert.NotEqual(state, live with { ElementalLightningDamage = 1 });
     }
-    [Fact]
-    public void RealTickOwnerAdvancesMissilePresentationAndRestoreStartsOnlyACosmeticCursor()
+    private static void RealTickOwnerAdvancesMissilePresentationAndRestoreStartsOnlyACosmeticCursor()
     {
         var spells = new AuthoritativeSpellCatalog([new(3, 1, 0, 0, 0, 0)]);
         var simulation = DiabloSimulationFactory.Instance.Create(new(new StoreCatalog(), DiabloModule.Instance.Rules) {
