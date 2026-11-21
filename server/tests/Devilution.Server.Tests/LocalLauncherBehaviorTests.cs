@@ -89,7 +89,7 @@ public sealed partial class LocalLauncherBehaviorTests
                 }
             }
             """, "tools/test-player-animation-context.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public sealed partial class LocalLauncherBehaviorTests
                 }
             }
             """, "tools/test-player-animation-context.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -196,7 +196,7 @@ public sealed partial class LocalLauncherBehaviorTests
                 }
             }
             """, "tools/test-animation-timing.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -255,7 +255,7 @@ public sealed partial class LocalLauncherBehaviorTests
                 }
             }
             """, "tools/test-animation-timing.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -308,7 +308,7 @@ public sealed partial class LocalLauncherBehaviorTests
                 }
             }
             """, "tools/test-animation-timing.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -368,7 +368,7 @@ public sealed partial class LocalLauncherBehaviorTests
                 }
             }
             """, "tools/test-cathedral-population-metadata.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -408,7 +408,7 @@ public sealed partial class LocalLauncherBehaviorTests
                 }
             }
             """, "tools/test-cathedral-population-metadata.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -468,7 +468,7 @@ public sealed partial class LocalLauncherBehaviorTests
                 }
             }
             """, "tools/test-cathedral-full-population.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -493,7 +493,7 @@ public sealed partial class LocalLauncherBehaviorTests
             }
             Write-Output 'PASS'
             """, "tools/test-cathedral-full-population.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -566,7 +566,7 @@ public sealed partial class LocalLauncherBehaviorTests
                 }
             }
             """, "tools/test-theme-room-generation.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -587,7 +587,7 @@ public sealed partial class LocalLauncherBehaviorTests
             }
             Write-Output 'PASS'
             """, "tools/test-theme-room-generation.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -670,7 +670,7 @@ public sealed partial class LocalLauncherBehaviorTests
                 }
             }
             """, "tools/test-cathedral-fresh-population.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
     [Fact]
     public void MonsterRuntimeOracleGuardsRequireExactMethodAndTwoArtifacts()
@@ -741,7 +741,7 @@ public sealed partial class LocalLauncherBehaviorTests
                 }
             }
             """, "tools/test-cathedral-monster-runtime.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
 
@@ -818,6 +818,6 @@ public sealed partial class LocalLauncherBehaviorTests
                 }
             }
             """, "tools/test-cathedral-level-ready.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 }

@@ -24,6 +24,6 @@ public sealed partial class LocalLauncherBehaviorTests
             if ($defaults[[Array]::IndexOf($defaults, '--configuration') + 1] -cne 'Debug') { throw 'Default client configuration changed.' }
             'PASS'
             """);
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 }

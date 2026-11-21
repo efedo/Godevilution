@@ -153,7 +153,7 @@ public sealed partial class LocalLauncherBehaviorTests
             """,
             "tools/test-cathedral-geometry.ps1");
 
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -385,7 +385,7 @@ public sealed partial class LocalLauncherBehaviorTests
             """,
             "tools/test-cathedral-geometry.ps1");
 
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -410,7 +410,7 @@ public sealed partial class LocalLauncherBehaviorTests
             """,
             "tools/test-cathedral-geometry.ps1");
 
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -482,7 +482,7 @@ public sealed partial class LocalLauncherBehaviorTests
             """,
             "tools/test-cathedral-geometry.ps1");
 
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -544,7 +544,7 @@ public sealed partial class LocalLauncherBehaviorTests
             """,
             "tools/test-cathedral-geometry.ps1");
 
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]

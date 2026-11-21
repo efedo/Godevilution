@@ -109,7 +109,7 @@ public sealed partial class LocalLauncherBehaviorTests
                 Remove-GodevilutionDirectory ([IO.Path]::GetTempPath()) $work
             }
             """);
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]

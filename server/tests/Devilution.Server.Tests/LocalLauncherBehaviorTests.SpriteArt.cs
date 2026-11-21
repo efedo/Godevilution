@@ -62,7 +62,7 @@ public sealed partial class LocalLauncherBehaviorTests
             }
             Write-Output 'PASS'
             """, "tools/NativeSpritePacks.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -138,6 +138,6 @@ public sealed partial class LocalLauncherBehaviorTests
             if (-not $rejected) { throw 'A fallback marker was accepted.' }
             Write-Output 'PASS'
             """, "tools/NativeSpritePacks.ps1");
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 }

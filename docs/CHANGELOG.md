@@ -10,6 +10,7 @@ contracts stay in their existing guides.
 
 ## 2026-11-20
 
+- Test class fixtures share compiled Cathedral depth content and PowerShell startup for data guards. Process and restart checks retain independent runs.
 - The bound store offer test reads basic-buy.json from the replay fixture tree the shared manifest now copies.
 - Table-driven catalog conformance preserves all 408 shape, ID, reference, round-trip and schema-version cases and retains focused catalog-specific mutation tests.
 - Shared snapshot admission tests exercise the host validator and client model with named monster cases.

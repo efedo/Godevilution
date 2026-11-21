@@ -82,7 +82,7 @@ public sealed partial class LocalLauncherBehaviorTests
             }
             Write-Output 'PASS'
             """);
-        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);
     }
 
     [Fact]

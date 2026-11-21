@@ -14,7 +14,8 @@ using Xunit;
 namespace Devilution.Server.Tests;
 
 /** Synthetic catalogs test the production depth adapter, not native geometry or continuous GUI traversal. */
-public sealed class CathedralDepthContentActivationTests
+public sealed class CathedralDepthContentActivationTests(CathedralDepthContentActivationTests.CompiledDepthProfile profile)
+    : IClassFixture<CathedralDepthContentActivationTests.CompiledDepthProfile>
 {
     [Fact(Explicit = true)]
     public void ExplicitNativePopulationAdapterRetainsCompleteL1PoolsAndReservationBoundary()
@@ -402,7 +403,7 @@ public sealed class CathedralDepthContentActivationTests
     [InlineData(AuthoritativeGameMode.Multiplayer)]
     public void EveryNativeStairBoundaryAndMiddleFloorColdRestoreUseTheDepthIdentity(AuthoritativeGameMode mode)
     {
-        using var fixture = new Fixture();
+        var fixture = profile;
         var activation = Activate(fixture.Content);
         Assert.Null(activation.Simulation.NativeGeneratedWorldIdentity);
         Assert.Equal(4, activation.Simulation.CathedralDepthWorldIdentity!.Levels.Count);
@@ -823,7 +824,7 @@ public sealed class CathedralDepthContentActivationTests
     [InlineData("legacy-l1")]
     public void RejectsDifferentDepthIdentityBeforeMutatingTheLiveHost(string change)
     {
-        using var fixture = new Fixture();
+        var fixture = profile;
         var host = CreateHost(fixture.Content);
         host.InitializeParticipant("player", new AuthoritativeParticipantSelection(0));
         host.CreateSnapshot("player", 1, 0);
@@ -858,7 +859,7 @@ public sealed class CathedralDepthContentActivationTests
     [Fact]
     public void AuthoredHostCannotRestoreADepthProfileAndLegacyActivationRejectsItsCatalog()
     {
-        using var fixture = new Fixture();
+        var fixture = profile;
         Assert.Throws<InvalidDataException>(() => DiabloModule.Instance.ContentBootstrap.Activate(fixture.Content));
         Assert.Throws<InvalidDataException>(() => DiabloModule.Instance.NativeGeneratedContentBootstrap.ActivateGenerated(fixture.Content));
         var generated = CreateHost(fixture.Content);
@@ -878,7 +879,7 @@ public sealed class CathedralDepthContentActivationTests
     [Fact]
     public void DepthSeedsDoNotConsumeOrDependOnGameplayRandomness()
     {
-        using var fixture = new Fixture();
+        var fixture = profile;
         var first = Activate(fixture.Content, 42);
         var second = Activate(fixture.Content, 99);
         Assert.Equal(first.Simulation.CathedralDepthWorldIdentity!.Levels, second.Simulation.CathedralDepthWorldIdentity!.Levels);
@@ -894,7 +895,7 @@ public sealed class CathedralDepthContentActivationTests
     [InlineData("native_dun_tile_properties.tsv")]
     public void MissingDepthInputsCannotFallBackToAuthoredGeometry(string path)
     {
-        using var fixture = new Fixture();
+        var fixture = profile;
         var pack = new ContentPack(fixture.Pack.Id, fixture.Pack.Version,
             fixture.Pack.Tables.Where(table => table.SourcePath != path).ToArray(), schema: fixture.Pack.Schema,
             assets: fixture.Pack.Assets);
@@ -1117,6 +1118,19 @@ public sealed class CathedralDepthContentActivationTests
         throw new DirectoryNotFoundException("Could not locate the repository root.");
     }
 
+    /** Each activation gets its own host; only the compiled, in-memory input is shared. */
+    public sealed class CompiledDepthProfile
+    {
+        private readonly Lazy<(ContentPack Pack, ComposedContent Content)> compiled = new(() => {
+            using var fixture = new Fixture();
+            return (fixture.Pack, fixture.Content);
+        });
+
+        internal ContentPack Pack => compiled.Value.Pack;
+
+        internal ComposedContent Content => compiled.Value.Content;
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly string output = Path.Combine(Path.GetTempPath(), "godevilution-depth-host-" + Guid.NewGuid().ToString("N"));
@@ -1144,18 +1158,23 @@ public sealed class CathedralDepthContentActivationTests
             ContentPack? townPortalPreviewPack = null;
             if (townPortalRoute)
                 (townLoopPreviewPack, townPortalPreviewPack) = LoadTownPreviewPacks();
-            Profile = CathedralDepthPlaytestCompiler.Compile(new CathedralDepthPlaytestCompilerOptions(
-                LoadBasePack(), output, pieceDefinitionsTsv ?? pieces, tilePropertiesTsv ?? properties,
-                dungeonSeeds ?? [17, 17, 17, 17]) {
-                PlacementPolicy = placementPolicy,
-                DiagnosticDropItemSymbol = diagnosticDropItemSymbol,
-                TownPortalRoute = townPortalRoute ? CathedralDepthPlaytestCompiler.TownPortalRouteMarker : null,
-                TownLoopPreviewPack = townLoopPreviewPack,
-                TownPortalPreviewPack = townPortalPreviewPack,
-            });
-            var compiledPack = ContentPackLoader.LoadManifestDirectory(Path.Combine(output, "content"));
-            Pack = nativeDoors ? AddNativeDoorCatalog(compiledPack) : compiledPack;
-            Content = ComposedContent.Compose(new ContentManifest(Pack.Id, Pack.Version, [Pack]));
+            try {
+                Profile = CathedralDepthPlaytestCompiler.Compile(new CathedralDepthPlaytestCompilerOptions(
+                    LoadBasePack(), output, pieceDefinitionsTsv ?? pieces, tilePropertiesTsv ?? properties,
+                    dungeonSeeds ?? [17, 17, 17, 17]) {
+                    PlacementPolicy = placementPolicy,
+                    DiagnosticDropItemSymbol = diagnosticDropItemSymbol,
+                    TownPortalRoute = townPortalRoute ? CathedralDepthPlaytestCompiler.TownPortalRouteMarker : null,
+                    TownLoopPreviewPack = townLoopPreviewPack,
+                    TownPortalPreviewPack = townPortalPreviewPack,
+                });
+                var compiledPack = ContentPackLoader.LoadManifestDirectory(Path.Combine(output, "content"));
+                Pack = nativeDoors ? AddNativeDoorCatalog(compiledPack) : compiledPack;
+                Content = ComposedContent.Compose(new ContentManifest(Pack.Id, Pack.Version, [Pack]));
+            } catch {
+                Dispose();
+                throw;
+            }
         }
 
         private static ContentPack AddNativeDoorCatalog(ContentPack pack)
