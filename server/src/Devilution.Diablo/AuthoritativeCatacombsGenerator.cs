@@ -224,7 +224,8 @@ public static partial class AuthoritativeCatacombsGenerator
 			while (hallList.Count != 0) {
 				var node = hallList[0];
 				hallList.RemoveAt(0);
-				ConnectHall(node);
+				if (!ConnectHall(node))
+					return false;
 			}
 
 			for (var y = 0; y < MegaHeight; y++) {
@@ -400,7 +401,7 @@ public static partial class AuthoritativeCatacombsGenerator
 				preDungeon[At(position.X, position.Y)] = ',';
 		}
 
-		private void ConnectHall(HallNode node)
+		private bool ConnectHall(HallNode node)
 		{
 			var beginning = node.Beginning;
 			var end = node.End;
@@ -412,23 +413,9 @@ public static partial class AuthoritativeCatacombsGenerator
 			end = Add(end, DirectionDisplacements[(int)direction], -1);
 			preDungeon[At(end.X, end.Y)] = ',';
 			var insideRoom = false;
+			var stepsUntilRouteCheck = MegaCellCount;
 			do {
-				if (beginning.X >= MegaWidth - 2 && direction == HallDirection.Right)
-					direction = HallDirection.Left;
-				if (beginning.Y >= MegaHeight - 2 && direction == HallDirection.Down)
-					direction = HallDirection.Up;
-				if (beginning.X <= 1 && direction == HallDirection.Left)
-					direction = HallDirection.Right;
-				if (beginning.Y <= 1 && direction == HallDirection.Up)
-					direction = HallDirection.Down;
-				if (GetPreDungeon(beginning.X, beginning.Y) == 'C' && direction is HallDirection.Up or HallDirection.Left)
-					direction = HallDirection.Right;
-				if (GetPreDungeon(beginning.X, beginning.Y) == 'B' && direction is HallDirection.Up or HallDirection.Right)
-					direction = HallDirection.Down;
-				if (GetPreDungeon(beginning.X, beginning.Y) == 'E' && direction is HallDirection.Left or HallDirection.Down)
-					direction = HallDirection.Up;
-				if (GetPreDungeon(beginning.X, beginning.Y) == 'A' && direction is HallDirection.Right or HallDirection.Down)
-					direction = HallDirection.Left;
+				direction = RedirectHall(beginning, direction);
 				beginning = Add(beginning, DirectionDisplacements[(int)direction]);
 				var current = GetPreDungeon(beginning.X, beginning.Y);
 				if (current == ' ') {
@@ -457,30 +444,92 @@ public static partial class AuthoritativeCatacombsGenerator
 						insideRoom = true;
 				}
 
-				var dx = Math.Abs(end.X - beginning.X);
-				var dy = Math.Abs(end.Y - beginning.Y);
-				if (dx > dy) {
-					var probability = Math.Min(2 * dx, 30);
-					if (random.GenerateRnd(100) < probability)
-						direction = end.X <= beginning.X || beginning.X >= MegaWidth ? HallDirection.Left : HallDirection.Right;
-				} else {
-					var probability = Math.Min(5 * dy, 80);
-					if (random.GenerateRnd(100) < probability)
-						direction = end.Y <= beginning.Y || beginning.Y >= MegaHeight ? HallDirection.Up : HallDirection.Down;
+				var turns = HallTurns(node.Beginning, beginning, end, direction, GetPreDungeon(beginning.X, beginning.Y) != ' ');
+				direction = random.GenerateRnd(100) < turns.Chance ? turns.Turn : turns.Straight;
+				if (beginning != end && --stepsUntilRouteCheck == 0) {
+					// The native walker can bounce between corners forever. A long walk
+					// only triggers the check; retry CreateDungeon only when neither
+					// outcome of any remaining turn can lead to the end.
+					if (!HallCanReachEnd(node.Beginning, beginning, end, direction))
+						return false;
+					stepsUntilRouteCheck = MegaCellCount;
 				}
-				if (dy < 10 && beginning.X == end.X && direction is HallDirection.Right or HallDirection.Left)
-					direction = end.Y <= beginning.Y || beginning.Y >= MegaHeight ? HallDirection.Up : HallDirection.Down;
-				if (dx < 10 && beginning.Y == end.Y && direction is HallDirection.Up or HallDirection.Down)
-					direction = end.X <= beginning.X || beginning.X >= MegaWidth ? HallDirection.Left : HallDirection.Right;
-				if (dy == 1 && dx > 1 && direction is HallDirection.Up or HallDirection.Down)
-					direction = end.X <= beginning.X || beginning.X >= MegaWidth ? HallDirection.Left : HallDirection.Right;
-				if (dx == 1 && dy > 1 && direction is HallDirection.Right or HallDirection.Left)
-					direction = end.Y <= beginning.Y || beginning.X >= MegaWidth ? HallDirection.Up : HallDirection.Down;
-				if (dx == 0 && GetPreDungeon(beginning.X, beginning.Y) != ' ' && direction is HallDirection.Right or HallDirection.Left)
-					direction = end.X <= node.Beginning.X || beginning.X >= MegaWidth ? HallDirection.Up : HallDirection.Down;
-				if (dy == 0 && GetPreDungeon(beginning.X, beginning.Y) != ' ' && direction is HallDirection.Up or HallDirection.Down)
-					direction = end.Y <= node.Beginning.Y || beginning.Y >= MegaHeight ? HallDirection.Left : HallDirection.Right;
 			} while (beginning != end);
+			return true;
+		}
+
+		// level_l2.cpp ConnectHall applies bounds before the room corner rules.
+		private HallDirection RedirectHall(NativePoint beginning, HallDirection direction)
+		{
+			if (beginning.X >= MegaWidth - 2 && direction == HallDirection.Right)
+				direction = HallDirection.Left;
+			if (beginning.Y >= MegaHeight - 2 && direction == HallDirection.Down)
+				direction = HallDirection.Up;
+			if (beginning.X <= 1 && direction == HallDirection.Left)
+				direction = HallDirection.Right;
+			if (beginning.Y <= 1 && direction == HallDirection.Up)
+				direction = HallDirection.Down;
+			var tile = GetPreDungeon(beginning.X, beginning.Y);
+			if (tile == 'C' && direction is HallDirection.Up or HallDirection.Left)
+				direction = HallDirection.Right;
+			if (tile == 'B' && direction is HallDirection.Up or HallDirection.Right)
+				direction = HallDirection.Down;
+			if (tile == 'E' && direction is HallDirection.Left or HallDirection.Down)
+				direction = HallDirection.Up;
+			if (tile == 'A' && direction is HallDirection.Right or HallDirection.Down)
+				direction = HallDirection.Left;
+			return direction;
+		}
+
+		private static (int Chance, HallDirection Turn, HallDirection Straight) HallTurns(
+			NativePoint origin, NativePoint position, NativePoint end, HallDirection direction, bool carved)
+		{
+			var dx = Math.Abs(end.X - position.X);
+			var dy = Math.Abs(end.Y - position.Y);
+			var horizontal = end.X <= position.X || position.X >= MegaWidth ? HallDirection.Left : HallDirection.Right;
+			var vertical = end.Y <= position.Y || position.Y >= MegaHeight ? HallDirection.Up : HallDirection.Down;
+			return dx > dy
+				? (Math.Min(2 * dx, 30), Align(horizontal), Align(direction))
+				: (Math.Min(5 * dy, 80), Align(vertical), Align(direction));
+
+			HallDirection Align(HallDirection next)
+			{
+				if (dy < 10 && position.X == end.X && next is HallDirection.Right or HallDirection.Left)
+					next = vertical;
+				if (dx < 10 && position.Y == end.Y && next is HallDirection.Up or HallDirection.Down)
+					next = horizontal;
+				if (dy == 1 && dx > 1 && next is HallDirection.Up or HallDirection.Down)
+					next = horizontal;
+				if (dx == 1 && dy > 1 && next is HallDirection.Right or HallDirection.Left)
+					next = end.Y <= position.Y || position.X >= MegaWidth ? HallDirection.Up : HallDirection.Down;
+				if (dx == 0 && carved && next is HallDirection.Right or HallDirection.Left)
+					next = end.X <= origin.X || position.X >= MegaWidth ? HallDirection.Up : HallDirection.Down;
+				if (dy == 0 && carved && next is HallDirection.Up or HallDirection.Down)
+					next = end.Y <= origin.Y || position.Y >= MegaHeight ? HallDirection.Left : HallDirection.Right;
+				return next;
+			}
+		}
+
+		private bool HallCanReachEnd(NativePoint origin, NativePoint start, NativePoint end, HallDirection direction)
+		{
+			var pending = new Stack<(NativePoint Position, HallDirection Direction)>();
+			var visited = new HashSet<(NativePoint Position, HallDirection Direction)>();
+			pending.Push((start, direction));
+			while (pending.TryPop(out var state)) {
+				if (!visited.Add(state))
+					continue;
+				var travel = RedirectHall(state.Position, state.Direction);
+				var next = Add(state.Position, DirectionDisplacements[(int)travel]);
+				if (next == end)
+					return true;
+				// Walking carves the cell it enters, and neither doors nor extensions
+				// overwrite the room corners that control directional redirects.
+				var turns = HallTurns(origin, next, end, travel, carved: true);
+				pending.Push((next, turns.Straight));
+				if (turns.Turn != turns.Straight)
+					pending.Push((next, turns.Turn));
+			}
+			return false;
 		}
 
 		private void DoPatternCheck(int x, int y)
