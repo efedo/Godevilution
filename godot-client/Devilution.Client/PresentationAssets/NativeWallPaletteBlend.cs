@@ -1,24 +1,48 @@
 namespace Devilution.Client.PresentationAssets;
 
 /** palette_blending.cpp GenerateBlendedLookupTable. Entries are native framebuffer indices. */
-internal static class NativeWallPaletteBlend
+internal sealed class NativeWallPaletteBlend
 {
-    public static byte[] Build(NativeSceneLocation location, ReadOnlySpan<byte> palette)
+    private readonly NearestPalette search;
+    public byte[] Indices { get; private set; } = new byte[256 * 256];
+
+    public NativeWallPaletteBlend(NativeSceneLocation location, ReadOnlySpan<byte> palette)
     {
         if (palette.Length != 768) throw new ArgumentException("A native palette contains 256 RGB triples.", nameof(palette));
-        var search = new NearestPalette(palette.ToArray(), location == NativeSceneLocation.Caves);
-        var table = new byte[256 * 256];
+        search = new NearestPalette(palette.ToArray(), location == NativeSceneLocation.Caves);
         for (var left = 0; left < 256; left++) {
-            table[left * 256 + left] = (byte)left;
-            for (var right = left + 1; right < 256; right++) {
-                var a = left * 3;
-                var b = right * 3;
-                var color = search.Find((palette[a] + palette[b]) / 2,
-                    (palette[a + 1] + palette[b + 1]) / 2, (palette[a + 2] + palette[b + 2]) / 2);
-                table[left * 256 + right] = table[right * 256 + left] = color;
-            }
+            Indices[left * 256 + left] = (byte)left;
+            for (var right = left + 1; right < 256; right++)
+                WriteBlend(palette, left, right);
         }
-        return table;
+    }
+
+    internal void RotateCavesAxes(int phase)
+    {
+        if (phase == 0) return;
+        var previous = Indices;
+        Indices = new byte[previous.Length];
+        for (var y = 0; y < 256; y++)
+            for (var x = 0; x < 256; x++)
+                Indices[y * 256 + x] = Resolve(previous, NativeSceneLocation.Caves, (byte)x, (byte)y, phase);
+    }
+
+    // UpdateBlendedLookupTableSingleColor uses the original nearest-color tree.
+    internal void ReplaceColor(ReadOnlySpan<byte> logical, int index)
+    {
+        Indices[index * 256 + index] = (byte)index;
+        for (var other = 0; other < 256; other++)
+            if (other != index)
+                WriteBlend(logical, index, other);
+    }
+
+    private void WriteBlend(ReadOnlySpan<byte> palette, int left, int right)
+    {
+        var a = left * 3;
+        var b = right * 3;
+        var color = search.Find((palette[a] + palette[b]) / 2,
+            (palette[a + 1] + palette[b + 1]) / 2, (palette[a + 2] + palette[b + 2]) / 2);
+        Indices[left * 256 + right] = Indices[right * 256 + left] = color;
     }
 
     // palette.cpp CycleColors rotates both lookup axes, leaving the stored output indices alone.

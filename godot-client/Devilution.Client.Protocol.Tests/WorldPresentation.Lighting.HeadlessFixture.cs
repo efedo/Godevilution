@@ -64,7 +64,7 @@ namespace Godot
         public int Updates { get; private set; }
         public byte[] InitialData { get; private set; } = [];
         public static ImageTexture CreateFromImage(Image image) => new() { InitialData = image.InitialData };
-        public void Update(Image image) => Updates++;
+        public void Update(Image image) { InitialData = image.InitialData; Updates++; }
         public void Dispose() { }
     }
     public partial class CanvasItem : Node
@@ -179,12 +179,13 @@ namespace Devilution.Client
             return (slot.Canvas.Unlit, slot.Canvas.Bias, slot.Canvas.Visible, slot.Canvas.UniformAssignments, lightTestDraws[id]);
         }
 
-        internal void BeginLightTest(Snapshot state, int width = 48, int height = 48, IReadOnlyList<uint>? pieces = null, int? paletteVariant = null)
+        internal void BeginLightTest(Snapshot state, int width = 48, int height = 48, IReadOnlyList<uint>? pieces = null,
+            int? paletteVariant = null, uint? renderDepth = null)
         {
             ResetSmoothLightingEpoch();
             snapshot = state;
             currentLevel = new(state.Players[0].LevelId, width, height, new HashSet<int>()) {
-                NativePieceLayer = pieces ?? [], NativePaletteVariant = paletteVariant,
+                NativePieceLayer = pieces ?? [], NativePaletteVariant = paletteVariant, NativeRenderDepth = renderDepth,
             };
             viewport = AuthoritativeWorldViewport.Create(808, 520, width, height, 15, 15);
         }
@@ -206,6 +207,8 @@ namespace Devilution.Client
         }
         internal void SetLightTestSolids(params int[] blocked)
             => currentLevel = currentLevel with { Blocked = new HashSet<int>(blocked) };
+        internal void SetLightTestPaletteVariant(int variant)
+            => currentLevel = currentLevel with { NativePaletteVariant = variant };
         internal (bool Previous, bool Walls) LightTestSmoothTexturesBound => (Material?.PreviousMap is not null, Material?.WallsMap is not null);
         internal string LightTestActiveShader => Material?.Shader?.Code ?? "";
         internal float LightTestBlend => Material!.Blend;

@@ -9,6 +9,10 @@ public static class NativeWorldPalette
     public const int InfravisionRow = 17;
     public const int RowsPerPhase = 18;
     public const string InfraTranslation = "plrgfx/infra.trn";
+    internal const string PoisonedWaterPalette = "levels/l3data/l3pfoul.pal";
+    internal const string PurifiedWaterPalette = "levels/l3data/l3pwater.pal";
+    internal const int WaterPurificationColors = 32;
+    private const int PhaseBytes = RowsPerPhase * 256 * 4;
     private const int CycleLength = 31;
 
     public static int PhaseCount(NativeSceneLocation location) => location is NativeSceneLocation.Caves or NativeSceneLocation.Hell ? CycleLength : 1;
@@ -49,17 +53,23 @@ public static class NativeWorldPalette
     {
         if (rgb.Length != 768) throw new ArgumentException("A native palette contains 256 RGB triples.", nameof(rgb));
         var phases = PhaseCount(location);
-        var pixels = new byte[phases * RowsPerPhase * 1024];
+        var pixels = new byte[phases * PhaseBytes];
         for (var phase = 0; phase < phases; phase++)
-            for (var row = 0; row < RowsPerPhase; row++)
-                for (var index = 0; index < 256; index++) {
-                    var framebuffer = FramebufferIndex(location, row, (byte)index, phase, infra);
-                    var translated = DisplayIndex(location, framebuffer, phase);
-                    var destination = pixels.AsSpan(((phase * RowsPerPhase + row) * 256 + index) * 4, 4);
-                    rgb.Slice(translated * 3, 3).CopyTo(destination);
-                    destination[3] = framebuffer;
-                }
+            WriteLookupPhase(pixels.AsSpan(phase * PhaseBytes, PhaseBytes), location, phase, rgb, infra);
         return pixels;
+    }
+
+    internal static void WriteLookupPhase(Span<byte> pixels, NativeSceneLocation location, int phase,
+        ReadOnlySpan<byte> rgb, ReadOnlySpan<byte> infra)
+    {
+        for (var row = 0; row < RowsPerPhase; row++)
+            for (var index = 0; index < 256; index++) {
+                var framebuffer = FramebufferIndex(location, row, (byte)index, phase, infra);
+                var translated = DisplayIndex(location, framebuffer, phase);
+                var destination = pixels.Slice((row * 256 + index) * 4, 4);
+                rgb.Slice(translated * 3, 3).CopyTo(destination);
+                destination[3] = framebuffer;
+            }
     }
 
     private static byte Rotate(byte index, int phase)
@@ -73,18 +83,80 @@ public sealed class NativeWorldPaletteCycle
     private uint? level;
     private uint phase;
     private ulong lastTick;
-    public void Reset() => level = null;
+    internal int WaterColorsApplied { get; private set; } = -1;
+    internal int WaterStartingPhase { get; private set; }
+    public void Reset()
+    {
+        level = null;
+        WaterColorsApplied = -1;
+    }
 
     public int Advance(uint nextLevel, NativeSceneLocation location, ulong tick, bool enabled = true)
+        => Advance(nextLevel, location, tick, enabled, startWaterPurification: false);
+
+    internal int Advance(uint nextLevel, NativeSceneLocation location, ulong tick, bool enabled, bool startWaterPurification)
     {
         if (level != nextLevel || tick < lastTick) {
             level = nextLevel;
             phase = 0;
-        } else if (enabled) {
+            WaterColorsApplied = -1;
+        } else {
+            var elapsed = tick - lastTick;
             var count = (uint)NativeWorldPalette.PhaseCount(location);
-            phase = (phase + (uint)((tick - lastTick) % count)) % count;
+            if (startWaterPurification) {
+                // StartPWaterPurify cycles the old palette once before the game update replaces color zero.
+                var cycles = enabled ? Math.Max(elapsed, 1UL) : 1UL;
+                WaterStartingPhase = (int)((phase + (uint)(cycles % count)) % count);
+                WaterColorsApplied = enabled ? 1 : 0;
+                phase = 0;
+            } else if (enabled) {
+                const int colors = NativeWorldPalette.WaterPurificationColors;
+                if (WaterColorsApplied is >= 0 and < colors) {
+                    var applied = (int)Math.Min(elapsed, (ulong)(colors - WaterColorsApplied));
+                    WaterColorsApplied += applied;
+                    elapsed -= (ulong)applied;
+                }
+                phase = (phase + (uint)(elapsed % count)) % count;
+            }
         }
         lastTick = tick;
         return (int)phase;
+    }
+}
+
+/** quests.cpp UpdatePWaterPalette writes logical indices 0..31 and updates their blend rows. */
+internal sealed class NativeWaterPurificationPalette
+{
+    private readonly byte[] logical = new byte[768];
+    private readonly byte[] lookup = new byte[NativeWorldPalette.RowsPerPhase * 256 * 4];
+    private readonly ReadOnlyMemory<byte> clean, infra;
+    private readonly NativeWallPaletteBlend blend;
+    internal int ColorsApplied { get; private set; }
+    internal byte[] BlendIndices => blend.Indices;
+
+    internal NativeWaterPurificationPalette(ReadOnlySpan<byte> foul, ReadOnlyMemory<byte> clean,
+        ReadOnlyMemory<byte> infra, NativeWallPaletteBlend blend, int phase)
+    {
+        this.clean = clean;
+        this.infra = infra;
+        this.blend = blend;
+        for (var index = 0; index < 256; index++) {
+            var oldIndex = NativeWorldPalette.DisplayIndex(NativeSceneLocation.Caves, (byte)index, phase);
+            foul.Slice(oldIndex * 3, 3).CopyTo(logical.AsSpan(index * 3, 3));
+        }
+        blend.RotateCavesAxes(phase);
+    }
+
+    internal byte[] Apply(int colors)
+    {
+        for (; ColorsApplied < colors; ColorsApplied++) {
+            var offset = ColorsApplied * 3;
+            clean.Span.Slice(offset, 3).CopyTo(logical.AsSpan(offset, 3));
+            blend.ReplaceColor(logical, ColorsApplied);
+        }
+        if (colors == NativeWorldPalette.WaterPurificationColors)
+            return NativeWorldPalette.BuildLookup(NativeSceneLocation.Caves, logical, infra.Span);
+        NativeWorldPalette.WriteLookupPhase(lookup, NativeSceneLocation.Caves, 0, logical, infra.Span);
+        return lookup;
     }
 }

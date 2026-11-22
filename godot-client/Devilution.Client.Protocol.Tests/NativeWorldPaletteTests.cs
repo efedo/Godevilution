@@ -196,7 +196,113 @@ public sealed class NativeWorldPaletteTests
         Assert.Equal(((byte)70, (byte)0, (byte)0), world.RenderLightTestPixel(1, 0, special: true, destination: 1));
     }
 
-    private static NativeUiCatalog Catalog(byte[]? rgb = null)
+    [Fact]
+    public void LivePurificationReplacesOneLogicalColorPerCompletedTickThenCycles()
+    {
+        var water = WaterPalettes();
+        var world = new WorldPresentation();
+        var state = WaterSnapshot();
+        var view = NativeSceneViewport.Create(808, 520, 48, 48, 20, 20);
+        world.ProvideTestPalettes(Catalog(water: water));
+        world.BeginLightTest(state, paletteVariant: 1, renderDepth: 9);
+        world.AdvanceLightTest(view);
+        Assert.Equal((byte)1, Red(1));
+
+        world.SetLightTestPaletteVariant(2);
+        state.Tick = 801;
+        world.AdvanceLightTest(view);
+        Assert.Equal((byte)255, Red(0));
+        Assert.Equal((byte)2, Red(1));
+        Assert.Equal((byte)1, Red(31)); // StartPWaterPurify rotates the old colors once.
+        var lookup = world.PaletteTexture;
+        world.AdvanceLightTest(view, tick: 830);
+        Assert.Equal((byte)2, Red(1));
+
+        state.Tick = 802;
+        world.AdvanceLightTest(view);
+        Assert.Same(lookup, world.PaletteTexture);
+        Assert.Equal((byte)254, Red(1));
+        Assert.Equal((byte)3, Red(2));
+        world.NativeColorCycling = false;
+        state.Tick = 812;
+        world.AdvanceLightTest(view);
+        Assert.Equal((byte)3, Red(2));
+
+        world.NativeColorCycling = true;
+        state.Tick = 842; // The remaining 30 game updates can arrive in one poll.
+        world.AdvanceLightTest(view);
+        Assert.Equal((byte)254, Red(1));
+        Assert.Equal((byte)224, Red(31));
+        Assert.Equal((byte)32, Red(32));
+        state.Tick++;
+        world.AdvanceLightTest(view);
+        Assert.Equal((byte)253, Red(1));
+
+        byte Red(byte index) => world.RenderLightTestPixel(index, 0, special: true).R;
+    }
+
+    [Fact]
+    public void PurificationRecomputesBlendEntriesForTheColorItReplaced()
+    {
+        var foul = new byte[768];
+        foul[2 * 3] = 20;
+        foul[40 * 3] = 200;
+        foul[50 * 3] = 110;
+        var pure = (byte[])foul.Clone();
+        pure[1 * 3] = 200;
+        var world = new WorldPresentation();
+        var state = WaterSnapshot();
+        var view = NativeSceneViewport.Create(808, 520, 48, 48, 20, 20);
+        world.ProvideTestPalettes(Catalog(water: (foul, pure)));
+        world.BeginLightTest(state, paletteVariant: 1, renderDepth: 9);
+        world.AdvanceLightTest(view);
+        world.SetLightTestPaletteVariant(2);
+        state.Tick++;
+        world.AdvanceLightTest(view);
+        Assert.Equal((byte)110, world.RenderLightTestPixel(1, 0, special: true, destination: 40).R);
+        state.Tick++;
+        world.AdvanceLightTest(view);
+        Assert.Equal((byte)200, world.RenderLightTestPixel(1, 0, special: true, destination: 40).R);
+    }
+
+    [Fact]
+    public void ANewPaletteEpochLoadsPurifiedWaterImmediately()
+    {
+        var world = new WorldPresentation();
+        var state = WaterSnapshot();
+        var view = NativeSceneViewport.Create(808, 520, 48, 48, 20, 20);
+        world.ProvideTestPalettes(Catalog(water: WaterPalettes()));
+        world.BeginLightTest(state, paletteVariant: 1, renderDepth: 9);
+        world.AdvanceLightTest(view);
+        world.SetLightTestPaletteVariant(2);
+        state.Tick++;
+        world.AdvanceLightTest(view);
+
+        world.BeginLightTest(state, paletteVariant: 2, renderDepth: 9);
+        world.AdvanceLightTest(view);
+        Assert.Equal((byte)254, world.RenderLightTestPixel(1, 0, special: true).R);
+        Assert.Equal((byte)223, world.RenderLightTestPixel(32, 0, special: true).R);
+        Assert.Equal(0, world.PaletteBinding.Phase);
+    }
+
+    private static Snapshot WaterSnapshot()
+        => new() { Tick = 800, Players = { new PlayerSnapshot {
+            EntityId = 7, LevelId = Devilution.Protocol.NativeSetLevelPresentation.PoisonedWaterLevelId,
+            PositionX = 20, PositionY = 20, Life = 6400, LightRadius = 10,
+        } } };
+
+    private static (byte[] Foul, byte[] Pure) WaterPalettes()
+    {
+        var foul = new byte[768];
+        var pure = new byte[768];
+        for (var index = 0; index < 256; index++) {
+            foul[index * 3] = (byte)index;
+            pure[index * 3] = (byte)(255 - index);
+        }
+        return (foul, pure);
+    }
+
+    private static NativeUiCatalog Catalog(byte[]? rgb = null, (byte[] Foul, byte[] Pure)? water = null)
     {
         if (rgb is null) {
             rgb = new byte[768];
@@ -205,9 +311,11 @@ public sealed class NativeWorldPaletteTests
         var palettes = new[] { NativeSceneLocation.Caves, NativeSceneLocation.Hell }
             .SelectMany(location => Enumerable.Range(1, 4).Select(variant => new NativeUiPalette(NativeWorldPalette.Path(location, variant), rgb)))
             .ToArray();
+        if (water is { } supplied)
+            palettes = [..palettes, new("levels/l3data/l3pfoul.pal", supplied.Foul), new("levels/l3data/l3pwater.pal", supplied.Pure)];
         var infra = new NativeUiTranslation(NativeWorldPalette.InfraTranslation, new byte[256]);
         var data = new NativeUiCatalogData(1, "", [
-            ..palettes.Select(value => new NativeSpriteSource(value.Id, NativeSpriteCatalogFormat.Sha256(rgb))),
+            ..palettes.Select(value => new NativeSpriteSource(value.Id, NativeSpriteCatalogFormat.Sha256(value.Rgb))),
             new(infra.Id, NativeSpriteCatalogFormat.Sha256(infra.Indices)),
         ], palettes, [infra], [], []);
         // UI reader permits zero fonts for standalone packs, but requires a raster for runtime catalog admission.
