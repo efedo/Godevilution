@@ -366,13 +366,15 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 			var nativeHitRecoveryTicksPerFrame = populationMonsters is null ? 0 : populationMonsters[stateRow.Type].Rates[3];
 			var nativeWalkFrameCount = populationMonsters is null ? 0 : populationMonsters[stateRow.Type].Frames[1];
 			var nativeWalkTicksPerFrame = populationMonsters is null ? 0 : populationMonsters[stateRow.Type].Rates[1];
-			var nativeSpecialAttackFrameCount = admissionPolicy == AdmissionPolicy.Dungeon && populationMonsters is not null
+			var binding = bindingBySlot[nativeSlot];
+			var usesSpecial = admissionPolicy == AdmissionPolicy.Dungeon
+				|| NativeSetLevelRule.Rules.Any(rule => rule.LevelId == binding.LevelId);
+			var nativeSpecialAttackFrameCount = usesSpecial && populationMonsters is not null
 				? populationMonsters[stateRow.Type].Frames[5]
 				: 0;
-			var nativeSpecialAttackTicksPerFrame = admissionPolicy == AdmissionPolicy.Dungeon && populationMonsters is not null
+			var nativeSpecialAttackTicksPerFrame = usesSpecial && populationMonsters is not null
 				? populationMonsters[stateRow.Type].Rates[5]
 				: 0;
-			var binding = bindingBySlot[nativeSlot];
 			uniqueById.TryGetValue(stateRow.UniqueType, out var unique);
 			var uniqueIdentity = unique is not null && uniqueIdentityById.TryGetValue(stateRow.UniqueType, out var suppliedIdentity)
 				? suppliedIdentity
@@ -696,6 +698,33 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 			&& unique.Ai == state.Ai
 			&& TryGetNativeAi(unique.Ai, out var uniqueAi)
 			&& uniqueAi != "Gargoyle";
+
+	internal static AuthoritativeCombatTarget CreateSetLevelSkeleton(
+		AuthoritativeCombatTarget prototype, AuthoritativeCathedralPopulationMonsterDefinition data,
+		AuthoritativeCathedralMonsterRuntimeCatalog catalog, Devilution.Engine.DeterministicLegacyRandom random,
+		int slot, uint entity, AuthoritativeCathedralPopulationPoint position, int direction,
+		AuthoritativeMonsterTypeCatalog? monsterTypes)
+	{
+		var original = prototype.NativeInitialization!;
+		// monsters.cpp InitMonster: known direction, two Stand cursor rolls,
+		// SP life draw, then the two seeds. SpawnMonster starts SpecialStand.
+		var counter = random.GenerateRnd(data.Rates[0] - 1);
+		var frame = random.GenerateRnd(data.Frames[0] - 1);
+		var hp = Math.Max(64, (data.MinimumHitPoints + random.RandomIntLessThan(
+			data.MaximumHitPoints - data.MinimumHitPoints + 1)) << 5);
+		var state = original.InitialState with {
+			Slot = slot, Tile = position, Future = position, Old = position, Direction = direction,
+			AnimCurrentFrame = frame, AnimTickCounter = counter, HitPoints = hp, MaxHitPoints = hp,
+			RndItemSeed = random.AdvanceSeed(), AiSeed = random.AdvanceSeed(), ActiveForTicks = 0,
+		};
+		var binding = new AuthoritativeCathedralMonsterRuntimeBinding(slot, entity, prototype.MonsterId, prototype.LevelId);
+		var initialization = original with { InitialState = state, Binding = original.Binding with { EntityId = entity, NativeSlot = slot } };
+		var target = CreateTarget(state, catalog.Get(data.NativeType), binding, initialization, catalog,
+			DiabloDifficulty.Normal, new Dictionary<int, AuthoritativeCathedralUniqueDefinition>(),
+			new Dictionary<int, string>(), monsterTypes, 0);
+		target.RestoreNativeMeleeCursor(new(0, 0) { SpecialStand = true });
+		return target;
+	}
 
 	private static AuthoritativeCombatTarget CreateTarget(
 		AuthoritativeCathedralPopulationMonsterState state,

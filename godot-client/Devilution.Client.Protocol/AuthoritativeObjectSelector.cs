@@ -51,9 +51,10 @@ public static class AuthoritativeObjectSelector
         var geometry = snapshot!.LevelGeometry.FirstOrDefault(level => level.LevelId == player.LevelId);
         var lightRadius = player.LightRadius is >= 2 and <= 15 ? player.LightRadius : 10;
         return snapshot!.Objects
-            .Where(@object => @object.NativeBarrelMeleeBreakable
+            .Where(@object => (@object.NativeBarrelMeleeBreakable && IsValidNativeBarrelMeleeBreakable(@object)
+                    || geometry?.NativeSetLevel is not null && @object.LevelId == player.LevelId
+                        && @object.Breakable && @object.NativeObjectId is 20 or 21 or 22)
                 && @object.EntityId != 0
-                && IsValidNativeBarrelMeleeBreakable(@object)
                 && AuthoritativeObjectPresentationVisibility.IsVisible(
                     @object,
                     player.LevelId,
@@ -82,7 +83,7 @@ public static class AuthoritativeObjectSelector
                 player.PositionX,
                 player.PositionY,
                 lightRadius)
-            && !@object.Activated
+            && (!@object.Activated || @object.NativeSetLevelInteractable)
             && !@object.Destroyed
             && HasAuthoritativeInteraction(@object);
 
@@ -90,6 +91,8 @@ public static class AuthoritativeObjectSelector
     public static bool HasAuthoritativeInteraction(ObjectSnapshot @object)
     {
         ArgumentNullException.ThrowIfNull(@object);
+        if (@object.NativeSetLevelInteractable)
+            return Devilution.Protocol.NativeSetLevelPresentation.CanOperate(@object.NativeObjectId, @object.Activated);
         if (@object.NativeThemeObjectInteractable)
             return AuthoritativeNativeThemeObjectState.IsValidInteraction(@object);
         if (@object.NativeShrineInteractable)

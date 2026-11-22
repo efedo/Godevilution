@@ -114,7 +114,8 @@ internal sealed class NativeAutomapView
     }
 
     private static IReadOnlyList<uint> AutomapTiles(LevelGeometrySnapshot geometry)
-        => geometry.NativeAutomapTiles.Count == 0 ? geometry.NativeMegaTileLayer : geometry.NativeAutomapTiles;
+        => geometry.NativeSetLevel is { } set ? set.AutomapTiles
+            : geometry.NativeAutomapTiles.Count == 0 ? geometry.NativeMegaTileLayer : geometry.NativeAutomapTiles;
 
     internal NativeMapDiscovery Discovery(int x, int y) => active?.Discovery(x, y) ?? NativeMapDiscovery.None;
     internal NativeMapTile Tile(int x, int y) => active?.Tile(x, y) ?? default;

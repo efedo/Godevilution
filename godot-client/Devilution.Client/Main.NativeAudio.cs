@@ -66,7 +66,9 @@ public partial class Main
     {
         ResetNativeAudioForSession();
         var snapshot = model.Snapshot;
-        var level = snapshot?.Players is { Count: > 0 } players ? (int?)players[0].LevelId : null;
+        var levelId = snapshot?.Players.FirstOrDefault()?.LevelId;
+        var setLevel = snapshot?.LevelGeometry.FirstOrDefault(row => row.LevelId == levelId)?.NativeSetLevel;
+        var level = (int?)(setLevel?.RenderDepth ?? levelId);
         var destination = musicTravel.Destination(snapshot, !sessionTransition && client?.IsConnected == true);
         if (level is null || sessionTransition) gameplayPaused = false;
         var next = new NativeMusicScene(level, client?.ServerGameMode ?? GameMode.Unspecified,

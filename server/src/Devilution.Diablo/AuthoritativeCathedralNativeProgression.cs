@@ -87,6 +87,9 @@ internal sealed class AuthoritativeCathedralNativeProgression
     internal Func<NativeQuestMode?, DiabloContentActivation>? CampaignActivation { get; init; }
     /** Existing L8 saves keep their exact run definition and bytes. */
     internal Func<DiabloContentActivation>? LegacyActivation { get; init; }
+    internal IReadOnlyList<NativeSetLevelBuild> SetLevels { get; init; } = [];
+    internal Func<DiabloContentActivation>? BeforeSetLevels { get; init; }
+    internal Func<DiabloContentActivation>? BeforeLeoricQuestSplit { get; init; }
     internal Func<DiabloContentActivation>? BeforeCatacombsQuests { get; init; }
     /** The trusted monster missile mappings Catacombs floors admit with. */
     internal AuthoritativeMonsterMissileCatalog? DungeonMissiles { get; init; }

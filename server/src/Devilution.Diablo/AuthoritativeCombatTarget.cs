@@ -18,7 +18,7 @@ public sealed record AuthoritativeNativeMeleeCursor(int FrameIndex, int TickCoun
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool UsesSpecialAttack { get; init; }
 
-    /** Native Fallen SpecialStand retains its frame through a checkpoint. */
+    /** Native SpecialStand retains its frame through a checkpoint. */
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool SpecialStand { get; init; }
 
@@ -580,7 +580,7 @@ public sealed partial class AuthoritativeCombatTarget
             : initialization.NativeAttackTicksPerFrame;
         var effectiveTicksPerFrame = Math.Max(1, ticksPerFrame);
         if (HitPointsQ6 <= 0
-            || cursor.SpecialStand && (NativeAi != "Fallen" || cursor.HitRecovery || cursor.UsesSpecialAttack
+            || cursor.SpecialStand && (!CanPlaySpecialStand(NativeAi, initialization.Binding) || cursor.HitRecovery || cursor.UsesSpecialAttack
                 || cursor.Fade != AuthoritativeNativeFade.None || cursor.RangedMissile is not null || cursor.Healing)
             || cursor.Healing && (NativeAi != "Gargoyle" || cursor.HitRecovery || cursor.UsesSpecialAttack
                 || cursor.Fade != AuthoritativeNativeFade.None || cursor.RangedMissile is not null || cursor.SpecialHoldTicks != 0
@@ -607,6 +607,12 @@ public sealed partial class AuthoritativeCombatTarget
 
         NativeMeleeCursor = cursor with { };
     }
+
+    internal static bool CanPlaySpecialStand(string nativeAi, AuthoritativeNativeMonsterBinding binding)
+        => nativeAi == "Fallen"
+            || Devilution.Domain.NativeSetLevelPresentation.Matches(binding.LevelId, 1)
+                && (binding is { NativeTypeId: 50, NativeUniqueId: 1 }
+                    || AuthoritativeCathedralRawMonsterDefinition.IsSkeletonType(binding.NativeTypeId));
 
     internal void RestoreNativeWalkCursor(AuthoritativeNativeWalkCursor? cursor)
     {

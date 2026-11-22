@@ -141,6 +141,7 @@ public sealed class NativeSetupTests : IDisposable
         HellMetadataTestFixture.WriteSidecar(profile);
         NativeCampaignCathedralTests.WriteQuestPack(profile);
         var catacombsQuests = NativeCampaignCatacombsTests.WriteSyntheticMaps(profile);
+        var setLevels = NativeCampaignSetLevelsTests.WriteSetLevelAssets(profile);
         var packs = NativeSetupWorldArtFixture.Folders.Select((folder, i) => {
             var directory = Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), folder, "setup-0123456789abcdef");
             NativeSetupWorldArtFixture.Write(directory, i);
@@ -151,12 +152,23 @@ public sealed class NativeSetupTests : IDisposable
         var audioFixture = NativeSetupAudioFixture.Write(repository);
         var movieFixture = NativeSetupMovieFixture.Write(repository);
         var state = new NativeSetupState(NativeSetupFingerprint.SchemaVersion, fingerprint, "DIABDAT.MPQ",
-            profile, new string('b', 64), packs[0], packs[1], packs[2], packs[3], packs[4], packs[5], packs[6], CavesMetadataTestFixture.Metadata.Fingerprint, HellMetadataTestFixture.Metadata.Fingerprint, NativeSetupUiFixture.Write(repository), audioFixture.Resource, audioFixture.PackId, movieFixture.Resource, movieFixture.PackId, catacombsQuests);
+            profile, new string('b', 64), packs[0], packs[1], packs[2], packs[3], packs[4], packs[5], packs[6], CavesMetadataTestFixture.Metadata.Fingerprint, HellMetadataTestFixture.Metadata.Fingerprint, NativeSetupUiFixture.Write(repository), audioFixture.Resource, audioFixture.PackId, movieFixture.Resource, movieFixture.PackId, catacombsQuests, setLevels);
         var statePath = Path.Combine(setup, NativeSetupBuilder.StateFileName);
 
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         File.WriteAllText(statePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         Assert.Equal(profile, NativeSetupBuilder.TryReuse(setup, repository, fingerprint)!.ProfileDirectory);
+        var setMap = Path.Combine(profile, AuthoritativeSetLevelAssets.DirectoryName, "foulwatr.dun");
+        File.Delete(setMap);
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        Assert.Equal(setLevels, NativeCampaignSetLevelsTests.WriteSetLevelAssets(profile));
+        File.WriteAllBytes(setMap, [0, 0, 0, 0]);
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        NativeCampaignSetLevelsTests.WriteSetLevelAssets(profile);
+        NativeSetupUiFixture.Write(repository, missing: "levels/l3data/l3pwater.pal");
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        NativeSetupUiFixture.Write(repository);
+        Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         var questRoot = Path.Combine(profile, Devilution.Diablo.AuthoritativeCathedralQuestPieces.SidecarDirectory);
         File.Delete(Path.Combine(questRoot, Devilution.Diablo.AuthoritativeCathedralQuestPieces.SpeechTable));
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));

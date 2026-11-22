@@ -67,7 +67,9 @@ public sealed class LevelLayoutCatalog
                 NativeObjectLayer = reuseImmutable ? definition.NativeObjectLayer : definition.NativeObjectLayer.ToArray(),
                 NativePieceLayer = reuseImmutable ? definition.NativePieceLayer : definition.NativePieceLayer.ToArray(),
                 NativeMegaTileLayer = reuseImmutable ? definition.NativeMegaTileLayer : definition.NativeMegaTileLayer.ToArray(),
-                NativePaletteVariant = definition.HasNativePaletteVariant ? (int)definition.NativePaletteVariant : null,
+                NativePaletteVariant = definition.NativeSetLevel is { } set ? (int)set.PaletteVariant
+                    : definition.HasNativePaletteVariant ? (int)definition.NativePaletteVariant : null,
+                NativeRenderDepth = definition.NativeSetLevel?.RenderDepth,
                 NativeSpecialLayer = reuseImmutable ? definition.NativeSpecialLayer : definition.NativeSpecialLayer.ToArray(),
             };
             warpTriggers[definition.LevelId] = definition.WarpTriggers.ToArray();
@@ -138,6 +140,7 @@ public sealed record LevelLayout(
     /** Raw authoritative mega-tile IDs used by the native scene catalog. */
     public IReadOnlyList<uint> NativeMegaTileLayer { get; init; } = [];
     public int? NativePaletteVariant { get; init; }
+    public uint? NativeRenderDepth { get; init; }
 
     /** Raw authoritative special sprite IDs used by the native scene catalog. */
     public IReadOnlyList<uint> NativeSpecialLayer { get; init; } = [];

@@ -101,7 +101,7 @@ public sealed class AssetPalette
     internal bool TryGetNativePlayerTextureFrame(
         PlayerSnapshot player,
         double currentTick,
-        out NativePlayerTextureBinding binding)
+        out NativePlayerTextureBinding binding, uint? renderDepth = null)
     {
         if (nativePlayerCatalog is null) {
             binding = default;
@@ -126,7 +126,7 @@ public sealed class AssetPalette
 
         if (!nativePlayerCatalog.TryResolveLocation(
                 nativePlayerContentManifestHash,
-                player.LevelId,
+                renderDepth ?? player.LevelId,
                 out var location)) {
             binding = new NativePlayerTextureBinding(
                 nativePlayerCatalog,

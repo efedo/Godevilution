@@ -112,7 +112,7 @@ public sealed partial class DiabloWorldState
         if (cathedralDoors is not null && world?.Levels.Any(level =>
                 level.NativeSpecialLayer.Count != 0
                     && !cathedralDoors.Definitions.Any(value => value.LevelId == level.LevelId)
-                    && !IsOwnedNativeTownLevel(level)) == true)
+                    && !IsOwnedNativeTownLevel(level) && !NativeSetLevelRule.MatchesBacking(level)) == true)
             throw new InvalidDataException("The Cathedral door profile cannot persist unmapped special layers.");
         trustedCathedralDoorBackingGeometry = cathedralDoors is null ? null
             : cathedralDoorBackingGeometry ?? world?.CaptureGeometryState()
@@ -628,6 +628,10 @@ public sealed partial class DiabloWorldState
             return rebuilt;
 
         foreach (var baseLevel in World.Levels) {
+            if (NativeSetLevel(baseLevel.LevelId) is { } setLevel) {
+                rebuilt.Add(baseLevel.LevelId, ProjectSetLevel(setLevel));
+                continue;
+            }
             var blocked = baseLevel.BlockedCells.ToHashSet();
             var missileBlocked = baseLevel.MissileBlockedCells.ToHashSet();
             var transparency = baseLevel.NativeTransparency.ToArray();
@@ -1231,6 +1235,7 @@ public sealed partial class DiabloWorldState
         ArgumentNullException.ThrowIfNull(players);
         if (IsNativeTownOccupied(levelId, positionX, positionY)
             || IsNativePopulationObjectSolid(levelId, positionX, positionY)
+            || IsNativeSetObjectSolid(levelId, positionX, positionY)
             || !OwnsNativePopulationLevel(levelId)
                 && IsCathedralLightObjectSolid(levelId, positionX, positionY))
             return true;
@@ -1272,6 +1277,7 @@ public sealed partial class DiabloWorldState
         if (!IsWalkable(levelId, positionX, positionY)
             || IsNativeTownOccupied(levelId, positionX, positionY)
             || IsNativePopulationObjectSolid(levelId, positionX, positionY)
+            || IsNativeSetObjectSolid(levelId, positionX, positionY)
             || !OwnsNativePopulationLevel(levelId)
                 && IsCathedralLightObjectSolid(levelId, positionX, positionY)) {
             throw new InvalidDataException(
@@ -1283,7 +1289,8 @@ public sealed partial class DiabloWorldState
         foreach (var entry in CombatTargets) {
             ValidateEntityDictionaryKey(entry.Key, entry.Value.EntityId, "monster");
             var target = entry.Value;
-            ValidatePosition(target.LevelId, target.PositionX, target.PositionY, "monster");
+            if (!IsNativeSetLevelSpawn(target))
+                ValidatePosition(target.LevelId, target.PositionX, target.PositionY, "monster");
             if (target.IsMoving) {
                 ValidatePosition(
                     target.LevelId,
@@ -1317,7 +1324,8 @@ public sealed partial class DiabloWorldState
             var @object = entry.Value;
             if (OwnsNativePopulationLevel(@object.LevelId))
                 ValidateNativePopulationObject(@object);
-            else if (!IsCathedralDoorObject(@object.EntityId, @object.LevelId, @object.PositionX, @object.PositionY))
+            else if (!IsNativeSetLevelObjectSpawn(@object)
+                && !IsCathedralDoorObject(@object.EntityId, @object.LevelId, @object.PositionX, @object.PositionY))
                 ValidatePosition(@object.LevelId, @object.PositionX, @object.PositionY, "object");
             if (!entityIds.Add(@object.EntityId)) {
                 throw new InvalidDataException(

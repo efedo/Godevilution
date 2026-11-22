@@ -558,6 +558,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     out var breakableObject)
                 && breakableObject is not null) {
                 breakableObject.Destroyed = true;
+                world.RefreshSetLevel(breakableObject.LevelId);
                 attackHit = true;
             }
             if (!ranged) {

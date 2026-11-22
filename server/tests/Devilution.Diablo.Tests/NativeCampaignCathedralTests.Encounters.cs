@@ -276,7 +276,7 @@ public sealed partial class NativeCampaignCathedralTests
         Assert.Equal(depth, player.LevelId);
     }
 
-    private static void ValidatePublication(DiabloSimulation simulation, AuthoritativePlayerState player, ulong tick)
+    internal static void ValidatePublication(DiabloSimulation simulation, AuthoritativePlayerState player, ulong tick)
     {
         var world = simulation.WorldState;
         var scene = DiabloProtocolMapper.ToProtocolSnapshot(simulation.CaptureSnapshot(player, tick),
@@ -314,7 +314,7 @@ public sealed partial class NativeCampaignCathedralTests
         Assert.Equal(message, Assert.Single(result.Events).MessageId);
     }
 
-    private static ulong Defeat(DiabloSimulation sim, AuthoritativeSimulationRuntime<AuthoritativePlayerState, DiabloGameplayEvent> runtime,
+    internal static ulong Defeat(DiabloSimulation sim, AuthoritativeSimulationRuntime<AuthoritativePlayerState, DiabloGameplayEvent> runtime,
         AuthoritativePlayerState player, AuthoritativeCombatTarget target, ref ulong tick)
     {
         target.RestoreHitPointsQ6(64, target.MaxHitPointsQ6);

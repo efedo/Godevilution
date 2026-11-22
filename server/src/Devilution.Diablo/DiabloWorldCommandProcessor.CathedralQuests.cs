@@ -18,7 +18,7 @@ public sealed partial class DiabloWorldCommandProcessor
             return DiabloWorldIntentResult.AcceptedWith(new DiabloGameplayEvent(DiabloGameplayEventKind.Dialogue,
                 player.EntityId, 0, 0) { MessageId = 258 }); // TEXT_INTRO
         if ((player.HasVisitedLevel(3) || player.HasVisitedLevel(5))
-            && world.Quests.TryGetValue(3001, out var king) && !king.Unavailable) {
+            && world.Quests.TryGetValue(world.NativeCampaign.LeoricQuestId, out var king) && !king.Unavailable) {
             if (king.Variable2 == 0) {
                 king.Variable2 = 1;
                 king.Logged = true;

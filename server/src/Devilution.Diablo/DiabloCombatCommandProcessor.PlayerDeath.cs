@@ -819,16 +819,23 @@ public sealed partial class DiabloCombatCommandProcessor
             && wasAlive && target.HitPointsQ6 - damageQ6 < 64;
         var lootPlayers = activePlayers.Count == 0 ? new[] { player } : activePlayers;
         AuthoritativeCathedralItemDeathTransaction? nativeLoot = null;
+        DiabloWorldState.SetLevelLoot? setLoot = null;
+        var nativeSet = world.NativeSetLevel(target.LevelId);
         uint? nativeExperienceReward = null;
         if (wasAlive && (damageQ6 >= target.HitPointsQ6 || nativeFatalTrap)
-            && world.HasNativeItemLevel(target.LevelId)) {
+            && (nativeSet is not null || world.HasNativeItemLevel(target.LevelId))) {
             nativeExperienceReward = target.IsPlayerMinion
                 || nativeTrap && (!target.NativePlayerHitRecorded || player.Life < 64)
                 ? 0 : nativeTrap ? GetNativeTrapExperienceReward(player, target)
                     : GetEffectiveMonsterExperienceReward(target);
             var resources = DiabloPlayerProgression.PreviewExperienceResources(player, nativeExperienceReward.Value, experience);
-            nativeLoot = PrepareNativeMonsterLoot(target, player, lootPlayers,
-                new(true, false, resources.Mana, resources.Life));
+            AuthoritativeCathedralThemeItemPlayerContext lootResources = new(true, false, resources.Mana, resources.Life);
+            if (nativeSet is not null) {
+                var brain = world.MushroomBrainFor(target);
+                setLoot = world.PrepareSetLevelDeath(nativeSet, target, lootPlayers, lootResources, brain is not null);
+                if (brain is not null) brain.Variable1 = AuthoritativeCavesQuests.BrainSpawned;
+            } else
+                nativeLoot = PrepareNativeMonsterLoot(target, player, lootPlayers, lootResources);
             // Native MonsterDeath grants experience before HP0, reseed and SpawnLoot.
             // The prepared context previews level-up resources while validation remains non-mutating.
             if (!nativeMeleeHit)
@@ -898,9 +905,10 @@ public sealed partial class DiabloCombatCommandProcessor
 
         // Native MonsterDeath restores rndItemSeed and spawns loot before
         // clearing moving reservations or changing the monster's tile.
-        if (nativeLoot is not null) {
-            random.Restore(world.CommitCathedralDeathLoot(nativeLoot,
-                () => AllocateWorldItemEntityId(lootPlayers)));
+        if (nativeLoot is not null || setLoot is not null) {
+            uint Allocate() => AllocateWorldItemEntityId(lootPlayers);
+            random.Restore(setLoot is not null ? world.CommitSetLevelLoot(target.LevelId, setLoot, Allocate)
+                : world.CommitCathedralDeathLoot(nativeLoot!, Allocate));
             // Native combat MonsterDeath plays Death after SpawnLoot, even muted.
             // Legacy item-only runtimes retain their frozen pre-native combat stream.
             if ((nativeTrap || OwnsNativeMonsterTiming(target)) && !target.IsDiablo)
@@ -915,6 +923,8 @@ public sealed partial class DiabloCombatCommandProcessor
         TriggerFallenFear(target);
 
         CompleteCathedralQuestOnDeath(target, player);
+        world.CompleteNativeKingQuest(target, player);
+        CompleteNativeZharQuest(target, player);
         AdvanceQuestForMonsterDefeat(player, target);
         if (target.IsDiablo) {
             world.VictoryTriggered = true;
@@ -934,7 +944,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 player.EntityId,
                 player.EntityId,
                 checked((int)experienceReward)));
-        if (nativeLoot is null && target.Drop is not null
+        if (nativeLoot is null && setLoot is null && target.Drop is not null
             && FindAvailableWorldItemPosition(
                 target.LevelId,
                 target.PositionX,

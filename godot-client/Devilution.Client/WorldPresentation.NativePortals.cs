@@ -12,7 +12,7 @@ public partial class WorldPresentation
         if (nativeSceneViewport is null) return false;
         if (portal.OwnerEntityId == 0) return true; // Native route stairs are already drawn by the scene.
         var resolved = nativePortalPresentation.TryResolve(nativeMissileAssets.Catalog, portal, nativeMissileAssets.Hash,
-            currentLevel.Id, snapshot!.Tick, nativePlayerPresentationTick ?? snapshot.Tick, out var selection);
+            currentLevel.Id, snapshot!.Tick, nativePlayerPresentationTick ?? snapshot.Tick, out var selection, NativeArtDepth);
         return DrawNativeOverlay(resolved, selection, anchor, NativeWorldDrawKind.Portal, portal.PortalId);
     }
     private void DrawNativePlayerStatus(PlayerSnapshot player, Vector2 anchor)
@@ -26,7 +26,7 @@ public partial class WorldPresentation
         if (player.ReflectCharges > 0) DrawStatus(true);
         void DrawStatus(bool reflect) {
             var resolved = NativePlayerStatusPresentation.TryResolve(nativeMissileAssets.Catalog, reflect,
-                nativeMissileAssets.Hash, currentLevel.Id, out var selection, infra);
+                nativeMissileAssets.Hash, NativeArtDepth, out var selection, infra);
             var position = anchor + new Vector2(0, reflect ? NativePlayerStatusPresentation.ReflectVerticalOffset : 0);
             if (DrawNativeOverlay(resolved, selection, position, NativeWorldDrawKind.PlayerStatus, player.EntityId)) return;
             // Missing art remains a visible fallback, and the continuous native-world evidence refuses it.

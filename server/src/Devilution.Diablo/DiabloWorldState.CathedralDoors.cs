@@ -202,7 +202,8 @@ public sealed partial class DiabloWorldState
                 Level: level,
                 Cathedral: cathedralDoorCatalog?.Definitions.Any(value => value.LevelId == level.LevelId) == true,
                 Town: catalog is not null && catalog.LevelId == level.LevelId,
-                Catacombs: FindLevelState(level.LevelId)?.DungeonDoorOwner is not null)).ToArray();
+                Catacombs: FindLevelState(level.LevelId)?.DungeonDoorOwner is not null,
+                SetLevel: NativeSetLevel(level.LevelId) is not null)).ToArray();
             deferredValidations.Add(() => {
                 if (levels.Any(entry => entry.Level.StaticObjectBlockedCells.Count != 0))
                     throw new InvalidDataException("Live static-object collision must not be stored as canonical geometry.");
@@ -211,7 +212,7 @@ public sealed partial class DiabloWorldState
                         continue;
                     if (entry.Town)
                         RequireNativeTownLevel(catalog!, town!, entry.Level, false);
-                    else if (!entry.Catacombs)
+                    else if (!entry.Catacombs && !entry.SetLevel)
                         throw new InvalidDataException("Special-layer persistence requires a mapped versioned capability.");
                 }
             });
@@ -223,7 +224,8 @@ public sealed partial class DiabloWorldState
             level.NativeSpecialLayer.Count != 0
                 && cathedralDoorCatalog?.Definitions.Any(value => value.LevelId == level.LevelId) != true
                 && !IsOwnedNativeTownLevel(level)
-                && FindLevelState(level.LevelId)?.DungeonDoorOwner is null))
+                && FindLevelState(level.LevelId)?.DungeonDoorOwner is null
+                && NativeSetLevel(level.LevelId) is null))
             throw new InvalidDataException("Special-layer persistence requires a mapped versioned capability.");
     }
 
@@ -520,7 +522,9 @@ public sealed partial class DiabloWorldState
             var brokenBarrelEntityIds = nativePopulationPolicy is null
                 ? Array.Empty<uint>()
                 : CaptureBrokenBarrelEntityIds(source.LevelId, nativePopulationPolicy);
-            var authoredSolidCells = nativePopulationPolicy is null ? CaptureAuthoredSolidObjectCells(source) : Array.Empty<int>();
+            var setLevel = NativeSetLevel(source.LevelId);
+            var authoredSolidCells = nativePopulationPolicy is null && setLevel is null
+                ? CaptureAuthoredSolidObjectCells(source) : Array.Empty<int>();
             if (presentationLevelGeometryCache.TryGetValue(source.LevelId, out var cached)
                 && ReferenceEquals(cached.Source, source)
                 && ReferenceEquals(cached.NativePopulationPolicy, nativePopulationPolicy)
@@ -548,6 +552,10 @@ public sealed partial class DiabloWorldState
                         paletteVariant: nativePopulationPolicy.NativePaletteVariant,
                         automapTiles: nativePopulationPolicy.CathedralPolicy?.BannerAutomap(nativePopulationPolicy.AutomapTiles, NativeBannerPhase)
                             ?? (source.NativeAutomapTiles.Count != 0 ? source.NativeAutomapTiles : nativePopulationPolicy.AutomapTiles));
+            } else if (setLevel is not null) {
+                var staticObjects = Enumerable.Range(0, setLevel.RawObjects.TileObjectRefs.Count)
+                    .Where(cell => IsNativeSetObjectSolid(source.LevelId, cell % source.Width, cell / source.Width));
+                projection = AuthoritativeCathedralDoors.CopyLevel(source, staticObjectBlocked: staticObjects);
             } else if (hasCathedralDoors) {
                 var lights = source.NativePieceLayer.Select((piece, cell) => (piece, cell))
                     .Where(value => value.piece == 269).Select(value => value.cell).ToArray();

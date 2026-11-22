@@ -51,7 +51,7 @@ public sealed partial record DiabloCohortState
         foreach (var participant in Participants) {
             if (participant.Player.NativeWalkPath is not { } path)
                 continue;
-            if (path.LevelId != participant.Player.LevelId || !ownedLevels.Contains(path.LevelId)
+            if (path.LevelId != participant.Player.LevelId || !IsOwnedNativeActionLevel(path.LevelId, ownedLevels)
                 || path.Directions is null || path.Directions.Count is < 1 or > AuthoritativeNativePlayerPathfinder.MaximumPathLength
                 || path.Directions.Any(direction => direction is < 1 or > 8)
                 || participant.Player.Life <= 0
@@ -86,7 +86,7 @@ public sealed partial record DiabloCohortState
             var recovery = player.CurrentAction is null
                 && (player.CombatMode is DiabloPlayerCombatMode.Block or DiabloPlayerCombatMode.GotHit)
                 && player.CombatModeEndTick > Tick;
-            if (pending.LevelId != player.LevelId || !ownedLevels.Contains(pending.LevelId)
+            if (pending.LevelId != player.LevelId || !IsOwnedNativeActionLevel(pending.LevelId, ownedLevels)
                 || player.Life <= 0 || player.NativeWalkPath is not null
                 || !(moving || rangedBeforeReady || recovery)
                 || (pending.TargetCell
@@ -96,6 +96,13 @@ public sealed partial record DiabloCohortState
                 throw new InvalidDataException("A queued native ranged attack has an invalid owner, target, or lifecycle.");
         }
     }
+
+    private bool HasSetLevelBacking(uint level)
+        => NativeSetLevelRule.Rules.Any(rule => rule.LevelId == level)
+            && Geometry?.Levels?.Any(backing => backing.LevelId == level) == true;
+
+    private bool IsOwnedNativeActionLevel(uint level, IReadOnlySet<uint> ordinaryLevels)
+        => ordinaryLevels.Contains(level) || HasSetLevelBacking(level);
 
     private void ValidateNativeProgressionShape()
     {
@@ -164,6 +171,7 @@ public sealed partial record DiabloCohortState
                 throw new InvalidDataException("Initial native emergence conflicts with immutable provenance or its live phase.");
         }
         if (CombatTargets.Any(target => target.NativeInitialization?.InitialState.Mode == 11
+            && !(HasSetLevelBacking(target.Monster.LevelId) && NativeSetLevelPresentation.Matches(target.Monster.LevelId, 1))
             && !run.InitialSpecialStand.Any(phase => phase.EntityId == target.Monster.EntityId)))
             throw new InvalidDataException("A native run omitted an initial SpecialStand actor's live phase.");
     }

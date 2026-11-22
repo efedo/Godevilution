@@ -4,14 +4,16 @@ namespace Devilution.Diablo;
 internal static class AuthoritativeCathedralQuestItems
 {
     internal const int Cleaver = 6, Sign = 12, Crest = 13;
+    internal const int Crown = 7;
+    internal const uint CrownStableId = 111;
     internal const uint CleaverStableId = 2194, SignStableId = 2136, CrestStableId = 116;
 
     internal static AuthoritativeItemCatalog Bind(AuthoritativeItemCatalog items,
         AuthoritativeCathedralThemeItemCatalog source, AuthoritativeCathedralNativeItemSidecars sidecars,
-        bool cathedralQuests)
+        bool cathedralQuests, bool setLevels = false)
     {
         // Older profiles without this footprint could not award the Cleaver.
-        if (!cathedralQuests && !sidecars.Footprints.ContainsKey(Cleaver))
+        if (!cathedralQuests && !setLevels && !sidecars.Footprints.ContainsKey(Cleaver))
             return items;
         var cleaver = Definition(Cleaver, CleaverStableId, "butchers_cleaver_base", ["Axe"]);
         var replacements = new Dictionary<uint, AuthoritativeItemDefinition>();
@@ -19,7 +21,13 @@ internal static class AuthoritativeCathedralQuestItems
             replacements[SignStableId] = Definition(Sign, SignStableId, "tavern_sign", ["Misc", "Quest"]);
             replacements[CrestStableId] = Definition(Crest, CrestStableId, "harlequin_crest", ["Armor", "Helmet"]);
         }
-        return items.WithNativePopulationOverlay(replacements, items.NativeGoldStackMetadata!, [cleaver],
+        var additions = new List<AuthoritativeItemDefinition> { cleaver };
+        if (setLevels) {
+            var crown = Definition(Crown, CrownStableId, "the_undead_crown", ["Armor", "Helmet"]);
+            if (items.TryGet(CrownStableId, out _)) replacements[CrownStableId] = crown;
+            else additions.Add(crown);
+        }
+        return items.WithNativePopulationOverlay(replacements, items.NativeGoldStackMetadata!, additions,
             withCathedralQuestBindings: cathedralQuests);
 
         AuthoritativeItemDefinition Definition(int index, uint id, string symbol, string[] tags)
@@ -52,6 +60,10 @@ internal static class AuthoritativeCathedralQuestItems
     internal static AuthoritativeCathedralItemContentBinding? CarriedCleaver(AuthoritativeItemCatalog items)
         => items.TryGet(CleaverStableId, out var cleaver) && cleaver.NativeItemIndex == Cleaver
             ? Binding(cleaver) : null;
+
+    internal static AuthoritativeCathedralItemContentBinding? CarriedCrown(AuthoritativeItemCatalog items)
+        => items.TryGet(CrownStableId, out var crown) && crown.NativeItemIndex == Crown
+            ? Binding(crown) : null;
 
     private static AuthoritativeCathedralItemContentBinding Binding(AuthoritativeItemDefinition item)
         => new(item.NativeItemIndex, item.ItemId, item.StableSymbol, item.InventoryWidth, item.InventoryHeight,

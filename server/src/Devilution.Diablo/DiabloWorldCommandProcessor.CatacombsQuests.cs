@@ -98,15 +98,23 @@ public sealed partial class DiabloWorldCommandProcessor
         InventoryGridLayout.RemoveAndCompact(player.InventoryGrid, rock);
         player.Inventory.RemoveAt(rock);
         CompleteCatacombsQuest(quest);
-        SpawnCatacombsQuestItem(player, [player], new(greeting.PositionX + 1, greeting.PositionY),
-            -1, NativeEmpyreanUnique);
+        world.SpawnCatacombsQuestItem(player, [player], player.LevelId, greeting.PositionX, greeting.PositionY + 1,
+            -1, NativeEmpyreanUnique, () => AllocateWorldItemEntityId([player]), random, generationDepth: (int)quest.LevelId);
         return CatacombsDialogue(player, 0, MagicRock, 117); // TEXT_INFRA7
     }
 
-    private void ApplyCatacombsQuestPickup(AuthoritativeItemState item)
+    // inventory.cpp CheckQuestItem: pickup activates the Rock; talking to Griswold logs it.
+    private void ApplyCatacombsQuestPickup(AuthoritativePlayerState player, AuthoritativeItemState item)
     {
         if (world.NativeCampaign?.CatacombsQuestsEnabled != true)
             return;
+        if (item.ItemIndex == NativeRock && item.StableItemId == RockItem
+            && world.Quests.TryGetValue(MagicRock, out var rock) && !rock.Unavailable) {
+            if (!rock.Completed) rock.Active = true;
+            if (rock.Logged)
+                world.NativeAudio?.ScheduleLocal(DiabloNativeAudioCatalog.Hero(player.CharacterClassId,
+                    "ThisMustBeWhatGriswoldWanted"), player, 10);
+        }
         var questId = item.ItemIndex switch { 10 => Blind, 28 => Valor, _ => 0U };
         if (questId != 0 && world.Quests.TryGetValue(questId, out var quest)
             && quest.Active && !quest.Unavailable && !quest.Completed)
@@ -140,7 +148,7 @@ public sealed partial class DiabloWorldCommandProcessor
             || target.DialogueMessageId is not (148 or 149))
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         if (target.DialogueMessageId == 149)
-            return BeginCatacombsZharAnger(player, target, quest);
+            return BeginCatacombsZharAnger(player, target);
         if (quest.Variable1 == 0) {
             quest.Active = quest.Logged = true;
             quest.Variable1 = 1;
@@ -156,21 +164,18 @@ public sealed partial class DiabloWorldCommandProcessor
         if (player.LevelId != 8 || world.NativeCampaign?.CatacombsQuestsEnabled != true
             || !world.Quests.TryGetValue(Zhar, out var quest) || quest.Unavailable || quest.Completed || quest.Variable1 >= 3)
             return null;
-        var target = world.CombatTargets.Values.SingleOrDefault(monster => monster.LevelId == 8
-            && monster.UniqueIdentity == ZharIdentity && monster.NativeInitialization?.Binding.NativeSlot == 4
+        var target = world.CombatTargets.Values.SingleOrDefault(monster => world.IsNativeCatacombsZhar(monster)
             && monster.HitPointsQ6 > 0 && monster.ActiveForTicks == byte.MaxValue
             && !monster.IsMoving && monster.NativeMeleeCursor is null && monster.NativeAiVars?.Delaying != true);
-        return target is null ? null : BeginCatacombsZharAnger(player, target, quest);
+        return target is null ? null : BeginCatacombsZharAnger(player, target);
     }
 
-    private DiabloWorldIntentResult BeginCatacombsZharAnger(AuthoritativePlayerState player, AuthoritativeCombatTarget target,
-        AuthoritativeQuestState quest)
+    private DiabloWorldIntentResult BeginCatacombsZharAnger(AuthoritativePlayerState player, AuthoritativeCombatTarget target)
     {
         if (target.NativeAiVars?.Delaying == true)
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         var duration = world.NativePopulationForLevel(target.LevelId)!.CatacombsQuests!.ZharSpeechTicks;
-        quest.Active = quest.Logged = true;
-        target.DialogueMessageId = quest.MessageId = 149;
+        target.DialogueMessageId = 149;
         target.RestoreNativeAiVars(new(0, duration, true, 1, 0, 0));
         return CatacombsDialogue(player, target.EntityId, Zhar, 149);
     }

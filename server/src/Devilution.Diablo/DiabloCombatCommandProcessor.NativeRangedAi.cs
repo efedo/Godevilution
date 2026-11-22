@@ -25,7 +25,8 @@ public sealed partial class DiabloCombatCommandProcessor
     private static readonly AuthoritativeNativeAiVars InitialNativeAiVars = new(NativeStandMode, 0, false, NativeNormalGoal, 0, 0);
 
     private bool IsNativeRangedFamily(AuthoritativeCombatTarget target)
-        => IsNativeCatacombsActor(target)
+        => UsesNativeLeoric(target) || IsNativeSetSkeletonEmerging(target)
+            || IsNativeCatacombsActor(target)
             && (target.NativeAi is "SkeletonRanged" or "GoatRanged" or "Acid" or "Magma"
                 or "Storm" or "Succubus" or "LazarusSuccubus" or "Mega" or "Snake" or "Counselor" or "Gargoyle" || IsNativeFamiliar(target)
                 // Replay versions 0 through 2 recorded this unique on the compatibility controller.
@@ -146,6 +147,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 return false;
             StartNativeStand(target, cursor switch {
                 { HitRecovery: true } => NativeHitRecoveryMode,
+                { SpecialStand: true } => 11,
                 { RangedMissile: not null, UsesSpecialAttack: true } => NativeSpecialRangedAttackMode,
                 { RangedMissile: not null } => NativeRangedAttackMode,
                 { UsesSpecialAttack: true } => NativeSpecialMeleeAttackMode,
@@ -172,7 +174,8 @@ public sealed partial class DiabloCombatCommandProcessor
         AuthoritativePlayerState enemy,
         IReadOnlyList<AuthoritativePlayerState> players)
     {
-        var geometry = world.NativePopulationForLevel(target.LevelId)?.CatacombsQuests is not null
+        var geometry = world.NativeSetLevel(target.LevelId) is not null
+            || world.NativePopulationForLevel(target.LevelId)?.CatacombsQuests is not null
             ? world.FindLevelGeometry(target.LevelId)
             : world.World?.Levels.FirstOrDefault(level => level.LevelId == target.LevelId);
         var sameRegion = geometry?.IsSameTransparencyRegion(target.PositionX, target.PositionY,
@@ -181,6 +184,9 @@ public sealed partial class DiabloCombatCommandProcessor
         if (target.NativeAi is "Counselor" or "Zhar") vars = NativeCounselorVars(target);
         var context = new NativeRangedAiContext(target, enemy, players, vars) { SameTransparencyRegion = sameRegion };
         switch (target.NativeAi) {
+        case "SkeletonKing":
+            NativeLeoricAi(context);
+            break;
         case "Gargoyle":
             NativeGargoyleAi(context);
             break;

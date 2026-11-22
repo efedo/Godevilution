@@ -40,6 +40,12 @@ public static partial class NativeMonsterArtProfiles
             var cavesPath = Path.Combine(directory, AuthoritativeCavesPopulationMetadata.ProfileSidecarDirectory);
             if (Directory.Exists(cavesPath))
                 IncludePack(cavesPath, bindings.Where(b => Devilution.Domain.NativeDungeonFamilies.Caves.Contains(b.LevelId)).Select(b => b.LevelId));
+            var setPath = Path.Combine(directory, AuthoritativeSetLevelAssets.DirectoryName);
+            if (Directory.Exists(setPath)) {
+                foreach (var (type, depth) in AuthoritativeSetLevelAssets.LoadDirectory(setPath).MonsterArt())
+                    types.Add(new(type, Devilution.Domain.NativeDungeonFamilies.Location((uint)depth)));
+                uniques.Add(new(1, 50, "cathedral"));
+            }
             var hellPath = Path.Combine(directory, AuthoritativeHellPopulationMetadata.ProfileSidecarDirectory);
             if (Directory.Exists(hellPath))
                 IncludePack(hellPath, bindings.Where(b => Devilution.Domain.NativeDungeonFamilies.Hell.Contains(b.LevelId)).Select(b => b.LevelId));

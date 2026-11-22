@@ -353,7 +353,7 @@ public sealed partial record DiabloCohortState(
                     throw new InvalidDataException("Native combat cohorts require imported attack animation timing.");
                 // Special attacks and Sneak fades run on the Special graphic.
                 if (target.Monster.NativeMeleeCursor is { } cursor
-                    && (cursor.SpecialStand && (target.Monster.NativeAi != "Fallen" || cursor.HitRecovery
+                    && (cursor.SpecialStand && (!AuthoritativeCombatTarget.CanPlaySpecialStand(target.Monster.NativeAi, native.Binding) || cursor.HitRecovery
                             || cursor.UsesSpecialAttack || cursor.Fade != AuthoritativeNativeFade.None
                             || cursor.RangedMissile is not null || cursor.Healing)
                         || cursor.Healing && (target.Monster.NativeAi != "Gargoyle" || cursor.HitRecovery || cursor.UsesSpecialAttack

@@ -25,9 +25,10 @@ param(
     # Development runs: server simulation rate for both phases; acceptance evidence uses the default 20 Hz.
     [ValidateRange(1, 200)] [int]$TickRateHz = 20,
     [switch]$TownSmoke,
-    [ValidateSet('Town', 'Cathedral', 'Catacombs', 'Caves')] [string]$QuestStage,
+    [ValidateSet('Town', 'Cathedral', 'Catacombs', 'Caves', 'SetLevels')] [string]$QuestStage,
     [ValidateSet('pooled', 'full')] [string]$QuestMode = 'pooled',
-    [uint32]$QuestSeed = 0
+    [uint32]$QuestSeed = 0,
+    [ValidateSet('Leoric', 'Water', 'Chamber')] [string]$QuestSetLevel
 )
 
 $ErrorActionPreference = 'Stop'
@@ -41,13 +42,26 @@ if ($QuestStage -and (!$allClass -or $TownSmoke -or $Visible -or $TestParticipan
     $RequireTrappedSarcophagus -or $RequireShrine -or $RequireThemeObject)) {
     throw '-QuestStage needs an all-class native profile and a fresh headless campaign.'
 }
-if ($QuestStage -eq 'Catacombs' -and $QuestMode -ne 'full') {
-    throw '-QuestStage Catacombs needs -QuestMode full to exercise all five quest owners.'
+function Resolve-NativeQuestJourneyOptions([string]$Stage, [string]$Mode, [uint32]$Seed,
+    [bool]$ExplicitMode, [bool]$ExplicitSeed, [string]$SetLevel) {
+    if ($Stage -in @('Cathedral', 'Catacombs', 'Caves', 'SetLevels') -and !$ExplicitMode) { $Mode = 'full' }
+    # Seed 10 generates Zhar's library in the full native campaign.
+    if ($Stage -in @('Catacombs', 'SetLevels') -and !$ExplicitSeed) { $Seed = 10 }
+    if (($Stage -eq 'SetLevels') -ne [bool]$SetLevel -or ($SetLevel -and $Mode -ne 'full')) {
+        throw 'SetLevels requires -QuestSetLevel and a full campaign.'
+    }
+    if ($Stage -eq 'Catacombs' -and $Mode -ne 'full') {
+        throw '-QuestStage Catacombs needs -QuestMode full to exercise all five quest owners.'
+    }
+    return @{ Mode = $Mode; Seed = $Seed }
 }
+$questOptions = Resolve-NativeQuestJourneyOptions $QuestStage $QuestMode $QuestSeed (
+    $PSBoundParameters.ContainsKey('QuestMode')) ($PSBoundParameters.ContainsKey('QuestSeed')) $QuestSetLevel
+$QuestMode = $questOptions.Mode
+$QuestSeed = $questOptions.Seed
 if (!$QuestStage -and ($PSBoundParameters.ContainsKey('QuestMode') -or $PSBoundParameters.ContainsKey('QuestSeed'))) {
     throw '-QuestMode and -QuestSeed require -QuestStage.'
 }
-if ($QuestStage -in @('Cathedral', 'Caves') -and !$PSBoundParameters.ContainsKey('QuestMode')) { $QuestMode = 'full' }
 if ($TownSmoke) {
     if (-not $allClass -or $Visible -or $RequireTrappedDoor -or $RequireTrappedSarcophagus -or $RequireShrine -or $RequireThemeObject) {
         throw '-TownSmoke requires the all-class Town profile, headless, without required dungeon checks.'
@@ -197,9 +211,10 @@ if ($QuestStage -or (Test-Path -LiteralPath $setupPath -PathType Leaf) -or @(
 $setupState = if ($null -ne $setup) { $setup.State } else { $null }
 $contentManifestHash = [string]$profileMetadata.contentManifestHash
 if ($QuestStage) {
-    $dungeonQuestStage = $QuestStage -in @('Cathedral', 'Catacombs', 'Caves')
+    $dungeonQuestStage = $QuestStage -in @('Cathedral', 'Catacombs', 'Caves', 'SetLevels')
     $catacombsQuestStage = $QuestStage -eq 'Catacombs'
-    $minimumSchema = switch ($QuestStage) { 'Caves' { 22 } 'Catacombs' { 21 } 'Cathedral' { 20 } default { 19 } }
+    $setLevelQuestStage = $QuestStage -eq 'SetLevels'
+    $minimumSchema = switch ($QuestStage) { 'SetLevels' { 23 } 'Caves' { 22 } 'Catacombs' { 21 } 'Cathedral' { 20 } default { 19 } }
     if ($null -eq $setupState -or $setupState.schemaVersion -lt $minimumSchema -or
         (Resolve-Path -LiteralPath $setupState.profileDirectory).ProviderPath -ne $profileRoot) {
         throw "Quest stage $QuestStage needs the current SetupOnly profile (schema $minimumSchema or newer)."
@@ -222,6 +237,13 @@ if ($QuestStage) {
         }
         $stagePacks['GODEVILUTION_NATIVE_MISSILE_PACK'] = 'missilePack'
     }
+    if ($setLevelQuestStage) {
+        if ([string]::IsNullOrWhiteSpace($setupState.setLevelFingerprint)) {
+            throw 'The set-level quest stage needs the private set maps from SetupOnly.'
+        }
+        $stagePacks['GODEVILUTION_NATIVE_MISSILE_PACK'] = 'missilePack'
+        $arguments.QuestSetLevel = $QuestSetLevel
+    }
     $previousStagePacks = @{}
     $stageResume = Join-Path $profileRoot ('sessions/quest-resume-' + [guid]::NewGuid().ToString('N'))
     try {
@@ -231,7 +253,7 @@ if ($QuestStage) {
         }
         $env:GODEVILUTION_NATIVE_DEPTH_CAVES = if ($catacombsQuestStage) { $null } else { '1' }
         $env:GODEVILUTION_NATIVE_CATACOMBS_SEED = $null
-        if (-not $catacombsQuestStage) {
+        if (-not ($catacombsQuestStage -or $setLevelQuestStage)) {
             $stageTimeout = if ($dungeonQuestStage) { 720 } else { 180 }
             $arguments.QuitAfterSeconds = [Math]::Min($QuitAfterSeconds, $stageTimeout)
         }

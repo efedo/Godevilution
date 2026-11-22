@@ -8,7 +8,10 @@ using static Devilution.Client.PresentationAssets.NativeUiCatalogFormat;
 namespace Devilution.Tools.NativeUiArt;
 
 public sealed record NativeUiImportOptions(string AssetsDirectory, string OutputDirectory,
-    NativeArchiveSource? Archive = null, NativeArchiveSource? Expansion = null);
+    NativeArchiveSource? Archive = null, NativeArchiveSource? Expansion = null)
+{
+    public bool IncludeSetLevelPalettes { get; init; }
+}
 public sealed record NativeUiImportResult(string OutputDirectory, string PackId, int Sheets, int Palettes, int FontPages);
 
 /** The UI loaders in control_panel.cpp, diabloui.cpp and load_screens.cpp define each strip and color key. */
@@ -25,6 +28,10 @@ public static partial class NativeUiArtCompiler
     {
         using var pack = new NativeUiPackWriter(options);
         foreach (var palette in RequiredPalettes()) pack.Palette(palette);
+        if (options.IncludeSetLevelPalettes) {
+            pack.Palette("levels/l3data/l3pfoul.pal");
+            pack.Palette("levels/l3data/l3pwater.pal");
+        }
         pack.Translation("plrgfx/infra.trn");
         pack.Translation("gendata/pause.trn");
         ImportPanels(pack);

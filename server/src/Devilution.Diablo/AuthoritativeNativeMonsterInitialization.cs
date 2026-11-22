@@ -76,6 +76,7 @@ public sealed record AuthoritativeNativeMonsterInitialization(
             || NativeAttackTicksPerFrame is < 0 or > sbyte.MaxValue
             || (DungeonDepth != 0 && !IsDungeonMonster)
             || DungeonDepth == 0 && (NativeSpecialAttackFrameCount != 0 || NativeSpecialAttackTicksPerFrame != 0)
+                && !NativeSetLevelRule.Rules.Any(rule => rule.LevelId == Binding.LevelId)
             || NativeSpecialAttackFrameCount is < 0 or > sbyte.MaxValue
             || NativeSpecialAttackTicksPerFrame is < 0 or > sbyte.MaxValue
             || NativeHitRecoveryFrameCount is < 0 or > sbyte.MaxValue

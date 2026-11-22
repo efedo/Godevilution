@@ -15,6 +15,7 @@ public sealed partial class DiabloWorldState
         public IReadOnlyList<AuthoritativeNativeMonsterPhase>? MonsterPhaseBindings;
         public AuthoritativeMonsterMissileCatalog? RangedMissiles;
         public DiabloNativeFloorEntry? FloorEntry;
+        public NativeSetLevelBuild? SetLevel;
         public NativeTransparencyVision? NativeVision;
     }
 

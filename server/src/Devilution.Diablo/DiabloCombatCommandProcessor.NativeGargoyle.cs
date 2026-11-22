@@ -9,7 +9,8 @@ public sealed partial class DiabloCombatCommandProcessor
 
     private bool OwnsNativeMonsterTiming(AuthoritativeCombatTarget target)
         => world.OwnsNativePopulationLevel(target.LevelId)
-            || target.NativeInitialization is { IsDungeonMonster: true };
+            || target.NativeInitialization is { IsDungeonMonster: true }
+            || target.NativeInitialization is not null && world.NativeSetLevel(target.LevelId) is not null;
 
     private bool IsNativeGargoyleWakePending(AuthoritativeCombatTarget target)
         => world.NativeMonsterPhase(target.EntityId)?.State

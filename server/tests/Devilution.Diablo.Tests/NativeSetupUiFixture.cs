@@ -21,7 +21,9 @@ internal static class NativeSetupUiFixture
         var bytes = encoded.ToArray();
         const string palette = NativeUiCatalogFormat.TownPalette;
         var rgb = new byte[768];
-        var palettes = NativeUiArtCompiler.RequiredPalettes().Select(id => new NativeUiPalette(id, rgb)).ToArray();
+        var palettes = NativeUiArtCompiler.RequiredPalettes()
+            .Concat(new[] { "levels/l3data/l3pfoul.pal", "levels/l3data/l3pwater.pal" }.Where(id => id != missing))
+            .Select(id => new NativeUiPalette(id, rgb)).ToArray();
         var fonts = complete ? NativeUiArtCompiler.FontMetrics : [];
         NativeUiTranslation[] translations = [
             ..NativeUiArtCompiler.FontTranslations.Select(name => new NativeUiTranslation($"fonts/{name}.trn", new byte[256])),

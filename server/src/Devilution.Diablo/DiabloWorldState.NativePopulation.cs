@@ -112,7 +112,7 @@ public sealed partial class DiabloWorldState
         => NativePopulationForLevel(levelId) is not null;
 
     internal bool AllowsNativePopulationLevel(uint levelId)
-        => !HasNativePopulation || levelId == 0 || OwnsNativePopulationLevel(levelId);
+        => !HasNativePopulation || levelId == 0 || OwnsNativePopulationLevel(levelId) || NativeSetLevel(levelId) is not null;
 
     private bool IsNativePopulationObjectSolid(uint levelId, int x, int y)
         => NativePopulationForLevel(levelId) is { } policy

@@ -18,11 +18,13 @@ public sealed class NativeMonsterPresentation
     public void Reset() => lastFrames.Clear();
 
     public bool TryResolve(NativeMonsterCatalog? catalog, MonsterSnapshot state, string? hash, uint level,
-        ulong snapshotTick, double presentationTick, out NativeMonsterSelection selection, out string diagnostic, bool infrared = false)
+        ulong snapshotTick, double presentationTick, out NativeMonsterSelection selection, out string diagnostic,
+        bool infrared = false, uint? setLevelRenderDepth = null)
     {
         selection = default;
         if (catalog is null || !state.HasNativeMonsterType || !AuthoritativeLevelVisibility.IsVisible(state.LevelId, level)
-            || !catalog.TryGetLocation(hash, level, out var location)) {
+            || setLevelRenderDepth is { } depth && !NativeSetLevelPresentation.Matches(level, depth)
+            || !catalog.TryGetLocation(hash, setLevelRenderDepth ?? level, out var location)) {
             diagnostic = "Native monster art/type is unavailable or not bound to this profile and level."; return false;
         }
         if (state.HasNativeUniqueType && state.NativeUniqueType > 99) {
@@ -89,13 +91,15 @@ public sealed class NativeMonsterPresentation
 
     /** Corpses own native death playback immediately; its absence means the terminal Death frame. */
     public static bool TryResolveCorpse(NativeMonsterCatalog? catalog, CorpseSnapshot state, string? hash, uint level,
-        ulong snapshotTick, double presentationTick, out NativeMonsterSelection selection, out string diagnostic)
+        ulong snapshotTick, double presentationTick, out NativeMonsterSelection selection, out string diagnostic,
+        uint? setLevelRenderDepth = null)
     {
         selection = default;
         if (catalog is null || state.NativeStoneShatter || !state.HasNativeMonsterType || state.NativeMonsterType > 137
             || !AuthoritativeLevelVisibility.IsVisible(state.LevelId, level) || state.Direction is < 0 or > 7
             || state.HasNativeUniqueType && state.NativeUniqueType > 99
-            || !catalog.TryGetLocation(hash, level, out var location)
+            || setLevelRenderDepth is { } depth && !NativeSetLevelPresentation.Matches(level, depth)
+            || !catalog.TryGetLocation(hash, setLevelRenderDepth ?? level, out var location)
             || !catalog.TryGetClip(state.NativeMonsterType, state.HasNativeUniqueType ? (int)state.NativeUniqueType : null,
                 location, (int)MonsterGraphic.Death, out var clip)) {
             diagnostic = "Native monster corpse type, variant, direction or Death art is unavailable."; return false;

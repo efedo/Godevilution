@@ -48,6 +48,9 @@ internal sealed class AuthoritativeNativeCampaign
     internal int MessageFor(uint questId) => Metadata.Value.Messages[questId];
     internal bool CathedralQuestsEnabled { get; set; }
     internal bool CatacombsQuestsEnabled { get; set; }
+    internal bool SetLevelsEnabled { get; set; }
+    internal bool LegacyLeoricQuest { get; init; }
+    internal uint LeoricQuestId => LegacyLeoricQuest ? 3001 : NativeSetLevelRule.LeoricQuest;
 
     // InitQuests initializes metadata even for unavailable quests. Managed level zero
     // represents native's unset multiplayer depth (-1) until the campaign gives it an encounter.

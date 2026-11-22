@@ -223,15 +223,15 @@ public partial class WorldPresentation : Node2D
         }
         currentLevel = levels.Resolve(localPlayer?.LevelId ?? 0);
         ResolveNativeScene(localPlayer);
-        BindNativeMonsterArt(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
-        BindNativeItemArt(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
-        BindNativeMissileArt(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
+        BindNativeMonsterArt(nativeObjectContentIdentity, NativeArtDepth);
+        BindNativeItemArt(nativeObjectContentIdentity, NativeArtDepth);
+        BindNativeMissileArt(nativeObjectContentIdentity, NativeArtDepth);
         ObserveNativePortalSnapshot(snapshot, currentLevel.Id, snapshotDataChanged, epochReset);
         ObserveNativeMissileSources();
         ObserveNativeItemRows();
-        if (objectBindingChanges.ShouldUpdate(true, (nativeObjectContentIdentity, localPlayer?.LevelId ?? 0))) {
+        if (objectBindingChanges.ShouldUpdate(true, (nativeObjectContentIdentity, NativeArtDepth))) {
             cachedObjectPack = null;
-            nativeObjectArtReady = nativeObjectAssets.Bind(nativeObjectContentIdentity, localPlayer?.LevelId ?? 0);
+            nativeObjectArtReady = nativeObjectAssets.Bind(nativeObjectContentIdentity, NativeArtDepth);
         }
         AdvanceNativeTowners(delta, serverTickRateHz, transportConnected, snapshotRewound);
         var nextViewport = CreateViewportTransform(currentLevel, localPlayer);
@@ -735,7 +735,7 @@ public partial class WorldPresentation : Node2D
         var nativePackConfigured = assets.TryGetNativePlayerTextureFrame(
             player,
             nativePlayerPresentationTick ?? snapshot?.Tick ?? 0,
-            out var nativeBinding);
+            out var nativeBinding, localGeometry?.NativeSetLevel?.RenderDepth);
         if (nativePackConfigured && nativeBinding.IdentityMatched && nativeBinding.Selection is not null) {
             DrawNativePlayer(player, center, color, nativeBinding);
         } else {

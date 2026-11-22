@@ -436,6 +436,10 @@ public static class AuthoritativeCathedralEncounterGenerator
 		return new Encounter(parameters).Generate();
 	}
 
+	internal static AuthoritativeCathedralEncounterResult LoadSetLevelActors(
+		AuthoritativeCathedralEncounterParameters parameters, NativeSetLevelDungeon dungeon, Func<uint, uint> loadObjects)
+		=> new Encounter(parameters).LoadSetLevelActors(dungeon, loadObjects);
+
 	private sealed class Encounter
 	{
 		private readonly AuthoritativeCathedralEncounterParameters input;
@@ -499,7 +503,24 @@ public static class AuthoritativeCathedralEncounterGenerator
 			PlaceUniqueMonsters();
 			PlaceScatterMonsters();
 			RemoveTriggerVision();
-			return new(
+			return Capture();
+		}
+
+		internal AuthoritativeCathedralEncounterResult LoadSetLevelActors(NativeSetLevelDungeon dungeon, Func<uint, uint> loadObjects)
+		{
+			foreach (var (type, tile) in dungeon.Monsters) {
+				PlaceMonster(FindBestiaryType(type), tile);
+				activeMonsterCount++;
+			}
+			random.Restore(loadObjects(random.State));
+			if (dungeon.Rule.Id == 1)
+				PlaceUnique(input.OrderedUniqueDefinitions.Single(row => row.NativeUniqueId == 1),
+					FindBestiaryType(50), new(35, 47));
+			return Capture();
+		}
+
+		private AuthoritativeCathedralEncounterResult Capture()
+			=> new(
 				monsterSlots.Take(activeMonsterCount).ToArray(),
 				monsterSlots,
 				activeMonsterIds,
@@ -517,7 +538,6 @@ public static class AuthoritativeCathedralEncounterGenerator
 				uniqueToHit,
 				totalMonsters,
 				random.State);
-		}
 
 		private void ApplyTriggerVision()
 		{
@@ -538,6 +558,12 @@ public static class AuthoritativeCathedralEncounterGenerator
 		// monsters.cpp PlaceQuestMonsters: these placements precede ordinary unique and scatter monsters.
 		private void PlaceQuestMonsters(AuthoritativeCathedralQuestSites sites)
 		{
+			if (sites.Floor.MultiplayerKing) {
+				var king = input.OrderedUniqueDefinitions.Single(row => row.NativeUniqueId == 1);
+				var skeleton = input.Population.OrderedBestiary.Select((row, slot) => (row, slot))
+					.First(entry => entry.row.IsSkeleton).slot;
+				PlaceUnique(king, FindBestiaryType(50), GetUniqueMonsterPosition(), skeleton, 30);
+			}
 			if (sites.Floor.Butcher is not null) {
 				var butcher = input.OrderedUniqueDefinitions.Single(row =>
 					row.NativeUniqueId == AuthoritativeCathedralQuestFloor.ButcherUnique);
@@ -613,7 +639,7 @@ public static class AuthoritativeCathedralEncounterGenerator
 		private void PlaceUnique(
 			AuthoritativeCathedralUniqueDefinition definition,
 			int levelType,
-			AuthoritativeCathedralPopulationPoint position)
+			AuthoritativeCathedralPopulationPoint position, int? packType = null, int packSize = 8)
 		{
 			var slot = PlaceMonster(levelType, position);
 			activeMonsterCount++;
@@ -645,8 +671,8 @@ public static class AuthoritativeCathedralEncounterGenerator
 			};
 			uniqueToHit[slot] = definition.CustomToHit;
 			monsterSlots[slot] = monster;
-			if (definition.MonsterPack != AuthoritativeCathedralUniquePack.None)
-				PlaceGroup(levelType, 8, slot, definition.MonsterPack == AuthoritativeCathedralUniquePack.Leashed);
+			if (packType.HasValue || definition.MonsterPack != AuthoritativeCathedralUniquePack.None)
+				PlaceGroup(packType ?? levelType, packSize, slot, definition.MonsterPack == AuthoritativeCathedralUniquePack.Leashed);
 			monster = monsterSlots[slot];
 			if (monster.Ai != 12)
 				monsterSlots[slot] = ChangeToStand(monster);

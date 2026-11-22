@@ -19,6 +19,9 @@ public partial class SessionAcceptance
         case "catacombs":
             await VerifyNativeCampaignCatacombsAsync(main, directory, phase, previous);
             break;
+        case "setlevels":
+            await VerifyNativeQuestSetLevelAsync(main, directory, phase, previous);
+            break;
         case "caves":
             await VerifyNativeCampaignCavesAsync(main, directory, phase, previous);
             break;
