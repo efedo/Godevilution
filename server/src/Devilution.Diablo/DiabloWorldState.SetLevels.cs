@@ -71,11 +71,13 @@ public sealed partial class DiabloWorldState
         PlayNativeEffect(door.Activated ? "DoorOpen" : "DoorClose", door);
     }
 
-    internal void RefreshSetLevel(uint id)
+    internal void RefreshSetLevel(uint id, bool resync = false)
     {
-        if (NativeSetLevel(id) is not { } build) return;
+        if (FindLevelState(id) is not { SetLevel: { } build } state) return;
+        if (resync && id == NativeSetLevelPresentation.BetrayerLevelId && NativeBetrayerQuest is { Variable1: >= 4 })
+            state.BetrayerMapResynced = true;
         projectedLevels[id] = ProjectSetLevel(build);
-        LevelStateFor(id).NativeVision = null;
+        state.NativeVision = null;
     }
 
     // ObjChangeMapResync reapplies linked switch/crux regions, then resynchronizes doors.
@@ -85,7 +87,8 @@ public sealed partial class DiabloWorldState
         var objects = Objects.Values.Where(value => value.LevelId == rule.LevelId).ToArray();
         var operated = objects.Where(value => value.Activated || value.Destroyed)
             .Select(value => (value.PositionX, value.PositionY)).ToHashSet();
-        var level = build.Dungeon.Project(operated);
+        var level = build.Dungeon.Project(operated, rule.Id == 5 ? NativeBetrayerQuest?.Variable1 ?? 0 : 0,
+            FindLevelState(rule.LevelId)!.BetrayerMapResynced);
         if (rule.RenderDepth == 1) {
             var doors = AuthoritativeCathedralDoors.DiscoverNativePoolPrefix(level, build.Dungeon.Objects.Length);
             level = doors.Level;

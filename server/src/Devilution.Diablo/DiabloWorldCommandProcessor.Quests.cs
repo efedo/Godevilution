@@ -57,6 +57,9 @@ public sealed partial class DiabloWorldCommandProcessor
         if (townerId == HealerTownerId && TalkToPoisonedWaterHealer(player, greeting, participants) is { } water)
             return water;
 
+        if (townerId == 4 && TalkToCainAboutBetrayer(player) is { } betrayer)
+            return betrayer;
+
         if (TalkToCavesQuestTowner(player, townerId, greeting, participants) is { } cavesQuest)
             return cavesQuest;
 

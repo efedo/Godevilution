@@ -40,22 +40,36 @@ public static partial class NativeMonsterArtProfiles
             var cavesPath = Path.Combine(directory, AuthoritativeCavesPopulationMetadata.ProfileSidecarDirectory);
             if (Directory.Exists(cavesPath))
                 IncludePack(cavesPath, bindings.Where(b => Devilution.Domain.NativeDungeonFamilies.Caves.Contains(b.LevelId)).Select(b => b.LevelId));
+            var betrayer = false;
             var setPath = Path.Combine(directory, AuthoritativeSetLevelAssets.DirectoryName);
             if (Directory.Exists(setPath)) {
-                foreach (var (type, depth) in AuthoritativeSetLevelAssets.LoadDirectory(setPath).MonsterArt())
+                var sets = AuthoritativeSetLevelAssets.LoadDirectory(setPath);
+                foreach (var (type, depth) in sets.MonsterArt())
                     types.Add(new(type, Devilution.Domain.NativeDungeonFamilies.Location((uint)depth)));
                 uniques.Add(new(1, 50, "cathedral"));
+                betrayer = sets.BetrayerTiming is not null;
+                if (betrayer) IncludeBetrayer("cathedral");
             }
             var hellPath = Path.Combine(directory, AuthoritativeHellPopulationMetadata.ProfileSidecarDirectory);
             if (Directory.Exists(hellPath))
                 IncludePack(hellPath, bindings.Where(b => Devilution.Domain.NativeDungeonFamilies.Hell.Contains(b.LevelId)).Select(b => b.LevelId),
                     hellQuests: File.Exists(Path.Combine(directory, AuthoritativeCathedralQuestPieces.SidecarDirectory, NativeCampaignContent.HellSpeechTable)));
+            if (betrayer) IncludeBetrayer("hell");
         }
         // GetLevelMTypes/InitGolems reserve this type even though its ordinary availability is Never.
         foreach (var location in bindings.Select(b => b.Location).Distinct())
             types.Add(new(AuthoritativeCathedralPopulationParameters.GolemNativeType, location));
         return new(bindings, types.OrderBy(b => b.Type).ThenBy(b => b.Location, StringComparer.Ordinal).ToArray(),
             uniques.OrderBy(b => b.UniqueType).ThenBy(b => b.Location, StringComparer.Ordinal).ToArray()) { Definitions = definitions };
+
+        void IncludeBetrayer(string location)
+        {
+            types.Add(new(AuthoritativeBetrayer.LazarusType, location));
+            types.Add(new(AuthoritativeBetrayer.GuardType, location));
+            uniques.Add(new(AuthoritativeBetrayer.Lazarus, AuthoritativeBetrayer.LazarusType, location));
+            uniques.Add(new(AuthoritativeBetrayer.RedVex, AuthoritativeBetrayer.GuardType, location));
+            uniques.Add(new(AuthoritativeBetrayer.BlackJade, AuthoritativeBetrayer.GuardType, location));
+        }
 
         void IncludePack(string directory, IEnumerable<uint> levels, AuthoritativeCatacombsQuestAssets? catacombsQuests = null,
             bool hellQuests = false)

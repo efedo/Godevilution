@@ -2,6 +2,7 @@ using System.Text.Json;
 using Devilution.Client.Protocol;
 using Devilution.Client.PresentationAssets;
 using Devilution.Protocol.V1;
+using Devilution.Protocol;
 using Xunit;
 
 namespace Devilution.Client.Protocol.Tests;
@@ -62,6 +63,35 @@ public sealed class NativePortalAndStatusTests
         Assert.Equal((1, 0), (town.Region.Direction, town.Region.Frame));
         Assert.False(clock.TryResolve(c, new PortalSnapshot { PortalId = 5, SourceLevelId = 1 }, ItemArtFixture.Hash, 1, 260, 260, out _));
     }
+    [Fact]
+    public void BetrayerWarpOpensRedArtOnlyWhenAuthorityMakesTheRouteAvailable()
+    {
+        using var fixture = new MissileArtFixture();
+        var catalog = Catalog(fixture.Import());
+        var clock = new NativePortalPresentation();
+        var snapshot = new Snapshot { Tick = 300 };
+        var level = new LevelGeometrySnapshot { LevelId = 15 };
+        var warp = new WarpTriggerSnapshot { WarpId = NativeSetLevelPresentation.BetrayerEntrance };
+        snapshot.LevelGeometry.Add(level);
+        level.WarpTriggers.Add(warp);
+        clock.Observe(snapshot, 15);
+        Assert.False(clock.TryResolveBetrayer(catalog, warp, ItemArtFixture.Hash, 1, 300, 300, out _));
+        warp.Available = true;
+        snapshot.Tick = 310;
+        clock.Observe(snapshot, 15);
+        Assert.True(clock.TryResolveBetrayer(catalog, warp, ItemArtFixture.Hash, 1, 310, 310, out var opening));
+        Assert.Equal((38, 0, 0), (opening.Clip.Id, opening.Region.Direction, opening.Region.Frame));
+        Assert.Equal(1, clock.BetrayerRadius(warp.WarpId, 310, 310));
+        snapshot.Tick = 326;
+        clock.Observe(snapshot, 15);
+        Assert.True(clock.TryResolveBetrayer(catalog, warp, ItemArtFixture.Hash, 1, 326, 326, out var loop));
+        Assert.Equal((1, 1), (loop.Region.Direction, loop.Region.Frame));
+        Assert.Equal(15, clock.BetrayerRadius(warp.WarpId, 326, 326));
+        warp.Available = false;
+        clock.Observe(snapshot, 15);
+        Assert.False(clock.TryResolveBetrayer(catalog, warp, ItemArtFixture.Hash, 1, 326, 326, out _));
+    }
+
     [Fact]
     public void MissingWrongBindingsAndMalformedPortalListsFallBack()
     {

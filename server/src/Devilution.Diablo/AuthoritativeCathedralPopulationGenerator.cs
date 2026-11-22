@@ -83,7 +83,7 @@ public static partial class AuthoritativeCathedralPopulationGenerator
                     if (input.Depth == 9 && !input.MultiplayerQuests) AddObject(96, GetRndObjLoc(5, 2));
                     if (input.MushroomPatch) AddMushPatch();
                     if (input.Depth is 8 or 12) AddStoryBooks();
-                    if (familyContext.IsHell) { AddWarlordArmory(); AddBarrelGroups(); AddL4Goodies(); }
+                    if (familyContext.IsHell) { AddBetrayerAltar(); AddWarlordArmory(); AddBetrayerStand(); AddBarrelGroups(); AddL4Goodies(); }
                     else {
                         if (familyContext.IsCaves) AddCavesDoors();
                         else {

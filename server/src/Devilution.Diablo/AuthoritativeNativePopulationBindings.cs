@@ -282,6 +282,9 @@ internal sealed partial class AuthoritativeNativePopulationBindings
         if (HellArmory is { } armory && expected.EntityId == armory.BookId
             && current == expected with { AnimationFrame = armory.OpenFrame })
             return;
+        if (BetrayerOpenGate is not null && raw.Type == AuthoritativeBetrayer.StaffStand
+            && current == expected with { Activated = true, AnimationFrame = expected.AnimationFrame + 1 })
+            return;
         if (IsNativeThemeEffectProjection(current, expected, raw))
             return;
         if (expected.QuestId == AuthoritativeCavesQuests.Mushroom && current.Activated
@@ -337,6 +340,7 @@ internal sealed partial class AuthoritativeNativePopulationBindings
             || IsSupportedNativeShrine(raw) && !value.Activated
             || IsSupportedNativeThemeEffect(raw) && !value.Activated
             || HellArmory?.BookId == value.EntityId
+            || BetrayerOpenGate is not null && raw.Type == AuthoritativeBetrayer.StaffStand && !value.Activated
             || CatacombsQuests is not null && value.QuestId != 0 && !value.Activated
             || value.QuestId == AuthoritativeCavesQuests.Mushroom
                 && raw.Type == AuthoritativeCavesQuests.MushroomPatch && !value.Activated;

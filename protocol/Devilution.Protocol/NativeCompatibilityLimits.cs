@@ -14,6 +14,16 @@ public static class NativeCompatibilityLimits
     public static bool IsHarlequinCrestArmor(int armorClass, uint stableItemId, int itemIndex, int quality, int uniqueId)
         => armorClass == -3 && stableItemId == 116 && itemIndex == 13 && quality == 2 && uniqueId == 5;
 
+    // Native unique_itemdat.tsv and SaveItemPower: IPL_AC_CURSE subtracts from base AC.
+    public static bool IsNativeUniqueArmorCurse(int armorClass, uint stableItemId, int itemIndex, int quality, int uniqueId)
+        => IsHarlequinCrestArmor(armorClass, stableItemId, itemIndex, quality, uniqueId)
+            || quality == 2 && ((stableItemId, itemIndex, uniqueId) switch {
+                (144, 141, 48) => armorClass == -8, // The Celestial Star
+                (2164, 139, 50) or (2165, 140, 50) => armorClass == -10, // Gnarled Root
+                (162, 65, 75) => armorClass is >= -10 and <= -6, // Scavenger Carapace (20?24 AC)
+                _ => false,
+            });
+
     /** Highest stable spell identity retained by native-compatible snapshots. */
     public const uint MaximumStableSpellId = byte.MaxValue;
 

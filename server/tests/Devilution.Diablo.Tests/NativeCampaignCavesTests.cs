@@ -23,10 +23,7 @@ public sealed class NativeCampaignCavesTests
     {
         const uint seed = 0;
         using var profile = new NativeCampaignCatacombsTests.FloorAssetFixture();
-        NativeCampaignSetLevelsTests.WriteSetLevelAssets(profile.ProfileDirectory);
-        NativeSetupBuilder.WriteCathedralQuestPack(profile.ProfileDirectory, ReadQuestAsset, Speech, includeCaves: true);
-        var source = HellRoutingTestFixture.Content.Manifest;
-        var ordinary = profile.Bind(new(source.Id, source.Version, source.Packs.Select(pack => WithQuestFootprints(pack))), qualifyGameSeed: seed).Manifest;
+        var ordinary = FullCampaignProfile(profile, seed);
         var footprints = ordinary.Packs.SelectMany(pack => pack.Tables).Single(table =>
             Path.GetFileName(table.SourcePath) == "native-rogue-l1-inventory.tsv");
         Assert.Contains(footprints.Rows, row => row.RequiredInt32("native_item_index") == 31);
@@ -47,10 +44,28 @@ public sealed class NativeCampaignCavesTests
         var snapshot = adapter.CreateSnapshot("full-campaign", 1, 0);
         Assert.Equal(0U, Assert.Single(snapshot.Players).LevelId);
         var availableQuests = snapshot.Quests.Where(row => !row.Unavailable).Select(row => row.QuestId).ToArray();
-        foreach (var quest in new uint[] { 3001, 3002, 3003, 3004, 3011, 3013, 3014, 3015 })
+        foreach (var quest in new uint[] { 3001, 3002, 3003, 3004, 3005, 3006, 3011, 3012, 3013, 3014, 3015, 3016 })
             Assert.Contains(quest, availableQuests);
-        foreach (var setLevel in NativeSetLevelRule.Rules)
+        foreach (var setLevel in NativeSetLevelRule.All)
             Assert.Contains(snapshot.LevelGeometry, level => level.LevelId == setLevel.LevelId && level.NativeSetLevel is not null);
+        var hell = snapshot.LevelGeometry.Single(level => level.LevelId == 15);
+        Assert.Equal(2, hell.WarpTriggers.Count(warp => !warp.Available && warp.RequiredQuestId == AuthoritativeBetrayer.QuestId));
+        AuthoritativeSnapshotValidator.Validate(snapshot);
+    }
+
+    internal static ContentManifest FullCampaignProfile(NativeCampaignCatacombsTests.FloorAssetFixture profile,
+        uint seed, bool betrayer = true)
+    {
+        NativeCampaignSetLevelsTests.WriteSetLevelAssets(profile.ProfileDirectory, includeBetrayer: betrayer);
+        var hellSpeech = TsvTable.Parse(NativeCampaignContent.HellSpeechTable, "warlord_ticks\tlachdanan_ticks\n3\t4\n");
+        NativeSetupBuilder.WriteCathedralQuestPack(profile.ProfileDirectory, ReadQuestAsset, Speech, includeCaves: true, hellSpeech);
+        var source = HellRoutingTestFixture.Content.Manifest;
+        var packs = source.Packs.Select(pack =>
+            pack.Id == AuthoritativeHellPopulationMetadata.ProfileSidecarPackId
+                ? HellMetadataTestFixture.QuestRoutingMetadata.ToProfileSidecar()
+                : WithQuestFootprints(pack, (AuthoritativeHellQuests.VeilOfSteel, 2, 2),
+                    (AuthoritativeHellQuests.GoldenElixir, 1, 1), (AuthoritativeBetrayer.StaffIndex, 2, 3)));
+        return profile.Bind(new(source.Id, source.Version, packs), qualifyGameSeed: seed).Manifest;
     }
 
     [Fact]

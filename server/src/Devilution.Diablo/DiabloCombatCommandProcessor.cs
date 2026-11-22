@@ -487,10 +487,12 @@ public sealed partial class DiabloCombatCommandProcessor
             ResolveDeferredLevelTrigger(player, tick, players, events);
         }
         AdvanceMonstersWithPresentation(tick, players, events);
+        worldCommands?.AdvanceBetrayerCircles(players);
         AdvanceNativeTraps(tick, players);
         AdvanceNativeBurningCrosses(tick, players, events);
         AdvanceMissilesAndNativePortals(tick, players, events);
         ProcessManaShield(players);
+        world.CheckBetrayerPortals(players);
         world.ProcessNativeVision(players);
         return events;
     }
@@ -556,10 +558,12 @@ public sealed partial class DiabloCombatCommandProcessor
             ResolveDeferredLevelTrigger(player, tick, players, events);
         }
         AdvanceMonstersWithPresentation(tick, players, events);
+        worldCommands?.AdvanceBetrayerCircles(players);
         AdvanceNativeTraps(tick, players);
         AdvanceNativeBurningCrosses(tick, players, events);
         AdvanceMissilesAndNativePortals(tick, players, events);
         ProcessManaShield(players);
+        world.CheckBetrayerPortals(players);
         world.ProcessNativeVision(players);
         return events;
     }

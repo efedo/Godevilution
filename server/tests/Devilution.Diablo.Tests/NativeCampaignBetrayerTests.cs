@@ -1,0 +1,371 @@
+using System.Buffers.Binary;
+using Devilution.Data;
+using Devilution.Domain;
+using Devilution.Engine;
+using Devilution.Server.Gameplay;
+using Devilution.Server.Protocol;
+using Devilution.Server.Stores;
+using Devilution.Tests;
+using Godevilution.Tools.Archive;
+using Godevilution.Tools.Setup;
+using Xunit;
+using static Devilution.Diablo.AuthoritativeBetrayer;
+
+namespace Devilution.Diablo.Tests;
+
+public sealed class NativeCampaignBetrayerTests
+{
+    private const string Hero = "betrayer";
+    private const uint Lair = NativeSetLevelPresentation.BetrayerLevelId;
+    private const uint Seed = 0;
+    private static readonly NativeBetrayerTiming Timing = new(5, 4);
+
+    [Fact]
+    public void CainAndTheLairRetainBothCheckpointsAndUnlockTheExactL15Gate()
+    {
+        using var profile = new NativeCampaignCatacombsTests.FloorAssetFixture();
+        VerifySinglePlayerBetrayerJourney(Content(profile));
+    }
+
+    private static void VerifySinglePlayerBetrayerJourney(ComposedContent content)
+    {
+        var f = new Campaign(content);
+        var timing = f.World.NativeCampaign!.Betrayer!;
+        f.EnterHell();
+        var enter = f.Warp(15, Lair);
+        var pentagram = f.Warp(15, 16);
+        var closed = f.World.FindLevelGeometry(15)!.NativePieceLayer.ToArray();
+        Assert.False(f.Trigger(enter).Succeeded);
+        Assert.False(f.Trigger(pentagram).Succeeded);
+        Assert.DoesNotContain((ushort)369, closed);
+        var stand = Assert.Single(f.World.Objects.Values, obj => obj.LevelId == 15 && obj.NativeObjectId == StaffStand);
+        f.StandBy(stand.PositionX, stand.PositionY);
+        Assert.True(f.Execute(new DiabloOperateObjectIntent(stand.EntityId)).Succeeded);
+        Assert.True(stand.Activated);
+        Assert.False(f.Execute(new DiabloOperateObjectIntent(stand.EntityId)).Succeeded);
+        f.Advance(30);
+        var staff = Assert.Single(f.World.WorldItems.Values, item => item.State.ItemIndex == StaffIndex);
+        Assert.Equal(StaffStableId, staff.State.StableItemId);
+        f.StandBy(staff.PositionX, staff.PositionY);
+        Assert.True(f.Execute(new DiabloPickupWorldItemIntent(staff.EntityId)).Succeeded);
+        f.Enter(14);
+        f.Enter(13);
+        f.Enter(0);
+        Assert.Equal(CainIntroduction, f.SpeakToCain().MessageId);
+        Assert.True(f.Quest.Logged);
+        Assert.Equal(2, f.Quest.Variable1);
+        Assert.DoesNotContain(f.Player.Inventory, item => item.State.ItemIndex == StaffIndex);
+        Assert.Contains(f.World.DrainNativeAudio(f.Player.EntityId), cue => cue.SoundId == "sfx/Cain36");
+
+        f.EnterHell();
+        Assert.Equal(3, f.Quest.Variable1);
+        Assert.False(f.Trigger(pentagram).Succeeded);
+        Assert.True(f.Trigger(enter).Succeeded);
+        f.Advance(12);
+        Assert.Equal((Lair, 35, 36), (f.Player.LevelId, f.Player.PositionX, f.Player.PositionY));
+        var exit = f.Warp(Lair, 15);
+        Assert.False(f.Trigger(exit).Succeeded);
+        Assert.Equal(Greeting, f.Actor(Lazarus).DialogueMessageId);
+        foreach (var (x, y, sx, sy) in new[] { (26, 45, 27, 29), (45, 46, 43, 29) }) {
+            var book = f.World.Objects.Values.Single(row => row.LevelId == Lair && (row.PositionX, row.PositionY) == (x, y));
+            f.Place(x + 1, y);
+            Assert.False(f.Execute(new DiabloOperateObjectIntent(book.EntityId)).Succeeded);
+            f.Place(x, y + 1);
+            Assert.True(f.Execute(new DiabloOperateObjectIntent(book.EntityId)).Succeeded);
+            f.Advance(12);
+            Assert.Equal((sx, sy), (f.Player.PositionX, f.Player.PositionY));
+        }
+        f.Resume();
+        Assert.Equal(3, f.Quest.Variable1);
+        Assert.Equal(Greeting, f.Actor(RedVex).DialogueMessageId);
+        Assert.Equal(2, f.World.Objects.Values.Count(row => row.LevelId == Lair && row.NativeObjectId == 25 && row.Activated));
+        var circle = Assert.Single(f.World.Objects.Values, row => row.LevelId == Lair
+            && (row.PositionX, row.PositionY) == (35, 36));
+        var idleFrame = circle.AnimationFrame;
+        f.Place(35, 36);
+        f.Advance(1);
+        Assert.Equal(4, f.Quest.Variable1);
+        Assert.Equal(idleFrame + 1, circle.AnimationFrame);
+        Assert.Equal((35, 46), (f.Player.PositionX, f.Player.PositionY));
+        f.Advance(1);
+        Assert.Equal(idleFrame, circle.AnimationFrame);
+        Assert.Equal(5, f.Quest.Variable1);
+        Assert.DoesNotContain(f.World.DrainNativeAudio(f.Player.EntityId), cue => cue.SoundId == "sfx/LazarusGreeting");
+        var livePieces = f.World.FindLevelGeometry(Lair)!.NativePieceLayer.ToArray();
+        f.Resume(expectLairResync: true);
+        var resumedPieces = f.World.FindLevelGeometry(Lair)!.NativePieceLayer;
+        var changedTiles = Enumerable.Range(0, livePieces.Length)
+            .Where(cell => livePieces[cell] != resumedPieces[cell]).ToArray();
+        Assert.NotEmpty(changedTiles);
+        foreach (var cell in changedTiles) {
+            Assert.InRange(cell % 112, 18, 57);
+            Assert.InRange(cell / 112, 38, 53);
+        }
+        f.Advance((uint)timing.MovieTicks);
+        Assert.Equal(5, f.Quest.Variable1);
+        Assert.Contains(f.World.DrainNativeAudio(f.Player.EntityId), cue => cue.SoundId == "sfx/LazarusGreeting");
+        f.Advance((uint)timing.GreetingTicks + 1);
+        Assert.Equal(6, f.Quest.Variable1);
+        Assert.Equal(0, f.Actor(Lazarus).DialogueMessageId);
+
+        foreach (var unique in new[] { RedVex, BlackJade, Lazarus }) f.Defeat(unique);
+        Assert.True(f.Quest.Completed);
+        Assert.Equal(7, f.Quest.Variable1);
+        Assert.Equal(3, f.Quest.Variable2);
+        Assert.True(f.World.Quests[DiabloQuestId].Active);
+        f.Resume();
+        Assert.Empty(f.World.CombatTargets.Values.Where(actor => actor.LevelId == Lair && f.World.IsNativeBetrayerActor(actor)));
+        Assert.Contains((ushort)369, f.World.FindLevelGeometry(15)!.NativePieceLayer);
+        Assert.True(f.Trigger(exit).Succeeded);
+        Assert.Equal((15U, enter.TriggerX + 1, enter.TriggerY + 1), (f.Player.LevelId, f.Player.PositionX, f.Player.PositionY));
+        f.Advance(12);
+        Assert.True(f.Trigger(pentagram).Succeeded);
+        Assert.Equal(16U, f.Player.LevelId);
+    }
+
+    [Fact]
+    public void StandardMultiplayerFightsOnL15WithoutLairOrMovieWait()
+    {
+        using var profile = new NativeCampaignCatacombsTests.FloorAssetFixture();
+        var f = new Campaign(Content(profile), NativeQuestMode.Multiplayer);
+        f.EnterHell();
+        Assert.Null(f.World.NativeSetLevel(Lair));
+        Assert.DoesNotContain(f.World.World!.WarpTargets, warp => warp.TargetLevelId == Lair);
+        Assert.DoesNotContain(f.World.Objects.Values, value => value.NativeObjectId == StaffStand);
+        var boss = f.Actor(Lazarus);
+        Assert.Equal(15U, boss.LevelId);
+        Assert.Equal(0, f.Actor(BlackJade).DialogueMessageId);
+        Assert.Equal(0, f.Actor(RedVex).DialogueMessageId);
+        var gate = f.Warp(15, 16);
+        Assert.False(f.Trigger(gate).Succeeded);
+        f.StandBy(boss.PositionX, boss.PositionY);
+        f.Advance(1);
+        Assert.Equal(6, f.Quest.Variable1);
+        Assert.Equal(0, boss.DialogueMessageId);
+        Assert.Contains(f.World.DrainNativeAudio(f.Player.EntityId), cue => cue.SoundId == "sfx/LazarusGreeting");
+        f.Defeat(Lazarus);
+        f.Resume();
+        Assert.True(f.Quest.Completed);
+        Assert.True(f.Trigger(gate).Succeeded);
+    }
+
+    [Fact]
+    public void Schema24CampaignCheckpointKeepsItsOriginalOpenGateOnSchema25()
+    {
+        using var old = new NativeCampaignCatacombsTests.FloorAssetFixture();
+        using var upgraded = new NativeCampaignCatacombsTests.FloorAssetFixture();
+        var f = new Campaign(Content(old, betrayer: false));
+        f.EnterHell();
+        Assert.Null(f.World.NativeSetLevel(Lair));
+        f.ResumeFrom(Content(upgraded));
+        Assert.Null(f.World.NativeSetLevel(Lair));
+        Assert.Equal(0U, f.Warp(15, 16).RequiredQuestId);
+        Assert.DoesNotContain(f.World.Objects.Values, row => row.NativeObjectId == StaffStand);
+    }
+
+    [Fact]
+    public void MissingCinematicTimingDoesNotPublishAPartialBetrayerExtension()
+    {
+        using var profile = new NativeCampaignCatacombsTests.FloorAssetFixture();
+        NativeCampaignSetLevelsTests.WriteSetLevelAssets(profile.ProfileDirectory);
+        var root = Path.Combine(profile.ProfileDirectory, AuthoritativeSetLevelAssets.DirectoryName);
+        var legacy = AuthoritativeSetLevelAssets.LoadDirectory(root).Fingerprint;
+        WriteLairInputs(profile.ProfileDirectory);
+        Assert.NotEqual(legacy, AuthoritativeSetLevelAssets.LoadDirectory(root).Fingerprint);
+        Assert.Equal(legacy, AuthoritativeSetLevelAssets.LoadDirectory(root, includeBetrayer: false).Fingerprint);
+        File.Delete(Path.Combine(root, NativeBetrayerTiming.FileName));
+        Assert.Throws<InvalidDataException>(() => AuthoritativeSetLevelAssets.LoadDirectory(root));
+    }
+
+    [Fact(Explicit = true)]
+    public void PrivateArchiveSetPiecesRunThroughProductionOwners()
+    {
+        var path = Environment.GetEnvironmentVariable("GODEVILUTION_NATIVE_SOURCE_ARCHIVE");
+        Assert.False(string.IsNullOrWhiteSpace(path));
+        using var archive = MpqArchive.Open(path);
+        using var profile = new NativeCampaignCatacombsTests.FloorAssetFixture();
+        var content = Content(profile);
+        NativeSetupBuilder.ExportSetLevels(archive, Path.Combine(HellMetadataTestFixture.RepositoryRoot(), "assets"), profile.ProfileDirectory);
+        var root = Path.Combine(profile.ProfileDirectory, AuthoritativeSetLevelAssets.DirectoryName);
+        var assets = AuthoritativeSetLevelAssets.LoadDirectory(root);
+        Assert.NotNull(assets.BetrayerTiming);
+        var map = assets.Load(NativeSetLevelRule.Betrayer, 123);
+        foreach (var (x, y) in new[] { (26, 45), (45, 46) })
+            Assert.Contains(map.Objects, obj => obj.Type == 25 && obj.Tile == new AuthoritativeCathedralPopulationPoint(x, y));
+        Assert.Contains(map.Objects, obj => obj.Type == 85 && obj.Tile == new AuthoritativeCathedralPopulationPoint(35, 36));
+        Assert.NotEqual(map.Geometry.NativePieceLayer, map.Project([], 6).NativePieceLayer);
+        VerifySinglePlayerBetrayerJourney(content);
+    }
+
+    internal static void WriteLairInputs(string profile)
+    {
+        var root = Path.Combine(profile, AuthoritativeSetLevelAssets.DirectoryName);
+        var rule = NativeSetLevelRule.Betrayer;
+        const int size = 40, cells = size * size, fine = size * 2;
+        foreach (var (name, tile) in new[] { (rule.Map, 1), (rule.Replacement!, 2) }) {
+            var bytes = new byte[2 * (2 + cells * 17)];
+            Put(0, size);
+            Put(1, size);
+            for (var index = 0; index < cells; index++) Put(2 + index, tile);
+            if (name == rule.Map) {
+                Place(26, 45, 25);
+                Place(45, 46, 25);
+                Place(26, 46, 85);
+                Place(45, 47, 85);
+                Place(35, 36, 85);
+            }
+            File.WriteAllBytes(Path.Combine(root, name), bytes);
+            void Put(int index, int value) => BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(index * 2), (ushort)value);
+            void Place(int x, int y, int id) => Put(2 + 9 * cells + (y - 16) * fine + x - 16,
+                Array.IndexOf(AuthoritativeHellPopulationLayout.ObjTypeConv, id));
+        }
+        File.WriteAllText(Path.Combine(root, NativeBetrayerTiming.FileName),
+            $"movie_ticks\tgreeting_ticks\r\n{Timing.MovieTicks}\t{Timing.GreetingTicks}\r\n");
+    }
+
+    private static ComposedContent Content(NativeCampaignCatacombsTests.FloorAssetFixture owner, bool betrayer = true)
+    {
+        var ordinary = NativeCampaignCavesTests.FullCampaignProfile(owner, Seed, betrayer);
+        return ComposedContent.Compose(BuiltInAuthoritativeGameHostAdapters.LoadCampaignContent(ordinary,
+            Path.Combine(owner.ProfileDirectory, AuthoritativeCathedralQuestPieces.SidecarDirectory),
+            Devilution.Server.Host.AuthoritativeQuestMode.Full, null)!);
+    }
+
+    private sealed class Campaign
+    {
+        private readonly DiabloGameMode gameMode;
+        private readonly NativeQuestMode questMode;
+        private readonly ComposedContent content;
+        private AuthoritativeSimulationRuntime<AuthoritativePlayerState, DiabloGameplayEvent> runtime;
+        private ulong tick = 1;
+        internal DiabloSimulation Simulation { get; private set; }
+        internal DiabloWorldState World => Simulation.WorldState;
+        internal AuthoritativePlayerState Player => runtime.Read(Hero, player => player);
+        internal AuthoritativeQuestState Quest => World.Quests[QuestId];
+
+        internal Campaign(ComposedContent content, NativeQuestMode mode = NativeQuestMode.Full)
+        {
+            this.content = content;
+            questMode = mode;
+            gameMode = mode == NativeQuestMode.Multiplayer ? DiabloGameMode.Multiplayer : DiabloGameMode.SinglePlayer;
+            var activation = Activate(content);
+            Simulation = activation.Simulation;
+            World.EnableNativeAudio();
+            var fixture = NativeTestParticipant.Parse(File.ReadAllText(Path.Combine(
+                HellMetadataTestFixture.RepositoryRoot(), "tools/native-test-heroes/warrior-l16.json")));
+            runtime = Simulation.CreateRuntime(activation.PlayerLoadouts.CreateTemplate(Hero, 0, null, null, null,
+                startingLevelId: 0, startingPositionX: 24, startingPositionY: 31, testStart: fixture.ToTestStart(Simulation.Items!, activation)));
+            runtime.Write(Hero, player => player.EntityId = 0x7000_0001);
+            World.RestoreNativeHeroTownWarpUnlocks(fixture.TownWarpUnlocks);
+        }
+
+        private DiabloContentActivation Activate(ComposedContent source)
+            => new DiabloContentBootstrap(DiabloSimulationFactory.Instance, AuthoritativeQuestPoolSelectionOrder.LegacyQuestIdSortedV1)
+                .ActivateNativeTownClass(source, 0, Seed, gameMode, questMode);
+
+        internal void EnterHell()
+        {
+            Enter(13);
+            Enter(14);
+            Enter(15);
+        }
+
+        internal AuthoritativeWarpTarget Warp(uint from, uint to)
+            => Assert.Single(World.World!.WarpTargets, value => value.SourceLevelId == from && value.TargetLevelId == to);
+
+        internal void Enter(uint level)
+        {
+            var route = Warp(Player.LevelId, level);
+            var result = Trigger(route);
+            Assert.True(result.Succeeded, $"L{route.SourceLevelId}->L{level}: {result.Failure}");
+            Advance(12);
+        }
+
+        internal DiabloWorldIntentResult Trigger(AuthoritativeWarpTarget route)
+        {
+            Place(route.TriggerX, route.TriggerY);
+            return AuthoritativeCavesRoutingTests.Commands(Simulation).ExecuteLevelTrigger(Player, ++tick, [Player]);
+        }
+
+        internal void Place(int x, int y)
+        {
+            Player.PositionX = x;
+            Player.PositionY = y;
+            Player.CurrentAction = null;
+            Player.NativeWalkPath = null;
+            Player.CombatMode = DiabloPlayerCombatMode.Stand;
+            Player.CombatModeEndTick = 0;
+        }
+
+        internal void StandBy(int x, int y)
+        {
+            var cell = DeterministicGridCrawl.FindClosestValidPosition(x, y, 1, 1, (tx, ty) =>
+                World.IsWalkable(Player.LevelId, tx, ty) && !World.IsOccupied(Player.LevelId, tx, ty, [Player], Player.EntityId));
+            Assert.NotNull(cell);
+            Place(cell.Value.X, cell.Value.Y);
+        }
+
+        internal void Advance(ulong ticks) => runtime.AdvanceTo(tick += ticks);
+        internal DiabloWorldIntentResult Execute(DiabloWorldIntent intent) => Simulation.Execute(Player, intent, ++tick, [Player]);
+
+        internal DiabloGameplayEvent SpeakToCain()
+        {
+            var cain = World.NativeTownCatalog!.Roster.Residents.Single(value => value.TownerId == 4);
+            StandBy(cain.PositionX, cain.PositionY);
+            return Assert.Single(Execute(new DiabloTalkToTownerIntent(4)).Events);
+        }
+
+        internal AuthoritativeCombatTarget Actor(int unique)
+            => Assert.Single(World.CombatTargets.Values, value => World.IsNativeBetrayerActor(value)
+                && value.NativeInitialization!.Binding.NativeUniqueId == unique);
+
+        internal void Defeat(int unique)
+        {
+            var actor = Actor(unique);
+            actor.RestoreHitPointsQ6(64, actor.MaxHitPointsQ6);
+            for (var swing = 0; swing < 20 && actor.HitPointsQ6 > 0; swing++) {
+                Player.Life = Player.LifeMaximum;
+                StandBy(actor.FuturePositionX, actor.FuturePositionY);
+                _ = Simulation.Execute(Player, new DiabloAttackIntent(actor.EntityId), ++tick, [Player]);
+                Advance(18);
+            }
+            Assert.Equal(0, actor.HitPointsQ6);
+            Advance(32);
+            Assert.Contains(actor.EntityId, World.Corpses.Keys);
+        }
+
+        internal void Resume(bool expectLairResync = false) => ResumeFrom(content, expectLairResync);
+
+        internal void ResumeFrom(ComposedContent source, bool expectLairResync = false)
+        {
+            runtime.AdvanceTo(tick);
+            var snapshot = DiabloProtocolMapper.ToProtocolSnapshot(Simulation.CaptureSnapshot(Player, tick), spells: Simulation.Spells,
+                items: Simulation.Items, levelGeometry: World.CapturePresentationLevelGeometry(), warpTargets: World.World!.WarpTargets);
+            AuthoritativeSnapshotValidator.Validate(snapshot);
+            var codec = new DiabloCohortCodec();
+            var before = Simulation.CaptureCohortState(runtime);
+            var restored = Activate(source).CohortCandidateFactory!(codec.Deserialize(codec.Serialize(before)));
+            runtime = restored.CreateRuntime();
+            Simulation = restored.Simulation;
+            World.EnableNativeAudio();
+            var after = Simulation.CaptureCohortState(runtime);
+            if (expectLairResync) {
+                // Only ResyncQuests' effective lair geometry may differ from the live checkpoint.
+                var projection = after.WorldInfrastructure.EffectiveLevels!.Single(level => level.LevelId == Lair);
+                before = before with {
+                    WorldInfrastructure = before.WorldInfrastructure with {
+                        EffectiveLevels = ReplaceLair(before.WorldInfrastructure.EffectiveLevels!, projection),
+                    },
+                    CathedralDoors = before.CathedralDoors! with {
+                        EffectiveLevels = ReplaceLair(before.CathedralDoors!.EffectiveLevels, projection),
+                    },
+                };
+            }
+            Assert.Equal(codec.Serialize(before), codec.Serialize(after));
+
+            static DiabloWorldGeometryLevelState[] ReplaceLair(IReadOnlyList<DiabloWorldGeometryLevelState> levels,
+                DiabloWorldGeometryLevelState replacement)
+                => levels.Select(level => level.LevelId == Lair ? replacement : level).ToArray();
+        }
+    }
+}

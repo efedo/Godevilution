@@ -253,7 +253,7 @@ public sealed class NativeCampaignSetLevelsTests
         }
     }
 
-    internal static string WriteSetLevelAssets(string profile)
+    internal static string WriteSetLevelAssets(string profile, bool includeBetrayer = false)
     {
         var root = Directory.CreateDirectory(Path.Combine(profile, AuthoritativeSetLevelAssets.DirectoryName)).FullName;
         foreach (var path in AuthoritativeSetLevelAssets.Paths) {
@@ -302,6 +302,7 @@ public sealed class NativeCampaignSetLevelsTests
             }
             File.WriteAllBytes(Path.Combine(root, name), bytes);
         }
+        if (includeBetrayer) NativeCampaignBetrayerTests.WriteLairInputs(profile);
         return AuthoritativeSetLevelAssets.LoadDirectory(root).Fingerprint;
     }
 

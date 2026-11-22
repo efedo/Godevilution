@@ -19,13 +19,13 @@ public static partial class AuthoritativeHellGenerator
         => GenerateCampaign(depth, dungeonSeed, entry, setPieces, retainedLevelSeed, policy, warlord: false);
 
     internal static AuthoritativeHellGenerationResult GenerateCampaign(int depth, uint dungeonSeed, AuthoritativeHellEntry entry,
-        AuthoritativeHellSetPieceCatalog? setPieces, uint? retainedLevelSeed, AuthoritativeHellGenerationPolicy policy, bool warlord)
+        AuthoritativeHellSetPieceCatalog? setPieces, uint? retainedLevelSeed, AuthoritativeHellGenerationPolicy policy, bool warlord, bool multiplayerQuests = false)
     {
         ValidateInputs(depth, entry, policy);
         if (depth == 16 && setPieces is null) throw new InvalidDataException("L16 requires setup-owned Diablo quad inputs.");
         // Playable quest-disabled runs open the L15 pentagram without completing Betrayer.
         // Literal native comparisons retain the original quest-gated default policy.
-        return new GenerationState(depth, dungeonSeed, entry, setPieces, retainedLevelSeed, warlord, false,
+        return new GenerationState(depth, dungeonSeed, entry, setPieces, retainedLevelSeed, warlord, multiplayerQuests,
             policy == AuthoritativeHellGenerationPolicy.QuestDisabledOpenHellStairs).Run();
     }
 

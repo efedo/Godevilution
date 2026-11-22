@@ -197,15 +197,16 @@ public sealed class NativeTownLauncherContractTests
                     param($AcceptancePhase, $SessionDirectory, $QuestStage, $QuestMode, $QuestSeed, $QuitAfterSeconds, $TestParticipantPath, $QuestSetLevel)
                     $case.Calls++
                     $journey = $AcceptancePhase -eq 'NativeQuestJourney'
-                    if ($journey -and $QuestStage -in @('Cathedral', 'Catacombs', 'Caves', 'SetLevels', 'Hell')) {
+                    if ($journey -and $QuestStage -in @('Cathedral', 'Catacombs', 'Caves', 'SetLevels', 'Hell', 'Betrayer')) {
                         $expectedHero = switch ($QuestStage) {
                             Hell { 'warrior-l16.json' }
+                            Betrayer { 'warrior-l16.json' }
                             Caves { 'warrior-l12.json' }
                             default { 'warrior-l8.json' }
                         }
                         if ([IO.Path]::GetFileName($TestParticipantPath) -ne $expectedHero) { throw 'The quest stage lost its combat hero.' }
                     } elseif ($TestParticipantPath) { throw 'Unexpected combat hero argument.' }
-                    if ($QuestStage -eq 'Hell' -and ($env:GODEVILUTION_NATIVE_DEPTH_CAVES -ne '1' -or
+                    if ($QuestStage -in @('Hell', 'Betrayer') -and ($env:GODEVILUTION_NATIVE_DEPTH_CAVES -ne '1' -or
                         $env:GODEVILUTION_NATIVE_MISSILE_PACK -ne 'test-missiles')) {
                         throw 'The Hell quest launcher did not enable deep content and stage the missile pack.'
                     }
@@ -230,9 +231,11 @@ public sealed class NativeTownLauncherContractTests
                     }
                     $phase = $AcceptancePhase.ToLowerInvariant()
                     $passed = if ($journey) { $case.JourneyPassed } else { $case.ResumePassed }
-                    @{ Passed = $passed; Killed = $true; Reward = 'quest reward' } | ConvertTo-Json |
+                    $step = switch ($case.Calls) { 1 { 'before-greeting' } 2 { 'after-kill' } 3 { 'pentagram' } }
+                    if ($case.WrongCheckpoint -and $case.Calls -eq 2) { $step = 'before-greeting' }
+                    @{ Passed = $passed; Step = $step; Killed = $true; Reward = 'quest reward' } | ConvertTo-Json |
                         Set-Content -LiteralPath (Join-Path $SessionDirectory ($phase + '.json'))
-                    $id = if ($journey) { 101 } else { $case.ResumeHost }
+                    $id = if ($journey) { 101 } elseif ($case.Calls -eq 3 -and !$case.RepeatHost) { 103 } else { $case.ResumeHost }
                     @{ HostProcessId = $id; HostStartedUtc = '2026-01-01T00:00:00Z' } | ConvertTo-Json |
                         Set-Content -LiteralPath (Join-Path $SessionDirectory ($phase + '-processes.json'))
                     $script:LASTEXITCODE = 0
@@ -250,7 +253,11 @@ public sealed class NativeTownLauncherContractTests
                     @{ Name = 'Catacombs with missing quest maps'; Catacombs = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 0; Pass = $false; Calls = 0 },
                     @{ Name = 'Set-level setup and cold resume'; SetLevels = $true; Schema = 23; Maps = 'maps'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 2; Pass = $true; Calls = 0 },
                     @{ Name = 'Set levels on schema 22'; SetLevels = $true; Schema = 22; Maps = 'maps'; ExpectedCalls = 0; Pass = $false; Calls = 0 },
-                    @{ Name = 'Set levels with no maps'; SetLevels = $true; Schema = 23; ExpectedCalls = 0; Pass = $false; Calls = 0 }
+                    @{ Name = 'Set levels with no maps'; SetLevels = $true; Schema = 23; ExpectedCalls = 0; Pass = $false; Calls = 0 },
+                    @{ Name = 'Betrayer with both cold resumes'; Betrayer = $true; Schema = 25; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 3; Pass = $true; Calls = 0 },
+                    @{ Name = 'Betrayer before schema 25'; Betrayer = $true; Schema = 24; ExpectedCalls = 0; Pass = $false; Calls = 0 },
+                    @{ Name = 'Betrayer omitted post-kill checkpoint'; Betrayer = $true; Schema = 25; WrongCheckpoint = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 2; Pass = $false; Calls = 0 },
+                    @{ Name = 'Betrayer reused the post-kill host'; Betrayer = $true; Schema = 25; RepeatHost = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 3; Pass = $false; Calls = 0 }
                 )) {
                     $sessionDirectory = Join-Path $profileRoot ('sessions/quest-test-' + [guid]::NewGuid().ToString('N'))
                     $QuestStage = {{QuotePowerShell(stage)}}
@@ -276,8 +283,14 @@ public sealed class NativeTownLauncherContractTests
                         $setupState = [pscustomobject]@{ schemaVersion = $case.Schema; profileDirectory = $profileRoot
                             setLevelFingerprint = $case.Maps }
                     }
+                    if ($case.Betrayer) {
+                        $QuestStage = 'Betrayer'
+                        $setupState = [pscustomobject]@{ schemaVersion = $case.Schema; profileDirectory = $profileRoot
+                            setLevelFingerprint = 'maps'; missilePack = 'test-missiles' }
+                    }
                     $questOptions = Resolve-NativeQuestJourneyOptions $QuestStage 'pooled' 0 $false $false $QuestSetLevel
                     $QuestSeed = $questOptions.Seed; $QuestMode = $questOptions.Mode
+                    if ($case.Betrayer -and $QuestMode -ne 'full') { throw 'Betrayer needs a full campaign by default.' }
                     if ($case.ExpectedCalls -gt 0) { [IO.Directory]::CreateDirectory($sessionDirectory) | Out-Null }
                     $arguments = @{ SessionDirectory = $sessionDirectory }
                     $failure = $null

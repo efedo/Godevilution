@@ -1,4 +1,6 @@
 using Devilution.Data;
+using Devilution.Client.PresentationAssets;
+using Devilution.Protocol;
 using Devilution.Diablo;
 using Devilution.Protocol.V1;
 using Devilution.Server.Host;
@@ -12,6 +14,25 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed class NativeLairMovieTests : LiveAuthoritativeTestBase
 {
     private static uint Lair => AuthoritativeSetLevelMapCatalog.GetRuntimeLevelId(5, activeMap: true);
+
+    [Theory]
+    [InlineData(GameMode.SinglePlayer, true)]
+    [InlineData(GameMode.Multiplayer, false)]
+    public void OnlySinglePlayerShowsTheMovieOnceDuringTheAdmittedGreeting(GameMode gameMode, bool plays)
+    {
+        var movie = new NativeBetrayerMovieCue();
+        var snapshot = new Snapshot();
+        snapshot.Players.Add(new PlayerSnapshot { LevelId = Lair });
+        snapshot.LevelGeometry.Add(new LevelGeometrySnapshot { LevelId = Lair, NativeSetLevel = new() { RenderDepth = 1 } });
+        var quest = new QuestSnapshot { QuestId = NativeSetLevelPresentation.BetrayerQuestId, Initial = false, Variable1 = 4 };
+        snapshot.Quests.Add(quest);
+        Assert.False(movie.Observe(snapshot, gameMode));
+        quest.Variable1 = 5;
+        Assert.Equal(plays, movie.Observe(snapshot, gameMode));
+        Assert.False(movie.Observe(snapshot, gameMode));
+        quest.Variable1 = 6;
+        Assert.False(new NativeBetrayerMovieCue().Observe(snapshot, gameMode));
+    }
 
     [Fact]
     public void ShippedLairDeclaresMetadataButHasNoPlayableQuestEncounter()

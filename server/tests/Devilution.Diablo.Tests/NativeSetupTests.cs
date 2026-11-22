@@ -141,7 +141,7 @@ public sealed class NativeSetupTests : IDisposable
         HellMetadataTestFixture.WriteSidecar(profile);
         NativeCampaignCathedralTests.WriteQuestPack(profile);
         var catacombsQuests = NativeCampaignCatacombsTests.WriteSyntheticMaps(profile);
-        var setLevels = NativeCampaignSetLevelsTests.WriteSetLevelAssets(profile);
+        var setLevels = NativeCampaignSetLevelsTests.WriteSetLevelAssets(profile, includeBetrayer: true);
         var packs = NativeSetupWorldArtFixture.Folders.Select((folder, i) => {
             var directory = Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), folder, "setup-0123456789abcdef");
             NativeSetupWorldArtFixture.Write(directory, i);
@@ -158,13 +158,17 @@ public sealed class NativeSetupTests : IDisposable
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         File.WriteAllText(statePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         Assert.Equal(profile, NativeSetupBuilder.TryReuse(setup, repository, fingerprint)!.ProfileDirectory);
+        var betrayerTiming = Path.Combine(profile, AuthoritativeSetLevelAssets.DirectoryName, NativeBetrayerTiming.FileName);
+        File.Delete(betrayerTiming);
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        Assert.Equal(setLevels, NativeCampaignSetLevelsTests.WriteSetLevelAssets(profile, includeBetrayer: true));
         var setMap = Path.Combine(profile, AuthoritativeSetLevelAssets.DirectoryName, "foulwatr.dun");
         File.Delete(setMap);
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
-        Assert.Equal(setLevels, NativeCampaignSetLevelsTests.WriteSetLevelAssets(profile));
+        Assert.Equal(setLevels, NativeCampaignSetLevelsTests.WriteSetLevelAssets(profile, includeBetrayer: true));
         File.WriteAllBytes(setMap, [0, 0, 0, 0]);
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
-        NativeCampaignSetLevelsTests.WriteSetLevelAssets(profile);
+        NativeCampaignSetLevelsTests.WriteSetLevelAssets(profile, includeBetrayer: true);
         NativeSetupUiFixture.Write(repository, missing: "levels/l3data/l3pwater.pal");
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         NativeSetupUiFixture.Write(repository);

@@ -499,6 +499,14 @@ public static class AuthoritativeCathedralEncounterGenerator
 					PlaceMonster(FindBestiaryType(placement.Type), placement.Tile);
 					activeMonsterCount++;
 				}
+			if (input.HellLayout is { BetrayerMultiplayer: true } betrayer) {
+				PlaceBetrayerUniques(betrayer.BetrayerTile(3, 6), betrayer.BetrayerTile(5, 3),
+					betrayer.BetrayerTile(5, 9), multiplayerQuests: true);
+				foreach (var (type, tile) in betrayer.BetrayerMonsters()) {
+					PlaceMonster(FindBestiaryType(type), tile);
+					activeMonsterCount++;
+				}
+			}
 			if (input.Population.QuestSites is { } sites) PlaceQuestMonsters(sites);
 			if (input.CatacombsMapActors is { } actors)
 				foreach (var (type, tile) in actors) {
@@ -521,7 +529,26 @@ public static class AuthoritativeCathedralEncounterGenerator
 			if (dungeon.Rule.Id == 1)
 				PlaceUnique(input.OrderedUniqueDefinitions.Single(row => row.NativeUniqueId == 1),
 					FindBestiaryType(50), new(35, 47));
+			if (dungeon.Rule.Id == 5)
+				PlaceBetrayerUniques(new(32, 46), new(40, 45), new(38, 49), multiplayerQuests: false);
 			return Capture();
+		}
+
+		// monsters.cpp PlaceQuestMonsters / GetUniqueMonstPosition.
+		private void PlaceBetrayerUniques(AuthoritativeCathedralPopulationPoint lazarus,
+			AuthoritativeCathedralPopulationPoint redVex, AuthoritativeCathedralPopulationPoint blackJade, bool multiplayerQuests)
+		{
+			PlaceBetrayer(AuthoritativeBetrayer.Lazarus, AuthoritativeBetrayer.LazarusType, lazarus);
+			PlaceBetrayer(AuthoritativeBetrayer.RedVex, AuthoritativeBetrayer.GuardType, redVex);
+			PlaceBetrayer(AuthoritativeBetrayer.BlackJade, AuthoritativeBetrayer.GuardType, blackJade);
+
+			void PlaceBetrayer(int id, int type, AuthoritativeCathedralPopulationPoint tile)
+			{
+				var slot = activeMonsterIds[activeMonsterCount];
+				PlaceUnique(input.OrderedUniqueDefinitions.Single(row => row.NativeUniqueId == id), FindBestiaryType(type), tile);
+				if (multiplayerQuests && id != AuthoritativeBetrayer.Lazarus)
+					monsterSlots[slot] = monsterSlots[slot] with { TalkMessage = -1, Goal = NormalGoal };
+			}
 		}
 
 		private AuthoritativeCathedralEncounterResult Capture()

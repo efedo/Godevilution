@@ -98,7 +98,7 @@ public sealed partial record DiabloCohortState
     }
 
     private bool HasSetLevelBacking(uint level)
-        => NativeSetLevelRule.Rules.Any(rule => rule.LevelId == level)
+        => NativeSetLevelRule.All.Any(rule => rule.LevelId == level)
             && Geometry?.Levels?.Any(backing => backing.LevelId == level) == true;
 
     private bool IsOwnedNativeActionLevel(uint level, IReadOnlySet<uint> ordinaryLevels)

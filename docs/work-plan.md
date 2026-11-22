@@ -205,7 +205,7 @@ Batch contracts are in [the quest campaign plan](ai/quest-campaign-plan.md). Q1 
 - Q4. Implemented Leoric's tomb, Poisoned Water and the Chamber of Bone with exact returns and cold resume (setup schema 23). Milestone journeys remain open.
 - Q5. Anvil of Fury and Black Mushroom wired into the Caves campaign. Live milestone pending.
 - Q6. Warlord of Blood and Lachdanan implemented in the Hell campaign. Both seeded milestone journeys are pending.
-- Q7. Lazarus, the Vile Betrayer lair and the L15 gate.
+- Q7. Lazarus's staff, lair and L15 gate implemented with native movie and greeting cues and standard multiplayer on L15 (setup schema 25). Milestone journey pending.
 - Q8. Diablo, ending and the normal-launch Town-to-Diablo exit.
 
 ### Open items
@@ -221,7 +221,7 @@ Batch contracts are in [the quest campaign plan](ai/quest-campaign-plan.md). Q1 
 - **Sound and music. Implemented.** Native gameplay and interface cues, streamed music, movie audio, Town greetings and per-resident gossip.
 - **Original menu options. Implemented.** The temporary interface supports the original Options, main, hero and game flows. Host-dependent settings follow their advertised capabilities.
 
-The full Town-to-Diablo playthrough, paired native/Godot rendering comparisons and final native menu styling remain open. Lazarus movie playback depends on the quest encounter and greeting.
+The full Town-to-Diablo playthrough, paired native/Godot rendering comparisons and final native menu styling remain open.
 
 ## Working rules
 

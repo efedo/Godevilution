@@ -99,7 +99,7 @@ public partial class WorldPresentation
         }
         var preLightChanged = RefreshCavePreLight(player.LevelId);
         var changed = false;
-        NativeDungeonLightSources.CollectKnown(snapshot, player.LevelId, Math.Floor(tick), dungeonSources, localVisualPosition, currentLevel.Blocked, currentLevel.Width, dungeonSourceIds);
+        NativeDungeonLightSources.CollectKnown(snapshot, player.LevelId, Math.Floor(tick), dungeonSources, localVisualPosition, currentLevel.Blocked, currentLevel.Width, dungeonSourceIds, nativePortalPresentation);
         var sources = CollectionsMarshal.AsSpan(dungeonSources);
         var ids = CollectionsMarshal.AsSpan(dungeonSourceIds);
         var identitiesChanged = !ids.SequenceEqual(CollectionsMarshal.AsSpan(previousDungeonSourceIds));

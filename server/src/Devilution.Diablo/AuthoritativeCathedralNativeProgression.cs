@@ -91,6 +91,7 @@ internal sealed class AuthoritativeCathedralNativeProgression
     internal Func<DiabloContentActivation>? BeforeSetLevels { get; init; }
     internal Func<DiabloContentActivation>? BeforeLeoricQuestSplit { get; init; }
     internal Func<DiabloContentActivation>? BeforeCatacombsQuests { get; init; }
+    internal Func<DiabloContentActivation>? BeforeBetrayer { get; init; }
     /** The trusted monster missile mappings Catacombs floors admit with. */
     internal AuthoritativeMonsterMissileCatalog? DungeonMissiles { get; init; }
     internal string Fingerprint { get; }

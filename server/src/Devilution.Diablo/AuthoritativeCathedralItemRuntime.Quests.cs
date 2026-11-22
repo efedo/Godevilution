@@ -5,11 +5,17 @@ public partial class AuthoritativeCathedralItemRuntime
     internal AuthoritativeCathedralItemDeathTransaction PrepareQuestSign(uint levelId,
         int x, int y, uint randomState, AuthoritativeCathedralItemOccupancyContext occupancy,
         AuthoritativeCathedralThemeItemPlayerContext player)
+        => PrepareFixedQuestDrop(levelId, x, y, randomState, occupancy, player, AuthoritativeCathedralQuestItems.Sign,
+            AuthoritativeNativeDungeonFamilyContext.Cathedral(4));
+
+    internal AuthoritativeCathedralItemDeathTransaction PrepareFixedQuestDrop(uint levelId, int x, int y, uint randomState,
+        AuthoritativeCathedralItemOccupancyContext occupancy, AuthoritativeCathedralThemeItemPlayerContext player,
+        int itemIndex, AuthoritativeNativeDungeonFamilyContext family)
     {
-        var policy = profile.ItemPolicy with { Depth = 4, CurrentDungeonLevel = 4 };
+        var policy = profile.ItemPolicy with { Depth = family.Depth, CurrentDungeonLevel = family.Depth };
         var request = new AuthoritativeCathedralThemeItemWorldRequest(BuildWorldState(levelId, occupancy),
             profile.ItemCatalog, policy, randomState, x, y, OnlyGood: false, PreGenerate: false, Player: player);
-        var loot = AuthoritativeCathedralThemeItemWorldGenerator.CreateQuestItem(request, AuthoritativeCathedralQuestItems.Sign);
+        var loot = AuthoritativeCathedralThemeItemWorldGenerator.CreateQuestItem(request, itemIndex, family: family);
         return PrepareQuestOrDeathLoot(GetLevel(levelId), AuthoritativeCathedralMonsterLootGenerator.FromWorld(loot, randomState));
     }
 

@@ -37,6 +37,7 @@ public sealed record AuthoritativeCathedralMonsterLootRequest(
     internal bool GharbadGift { get; init; }
     internal bool ReplacesLootWithBrain { get; init; }
     internal bool SetLevelKing { get; init; }
+    internal bool BetrayerEncounter { get; init; }
 }
 
 /** Detached result of one bounded ordinary Cathedral death-time loot branch. */
@@ -376,9 +377,13 @@ public static class AuthoritativeCathedralMonsterLootGenerator
             && request.Unique?.NativeUniqueId == AuthoritativeCatacombsQuestAssets.ZharUnique;
         var hellQuestLoot = request.CampaignMode is not null && (request.Policy.Depth, request.Unique?.NativeUniqueId)
             is (13, AuthoritativeHellQuests.WarlordUnique) or (14, AuthoritativeHellQuests.LachdananUnique);
+        var betrayerLoot = request.BetrayerEncounter && request.Policy.Depth == 15
+            && (request.MonsterId, request.Unique?.NativeUniqueId) is
+                (AuthoritativeBetrayer.LazarusType, AuthoritativeBetrayer.Lazarus)
+                or (AuthoritativeBetrayer.GuardType, AuthoritativeBetrayer.RedVex or AuthoritativeBetrayer.BlackJade);
         if (request.Unique is not null
             && (request.Unique.NativeUniqueId is < 0 or >= 100
-                || request.Unique.QuestOnly && !cathedralQuestLoot && !zharLoot && !hellQuestLoot
+                || request.Unique.QuestOnly && !cathedralQuestLoot && !zharLoot && !hellQuestLoot && !betrayerLoot
                     && !(request.MonsterId == 50 && request.Unique.NativeUniqueId == 1
                         && (request.SetLevelKing || request.Policy.Depth == 3 && request.CampaignMode == NativeQuestMode.Multiplayer))
                 || request.Unique.NativeUniqueId is HorkDemonUniqueId or DefilerUniqueId or NaKrulUniqueId

@@ -12,16 +12,23 @@ internal sealed class AuthoritativeHellNativeDepths
     internal IReadOnlyList<AuthoritativeLevel> Levels { get; }
     internal string Fingerprint { get; }
     internal uint Seed { get; }
+    internal AuthoritativeCathedralPoint? BetrayerEntrance { get; }
+    private readonly bool hasBetrayer;
 
     internal AuthoritativeHellNativeDepths(AuthoritativeHellPopulationMetadata metadata, uint seed = DungeonSeed, AuthoritativeNativeCampaign? campaign = null)
     {
         Seed = seed;
+        hasBetrayer = campaign?.UsesBetrayer == true;
         var levels = new List<AuthoritativeLevel>();
         (AuthoritativeCathedralPoint Trigger, AuthoritativeCathedralPoint Entry)? warp = null;
         foreach (var depth in NativeDungeonFamilies.Hell.Depths) {
             var warlord = AuthoritativeHellQuests.HasWarlord(campaign, depth);
+            var betrayerFloor = hasBetrayer && depth == 15;
+            var multiplayerQuests = betrayerFloor && campaign!.Mode == NativeQuestMode.Multiplayer;
             var generation = AuthoritativeHellGenerator.GenerateCampaign(depth, campaign?.SeedForDepth(depth) ?? Seed,
-                AuthoritativeHellEntry.Main, metadata.SetPieces, null, RoutingPolicy, warlord);
+                AuthoritativeHellEntry.Main, metadata.SetPieces, null,
+                betrayerFloor ? AuthoritativeHellGenerationPolicy.QuestDisabledOriginalDiabloStairs : RoutingPolicy,
+                warlord, multiplayerQuests);
             var level = AuthoritativeHellGeometryMaterializer.Materialize((uint)depth, generation, metadata,
                 AuthoritativeNativeDungeonStairs.Symbol(depth), RoutingPolicy).Level;
             var main = generation.EntryPosition;
@@ -29,9 +36,19 @@ internal sealed class AuthoritativeHellNativeDepths
             var previous = generation.StairsDown is { } down
                 ? new AuthoritativeCathedralPoint(16 + 2 * down.X + (depth == 15 ? 6 : 7), 16 + 2 * down.Y + (warlord ? 7 : 5)) : main;
             var up = Find(level, 82);
-            var next = depth == 16 ? up : Find(level, depth == 15 ? (ushort)369 : (ushort)119);
+            var downLevel = betrayerFloor
+                ? AuthoritativeHellGeometryMaterializer.OpenPentagram((uint)depth, generation, metadata, level.StableSymbol)
+                : level;
+            var next = depth == 16 ? up : Find(downLevel, depth == 15 ? (ushort)369 : (ushort)119);
+            if (betrayerFloor && !multiplayerQuests) {
+                var gate = generation.StairsDown!.Value;
+                // level_l4.cpp GenerateLevel: L4PENTA's 98 is the north tile, one mega tile in.
+                BetrayerEntrance = new(18 + 2 * gate.X, 18 + 2 * gate.Y);
+            }
             routes.Add((uint)depth, new(up, next, main, previous));
-            var arrivals = new List<AuthoritativeCathedralPoint> { main, previous };
+            var arrivals = new List<AuthoritativeCathedralPoint> { main };
+            if (!downLevel.IsWalkable(previous.X, previous.Y))
+                throw new InvalidDataException("A native Hell arrival from below must be walkable.");
             if (generation.TownWarpStairs is { } origin) {
                 warp = (Find(level, 421), new(16 + 2 * origin.X + 6, 16 + 2 * origin.Y + 6));
                 arrivals.Add(warp.Value.Entry);
@@ -51,6 +68,14 @@ internal sealed class AuthoritativeHellNativeDepths
     internal IReadOnlyList<AuthoritativeWarpTarget> CreateWarps(AuthoritativeCathedralLevel1RoutePoints level12, bool multiplayer)
     {
         var warps = AuthoritativeNativeDungeonStairs.Create(NativeDungeonFamilies.Hell, routes, level12);
+        if (hasBetrayer) {
+            var slot = warps.FindIndex(warp => warp.SourceLevelId == 15 && warp.TargetLevelId == 16);
+            var gate = warps[slot];
+            warps[slot] = new(gate.WarpId, gate.SourceLevelId, gate.TriggerX, gate.TriggerY,
+                gate.TargetLevelId, gate.TargetX, gate.TargetY, AuthoritativeBetrayer.QuestId, requiredQuestCompleted: true) {
+                StableSymbol = gate.StableSymbol,
+            };
+        }
         // Native CheckTriggers: Hell's multiplayer shortcut needs clvl 17; CreateTown returns at (41,81).
         warps.Add(new(1205, 0, 41, 80, 13, townWarp.Entry.X, townWarp.Entry.Y) {
             StableSymbol = "town_warp_to_hell_depth_13", RequiredCharacterLevel = multiplayer ? 17U : 0U,

@@ -82,7 +82,7 @@ public sealed class NativeSetupProfilePublicationTests : IDisposable
         HellMetadataTestFixture.WriteSidecar(profile);
         NativeCampaignCathedralTests.WriteQuestPack(profile);
         NativeCampaignCatacombsTests.WriteSyntheticMaps(profile);
-        NativeCampaignSetLevelsTests.WriteSetLevelAssets(profile);
+        NativeCampaignSetLevelsTests.WriteSetLevelAssets(profile, includeBetrayer: true);
         return profile;
     }
 

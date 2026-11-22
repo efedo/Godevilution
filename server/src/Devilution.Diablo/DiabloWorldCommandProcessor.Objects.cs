@@ -20,7 +20,7 @@ public sealed partial class DiabloWorldCommandProcessor
         var setLevel = world.NativeSetLevel(@object.LevelId);
         var nativeOperation = world.OwnsNativePopulationLevel(@object.LevelId)
             && world.CanOperateNativeObject(@object)
-            || setLevel is not null && Devilution.Domain.NativeSetLevelPresentation.CanOperate(@object.NativeObjectId, @object.Activated);
+            || setLevel is not null && Devilution.Domain.NativeSetLevelPresentation.CanOperate(@object.NativeObjectId, @object.Activated, @object.LevelId);
         if (setLevel is not null && Devilution.Domain.NativeSetLevelPresentation.IsDoor(@object.NativeObjectId)) {
             if (@object.LevelId != player.LevelId || requireAdjacent
                 && DeterministicGridMetrics.ChebyshevDistance(@object.PositionX, @object.PositionY, player.PositionX, player.PositionY) > 1)
@@ -45,6 +45,13 @@ public sealed partial class DiabloWorldCommandProcessor
         }
         if (!world.CanOperateNativeObject(@object))
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
+        if (world.NativeBetrayerQuest is not null) {
+            if (setLevel?.Dungeon.Rule.Id == 5 && @object.NativeObjectId == 25)
+                return OperateBetrayerBook(player, @object, participants, applyEffects);
+            if (@object.LevelId == 15 && @object.NativeObjectId == AuthoritativeBetrayer.StaffStand
+                && @object.QuestId == AuthoritativeBetrayer.QuestId)
+                return OperateLazarusStand(player, @object, participants, applyEffects);
+        }
         if (setLevel is not null && @object.NativeObjectId is 5 or 6 or 7)
             return OperateSetLevelChest(setLevel, @object, player, participants, applyEffects);
         if (TryOperateNativeObject(player, @object, participants, applyEffects, appliedTick, out var nativeResult)) {
@@ -435,24 +442,7 @@ public sealed partial class DiabloWorldCommandProcessor
             ?.Level
             ?? 0;
         if (spell.ProjectileBehavior == AuthoritativeProjectileBehavior.Phasing) {
-            world.Projectiles.Add(
-                projectileEntityId,
-                new AuthoritativeProjectile(
-                    projectileEntityId,
-                    sourceEntityId,
-                    0,
-                    spell.SpellId,
-                    player.LevelId,
-                    sourceX,
-                    sourceY,
-                    targetX,
-                    targetY,
-                    0,
-                    spell.DamageType,
-                    0,
-                    checked((uint)spell.ProjectileLifetime)) {
-                    Behavior = AuthoritativeProjectileBehavior.Phasing,
-                });
+            SpawnObjectPhasing(player, spell, projectileEntityId, sourceEntityId, sourceX, sourceY, targetX, targetY);
             return;
         }
 
@@ -808,6 +798,30 @@ public sealed partial class DiabloWorldCommandProcessor
                 && (state.Magical == 0 || state.Identified)
                 && (state.Flags & flag) != 0;
         });
+    }
+
+
+    private void SpawnObjectPhasing(AuthoritativePlayerState player, AuthoritativeSpellDefinition spell,
+        uint projectileId, uint sourceId, int sourceX, int sourceY, int targetX, int targetY)
+    {
+        world.Projectiles.Add(
+            projectileId,
+            new AuthoritativeProjectile(
+                projectileId,
+                sourceId,
+                0,
+                spell.SpellId,
+                player.LevelId,
+                sourceX,
+                sourceY,
+                targetX,
+                targetY,
+                0,
+                spell.DamageType,
+                0,
+                checked((uint)spell.ProjectileLifetime)) {
+                Behavior = AuthoritativeProjectileBehavior.Phasing,
+            });
     }
 
 }

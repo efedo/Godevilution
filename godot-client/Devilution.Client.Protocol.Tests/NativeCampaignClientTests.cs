@@ -28,24 +28,31 @@ public sealed class NativeCampaignClientTests
         Assert.Empty(recipe.NewGameCampaignArguments(LocalGameStart.Load, mode, enableNativeCampaign: true));
     }
 
-    [Fact]
-    public void HarlequinCrestKeepsItsNativeArmorCurseAndMalformedValuesAreRefused()
+    [Theory]
+    [InlineData(116U, 13, 5, -3)]
+    [InlineData(144U, 141, 48, -8)]
+    [InlineData(2164U, 139, 50, -10)]
+    [InlineData(2165U, 140, 50, -10)]
+    [InlineData(162U, 65, 75, -10)]
+    [InlineData(162U, 65, 75, -6)]
+    public void NativeUniqueArmorCurseIsAdmittedWithItsExactIdentity(uint stableId, int itemIndex, int uniqueId, int armorClass)
     {
         var frame = new Snapshot {
             Tick = 1, Players = { new PlayerSnapshot { EntityId = 7 } },
             WorldItems = { new WorldItemSnapshot {
                 EntityId = 10, State = new ItemStateSnapshot {
-                    ItemIndex = 13, StableItemId = 116, Magical = 2, UniqueId = 5, ArmorClass = -3,
-                    BaseName = "Harlequin Crest", IdentifiedName = "Harlequin Crest", NativeCursorGraphic = 81,
+                    ItemIndex = itemIndex, StableItemId = stableId, Magical = 2, UniqueId = uniqueId, ArmorClass = armorClass,
+                    BaseName = "Item", IdentifiedName = "Unique Item", NativeCursorGraphic = 81,
                     InventoryWidth = 2, InventoryHeight = 2,
                 },
             } },
         };
         var model = new AuthoritativeClientModel();
         model.Apply(new AuthoritativeClientMessage(Snapshot: frame));
-        Assert.Equal(-3, Assert.Single(model.Snapshot!.WorldItems).State.ArmorClass);
+        Assert.Equal(armorClass, Assert.Single(model.Snapshot!.WorldItems).State.ArmorClass);
         foreach (var corrupt in new Action<ItemStateSnapshot>[] {
-            item => item.ArmorClass = -4, item => item.ItemIndex = 12, item => item.UniqueId = 4,
+            item => item.ArmorClass = -11, item => item.ItemIndex = itemIndex + 1,
+            item => item.UniqueId = uniqueId + 1, item => item.StableItemId = stableId + 1, item => item.Magical = 1,
         }) {
             var invalid = frame.Clone();
             invalid.Tick++;

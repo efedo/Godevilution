@@ -436,9 +436,10 @@ public static class AuthoritativeCathedralThemeItemWorldGenerator
     }
 
     internal static AuthoritativeCathedralThemeItemWorldResult CreateQuestItem(
-        AuthoritativeCathedralThemeItemWorldRequest request, int itemIndex, int uniqueId = -1)
+        AuthoritativeCathedralThemeItemWorldRequest request, int itemIndex, int uniqueId = -1,
+        AuthoritativeNativeDungeonFamilyContext? family = null)
         => CreateCore(request, new(itemIndex, request.RandomState), request.Policy.Depth, 0,
-            AuthoritativeNativeDungeonFamilyContext.Cathedral(request.Policy.Depth),
+            family ?? AuthoritativeNativeDungeonFamilyContext.Cathedral(request.Policy.Depth),
             fixedQuestItem: true, uniqueId: uniqueId);
 
     internal static AuthoritativeCathedralThemeItemWorldResult CreateCavesQuestItem(

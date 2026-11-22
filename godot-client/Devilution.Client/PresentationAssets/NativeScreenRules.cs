@@ -191,6 +191,25 @@ internal sealed class NativeLoadFade
 
 internal readonly record struct NativeScreenCues(bool Death, bool Ending);
 
+internal sealed class NativeBetrayerMovieCue
+{
+    private bool played;
+
+    // LazarusAi's movie is a single-player presentation of the authoritative stage-5 edge.
+    public bool Observe(Snapshot? snapshot, GameMode mode)
+    {
+        if (played || mode != GameMode.SinglePlayer || snapshot?.Players.FirstOrDefault()?.LevelId
+                != Devilution.Protocol.NativeSetLevelPresentation.BetrayerLevelId
+            || !snapshot.Quests.Any(quest => quest.QuestId == Devilution.Protocol.NativeSetLevelPresentation.BetrayerQuestId
+                && quest is { Initial: false, Unavailable: false, Completed: false, Variable1: 5 })
+            || !snapshot.LevelGeometry.Any(level => level.NativeSetLevel is not null
+                && level.LevelId == Devilution.Protocol.NativeSetLevelPresentation.BetrayerLevelId))
+            return false;
+        played = true;
+        return true;
+    }
+}
+
 internal sealed class NativeScreenOutcomes
 {
     private const ulong DiabloDeathUpdates = 140; // monsters.cpp MonsterDeath's Diablo branch.

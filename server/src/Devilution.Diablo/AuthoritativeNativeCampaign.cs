@@ -50,6 +50,8 @@ internal sealed class AuthoritativeNativeCampaign
     internal bool CathedralQuestsEnabled { get; set; }
     internal bool CatacombsQuestsEnabled { get; set; }
     internal bool SetLevelsEnabled { get; set; }
+    internal NativeBetrayerTiming? Betrayer { get; set; }
+    internal bool UsesBetrayer => Betrayer is not null && IsSelected(AuthoritativeBetrayer.QuestId);
     internal bool LegacyLeoricQuest { get; init; }
     internal uint LeoricQuestId => LegacyLeoricQuest ? 3001 : NativeSetLevelRule.LeoricQuest;
 

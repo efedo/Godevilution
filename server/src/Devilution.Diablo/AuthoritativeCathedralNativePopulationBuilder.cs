@@ -336,6 +336,8 @@ internal static class AuthoritativeCathedralNativePopulationBuilder
                     || includeUniqueLoot && item.ItemType == 0 && item.MiscId == 24))
             .Select(item => item.NativeItemIndex)
             .ToHashSet();
+        if (familyContext is { Depth: 15 } && contentItems.NativeQuestRewardAliases.ContainsKey(AuthoritativeBetrayer.StaffIndex))
+            requiredIndexes.Add(AuthoritativeBetrayer.StaffIndex);
         if (includeCompleteAllowlist)
             requiredIndexes.UnionWith(itemSidecars.Semantics.Keys);
         requiredIndexes.Add(0); // Native gold generation resolves this canonical raw item independently of DropRate.

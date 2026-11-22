@@ -283,6 +283,8 @@ public sealed partial class DiabloWorldState
             "missile-blocked");
         var mutationIds = ValidateCohortMutationIds(state.ActiveWorldMutationIds);
         var effectiveLevels = ValidateCohortEffectiveLevels(state.EffectiveLevels);
+        if (effectiveLevels.TryGetValue(Devilution.Domain.NativeSetLevelPresentation.BetrayerLevelId, out var lair))
+            RestoreBetrayerMapPhase(lair);
 
         fallbackBlockedCells.Clear();
         fallbackBlockedCells.UnionWith(blockedCells);
@@ -619,6 +621,7 @@ public sealed partial class DiabloWorldState
         PreserveNativeCatacombsDoorProjection();
         PreserveNativeTownProjection();
         RefreshHellQuestGeometry();
+        RefreshBetrayerGate();
     }
 
     /** Detached projections also validate unmapped checkpoint levels without publication. */

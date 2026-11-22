@@ -324,6 +324,10 @@ public sealed partial class DiabloWorldCommandProcessor
             || !world.CanEnterNativePopulationLevel(warp.TargetLevelId)
             || !world.IsNativeTownWarpOpen(warp.RequiredTownWarp))
             return false;
+        if (warp.WarpId == Devilution.Domain.NativeSetLevelPresentation.BetrayerEntrance)
+            return world.NativeBetrayerQuest is { } betrayer
+                && Devilution.Domain.NativeSetLevelPresentation.BetrayerEntranceAvailable(
+                    betrayer.Unavailable, betrayer.Active, betrayer.Completed, betrayer.Variable1);
         if (warp.RequiredQuestId == 0)
             return true;
         if (!world.Quests.TryGetValue(warp.RequiredQuestId, out var quest)

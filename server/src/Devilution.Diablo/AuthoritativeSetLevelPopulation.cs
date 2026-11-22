@@ -27,6 +27,7 @@ internal sealed record NativeSetLevelBuild(NativeSetLevelDungeon Dungeon,
         var bestiary = new[] { AuthoritativeCathedralPopulationParameters.GolemNativeType }
             .Concat(dungeon.Monsters.Select(row => row.Type));
         if (rule.Id == 1) bestiary = bestiary.Append(50);
+        if (rule.Id == 5) bestiary = bestiary.Concat([AuthoritativeBetrayer.LazarusType, AuthoritativeBetrayer.GuardType]);
         var definitions = bestiary.Distinct().Select(type => metadata.Population.Monsters[type].ToPopulationDefinition()).ToArray();
         var parameters = new AuthoritativeCathedralPopulationParameters(depth, dungeon.PopulationSeed, 0,
             new(geometry.NativePieceLayer, special, trans, props, new bool[cells], new bool[cells], new bool[cells]),
@@ -75,16 +76,18 @@ internal sealed record NativeSetLevelBuild(NativeSetLevelDungeon Dungeon,
             var raw = loaded.Objects[slot];
             var type = (uint)raw.Type;
             var book = rule.Id == 2 && type == 25; // OBJ_BOOK2L, the Guardian book.
+            var vileBook = rule.Id == 5 && type == 25;
             var effect = book ? AuthoritativeObjectEffectKind.GrantSpellLevelAndSpawnProjectile : AuthoritativeObjectEffectKind.None;
+            var frame = vileBook ? 4 : rule.Id == 5 && type == 85 ? 3 : (int)raw.AnimFrame;
             var offset = raw.DoorFlag || type is 5 or 6 or 7 ? 2 : 1;
             return new AuthoritativeWorldObject(firstEntity + 0x1000 + (uint)slot, 0x09000001 + type, rule.LevelId,
-                raw.Position.X, raw.Position.Y, questId: book ? rule.QuestId : 0,
+                raw.Position.X, raw.Position.Y, questId: book || vileBook ? rule.QuestId : 0,
                 effectKind: effect, effectAmount: book ? 7 : 0, missilePassable: raw.MissilePassable,
                 breakable: type is 20 or 21 or 22, projectileTargetOffsetX: book ? -2 : 0, projectileTargetOffsetY: book ? -4 : 0,
                 projectileSourceKind: book ? AuthoritativeObjectProjectileSourceKind.ActivatingPlayer : AuthoritativeObjectProjectileSourceKind.Object,
-                nativeObjectId: type, hideWhenActivated: false, animationFrame: (int)raw.AnimFrame,
-                activatedAnimationFrame: checked((int)raw.AnimFrame + offset)) {
-                    PresentationKind = book ? AuthoritativeObjectPresentationKind.Quest : AuthoritativeObjectPresentationKind.Generic,
+                nativeObjectId: type, hideWhenActivated: false, animationFrame: frame,
+                activatedAnimationFrame: frame + offset) {
+                    PresentationKind = book || vileBook ? AuthoritativeObjectPresentationKind.Quest : AuthoritativeObjectPresentationKind.Generic,
                 };
         }).ToArray();
         return new(dungeon, objects, monsters.Records.Where(row => row.Target is not null).Select(row => row.Target!).ToArray(),

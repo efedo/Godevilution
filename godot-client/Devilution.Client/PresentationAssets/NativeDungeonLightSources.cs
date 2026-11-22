@@ -21,10 +21,11 @@ public static partial class NativeDungeonLightSources
 
     /** Optional identities follow only emitted sources; shader/native-kernel inputs remain unchanged. */
     public static void CollectKnown(Snapshot snapshot, uint level, double tick, List<NativeLightSource> sources,
-        ClientPresentationPosition? localVisual, IReadOnlySet<int>? solidCells, int width, List<ulong>? identities)
+        ClientPresentationPosition? localVisual, IReadOnlySet<int>? solidCells, int width, List<ulong>? identities,
+        NativePortalPresentation? portalPresentation = null)
     {
         sources.Clear(); identities?.Clear();
-        if (!NativeDungeonArtScope.Contains(level)) return;
+        if (!NativeDungeonArtScope.Contains(level) && level != NativeSetLevelPresentation.BetrayerLevelId) return;
         // players.cpp InitPlayer: only MyPlayer gets a light id; remote vision is a separate native flag.
         if (snapshot.Players.Count > 0 && snapshot.Players[0].LevelId == level) {
             var player = snapshot.Players[0];
@@ -64,6 +65,15 @@ public static partial class NativeDungeonLightSources
             if (radius > 0 && AuthoritativePortalPresentation.Resolve(value, level) is { } endpoint)
                 AddAt(sources, NativeLightSourceKind.Portal, endpoint.X, endpoint.Y, radius, solidCells, width, identities, value.PortalId);
         }
+        if (portalPresentation is not null)
+            foreach (var geometry in snapshot.LevelGeometry) {
+                if (geometry.LevelId != level) continue;
+                foreach (var warp in geometry.WarpTriggers)
+                    if (NativePortalPresentation.IsBetrayerPortal(warp))
+                        AddAt(sources, NativeLightSourceKind.Portal, warp.TriggerX, warp.TriggerY,
+                            portalPresentation.BetrayerRadius(warp.WarpId, snapshot.Tick, tick), solidCells, width, identities, warp.WarpId);
+                break;
+            }
         // monsters.cpp DeleteMonster removes berserk lights, but ordinary unique deaths retain their light.
         for (var i = 0; i < snapshot.Corpses.Count; i++) {
             var value = snapshot.Corpses[i];

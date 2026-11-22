@@ -262,8 +262,9 @@ public sealed partial class DiabloWorldState
             target.IsUnique, target.IsPlayerMinion && !target.IsBerserked, unique,
             lootPlayer ?? new(true, false, player.BaseManaMaximum, player.BaseLifeMaximum)) {
             CampaignMode = CathedralQuestSites(target.LevelId) is not null || IsNativeCatacombsZhar(target) || IsNativeHellQuestActor(target)
+                || IsNativeBetrayerActor(target)
                 ? NativeCampaign?.Mode : null,
-            GharbadGift = gharbadGift, ReplacesLootWithBrain = replacesLootWithBrain,
+            GharbadGift = gharbadGift, ReplacesLootWithBrain = replacesLootWithBrain, BetrayerEncounter = IsNativeBetrayerActor(target),
         });
     }
 
