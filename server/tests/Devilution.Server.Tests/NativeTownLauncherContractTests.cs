@@ -199,7 +199,10 @@ public sealed class NativeTownLauncherContractTests
                     param($AcceptancePhase, $SessionDirectory, $QuestStage, $QuestMode, $QuestSeed, $QuitAfterSeconds, $TestParticipantPath, $QuestSetLevel)
                     $case.Calls++
                     $journey = $AcceptancePhase -eq 'NativeQuestJourney'
-                    if ($journey -and $QuestStage -in @('Cathedral', 'Catacombs', 'Caves', 'SetLevels', 'Hell', 'Betrayer', 'Diablo')) {
+                    if ($QuestStage -ne 'Town' -and $env:GODEVILUTION_NATIVE_MISSILE_PACK -ne 'test-missiles') {
+                        throw "The $QuestStage quest launcher did not stage the missile pack for $AcceptancePhase."
+                    }
+                    if ($journey -and $QuestStage -ne 'Town') {
                         $expectedHero = switch ($QuestStage) {
                             { $_ -in 'Hell', 'Betrayer', 'Diablo' } { 'warrior-l16.json' }
                             Caves { 'warrior-l12.json' }
@@ -207,9 +210,8 @@ public sealed class NativeTownLauncherContractTests
                         }
                         if ([IO.Path]::GetFileName($TestParticipantPath) -ne $expectedHero) { throw 'The quest stage lost its combat hero.' }
                     } elseif ($TestParticipantPath) { throw 'Unexpected combat hero argument.' }
-                    if ($QuestStage -in 'Caves', 'Hell', 'Betrayer', 'Diablo' -and ($env:GODEVILUTION_NATIVE_DEPTH_CAVES -ne '1' -or
-                        $env:GODEVILUTION_NATIVE_MISSILE_PACK -ne 'test-missiles')) {
-                        throw "The $QuestStage quest launcher did not enable deep content and stage the missile pack for $AcceptancePhase."
+                    if ($QuestStage -in 'Caves', 'Hell', 'Betrayer', 'Diablo' -and $env:GODEVILUTION_NATIVE_DEPTH_CAVES -ne '1') {
+                        throw "The $QuestStage quest launcher did not enable deep content for $AcceptancePhase."
                     }
                     if ($QuestStage -eq 'Diablo' -and $journey -and $QuestMode -ne 'full') {
                         throw 'The Diablo journey did not start the full campaign.'
@@ -287,7 +289,7 @@ public sealed class NativeTownLauncherContractTests
                     if ($case.SetLevels) {
                         $QuestStage = 'SetLevels'; $QuestSetLevel = 'Leoric'
                         $setupState = [pscustomobject]@{ schemaVersion = $case.Schema; profileDirectory = $profileRoot
-                            setLevelFingerprint = $case.Maps }
+                            setLevelFingerprint = $case.Maps; missilePack = 'test-missiles' }
                     }
                     if ($case.Betrayer) {
                         $QuestStage = 'Betrayer'

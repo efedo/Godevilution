@@ -218,8 +218,6 @@ if ($QuestStage) {
         $stagePacks['GODEVILUTION_NATIVE_MONSTER_PACK'] = 'monsterPack'
         $stagePacks['GODEVILUTION_NATIVE_ITEM_PACK'] = 'itemPack'
         $stagePacks['GODEVILUTION_NATIVE_OBJECT_PACK'] = 'objectPack'
-    }
-    if ($stageDefinition.Missiles) {
         $stagePacks['GODEVILUTION_NATIVE_MISSILE_PACK'] = 'missilePack'
     }
     if ($stageDefinition.SetLevel) { $arguments.QuestSetLevel = $QuestSetLevel }

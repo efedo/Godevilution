@@ -7,7 +7,8 @@ public static partial class NativeMonsterArtProfiles
     /** GetLevelMTypes/PlaceUniques: all possible pool entries, eligible uniques, and the reserved Golem. */
     internal static NativeMonsterProfileSelection SelectPopulation(AuthoritativeCathedralPopulationCatalog pool,
         AuthoritativeCathedralUniqueMonsterCatalog uniques, IReadOnlyList<Devilution.Client.PresentationAssets.NativeMonsterProfileBinding> bindings,
-        bool cathedralQuests = false, AuthoritativeCatacombsQuestAssets? catacombsQuests = null, bool hellQuests = false)
+        AuthoritativeCathedralQuestPieces? cathedralQuests = null,
+        AuthoritativeCatacombsQuestAssets? catacombsQuests = null, bool hellQuests = false)
     {
         var types = new HashSet<NativeMonsterTypeBinding>();
         var uniqueTypes = new HashSet<NativeMonsterUniqueBinding>();
@@ -21,16 +22,14 @@ public static partial class NativeMonsterArtProfiles
                 : pool.Monsters.Where(row => row.Availability != AuthoritativeCathedralMonsterAvailability.Never
                     && level >= row.MinDungeonLevel && level <= row.MaxDungeonLevel).Select(row => row.NativeMonsterId).ToHashSet();
             foreach (var type in eligible) types.Add(new(type, location));
-            if (cathedralQuests && level is 2 or 4) {
+            if (cathedralQuests is not null && level is 2 or 4) {
                 foreach (var row in uniques.Definitions.Where(row => level == 2
                     ? row.NativeUniqueId == 9 : row.NativeUniqueId is 0 or 3)) {
                     types.Add(new(row.MonsterType, location));
                     uniqueTypes.Add(new(row.NativeUniqueId, row.MonsterType, location));
                 }
-                if (level == 4) {
-                    types.Add(new(12, location)); // banner1.dun, MT_RFALLSD
-                    types.Add(new(31, location)); // banner1.dun, MT_UNSEEN
-                }
+                foreach (var type in cathedralQuests.MapMonsterTypes((int)level))
+                    types.Add(new(type, location));
             }
             if (catacombsQuests is not null && level is >= 5 and <= 8) {
                 foreach (var type in catacombsQuests.MapMonsterTypes((int)level)) types.Add(new(type, location));
