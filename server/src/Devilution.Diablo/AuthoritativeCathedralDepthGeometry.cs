@@ -81,6 +81,7 @@ public static class AuthoritativeCathedralDepthGeometryMaterializer
 			legacyResult.StairsDown,
 			legacyResult.EntryPosition) {
 			NextTransparencyValue = result.NextTransparencyValue,
+			QuestSites = result.QuestSites,
 		};
 		return new AuthoritativeCathedralDepthGeometry(ownedResult, materialized.Level);
 	}

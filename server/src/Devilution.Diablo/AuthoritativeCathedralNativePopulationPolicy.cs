@@ -11,6 +11,8 @@ public sealed partial class AuthoritativeCathedralNativePopulationPolicy
     public const string PolicyId = "native-cathedral-l1-doors-only-v1";
     private const string LevelEntryPolicyId = "native-cathedral-level-entry-v1";
     internal AuthoritativeNativePopulationBindings Bindings { get; }
+    internal AuthoritativeCathedralQuestSites? QuestSites { get; }
+    internal AuthoritativeNativeDunGeometryCatalog? QuestGeometry { get; }
 
     public AuthoritativeCathedralNativePopulationPolicy(
         AuthoritativeCathedralFreshLevelRequest request,
@@ -65,8 +67,10 @@ public sealed partial class AuthoritativeCathedralNativePopulationPolicy
         LevelId = levelIds[0];
         MonsterMetadataFingerprint = monsters.MetadataFingerprint;
         InitialState = state;
-        var coarse = AuthoritativeCathedralDepthGenerator.Generate(request.Depth, request.DungeonSeed,
-            request.Entry, AuthoritativeCathedralDepthGenerationPolicy.QuestDisabledOriginalDiabloStairs);
+        var coarse = AuthoritativeCathedralLevel1Generator.GenerateDepth(request.Depth, request.DungeonSeed,
+            request.Entry, AuthoritativeCathedralDepthGenerationPolicy.QuestDisabledOriginalDiabloStairs, request.QuestFloor);
+        QuestSites = coarse.QuestSites;
+        QuestGeometry = coarse.QuestSites?.Floor.SignReplacement is null ? null : request.Metadata.Geometry;
         var materialized = AuthoritativeCathedralDepthGeometryMaterializer.Materialize(LevelId, coarse,
             request.Metadata.Geometry.Pieces, request.Metadata.Geometry.TileProperties, request.StableLevelSymbol,
             isDefaultStart, suppressMultiplayerDeathDrops).Level;

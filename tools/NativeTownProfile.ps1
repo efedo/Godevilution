@@ -78,7 +78,7 @@ function Get-CathedralNativeTownProfile([string]$Directory, [string]$Session) {
         $townFileName, 'cathedral-native-class-progression-playtest.json',
         'content', 'native_cathedral_population', 'native_cathedral_runtime', 'native_town_geometry', 'sessions')
     # Since batch 2.1 an all-class profile may carry its Catacombs metadata; contentManifestHash binds it.
-    if ($allClass) { $rootEntries += @('native_catacombs_population', 'native_caves_population', 'native_hell_population') }
+    if ($allClass) { $rootEntries += @('native_catacombs_population', 'native_caves_population', 'native_hell_population', 'native_cathedral_quests') }
     foreach ($entry in Get-ChildItem -LiteralPath $root -Force -ErrorAction Stop) {
         if ($entry.Name -notin $rootEntries -or $entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
             throw 'The native Town profile root contains an unexpected entry.'
@@ -96,7 +96,10 @@ function Get-CathedralNativeTownProfile([string]$Directory, [string]$Session) {
     if (Test-Path -LiteralPath $hellRoot) {
         if (-not (Test-Path -LiteralPath $hellRoot -PathType Container)) { throw 'The Hell metadata sidecar must be a directory.' }
     } else { $hellRoot = $null }
-    foreach ($path in @($contentRoot, $populationRoot, $runtimeRoot, $townRoot, $catacombsRoot, $cavesRoot, $hellRoot | Where-Object { $_ })) {
+    $cathedralQuestRoot = Join-Path $root 'native_cathedral_quests'
+    if (-not (Test-Path -LiteralPath $cathedralQuestRoot)) { $cathedralQuestRoot = $null }
+    elseif (-not (Test-Path -LiteralPath $cathedralQuestRoot -PathType Container)) { throw 'The Cathedral quest sidecar must be a directory.' }
+    foreach ($path in @($contentRoot, $populationRoot, $runtimeRoot, $townRoot, $catacombsRoot, $cavesRoot, $hellRoot, $cathedralQuestRoot | Where-Object { $_ })) {
         Assert-NoCathedralReparsePoint $path
         foreach ($entry in Get-ChildItem -LiteralPath $path -Force -Recurse -ErrorAction Stop) {
             if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
@@ -126,7 +129,7 @@ function Get-CathedralNativeTownProfile([string]$Directory, [string]$Session) {
     return [pscustomobject]@{
         Metadata = $metadata; MetadataPath = $metadataPath; ClassMetadataPath = $classMetadataPath
         ContentRoot = $contentRoot; PopulationRoot = $populationRoot; RuntimeRoot = $runtimeRoot; TownRoot = $townRoot
-        CatacombsRoot = $catacombsRoot; CavesRoot = $cavesRoot; HellRoot = $hellRoot
+        CatacombsRoot = $catacombsRoot; CavesRoot = $cavesRoot; HellRoot = $hellRoot; CathedralQuestRoot = $cathedralQuestRoot
         MetadataHash = (Get-FileSha256 $metadataPath).ToUpperInvariant()
         ContentTreeHash = Get-CathedralContentTreeHash $contentRoot
         PopulationTreeHash = Get-CathedralContentTreeHash $populationRoot

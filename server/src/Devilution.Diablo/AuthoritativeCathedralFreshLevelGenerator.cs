@@ -74,6 +74,8 @@ public sealed class AuthoritativeCathedralFreshLevelRequest
         MaximumThemeSelectionAttempts = maximumThemeSelectionAttempts;
     }
 
+    internal AuthoritativeCathedralQuestFloor? QuestFloor { get; set; }
+
     public AuthoritativeCathedralPopulationMetadata Metadata { get; }
     public int Depth { get; }
     public uint DungeonSeed { get; }
@@ -229,9 +231,9 @@ public static class AuthoritativeCathedralFreshLevelGenerator
         // because the native loader reseeds before GetLevelMTypes and again
         // before InitGolems/InitObjects.
         var clearedMonsterPool = AuthoritativeCathedralMonsterPoolInitializer.CreateFresh(request.DungeonSeed);
-        var coarse = AuthoritativeCathedralDepthGenerator.Generate(
+        var coarse = AuthoritativeCathedralLevel1Generator.GenerateDepth(
             request.Depth, request.DungeonSeed, request.Entry,
-            AuthoritativeCathedralDepthGenerationPolicy.QuestDisabledOriginalDiabloStairs);
+            AuthoritativeCathedralDepthGenerationPolicy.QuestDisabledOriginalDiabloStairs, request.QuestFloor);
         if (coarse.NextTransparencyValue is < 1 or > MaximumTransparencyValue)
             throw new InvalidDataException("Native transparency-region state is outside the signed native range.");
 
@@ -242,7 +244,7 @@ public static class AuthoritativeCathedralFreshLevelGenerator
         // native transparency counter survives the coarse-to-fine copy path.
         var geometry = materialized;
         var derived = DerivePreThemeState(
-            request.Metadata, geometry.Level, geometry.GenerationResult.NextTransparencyValue);
+            request.Metadata, geometry.Level, geometry.GenerationResult.NextTransparencyValue, coarse.QuestSites);
         var entryPosition = new AuthoritativeCathedralPopulationPoint(coarse.EntryPosition.X, coarse.EntryPosition.Y);
         // InitPlayer establishes Tile/Old from the generated view position, but
         // the loader's pre-existing Future is synchronized only after the
@@ -256,6 +258,7 @@ public static class AuthoritativeCathedralFreshLevelGenerator
             player, derived.NextTransparencyValue, derived.TriggerPositions,
             request.MaximumPlacementAttempts, request.MaximumThemeSelectionAttempts,
             request.GameMode == DiabloGameMode.Multiplayer);
+        initialPopulation.QuestSites = coarse.QuestSites;
         var itemPolicy = new AuthoritativeCathedralThemeItemPolicy(
             request.Depth, request.GameMode, DiabloDifficulty.Normal,
             Hellfire: false, Spawn: false, QuestEnabled: false, SetLevel: false,
@@ -330,7 +333,8 @@ public static class AuthoritativeCathedralFreshLevelGenerator
     private static AuthoritativeCathedralFreshPreThemeState DerivePreThemeState(
         AuthoritativeCathedralPopulationMetadata metadata,
         AuthoritativeLevel level,
-        int nextTransparencyValue)
+        int nextTransparencyValue,
+        AuthoritativeCathedralQuestSites? quests)
     {
         if (level.Width != AuthoritativeCathedralPopulationGeometry.Width
             || level.Height != AuthoritativeCathedralPopulationGeometry.Width
@@ -365,6 +369,12 @@ public static class AuthoritativeCathedralFreshLevelGenerator
             throw new InvalidDataException("Native Cathedral trigger capacity is seven; no trigger may be truncated.");
         if (triggerPositions.Count == 0)
             throw new InvalidDataException("Native Cathedral generation requires its stair trigger tiles.");
+        // dungeon_common.cpp Make_SetPC: protect a generated set piece from scatter population.
+        if (quests?.Room is { } && quests.Floor.Room is { } questRoom) {
+            var top = quests.RoomWorld(0, 0);
+            for (var y = 0; y < questRoom.TileHeight; y++)
+                Array.Fill(populated, true, (top.Y + y) * level.Width + top.X, questRoom.TileWidth);
+        }
         var initialFlags = populated.Select(value => value ? TilePopulated : (byte)0).ToArray();
         var geometry = new AuthoritativeCathedralPopulationGeometry(
             pieces, special, transparency, metadata.EffectivePieceProperties,
@@ -411,7 +421,7 @@ public static class AuthoritativeCathedralFreshLevelGenerator
         return new(records, new[] { true, false, false, false }, true);
     }
 
-    private static byte InitialSpecial(ushort piece)
+    internal static byte InitialSpecial(ushort piece)
         => piece switch {
             11 or 70 or 320 or 210 or 340 or 417 => 1,
             10 or 248 or 324 or 343 or 330 or 420 => 2,

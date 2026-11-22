@@ -74,7 +74,8 @@ public static partial class NativeMonsterArtProfiles
             IEnumerable<uint> levelIds)
         {
             var selected = SelectPopulation(pool, uniquePool, levelIds.Distinct()
-                .Select(level => new NativeMonsterProfileBinding("", level, Devilution.Domain.NativeDungeonFamilies.Location(level))).ToArray());
+                .Select(level => new NativeMonsterProfileBinding("", level, Devilution.Domain.NativeDungeonFamilies.Location(level))).ToArray(),
+                verified.IncludesCathedralQuests);
             types.UnionWith(selected.Types);
             uniques.UnionWith(selected.UniqueTypes);
         }

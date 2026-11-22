@@ -6,7 +6,8 @@ public static partial class NativeMonsterArtProfiles
 {
     /** GetLevelMTypes/PlaceUniques: all possible pool entries, eligible uniques, and the reserved Golem. */
     internal static NativeMonsterProfileSelection SelectPopulation(AuthoritativeCathedralPopulationCatalog pool,
-        AuthoritativeCathedralUniqueMonsterCatalog uniques, IReadOnlyList<Devilution.Client.PresentationAssets.NativeMonsterProfileBinding> bindings)
+        AuthoritativeCathedralUniqueMonsterCatalog uniques, IReadOnlyList<Devilution.Client.PresentationAssets.NativeMonsterProfileBinding> bindings,
+        bool cathedralQuests = false)
     {
         var types = new HashSet<NativeMonsterTypeBinding>();
         var uniqueTypes = new HashSet<NativeMonsterUniqueBinding>();
@@ -20,6 +21,17 @@ public static partial class NativeMonsterArtProfiles
                 : pool.Monsters.Where(row => row.Availability != AuthoritativeCathedralMonsterAvailability.Never
                     && level >= row.MinDungeonLevel && level <= row.MaxDungeonLevel).Select(row => row.NativeMonsterId).ToHashSet();
             foreach (var type in eligible) types.Add(new(type, location));
+            if (cathedralQuests && level is 2 or 4) {
+                foreach (var row in uniques.Definitions.Where(row => level == 2
+                    ? row.NativeUniqueId == 9 : row.NativeUniqueId is 0 or 3)) {
+                    types.Add(new(row.MonsterType, location));
+                    uniqueTypes.Add(new(row.NativeUniqueId, row.MonsterType, location));
+                }
+                if (level == 4) {
+                    types.Add(new(12, location)); // banner1.dun, MT_RFALLSD
+                    types.Add(new(31, location)); // banner1.dun, MT_UNSEEN
+                }
+            }
             // PlaceUniqueMonsters skips a row unless GetLevelMTypes could include its base type.
             // Unused rows such as Soulslash/MT_UNRAV have no archive art and can never spawn.
             foreach (var row in uniques.Definitions)

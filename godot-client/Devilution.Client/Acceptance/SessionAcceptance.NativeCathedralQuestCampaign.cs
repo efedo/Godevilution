@@ -1,0 +1,201 @@
+using System.Text.Json;
+using Devilution.Client.Protocol;
+using Devilution.Protocol.V1;
+using Godot;
+
+namespace Devilution.Client.Acceptance;
+
+public partial class SessionAcceptance
+{
+    private sealed record CathedralQuestEvidence(bool Snotspill, uint Chest, string GeometryHash, uint RewardSeed);
+
+    private async Task VerifyNativeCampaignCathedralAsync(Main main, string directory, string phase, Evidence? previous)
+    {
+        const uint butcher = 3007, signQuest = 3008, gharbad = 3003;
+        var initial = main.ObservedSnapshot!;
+        var identity = main.ObservedIdentity!;
+        var hero = initial.Players.Single();
+        using var stage = NativeObjectStage(new AcceptanceStageBudget("Cathedral quests", previous is null ? 600 : 60));
+        CathedralQuestEvidence evidence;
+        if (previous is null) {
+            var seed = uint.Parse(System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_QUEST_SEED")!,
+                System.Globalization.CultureInfo.InvariantCulture);
+            var snotspill = seed % 2 != 0;
+            Require(hero.LevelId == 0 && new[] { butcher, signQuest, gharbad }.All(id => initial.Quests.Any(q => q.QuestId == id && !q.Unavailable)),
+                "The Cathedral stage needs a campaign with the Butcher, Ogden's Sign and Gharbad selected.");
+            for (uint depth = 1; depth <= 2; depth++) await TravelNativeWarriorAsync(main, directory, depth);
+            await DefeatNativeCampaignUnique(main, 2, 9);
+            Require(Quest(butcher).Completed, "The Butcher's kill did not complete his quest.");
+            await TravelNativeWarriorAsync(main, directory, 3);
+            await TravelNativeWarriorAsync(main, directory, 4);
+
+            var closed = DepthGeometry(main, 4);
+            await SpeakToCathedralQuestMonster(main, 0, gharbad, 144);
+            await LeaveCathedralQuestMonsterSight(main, 0, 145);
+            var oldSeeds = main.ObservedSnapshot!.WorldItems.Select(item => (item.ItemSeed, item.State.StableItemId)).ToHashSet();
+            await SpeakToCathedralQuestMonster(main, 0, gharbad, 145);
+            Require(main.ObservedSnapshot!.WorldItems.Any(item => item.LevelId == 4
+                && !oldSeeds.Contains((item.ItemSeed, item.State.StableItemId))), "Gharbad did not place his gift.");
+            await LeaveCathedralQuestMonsterSight(main, 0, 146);
+            await SpeakToCathedralQuestMonster(main, 0, gharbad, 146);
+            await LeaveCathedralQuestMonsterSight(main, 0, 147);
+            await SpeakToCathedralQuestMonster(main, 0, gharbad, 147);
+            await Until(() => CathedralQuestMonster(main.ObservedSnapshot!, 4, 0).DialogueMessageId == 0,
+                "Gharbad never became hostile after his final speech.", 20);
+            await DefeatNativeCampaignUnique(main, 4, 0);
+            Require(Quest(gharbad).Completed, "Gharbad's kill did not complete his quest.");
+
+            await SpeakToCathedralQuestMonster(main, 3, signQuest, 20);
+            Require(Quest(signQuest).Variable1 == 2, "Snotspill did not reveal the sign chamber.");
+            var chest = main.ObservedSnapshot!.Objects.Single(item => item.LevelId == 4 && item.NativeObjectId == 97);
+            await MoveAdjacentToNativePosition(main, _ => chest, ResolveObstruction(main, chest));
+            var before = main.ObservedLastQueuedSequence;
+            await ClickWorld(main, chest.PositionX, chest.PositionY);
+            await AcceptedObjectOperationAndSettled(main, before, chest.EntityId, "Open the Tavern Sign chest");
+            var sign = main.ObservedSnapshot!.WorldItems.Single(item => item.LevelId == 4 && item.State.StableItemId == 2136);
+            var spot = new ObjectSnapshot { LevelId = 4, PositionX = sign.PositionX, PositionY = sign.PositionY };
+            await MoveAdjacentToNativePosition(main, _ => spot, ResolveObstruction(main, spot), pickup: true);
+            before = main.ObservedLastQueuedSequence;
+            await ClickWorld(main, sign.PositionX, sign.PositionY);
+            await AcceptedAndSettled(main, before, "Pick up the Tavern Sign");
+            Require(main.ObservedSnapshot!.Players.Single().Inventory.Any(item => item.State.StableItemId == 2136),
+                "The Tavern Sign was not carried.");
+
+            uint reward = 0;
+            if (snotspill) {
+                await SpeakToCathedralQuestMonster(main, 3, signQuest, 22);
+                await Until(() => Quest(signQuest).Variable1 == 3, "Snotspill did not open his room after speaking.", 20);
+            } else {
+                for (var depth = 3; depth >= 0; depth--) await TravelNativeWarriorAsync(main, directory, (uint)depth);
+                var ogden = main.ObservedSnapshot!.NativeTownResidents.Single(towner => towner.TownerId == 3);
+                await MoveAdjacentToNativePosition(main, _ => new ObjectSnapshot {
+                    LevelId = 0, PositionX = ogden.PositionX, PositionY = ogden.PositionY,
+                });
+                await HearCathedralQuestSpeech(main, 3001, 1, () => CaptureResidentPoint(main, ogden.PositionX, ogden.PositionY));
+                await HearCathedralQuestSpeech(main, signQuest, 12, () => CaptureResidentPoint(main, ogden.PositionX, ogden.PositionY));
+                await HearCathedralQuestSpeech(main, signQuest, 13, () => CaptureResidentPoint(main, ogden.PositionX, ogden.PositionY));
+                var crest = main.ObservedSnapshot!.WorldItems.Single(item => item.LevelId == 0 && item.State.StableItemId == 116);
+                await MoveAdjacentToNativePosition(main, _ => new ObjectSnapshot {
+                    LevelId = 0, PositionX = crest.PositionX, PositionY = crest.PositionY,
+                }, pickup: true);
+                before = main.ObservedLastQueuedSequence;
+                await ClickWorld(main, crest.PositionX, crest.PositionY);
+                await AcceptedAndSettled(main, before, "Pick up Ogden's Harlequin Crest");
+                reward = crest.ItemSeed;
+                for (uint depth = 1; depth <= 4; depth++) await TravelNativeWarriorAsync(main, directory, depth);
+            }
+            var opened = DepthGeometry(main, 4);
+            Require(!opened.NativePieceLayer.SequenceEqual(closed.NativePieceLayer), "The completed sign quest did not change the native room.");
+            evidence = new(snotspill, chest.EntityId, HashProto(opened), reward);
+            WriteEvidence(directory, "cathedral-quests.json", evidence);
+        } else {
+            Require(identity.ContentManifestHash == previous.ContentHash && identity.RulesetIdentityHash == previous.RulesetHash
+                && hero.EntityId == previous.EntityId && hero.LevelId == 4 && hero.PositionX == previous.X && hero.PositionY == previous.Y,
+                "The fresh host changed the Cathedral campaign or hero position.");
+            evidence = JsonSerializer.Deserialize<CathedralQuestEvidence>(System.IO.File.ReadAllText(
+                System.IO.Path.Combine(directory, "cathedral-quests.json")))!;
+            Require(HashProto(DepthGeometry(main, 4)) == evidence.GeometryHash, "The fresh host changed the opened sign room.");
+            Require(main.ObservedLastQueuedSequence == previous.Sequence, "The fresh host moved the Cathedral command cursor.");
+        }
+
+        Require(Quest(butcher).Completed && Quest(gharbad).Completed && Quest(signQuest) is { Completed: true, Variable1: 3 },
+            "The Cathedral journal lost a completed quest.");
+        var final = main.ObservedSnapshot!;
+        hero = final.Players.Single();
+        Require(final.Objects.Single(item => item.EntityId == evidence.Chest).Activated
+            && !final.WorldItems.Any(item => item.LevelId == 4 && item.State.StableItemId == 2136)
+            && !hero.Inventory.Any(item => item.State.StableItemId == 2136), "The spent sign or its chest came back.");
+        Require(evidence.Snotspill || hero.Inventory.Count(item => item.State.StableItemId == 116
+                && item.ItemSeed == evidence.RewardSeed) == 1, "Ogden's single Harlequin Crest was not retained.");
+        Require(!evidence.Snotspill || CathedralQuestMonster(final, 4, 3).DialogueMessageId == 0,
+            "Snotspill remained available for a second hand-in.");
+        WriteEvidence(directory, phase.ToLowerInvariant() + ".json", new {
+            Passed = true, Mode = identity.GameMode.ToString(), ContentHash = identity.ContentManifestHash,
+            RulesetHash = identity.RulesetIdentityHash, EntityId = hero.EntityId, ClassId = hero.CharacterClassId,
+            hero.LevelId, X = hero.PositionX, Y = hero.PositionY, Sequence = main.ObservedLastQueuedSequence,
+        });
+        GD.Print($"Native Cathedral quests: Butcher, Gharbad and {(evidence.Snotspill ? "Snotspill" : "Ogden")} sign branch verified in {phase}.");
+
+        QuestSnapshot Quest(uint id) => main.ObservedSnapshot!.Quests.Single(quest => quest.QuestId == id);
+    }
+
+    private static MonsterSnapshot CathedralQuestMonster(Snapshot snapshot, uint levelId, uint unique)
+        => snapshot.Monsters.Single(monster => monster.LevelId == levelId && monster.Alive
+            && monster.HasNativeUniqueType && monster.NativeUniqueType == unique);
+
+    private async Task DefeatNativeCampaignUnique(Main main, uint depth, uint unique)
+    {
+        for (var attempt = 0; attempt < 5; attempt++) {
+            var snapshot = main.ObservedSnapshot!;
+            if (snapshot.Corpses.Any(corpse => corpse.LevelId == depth && corpse.HasNativeUniqueType && corpse.NativeUniqueType == unique))
+                return;
+            var target = CathedralQuestMonster(snapshot, depth, unique);
+            await AttackNativeWarriorTargetAsync(main, depth, target.EntityId, NativeWarriorAttacksPerFloor);
+        }
+        throw new InvalidOperationException($"The native L{depth} unique {unique} survived five combat attempts.");
+    }
+
+    private async Task SpeakToCathedralQuestMonster(Main main, uint unique, uint quest, int message)
+    {
+        var monster = CathedralQuestMonster(main.ObservedSnapshot!, 4, unique);
+        var spot = new ObjectSnapshot { LevelId = 4, PositionX = monster.PositionX, PositionY = monster.PositionY };
+        await MoveAdjacentToNativePosition(main, _ => spot, ResolveObstruction(main, spot), pickup: true);
+        var start = main.ObservedRecentEventSequenceEnd;
+        var previous = main.ObservedLastQueuedSequence;
+        await ClickWorld(main, monster.PositionX, monster.PositionY);
+        await FinishCathedralQuestSpeech(main, quest, message, start, previous);
+    }
+
+    private async Task HearCathedralQuestSpeech(Main main, uint quest, int message, Func<Vector2> position)
+    {
+        var start = main.ObservedRecentEventSequenceEnd;
+        var previous = main.ObservedLastQueuedSequence;
+        await Click(position);
+        await FinishCathedralQuestSpeech(main, quest, message, start, previous);
+    }
+
+    private async Task FinishCathedralQuestSpeech(Main main, uint quest, int message, ulong start, ulong previous)
+    {
+        await AcceptedAndSettled(main, previous, $"Speak quest line {message}");
+        await Until(() => main.ObservedRecentEventSequenceEnd > start
+            && main.ObservedRecentEvents.Any(item => item.Dialogue is { } speech && speech.QuestId == quest && speech.MessageId == message),
+            $"Cathedral quest {quest} omitted native speech {message}.", 10);
+        await ClickPresentationControl(main, "CloseNativeDialogue");
+    }
+
+    private async Task LeaveCathedralQuestMonsterSight(Main main, uint unique, int nextSpeech)
+    {
+        var snapshot = main.ObservedSnapshot!;
+        var player = snapshot.Players.Single();
+        var target = CathedralQuestMonster(snapshot, 4, unique);
+        var geometry = DepthGeometry(main, 4);
+        // Moving toward an ordinary stair approach leaves the actor's sight without changing floors.
+        var escape = geometry.WarpTriggers.Where(warp => warp.Available)
+            .OrderByDescending(warp => NativeDistance(target.PositionX, target.PositionY, warp.TriggerX, warp.TriggerY))
+            .First();
+        var spot = new ObjectSnapshot { LevelId = player.LevelId, PositionX = escape.TriggerX, PositionY = escape.TriggerY };
+        await MoveAdjacentToNativePosition(main, _ => spot, ResolveObstruction(main, spot));
+        await Until(() => CathedralQuestMonster(main.ObservedSnapshot!, 4, unique).DialogueMessageId == nextSpeech,
+            $"Unique {unique} never offered speech {nextSpeech} after the Warrior left its sight.", 10);
+    }
+
+    private Func<bool, Task<bool>> ResolveObstruction(Main main, ObjectSnapshot spot) => async blocked => {
+        if (!blocked) return false;
+        var snapshot = main.ObservedSnapshot!;
+        var geometry = DepthGeometry(main, spot.LevelId);
+        var door = snapshot.Objects.Where(item => item.LevelId == spot.LevelId && item.CathedralDoor is not null && !item.MissilePassable
+            && NativeObjectApproachPath.Find(snapshot, geometry, item) is not null)
+            .OrderBy(item => NativeDistance(item.PositionX, item.PositionY, spot.PositionX, spot.PositionY)).FirstOrDefault();
+        if (door is not null) {
+            await MoveAdjacentToNativePosition(main, _ => door);
+            var sequence = main.ObservedLastQueuedSequence;
+            await ClickWorld(main, door.PositionX, door.PositionY);
+            await AcceptedObjectOperationAndSettled(main, sequence, door.EntityId, "Open the Cathedral door on the quest approach");
+            return true;
+        }
+        if (NativeObjectApproachPath.FirstRouteBlocker(snapshot, geometry, spot.PositionX, spot.PositionY) is not { DialogueMessageId: 0 } monster)
+            return false;
+        var (killed, _) = await AttackNativeWarriorTargetAsync(main, spot.LevelId, monster.EntityId, NativeWarriorAttacksPerFloor);
+        return killed is not null;
+    };
+}

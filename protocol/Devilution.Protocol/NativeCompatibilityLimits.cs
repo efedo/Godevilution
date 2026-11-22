@@ -10,6 +10,10 @@ public static class NativeCompatibilityLimits
     public const int StashPageCount = 100;
     public const int StashCellCount = 100;
 
+    // items.cpp SaveItemPower: Harlequin Crest's IPL_AC_CURSE subtracts 3 from its base AC of 0.
+    public static bool IsHarlequinCrestArmor(int armorClass, uint stableItemId, int itemIndex, int quality, int uniqueId)
+        => armorClass == -3 && stableItemId == 116 && itemIndex == 13 && quality == 2 && uniqueId == 5;
+
     /** Highest stable spell identity retained by native-compatible snapshots. */
     public const uint MaximumStableSpellId = byte.MaxValue;
 

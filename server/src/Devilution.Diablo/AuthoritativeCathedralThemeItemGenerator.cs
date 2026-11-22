@@ -1705,6 +1705,20 @@ public static partial class AuthoritativeCathedralThemeItemGenerator
         throw new InvalidDataException("Native TryRandomUniqueItem exceeded the bounded unique retry limit.");
     }
 
+    // items.cpp SpawnQuestItem and normal-difficulty SpawnUnique.
+    internal static AuthoritativeCathedralInitialItemState GenerateFixedQuestItem(
+        AuthoritativeCathedralInitialItemState item, int itemIndex, int uniqueId, int level,
+        AuthoritativeLegacyRandom random, AuthoritativeCathedralThemeItemCatalog catalog,
+        AuthoritativeCathedralThemeItemPolicy policy, AuthoritativeCathedralThemeItemPlayerContext? player)
+    {
+        item = GetItemAttrs(item, itemIndex, level, random, catalog, policy);
+        if (uniqueId >= 0)
+            item = ApplyUnique(item, catalog.Uniques.Single(row => row.NativeUniqueId == uniqueId), random, catalog, player);
+        item = SetupItem(item, itemIndex, catalog, player, policy);
+        if (uniqueId >= 0) return item;
+        return item with { Seed = unchecked((uint)random.AdvanceRndSeed()), PostDraw = true };
+    }
+
     private static AuthoritativeCathedralInitialItemState SetupItem(
         AuthoritativeCathedralInitialItemState item,
         int itemIndex,

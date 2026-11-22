@@ -47,7 +47,7 @@ internal sealed class AuthoritativeNativeCampaign
 
     // InitQuests initializes metadata even for unavailable quests. Managed level zero
     // represents native's unset multiplayer depth (-1) until the campaign gives it an encounter.
-    internal IReadOnlyList<AuthoritativeQuestState> CreateInitialQuests()
+    internal IReadOnlyList<AuthoritativeQuestState> CreateInitialQuests(bool cathedralQuestContent = false)
         => QuestTypes.Definitions.Select(row => new AuthoritativeQuestState(
             row.QuestId, (uint)Math.Max(0, Mode == NativeQuestMode.Multiplayer ? row.MultiplayerLevel : row.SinglePlayerLevel),
             requiredProgress: 1, unavailable: !IsSelected(row.QuestId), active: false,
@@ -58,7 +58,12 @@ internal sealed class AuthoritativeNativeCampaign
                 _ => 0,
             },
             variable2: row.QuestId is 3001 or 3013 && !IsSelected(row.QuestId) ? 2 : 0,
-            messageId: MessageFor(row.QuestId), activateOnRoute: false)).ToArray();
+            messageId: MessageFor(row.QuestId), activateOnRoute: false,
+            completionUniqueIdentity: cathedralQuestContent ? row.QuestId switch {
+                AuthoritativeCathedralQuestFloor.GharbadId => "native-cathedral-unique-000",
+                AuthoritativeCathedralQuestFloor.SignId => "native-cathedral-unique-003",
+                _ => "",
+            } : "")).ToArray();
 
     private static QuestData LoadMetadata()
     {

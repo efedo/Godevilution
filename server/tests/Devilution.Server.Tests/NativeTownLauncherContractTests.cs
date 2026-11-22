@@ -163,8 +163,10 @@ public sealed class NativeTownLauncherContractTests
         Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
     }
 
-    [Fact(SkipUnless = nameof(IsWindows), Skip = "Uses the Windows PowerShell launcher runtime.")]
-    public void QuestStageLauncherAcceptsOtherStageEvidenceAndRequiresAFreshHost()
+    [Theory(SkipUnless = nameof(IsWindows), Skip = "Uses the Windows PowerShell launcher runtime.")]
+    [InlineData("Combat", 19)]
+    [InlineData("Cathedral", 20)]
+    public void QuestStageLauncherAcceptsOtherStageEvidenceAndRequiresAFreshHost(string stage, int schema)
     {
         var launcherPath = Path.Combine(FindRepositoryRoot(), "tools/test-godot-native-depth-progression.ps1");
         var profile = Directory.CreateTempSubdirectory("native-quest-stage-");
@@ -179,12 +181,16 @@ public sealed class NativeTownLauncherContractTests
                 if ($questBlock.Count -ne 1) { throw 'Quest stage dispatch block is missing or ambiguous.' }
                 $runStage = [scriptblock]::Create($questBlock[0].Extent.Text)
                 $profileRoot = {{QuotePowerShell(profile.FullName)}}
-                $setupState = [pscustomobject]@{ schemaVersion = 19; profileDirectory = $profileRoot }
-                $QuestStage = 'Combat'; $QuestSeed = 0; $QuestMode = 'pooled'; $QuitAfterSeconds = 100
+                $repositoryRoot = {{QuotePowerShell(FindRepositoryRoot())}}
+                $setupState = [pscustomobject]@{ schemaVersion = {{schema}}; profileDirectory = $profileRoot }
+                $QuestStage = {{QuotePowerShell(stage)}}; $QuestSeed = 0; $QuestMode = 'pooled'; $QuitAfterSeconds = 100
                 $launcher = {
-                    param($AcceptancePhase, $SessionDirectory, $QuestStage, $QuestMode, $QuestSeed, $QuitAfterSeconds)
+                    param($AcceptancePhase, $SessionDirectory, $QuestStage, $QuestMode, $QuestSeed, $QuitAfterSeconds, $TestParticipantPath)
                     $case.Calls++
                     $journey = $AcceptancePhase -eq 'NativeQuestJourney'
+                    if ($QuestStage -eq 'Cathedral' -and $journey) {
+                        if ([IO.Path]::GetFileName($TestParticipantPath) -ne 'warrior-l8.json') { throw 'The Cathedral stage lost its combat hero.' }
+                    } elseif ($TestParticipantPath) { throw 'Unexpected combat hero argument.' }
                     $phase = $AcceptancePhase.ToLowerInvariant()
                     $passed = if ($journey) { $case.JourneyPassed } else { $case.ResumePassed }
                     @{ Passed = $passed; Killed = $true; Reward = 'quest reward' } | ConvertTo-Json |

@@ -346,7 +346,9 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
                     if (!monsterTypeCatalog.TryGet(binding.ContentMonsterId, out var exact)
                         || exact.NativeMonsterId != (uint)nativeType
                         || monsterTypeCatalog.IsNativeMonsterIdAmbiguous((uint)nativeType)
-                            && exact.NativeAi != GetNativeAi(state.MonsterSlots[nativeSlot].Ai))
+                            && exact.NativeAi != GetNativeAi(state.MonsterSlots[nativeSlot].Ai)
+                            && !(populationMonsters is not null && exact.NativeAi == GetNativeAi(populationMonsters[nativeType].Ai)
+                                && HasNativeUniqueAiBinding(state, nativeSlot, uniqueById)))
                         throw new InvalidDataException($"First-entry monster slot {nativeSlot} has no exact stable native/AI binding.");
                 } else if (!monsterTypeCatalog.TryGetNative((uint)nativeType, out _))
                     throw new InvalidDataException($"Monster type catalog has no unambiguous native row {nativeType}.");
@@ -540,6 +542,20 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 		return result;
 	}
 
+    // monsters.cpp PlaceGroup: leashed pack members inherit the unique's AI, not its type identity.
+    private static bool HasNativeUniqueAiBinding(AuthoritativeCathedralThemeRoomState floor, int slot,
+        IReadOnlyDictionary<int, AuthoritativeCathedralUniqueDefinition> uniques)
+    {
+        var monster = floor.MonsterSlots[slot];
+        if (uniques.TryGetValue(monster.UniqueType, out var unique))
+            return unique.MonsterType == monster.Type && unique.Ai == monster.Ai;
+        if (monster.LeaderRelation != 1 || (uint)monster.Leader >= floor.MonsterSlots.Count)
+            return false;
+        var leader = floor.MonsterSlots[monster.Leader];
+        return uniques.TryGetValue(leader.UniqueType, out unique) && unique.MonsterPack == AuthoritativeCathedralUniquePack.Leashed
+            && unique.MonsterType == monster.Type && leader.Type == monster.Type && unique.Ai == monster.Ai;
+    }
+
 	private static void ValidateActiveUniqueInputs(
 		AuthoritativeCathedralThemeRoomState state,
 		IReadOnlyList<int> orderedSlots,
@@ -637,7 +653,13 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 			return AuthoritativeCathedralMonsterRuntimeUnsupportedReason.MovingState;
 		if (initialAnimationPetrified)
 			return AuthoritativeCathedralMonsterRuntimeUnsupportedReason.Petrified;
-		if (state.Goal != 1 || state.GoalVar1 != 0 || state.GoalVar2 != 0 || state.GoalVar3 != 0)
+		var supportedCathedralDialogue = admissionPolicy == AdmissionPolicy.CathedralFirstEntry && state.Goal == 6
+			&& unique is { DungeonLevel: 4, NativeUniqueId: AuthoritativeCathedralQuestFloor.GharbadUnique
+				or AuthoritativeCathedralQuestFloor.SnotspillUnique }
+			&& unique.NativeUniqueId == state.UniqueType && unique.MonsterType == state.Type
+			&& unique.Ai == state.Ai && unique.TalkMessage == state.TalkMessage && state.TalkMessage > 0
+			&& !string.IsNullOrWhiteSpace(uniqueIdentity);
+		if ((state.Goal != 1 && !supportedCathedralDialogue) || state.GoalVar1 != 0 || state.GoalVar2 != 0 || state.GoalVar3 != 0)
 			return AuthoritativeCathedralMonsterRuntimeUnsupportedReason.UnsupportedGoalState;
 		if (!TryGetNativeAi(state.Ai, out _))
 			return AuthoritativeCathedralMonsterRuntimeUnsupportedReason.InvalidNativeAi;
@@ -734,6 +756,9 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 			unique: unique is not null,
 			uniqueIdentity: uniqueIdentity,
 			dialogueMessageId: state.UniqueType == byte.MaxValue || state.TalkMessage < 0 ? 0 : state.TalkMessage,
+			dialogueState: state.TalkMessage >= 0 && state.UniqueType is AuthoritativeCathedralQuestFloor.GharbadUnique
+				or AuthoritativeCathedralQuestFloor.SnotspillUnique
+				? AuthoritativeMonsterDialogueState.Inquiring : AuthoritativeMonsterDialogueState.Unspecified,
 			stoneCurseImmune: typeDefinition?.StoneCurseImmune ?? false,
 			undead: definition.MonsterClass == 0,
 			playerMinion: (state.Flags & NativeFlagGolem) != 0 && (state.Flags & NativeFlagBerserk) == 0,

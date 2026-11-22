@@ -488,6 +488,7 @@ public static class AuthoritativeCathedralEncounterGenerator
 					PlaceMonster(type, placement.Tile); activeMonsterCount++;
 				}
 			ApplyTriggerVision();
+			if (input.Population.QuestSites is { } sites) PlaceQuestMonsters(sites);
 			PlaceUniqueMonsters();
 			PlaceScatterMonsters();
 			RemoveTriggerVision();
@@ -527,16 +528,43 @@ public static class AuthoritativeCathedralEncounterGenerator
 						DoUnVision(new(trigger.X + x, trigger.Y + y), VisionRadius);
 		}
 
+		// monsters.cpp PlaceQuestMonsters: these placements precede ordinary unique and scatter monsters.
+		private void PlaceQuestMonsters(AuthoritativeCathedralQuestSites sites)
+		{
+			if (sites.Floor.Butcher is not null) {
+				var butcher = input.OrderedUniqueDefinitions.Single(row =>
+					row.NativeUniqueId == AuthoritativeCathedralQuestFloor.ButcherUnique);
+				PlaceUnique(butcher, FindBestiaryType(butcher.MonsterType), sites.RoomWorld(4, 4));
+			}
+			if (sites.Floor.SignReplacement is { } banner) {
+				for (var y = 0; y < banner.TileHeight; y++) {
+					for (var x = 0; x < banner.TileWidth; x++) {
+						var id = banner.GetMonsterId(x, y);
+						if (id == 0) continue;
+						PlaceMonster(FindBestiaryType(AuthoritativeCathedralQuestPieces.BannerMonsterType(id)), sites.RoomWorld(x, y));
+						activeMonsterCount++;
+					}
+				}
+			}
+		}
+
 		private void PlaceUniqueMonsters()
 		{
 			foreach (var definition in input.OrderedUniqueDefinitions) {
-				if (AuthoritativeCathedralEncounterParameters.IsQuestSuppressedUnique(definition.NativeUniqueId)
-					|| definition.DungeonLevel != input.Population.Depth)
+				var quests = input.Population.QuestSites;
+				var questSelected = definition.NativeUniqueId switch {
+					AuthoritativeCathedralQuestFloor.SnotspillUnique => quests?.Floor.Sign is not null,
+					AuthoritativeCathedralQuestFloor.GharbadUnique => quests?.Floor.Gharbad == true,
+					_ => false,
+				};
+				if (definition.DungeonLevel != input.Population.Depth
+					|| !questSelected && AuthoritativeCathedralEncounterParameters.IsQuestSuppressedUnique(definition.NativeUniqueId))
 					continue;
 				var levelType = FindBestiaryType(definition.MonsterType);
 				if (levelType < 0)
 					continue;
-				var position = GetUniqueMonsterPosition();
+				var position = definition.NativeUniqueId == AuthoritativeCathedralQuestFloor.SnotspillUnique
+					? quests!.RoomWorld(8, 12) : GetUniqueMonsterPosition();
 				PlaceUnique(definition, levelType, position);
 			}
 		}

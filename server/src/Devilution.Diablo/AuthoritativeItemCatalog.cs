@@ -1073,7 +1073,8 @@ public sealed class AuthoritativeItemCatalog
     /** Creates an opt-in native-profile view while retaining the source catalog unchanged. */
     internal AuthoritativeItemCatalog WithNativePopulationOverlay(
         IReadOnlyDictionary<uint, AuthoritativeItemDefinition> replacements,
-        AuthoritativeNativeGoldStackMetadata goldStackMetadata)
+        AuthoritativeNativeGoldStackMetadata goldStackMetadata,
+        IReadOnlyList<AuthoritativeItemDefinition>? additions = null)
     {
         ArgumentNullException.ThrowIfNull(replacements);
         ArgumentNullException.ThrowIfNull(goldStackMetadata);
@@ -1082,7 +1083,7 @@ public sealed class AuthoritativeItemCatalog
         var result = new AuthoritativeItemCatalog(
             definitions.Values.Select(definition => replacements.TryGetValue(definition.ItemId, out var replacement)
                 ? replacement
-                : definition),
+                : definition).Concat(additions ?? []),
             affixes,
             uniqueItems);
         foreach (var symbol in legacySymbols)

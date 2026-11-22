@@ -10,7 +10,7 @@ public sealed class NativeSetupPublicationCrashTests : IDisposable
 {
     private readonly string root = Directory.CreateTempSubdirectory("native-publication-crash-").FullName;
     private static readonly string[] Packs = ["content", "native_cathedral_population", "native_cathedral_runtime", "native_town_geometry", "native_catacombs_population", "native_caves_population", "native_hell_population"];
-    private static readonly string[] Entries = [.. Packs, "cathedral-native-class-progression-playtest.json", NativeSetupBuilder.TownProfileFileName];
+    private static readonly string[] Entries = [.. Packs, "native_cathedral_quests", "cathedral-native-class-progression-playtest.json", NativeSetupBuilder.TownProfileFileName];
     public void Dispose() => Directory.Delete(root, true);
     public static IEnumerable<object[]> CrashPoints => new[] { "TransactionCreated", "IntentFlushed", "IntentPublished", "BeforeCommit", "CommitFlushed", "CommitPublished", "TransactionRemoved", "JournalRemoved" }
         .Concat(Entries.Select(n => "Staged:" + n)).Concat(Entries.Select(n => "BackedUp:" + n)).Concat(Entries.Select(n => "Installed:" + n)).Select(p => new object[] { p });
@@ -183,6 +183,7 @@ public sealed class NativeSetupPublicationCrashTests : IDisposable
         }
         CavesMetadataTestFixture.WriteSidecar(built);
         HellMetadataTestFixture.WriteSidecar(built);
+        NativeCampaignCathedralTests.WriteQuestPack(built);
         // The outer profile JSON deliberately matches: the input fingerprint and intended profile identity did not change.
         File.WriteAllText(Path.Combine(built, NativeSetupBuilder.TownProfileFileName), JsonSerializer.Serialize(new { contentManifestHash = new string('b', 64) }));
         File.WriteAllText(Path.Combine(built, "cathedral-native-class-progression-playtest.json"), contents);

@@ -85,6 +85,8 @@ public sealed partial class DiabloCombatCommandProcessor
                 }
                 continue;
             }
+            if (AdvanceCathedralQuestDialogue(target, players))
+                continue;
             ApplyNativeMonsterRegeneration(target, rules.MonsterRegenerationLevelDivisor);
             if (target.NativeAi == "Rhino" && target.NativeAiVars is { Charging: true })
                 continue; // ProcessRhino owns motion and collision while Charge is active.

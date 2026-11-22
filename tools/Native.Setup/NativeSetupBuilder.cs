@@ -114,6 +114,12 @@ public static partial class NativeSetupBuilder
         if (packs.Any(string.IsNullOrWhiteSpace) || string.IsNullOrWhiteSpace(state.AudioPackId)
             || string.IsNullOrWhiteSpace(state.MoviePackId)) return null;
         try {
+            var questPack = ContentPackLoader.LoadManifestDirectory(Path.Combine(state.ProfileDirectory,
+                AuthoritativeCathedralQuestPieces.SidecarDirectory));
+            _ = AuthoritativeCathedralQuestPieces.CreatePack(path => questPack.Assets
+                .Single(asset => asset.SourcePath == "cathedral_quests/" + path).Contents.ToArray(),
+                questPack.Tables.Single(table => table.SourcePath == AuthoritativeCathedralQuestPieces.SpeechTable));
+            if (questPack.Id != AuthoritativeCathedralQuestPieces.PackId) return null;
             if (string.IsNullOrEmpty(state.CavesMetadataFingerprint)
                 || CavesPopulationMetadataCompiler.LoadProfileDirectory(state.ProfileDirectory).Fingerprint != state.CavesMetadataFingerprint
                 || string.IsNullOrEmpty(state.HellMetadataFingerprint)
@@ -157,6 +163,7 @@ public static partial class NativeSetupBuilder
                     AllClasses = true, CatacombsMetadataDirectory = sources.CatacombsMetadataDirectory, CavesMetadataDirectory = cavesDirectory, HellMetadataDirectory = hellDirectory,
                 });
             Directory.Delete(classDirectory, recursive: true);
+            WriteCathedralQuestPack(townDirectory, archive);
             string[] townProfiles = [townDirectory];
 
             return PublishArtPacks(setupRoot, repositoryRoot, fingerprint, packs => {
@@ -287,6 +294,37 @@ public static partial class NativeSetupBuilder
             throw new InvalidDataException("Native movie pack identity disagrees with current.json.");
         pack.Preflight();
         return pack.Data.PackId;
+    }
+
+    private static void WriteCathedralQuestPack(string profile, MpqArchive archive)
+    {
+        var gharbad = SpeechTicks(@"sfx\monsters\garbud04.wav");
+        var snotspill = SpeechTicks(@"sfx\monsters\snot03.wav");
+        var speech = TsvTable.Parse(AuthoritativeCathedralQuestPieces.SpeechTable,
+            FormattableString.Invariant($"gharbad_ticks\tsnotspill_ticks\n{gharbad}\t{snotspill}\n"));
+        WriteCathedralQuestPack(profile, path => archive.ReadFile(path.Replace('/', '\\')), speech);
+
+        int SpeechTicks(string path)
+        {
+            using var stream = new MemoryStream(archive.ReadFile(path));
+            var format = Devilution.Client.PresentationAssets.NativeWaveReader.ReadHeader(stream).Format;
+            return checked((format.Frames * 20 + format.SampleRate - 1) / format.SampleRate);
+        }
+    }
+
+    internal static void WriteCathedralQuestPack(string profile, Func<string, byte[]> read, TsvTable speech)
+    {
+        var pack = AuthoritativeCathedralQuestPieces.CreatePack(read, speech);
+        var root = Path.Combine(profile, AuthoritativeCathedralQuestPieces.SidecarDirectory);
+        Directory.CreateDirectory(root);
+        foreach (var asset in pack.Assets) {
+            var path = Path.Combine(root, asset.SourcePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, asset.Contents.ToArray());
+        }
+        File.WriteAllText(Path.Combine(root, speech.SourcePath), speech.ToCanonicalTsv().Replace("\n", "\r\n", StringComparison.Ordinal));
+        File.WriteAllText(Path.Combine(root, ContentPackLoader.ManifestFileName),
+            JsonSerializer.Serialize(new { formatVersion = 1, id = pack.Id, version = pack.Version }, Json));
     }
 
     private static void CompileClassProfile(string repositoryRoot, NativeSourceExportLayout sources, string metadataDirectory,

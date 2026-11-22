@@ -125,6 +125,13 @@ internal static class AuthoritativeCathedralNativePopulationBuilder
                 var nativeAi = AuthoritativeCathedralMonsterRuntimeAdapter.GetNativeAi(state.MonsterSlots[slot].Ai);
                 var exact = monsterTypes.Definitions.Where(row => row.NativeMonsterId == (uint)nativeType
                     && row.NativeAi == nativeAi).ToArray();
+                if (exact.Length == 0 && request.QuestFloor is not null
+                    && (state.MonsterSlots[slot].UniqueType != byte.MaxValue || state.MonsterSlots[slot].LeaderRelation == 1)) {
+                    // Newly seeded floors can select native uniques whose AI differs from their base monster.
+                    var baseAi = AuthoritativeCathedralMonsterRuntimeAdapter.GetNativeAi(metadata.Population.Monsters[nativeType].Ai);
+                    exact = monsterTypes.Definitions.Where(row => row.NativeMonsterId == (uint)nativeType
+                        && row.NativeAi == baseAi).ToArray();
+                }
                 if (exact.Length == 1) { type = exact[0]; bound = true; }
             }
             if (!bound)
@@ -149,7 +156,8 @@ internal static class AuthoritativeCathedralNativePopulationBuilder
             checked(ObjectEntityIdBase + entityOffset));
 
         if (entryRequest is not null && monsters.Records.Any(record => record.Target is not null
-            && runtimeCatalog.HasUniqueTreasure(record.InitialState.Type)))
+            && runtimeCatalog.HasUniqueTreasure(record.InitialState.Type)
+            && !(request.QuestFloor?.Butcher is not null && record.InitialState.Type == 51)))
             throw new NotSupportedException("A native floor with special-treasure actors requires the exact reward compositor.");
         var hasUniqueLoot = entryRequest is not null && monsters.Records.Any(record => record.Target?.IsUnique == true);
         var supportedLootLevels = monsters.Records
@@ -258,6 +266,7 @@ internal static class AuthoritativeCathedralNativePopulationBuilder
                 breakable: false,
                 trapArmed: raw.TrapFlag,
                 nativeObjectId: checked((uint)raw.Type),
+                questId: raw.Type == AuthoritativeCathedralQuestFloor.SignChest ? AuthoritativeCathedralQuestFloor.SignId : 0,
                 hideWhenActivated: false,
                 animationFrame: checked((int)raw.AnimFrame)) {
                     CathedralDoor = door,
@@ -317,7 +326,7 @@ internal static class AuthoritativeCathedralNativePopulationBuilder
         bool includeCompleteAllowlist,
         AuthoritativeNativeDungeonFamilyContext? familyContext)
     {
-        var result = new Dictionary<int, AuthoritativeCathedralItemContentBinding>();
+        var result = AuthoritativeCathedralQuestItems.Bindings(contentItems).ToDictionary(binding => binding.NativeItemIndex);
         var requiredIndexes = nativeItems.Items
             .Where(item => item.Available && item.DropRate > 0 && item.SpellId is not 32 and not 34
                 && (supportedLootLevels.Any(level => item.MinimumMonsterLevel <= level)
@@ -345,6 +354,7 @@ internal static class AuthoritativeCathedralNativePopulationBuilder
                 requiredIndexes.Add(state.ItemSlots[slot].ItemIndex);
 
         foreach (var nativeIndex in requiredIndexes.Order()) {
+            if (result.ContainsKey(nativeIndex)) continue;
             var native = nativeItems.Items.SingleOrDefault(item => item.NativeItemIndex == nativeIndex)
                 ?? throw new InvalidDataException($"Native Cathedral item index {nativeIndex} has no raw metadata row.");
             if (!itemSidecars.Footprints.TryGetValue(nativeIndex, out var footprint)

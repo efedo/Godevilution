@@ -1,0 +1,49 @@
+namespace Devilution.Diablo;
+
+/** Native IDI_CLEAVER, IDI_BANNER and IDI_HARCREST use the same item pool as ordinary loot. */
+internal static class AuthoritativeCathedralQuestItems
+{
+    internal const int Cleaver = 6, Sign = 12, Crest = 13;
+    internal const uint CleaverStableId = 2194, SignStableId = 2136, CrestStableId = 116;
+
+    internal static AuthoritativeItemCatalog Bind(AuthoritativeItemCatalog items,
+        AuthoritativeCathedralThemeItemCatalog source, AuthoritativeCathedralNativeItemSidecars sidecars)
+    {
+        var cleaver = Definition(Cleaver, CleaverStableId, "butchers_cleaver_base", ["Axe"]);
+        var sign = Definition(Sign, SignStableId, "tavern_sign", ["Misc", "Quest"]);
+        var crest = Definition(Crest, CrestStableId, "harlequin_crest", ["Armor", "Helmet"]);
+        return items.WithNativePopulationOverlay(new Dictionary<uint, AuthoritativeItemDefinition> {
+            [SignStableId] = sign, [CrestStableId] = crest,
+        }, items.NativeGoldStackMetadata!, [cleaver]);
+
+        AuthoritativeItemDefinition Definition(int index, uint id, string symbol, string[] tags)
+        {
+            var row = source.Items.Single(item => item.NativeItemIndex == index);
+            var footprint = sidecars.Footprints[index];
+            if (footprint.NativeCursorId != row.CursorGraphic + 12)
+                throw new InvalidDataException("Native Cathedral quest item has an invalid footprint identity.");
+            return new(id, index == Cleaver ? 1 : index == Crest ? 7 : row.ItemType, row.Value, row.Value,
+                row.MinimumDamage, row.MaximumDamage, row.MinimumArmorClass, row.Durability, row.Durability,
+                footprint.InventoryWidth, footprint.InventoryHeight, false) {
+                StableSymbol = symbol, NativeItemIndex = index, NativeCursorGraphic = row.CursorGraphic,
+                Name = row.Name, IdentifiedName = row.Name, EquipLocation = row.EquipLocation, ItemClass = row.ItemClass,
+                MinArmorClass = row.MinimumArmorClass, MaxArmorClass = row.MaximumArmorClass,
+                MiscId = row.MiscId, Flags = row.Flags, MinimumStrength = row.MinimumStrength,
+                MinimumDexterity = row.MinimumDexterity, MinimumMagic = row.MinimumMagic,
+                MinimumMonsterLevel = row.MinimumMonsterLevel, DropRate = row.DropRate, GenerationTags = tags.ToHashSet(),
+            };
+        }
+    }
+
+    internal static IEnumerable<AuthoritativeCathedralItemContentBinding> Bindings(AuthoritativeItemCatalog items)
+    {
+        if (!items.TryGet(CleaverStableId, out var cleaver) || cleaver.NativeItemIndex != Cleaver) yield break;
+        yield return Binding(cleaver);
+        yield return Binding(items.GetRequired(SignStableId));
+        yield return Binding(items.GetRequired(CrestStableId));
+
+        static AuthoritativeCathedralItemContentBinding Binding(AuthoritativeItemDefinition item)
+            => new(item.NativeItemIndex, item.ItemId, item.StableSymbol, item.InventoryWidth, item.InventoryHeight,
+                DiabloItemSpellSourceKind.None, DiabloItemActionKind.None);
+    }
+}

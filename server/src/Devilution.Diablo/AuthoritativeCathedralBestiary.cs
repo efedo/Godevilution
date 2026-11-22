@@ -307,7 +307,8 @@ public static class AuthoritativeCathedralBestiaryGenerator
 
 	internal static AuthoritativeCathedralBestiaryResult Generate(
 		AuthoritativeCathedralBestiaryParameters parameters,
-		AuthoritativeNativeDungeonFamilyContext familyContext)
+		AuthoritativeNativeDungeonFamilyContext familyContext,
+		AuthoritativeCathedralQuestSites? quests = null)
 	{
 		ArgumentNullException.ThrowIfNull(parameters);
 		familyContext.RequireMatch(parameters.Depth);
@@ -327,6 +328,12 @@ public static class AuthoritativeCathedralBestiaryGenerator
 				if (AddMonsterType(raw, flags, selected, byNativeType)) imageCost += raw.Image;
 			}
 			return new(selected, random.State, imageCost);
+		}
+		// monsters.cpp GetLevelMTypes: forced quest types contribute to the image budget before selection.
+		if (quests is not null) {
+			if (quests.Floor.Butcher is not null) AddQuestType(51, PlaceSpecial);
+			if (quests.Floor.Gharbad) AddQuestType(34, PlaceUnique);
+			if (quests.Floor.Sign is not null) AddQuestType(7, PlaceUnique);
 		}
 		var candidates = parameters.Catalog
 			.Where(value => IsMonsterAvailable(value, parameters.Depth))
@@ -354,6 +361,12 @@ public static class AuthoritativeCathedralBestiaryGenerator
 		}
 
 		return new AuthoritativeCathedralBestiaryResult(selected, random.State, imageCost);
+
+		void AddQuestType(int type, int flags)
+		{
+			var raw = parameters.Catalog[type];
+			if (AddMonsterType(raw, flags, selected, byNativeType)) imageCost += raw.Image;
+		}
 	}
 
 	private static bool IsMonsterAvailable(AuthoritativeCathedralRawMonsterDefinition monster, int depth)

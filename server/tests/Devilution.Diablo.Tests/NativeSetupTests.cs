@@ -139,6 +139,7 @@ public sealed class NativeSetupTests : IDisposable
         }
         CavesMetadataTestFixture.WriteSidecar(profile);
         HellMetadataTestFixture.WriteSidecar(profile);
+        NativeCampaignCathedralTests.WriteQuestPack(profile);
         var packs = NativeSetupWorldArtFixture.Folders.Select((folder, i) => {
             var directory = Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), folder, "setup-0123456789abcdef");
             NativeSetupWorldArtFixture.Write(directory, i);
@@ -155,6 +156,11 @@ public sealed class NativeSetupTests : IDisposable
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         File.WriteAllText(statePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         Assert.Equal(profile, NativeSetupBuilder.TryReuse(setup, repository, fingerprint)!.ProfileDirectory);
+        var questRoot = Path.Combine(profile, Devilution.Diablo.AuthoritativeCathedralQuestPieces.SidecarDirectory);
+        File.Delete(Path.Combine(questRoot, Devilution.Diablo.AuthoritativeCathedralQuestPieces.SpeechTable));
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        NativeCampaignCathedralTests.WriteQuestPack(profile);
+        Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         var town = Path.GetDirectoryName(NativeSetupBuilder.ResourceToFile(repository, state.TownerPack))!;
         NativeSetupWorldArtFixture.WriteTownCatalog(town, "catalog.json", includeWounded: false);
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));

@@ -22,6 +22,7 @@ public sealed record NativePlayerArtProfileSet(
         TownCatalogFingerprints = townCatalogFingerprints;
     }
 
+    public bool IncludesCathedralQuests { get; init; }
     public IReadOnlyDictionary<string, string> TownCatalogFingerprints { get; init; }
         = new Dictionary<string, string>(StringComparer.Ordinal);
 }
@@ -52,6 +53,7 @@ public static class NativePlayerArtProfiles
             throw new InvalidDataException("One to 64 compiled native Cathedral profile directories are required.");
 
         var hashes = new SortedSet<string>(StringComparer.Ordinal);
+        var includesCathedralQuests = false;
         var bindings = new Dictionary<(string Hash, uint LevelId), string>();
         var townCatalogFingerprints = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var profileDirectory in profileDirectories) {
@@ -105,6 +107,12 @@ public static class NativePlayerArtProfiles
                     townBindings = [.. townBindings, .. Enumerable.Range(Devilution.Domain.NativeDungeonFamilies.Hell.FirstDepth,
                         Devilution.Domain.NativeDungeonFamilies.Hell.DepthCount)
                         .Select(level => new NativePlayerArtLevelBinding(townProfile.ContentManifestHash, (uint)level, NativePlayerArtNames.HellLocation))];
+                if (townProfile.QuestHash is { } questHash) {
+                    includesCathedralQuests = true;
+                    hashes.Add(questHash);
+                    townCatalogFingerprints[questHash] = normalizedFingerprint;
+                    townBindings = [.. townBindings, .. townBindings.Select(binding => binding with { ContentManifestHash = questHash })];
+                }
                 foreach (var binding in townBindings) {
                     var key = (binding.ContentManifestHash, binding.LevelId);
                     if (bindings.TryGetValue(key, out var existingLocation) && existingLocation != binding.Location)
@@ -135,7 +143,9 @@ public static class NativePlayerArtProfiles
             .ThenBy(entry => entry.Key.LevelId)
             .Select(entry => new NativePlayerArtLevelBinding(entry.Key.Hash, entry.Key.LevelId, entry.Value))
             .ToArray();
-        return new NativePlayerArtProfileSet(hashes.ToArray(), orderedBindings, townCatalogFingerprints);
+        return new NativePlayerArtProfileSet(hashes.ToArray(), orderedBindings, townCatalogFingerprints) {
+            IncludesCathedralQuests = includesCathedralQuests,
+        };
     }
 
     private sealed record VerifiedBaseProfile(
@@ -145,7 +155,7 @@ public static class NativePlayerArtProfiles
         ContentPack RuntimePack);
 
     /** Catacombs: the profile carries the L5-L8 pack (batch 2.1), so levels 5-8 bind to the Catacombs art. */
-    private sealed record VerifiedTownProfile(string ContentManifestHash, string CatalogFingerprint, bool Catacombs, bool Caves, bool Hell);
+    private sealed record VerifiedTownProfile(string ContentManifestHash, string CatalogFingerprint, bool Catacombs, bool Caves, bool Hell, string? QuestHash);
 
     private static VerifiedBaseProfile ValidateBaseProfile(
         string root,
@@ -263,7 +273,16 @@ public static class NativePlayerArtProfiles
         var catalog = AuthoritativeNativeTownCatalog.Load(ComposedContent.Compose(manifest));
         if (!string.Equals(catalog.Fingerprint, catalogFingerprint, StringComparison.Ordinal))
             throw new InvalidDataException($"Town profile '{profilePath}' catalog fingerprint does not match its compiled Town semantics.");
-        return new VerifiedTownProfile(declaredHash, catalogFingerprint, catacombs, caves, hell);
+        string? questHash = null;
+        if (allClass && Directory.Exists(Path.Combine(root, AuthoritativeCathedralQuestPieces.SidecarDirectory))) {
+            var questPack = ContentPackLoader.LoadManifestDirectory(ResolveProfileDirectory(root,
+                AuthoritativeCathedralQuestPieces.SidecarDirectory, profilePath));
+            if (questPack.Id != AuthoritativeCathedralQuestPieces.PackId
+                || questPack.Tables.Any(table => table.SourcePath != AuthoritativeCathedralQuestPieces.SpeechTable))
+                throw new InvalidDataException("The Cathedral quest sidecar must be the private setup pack.");
+            questHash = new ContentManifest(manifest.Id, manifest.Version, [.. packs, questPack]).Sha256;
+        }
+        return new VerifiedTownProfile(declaredHash, catalogFingerprint, catacombs, caves, hell, questHash);
     }
 
     private static JsonDocument ReadProfile(string path)

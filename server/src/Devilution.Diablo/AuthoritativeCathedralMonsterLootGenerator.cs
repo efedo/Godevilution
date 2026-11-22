@@ -31,7 +31,11 @@ public sealed record AuthoritativeCathedralMonsterLootRequest(
     bool IsUnique = false,
     bool IsPlayerMinion = false,
     AuthoritativeCathedralUniqueDefinition? Unique = null,
-    AuthoritativeCathedralThemeItemPlayerContext? Player = null);
+    AuthoritativeCathedralThemeItemPlayerContext? Player = null)
+{
+    internal Devilution.Domain.NativeQuestMode? CampaignMode { get; init; }
+    internal bool GharbadGift { get; init; }
+}
 
 /** Detached result of one bounded ordinary Cathedral death-time loot branch. */
 public sealed class AuthoritativeCathedralMonsterLootResult
@@ -132,11 +136,28 @@ public static class AuthoritativeCathedralMonsterLootGenerator
             return Result(request, AuthoritativeCathedralMonsterLootOutcome.MinionSkipped,
                 initialRandomState, random.State, rawDataLevel, effectiveMonsterLevel);
 
-        // In single-player full-quest mode this branch calls SpawnUnique and is
-        // not an ordinary generated item.  Never fabricate its quest reward.
-        if (request.MonsterCatalog.HasUniqueTreasure(request.MonsterId))
-            throw new NotSupportedException(
-                "Cathedral special-treasure death loot is outside the ordinary compositor.");
+        // monsters.cpp SpawnLoot and items.cpp SpawnItem: Gharbad's death
+        // makes a mace. The Butcher's fixed unique is disabled by multiplayer quest rules.
+        if (request.Unique?.NativeUniqueId == AuthoritativeCathedralQuestFloor.GharbadUnique
+            && request.CampaignMode is not null && !request.GharbadGift) {
+            var mace = AuthoritativeCathedralThemeItemWorldGenerator.CreateTypeItem(new(
+                request.WorldState, request.Catalog, request.Policy, random.State,
+                request.PositionX + 1, request.PositionY + 1, OnlyGood: true, PreGenerate: false,
+                RequestedItemType: 4, RequestedMiscId: 0, Player: request.Player));
+            return FromWorld(mace, initialRandomState, rawDataLevel, effectiveMonsterLevel);
+        }
+
+        if (request.MonsterCatalog.HasUniqueTreasure(request.MonsterId)) {
+            if (request.MonsterId != 51 || request.CampaignMode is null)
+                throw new NotSupportedException("Unsupported native special-treasure monster.");
+            if (request.CampaignMode != NativeQuestMode.Multiplayer) {
+                var cleaver = AuthoritativeCathedralThemeItemWorldGenerator.CreateQuestItem(new(
+                    request.WorldState, request.Catalog, request.Policy, random.State,
+                    request.PositionX, request.PositionY, OnlyGood: true, PreGenerate: false, Player: request.Player),
+                    AuthoritativeCathedralQuestItems.Cleaver, uniqueId: 0);
+                return FromWorld(cleaver, initialRandomState, rawDataLevel, effectiveMonsterLevel);
+            }
+        }
 
         int selectedNativeItemIndex;
         if (request.IsUnique) {
@@ -186,9 +207,14 @@ public static class AuthoritativeCathedralMonsterLootGenerator
                 ? request.Catalog.Rules.UniqueChanceUnique
                 : request.Catalog.Rules.UniqueChanceNormal,
             familyContext);
-        return new AuthoritativeCathedralMonsterLootResult(
+        return FromWorld(worldResult, initialRandomState, rawDataLevel, effectiveMonsterLevel);
+    }
+
+    internal static AuthoritativeCathedralMonsterLootResult FromWorld(AuthoritativeCathedralThemeItemWorldResult worldResult,
+        uint initialRandomState, int rawDataLevel = 0, uint effectiveMonsterLevel = 0)
+        => new(
             worldResult.WorldState,
-            AuthoritativeCathedralMonsterLootOutcome.DroppedItem,
+            worldResult.Item is null ? AuthoritativeCathedralMonsterLootOutcome.PoolFull : AuthoritativeCathedralMonsterLootOutcome.DroppedItem,
             initialRandomState,
             worldResult.FinalRandomState,
             rawDataLevel,
@@ -198,7 +224,6 @@ public static class AuthoritativeCathedralMonsterLootGenerator
             worldResult.ItemSeed,
             worldResult.Item,
             worldResult.Placement);
-    }
 
     public static AuthoritativeCathedralMonsterLootResult Generate(
         AuthoritativeCathedralMonsterLootRequest request)
@@ -335,13 +360,16 @@ public static class AuthoritativeCathedralMonsterLootGenerator
         if (request.IsUnique && request.Unique is null)
             throw new InvalidDataException("Unique monster loot requires validated unique metadata.");
         var monster = request.MonsterCatalog.Get(request.MonsterId);
+        var cathedralQuestLoot = request.CampaignMode is not null && request.Policy.Depth == 4
+            && request.Unique?.NativeUniqueId is AuthoritativeCathedralQuestFloor.GharbadUnique
+                or AuthoritativeCathedralQuestFloor.SnotspillUnique;
         if (request.Unique is not null
             && (request.Unique.NativeUniqueId is < 0 or >= 100
-                || request.Unique.QuestOnly
+                || request.Unique.QuestOnly && !cathedralQuestLoot
                 || request.Unique.NativeUniqueId is HorkDemonUniqueId or DefilerUniqueId or NaKrulUniqueId
                 || request.Unique.MonsterType != monster.NativeMonsterId))
             throw new InvalidDataException(
-                "Unique metadata must bind the active native monster and be non-quest.");
+                "Unique loot must bind the active native monster and an admitted reward rule.");
         if (request.Player is not null
             && (request.Player.MaximumManaBase < 0 || request.Player.MaximumLifeBase < 0))
             throw new InvalidDataException("Native player item-power bases cannot be negative.");

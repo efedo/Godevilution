@@ -64,6 +64,7 @@ public sealed record ServerHostOptions(
     /** Null loads the save-root seed or creates it once for a new server. */
     public uint? RandomSeed { get; init; }
     public AuthoritativeQuestMode? QuestMode { get; init; }
+    public string? CathedralQuestContentRoot { get; init; }
 
     public string SaveRoot { get; init; } = Path.Combine("server", "saves");
 
@@ -356,6 +357,9 @@ public sealed record ServerHostOptions(
                 }
                 current = current with { RandomSeed = randomSeed };
                 break;
+            case "--cathedral-quest-content":
+                current = current with { CathedralQuestContentRoot = value };
+                break;
             case "--native-quests":
                 var questMode = value.ToLowerInvariant() switch {
                     "pooled" => AuthoritativeQuestMode.Pooled,
@@ -503,6 +507,7 @@ public sealed record ServerHostOptions(
           --starting-level <id>        Override the content-defined initial level for new participants
           --random-seed <uint32>       Initial server/world seed (persisted in save root)
           --native-quests <pooled|full|multiplayer>  Start a vanilla campaign on the all-class Town profile
+          --cathedral-quest-content <directory>  Supplies the optional Cathedral campaign pack
           --game-mode <mode>           single-player or multiplayer (default: multiplayer)
           --difficulty <level>         normal, nightmare, or hell (default: normal)
           --procedural-monsters <n>    Replace static encounters with at most n generated monsters

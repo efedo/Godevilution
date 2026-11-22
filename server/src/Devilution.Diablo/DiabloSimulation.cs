@@ -1044,6 +1044,10 @@ public sealed partial class DiabloSimulation
         foreach (var target in WorldState.CombatTargets.Values
                      .Where(target => target.IsUnique
                          && !string.IsNullOrWhiteSpace(target.UniqueIdentity))) {
+            if (WorldState.CathedralQuestSites(target.LevelId) is { } sites
+                && (sites.Floor.Sign is not null && target.NativeInitialization?.Binding.NativeUniqueId == AuthoritativeCathedralQuestFloor.SnotspillUnique
+                    || sites.Floor.Gharbad && target.NativeInitialization?.Binding.NativeUniqueId == AuthoritativeCathedralQuestFloor.GharbadUnique))
+                continue;
             var quest = WorldState.Quests.Values
                 .Where(quest => QuestDialogueStages.ContainsQuest(quest.QuestId)
                     && (quest.LevelId == 0 || quest.LevelId == target.LevelId)

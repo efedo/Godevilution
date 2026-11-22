@@ -29,6 +29,32 @@ public sealed class NativeCampaignClientTests
     }
 
     [Fact]
+    public void HarlequinCrestKeepsItsNativeArmorCurseAndMalformedValuesAreRefused()
+    {
+        var frame = new Snapshot {
+            Tick = 1, Players = { new PlayerSnapshot { EntityId = 7 } },
+            WorldItems = { new WorldItemSnapshot {
+                EntityId = 10, State = new ItemStateSnapshot {
+                    ItemIndex = 13, StableItemId = 116, Magical = 2, UniqueId = 5, ArmorClass = -3,
+                    BaseName = "Harlequin Crest", IdentifiedName = "Harlequin Crest", NativeCursorGraphic = 81,
+                    InventoryWidth = 2, InventoryHeight = 2,
+                },
+            } },
+        };
+        var model = new AuthoritativeClientModel();
+        model.Apply(new AuthoritativeClientMessage(Snapshot: frame));
+        Assert.Equal(-3, Assert.Single(model.Snapshot!.WorldItems).State.ArmorClass);
+        foreach (var corrupt in new Action<ItemStateSnapshot>[] {
+            item => item.ArmorClass = -4, item => item.ItemIndex = 12, item => item.UniqueId = 4,
+        }) {
+            var invalid = frame.Clone();
+            invalid.Tick++;
+            corrupt(invalid.WorldItems[0].State);
+            Assert.Throws<InvalidDataException>(() => model.Apply(new AuthoritativeClientMessage(Snapshot: invalid)));
+        }
+    }
+
+    [Fact]
     public void WoundedPoseHoldsTheSpeakingFrameAndResumesDirectlyAsSlain()
     {
         var pose = new NativeWoundedTownsmanPose();

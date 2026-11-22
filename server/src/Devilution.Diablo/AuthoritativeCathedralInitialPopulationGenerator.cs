@@ -37,6 +37,7 @@ public sealed class AuthoritativeCathedralInitialPopulationParameters
     public AuthoritativeCathedralPopulationGeometry PreThemeGeometry => ObjectTemplate.Geometry;
     /** Native gbIsMultiplayer for InitObjects' pre-spawned monsters. */
     public bool Multiplayer { get; init; }
+    internal AuthoritativeCathedralQuestSites? QuestSites { get; set; }
 }
 
 /** The connected pre-selection, held-theme and initial-object results; not final encounters. */
@@ -69,7 +70,8 @@ public static class AuthoritativeCathedralInitialPopulationGenerator
         AuthoritativeCathedralInitialPopulationParameters parameters)
     {
         ArgumentNullException.ThrowIfNull(parameters);
-        var bestiary = AuthoritativeCathedralBestiaryGenerator.Generate(parameters.BestiaryParameters);
+        var bestiary = AuthoritativeCathedralBestiaryGenerator.Generate(
+            parameters.BestiaryParameters, parameters.BestiaryParameters.FamilyContext, parameters.QuestSites);
         var themeInput = parameters.ThemeTemplate;
         var themes = AuthoritativeCathedralThemeGenerator.Generate(new(
             parameters.Depth, themeInput.Pieces, themeInput.Transparency, themeInput.PieceProperties,
@@ -86,7 +88,7 @@ public static class AuthoritativeCathedralInitialPopulationGenerator
             parameters.Depth, parameters.PopulationSeed, parameters.StorySeed,
             heldGeometry, objectInput.Objects, bestiary.PopulationDefinitions,
             objectInput.Player, objectInput.TrapPercent, objectInput.StoryMessages,
-            objectInput.MaximumPlacementAttempts) { Multiplayer = parameters.Multiplayer });
+            objectInput.MaximumPlacementAttempts) { Multiplayer = parameters.Multiplayer, QuestSites = parameters.QuestSites });
         return new(bestiary, themes, population);
     }
 }

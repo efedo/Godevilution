@@ -164,7 +164,11 @@ public sealed record AuthoritativeCathedralItemDeathRequest(
     bool IsPlayerMinion = false,
     AuthoritativeCathedralUniqueDefinition? Unique = null,
     AuthoritativeCathedralThemeItemPlayerContext? Player = null,
-    string? GenerationIdentity = null);
+    string? GenerationIdentity = null)
+{
+    internal Devilution.Domain.NativeQuestMode? CampaignMode { get; init; }
+    internal bool GharbadGift { get; init; }
+}
 
 /** Prepared mutation; constructing it never changes the live runtime. */
 public sealed class AuthoritativeCathedralItemDeathTransaction
@@ -608,12 +612,18 @@ public partial class AuthoritativeCathedralItemRuntime
                 request.IsUnique,
                 request.IsPlayerMinion,
                 request.Unique,
-                request.Player);
+                request.Player) { CampaignMode = request.CampaignMode, GharbadGift = request.GharbadGift };
         var family = NativeItemFamily(request.LevelId);
         var loot = family.IsExtended
             ? AuthoritativeCathedralMonsterLootGenerator.SpawnLoot(lootRequest, family)
             : AuthoritativeCathedralMonsterLootGenerator.SpawnLoot(lootRequest);
 
+        return PrepareQuestOrDeathLoot(level, loot);
+    }
+
+    private AuthoritativeCathedralItemDeathTransaction PrepareQuestOrDeathLoot(
+        MutableLevel level, AuthoritativeCathedralMonsterLootResult loot)
+    {
         AuthoritativeCathedralNativeItemProjection? projection = null;
         if (loot.Dropped && loot.Item is not null && loot.SelectedSlot >= 0 && loot.PlacementSucceeded) {
             var binding = GetBinding(loot.Item.ItemIndex);
@@ -627,7 +637,7 @@ public partial class AuthoritativeCathedralItemRuntime
                 profile.ContentInventoryDimensions);
         }
         return new AuthoritativeCathedralItemDeathTransaction(
-            request.LevelId, level.Version, loot, projection, 0,
+            level.LevelId, level.Version, loot, projection, 0,
             runtimeIdentity, uniqueHistoryVersion);
     }
 

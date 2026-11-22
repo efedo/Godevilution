@@ -958,7 +958,7 @@ internal static partial class DiabloProtocolMapper
             || state.IdentifiedValue < 0
             || state.MinDamage < 0
             || state.MaxDamage < state.MinDamage
-            || state.ArmorClass < 0
+            || !AuthoritativeProtocolLimits.IsValidItemArmor(state.ArmorClass, state.StableItemId, state.ItemIndex, state.Magical, state.UniqueId)
             || state.Charges < 0
             || state.MaxCharges < state.Charges
             || state.Durability < 0

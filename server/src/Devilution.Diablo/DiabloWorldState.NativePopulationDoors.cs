@@ -152,7 +152,8 @@ public sealed partial class DiabloWorldState
                 AuthoritativeCathedralDoors.Validate(projected, door);
                 policy.ValidateObject(value);
             }
-            ValidateCathedralDoorEffectiveGeometry(baseline, projected, saved.Doors);
+            var questBase = policy.CathedralPolicy?.ResyncBanner(baseline, NativeBannerPhase) ?? baseline;
+            ValidateCathedralDoorEffectiveGeometry(questBase, projected, saved.Doors);
             doorLevels.Add(policy.LevelId, projected);
         }
         // Publish only after all floors pass. No scanner or operation replay is involved.

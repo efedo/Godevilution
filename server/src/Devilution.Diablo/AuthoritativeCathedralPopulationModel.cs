@@ -163,6 +163,7 @@ public sealed class AuthoritativeCathedralPopulationParameters
 
     public int Depth { get; }
     internal AuthoritativeNativeDungeonFamilyContext FamilyContext { get; }
+    internal AuthoritativeCathedralQuestSites? QuestSites { get; init; }
     public uint PopulationSeed { get; }
     public uint StorySeed { get; }
     public AuthoritativeCathedralPopulationGeometry Geometry { get; }
