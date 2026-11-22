@@ -19,11 +19,16 @@ internal static class AcceptanceTickBudget
     internal const int DiabloQuestFloorSeconds = 420;
 
     internal static int QuestRunWallSeconds(string? stage)
-        => string.Equals(stage, "Diablo", StringComparison.OrdinalIgnoreCase) ? 1740
-            : string.Equals(stage, "Caves", StringComparison.OrdinalIgnoreCase) ? CavesQuestStageSeconds + 60
-            : string.Equals(stage, "Hell", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(stage, "Betrayer", StringComparison.OrdinalIgnoreCase)
-                ? HellQuestStageSeconds + 60 : 40;
+    {
+        if (string.Equals(stage, "Diablo", StringComparison.OrdinalIgnoreCase)) return 1740;
+        if (string.Equals(stage, "Caves", StringComparison.OrdinalIgnoreCase)) return CavesQuestStageSeconds + 60;
+        if (string.Equals(stage, "Hell", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(stage, "Betrayer", StringComparison.OrdinalIgnoreCase)) return HellQuestStageSeconds + 60;
+        // These stages include several floors and bounded door and sign approaches.
+        return string.Equals(stage, "Cathedral", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(stage, "Catacombs", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(stage, "SetLevels", StringComparison.OrdinalIgnoreCase) ? 130 : 40;
+    }
 
     /** Setup rounds private speech up to one native tick. Allow an extra five game seconds for admission and departure. */
     internal static double NativeSpeechCompletionSeconds(double duration)

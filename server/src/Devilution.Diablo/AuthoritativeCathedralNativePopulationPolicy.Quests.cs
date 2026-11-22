@@ -2,18 +2,18 @@ namespace Devilution.Diablo;
 
 public sealed partial class AuthoritativeCathedralNativePopulationPolicy
 {
-    // quests.cpp ResyncQuests and objects.cpp ObjChangeMap: the only nonzero
-    // replacements before phase 3 are outside the two earlier resync rectangles.
-    internal AuthoritativeLevel ResyncBanner(AuthoritativeLevel level, int phase)
+    // quests.cpp ResyncQuests and objects.cpp ObjChangeMapResync apply the back,
+    // then the front, then the whole Banner room after the sign is handed in.
+    internal AuthoritativeLevel ResyncBanner(AuthoritativeLevel level, int phase, bool nativeRectangles = true)
     {
-        if (phase < 2 || QuestSites is not { Floor.SignReplacement: { } replacement } sites)
+        if (phase < (nativeRectangles ? 1 : 2) || QuestSites is not { Floor.SignReplacement: { } replacement } sites)
             return level;
         var origin = sites.RoomWorld(0, 0);
         var transparency = level.NativeTransparency.ToArray();
-        for (var y = 1; y <= replacement.MegaHeight; y++)
+        for (var y = 1; phase >= 2 && y <= replacement.MegaHeight; y++)
             Array.Fill(transparency, (ushort)9, (origin.Y + y) * level.Width + origin.X + 1,
                 replacement.MegaWidth + 8);
-        if (phase == 2)
+        if (!nativeRectangles && phase == 2)
             return AuthoritativeCathedralDoors.CopyLevel(level, transparency: transparency);
 
         var pieces = level.NativePieceLayer.ToArray();
@@ -23,7 +23,7 @@ public sealed partial class AuthoritativeCathedralNativePopulationPolicy
         var nativeBlocked = level.NativePieceCollisionCells.ToHashSet();
         var nativeMissiles = level.NativePieceMissileBlockedCells.ToHashSet();
         var vision = level.NativeVisionBlockedCells.ToHashSet();
-        foreach (var (x, y, tile) in BannerReplacements(replacement)) {
+        foreach (var (x, y, tile) in BannerReplacements(replacement, phase)) {
             if (!QuestGeometry!.Pieces.TryGet((uint)tile - 1, out var four))
                 throw new InvalidDataException("Native banner replacement lacks its TIL entry.");
             var top = (origin.Y + y * 2) * level.Width + origin.X + x * 2;
@@ -33,7 +33,8 @@ public sealed partial class AuthoritativeCathedralNativePopulationPolicy
             Write(top + level.Width + 1, four.SouthEastPieceId);
         }
         return AuthoritativeCathedralDoors.CopyLevel(level, pieces, special, blocked, missiles,
-            nativeBlocked, nativeMissiles, vision, transparency: transparency);
+            nativeBlocked, nativeMissiles, vision, transparency: transparency,
+            automapTiles: BannerAutomap(Bindings.AutomapTiles, phase, replacement, sites.Room!.Value));
 
         void Write(int cell, uint pieceId)
         {
@@ -55,21 +56,28 @@ public sealed partial class AuthoritativeCathedralNativePopulationPolicy
         }
     }
 
-    internal IReadOnlyList<ushort> BannerAutomap(IReadOnlyList<ushort> tiles, int phase)
+    private static IReadOnlyList<ushort> BannerAutomap(IReadOnlyList<ushort> tiles, int phase,
+        AuthoritativeDunMapAsset replacement, AuthoritativeCathedralPoint room)
     {
-        if (phase < 3 || tiles.Count == 0 || QuestSites is not { Floor.SignReplacement: { } replacement, Room: { } room })
-            return tiles;
+        if (tiles.Count == 0) return tiles;
         var opened = tiles.ToArray();
-        foreach (var (x, y, tile) in BannerReplacements(replacement))
+        foreach (var (x, y, tile) in BannerReplacements(replacement, phase))
             opened[(room.Y + y) * 40 + room.X + x] = tile;
         return opened;
     }
 
-    private static IEnumerable<(int X, int Y, ushort Tile)> BannerReplacements(AuthoritativeDunMapAsset replacement)
+    private static IEnumerable<(int X, int Y, ushort Tile)> BannerReplacements(AuthoritativeDunMapAsset replacement, int phase)
     {
-        for (var y = 0; y < replacement.MegaHeight; y++)
-            for (var x = 0; x < replacement.MegaWidth; x++)
-                if (replacement.TileLayer[y * replacement.MegaWidth + x] is var tile && tile != 0)
+        var width = replacement.MegaWidth;
+        var height = replacement.MegaHeight;
+        for (var y = 0; y < height; y++) {
+            for (var x = 0; x < width; x++) {
+                var back = x >= width - 2 && y >= height - 2;
+                var front = x <= width / 2 + 2 && y <= height / 2 - 2;
+                var tile = replacement.TileLayer[y * width + x];
+                if (tile != 0 && (phase >= 3 || back || phase == 2 && front))
                     yield return (x, y, tile);
+            }
+        }
     }
 }

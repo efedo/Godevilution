@@ -317,7 +317,7 @@ Cathedral progression profile is quest-disabled.
 | 7.13 | Lachdanan | Implemented | L14 dialogue, L15 Golden Elixir, Veil of Steel and departure restore from checkpoints. | Seeded Hell journey pending. |
 | 7.14 | Diablo | Implemented | Native L16 seal groups, Diablo's Apocalypse, quest completion and cold-resume victory work in quest campaigns. | Town-to-victory milestone pending. |
 | 7.15 | The Butcher | Implemented | The selected quest generates its L2 room, boss and Cleaver reward. | Seeded journey pending. |
-| 7.16 | Ogden's Sign | Implemented | Both native hand-ins consume the sign and retain the revealed room. Ogden gives the Harlequin Crest. | Both seeded journeys pending. |
+| 7.16 | Ogden's Sign | Implemented | Native Banner room phases restore access to Snotspill, reveal the sign chamber and open the L5 stair on hand-in. Ogden gives the Harlequin Crest. | Both seeded journeys pending. |
 | 7.17 | Halls of the Blind | Implemented | Native L7 hall closure, book reveal, map monsters and Optic Amulet (Q3). | Catacombs milestone journey pending. |
 | 7.18 | Arkaine's Valor | Implemented | Native L5 book, three Blood Stones, pedestal geometry and one unique reward across fresh-host resume (Q3). | Catacombs milestone journey pending. |
 | 7.19 | Anvil of Fury | Implemented | Native L10 island, Anvil pickup and Griswold's one-time Edge reward. | Caves quest milestone pending. |

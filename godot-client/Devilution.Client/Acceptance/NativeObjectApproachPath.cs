@@ -163,13 +163,17 @@ internal static class NativeObjectApproachPath
     private static bool IsSupportedClosedDoor(ObjectSnapshot value)
         => !value.MissilePassable && (value.CathedralDoor is not null || value.NativeObjectId is 42 or 43);
 
-    /** Open a Cathedral door only when the requested stair is cut off by closed doors in the terrain. */
     internal static ObjectSnapshot? CathedralStairDoor(Snapshot snapshot, LevelGeometrySnapshot geometry, WarpTriggerSnapshot stair)
+        => CathedralApproachDoor(snapshot, geometry,
+            new ObjectSnapshot { LevelId = geometry.LevelId, PositionX = stair.TriggerX, PositionY = stair.TriggerY });
+
+    /** Open a Cathedral door only when the objective is cut off by closed doors in the terrain. */
+    internal static ObjectSnapshot? CathedralApproachDoor(Snapshot snapshot, LevelGeometrySnapshot geometry,
+        ObjectSnapshot target, bool pickup = false)
     {
-        if (geometry.LevelId is 0 or > 4) return null;
-        var target = new ObjectSnapshot { LevelId = geometry.LevelId, PositionX = stair.TriggerX, PositionY = stair.TriggerY };
-        if (Find(snapshot, geometry, target, ignoreActors: true) is not null) return null;
-        var path = Find(snapshot, geometry, target, allowClosedDoors: true, ignoreActors: true);
+        if (geometry.LevelId is 0 or > 4 || Find(snapshot, geometry, target, pickup, ignoreActors: true) is not null)
+            return null;
+        var path = Find(snapshot, geometry, target, pickup, allowClosedDoors: true, ignoreActors: true);
         return path is null ? null : FirstClosedDoorOnRoute(snapshot, geometry.LevelId, path);
     }
 

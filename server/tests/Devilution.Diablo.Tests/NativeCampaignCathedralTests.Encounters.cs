@@ -50,6 +50,150 @@ public sealed partial class NativeCampaignCathedralTests
         ValidatePublication(ordinary.Simulation, hero, tick);
     }
 
+    [Fact]
+    public void CathedralCheckpointAcceptsRangedSkeletonEmergence()
+    {
+        var active = ActivateCathedral(0, NativeQuestMode.Full);
+        var runtime = Start(active);
+        var sim = active.Simulation;
+        var player = runtime.Read("quest-cathedral", value => value);
+        var tick = 1UL;
+        Enter(sim, runtime, player, 1, ref tick);
+        Enter(sim, runtime, player, 2, ref tick);
+
+        // A skeleton-room archer uses AI 3 in SpecialStand, just as a melee
+        // skeleton uses AI 2. Write that admitted phase into a real L2 cohort.
+        var state = sim.CaptureCohortState(runtime);
+        var target = state.CombatTargets.First(candidate => candidate.Monster.LevelId == 2
+            && candidate.NativeInitialization!.InitialState.Ai == 3);
+        var native = target.NativeInitialization!;
+        var tile = native.InitialState.Tile;
+        var ranged = new AuthoritativeNativeInitialSpecialStand(native.Binding.NativeSlot, target.Monster.EntityId, 2,
+            FrameCount: 3, TicksPerFrame: 2, FrameIndex: 1, TickCounter: 1);
+        var emerging = target with {
+            NativeInitialization = native with {
+                SpecialAttackEffectFrame = 0,
+                InitialState = native.InitialState with { Mode = 11, Flags = 0,
+                    AnimTicksPerFrame = 2, AnimTickCounter = 1, AnimNumberOfFrames = 3, AnimCurrentFrame = 1 },
+            },
+            Monster = target.Monster with { PositionX = tile.X, PositionY = tile.Y, FuturePositionX = tile.X,
+                FuturePositionY = tile.Y, Moving = false, NativeMeleeCursor = null },
+        };
+        var checkpoint = state with {
+            CombatTargets = state.CombatTargets.Select(value => value == target ? emerging : value).ToArray(),
+            NativeProgression = state.NativeProgression! with {
+                InitialSpecialStand = state.NativeProgression.InitialSpecialStand.Append(ranged)
+                    .OrderBy(value => value.LevelId).ThenBy(value => value.NativeSlot).ToArray(),
+            },
+        };
+
+        var codec = new DiabloCohortCodec();
+        var bytes = codec.Serialize(checkpoint);
+        var loaded = codec.Deserialize(bytes);
+        Assert.Contains(ranged, loaded.NativeProgression!.InitialSpecialStand);
+        Assert.Equal(bytes, codec.Serialize(loaded));
+        var wrongAi = emerging with {
+            NativeInitialization = emerging.NativeInitialization! with { InitialState = emerging.NativeInitialization.InitialState with { Ai = 4 } },
+        };
+        Assert.Throws<InvalidDataException>(() => codec.Serialize(checkpoint with {
+            CombatTargets = checkpoint.CombatTargets.Select(value => value == emerging ? wrongAi : value).ToArray(),
+        }));
+    }
+
+    [Fact]
+    public void BannerResyncUsesTheNativeRectanglesAndLoadsEarlierCheckpoints()
+    {
+        const ushort replacementTile = 22;
+        var back = (X: 7, Y: 7);
+        var front = (X: 6, Y: 2);
+        var inside = (X: 6, Y: 3);
+        // The archive-free Banner fixture has zeroes in the first two resync rectangles.
+        // Add a nonzero tile to each rectangle to exercise the same native bounds.
+        var pack = AuthoritativeCathedralQuestPieces.CreatePack(path => {
+            var bytes = ReadQuestAsset(path);
+            if (path.EndsWith("/banner1.dun", StringComparison.Ordinal)) {
+                foreach (var (x, y) in new[] { back, front, inside })
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan((2 + y * 8 + x) * 2), replacementTile);
+            }
+            return bytes;
+        }, Speech);
+        var active = ActivateCathedral(1, NativeQuestMode.Full, pack);
+        var runtime = Start(active);
+        var sim = active.Simulation;
+        var player = runtime.Read("quest-cathedral", value => value);
+        var tick = 1UL;
+        for (uint depth = 1; depth <= 3; depth++) Enter(sim, runtime, player, depth, ref tick);
+        var codec = new DiabloCohortCodec();
+        var beforeBanner = codec.Deserialize(codec.Serialize(sim.CaptureCohortState(runtime)));
+
+        Enter(sim, runtime, player, 4, ref tick);
+        var world = sim.WorldState;
+        var policy = world.NativePopulationForLevel(4)!.CathedralPolicy!;
+        var sites = policy.QuestSites!;
+        var baseline = world.World!.Levels.Single(value => value.LevelId == 4);
+        AssertTile(back, replaced: true);
+        AssertTile(front, replaced: false);
+        AssertTile(inside, replaced: false);
+
+        var snotspill = Unique(sim, AuthoritativeCathedralQuestFloor.SnotspillUnique);
+        Talk(sim, player, snotspill, 3008, 20, tick);
+        Assert.Equal(2, world.NativeBannerPhase);
+        AssertTile(back, replaced: true);
+        AssertTile(front, replaced: true);
+        AssertTile(inside, replaced: false);
+        var checkpoint = codec.Serialize(sim.CaptureCohortState(runtime));
+        var restored = active.CohortCandidateFactory!(codec.Deserialize(checkpoint));
+        Assert.Equal(checkpoint, codec.Serialize(restored.Simulation.CaptureCohortState(restored.CreateRuntime())));
+
+        var chest = Assert.Single(world.Objects.Values, item => item.NativeObjectId == 97);
+        StandBy(sim, player, chest.PositionX, chest.PositionY);
+        Assert.True(sim.Execute(player, new DiabloOperateObjectIntent(chest.EntityId), tick, [player]).Succeeded);
+        var sign = Assert.Single(world.WorldItems.Values, item => item.State.ItemIndex == AuthoritativeCathedralQuestItems.Sign);
+        StandBy(sim, player, sign.PositionX, sign.PositionY);
+        Assert.True(sim.Execute(player, new DiabloPickupWorldItemIntent(sign.EntityId), tick, [player]).Succeeded);
+        Talk(sim, player, snotspill, 3008, 22, tick);
+        runtime.AdvanceTo(tick + (ulong)sites.Floor.SnotspillSpeechTicks + 1);
+        Assert.Equal(3, world.NativeBannerPhase);
+        AssertTile(inside, replaced: true);
+
+        var legacy = active.CohortCandidateFactory!(beforeBanner);
+        var legacySim = legacy.Simulation;
+        legacySim.UseSoundRandomForReplay(8);
+        runtime = legacy.CreateRuntime(forReplay: true);
+        player = runtime.Read("quest-cathedral", value => value);
+        tick = beforeBanner.Tick;
+        Enter(legacySim, runtime, player, 4, ref tick);
+        Talk(legacySim, player, Unique(legacySim, AuthoritativeCathedralQuestFloor.SnotspillUnique), 3008, 20, tick);
+        var oldBytes = codec.Serialize(legacySim.CaptureCohortState(runtime));
+        Assert.Equal(baseline.NativePieceLayer, legacySim.WorldState.FindLevelGeometry(4)!.NativePieceLayer);
+        var old = active.CohortCandidateFactory!(codec.Deserialize(oldBytes));
+        runtime = old.CreateRuntime();
+        Assert.Equal(oldBytes, codec.Serialize(old.Simulation.CaptureCohortState(runtime)));
+        Assert.Equal(policy.Bindings.AutomapTiles,
+            old.Simulation.WorldState.CapturePresentationLevelGeometry().Single(level => level.LevelId == 4).NativeAutomapTiles);
+        player = runtime.Read("quest-cathedral", value => value);
+        tick = runtime.LastAdvancedTick;
+        Enter(old.Simulation, runtime, player, 3, ref tick);
+        Enter(old.Simulation, runtime, player, 4, ref tick);
+        Assert.Equal(restored.Simulation.WorldState.FindLevelGeometry(4)!.NativePieceLayer,
+            old.Simulation.WorldState.FindLevelGeometry(4)!.NativePieceLayer);
+
+        void AssertTile((int X, int Y) tile, bool replaced)
+        {
+            var raw = sites.RoomWorld(tile.X * 2, tile.Y * 2);
+            Assert.True(policy.QuestGeometry!.Pieces.TryGet(replacementTile - 1, out var piece));
+            var position = raw.Y * baseline.Width + raw.X;
+            Assert.NotEqual(piece.NorthWestPieceId, baseline.NativePieceLayer[position]);
+            var revealed = world.FindLevelGeometry(4)!;
+            Assert.Equal(replaced ? piece.NorthWestPieceId : baseline.NativePieceLayer[position],
+                revealed.NativePieceLayer[position]);
+            Assert.Equal(replaced, revealed.BlockedCells.Contains(position));
+            var automap = world.CapturePresentationLevelGeometry().Single(level => level.LevelId == 4).NativeAutomapTiles;
+            var mapCell = (sites.Room!.Value.Y + tile.Y) * 40 + sites.Room.Value.X + tile.X;
+            Assert.Equal(replaced ? replacementTile : policy.Bindings.AutomapTiles[mapCell], automap[mapCell]);
+        }
+    }
+
     [Theory]
     [InlineData(false, 0U)]
     [InlineData(true, 1U)]
@@ -226,13 +370,13 @@ public sealed partial class NativeCampaignCathedralTests
         }
     }
 
-    private static DiabloContentActivation ActivateCathedral(uint seed, NativeQuestMode? mode)
+    private static DiabloContentActivation ActivateCathedral(uint seed, NativeQuestMode? mode, ContentPack? questPack = null)
     {
         var source = CavesRunTestFixture.Content.Manifest;
         var packs = source.Packs.Where(pack => !pack.Tables.Any(table =>
             table.SourcePath.StartsWith("native_catacombs_population/", StringComparison.Ordinal)
             || table.SourcePath.StartsWith("native_caves_population/", StringComparison.Ordinal)))
-            .Select(AddTestQuestFootprints).Append(QuestPack).ToArray();
+            .Select(AddTestQuestFootprints).Append(questPack ?? QuestPack).ToArray();
         var content = ComposedContent.Compose(new(source.Id, source.Version, packs));
         return DiabloModule.Instance.CathedralNativeTownProgressionContentBootstrap
             .ActivateNativeTownClass(content, 0, seed, DiabloGameMode.SinglePlayer, mode);

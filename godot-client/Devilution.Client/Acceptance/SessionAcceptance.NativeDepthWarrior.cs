@@ -609,13 +609,7 @@ public partial class SessionAcceptance
         var door = NativeObjectApproachPath.CathedralStairDoor(snapshot, geometry, route);
         if (door is not null) {
             try {
-                await MoveAdjacentToNativePosition(main, _ => door, ResolveObstruction(main, door, openDoors: false));
-                var beforeOpen = main.ObservedLastQueuedSequence;
-                await ClickWorld(main, door.PositionX, door.PositionY);
-                await AcceptedObjectOperationAndSettled(main, beforeOpen, door.EntityId, "Open the Cathedral stair-route door");
-                Require(main.ObservedSnapshot!.Objects.Single(item => item.EntityId == door.EntityId).MissilePassable,
-                    $"The native Cathedral stair-route door {door.EntityId} did not open.");
-                GD.Print($"Native Warrior opened Cathedral door {door.EntityId} at ({door.PositionX},{door.PositionY}) toward L{destination}.");
+                await OpenNativeCathedralApproachDoorAsync(main, door, $"L{destination} travel");
                 return;
             } catch (NativeObjectApproachUnavailableException) {
                 // An unseen actor can cut off the door. Reveal the corridor with the same short walks used for stairs.

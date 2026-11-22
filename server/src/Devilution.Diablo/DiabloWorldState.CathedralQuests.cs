@@ -18,14 +18,36 @@ public sealed partial class DiabloWorldState
     internal int NativeBannerPhase => Quests.TryGetValue(AuthoritativeCathedralQuestFloor.SignId, out var sign)
         ? sign.Variable1 : 0;
 
+    private const uint BannerLevel = 4;
+    internal bool UseNativeBannerRules { get; set; } = true;
+
+    // diablo.cpp LoadGameLevelStandardLevel resyncs quests after the floor is loaded.
+    internal void ResyncNativeBannerOnArrival(uint levelId)
+    {
+        if (UseNativeBannerRules && levelId == BannerLevel && CathedralQuestSites(levelId)?.Floor.Sign is not null)
+            ResyncNativeBanner();
+    }
+
     internal void ResyncNativeBanner()
     {
-        const uint levelId = 4;
-        var policy = NativePopulationForLevel(levelId)?.CathedralPolicy;
-        if (policy?.QuestSites?.Floor.Sign is null || FindLevelState(levelId) is not { CathedralDoorLevel: { } level } floor)
+        var policy = NativePopulationForLevel(BannerLevel)?.CathedralPolicy;
+        if (policy?.QuestSites?.Floor.Sign is null || FindLevelState(BannerLevel) is not { CathedralDoorLevel: { } level } floor)
             throw new InvalidOperationException("The native banner room is not active.");
-        floor.CathedralDoorLevel = policy.ResyncBanner(level, NativeBannerPhase);
-        projectedLevels[levelId] = floor.CathedralDoorLevel;
+        var updated = policy.ResyncBanner(level, NativeBannerPhase, UseNativeBannerRules);
+        if (UseNativeBannerRules) {
+            // objects.cpp ResyncDoors reapplies the state of doors in the replaced region.
+            foreach (var (levelId, door) in cathedralDoors.Values.OrderBy(value => value.Door.PositionY).ThenBy(value => value.Door.PositionX)) {
+                if (levelId != BannerLevel) continue;
+                var cell = door.PositionY * level.Width + door.PositionX;
+                var frame = cell - (door.Kind == AuthoritativeCathedralDoorKind.Left ? level.Width : 1);
+                if (updated.NativePieceLayer[cell] != level.NativePieceLayer[cell]
+                    || updated.NativePieceLayer[frame] != level.NativePieceLayer[frame]
+                    || updated.NativeSpecialLayer[cell] != level.NativeSpecialLayer[cell])
+                    updated = AuthoritativeCathedralDoors.Synchronize(updated, door).Level;
+            }
+        }
+        floor.CathedralDoorLevel = updated;
+        projectedLevels[BannerLevel] = updated;
         ResetNativeVision();
     }
 }
