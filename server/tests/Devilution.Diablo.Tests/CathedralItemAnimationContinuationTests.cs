@@ -192,6 +192,7 @@ public sealed class CathedralItemAnimationContinuationTests
         dead.EntityId = 2;
         dead.LevelId = 2;
         dead.Life = 0;
+        dead.CombatMode = DiabloPlayerCombatMode.Death;
 
         simulation.AdvanceTick(1, [living, dead]);
         var first = simulation.WorldState.CaptureCathedralItems()!;

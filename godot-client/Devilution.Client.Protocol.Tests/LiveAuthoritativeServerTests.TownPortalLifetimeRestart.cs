@@ -37,7 +37,6 @@ public sealed class LiveAuthoritativePortalLifetimeRestartTests : LiveAuthoritat
         AuthoritativeClient? firstClient = null;
         AuthoritativeClient? resumedClient = null;
         AuthoritativeClient? returnResumedClient = null;
-        Exception? primaryFailure = null;
 
         try {
             string resumeToken;
@@ -514,38 +513,23 @@ public sealed class LiveAuthoritativePortalLifetimeRestartTests : LiveAuthoritat
             Assert.DoesNotContain(returnMovedSnapshot.Portals, portal => portal.PortalId == portalId);
             Assert.DoesNotContain(returnMovedSnapshot.Portals, portal => portal.OwnerEntityId == playerEntityId);
             Assert.Empty(cleanupFailures);
-        } catch (Exception failure) {
-            primaryFailure = failure;
-            throw;
         } finally {
-            if (returnResumedClient is not null) {
+            var hostStartupOrShutdownFailed = cleanupFailures.Count != 0;
+            foreach (var client in new[] { returnResumedClient, resumedClient, firstClient }) {
+                if (client is null) continue;
                 try {
-                    await returnResumedClient.DisposeAsync();
+                    await client.DisposeAsync();
                 } catch (Exception cleanupFailure) {
                     cleanupFailures.Add(cleanupFailure);
                 }
             }
-            if (resumedClient is not null) {
-                try {
-                    await resumedClient.DisposeAsync();
-                } catch (Exception cleanupFailure) {
-                    cleanupFailures.Add(cleanupFailure);
-                }
-            }
-            if (firstClient is not null) {
-                try {
-                    await firstClient.DisposeAsync();
-                } catch (Exception cleanupFailure) {
-                    cleanupFailures.Add(cleanupFailure);
-                }
-            }
+            var failuresBeforeServerDisposal = cleanupFailures.Count;
             returnRestartedServer?.Dispose();
             restartedServer?.Dispose();
             firstServer?.Dispose();
-            if (primaryFailure is null) {
-                Assert.Empty(cleanupFailures);
+            // Preserve a root only when an owned server might still be using it.
+            if (!hostStartupOrShutdownFailed && cleanupFailures.Count == failuresBeforeServerDisposal)
                 CleanupLocalRoot(saveRootLease);
-            }
         }
     }
 

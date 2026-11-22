@@ -147,24 +147,10 @@ internal static class Program
         }
 
         var ordinaryContent = LoadContentManifest();
-        ContentManifest? questContent = null;
         var savedContentHash = existingCohort?.Identity.ContentManifestHash
             ?? menuSave?.Document.Identity.ContentManifestHash;
-        if (options.CathedralQuestContentRoot is { } questRoot
-            && (options.QuestMode is not null || savedContentHash is not null && savedContentHash != ordinaryContent.Sha256)) {
-            var questPack = ContentPackLoader.LoadManifestDirectory(questRoot);
-            if (questPack.Id != "devilution.native.cathedral.quests"
-                || questPack.Tables.Any(table => table.SourcePath != "cathedral_quests/speech.tsv"))
-                throw new InvalidDataException("The Cathedral quest content must be the private setup pack.");
-            questContent = new ContentManifest(ordinaryContent.Id, ordinaryContent.Version, [.. ordinaryContent.Packs, questPack]);
-            if (savedContentHash is not null && savedContentHash != questContent.Sha256
-                && questPack.Assets.Any(asset => asset.SourcePath == NativeCampaignContent.AnvilAsset)) {
-                var retained = new ContentManifest(ordinaryContent.Id, ordinaryContent.Version,
-                    [.. ordinaryContent.Packs, NativeCampaignContent.WithoutCavesQuests(questPack)]);
-                if (retained.Sha256 == savedContentHash)
-                    questContent = retained;
-            }
-        }
+        var questContent = BuiltInAuthoritativeGameHostAdapters.LoadCampaignContent(
+            ordinaryContent, options.CathedralQuestContentRoot, options.QuestMode, savedContentHash);
         var contentManifest = questContent is not null
             && (savedContentHash is null && options.QuestMode is not null || savedContentHash == questContent.Sha256)
             ? questContent : ordinaryContent;

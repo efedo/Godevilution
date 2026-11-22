@@ -423,6 +423,7 @@ public sealed class DiabloWorldStateCathedralItemsIntegrationTests
         deadPlayer.PositionX = deadPlayerX;
         deadPlayer.PositionY = deadPlayerY;
         deadPlayer.Life = 0;
+        deadPlayer.CombatMode = DiabloPlayerCombatMode.Death;
         simulation.WorldState.Projectiles.Add(700, new AuthoritativeProjectile(
             700, deadPlayer.EntityId, target.EntityId, 101, 1,
             monsterX, monsterY, monsterX, monsterY,
