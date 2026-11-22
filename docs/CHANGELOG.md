@@ -10,6 +10,7 @@ contracts stay in their existing guides.
 
 ## 2026-11-22
 
+- Quest journeys wait for the exact Warlord kill, use the Caves stage budget, recheck occupied Hell stairs, and stock escape supplies for Betrayer and Diablo.
 - Cathedral entry admits native ranged skeleton emergence and banner monsters. The quest bot opens blocked stair doors,
   restocks during Hell objectives and verifies exact quest-item pickups.
 - The Caves quest journey stages native missile art. The Betrayer and Diablo journeys open the Warlord's armory before descending, and Hell floor admission preserves native overlapping object anchors.

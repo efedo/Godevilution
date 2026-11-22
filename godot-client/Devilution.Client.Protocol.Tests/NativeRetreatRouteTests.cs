@@ -178,6 +178,56 @@ public sealed class NativeRetreatRouteTests
         Assert.False(blocker.Alive);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HellStairSearchWaitsForAnOccupiedCorridorWithinItsProgressBudget(bool movesAway)
+    {
+        var scene = Scene(13);
+        var player = scene.Players.Single();
+        var floor = scene.LevelGeometry.Single();
+        Exit(scene, 1, 14, 12, 8);
+        // The blocker reserves the next tile, but its current tile is outside attack range.
+        var blocker = new MonsterSnapshot { EntityId = 10, LevelId = 13, Alive = true,
+            PositionX = 4, PositionY = 9, Moving = true, FuturePositionX = 3, FuturePositionY = 8 };
+        scene.Monsters.Add(blocker);
+        for (var y = 1; y < floor.Height - 1; y++)
+            if (y != 8)
+                for (var x = 1; x < floor.Width - 1; x++)
+                    if ((x, y) != (4, 9)) floor.BlockedCells.Add(y * floor.Width + x);
+
+        var route = new NativeRetreatRoute();
+        var initial = Assert.IsType<NativeRetreatRoute.Plan>(route.Choose(scene, 14, approachBlockedStair: true));
+        Assert.False(initial.ReachesExit);
+        Assert.Empty(initial.Path);
+        var waits = 0;
+        var steps = 0;
+        Task<uint?> Walk() => route.WalkAsync(() => scene, () => Task.CompletedTask, waypoint => {
+            Assert.True(movesAway);
+            Assert.Equal(1, waits);
+            steps++;
+            (player.PositionX, player.PositionY) = waypoint;
+            if (waypoint == (12, 8)) player.LevelId = 14;
+            return Task.CompletedTask;
+        }, () => Task.FromResult(false), 14, approachBlockedStair: true, waitForPassage: tick => {
+            Assert.Equal(scene.Tick, tick);
+            waits++;
+            scene.Tick++;
+            if (movesAway) blocker.Moving = false;
+            return Task.CompletedTask;
+        });
+
+        if (movesAway) {
+            Assert.Equal(14U, await Walk());
+            Assert.True(steps > 0);
+        } else {
+            var failure = await Assert.ThrowsAsync<InvalidOperationException>(Walk);
+            Assert.Contains("no route progress over 24 settled steps", failure.Message);
+            Assert.Equal(24, waits);
+            Assert.Equal(0, steps);
+        }
+    }
+
     [Fact]
     public void L13DescentRequiresTheSteelTomeWhileTheSelectedWarlordArmoryHidesTheStairs()
     {

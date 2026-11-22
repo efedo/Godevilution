@@ -127,7 +127,9 @@ public partial class SessionAcceptance
                 await CancelNativeCavesRouteAsync(main, guard: null, stopShallowWalk: true);
                 CheckBudget();
             }
-        }, ClearBlocker, destination, allowStairApproach, approachBlockedStair: searchStairs);
+        }, ClearBlocker, destination, allowStairApproach, approachBlockedStair: searchStairs,
+            waitForPassage: tick => WaitForNativeDeepCombatAsync(main, "Native occupied stair approach",
+                reached: snapshot => snapshot.Tick > tick, afterHealing: CheckBudget));
         return arrived.HasValue;
     }
 

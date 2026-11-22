@@ -117,12 +117,13 @@ public sealed class AcceptanceTickBudgetTests
     }
 
     [Theory]
+    [InlineData("caves", 660)]
     [InlineData("Hell", 660)]
     [InlineData("Betrayer", 660)]
     [InlineData("betrayer", 660)]
     [InlineData("Diablo", 1740)]
     [InlineData("Town", 40)]
-    public void QuestRunDeadlineCoversTheLongHellAndBetrayerStages(string stage, int expected)
+    public void QuestRunDeadlineCoversLongQuestStages(string stage, int expected)
         => Assert.Equal(expected, AcceptanceTickBudget.QuestRunWallSeconds(stage));
 
     [Fact]

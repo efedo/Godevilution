@@ -154,7 +154,9 @@ internal sealed class NativeRetreatRoute
             var candidate = -1;
             for (var layer = queue.Count; layer > 0; layer--) {
                 var cell = queue.Dequeue();
-                if (cell == origin) return -1;
+                // The origin is already the closest reachable tile, but the terrain still connects.
+                // Keep this distinct from a stair on the other side of a wall.
+                if (cell == origin) return origin;
                 if (costs[cell] != long.MaxValue && (candidate < 0 || costs[cell] < costs[candidate])) candidate = cell;
                 foreach (var offset in Steps) {
                     var x = cell % geometry.Width + offset.X;
@@ -213,7 +215,7 @@ internal sealed class NativeRetreatRoute
     {
         var player = snapshot.Players.Single();
         if (NativeCavesExitDefense.Target(snapshot, player, true) is null) return false;
-        if (plan is null || exhausted) return true;
+        if (plan is null || exhausted || plan is { ReachesExit: false, Path.Count: 0 }) return true;
         var adjacent = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden
             && monster.LevelId == player.LevelId
             && Math.Max(Math.Abs(monster.PositionX - player.PositionX), Math.Abs(monster.PositionY - player.PositionY)) <= 1).ToArray();
@@ -227,7 +229,7 @@ internal sealed class NativeRetreatRoute
     /** Heal and settle each step. An optional short return can defer a blocked corridor to the stair approach. */
     internal async Task<uint?> WalkAsync(Func<Snapshot> observe, Func<Task> settle,
         Func<(int X, int Y), Task> walk, Func<Task<bool>> clearBlocker, uint destination, bool allowStairApproach = false,
-        bool approachBlockedStair = false)
+        bool approachBlockedStair = false, Func<ulong, Task>? waitForPassage = null)
     {
         var origin = observe().Players.Single().LevelId;
         var visited = new HashSet<(int X, int Y)>();
@@ -254,15 +256,20 @@ internal sealed class NativeRetreatRoute
             if (stalled >= 24)
                 throw new InvalidOperationException($"Native retreat made no route progress over 24 settled steps on L{origin}; "
                     + $"at ({player.PositionX},{player.PositionY}), target=L{destination}, tick={snapshot.Tick}.");
-            if (plan is null || NeedsDefense(snapshot, plan)) {
+            var blockedAtOrigin = plan is { ReachesExit: false, Path.Count: 0 };
+            if (plan is null || blockedAtOrigin || NeedsDefense(snapshot, plan)) {
                 if (await clearBlocker()) {
                     failedFirstSteps.Clear();
                     continue;
                 }
-                if (plan is not null) continue; // The target moved during cancellation; re-observe before another walk.
+                if (plan is not null && !blockedAtOrigin) continue; // Re-observe after cancellation.
                 if (failedFirstSteps.Count != 0) {
                     // No alternate first step exists. Recheck transient occupancy within the existing stall bound.
                     failedFirstSteps.Clear();
+                    continue;
+                }
+                if (blockedAtOrigin && waitForPassage is not null) {
+                    await waitForPassage(snapshot.Tick);
                     continue;
                 }
                 if (allowStairApproach) return null;

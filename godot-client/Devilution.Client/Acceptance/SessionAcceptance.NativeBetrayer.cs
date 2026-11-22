@@ -21,23 +21,35 @@ public partial class SessionAcceptance
         ulong? movieCueTick = null, greetingTick = null;
         if (previous is null) {
             Require(Hero().LevelId == 0, "Start the Betrayer journey in Town.");
+            await VisitNativeWarriorTownAsync(main);
             await FromTownToL15();
             Require(!Gate().Available && !Warp(15, enter).Available,
                 "L15 offered the pentagram or the red portal before Cain received the staff.");
             var stand = FindObject(95);
-            await MoveAdjacentToNativePosition(main, _ => stand, ResolveObstruction(main, stand), pickup: true);
+            await Approach(stand, pickup: true);
             var operation = main.ObservedLastQueuedSequence;
             await ClickWorld(main, stand.PositionX, stand.PositionY);
             await AcceptedObjectOperationAndSettled(main, operation, stand.EntityId, "Operate Lazarus's stand");
-            await CatacombsQuestPickupAsync(main, View().WorldItems.Single(item => item.LevelId == 15 && item.State.ItemIndex == 33));
-            await Travel(0);
+            var staff = View().WorldItems.Single(item => item.LevelId == 15 && item.State.ItemIndex == 33);
+            await WithNativeObjectRecoveryAsync(main, directory, () => CatacombsQuestPickupAsync(main, staff));
+            var returnPortal = await EscapeViaNativeTownPortalAsync(main)
+                ? NativeTownPortalRetreat.OwnedPortal(View(), 15)
+                    ?? throw new InvalidOperationException("Lazarus's staff trip lost the L15 return portal.")
+                : null;
+            if (returnPortal is null)
+                await RetreatNativeWarriorToTownAsync(main, directory);
             var cain = View().NativeTownResidents.Single(value => value.TownerId == 4);
             var cainTile = Spot(cain.PositionX, cain.PositionY);
             await MoveAdjacentToNativePosition(main, _ => cainTile);
             await HearNativeQuestSpeech(main, questId, 23, () => CaptureResidentPoint(main, cain.PositionX, cain.PositionY));
             Require(Hero().Inventory.All(item => item.State.ItemIndex != 33) && Quest() is { Initial: false, Unavailable: false, Logged: true, Variable1: 2 },
                 "Cain did not consume the staff and activate the Betrayer quest.");
-            await FromTownToL15();
+            await VisitNativeWarriorTownAsync(main);
+            if (returnPortal is null)
+                await FromTownToL15();
+            else
+                await NativeTownPortalRetreat.ReturnAsync(returnPortal, View, () => CheckNativeJourneySafetyAsync(main),
+                    portal => EnterNativeEscapePortalAsync(main, portal));
             Require(!Gate().Available && Warp(15, enter).Available, "Cain's turn-in opened the wrong L15 route.");
             await TravelCathedralRoute(main, directory, enter, lair, stopEarly: false, minimumDistinctPositions: 1);
             Require((Hero().PositionX, Hero().PositionY) == (35, 36) && Geometry(lair).NativeSetLevel?.RenderDepth == 1,
@@ -95,13 +107,16 @@ public partial class SessionAcceptance
         ObjectSnapshot FindObject(uint id) => View().Objects.Single(value =>
             value.NativeObjectId == id && value.LevelId == Hero().LevelId);
         ObjectSnapshot Spot(int x, int y) => new() { LevelId = Hero().LevelId, PositionX = x, PositionY = y };
-        Task Travel(uint level) => TravelNativeWarriorAsync(main, directory, level, flee: level == 0 || Hero().LevelId == 0);
+        Task Travel(uint level) => TravelNativeWarriorAsync(main, directory, level, flee: Hero().LevelId == 0);
+        Task Approach(ObjectSnapshot spot, bool pickup = false)
+            => WithNativeObjectRecoveryAsync(main, directory,
+                () => MoveAdjacentToNativePosition(main, _ => spot, ResolveObstruction(main, spot), pickup: pickup));
 
         async Task FromTownToL15()
         {
             await Travel(13);
             if (NativeRetreatRoute.ClosedHellArmoryTome(View(), 14) is { } tome) {
-                await MoveAdjacentToNativePosition(main, _ => tome, ResolveObstruction(main, tome));
+                await Approach(tome);
                 var events = main.ObservedRecentEventSequenceEnd;
                 var sequence = main.ObservedLastQueuedSequence;
                 await ClickWorld(main, tome.PositionX, tome.PositionY);
