@@ -1011,8 +1011,36 @@ public sealed class CohortLauncherBehaviorTests
     {
         if (!OperatingSystem.IsWindows()) return;
         var body = """
-            $env:GODEVILUTION_MENU_OWNER = 'previous owner'
-            $env:GODEVILUTION_MENU_SAVE = 'previous slot'
+            # Model the .NET 9+ environment API in the Windows PowerShell harness:
+            # it preserves empty strings and removes only actual null values.
+            Add-Type -TypeDefinition @'
+            using System.Collections.Generic;
+            public static class DiabloMenuEnvironment
+            {
+                public static readonly Dictionary<string, string> Values = new Dictionary<string, string>();
+                public static string GetEnvironmentVariable(string name)
+                {
+                    string value;
+                    return Values.TryGetValue(name, out value) ? value : null;
+                }
+                public static void SetEnvironmentVariable(string name, string value)
+                {
+                    if (value == null) Values.Remove(name);
+                    else Values[name] = value;
+                }
+            }
+            '@
+            $accelerators = [psobject].Assembly.GetType('System.Management.Automation.TypeAccelerators')
+            $accelerators::Add('Environment', [DiabloMenuEnvironment])
+            . $serverHelper
+            $variables = [DiabloMenuEnvironment]::Values
+            $previous = @{
+                GODEVILUTION_MENU_OWNER = 'previous owner'
+                GODEVILUTION_MENU_SAVE = 'previous slot'
+                GODEVILUTION_MENU_PASSWORD = ''
+                GODEVILUTION_MENU_MULTIPLAYER_HEROES = 'previous multiplayer heroes'
+            }
+            foreach ($name in $previous.Keys) { $variables[$name] = $previous[$name] }
             $launch = @{
                 SessionDirectory = $PSScriptRoot; CaptureRoot = $PSScriptRoot; RepositoryRoot = $PSScriptRoot
                 Executable = 'not-used.exe'; PersistenceMode = 'cohort'; TickRateHz = 200
@@ -1022,20 +1050,29 @@ public sealed class CohortLauncherBehaviorTests
             }
             function Start-Process {
                 param($FilePath, $ArgumentList, $WorkingDirectory, $WindowStyle, $RedirectStandardOutput, $RedirectStandardError, [switch]$PassThru)
-                if ($env:GODEVILUTION_MENU_CHILD -cne '1' -or
-                    $env:GODEVILUTION_MENU_OWNER -cne $launch.DiabloArchiveOwner -or
-                    $env:GODEVILUTION_MENU_SAVE -cne (Join-Path $PSScriptRoot 'diablo-victory.zip') -or
-                    $env:GODEVILUTION_MENU_LOAD -cne '0') { throw 'missing Diablo Save Game context' }
+                if ($variables['GODEVILUTION_MENU_CHILD'] -cne '1' -or
+                    $variables['GODEVILUTION_MENU_OWNER'] -cne $launch.DiabloArchiveOwner -or
+                    $variables['GODEVILUTION_MENU_SAVE'] -cne (Join-Path $PSScriptRoot 'diablo-victory.zip') -or
+                    $variables['GODEVILUTION_MENU_LOAD'] -cne '0') { throw 'missing Diablo Save Game context' }
+                if ($variables.ContainsKey('GODEVILUTION_MENU_MULTIPLAYER_HEROES') -or
+                    $variables.ContainsKey('GODEVILUTION_MENU_PASSWORD')) {
+                    throw 'The Diablo solo host received multiplayer menu variables.'
+                }
                 throw 'fixture start failure'
             }
             try { Start-SessionServer 0 'server' $launch; throw 'expected failure' }
             catch { if ($_.Exception.Message -cne 'fixture start failure') { throw } }
-            if ($env:GODEVILUTION_MENU_OWNER -cne 'previous owner' -or $env:GODEVILUTION_MENU_SAVE -cne 'previous slot') {
-                throw 'launcher leaked the Diablo menu context into later runs'
+            if ($variables.Count -ne $previous.Count) { throw 'launcher leaked the Diablo menu context into later runs' }
+            foreach ($name in $previous.Keys) {
+                if (!$variables.ContainsKey($name) -or $variables[$name] -cne $previous[$name]) {
+                    throw "launcher changed the previous value of $name"
+                }
             }
             'PASS'
             """;
-        Assert.Contains("PASS", RunPowerShell(BuildPowerShellHarness(["Start-SessionServer"], body)), StringComparison.Ordinal);
+        var helper = QuotePowerShell(Path.Combine(FindRepositoryRoot(), "godot-client", "LocalClient.Server.ps1"));
+        var script = "$ErrorActionPreference = 'Stop'\r\n$serverHelper = " + helper + "\r\n" + body;
+        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
     }
 
     [Fact]

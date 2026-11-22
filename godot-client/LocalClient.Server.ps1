@@ -67,16 +67,18 @@ function Start-SessionServer([int]$ListenPort, [string]$LogPrefix, [hashtable]$L
     try {
         if ($Launch['DiabloArchiveOwner']) {
             # Exercise the same Save Game permission and archive writer as the normal local menu.
+            # PowerShell binds $null as an empty string, which .NET 9+ keeps in the environment.
             $menu = @{
                 GODEVILUTION_MENU_CHILD = '1'
                 GODEVILUTION_MENU_OWNER = $Launch.DiabloArchiveOwner
                 GODEVILUTION_MENU_SAVE = Join-Path $Launch.SessionDirectory 'diablo-victory.zip'
                 GODEVILUTION_MENU_LOAD = '0'
-                GODEVILUTION_MENU_PASSWORD = $null
-                GODEVILUTION_MENU_MULTIPLAYER_HEROES = $null
+                GODEVILUTION_MENU_PASSWORD = [NullString]::Value
+                GODEVILUTION_MENU_MULTIPLAYER_HEROES = [NullString]::Value
             }
             foreach ($variable in $menu.Keys) {
-                $savedMenuEnvironment[$variable] = [Environment]::GetEnvironmentVariable($variable)
+                $previous = [Environment]::GetEnvironmentVariable($variable)
+                $savedMenuEnvironment[$variable] = if ($null -eq $previous) { [NullString]::Value } else { $previous }
                 [Environment]::SetEnvironmentVariable($variable, $menu[$variable])
             }
         }
