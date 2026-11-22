@@ -3,6 +3,8 @@ using Devilution.Protocol.V1;
 
 namespace Devilution.Client.Acceptance;
 
+internal sealed class NativeWarriorRetreatException(string message) : InvalidOperationException(message);
+
 /** One potion/reserve decision for swings, pursuit, exploration, travel and their in-action waits. */
 internal sealed class NativeJourneySafety
 {
@@ -19,6 +21,20 @@ internal sealed class NativeJourneySafety
         if (safety == Decision.Restock) return TravelPause.Restock;
         if (guard?.Observe(snapshot, player) == true) return TravelPause.Pack;
         return safety == Decision.Heal ? TravelPause.Heal : TravelPause.None;
+    }
+
+    /** Retry pre-command approaches and ongoing fights. A completed operation must never be replayed by recovery. */
+    internal static async Task FinishObjectiveAsync(Func<Task> objective, Func<bool> canRetreat,
+        Func<NativeWarriorRetreatException, Task> restock, int maximumRetreats)
+    {
+        for (var retreats = 0; ; retreats++) {
+            try {
+                await objective();
+                return;
+            } catch (NativeWarriorRetreatException request) when (retreats < maximumRetreats && canRetreat()) {
+                await restock(request);
+            }
+        }
     }
 
     private bool attackChecked;

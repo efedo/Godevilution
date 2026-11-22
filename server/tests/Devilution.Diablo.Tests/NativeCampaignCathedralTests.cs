@@ -45,6 +45,14 @@ public sealed partial class NativeCampaignCathedralTests
             Assert.Equal(new AuthoritativeCathedralPoint(49, 88), main.QuestSites!.Entrance);
     }
 
+    [Theory]
+    [InlineData(13, 12)] // Red Fallen One
+    [InlineData(31, 31)] // Unseen
+    [InlineData(16, 15)] // Dark One
+    [InlineData(50, 52)] // Overlord
+    public void BannerMonstersUseNativeDunConversions(byte dunId, int nativeType)
+        => Assert.Equal(nativeType, AuthoritativeCathedralQuestPieces.BannerMonsterType(dunId));
+
     [Fact]
     public void GeneratesButcherAndLeoricFromTheSelectedNativeChambers()
     {

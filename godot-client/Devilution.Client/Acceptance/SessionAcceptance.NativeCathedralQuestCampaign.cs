@@ -179,14 +179,14 @@ public partial class SessionAcceptance
             $"Unique {unique} never offered speech {nextSpeech} after the Warrior left its sight.", 10);
     }
 
-    private Func<bool, Task<bool>> ResolveObstruction(Main main, ObjectSnapshot spot) => async blocked => {
+    private Func<bool, Task<bool>> ResolveObstruction(Main main, ObjectSnapshot spot, bool openDoors = true) => async blocked => {
         if (!blocked) return false;
         var snapshot = main.ObservedSnapshot!;
         var geometry = DepthGeometry(main, spot.LevelId);
-        var door = snapshot.Objects.Where(item => item.LevelId == spot.LevelId
+        var door = openDoors ? snapshot.Objects.Where(item => item.LevelId == spot.LevelId
             && (item.CathedralDoor is not null || item.NativeObjectId is 74 or 75) && !item.MissilePassable
             && NativeObjectApproachPath.Find(snapshot, geometry, item) is not null)
-            .OrderBy(item => NativeDistance(item.PositionX, item.PositionY, spot.PositionX, spot.PositionY)).FirstOrDefault();
+            .OrderBy(item => NativeDistance(item.PositionX, item.PositionY, spot.PositionX, spot.PositionY)).FirstOrDefault() : null;
         if (door is not null) {
             await MoveAdjacentToNativePosition(main, _ => door);
             var sequence = main.ObservedLastQueuedSequence;

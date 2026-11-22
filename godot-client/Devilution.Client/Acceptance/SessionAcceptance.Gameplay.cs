@@ -218,6 +218,11 @@ public partial class SessionAcceptance
         var point = NativePlayfieldPoint(main, x, y);
         var area = (Control)main.FindChild("WorldArea", true, false);
         Require(area.GetGlobalRect().HasPoint(point), "The observed target is outside the rendered world area.");
+        PressWorldPointerClick(point, button);
+    }
+
+    private static void PressWorldPointerClick(Vector2 point, MouseButton button)
+    {
         // Aim, press and release in one input dispatch: a click, not a hold. A button still held
         // on the next frame lets held walk retarget as the camera follows the first step.
         Input.ParseInputEvent(new InputEventMouseMotion { Position = point, GlobalPosition = point });
@@ -234,15 +239,27 @@ public partial class SessionAcceptance
         => main.ObservedSnapshot?.Players.Single() is { } player
             && AuthoritativePlayerSettlement.IsSettled(player, main.ObservedPendingCommandCount);
 
-    private async Task AcceptedObjectOperationAndSettled(Main main, ulong previousSequence, uint objectEntityId, string action)
+    private Task AcceptedObjectOperationAndSettled(Main main, ulong previousSequence, uint objectEntityId, string action)
+        => AcceptedWorldInteractionAndSettled(main, previousSequence, objectEntityId, action,
+            Command.IntentOneofCase.OperateObjectRequested);
+
+    private async Task AcceptedWorldInteractionAndSettled(Main main, ulong previousSequence, uint entityId, string action,
+        Command.IntentOneofCase expectedIntent)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var startTick = main.ObservedSnapshot?.Tick;
-        await AcceptanceCommandBoundary.WaitForObjectOperationAsync(
-            () => new(ObserveNativeCommandBoundary(main), main.ObservedLastQueuedIntent, main.ObservedLastQueuedObjectEntityId), Frame,
+        await AcceptanceCommandBoundary.WaitForWorldInteractionAsync(
+            () => new(ObserveNativeCommandBoundary(main), main.ObservedLastQueuedIntent, main.ObservedLastQueuedTargetEntityId), Frame,
             state => AcceptanceTickBudget.StageExpired(10, clock.Elapsed.TotalSeconds,
-                main.ObservedIdentity?.TickRateHz, startTick, state.Snapshot?.Tick), previousSequence, objectEntityId, action);
-        await AcceptedAndSettled(main, previousSequence, action);
+                main.ObservedIdentity?.TickRateHz, startTick, state.Snapshot?.Tick), previousSequence, entityId, action, expectedIntent);
+        // TooLate retries retain the original intent identity. A later unrelated action is never evidence.
+        var sequence = main.ObservedLastQueuedIntentSequence;
+        await Until(() => {
+            var boundary = ObserveNativeCommandBoundary(main);
+            return AcceptanceCommandBoundary.CommandApplied(boundary, main.ObservedLastQueuedIntentSequence,
+                sequence, main.ObservedCommandWasApplied, action)
+                && boundary.PlayerSettled;
+        }, $"{action} did not settle.");
     }
 
     private async Task AcceptedAndSettled(Main main, ulong previousSequence, string action,

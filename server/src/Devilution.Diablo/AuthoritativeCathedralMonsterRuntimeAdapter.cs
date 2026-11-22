@@ -618,7 +618,8 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
             && state.AnimTicksPerFrame == Math.Max(1, nativeDefinition.Rates[5])
             && state.AnimCurrentFrame >= 0 && state.AnimCurrentFrame < state.AnimNumberOfFrames
             && state.AnimTickCounter >= 0 && state.AnimTickCounter < state.AnimTicksPerFrame;
-		var supportedCatacombsRangedSkeletonStand = admissionPolicy == AdmissionPolicy.Dungeon
+		// monsters.cpp ActivateSpawn: ranged skeletons also emerge in SpecialStand on Cathedral floors.
+		var supportedRangedSkeletonStand = admissionPolicy != AdmissionPolicy.LegacyCathedral
 			&& state.Mode == 11 && state.Ai == 3 && NativeSkeletonTypes.Contains(state.Type)
 			&& state.UniqueType == byte.MaxValue && state.Tile != default
 			&& state.Future == state.Tile && state.Old == state.Tile
@@ -649,7 +650,7 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 			&& state.AnimTicksPerFrame == nativeDefinition.Rates[5]
 			&& state.AnimCurrentFrame == 0 && state.AnimTickCounter == 0;
 		if (state.Mode != NativeStandMode && !supportedEmergence
-			&& !supportedCatacombsRangedSkeletonStand && !supportedCatacombsGargoyle)
+			&& !supportedRangedSkeletonStand && !supportedCatacombsGargoyle)
             return AuthoritativeCathedralMonsterRuntimeUnsupportedReason.NonStandMode;
 		if (state.Future != state.Tile)
 			return AuthoritativeCathedralMonsterRuntimeUnsupportedReason.MovingState;

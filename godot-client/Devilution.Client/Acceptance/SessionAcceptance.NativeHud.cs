@@ -25,7 +25,7 @@ public partial class SessionAcceptance
 
     private async Task PrepareNativeDepthWorldInputAsync(Main main)
     {
-        if (nativeWarriorTiming is null) return;
+        if (!UsesNativeDepthWorldInput) return;
         await DismissNativeDialogueForInputAsync(main);
         Require(main.ObservedSnapshot!.Players.Single() is { ActiveStoreId: 0, StashOpen: false },
             "Close the active Town service before using the native playfield.");
@@ -39,10 +39,13 @@ public partial class SessionAcceptance
         await Click(() => NativePlayfieldPoint(main, x, y), walk: walk);
     }
 
+    private bool UsesNativeDepthWorldInput => nativeWarriorTiming is not null
+        || System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE") is "NativeQuestJourney" or "NativeQuestResume";
+
     private Vector2 NativePlayfieldPoint(Main main, int x, int y)
     {
         var point = main.ObservedTileScreenPosition(x, y);
-        if (nativeWarriorTiming is not null)
+        if (UsesNativeDepthWorldInput)
             Require(main.IsWorldPointer(point), $"Native tile ({x},{y}) at {point} is covered or outside the playable viewport.");
         return point;
     }

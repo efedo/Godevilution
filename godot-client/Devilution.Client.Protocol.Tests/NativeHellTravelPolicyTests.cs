@@ -76,6 +76,45 @@ public sealed class NativeHellTravelPolicyTests
     }
 
     [Fact]
+    public async Task FullLifeAtTheEscapeReserveRestocksThenRetriesTheBlockedQuestApproach()
+    {
+        var player = new PlayerSnapshot { LevelId = 13, Life = 15488, LifeMaximum = 15488 };
+        var recovery = new NativeCavesCombatRecovery();
+        var supply = 4;
+        var steps = new List<string>();
+        await NativeJourneySafety.FinishObjectiveAsync(() => {
+            steps.Add("approach Steel Tome");
+            if (NativeHellTravelPolicy.MustRegroup(player, supply, recovery.IsEscaping))
+                throw new NativeWarriorRetreatException("Potion reserve reached.");
+            return Task.CompletedTask;
+        }, () => player.Life > 0, _ => recovery.RestockAsync(player.LevelId,
+            (level, flee) => {
+                steps.Add($"L{level}/{flee}");
+                player.LevelId = level;
+                return Task.CompletedTask;
+            }, () => {
+                steps.Add("restock");
+                supply = 8;
+                return Task.CompletedTask;
+            }), maximumRetreats: 2);
+        Assert.Equal(new[] { "approach Steel Tome", "L0/True", "restock", "L13/False", "approach Steel Tome" }, steps);
+        Assert.Equal(13U, player.LevelId);
+        Assert.Equal(15488, player.Life);
+    }
+
+    [Fact]
+    public async Task AnObjectiveCannotRetryAfterSpendingItsRetreatBudget()
+    {
+        var attempts = 0;
+        var restocks = 0;
+        await Assert.ThrowsAsync<NativeWarriorRetreatException>(() => NativeJourneySafety.FinishObjectiveAsync(
+            () => { attempts++; throw new NativeWarriorRetreatException("Potion reserve reached."); }, () => true,
+            _ => { restocks++; return Task.CompletedTask; }, maximumRetreats: 2));
+        Assert.Equal(3, attempts);
+        Assert.Equal(2, restocks);
+    }
+
+    [Fact]
     public void TownCannotSendTheHeroBackWithOnlyTheEscapeReserve()
     {
         var error = Assert.Throws<InvalidOperationException>(() => NativeCavesHealingStock.RequireDepartureSupply(4, 0, 16));

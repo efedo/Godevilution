@@ -11,7 +11,7 @@ public sealed class AcceptanceCommandBoundaryTests
     {
         Command.IntentOneofCase[] cases = [Command.IntentOneofCase.DropItemRequested, Command.IntentOneofCase.DropHeldItemRequested, Command.IntentOneofCase.MoveRequested, Command.IntentOneofCase.DisarmTrapRequested];
         Assert.All(cases, intent => {
-            var error = Assert.Throws<InvalidOperationException>(() => AcceptanceCommandBoundary.RequireObjectOperation(
+            var error = Assert.Throws<InvalidOperationException>(() => AcceptanceCommandBoundary.RequireWorldInteraction(
                 267, 268, intent, 0, 151199857, "Open the required native trapped sarcophagus"));
             Assert.Contains(intent.ToString(), error.Message);
             Assert.Contains("OperateObjectRequested", error.Message);
@@ -30,14 +30,40 @@ public sealed class AcceptanceCommandBoundaryTests
         ];
         Assert.All(cases, row => {
             var (sequence, target) = row;
-            Assert.Throws<InvalidOperationException>(() => AcceptanceCommandBoundary.RequireObjectOperation(
+            Assert.Throws<InvalidOperationException>(() => AcceptanceCommandBoundary.RequireWorldInteraction(
                 267, sequence, Command.IntentOneofCase.OperateObjectRequested, target, 151199857, "Open sarcophagus"));
         });
     }
 
+    [Theory]
+    [InlineData(Command.IntentOneofCase.PickupWorldItemRequested, 87U, true)]
+    [InlineData(Command.IntentOneofCase.PickupWorldItemRequested, 88U, false)]
+    [InlineData(Command.IntentOneofCase.AttackRequested, 87U, false)]
+    public async Task AnAcceptedApproachIsNotEvidenceOfTheExactQuestItemPickup(
+        Command.IntentOneofCase queuedIntent, uint queuedTarget, bool isPickup)
+    {
+        const uint expected = 87;
+        var boundary = ReadyNativeBoundary() with {
+            LastQueuedSequence = 125,
+            Receipt = new CommandResult { Status = CommandStatus.Accepted, ClientSequence = 125, AppliedTick = 200 },
+        };
+        var queued = new AcceptanceCommandBoundary.QueuedCommandObservation(boundary, Command.IntentOneofCase.MoveRequested, 0);
+        var frames = 0;
+        Task ObservePickup() => AcceptanceCommandBoundary.WaitForWorldInteractionAsync(() => queued, () => {
+            frames++;
+            queued = new(boundary with { LastQueuedSequence = 126 }, queuedIntent, queuedTarget);
+            return Task.CompletedTask;
+        }, _ => frames >= 2, 124, expected, "Pick up the Golden Elixir", Command.IntentOneofCase.PickupWorldItemRequested);
+
+        if (isPickup) await ObservePickup();
+        else Assert.Contains("expected PickupWorldItemRequested for item 87",
+            (await Assert.ThrowsAsync<InvalidOperationException>(ObservePickup)).Message);
+        Assert.Equal(1, frames);
+    }
+
     [Fact]
     public void TheActualQueuedOperationCanProveTheOpening()
-        => AcceptanceCommandBoundary.RequireObjectOperation(267, 268,
+        => AcceptanceCommandBoundary.RequireWorldInteraction(267, 268,
             Command.IntentOneofCase.OperateObjectRequested, 151199857, 151199857, "Open sarcophagus");
 
     [Fact]
@@ -59,7 +85,7 @@ public sealed class AcceptanceCommandBoundaryTests
         boundary = boundary with { LastQueuedSequence = 125, PendingCount = 1 };
         var queued = new AcceptanceCommandBoundary.QueuedCommandObservation(boundary, move.IntentCase, 0);
         var frames = 0;
-        await AcceptanceCommandBoundary.WaitForObjectOperationAsync(() => queued, () => {
+        await AcceptanceCommandBoundary.WaitForWorldInteractionAsync(() => queued, () => {
             boundary.Snapshot!.Tick++;
             switch (++frames) {
             case 1:
@@ -86,7 +112,7 @@ public sealed class AcceptanceCommandBoundaryTests
         Assert.Equal(3, frames);
         Assert.False(travel.Active);
         Assert.Equal(Command.IntentOneofCase.OperateObjectRequested, queued.Intent);
-        Assert.Equal(target, queued.ObjectEntityId);
+        Assert.Equal(target, queued.TargetEntityId);
         Assert.Equal(126UL, queued.Boundary.LastQueuedSequence);
         // The movement receipt cannot prove opening; the caller still waits for operation 126's receipt.
         Assert.Equal(125UL, queued.Boundary.Receipt!.ClientSequence);
@@ -97,7 +123,7 @@ public sealed class AcceptanceCommandBoundaryTests
     {
         var queued = new AcceptanceCommandBoundary.QueuedCommandObservation(ReadyNativeBoundary(),
             Command.IntentOneofCase.OperateObjectRequested, 151199857);
-        await AcceptanceCommandBoundary.WaitForObjectOperationAsync(() => queued,
+        await AcceptanceCommandBoundary.WaitForWorldInteractionAsync(() => queued,
             () => throw new InvalidOperationException("An immediate operation must not add a frame."),
             _ => true, 123, 151199857, "Open sarcophagus");
     }
@@ -108,7 +134,7 @@ public sealed class AcceptanceCommandBoundaryTests
         var queued = new AcceptanceCommandBoundary.QueuedCommandObservation(ReadyNativeBoundary(),
             Command.IntentOneofCase.DropItemRequested, 0);
         var frames = 0;
-        await AcceptanceCommandBoundary.WaitForObjectOperationAsync(() => queued, () => {
+        await AcceptanceCommandBoundary.WaitForWorldInteractionAsync(() => queued, () => {
             frames++;
             queued = new(queued.Boundary with { LastQueuedSequence = 125 },
                 Command.IntentOneofCase.OperateObjectRequested, 151199857);
@@ -124,7 +150,7 @@ public sealed class AcceptanceCommandBoundaryTests
         await Assert.AllAsync(cases, async intent => {
             var queued = new AcceptanceCommandBoundary.QueuedCommandObservation(ReadyNativeBoundary(), Command.IntentOneofCase.MoveRequested, 0);
             var frames = 0;
-            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptanceCommandBoundary.WaitForObjectOperationAsync(
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptanceCommandBoundary.WaitForWorldInteractionAsync(
                 () => queued, () => {
                     frames++;
                     queued = new(queued.Boundary with { LastQueuedSequence = 125 }, intent, 0);
@@ -143,7 +169,7 @@ public sealed class AcceptanceCommandBoundaryTests
         await Assert.AllAsync(cases, async target => {
             var queued = new AcceptanceCommandBoundary.QueuedCommandObservation(ReadyNativeBoundary(), Command.IntentOneofCase.MoveRequested, 0);
             var frames = 0;
-            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptanceCommandBoundary.WaitForObjectOperationAsync(
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptanceCommandBoundary.WaitForWorldInteractionAsync(
                 () => queued, () => {
                     frames++;
                     queued = new(queued.Boundary with { LastQueuedSequence = 125 }, Command.IntentOneofCase.OperateObjectRequested, target);
@@ -164,7 +190,7 @@ public sealed class AcceptanceCommandBoundaryTests
             boundary.Receipt!.ClientSequence = 123;
             var queued = new AcceptanceCommandBoundary.QueuedCommandObservation(boundary, Command.IntentOneofCase.MoveRequested, 0);
             var frames = 0;
-            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptanceCommandBoundary.WaitForObjectOperationAsync(
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptanceCommandBoundary.WaitForWorldInteractionAsync(
                 () => queued, () => {
                     frames++;
                     boundary.Snapshot!.Tick++;
@@ -185,7 +211,7 @@ public sealed class AcceptanceCommandBoundaryTests
     {
         var queued = new AcceptanceCommandBoundary.QueuedCommandObservation(ReadyNativeBoundary(), Command.IntentOneofCase.MoveRequested, 0);
         var frames = 0;
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptanceCommandBoundary.WaitForObjectOperationAsync(
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AcceptanceCommandBoundary.WaitForWorldInteractionAsync(
             () => queued, () => {
                 frames++;
                 queued.Boundary.Player!.Life = 0;

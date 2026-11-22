@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
+using Godot;
 
 namespace Devilution.Client.Acceptance;
 
@@ -76,8 +77,9 @@ public partial class SessionAcceptance
             LevelId = target.LevelId, PositionX = target.PositionX, PositionY = target.PositionY,
         };
         Task Travel(uint depth) => TravelNativeWarriorAsync(main, directory, depth, flee: Hero().LevelId == 0 || depth < Hero().LevelId);
-        Task Approach(ObjectSnapshot spot, bool pickup = false)
-            => MoveAdjacentToNativePosition(main, _ => spot, ResolveObstruction(main, spot), pickup: pickup);
+        Task Approach(ObjectSnapshot spot)
+            => WithNativeObjectRecoveryAsync(main, directory,
+                () => MoveAdjacentToNativePosition(main, _ => spot, ResolveObstruction(main, spot)));
 
         async Task Speak(uint quest, int message, ObjectSnapshot spot)
         {
@@ -120,8 +122,11 @@ public partial class SessionAcceptance
                 await Until(() => Quest(warlord).Variable1 == 3 && Monster(warlordUnique).DialogueMessageId == 0,
                     "The Warlord did not finish his native taunt and become hostile.", SpeechCompletionSeconds(110));
             }
-            var (killed, _) = await AttackNativeWarriorTargetAsync(main, 13, boss.EntityId, NativeWarriorAttacksPerFloor);
-            Require(killed is not null, "The Warrior did not defeat the Warlord.");
+            await WithNativeObjectRecoveryAsync(main, directory, async () => {
+                if (Quest(warlord).Completed && Gone(warlordUnique)) return;
+                var (killed, _) = await AttackNativeWarriorTargetAsync(main, 13, boss.EntityId, NativeWarriorAttacksPerFloor);
+                Require(killed is not null, "The Warrior did not defeat the Warlord.");
+            });
             return new(opened.EntityId, opened.AnimationFrame, rack.EntityId, 0);
         }
 
@@ -145,13 +150,39 @@ public partial class SessionAcceptance
                 value.LevelId == level && value.State.StableItemId == stableId)) is not null,
                 $"L{level} did not place Hell quest item {stableId}.", 10);
             var drop = item!;
-            await Approach(new() { LevelId = level, PositionX = drop.PositionX, PositionY = drop.PositionY }, pickup: true);
-            var sequence = main.ObservedLastQueuedSequence;
-            await ClickWorld(main, drop.PositionX, drop.PositionY);
-            await AcceptedAndSettled(main, sequence, $"Pick up Hell quest item {stableId}");
-            Require(Hero().Inventory.Count(value => value.State.StableItemId == stableId && value.ItemSeed == drop.ItemSeed) == 1,
-                $"Hell quest item {stableId} did not reach the inventory once.");
+            var spot = new ObjectSnapshot { LevelId = level, PositionX = drop.PositionX, PositionY = drop.PositionY };
+            await WithNativeObjectRecoveryAsync(main, directory, () => MoveAdjacentToNativePosition(main, _ => spot,
+                ResolveObstruction(main, spot), pickup: true, requireVisiblePickup: true));
+            await ClickNativeQuestItemLabelAsync(main, drop.EntityId, $"Pick up Hell quest item {stableId}");
+            Require(Hero().Inventory.Count(value => value.State.StableItemId == stableId && value.ItemSeed == drop.ItemSeed) == 1
+                && !NativePickedUpItemIdentity.IsOnFloor(Snapshot(), drop.ItemSeed, stableId),
+                $"Hell quest item {stableId} did not move from the floor to the inventory exactly once.");
             return drop.ItemSeed;
+        }
+    }
+
+    private async Task ClickNativeQuestItemLabelAsync(Main main, uint entityId, string action)
+    {
+        await PrepareNativeDepthWorldInputAsync(main);
+        var hud = main.GetChildren().OfType<HudPresentation>().Single();
+        var holdAlt = !hud.GroundLabelsVisible(altPressed: false, shiftPressed: false);
+        if (holdAlt) SetAlt(true);
+        try {
+            await Until(() => hud.NativeGroundLabelCenter(entityId) is { } center && main.IsWorldPointer(center),
+                $"{action}: the exact ground label did not become clickable.", 5);
+            var point = hud.NativeGroundLabelCenter(entityId)!.Value;
+            var sequence = main.ObservedLastQueuedSequence;
+            PressWorldPointerClick(point, MouseButton.Left);
+            await AcceptedWorldInteractionAndSettled(main, sequence, entityId, action,
+                Command.IntentOneofCase.PickupWorldItemRequested);
+        } finally {
+            if (holdAlt) SetAlt(false);
+        }
+
+        static void SetAlt(bool pressed)
+        {
+            Input.ParseInputEvent(new InputEventKey { Keycode = Key.Alt, PhysicalKeycode = Key.Alt, Pressed = pressed });
+            Input.FlushBufferedEvents();
         }
     }
 }
