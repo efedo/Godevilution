@@ -18,21 +18,71 @@ public sealed class NativeLairMovieTests : LiveAuthoritativeTestBase
     [Theory]
     [InlineData(GameMode.SinglePlayer, true)]
     [InlineData(GameMode.Multiplayer, false)]
-    public void OnlySinglePlayerShowsTheMovieOnceDuringTheAdmittedGreeting(GameMode gameMode, bool plays)
+    public void OnlySinglePlayerCanPlayAFreshMovieCue(GameMode gameMode, bool plays)
     {
         var movie = new NativeBetrayerMovieCue();
-        var snapshot = new Snapshot();
-        snapshot.Players.Add(new PlayerSnapshot { LevelId = Lair });
-        snapshot.LevelGeometry.Add(new LevelGeometrySnapshot { LevelId = Lair, NativeSetLevel = new() { RenderDepth = 1 } });
-        var quest = new QuestSnapshot { QuestId = NativeSetLevelPresentation.BetrayerQuestId, Initial = false, Variable1 = 4 };
-        snapshot.Quests.Add(quest);
-        Assert.False(movie.Observe(snapshot, gameMode));
-        quest.Variable1 = 5;
-        Assert.Equal(plays, movie.Observe(snapshot, gameMode));
-        Assert.False(movie.Observe(snapshot, gameMode));
-        quest.Variable1 = 6;
-        Assert.False(new NativeBetrayerMovieCue().Observe(snapshot, gameMode));
+        var snapshot = LairSnapshot(4, MonsterDialogueState.Inquiring);
+        movie.Observe(snapshot, gameMode, epoch: 1);
+        Assert.False(movie.TryTake());
+        snapshot.Tick++;
+        snapshot.Quests[0].Variable1 = 5;
+        movie.Observe(snapshot, gameMode, epoch: 1);
+        Assert.Equal(plays, movie.TryTake());
+        Assert.Equal(plays ? snapshot.Tick : (ulong?)null, movie.ObservedTick);
+        snapshot.Tick++;
+        movie.Observe(snapshot, gameMode, epoch: 1);
+        Assert.False(movie.TryTake());
     }
+
+    [Theory]
+    [InlineData(false, MonsterDialogueState.Inquiring)]
+    [InlineData(false, MonsterDialogueState.Unspecified)]
+    [InlineData(true, MonsterDialogueState.Inquiring)]
+    [InlineData(true, MonsterDialogueState.Unspecified)]
+    public void InitialAndReconnectedStageFiveAreBaselines(bool reconnect, MonsterDialogueState dialogue)
+    {
+        var movie = new NativeBetrayerMovieCue();
+        var restored = LairSnapshot(5, dialogue);
+        if (reconnect)
+            movie.Observe(LairSnapshot(4, MonsterDialogueState.Inquiring), GameMode.SinglePlayer, epoch: 1);
+        movie.Observe(restored, GameMode.SinglePlayer, epoch: 2);
+        restored.Tick++;
+        movie.Observe(restored, GameMode.SinglePlayer, epoch: 2);
+        Assert.False(movie.TryTake());
+        Assert.Null(movie.ObservedTick);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GreetingNeverStartsAStaleMovie(bool sawMoviePhase)
+    {
+        var movie = new NativeBetrayerMovieCue();
+        var snapshot = LairSnapshot(3, MonsterDialogueState.Inquiring);
+        movie.Observe(snapshot, GameMode.SinglePlayer, epoch: 1);
+        snapshot.Tick++;
+        snapshot.Quests[0].Variable1 = 5;
+        if (sawMoviePhase)
+            movie.Observe(snapshot, GameMode.SinglePlayer, epoch: 1);
+        snapshot.Tick++;
+        snapshot.Monsters[0].DialogueState = MonsterDialogueState.Unspecified;
+        movie.Observe(snapshot, GameMode.SinglePlayer, epoch: 1);
+
+        Assert.False(movie.TryTake());
+        Assert.False(NativeBetrayerMovieCue.PrecedesGreeting(movie.ObservedTick, snapshot.Tick - 1));
+        Assert.Equal(sawMoviePhase, NativeBetrayerMovieCue.PrecedesGreeting(movie.ObservedTick, snapshot.Tick));
+    }
+
+    private static Snapshot LairSnapshot(int stage, MonsterDialogueState dialogue)
+        => new() {
+            Tick = 30,
+            Players = { new PlayerSnapshot { LevelId = Lair, Life = 64 } },
+            LevelGeometry = { new LevelGeometrySnapshot { LevelId = Lair, NativeSetLevel = new() { RenderDepth = 1 } } },
+            Quests = { new QuestSnapshot { QuestId = NativeSetLevelPresentation.BetrayerQuestId, Variable1 = stage } },
+            Monsters = { new MonsterSnapshot {
+                LevelId = Lair, NativeUniqueType = 4, Alive = true, DialogueMessageId = 35, DialogueState = dialogue,
+            } },
+        };
 
     [Fact]
     public void ShippedLairDeclaresMetadataButHasNoPlayableQuestEncounter()

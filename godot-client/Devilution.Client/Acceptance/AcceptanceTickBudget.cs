@@ -16,7 +16,9 @@ internal static class AcceptanceTickBudget
     internal const int HellQuestStageSeconds = 600;
 
     internal static int QuestRunWallSeconds(string? stage)
-        => string.Equals(stage, "Hell", StringComparison.OrdinalIgnoreCase) ? HellQuestStageSeconds + 60 : 40;
+        => string.Equals(stage, "Hell", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(stage, "Betrayer", StringComparison.OrdinalIgnoreCase)
+            ? HellQuestStageSeconds + 60 : 40;
 
     /** Setup rounds private speech up to one native tick. Allow an extra five game seconds for admission and departure. */
     internal static double NativeSpeechCompletionSeconds(double duration)

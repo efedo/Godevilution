@@ -10,6 +10,8 @@ contracts stay in their existing guides.
 
 ## 2026-11-22
 
+- Betrayer replay retains the saved lair reveal. Live movie cues precede the greeting, the acceptance run has a matching deadline, and staff placement accounts for the consumed stand.
+
 - Native Betrayer campaigns support Cain's staff hand-in, the Vile Betrayer lair and greeting, and the L15 pentagram unlock. Setup schema 25 adds the private maps and timing.
 
 - Poisoned Water replaces one palette color per game update, with the corresponding transparency colors. Cold resume loads the purified palette.

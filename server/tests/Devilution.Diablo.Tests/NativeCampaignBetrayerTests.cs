@@ -3,6 +3,7 @@ using Devilution.Data;
 using Devilution.Domain;
 using Devilution.Engine;
 using Devilution.Server.Gameplay;
+using Devilution.Server.Host;
 using Devilution.Server.Protocol;
 using Devilution.Server.Stores;
 using Devilution.Tests;
@@ -90,8 +91,10 @@ public sealed class NativeCampaignBetrayerTests
         f.Advance(1);
         Assert.Equal(idleFrame, circle.AnimationFrame);
         Assert.Equal(5, f.Quest.Variable1);
+        Assert.Equal(AuthoritativeMonsterDialogueState.Inquiring, f.Actor(Lazarus).DialogueState);
         Assert.DoesNotContain(f.World.DrainNativeAudio(f.Player.EntityId), cue => cue.SoundId == "sfx/LazarusGreeting");
         var livePieces = f.World.FindLevelGeometry(Lair)!.NativePieceLayer.ToArray();
+        f.VerifyReplayRetainsTheLiveCheckpoint();
         f.Resume(expectLairResync: true);
         var resumedPieces = f.World.FindLevelGeometry(Lair)!.NativePieceLayer;
         var changedTiles = Enumerable.Range(0, livePieces.Length)
@@ -103,6 +106,7 @@ public sealed class NativeCampaignBetrayerTests
         }
         f.Advance((uint)timing.MovieTicks);
         Assert.Equal(5, f.Quest.Variable1);
+        Assert.Equal(AuthoritativeMonsterDialogueState.Unspecified, f.Actor(Lazarus).DialogueState);
         Assert.Contains(f.World.DrainNativeAudio(f.Player.EntityId), cue => cue.SoundId == "sfx/LazarusGreeting");
         f.Advance((uint)timing.GreetingTicks + 1);
         Assert.Equal(6, f.Quest.Variable1);
@@ -121,6 +125,50 @@ public sealed class NativeCampaignBetrayerTests
         f.Advance(12);
         Assert.True(f.Trigger(pentagram).Succeeded);
         Assert.Equal(16U, f.Player.LevelId);
+    }
+
+    [Fact]
+    public void StaffCanDropNorthwestOfAConsumedStandWithEveryOtherTileBlocked()
+    {
+        const uint level = 15;
+        const int width = 112, x = 40, y = 40;
+        var stand = new AuthoritativeWorldObject(2, StaffStand, level, x, y, nativeObjectId: StaffStand);
+        var blocked = Enumerable.Repeat(true, width * width).ToArray();
+        blocked[(y - 1) * width + x - 1] = false;
+        blocked[y * width + x] = false;
+        var objectRefs = new int[blocked.Length];
+        objectRefs[y * width + x] = 1;
+        var source = AuthoritativeCathedralItemRuntimeTestData.Profile();
+        var catalog = source.ItemCatalog;
+        var profile = source with {
+            ItemCatalog = new(catalog.Items.Select(item => item.NativeItemIndex == StaffIndex ? item with { SpellId = 0 } : item),
+                catalog.Prefixes, catalog.Suffixes, catalog.Uniques, catalog.Spells, catalog.CursorAnimations,
+                catalog.GlyphWidths, catalog.Cursors, catalog.AlwaysMagicMiscIds, catalog.Rules, catalog.ReplacementGlyphWidth),
+            InitialCheckpoint = source.InitialCheckpoint with {
+                Levels = [source.InitialCheckpoint.Levels.Single() with { LevelId = level }],
+            },
+            NativeSpellBindings = new Dictionary<int, int> { [0] = 0, [1] = 101 },
+            ItemBindings = new Dictionary<int, AuthoritativeCathedralItemContentBinding>(source.ItemBindings) {
+                [StaffIndex] = new(StaffIndex, StaffStableId, "lazarus_staff"),
+            },
+            LevelProfiles = [source.LevelProfiles.Single() with {
+                LevelId = level, SolidTiles = blocked, InitialObjectRefs = objectRefs,
+                ObjectBindings = [new(0, stand.EntityId, StaffStand, x, y, true, 3)],
+            }],
+        };
+        var options = CathedralItemLiveSimulationTests.Options(profile);
+        var world = new DiabloWorldState(fallbackWidth: width, fallbackHeight: width, objects: [stand],
+            fallbackBlockedCells: Enumerable.Range(0, blocked.Length).Where(cell => blocked[cell]));
+        world.ConfigureCathedralItems(profile, null, options.NativeMonsterMetadataFingerprint, options.Items, options.Spells!);
+        var hero = DiabloPlayerTemplate.CreateDefault(0, 64, 0, level).CreatePlayer();
+
+        Assert.False(world.CanPutNativeItem(level, x - 1, y - 1));
+        var loot = world.PrepareBetrayerStaff(stand, hero, [], Seed);
+        Assert.True(loot.Loot.PlacementSucceeded);
+        Assert.Equal((x - 1, y - 1), (loot.Projection!.Raw.PositionX, loot.Projection.Raw.PositionY));
+        Assert.False(world.Objects[stand.EntityId].Activated);
+        Assert.False(world.CanPutNativeItem(level, x - 1, y - 1));
+        Assert.Empty(world.WorldItems);
     }
 
     [Fact]
@@ -332,6 +380,21 @@ public sealed class NativeCampaignBetrayerTests
             Assert.Equal(0, actor.HitPointsQ6);
             Advance(32);
             Assert.Contains(actor.EntityId, World.Corpses.Keys);
+        }
+
+        internal void VerifyReplayRetainsTheLiveCheckpoint()
+        {
+            runtime.AdvanceTo(tick);
+            var saved = new DiabloCohortCodec().Serialize(Simulation.CaptureCohortState(runtime));
+            var activation = Activate(content);
+            var executor = new StoreSimulationExecutor(activation,
+                activation.PlayerLoadouts.CreateTemplate(Hero, 0, null, null, null,
+                    startingLevelId: 0, startingPositionX: 24, startingPositionY: 31));
+            var checkpoint = new AuthoritativeModuleCohortState(executor.CohortModuleId, executor.CohortFormatVersion, tick,
+                [new(Hero, Player.EntityId)], saved);
+            using var prepared = executor.PrepareCohortRestoreForReplay(checkpoint, HostCommandLog.CurrentReplayVersion);
+            executor.CommitCohortRestore(prepared);
+            Assert.Equal(saved, executor.CaptureCohortStateForReplay(saved).SerializedState);
         }
 
         internal void Resume(bool expectLairResync = false) => ResumeFrom(content, expectLairResync);

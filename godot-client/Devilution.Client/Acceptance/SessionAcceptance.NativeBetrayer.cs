@@ -1,3 +1,4 @@
+using Devilution.Client.PresentationAssets;
 using Devilution.Client.Protocol;
 using Devilution.Protocol;
 using Devilution.Protocol.V1;
@@ -16,6 +17,7 @@ public partial class SessionAcceptance
         using var budget = NativeObjectStage(new AcceptanceStageBudget("The Betrayer", AcceptanceTickBudget.HellQuestStageSeconds));
         var identity = main.ObservedIdentity!;
         string step;
+        ulong? movieCueTick = null, greetingTick = null;
         if (previous is null) {
             Require(Hero().LevelId == 0, "Start the Betrayer journey in Town.");
             await FromTownToL15();
@@ -60,11 +62,14 @@ public partial class SessionAcceptance
                 VerifyPeacefulLair();
                 Require(View().Objects.Count(value => value.LevelId == lair && value.NativeObjectId == 25 && value.Activated) == 2,
                     "Fresh-host resume lost a Book of Vileness operation.");
+                Require(main.ObservedBetrayerMovieCueTick is null, "The Fprst3 cue preceded the middle circle.");
                 var events = main.ObservedRecentEventSequenceEnd;
                 await WalkTo(35, 36, phaseDestination: (35, 46));
-                await Until(() => main.ObservedRecentEventSequenceEnd > events
-                    && main.ObservedRecentEvents.Any(value => value.Dialogue is { QuestId: questId, MessageId: 35 }),
+                await Until(() => (greetingTick = main.ObservedBetrayerGreetingTickSince(events)).HasValue,
                     "Lazarus did not speak his native greeting.", 30);
+                movieCueTick = main.ObservedBetrayerMovieCueTick;
+                Require(NativeBetrayerMovieCue.PrecedesGreeting(movieCueTick, greetingTick),
+                    $"The authoritative Fprst3 cue ({movieCueTick}) did not precede Lazarus's greeting ({greetingTick}).");
                 await Until(() => Quest().Variable1 == 6 && Monster(4).DialogueMessageId == 0,
                     "Lazarus did not open the fight after his greeting.", 30);
                 foreach (var unique in new uint[] { 4, 5, 6 })
@@ -88,6 +93,7 @@ public partial class SessionAcceptance
         WriteEvidence(directory, phase.ToLowerInvariant() + ".json", new {
             Passed = true, Step = step, Mode = identity.GameMode.ToString(), ContentHash = identity.ContentManifestHash,
             RulesetHash = identity.RulesetIdentityHash, hero.EntityId, ClassId = hero.CharacterClassId,
+            MovieCueTick = movieCueTick, GreetingTick = greetingTick,
             hero.LevelId, X = hero.PositionX, Y = hero.PositionY, Sequence = main.ObservedLastQueuedSequence,
         });
         GD.Print("Native Betrayer checkpoint: " + step);

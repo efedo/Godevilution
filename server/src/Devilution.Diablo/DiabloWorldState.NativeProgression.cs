@@ -158,7 +158,7 @@ public sealed partial class DiabloWorldState
         // Item restoration follows this method; configure the run after that boundary.
         nativeProgression = definition;
         foreach (var set in definition.SetLevels)
-            RefreshSetLevel(set.Dungeon.Rule.LevelId, resync: true);
+            RefreshSetLevel(set.Dungeon.Rule.LevelId);
         foreach (var entry in state.NativeProgression!.Entries)
             Bind(ref LevelStateFor(entry.LevelId).FloorEntry, CopyFloorEntry(entry));
     }

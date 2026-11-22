@@ -1,5 +1,6 @@
 using Devilution.Client.PresentationAssets;
 using Devilution.Client.Protocol;
+using Devilution.Protocol;
 using Devilution.Protocol.V1;
 using Godot;
 
@@ -18,6 +19,20 @@ public partial class Main
     internal bool NativeScreensBlockGameplay => nativeScreens?.BlocksGameplay == true;
     internal bool ShowNativeTitleSplash => options.Splash != ClientSplash.None;
     internal ClientIntro ObservedIntroOption => options.Intro;
+    internal ulong? ObservedBetrayerMovieCueTick => betrayerMovieCue.ObservedTick;
+
+    internal ulong? ObservedBetrayerGreetingTickSince(ulong eventSequence)
+    {
+        var start = model.RecentEventsStartSequence;
+        for (var sequence = Math.Max(start, eventSequence); sequence < model.RecentEventsEndSequence; sequence++) {
+            var index = (int)(sequence - start);
+            if (model.RecentEvents[index].Dialogue is {
+                QuestId: NativeSetLevelPresentation.BetrayerQuestId, MessageId: NativeBetrayerMovieCue.GreetingMessageId,
+            })
+                return model.RecentEventAudioAt(index).Tick;
+        }
+        return null;
+    }
 
     private void InstallNativeScreens()
     {
@@ -71,8 +86,10 @@ public partial class Main
 
     partial void ObserveNativeScreenSnapshot(Snapshot snapshot, long connectionAttemptEpoch)
     {
-        if (nativeScreens is null) return;
         ResetNativeScreensForSession();
+        // The cue is observed on admission even when headless has no movie view.
+        betrayerMovieCue.Observe(snapshot, client?.ServerIdentity?.GameMode ?? GameMode.Unspecified, connectionAttemptEpoch);
+        if (nativeScreens is null) return;
         if (connectionAttemptEpoch != 0 && connectionAttemptEpoch != screenConnectionEpoch) {
             // The first admitted snapshot may restore victory missed during a disconnect.
             screenConnectionEpoch = connectionAttemptEpoch;
@@ -107,7 +124,7 @@ public partial class Main
         hud?.HideLegacyRestartPrompt();
 
         if (!screens.HasMovies) return;
-        if (!screens.IsPlayingMovie && betrayerMovieCue.Observe(snapshot, client?.ServerIdentity?.GameMode ?? GameMode.Unspecified))
+        if (client?.IsConnected == true && !screens.IsPlayingMovie && betrayerMovieCue.TryTake())
             betrayerMovie = PlayMovie(NativeMovie.Fprst3, fadeWorld: true);
         endingReady |= cues.Ending;
         if (endingReady && player is not null && !screens.IsPlayingMovie) {

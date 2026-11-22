@@ -1,3 +1,4 @@
+using Devilution.Domain;
 using Devilution.Engine;
 using Devilution.Domain.Inventory;
 using Devilution.Shared;
@@ -614,7 +615,8 @@ public sealed partial class DiabloSimulation
     internal AuthoritativeSimulationRuntime<AuthoritativePlayerState, DiabloGameplayEvent>
         CreateCohortRuntime(
             ulong tick,
-        IReadOnlyList<SimulationSession<AuthoritativePlayerState>> participants)
+            IReadOnlyList<SimulationSession<AuthoritativePlayerState>> participants,
+            bool forReplay)
     {
         ArgumentNullException.ThrowIfNull(participants);
         if (participants.Any(participant => participant is null || participant.State is null))
@@ -630,6 +632,14 @@ public sealed partial class DiabloSimulation
                 throw new InvalidOperationException(
                     "A Diablo cohort candidate can only bind one restored runtime.");
             try {
+                // quests.cpp ResyncQuests widens the live circle reveal on Load.
+                // Command-log playback must start from the exact geometry it recorded.
+                const uint lair = NativeSetLevelPresentation.BetrayerLevelId;
+                if (!forReplay && WorldState.NativeBetrayerQuest is { Variable1: >= 4 }
+                    && WorldState.NativeSetLevel(lair) is not null) {
+                    WorldState.RefreshSetLevel(lair, resync: true);
+                    ValidateCohortActorTopology(participants.Select(participant => participant.State).ToArray());
+                }
                 var runtime = new AuthoritativeSimulationRuntime<AuthoritativePlayerState, DiabloGameplayEvent>(
                     new CohortLifecycle(this),
                     ParticipantAdvancePolicy.BeforeEachTick);

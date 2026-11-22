@@ -403,7 +403,7 @@ public sealed class StoreSimulationExecutor
                     "The Diablo cohort candidate factory returned no candidate.");
             if (replayVersion is { } version)
                 candidate.Simulation.UseSoundRandomForReplay(version);
-            var candidateRuntime = candidate.CreateRuntime();
+            var candidateRuntime = candidate.CreateRuntime(forReplay: replayVersion.HasValue);
             var actualState = candidate.Simulation.CaptureCohortState(candidateRuntime);
             var actualCohort = CreateModuleCohortState(actualState);
             ValidatePreparedCohortState(state, actualCohort);

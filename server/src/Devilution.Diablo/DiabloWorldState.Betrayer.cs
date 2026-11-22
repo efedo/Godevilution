@@ -40,7 +40,7 @@ public sealed partial class DiabloWorldState
     internal AuthoritativeCathedralItemDeathTransaction PrepareBetrayerStaff(AuthoritativeWorldObject stand,
         AuthoritativePlayerState player, IReadOnlyList<AuthoritativePlayerState> players, uint seed)
         => cathedralItems!.PrepareFixedQuestDrop(stand.LevelId, stand.PositionX, stand.PositionY, seed,
-            BuildCathedralItemOccupancy(cathedralItems.Profile, stand.LevelId, players),
+            BuildCathedralItemOccupancy(cathedralItems.Profile, stand.LevelId, players, nonselectableObjectId: stand.EntityId),
             new(true, false, player.BaseManaMaximum, player.BaseLifeMaximum), StaffIndex,
             AuthoritativeNativeDungeonFamilyContext.Hell(15));
 

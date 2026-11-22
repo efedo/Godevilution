@@ -1,4 +1,5 @@
 using Devilution.Client.PresentationAssets;
+using Devilution.Protocol;
 using Devilution.Protocol.V1;
 using Xunit;
 
@@ -166,6 +167,91 @@ public sealed partial class MainSnapshotAdmissionTests
 
         Assert.Empty(screens.Program);
         Assert.False(screens.BlocksGameplay);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AdmittedBetrayerMovieCuePrecedesGreetingWithOrWithoutMovieView(bool showMovieView)
+    {
+        const uint quest = NativeSetLevelPresentation.BetrayerQuestId;
+        await using var peer = new RecoveryPeer(rejectRecovery: false,
+            snapshotFactory: tick => BetrayerSnapshot(tick, 3, MonsterDialogueState.Inquiring));
+        peer.Start();
+        await using var scene = new Main();
+        var screens = showMovieView ? scene.AttachNativeScreens() : null;
+        var client = new AuthoritativeClient(peer.Options);
+        await scene.ConnectAdmissionSceneAsync(client, peer.Options);
+        Assert.True(scene.PumpAdmissionScene(), scene.AdmissionStatus);
+        Assert.Null(scene.ObservedBetrayerMovieCueTick);
+        var events = scene.AdmissionModel.RecentEventsEndSequence;
+
+        var movie = scene.AdmissionModel.Snapshot!.Clone();
+        movie.Tick++;
+        movie.Quests[0].Variable1 = 5;
+        Assert.True(scene.PumpAdmissionScene([new(Snapshot: movie)]), scene.AdmissionStatus);
+        Assert.Equal(movie.Tick, scene.ObservedBetrayerMovieCueTick);
+        Assert.Null(scene.ObservedBetrayerGreetingTickSince(events));
+        if (screens is not null) {
+            scene.ObserveNativeFrame();
+            Assert.Equal(NativeMovie.Fprst3, Assert.Single(screens.Program).Id);
+            screens.CompleteMovie();
+        }
+
+        var greeting = movie.Clone();
+        greeting.Tick++;
+        greeting.Monsters[0].DialogueState = MonsterDialogueState.Unspecified;
+        Assert.True(scene.PumpAdmissionScene([new(Snapshot: greeting), new(Events: new EventBatch {
+            Tick = greeting.Tick,
+            Events = { new GameEvent { Dialogue = new DialogueEvent {
+                QuestId = quest, MessageId = 35, SourceEntityId = 1, TargetEntityId = 20,
+            } } },
+        })]), scene.AdmissionStatus);
+        scene.ObserveNativeFrame();
+
+        Assert.False(screens?.IsPlayingMovie ?? false);
+        var greetingTick = scene.ObservedBetrayerGreetingTickSince(events);
+        Assert.Equal(greeting.Tick, greetingTick);
+        Assert.True(NativeBetrayerMovieCue.PrecedesGreeting(scene.ObservedBetrayerMovieCueTick, greetingTick));
+        Assert.Null(scene.ObservedBetrayerGreetingTickSince(events + 1));
+    }
+
+    [Fact]
+    public async Task RestoredBetrayerGreetingKeepsControlsAvailable()
+    {
+        await using var peer = new RecoveryPeer(rejectRecovery: false,
+            snapshotFactory: tick => BetrayerSnapshot(tick, 5, MonsterDialogueState.Unspecified));
+        peer.Start();
+        await using var scene = new Main();
+        var screens = scene.AttachNativeScreens();
+        await scene.ConnectAdmissionSceneAsync(new AuthoritativeClient(peer.Options), peer.Options);
+        Assert.True(scene.PumpAdmissionScene(), scene.AdmissionStatus);
+        scene.ObserveNativeFrame();
+
+        Assert.Empty(screens.Program);
+        Assert.False(screens.BlocksGameplay);
+        Assert.Null(scene.ObservedBetrayerMovieCueTick);
+    }
+
+    private static Snapshot BetrayerSnapshot(ulong tick, int stage, MonsterDialogueState dialogue)
+    {
+        const uint lair = NativeSetLevelPresentation.BetrayerLevelId;
+        var snapshot = FullSnapshot(tick);
+        snapshot.Players[0].LevelId = lair;
+        var geometry = snapshot.LevelGeometry[0];
+        geometry.LevelId = lair;
+        geometry.Width = geometry.Height = 112;
+        geometry.NativePieceLayer.Add(Enumerable.Repeat(1U, 112 * 112));
+        geometry.NativeSetLevel = new() { RenderDepth = 1, PaletteVariant = 2 };
+        geometry.NativeSetLevel.AutomapTiles.Add(Enumerable.Repeat(0U, 1600));
+        snapshot.Quests.Add(new QuestSnapshot {
+            QuestId = NativeSetLevelPresentation.BetrayerQuestId, RequiredProgress = 1, Variable1 = stage, LevelId = 15,
+        });
+        snapshot.Monsters.Add(new MonsterSnapshot {
+            EntityId = 20, LevelId = lair, IsUnique = true, Alive = true, PositionX = 32, PositionY = 46,
+            HitPoints = 10, MaxHitPoints = 10, NativeUniqueType = 4, DialogueMessageId = 35, DialogueState = dialogue,
+        });
+        return snapshot;
     }
 
     [Fact]
