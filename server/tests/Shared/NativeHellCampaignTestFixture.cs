@@ -28,13 +28,13 @@ internal static class NativeHellCampaignTestFixture
     }
 
     internal static DiabloContentActivation Activate(uint seed, NativeQuestMode? mode, bool oldProfile = false,
-        DiabloGameMode gameMode = DiabloGameMode.SinglePlayer)
+        DiabloGameMode gameMode = DiabloGameMode.SinglePlayer, AuthoritativeHellPopulationMetadata? hellMetadata = null)
     {
         var source = HellRoutingTestFixture.Content.Manifest;
         var pack = oldProfile ? NativeCampaignContent.RetainedQuestPacks(QuestPack).First() : QuestPack;
         var packs = source.Packs.Select(value => value.Id switch {
             AuthoritativeCatacombsPopulationMetadata.ProfileSidecarPackId => CampaignCatacombs.Value,
-            AuthoritativeHellPopulationMetadata.ProfileSidecarPackId => HellMetadataTestFixture.QuestRoutingMetadata.ToProfileSidecar(),
+            AuthoritativeHellPopulationMetadata.ProfileSidecarPackId => (hellMetadata ?? HellMetadataTestFixture.QuestRoutingMetadata).ToProfileSidecar(),
             _ => WithQuestFootprints(value, (VeilOfSteel, 2, 2), (GoldenElixir, 1, 1)),
         }).Append(pack).ToArray();
         return new DiabloContentBootstrap(DiabloSimulationFactory.Instance,

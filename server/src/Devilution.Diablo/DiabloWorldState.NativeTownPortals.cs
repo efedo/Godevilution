@@ -27,7 +27,7 @@ public sealed partial class DiabloWorldState
     }
 
     /** players.cpp positionIsAvailable differs from monster pathing: a positive, dying monster marker is available. */
-    internal bool CanArriveThroughNativePortal(uint level, int x, int y, IReadOnlyList<AuthoritativePlayerState> players)
+    internal bool IsNativePlayerPositionAvailable(uint level, int x, int y, IReadOnlyList<AuthoritativePlayerState> players)
     {
         if (!IsNativeMonsterTileWalkable(level, x, y) || IsNativeTownOccupied(level, x, y)) return false;
         foreach (var monster in CombatTargets.Values)

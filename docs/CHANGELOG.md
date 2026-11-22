@@ -10,6 +10,7 @@ contracts stay in their existing guides.
 
 ## 2026-11-22
 
+- Native Hell quests resolve solid stair and Town warp view origins through native player placement, preserving generated layouts and save identities.
 - The Hell quest journey records a settled checkpoint and verifies the restored command cursor from the fresh host's handshake.
 - The base-game quest campaign (D1, Q1–Q8) is implemented. The Town quest journey passes; remaining live quest-journey gaps are recorded as limitations in the work plan.
 - Restart tests package the selected host build, isolate Town Portal lifetime from combat, and show stdout and stderr on startup refusal.

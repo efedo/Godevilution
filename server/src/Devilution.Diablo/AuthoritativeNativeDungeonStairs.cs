@@ -1,4 +1,5 @@
 using Devilution.Domain;
+using Devilution.Engine;
 
 namespace Devilution.Diablo;
 
@@ -22,6 +23,19 @@ internal static class AuthoritativeNativeDungeonStairs
                 (uint)depth - 1, source.PreviousEntry.X, source.PreviousEntry.Y) { StableSymbol = $"{Symbol(depth)}_to_{Symbol(depth - 1)}" });
         }
         return warps;
+    }
+
+    private static readonly (int X, int Y)[] InitialPositionOffsets =
+        [(0, 0), (1, 0), (0, 1), (1, 1), (2, 0), (0, 2), (1, 2), (2, 1)];
+
+    /** players.cpp Player::syncInitialPosition tries eight offsets before excluding triggers and portals in the crawl. */
+    internal static (int X, int Y)? FindArrival(int x, int y,
+        Func<int, int, bool> isAvailable, Func<int, int, bool> isAllowedInCrawl)
+    {
+        foreach (var (dx, dy) in InitialPositionOffsets)
+            if (isAvailable(x + dx, y + dy)) return (x + dx, y + dy);
+        return DeterministicGridCrawl.FindClosestValidPosition(x, y, 1, 50,
+            (px, py) => isAvailable(px, py) && isAllowedInCrawl(px, py));
     }
 
     internal static string Symbol(int depth) => depth == 1 ? "cathedral"
