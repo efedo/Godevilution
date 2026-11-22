@@ -46,11 +46,12 @@ public sealed class CavesProfileLauncherTests
             [IO.Directory]::CreateDirectory($caves) | Out-Null
             $new = Get-CathedralNativeTownProfile $profileRoot $session
             if ($new.CavesRoot -cne $caves) { throw 'The Caves pack was not passed to the launcher.' }
-            $tokens=$null; $errors=$null
-            $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $repository 'godot-client/run-local-client.ps1'),[ref]$tokens,[ref]$errors)
-            if ($errors) { throw 'The launcher does not parse.' }
-            $overlay=$ast.FindAll({ param($n) $n -is [Management.Automation.Language.AssignmentStatementAst] -and $n.Extent.Text.Contains('$cathedralNativeTownProfile.CavesRoot') },$true)
-            if (-not ($overlay | Where-Object { $_.Extent.Text.Contains('--content-overlay') })) { throw 'The server would not receive the Caves sidecar.' }
+            . (Join-Path $repository 'godot-client/LocalClient.Server.ps1')
+            $overlay = ' --content-overlay "{0}"' -f $caves
+            if ((Get-NativeTownServerContentArguments $old).Contains($overlay) -or
+                !(Get-NativeTownServerContentArguments $new).Contains($overlay)) {
+                throw 'The server would not receive exactly the optional Caves sidecar.'
+            }
             "Caves directory and optional server overlay admitted."
             """;
         var path = Path.Combine(root, "check.ps1"); File.WriteAllText(path, script, new UTF8Encoding(false));

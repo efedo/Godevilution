@@ -6,15 +6,18 @@ $script:NativeTownClassFacts = [ordered]@{
 }
 function Get-CathedralNativeTownProfile([string]$Directory, [string]$Session) {
     $root = [IO.Path]::GetFullPath($Directory).TrimEnd('\', '/')
-    $sessionRoot = [IO.Path]::GetFullPath($Session)
-    $sessionsRoot = (Join-Path $root 'sessions').TrimEnd('\', '/')
-    if ($root.Contains('"') -or $sessionRoot.Contains('"') -or
-        -not $sessionRoot.StartsWith($sessionsRoot + [IO.Path]::DirectorySeparatorChar,
-            [StringComparison]::OrdinalIgnoreCase)) {
-        throw 'Native Town progression requires a separate session child under its compiled profile sessions directory.'
-    }
+    if ($root.Contains('"')) { throw 'The native Town profile directory must not contain a quote.' }
     Assert-NoCathedralReparsePoint $root
-    Assert-NoCathedralReparsePoint $sessionRoot
+    $sessionRoot = $null
+    if ($PSBoundParameters.ContainsKey('Session')) {
+        $sessionRoot = [IO.Path]::GetFullPath($Session)
+        $sessionsRoot = (Join-Path $root 'sessions').TrimEnd('\', '/')
+        if ($sessionRoot.Contains('"') -or -not $sessionRoot.StartsWith($sessionsRoot + [IO.Path]::DirectorySeparatorChar,
+                [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Native Town progression requires a separate session child under its compiled profile sessions directory.'
+        }
+        Assert-NoCathedralReparsePoint $sessionRoot
+    }
 
     $allClassPath = Join-Path $root 'cathedral-native-all-class-town-playtest.json'
     $allClass = Test-Path -LiteralPath $allClassPath -PathType Leaf
@@ -121,7 +124,7 @@ function Get-CathedralNativeTownProfile([string]$Directory, [string]$Session) {
 
     $settingsPath = Join-Path $townRoot 'native_town_geometry/settings.tsv'
     Assert-CathedralNativeTownSettings $settingsPath ([uint32]$metadata.townInitialSeed)
-    if (Test-Path -LiteralPath $sessionRoot) {
+    if ($sessionRoot -and (Test-Path -LiteralPath $sessionRoot)) {
         foreach ($entry in Get-ChildItem -LiteralPath $sessionRoot -Force -Recurse -ErrorAction Stop) {
             if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Native Town session storage cannot contain reparse points.' }
         }

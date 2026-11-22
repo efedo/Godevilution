@@ -129,7 +129,7 @@ public sealed partial class LocalLauncherBehaviorTests
                 [void][IO.Directory]::CreateDirectory($folder)
             }
             try {
-                foreach ($name in @('run-local-client.ps1', 'LocalClient.ProfileHelpers.ps1', 'LocalClient.ImportCache.ps1')) {
+                foreach ($name in @('run-local-client.ps1', 'LocalClient.ProfileHelpers.ps1', 'LocalClient.ImportCache.ps1', 'LocalClient.Server.ps1')) {
                     Copy-Item -LiteralPath (Join-Path $source $name) -Destination (Join-Path $work "godot-client/$name")
                 }
                 Copy-Item -LiteralPath (Join-Path $repo 'tools/TempHygiene.ps1') -Destination (Join-Path $work 'tools')
