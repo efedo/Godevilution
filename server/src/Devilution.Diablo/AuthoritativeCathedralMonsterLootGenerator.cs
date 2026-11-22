@@ -374,9 +374,11 @@ public static class AuthoritativeCathedralMonsterLootGenerator
         var zharLoot = request.CampaignMode is NativeQuestMode.Full or NativeQuestMode.Pooled
             && request.Policy.Depth == 8 && request.MonsterId == AuthoritativeCatacombsQuestAssets.Counselor
             && request.Unique?.NativeUniqueId == AuthoritativeCatacombsQuestAssets.ZharUnique;
+        var hellQuestLoot = request.CampaignMode is not null && (request.Policy.Depth, request.Unique?.NativeUniqueId)
+            is (13, AuthoritativeHellQuests.WarlordUnique) or (14, AuthoritativeHellQuests.LachdananUnique);
         if (request.Unique is not null
             && (request.Unique.NativeUniqueId is < 0 or >= 100
-                || request.Unique.QuestOnly && !cathedralQuestLoot && !zharLoot
+                || request.Unique.QuestOnly && !cathedralQuestLoot && !zharLoot && !hellQuestLoot
                     && !(request.MonsterId == 50 && request.Unique.NativeUniqueId == 1
                         && (request.SetLevelKing || request.Policy.Depth == 3 && request.CampaignMode == NativeQuestMode.Multiplayer))
                 || request.Unique.NativeUniqueId is HorkDemonUniqueId or DefilerUniqueId or NaKrulUniqueId

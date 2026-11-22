@@ -151,6 +151,8 @@ public sealed partial class DiabloWorldState
                 catacombs.RangedActions.Where(value => value.LevelId == bindings.LevelId).ToArray());
             RestoreNativeArrows(bindings, catacombs.Arrows.Where(value => value.LevelId == bindings.LevelId).ToArray());
         }
+        // The Steel Tome frame is already restored. Its Hell owner can now rebuild the open armory.
+        RefreshHellQuestGeometry();
         nativePopulationLifecycleConfigured = true;
         // Item restoration follows this method; configure the run after that boundary.
         nativeProgression = definition;

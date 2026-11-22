@@ -25,7 +25,7 @@ public static partial class AuthoritativeCathedralPopulationGenerator
         return new Population(parameters, familyContext).Generate();
     }
 
-    internal static AuthoritativeCathedralPopulationResult ReserveSetLevelGolems(AuthoritativeCathedralPopulationParameters input)
+    internal static AuthoritativeCathedralPopulationResult ReserveGolems(AuthoritativeCathedralPopulationParameters input)
         => new Population(input, input.FamilyContext).GenerateSetLevel(null);
 
     internal static AuthoritativeCathedralPopulationResult LoadSetLevelObjects(
@@ -83,7 +83,7 @@ public static partial class AuthoritativeCathedralPopulationGenerator
                     if (input.Depth == 9 && !input.MultiplayerQuests) AddObject(96, GetRndObjLoc(5, 2));
                     if (input.MushroomPatch) AddMushPatch();
                     if (input.Depth is 8 or 12) AddStoryBooks();
-                    if (familyContext.IsHell) { AddBarrelGroups(); AddL4Goodies(); }
+                    if (familyContext.IsHell) { AddWarlordArmory(); AddBarrelGroups(); AddL4Goodies(); }
                     else {
                         if (familyContext.IsCaves) AddCavesDoors();
                         else {
@@ -391,6 +391,8 @@ public static partial class AuthoritativeCathedralPopulationGenerator
                 break;
             case 80:
             case 96:
+            case 89 when input.HellLayout?.Warlord == true: // AddArmorStand
+            case 90 when input.HellLayout?.Warlord == true: // AddWeaponRack
                 item = item with { RndSeed = random.AdvanceSeed() };
                 break;
             case 67:

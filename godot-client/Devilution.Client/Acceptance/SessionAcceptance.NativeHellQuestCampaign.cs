@@ -1,0 +1,157 @@
+using System.Text.Json;
+using Devilution.Client.Protocol;
+using Devilution.Protocol.V1;
+
+namespace Devilution.Client.Acceptance;
+
+public partial class SessionAcceptance
+{
+    private sealed record HellQuestEvidence(uint Book, uint OpenFrame, uint Rack, uint RewardSeed);
+
+    private async Task VerifyNativeCampaignHellAsync(Main main, string directory, string phase, Evidence? previous)
+    {
+        const uint warlord = 3012, lachdanan = 3005, elixir = 2137, veil = 117;
+        const uint warlordUnique = 8, lachdananUnique = 7;
+        const string stateFile = "hell-quests.json";
+        using var stage = NativeObjectStage(new AcceptanceStageBudget("Hell quests", AcceptanceTickBudget.HellQuestStageSeconds));
+        var identity = main.ObservedIdentity!;
+        var hero = Hero();
+        var hasWarlord = !Quest(warlord).Unavailable;
+        var hasLachdanan = !Quest(lachdanan).Unavailable;
+        Require(hasWarlord || hasLachdanan, "The campaign did not select a Hell side quest.");
+        if (previous is null) {
+            Require(hero.LevelId == 0, "The Hell quest journey must start in Town.");
+            await Travel(13);
+            var evidence = new HellQuestEvidence(0, 0, 0, 0);
+            if (hasWarlord) {
+                evidence = await ReadTomeAndFight();
+                VerifyArmory(evidence);
+            }
+            if (hasLachdanan) {
+                await Travel(14);
+                await Speak(lachdanan, 81, Tile(Monster(lachdananUnique)));
+                await Travel(15);
+                await PickUp(elixir);
+                await Travel(14);
+                await Speak(lachdanan, 83, Tile(Monster(lachdananUnique)));
+                await Until(() => Quest(lachdanan).Completed && Gone(lachdananUnique),
+                    "Lachdanan did not depart after his native thanks.", SpeechCompletionSeconds(83));
+                evidence = evidence with { RewardSeed = await PickUp(veil) };
+                VerifyReward(evidence);
+            }
+            WriteEvidence(directory, stateFile, evidence);
+        } else {
+            Require(identity.ContentManifestHash == previous.ContentHash && identity.RulesetIdentityHash == previous.RulesetHash
+                && hero.EntityId == previous.EntityId && hero.LevelId == previous.LevelId
+                && hero.PositionX == previous.X && hero.PositionY == previous.Y
+                && main.ObservedLastQueuedSequence == previous.Sequence,
+                "The fresh host changed the Hell quest checkpoint before input.");
+            var evidence = JsonSerializer.Deserialize<HellQuestEvidence>(System.IO.File.ReadAllText(
+                System.IO.Path.Combine(directory, stateFile)))!;
+            if (hasLachdanan)
+                VerifyReward(evidence);
+            if (hasWarlord) {
+                if (hero.LevelId != 13)
+                    await Travel(13);
+                VerifyArmory(evidence);
+            }
+        }
+
+        hero = Hero();
+        WriteEvidence(directory, phase.ToLowerInvariant() + ".json", new {
+            Passed = true, Mode = identity.GameMode.ToString(), ContentHash = identity.ContentManifestHash,
+            RulesetHash = identity.RulesetIdentityHash, EntityId = hero.EntityId, ClassId = hero.CharacterClassId,
+            hero.LevelId, X = hero.PositionX, Y = hero.PositionY, Sequence = main.ObservedLastQueuedSequence,
+            WarlordComplete = Quest(warlord).Completed, LachdananComplete = Quest(lachdanan).Completed,
+        });
+
+        Snapshot Snapshot() => main.ObservedSnapshot!;
+        QuestSnapshot Quest(uint id) => Snapshot().Quests.Single(value => value.QuestId == id);
+        PlayerSnapshot Hero() => Snapshot().Players.Single();
+        MonsterSnapshot Monster(uint unique) => Snapshot().Monsters.Single(value =>
+            value.LevelId == Hero().LevelId && value.HasNativeUniqueType && value.NativeUniqueType == unique);
+        bool Gone(uint unique) => Snapshot().Monsters.All(value =>
+            value.LevelId != Hero().LevelId || !value.HasNativeUniqueType || value.NativeUniqueType != unique || value.HitPoints == 0);
+        static ObjectSnapshot Tile(MonsterSnapshot target) => new() {
+            LevelId = target.LevelId, PositionX = target.PositionX, PositionY = target.PositionY,
+        };
+        Task Travel(uint depth) => TravelNativeWarriorAsync(main, directory, depth, flee: Hero().LevelId == 0 || depth < Hero().LevelId);
+        Task Approach(ObjectSnapshot spot, bool pickup = false)
+            => MoveAdjacentToNativePosition(main, _ => spot, ResolveObstruction(main, spot), pickup: pickup);
+
+        async Task Speak(uint quest, int message, ObjectSnapshot spot)
+        {
+            await Approach(spot);
+            var events = main.ObservedRecentEventSequenceEnd;
+            var sequence = main.ObservedLastQueuedSequence;
+            await ClickWorld(main, spot.PositionX, spot.PositionY);
+            await FinishNativeQuestSpeech(main, quest, message, events, sequence);
+        }
+
+        double SpeechCompletionSeconds(int message)
+        {
+            var symbol = NativeTownDialogue.Speech(message)?.Symbol;
+            var catalog = main.GetNode<NativeAudioMixer>("NativeAudio").Catalog;
+            if (symbol is null || catalog is null || !catalog.TryGetDialogue(symbol, out var clip))
+                throw new InvalidOperationException($"The native audio pack lacks Hell quest speech {message}.");
+            return AcceptanceTickBudget.NativeSpeechCompletionSeconds(catalog.DurationSeconds(clip));
+        }
+
+        async Task<HellQuestEvidence> ReadTomeAndFight()
+        {
+            var book = Snapshot().Objects.Single(value => value.LevelId == 13 && value.NativeObjectId == 88);
+            await Speak(warlord, 238, book);
+            var opened = Snapshot().Objects.Single(value => value.EntityId == book.EntityId);
+            Require(opened.AnimationFrame == book.AnimationFrame + 1 && Quest(warlord).Logged,
+                "The Steel Tome did not open the Warlord's armory.");
+            var rack = Snapshot().Objects.Where(value => value.LevelId == 13 && value.NativeObjectId is 89 or 90
+                    && value.NativeThemeObjectInteractable && !value.Activated)
+                .OrderBy(value => NativeDistance(Hero().PositionX, Hero().PositionY, value.PositionX, value.PositionY)).First();
+            await Approach(rack);
+            var before = Snapshot().WorldItems.Where(value => value.LevelId == 13).Select(value => value.EntityId).ToHashSet();
+            var sequence = main.ObservedLastQueuedSequence;
+            await ClickWorld(main, rack.PositionX, rack.PositionY);
+            await AcceptedObjectOperationAndSettled(main, sequence, rack.EntityId, "Loot the Warlord's armory");
+            Require(Snapshot().WorldItems.Any(value => value.LevelId == 13 && !before.Contains(value.EntityId)),
+                "The armory rack did not produce native loot.");
+            var boss = Monster(warlordUnique);
+            if (boss.DialogueMessageId != 0) {
+                await Approach(Tile(boss));
+                await Until(() => Quest(warlord).Variable1 == 3 && Monster(warlordUnique).DialogueMessageId == 0,
+                    "The Warlord did not finish his native taunt and become hostile.", SpeechCompletionSeconds(110));
+            }
+            var (killed, _) = await AttackNativeWarriorTargetAsync(main, 13, boss.EntityId, NativeWarriorAttacksPerFloor);
+            Require(killed is not null, "The Warrior did not defeat the Warlord.");
+            return new(opened.EntityId, opened.AnimationFrame, rack.EntityId, 0);
+        }
+
+        void VerifyArmory(HellQuestEvidence evidence)
+            => Require(Hero().LevelId == 13 && Quest(warlord).Completed && Gone(warlordUnique)
+                && Snapshot().Objects.Any(value => value.EntityId == evidence.Book && value.AnimationFrame == evidence.OpenFrame)
+                && Snapshot().Objects.Any(value => value.EntityId == evidence.Rack && value.Activated),
+                "The Warlord's defeat, open armory or used rack did not survive.");
+
+        void VerifyReward(HellQuestEvidence evidence)
+            => Require(Hero().LevelId == 14 && Quest(lachdanan).Completed && Gone(lachdananUnique)
+                && Hero().Inventory.All(value => value.State.StableItemId != elixir)
+                && Hero().Inventory.Count(value => value.State.StableItemId == veil && value.ItemSeed == evidence.RewardSeed) == 1,
+                "Lachdanan's departure or his exact reward did not survive.");
+
+        async Task<uint> PickUp(uint stableId)
+        {
+            var level = Hero().LevelId;
+            WorldItemSnapshot? item = null;
+            await Until(() => (item = Snapshot().WorldItems.SingleOrDefault(value =>
+                value.LevelId == level && value.State.StableItemId == stableId)) is not null,
+                $"L{level} did not place Hell quest item {stableId}.", 10);
+            var drop = item!;
+            await Approach(new() { LevelId = level, PositionX = drop.PositionX, PositionY = drop.PositionY }, pickup: true);
+            var sequence = main.ObservedLastQueuedSequence;
+            await ClickWorld(main, drop.PositionX, drop.PositionY);
+            await AcceptedAndSettled(main, sequence, $"Pick up Hell quest item {stableId}");
+            Require(Hero().Inventory.Count(value => value.State.StableItemId == stableId && value.ItemSeed == drop.ItemSeed) == 1,
+                $"Hell quest item {stableId} did not reach the inventory once.");
+            return drop.ItemSeed;
+        }
+    }
+}

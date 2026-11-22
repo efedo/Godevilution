@@ -167,6 +167,7 @@ public sealed class NativeTownLauncherContractTests
     [InlineData("Combat", 19)]
     [InlineData("Cathedral", 20)]
     [InlineData("Caves", 22)]
+    [InlineData("Hell", 24)]
     public void QuestStageLauncherAcceptsOtherStageEvidenceAndRequiresAFreshHost(string stage, int schema)
     {
         var launcherPath = Path.Combine(FindRepositoryRoot(), "tools/test-godot-native-depth-progression.ps1");
@@ -191,16 +192,24 @@ public sealed class NativeTownLauncherContractTests
                 if (!$rejected) { throw 'An explicit pooled Catacombs campaign was accepted.' }
                 $repositoryRoot = {{QuotePowerShell(FindRepositoryRoot())}}
                 $profileRoot = {{QuotePowerShell(profile.FullName)}}
-                $setupState = [pscustomobject]@{ schemaVersion = {{schema}}; profileDirectory = $profileRoot }
+                $setupState = [pscustomobject]@{ schemaVersion = {{schema}}; profileDirectory = $profileRoot; missilePack = 'test-missiles' }
                 $QuestStage = {{QuotePowerShell(stage)}}; $QuestSeed = 0; $QuestMode = 'pooled'; $QuitAfterSeconds = 100; $QuestSetLevel = ''
                 $launcher = {
                     param($AcceptancePhase, $SessionDirectory, $QuestStage, $QuestMode, $QuestSeed, $QuitAfterSeconds, $TestParticipantPath, $QuestSetLevel)
                     $case.Calls++
                     $journey = $AcceptancePhase -eq 'NativeQuestJourney'
-                    if ($journey -and $QuestStage -in @('Cathedral', 'Catacombs', 'Caves', 'SetLevels')) {
-                        $expectedHero = if ($QuestStage -eq 'Caves') { 'warrior-l12.json' } else { 'warrior-l8.json' }
+                    if ($journey -and $QuestStage -in @('Cathedral', 'Catacombs', 'Caves', 'SetLevels', 'Hell')) {
+                        $expectedHero = switch ($QuestStage) {
+                            Hell { 'warrior-l16.json' }
+                            Caves { 'warrior-l12.json' }
+                            default { 'warrior-l8.json' }
+                        }
                         if ([IO.Path]::GetFileName($TestParticipantPath) -ne $expectedHero) { throw 'The quest stage lost its combat hero.' }
                     } elseif ($TestParticipantPath) { throw 'Unexpected combat hero argument.' }
+                    if ($QuestStage -eq 'Hell' -and ($env:GODEVILUTION_NATIVE_DEPTH_CAVES -ne '1' -or
+                        $env:GODEVILUTION_NATIVE_MISSILE_PACK -ne 'test-missiles')) {
+                        throw 'The Hell quest launcher did not enable deep content and stage the missile pack.'
+                    }
                     if ($QuestStage -eq 'Catacombs') {
                         if ($env:GODEVILUTION_NATIVE_MONSTER_PACK -ne 'test-monsters' -or
                             $env:GODEVILUTION_NATIVE_OBJECT_PACK -ne 'test-objects' -or
@@ -235,6 +244,7 @@ public sealed class NativeTownLauncherContractTests
                     @{ Name = 'failed resume'; JourneyPassed = $true; ResumePassed = $false; ResumeHost = 102; ExpectedCalls = 2; Pass = $false; Calls = 0 },
                     @{ Name = 'same host'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 101; ExpectedCalls = 2; Pass = $false; Calls = 0 },
                     @{ Name = 'missing host identity'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = $null; ExpectedCalls = 2; Pass = $false; Calls = 0 },
+                    @{ Name = 'Hell with pre-Hell setup schema'; Hell = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 0; Pass = $false; Calls = 0 },
                     @{ Name = 'Caves with Catacombs-only setup schema'; Caves = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 0; Pass = $false; Calls = 0 },
                     @{ Name = 'Catacombs setup and saved participant'; Catacombs = $true; Maps = 'test-maps'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 2; Pass = $true; Calls = 0 },
                     @{ Name = 'Catacombs with Cathedral-only setup schema'; Catacombs = $true; Schema = 20; Maps = 'test-maps'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 0; Pass = $false; Calls = 0 },
@@ -244,6 +254,10 @@ public sealed class NativeTownLauncherContractTests
                     @{ Name = 'Set levels with no maps'; SetLevels = $true; Schema = 23; ExpectedCalls = 0; Pass = $false; Calls = 0 }
                 )) {
                     $sessionDirectory = Join-Path $profileRoot ('sessions/quest-test-' + [guid]::NewGuid().ToString('N'))
+                    if ($case.Hell) {
+                        $QuestStage = 'Hell'
+                        $setupState = [pscustomobject]@{ schemaVersion = 23; profileDirectory = $profileRoot }
+                    }
                     if ($case.Caves) {
                         $QuestStage = 'Caves'
                         $setupState = [pscustomobject]@{ schemaVersion = 21; profileDirectory = $profileRoot }

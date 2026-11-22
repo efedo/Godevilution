@@ -1,9 +1,10 @@
 namespace Devilution.Diablo;
 
 /** Immutable generation inputs, discarded after the shared raw pools are populated. */
-internal sealed record AuthoritativeHellPopulationLayout(AuthoritativeHellGenerationResult Generation, AuthoritativeHellSetPieceCatalog SetPieces)
+internal sealed record AuthoritativeHellPopulationLayout(AuthoritativeHellGenerationResult Generation, AuthoritativeHellSetPieceCatalog SetPieces,
+    bool Warlord = false, bool Lachdanan = false)
 {
-    // monsters.cpp SetMapMonsters/AddMonsterType: extend the fixed L16 bestiary in DUN scan order.
+    // monsters.cpp SetMapMonsters/AddMonsterType extends the bestiary in DUN scan order.
     // This has no RNG or pool effects, so resolve it before constructing the detached population inputs.
     internal AuthoritativeCathedralBestiaryResult AddMapTypes(AuthoritativeCathedralBestiaryResult initial,
         IReadOnlyList<AuthoritativeCathedralRawMonsterDefinition> catalog)
@@ -20,6 +21,12 @@ internal sealed record AuthoritativeHellPopulationLayout(AuthoritativeHellGenera
                 entries.Add(new(entries.Count, raw, AuthoritativeCathedralBestiaryGenerator.PlaceSpecial));
                 imageCost += raw.Image;
             }
+        }
+        // PlaceQuestMonsters adds the quest's already-selected unique type to scatter.
+        if (Warlord || Lachdanan) {
+            var nativeType = Warlord ? AuthoritativeHellQuests.WarlordType : AuthoritativeHellQuests.LachdananType;
+            var index = entries.FindIndex(entry => entry.NativeType == nativeType);
+            entries[index] = entries[index] with { PlaceFlags = entries[index].PlaceFlags | AuthoritativeCathedralBestiaryGenerator.PlaceScatter };
         }
         return new(entries, initial.FinalRandomState, imageCost);
     }
@@ -39,18 +46,53 @@ internal sealed record AuthoritativeHellPopulationLayout(AuthoritativeHellGenera
             }
         }
     }
+    internal AuthoritativeCathedralPopulationPoint ArmoryTile(int x, int y)
+        => new(16 + 2 * Generation.SetPiece.X + x, 16 + 2 * Generation.SetPiece.Y + y);
+
+    // objects.cpp LoadMapObjects uses the open room's object layer even while its walls are closed.
+    internal IEnumerable<(int Type, AuthoritativeCathedralPopulationPoint Tile)> ArmoryObjects()
+    {
+        var words = SetPieces.Get("warlord");
+        var width = words[0] * 2;
+        var height = words[1] * 2;
+        var cells = width * height / 4;
+        if (words.Count < 2 + 13 * cells)
+            throw new InvalidDataException("The native armory is missing its object layer.");
+        for (var y = 0; y < height; y++) for (var x = 0; x < width; x++) {
+            var id = (byte)words[2 + 9 * cells + y * width + x];
+            if (id == 0) continue;
+            if (id >= ObjTypeConv.Length || ObjTypeConv[id] < 0)
+                throw new InvalidDataException("Invalid native armory object id.");
+            yield return (ObjTypeConv[id], ArmoryTile(x, y));
+        }
+    }
+
     internal IEnumerable<(int Type, AuthoritativeCathedralPopulationPoint Tile)> Monsters()
     {
+        if (Warlord) {
+            foreach (var actor in MonstersAt("warlord", new(Generation.SetPiece.X, Generation.SetPiece.Y)))
+                yield return actor;
+        }
+        if (Generation.Depth != 16) yield break;
         var names = new[] { "diab1", "diab2a", "diab3a", "diab4a" };
-        for (var q = 0; q < names.Length; q++) {
-            var words = SetPieces.Get(names[q]); var width = words[0]; var height = words[1]; var cells = width * height;
-            if (words.Count < 2 + 9 * cells) throw new InvalidDataException("Diablo quad is missing its native monster layer.");
-            var origin = Generation.DiabloQuads[q];
-            for (var y = 0; y < 2 * height; y++) for (var x = 0; x < 2 * width; x++) {
-                var id = (byte)words[2 + 5 * cells + y * 2 * width + x]; if (id == 0) continue;
-                if (id > MonstConvTbl.Length) throw new InvalidDataException("Invalid native Diablo DUN monster id.");
-                yield return (MonstConvTbl[id - 1], new(16 + 2 * origin.X + x, 16 + 2 * origin.Y + y));
-            }
+        for (var q = 0; q < names.Length; q++)
+            foreach (var actor in MonstersAt(names[q], Generation.DiabloQuads[q]))
+                yield return actor;
+    }
+
+    private IEnumerable<(int Type, AuthoritativeCathedralPopulationPoint Tile)> MonstersAt(string map, AuthoritativeCathedralPoint origin)
+    {
+        var words = SetPieces.Get(map);
+        var width = words[0] * 2;
+        var height = words[1] * 2;
+        var cells = width * height / 4;
+        if (words.Count < 2 + 9 * cells) throw new InvalidDataException("Hell DUN is missing its native monster layer.");
+        for (var y = 0; y < height; y++) for (var x = 0; x < width; x++) {
+            var id = (byte)words[2 + 5 * cells + y * width + x];
+            if (id == 0) continue;
+            if (id > MonstConvTbl.Length || MonstConvTbl[id - 1] < 0)
+                throw new InvalidDataException("Invalid native Hell DUN monster id.");
+            yield return (MonstConvTbl[id - 1], new(16 + 2 * origin.X + x, 16 + 2 * origin.Y + y));
         }
     }
     // legacy-native/tables/objdat.cpp ObjTypeConv; native DUN ids are distinct from native type ids.

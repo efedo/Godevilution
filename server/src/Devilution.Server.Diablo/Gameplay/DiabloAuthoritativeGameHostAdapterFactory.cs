@@ -268,6 +268,23 @@ public static class BuiltInAuthoritativeGameHostAdapters
             : new DiabloAuthoritativeGameHostAdapterFactory(selectedFactoryId == DiabloAuthoritativeGameHostAdapterFactory.NativeGeneratedId)];
     }
 
+    /** Checkpoint Load uses its retained world. New Game imports the hero against its old manifest. */
+    public static (ContentManifest World, ContentManifest? ImportedHero) SelectSessionContent(
+        ContentManifest ordinary, string? questRoot, AuthoritativeQuestMode? questMode, string? savedWorldHash, string? importedHeroHash)
+    {
+        var campaign = LoadCampaignContent(ordinary, questRoot, questMode, savedWorldHash);
+        var world = campaign is not null
+            && (savedWorldHash is null && questMode is not null || savedWorldHash == campaign.Sha256)
+            ? campaign : ordinary;
+        if (importedHeroHash is null)
+            return (world, null);
+        if (importedHeroHash == ordinary.Sha256)
+            return (world, ordinary);
+        var hero = importedHeroHash == campaign?.Sha256 ? campaign
+            : LoadCampaignContent(ordinary, questRoot, null, importedHeroHash);
+        return (world, hero?.Sha256 == importedHeroHash ? hero : null);
+    }
+
     /** Resolves the private campaign pack and the earlier manifest retained by a saved game. */
     public static ContentManifest? LoadCampaignContent(ContentManifest ordinaryContent,
         string? questRoot, AuthoritativeQuestMode? questMode, string? savedContentHash)
@@ -278,16 +295,17 @@ public static class BuiltInAuthoritativeGameHostAdapters
 
         var questPack = ContentPackLoader.LoadManifestDirectory(questRoot);
         if (questPack.Id != AuthoritativeCathedralQuestPieces.PackId
-            || questPack.Tables.Any(table => table.SourcePath != AuthoritativeCathedralQuestPieces.SpeechTable))
+            || questPack.Tables.Any(table => table.SourcePath is not (AuthoritativeCathedralQuestPieces.SpeechTable
+                or NativeCampaignContent.HellSpeechTable)))
             throw new InvalidDataException("The Cathedral quest content must be the private setup pack.");
         var questContent = new ContentManifest(ordinaryContent.Id, ordinaryContent.Version, [.. ordinaryContent.Packs, questPack]);
-        if (savedContentHash is not null && savedContentHash != questContent.Sha256
-            && questPack.Assets.Any(asset => asset.SourcePath == NativeCampaignContent.AnvilAsset)) {
-            var retained = new ContentManifest(ordinaryContent.Id, ordinaryContent.Version,
-                [.. ordinaryContent.Packs, NativeCampaignContent.WithoutCavesQuests(questPack)]);
-            if (retained.Sha256 == savedContentHash)
-                return retained;
-        }
+        if (savedContentHash is not null && savedContentHash != questContent.Sha256)
+            foreach (var earlierPack in NativeCampaignContent.RetainedQuestPacks(questPack)) {
+                var retained = new ContentManifest(ordinaryContent.Id, ordinaryContent.Version,
+                    [.. ordinaryContent.Packs, earlierPack]);
+                if (retained.Sha256 == savedContentHash)
+                    return retained;
+            }
         return questContent;
     }
 

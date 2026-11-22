@@ -494,6 +494,11 @@ public static class AuthoritativeCathedralEncounterGenerator
 					PlaceMonster(type, placement.Tile); activeMonsterCount++;
 				}
 			ApplyTriggerVision();
+			if (input.HellLayout is { Warlord: true } armory)
+				foreach (var placement in armory.Monsters()) {
+					PlaceMonster(FindBestiaryType(placement.Type), placement.Tile);
+					activeMonsterCount++;
+				}
 			if (input.Population.QuestSites is { } sites) PlaceQuestMonsters(sites);
 			if (input.CatacombsMapActors is { } actors)
 				foreach (var (type, tile) in actors) {
@@ -591,6 +596,8 @@ public static class AuthoritativeCathedralEncounterGenerator
 					AuthoritativeCathedralQuestFloor.SnotspillUnique => quests?.Floor.Sign is not null,
 					AuthoritativeCathedralQuestFloor.GharbadUnique => quests?.Floor.Gharbad == true,
 					AuthoritativeCatacombsQuestAssets.ZharUnique => zharLibrary is not null,
+					AuthoritativeHellQuests.WarlordUnique => input.HellLayout?.Warlord == true,
+					AuthoritativeHellQuests.LachdananUnique => input.HellLayout?.Lachdanan == true,
 					_ => false,
 				};
 				if (definition.DungeonLevel != input.Population.Depth
@@ -601,6 +608,7 @@ public static class AuthoritativeCathedralEncounterGenerator
 					continue;
 				var position = definition.NativeUniqueId == AuthoritativeCathedralQuestFloor.SnotspillUnique
 					? quests!.RoomWorld(8, 12)
+					: definition.NativeUniqueId == AuthoritativeHellQuests.WarlordUnique ? input.HellLayout!.ArmoryTile(6, 7)
 					: zharLibrary is { } room ? new AuthoritativeCathedralPopulationPoint(20 + room.X * 2, 20 + room.Y * 2)
 					: GetUniqueMonsterPosition();
 				PlaceUnique(definition, levelType, position);

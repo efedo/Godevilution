@@ -36,7 +36,7 @@ param(
     [ValidateSet('Debug', 'Release')] [string]$ClientBuildConfiguration = 'Debug',
     [switch]$TownCaptureSmoke,
     [switch]$NativeCampaignProfile,
-    [ValidateSet('Town', 'Cathedral', 'Catacombs', 'Caves', 'SetLevels')] [string]$QuestStage,
+    [ValidateSet('Town', 'Cathedral', 'Catacombs', 'Caves', 'SetLevels', 'Hell')] [string]$QuestStage,
     [ValidateSet('pooled', 'full')] [string]$QuestMode,
     [uint32]$QuestSeed,
     [ValidateSet('Leoric', 'Water', 'Chamber')] [string]$QuestSetLevel

@@ -147,13 +147,10 @@ internal static class Program
         }
 
         var ordinaryContent = LoadContentManifest();
-        var savedContentHash = existingCohort?.Identity.ContentManifestHash
-            ?? menuSave?.Document.Identity.ContentManifestHash;
-        var questContent = BuiltInAuthoritativeGameHostAdapters.LoadCampaignContent(
-            ordinaryContent, options.CathedralQuestContentRoot, options.QuestMode, savedContentHash);
-        var contentManifest = questContent is not null
-            && (savedContentHash is null && options.QuestMode is not null || savedContentHash == questContent.Sha256)
-            ? questContent : ordinaryContent;
+        var savedWorldHash = existingCohort?.Identity.ContentManifestHash;
+        var importedHeroHash = menuHost is { Load: false } ? menuSave?.Document.Identity.ContentManifestHash : null;
+        var (contentManifest, heroContent) = BuiltInAuthoritativeGameHostAdapters.SelectSessionContent(
+            ordinaryContent, options.CathedralQuestContentRoot, options.QuestMode, savedWorldHash, importedHeroHash);
         var saveStore = options.UseCohortPersistence ? null : new AuthoritativeSaveStore(options.SaveRoot);
         var worldSeedStore = cohortStore is null
             ? new AuthoritativeWorldSeedStore(options.SaveRoot)
@@ -233,10 +230,7 @@ internal static class Program
         var ruleset = activeRuleset.Identity;
         AuthoritativeMenuHero? menuHero = null;
         if (menuHost is { Load: false } && menuSave is { Document: var savedHero }) {
-            // These two manifests differ only by private Cathedral quest inputs.
-            // New Game may reuse a hero between the two. Checkpoint Load still requires the exact manifest.
-            var heroContent = savedHero.Identity.ContentManifestHash == ordinaryContent.Sha256 ? ordinaryContent
-                : savedHero.Identity.ContentManifestHash == questContent?.Sha256 ? questContent : null;
+            // A new campaign may use newer quest content than the imported hero's original ruleset.
             if (heroContent is null || savedHero.Identity.RulesetIdentityHash
                 != (heroContent == contentManifest ? ruleset.CombinedSha256 : new GameplayRulesetIdentity(heroContent, ruleset.Modules).CombinedSha256))
                 throw new InvalidDataException("The saved hero requires the original content and gameplay ruleset.");

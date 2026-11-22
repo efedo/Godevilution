@@ -25,7 +25,7 @@ param(
     # Development runs: server simulation rate for both phases; acceptance evidence uses the default 20 Hz.
     [ValidateRange(1, 200)] [int]$TickRateHz = 20,
     [switch]$TownSmoke,
-    [ValidateSet('Town', 'Cathedral', 'Catacombs', 'Caves', 'SetLevels')] [string]$QuestStage,
+    [ValidateSet('Town', 'Cathedral', 'Catacombs', 'Caves', 'SetLevels', 'Hell')] [string]$QuestStage,
     [ValidateSet('pooled', 'full')] [string]$QuestMode = 'pooled',
     [uint32]$QuestSeed = 0,
     [ValidateSet('Leoric', 'Water', 'Chamber')] [string]$QuestSetLevel
@@ -97,6 +97,8 @@ function Resolve-NativeDepthJourneySection([string]$Section, [uint32]$Target, [b
     [Devilution.Client.Acceptance.NativeDepthJourneySection]::Resolve($Section, $Target, $ExplicitTarget,
         $FirstFight, $ExplicitFirstFight, $Sarc, $Door, $Shrine, $Theme)
 }
+# Hell quests enter through the native Hell warp and require both deep profile inputs.
+if ($QuestStage -eq 'Hell' -and !$Section) { $Section = 'Hell' }
 # Town Smoke uses the standard Cathedral test hero and does not stage deeper server content.
 if ($TownSmoke) {
     $Section = 'Cathedral'
@@ -211,10 +213,11 @@ if ($QuestStage -or (Test-Path -LiteralPath $setupPath -PathType Leaf) -or @(
 $setupState = if ($null -ne $setup) { $setup.State } else { $null }
 $contentManifestHash = [string]$profileMetadata.contentManifestHash
 if ($QuestStage) {
-    $dungeonQuestStage = $QuestStage -in @('Cathedral', 'Catacombs', 'Caves', 'SetLevels')
+    $dungeonQuestStage = $QuestStage -in @('Cathedral', 'Catacombs', 'Caves', 'SetLevels', 'Hell')
     $catacombsQuestStage = $QuestStage -eq 'Catacombs'
     $setLevelQuestStage = $QuestStage -eq 'SetLevels'
-    $minimumSchema = switch ($QuestStage) { 'SetLevels' { 23 } 'Caves' { 22 } 'Catacombs' { 21 } 'Cathedral' { 20 } default { 19 } }
+    $hellQuestStage = $QuestStage -eq 'Hell'
+    $minimumSchema = switch ($QuestStage) { 'Hell' { 24 } 'SetLevels' { 23 } 'Caves' { 22 } 'Catacombs' { 21 } 'Cathedral' { 20 } default { 19 } }
     if ($null -eq $setupState -or $setupState.schemaVersion -lt $minimumSchema -or
         (Resolve-Path -LiteralPath $setupState.profileDirectory).ProviderPath -ne $profileRoot) {
         throw "Quest stage $QuestStage needs the current SetupOnly profile (schema $minimumSchema or newer)."
@@ -235,6 +238,8 @@ if ($QuestStage) {
         if ([string]::IsNullOrWhiteSpace($setupState.catacombsQuestFingerprint)) {
             throw 'The Catacombs quest stage needs the private quest maps from SetupOnly.'
         }
+    }
+    if ($catacombsQuestStage -or $hellQuestStage) {
         $stagePacks['GODEVILUTION_NATIVE_MISSILE_PACK'] = 'missilePack'
     }
     if ($setLevelQuestStage) {
@@ -262,7 +267,11 @@ if ($QuestStage) {
         if ($CommandTimingTrace) { $arguments.CommandTimingTrace = $true }
         $startArguments = @{}
         if ($dungeonQuestStage) {
-            $heroFile = if ($QuestStage -eq 'Caves') { 'warrior-l12.json' } else { 'warrior-l8.json' }
+            $heroFile = switch ($QuestStage) {
+                'Hell' { 'warrior-l16.json' }
+                'Caves' { 'warrior-l12.json' }
+                default { 'warrior-l8.json' }
+            }
             $startArguments.TestParticipantPath = Join-Path $repositoryRoot "tools/native-test-heroes/$heroFile"
         }
         & $launcher @arguments @startArguments -AcceptancePhase NativeQuestJourney -QuestSeed $QuestSeed -QuestMode $QuestMode

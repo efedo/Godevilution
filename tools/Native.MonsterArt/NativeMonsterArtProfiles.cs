@@ -48,7 +48,8 @@ public static partial class NativeMonsterArtProfiles
             }
             var hellPath = Path.Combine(directory, AuthoritativeHellPopulationMetadata.ProfileSidecarDirectory);
             if (Directory.Exists(hellPath))
-                IncludePack(hellPath, bindings.Where(b => Devilution.Domain.NativeDungeonFamilies.Hell.Contains(b.LevelId)).Select(b => b.LevelId));
+                IncludePack(hellPath, bindings.Where(b => Devilution.Domain.NativeDungeonFamilies.Hell.Contains(b.LevelId)).Select(b => b.LevelId),
+                    hellQuests: File.Exists(Path.Combine(directory, AuthoritativeCathedralQuestPieces.SidecarDirectory, NativeCampaignContent.HellSpeechTable)));
         }
         // GetLevelMTypes/InitGolems reserve this type even though its ordinary availability is Never.
         foreach (var location in bindings.Select(b => b.Location).Distinct())
@@ -56,7 +57,8 @@ public static partial class NativeMonsterArtProfiles
         return new(bindings, types.OrderBy(b => b.Type).ThenBy(b => b.Location, StringComparer.Ordinal).ToArray(),
             uniques.OrderBy(b => b.UniqueType).ThenBy(b => b.Location, StringComparer.Ordinal).ToArray()) { Definitions = definitions };
 
-        void IncludePack(string directory, IEnumerable<uint> levels, AuthoritativeCatacombsQuestAssets? catacombsQuests = null)
+        void IncludePack(string directory, IEnumerable<uint> levels, AuthoritativeCatacombsQuestAssets? catacombsQuests = null,
+            bool hellQuests = false)
         {
             var tables = ContentPackLoader.LoadManifestDirectory(directory).Tables;
             TsvTable Table(string name)
@@ -75,15 +77,15 @@ public static partial class NativeMonsterArtProfiles
                     throw new InvalidDataException("Native profile families disagree on monster animation metadata.");
                 definitions[row.NativeMonsterId] = row;
             }
-            Include(pool, uniques, levels, catacombsQuests);
+            Include(pool, uniques, levels, catacombsQuests, hellQuests);
         }
 
         void Include(AuthoritativeCathedralPopulationCatalog pool, AuthoritativeCathedralUniqueMonsterCatalog uniquePool,
-            IEnumerable<uint> levelIds, AuthoritativeCatacombsQuestAssets? catacombsQuests)
+            IEnumerable<uint> levelIds, AuthoritativeCatacombsQuestAssets? catacombsQuests, bool hellQuests)
         {
             var selected = SelectPopulation(pool, uniquePool, levelIds.Distinct()
                 .Select(level => new NativeMonsterProfileBinding("", level, Devilution.Domain.NativeDungeonFamilies.Location(level))).ToArray(),
-                verified.IncludesCathedralQuests, catacombsQuests);
+                verified.IncludesCathedralQuests, catacombsQuests, hellQuests);
             types.UnionWith(selected.Types);
             uniques.UnionWith(selected.UniqueTypes);
         }

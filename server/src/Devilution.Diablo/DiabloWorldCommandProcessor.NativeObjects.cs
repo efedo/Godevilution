@@ -12,6 +12,9 @@ public sealed partial class DiabloWorldCommandProcessor
         if (!world.OwnsNativePopulationLevel(value.LevelId))
             return false;
         switch (value.NativeObjectId) {
+        case AuthoritativeHellQuests.SteelTome when value.QuestId == AuthoritativeHellQuests.Warlord:
+            result = OperateSteelTome(player, value, applyEffects);
+            return true;
         case AuthoritativeCavesQuests.MushroomPatch when value.QuestId == AuthoritativeCavesQuests.Mushroom:
             result = OperateMushroomPatch(player, value, participants, applyEffects);
             return true;

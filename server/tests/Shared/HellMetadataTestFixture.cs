@@ -41,11 +41,15 @@ internal static class HellMetadataTestFixture
     internal static AuthoritativeHellPopulationMetadata PopulationMetadata => Population.Value;
     private static readonly Lazy<AuthoritativeHellPopulationMetadata> Routing = new(() => CreatePopulationMetadata(true));
     internal static AuthoritativeHellPopulationMetadata RoutingMetadata => Routing.Value;
-    private static AuthoritativeHellPopulationMetadata CreatePopulationMetadata(bool routing)
+    private static readonly Lazy<AuthoritativeHellPopulationMetadata> QuestRouting = new(() => CreatePopulationMetadata(true, armory: true));
+    internal static AuthoritativeHellPopulationMetadata QuestRoutingMetadata => QuestRouting.Value;
+
+    private static AuthoritativeHellPopulationMetadata CreatePopulationMetadata(bool routing, bool armory = false)
     {
         var til = new byte[137 * 8];
         for (var id = 1; id <= 137; id++) for (var q = 0; q < 4; q++) {
-            var piece = id == 30 ? 9 : 10;
+            var wall = id == 30 || armory && (id is 95 or 96 || (id, q) is (1, 1) or (2, 0));
+            var piece = wall ? 9 : 10;
             if (id == 34 && q == 0) piece = 82;
             if (id == 43 && q == 0) piece = 119;
             if (routing && id == 111 && q == 0) piece = 369;

@@ -7,7 +7,7 @@ public static partial class NativeMonsterArtProfiles
     /** GetLevelMTypes/PlaceUniques: all possible pool entries, eligible uniques, and the reserved Golem. */
     internal static NativeMonsterProfileSelection SelectPopulation(AuthoritativeCathedralPopulationCatalog pool,
         AuthoritativeCathedralUniqueMonsterCatalog uniques, IReadOnlyList<Devilution.Client.PresentationAssets.NativeMonsterProfileBinding> bindings,
-        bool cathedralQuests = false, AuthoritativeCatacombsQuestAssets? catacombsQuests = null)
+        bool cathedralQuests = false, AuthoritativeCatacombsQuestAssets? catacombsQuests = null, bool hellQuests = false)
     {
         var types = new HashSet<NativeMonsterTypeBinding>();
         var uniqueTypes = new HashSet<NativeMonsterUniqueBinding>();
@@ -39,6 +39,11 @@ public static partial class NativeMonsterArtProfiles
                     types.Add(new(zhar.MonsterType, location));
                     uniqueTypes.Add(new(zhar.NativeUniqueId, zhar.MonsterType, location));
                 }
+            }
+            if (hellQuests && level is 13 or 14) {
+                var row = uniques.Definitions.Single(value => AuthoritativeHellQuests.IsSideQuestUnique(level, value.NativeUniqueId));
+                types.Add(new(row.MonsterType, location));
+                uniqueTypes.Add(new(row.NativeUniqueId, row.MonsterType, location));
             }
             // PlaceUniqueMonsters skips a row unless GetLevelMTypes could include its base type.
             // Unused rows such as Soulslash/MT_UNRAV have no archive art and can never spawn.

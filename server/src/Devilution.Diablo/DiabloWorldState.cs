@@ -618,6 +618,7 @@ public sealed partial class DiabloWorldState
         PreserveCathedralDoorProjection();
         PreserveNativeCatacombsDoorProjection();
         PreserveNativeTownProjection();
+        RefreshHellQuestGeometry();
     }
 
     /** Detached projections also validate unmapped checkpoint levels without publication. */

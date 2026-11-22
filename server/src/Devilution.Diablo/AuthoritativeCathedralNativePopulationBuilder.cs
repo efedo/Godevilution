@@ -328,7 +328,8 @@ internal static class AuthoritativeCathedralNativePopulationBuilder
         AuthoritativeNativeDungeonFamilyContext? familyContext)
     {
         var result = AuthoritativeCathedralQuestItems.Bindings(contentItems)
-            .Concat(AuthoritativeCavesQuestItems.Bindings(contentItems)).ToDictionary(binding => binding.NativeItemIndex);
+            .Concat(AuthoritativeCavesQuestItems.Bindings(contentItems))
+            .Concat(AuthoritativeHellQuestItems.Bindings(contentItems)).ToDictionary(binding => binding.NativeItemIndex);
         var requiredIndexes = nativeItems.Items
             .Where(item => item.Available && item.DropRate > 0 && item.SpellId is not 32 and not 34
                 && (supportedLootLevels.Any(level => item.MinimumMonsterLevel <= level)

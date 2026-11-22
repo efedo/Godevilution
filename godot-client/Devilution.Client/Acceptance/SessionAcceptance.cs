@@ -570,6 +570,8 @@ public partial class SessionAcceptance : Node
             "CathedralNativeDepthProgressionResume" => 3540,
             "NativeDepthJourney" or "NativeDepthResume" => 3540,
             "TownSmoke" => 120,
+            "NativeQuestJourney" or "NativeQuestResume" => AcceptanceTickBudget.QuestRunWallSeconds(
+                Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_QUEST_STAGE")),
             "NativeMultiplayerCreate" or "NativeMultiplayerResume" => 885, "NativeMultiplayerJourney" => 1785,
                 "NativeWarriorJourney" or "NativeSorcererJourney" or "NativeRogueJourney" => 885,
             "NativeWarriorResume" or "NativeSorcererResume" or "NativeRogueResume" => 180,

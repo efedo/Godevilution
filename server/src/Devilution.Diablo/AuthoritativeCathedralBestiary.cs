@@ -308,7 +308,7 @@ public static class AuthoritativeCathedralBestiaryGenerator
 	internal static AuthoritativeCathedralBestiaryResult Generate(
 		AuthoritativeCathedralBestiaryParameters parameters,
 		AuthoritativeNativeDungeonFamilyContext familyContext,
-		AuthoritativeCathedralQuestSites? quests = null, bool zhar = false)
+		AuthoritativeCathedralQuestSites? quests = null, bool zhar = false, int? hellQuestType = null)
 	{
 		ArgumentNullException.ThrowIfNull(parameters);
 		familyContext.RequireMatch(parameters.Depth);
@@ -346,6 +346,8 @@ public static class AuthoritativeCathedralBestiaryGenerator
 				AddQuestType(skeletons[random.GenerateRnd(skeletons.Length)].NativeMonsterId, PlaceScatter);
 			}
 		}
+		if (hellQuestType is { } hellNativeType)
+			AddQuestType(hellNativeType, PlaceUnique);
 		var candidates = parameters.Catalog
 			.Where(value => IsMonsterAvailable(value, parameters.Depth))
 			.ToList();

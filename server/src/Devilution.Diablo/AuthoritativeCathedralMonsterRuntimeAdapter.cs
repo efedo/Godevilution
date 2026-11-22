@@ -664,7 +664,13 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 		var catacombsZhar = admissionPolicy == AdmissionPolicy.Dungeon
 			&& state.UniqueType == AuthoritativeCatacombsQuestAssets.ZharUnique
 			&& state.Goal == 6 && uniqueIdentity == AuthoritativeCatacombsQuestAssets.ZharIdentity;
-		if ((state.Goal != 1 && !supportedCathedralDialogue && !catacombsZhar)
+		var hellQuestActor = admissionPolicy == AdmissionPolicy.Dungeon && state.Goal == 6
+			&& unique is { NativeUniqueId: AuthoritativeHellQuests.WarlordUnique or AuthoritativeHellQuests.LachdananUnique }
+			&& unique.DungeonLevel == dungeonDepth && unique.NativeUniqueId == state.UniqueType
+			&& unique.MonsterType == state.Type && unique.Ai == state.Ai
+			&& unique.TalkMessage == state.TalkMessage && state.TalkMessage > 0
+			&& uniqueIdentity == AuthoritativeHellQuests.UniqueIdentity(state.UniqueType);
+		if ((state.Goal != 1 && !supportedCathedralDialogue && !catacombsZhar && !hellQuestActor)
 			|| state.GoalVar1 != 0 || state.GoalVar2 != 0 || state.GoalVar3 != 0)
 			return AuthoritativeCathedralMonsterRuntimeUnsupportedReason.UnsupportedGoalState;
 		if (!TryGetNativeAi(state.Ai, out _))
@@ -792,6 +798,8 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 			dialogueState: (state.TalkMessage >= 0 && state.UniqueType is AuthoritativeCathedralQuestFloor.GharbadUnique
 				or AuthoritativeCathedralQuestFloor.SnotspillUnique)
 				|| (uniqueIdentity == AuthoritativeCatacombsQuestAssets.ZharIdentity && state.Goal == 6)
+				|| (state.Goal == 6 && state.UniqueType is AuthoritativeHellQuests.WarlordUnique or AuthoritativeHellQuests.LachdananUnique
+					&& uniqueIdentity == AuthoritativeHellQuests.UniqueIdentity(state.UniqueType))
 				? AuthoritativeMonsterDialogueState.Inquiring : AuthoritativeMonsterDialogueState.Unspecified,
 			stoneCurseImmune: typeDefinition?.StoneCurseImmune ?? false,
 			undead: definition.MonsterClass == 0,
