@@ -711,7 +711,7 @@ public sealed record DiabloSimulationSnapshot(
     /** Content-owned general towner greeting definitions. */
     public IReadOnlyList<AuthoritativeTownerGreetingDefinition> TownerGreetings { get; init; } = [];
 
-    /** Fingerprint of the active semantic Town catalog; empty for legacy profiles. */
+    /** Fingerprint for binding the compiled Town resident art. Legacy profiles leave it empty. */
     public string NativeTownCatalogFingerprint { get; init; } = "";
 
     /** Stable original Town roster projection; empty unless the explicit Town owner is active. */
@@ -1148,7 +1148,7 @@ public sealed partial class DiabloSimulation
             NativeFiredTraps = WorldState.CaptureNativeFiredTraps(),
             QuestTownerInteractions = QuestTownerInteractions?.Definitions ?? [],
             TownerGreetings = TownerGreetings?.Definitions.ToArray() ?? [],
-            NativeTownCatalogFingerprint = nativeTownCatalog?.Fingerprint ?? "",
+            NativeTownCatalogFingerprint = nativeTownCatalog?.PresentationFingerprint ?? "",
             NativeTownResidents = nativeTownCatalog is null
                 ? Array.Empty<DiabloNativeTownResidentState>()
                 : Array.AsReadOnly(nativeTownCatalog.Roster.Residents

@@ -99,7 +99,8 @@ public sealed class AuthoritativeNativeTownCatalog
         AuthoritativeTownTileMap sector4South,
         AuthoritativeTownTileMap automap,
         AuthoritativeNativeTownRoster roster,
-        string fingerprint)
+        string fingerprint,
+        string presentationFingerprint)
     {
         Settings = settings;
         PieceCatalog = pieceCatalog;
@@ -112,10 +113,14 @@ public sealed class AuthoritativeNativeTownCatalog
         this.automap = automap;
         Roster = roster;
         Fingerprint = fingerprint;
+        PresentationFingerprint = presentationFingerprint;
     }
 
     public string Id => CatalogId;
     public string Fingerprint { get; }
+
+    /** Fingerprint of the compiled Town profile used by the resident art catalog. */
+    internal string PresentationFingerprint { get; }
     public uint LevelId => TownLevelId;
     public string LevelSymbol => TownSymbol;
     public string BoundGeneratorId => GeneratorId;
@@ -176,7 +181,15 @@ public sealed class AuthoritativeNativeTownCatalog
         var maps = LoadMaps(tables[MapsTableName], tables[MapTilesTableName]);
         ValidateMapReferences(maps, pieceCatalog);
         var roster = AuthoritativeNativeTownRoster.Load(tables[RosterTableName]);
-        var fingerprint = ComputeFingerprint(content.Manifest.Sha256, tables);
+        var manifest = content.Manifest;
+        var fingerprint = ComputeFingerprint(manifest.Sha256, tables);
+        var presentationFingerprint = fingerprint;
+        // The compiler binds supported campaign manifests to the same Town art as the ordinary profile.
+        // Campaign content appends the private quest pack, which does not supply Town tables.
+        if (manifest.Packs.Count > 1 && manifest.Packs[^1].Id == AuthoritativeCathedralQuestPieces.PackId) {
+            var ordinary = new ContentManifest(manifest.Id, manifest.Version, manifest.Packs.SkipLast(1));
+            presentationFingerprint = ComputeFingerprint(ordinary.Sha256, tables);
+        }
 
         return new AuthoritativeNativeTownCatalog(
             settings,
@@ -189,12 +202,13 @@ public sealed class AuthoritativeNativeTownCatalog
             maps["sector4_south"],
             maps["automap"],
             roster,
-            fingerprint);
+            fingerprint,
+            presentationFingerprint);
     }
 
     /**
      * The same Town under native gbIsMultiplayer: IsWarpOpen opens every warp but the
-     * Nest, so CreateTown keeps the open warp tiles (batch 2.2b). It has its own identity.
+     * Nest, so CreateTown keeps the open warp tiles (batch 2.2b). It has its own save identity.
      */
     public AuthoritativeNativeTownCatalog ForMultiplayer()
     {
@@ -204,7 +218,7 @@ public sealed class AuthoritativeNativeTownCatalog
             $"{CatalogId}\nmultiplayer\n{Fingerprint}"))).ToLowerInvariant();
         return new AuthoritativeNativeTownCatalog(Settings with { IsMultiplayer = true }, PieceCatalog,
             TileProperties, nativeSourceFlags, sector1South, sector2South, sector3South, sector4South, automap,
-            Roster, fingerprint);
+            Roster, fingerprint, PresentationFingerprint);
     }
 
     internal AuthoritativeNativeTownCatalog ForCampaign(AuthoritativeNativeCampaign campaign)
@@ -218,7 +232,7 @@ public sealed class AuthoritativeNativeTownCatalog
         };
         var roster = campaign.IsSelected(AuthoritativeNativeCampaign.Butcher) ? Roster.WithWoundedTownsman() : Roster;
         return new(settings, PieceCatalog, TileProperties, nativeSourceFlags, sector1South, sector2South,
-            sector3South, sector4South, automap, roster, Fingerprint);
+            sector3South, sector4South, automap, roster, Fingerprint, PresentationFingerprint);
     }
 
     /**
@@ -234,7 +248,7 @@ public sealed class AuthoritativeNativeTownCatalog
             throw new InvalidDataException("Only installed single-player Catacombs/Caves/Hell Town warp unlocks are supported.");
         return new AuthoritativeNativeTownCatalog(Settings with { WarpUnlocks = unlocks }, PieceCatalog,
             TileProperties, nativeSourceFlags, sector1South, sector2South, sector3South, sector4South, automap,
-            Roster, Fingerprint);
+            Roster, Fingerprint, PresentationFingerprint);
     }
 
     /** The catalog variant a checkpoint's settings were captured with. */
