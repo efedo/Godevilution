@@ -202,7 +202,7 @@ Batch contracts are in [the quest campaign plan](ai/quest-campaign-plan.md). Q1 
 - Q1. Opt-in Town quest preview implemented. Town journey milestone pending.
 - Q2. Cathedral quests implemented in the opt-in campaign. The two seeded sign-branch journeys and fresh-host checks are pending.
 - Q3. Native Magic Rock, Halls of the Blind, Valor, Zhar and the Chamber of Bone entrance implemented. Catacombs milestone journey pending.
-- Q4. Implemented Leoric's tomb, Poisoned Water and the Chamber of Bone with exact returns and cold resume (setup schema 23). Milestone journeys and the water palette fade remain open.
+- Q4. Implemented Leoric's tomb, Poisoned Water and the Chamber of Bone with exact returns and cold resume (setup schema 23). Milestone journeys remain open.
 - Q5. Anvil of Fury and Black Mushroom wired into the Caves campaign. Live milestone pending.
 - Q6. Hell side quests: Warlord of Blood, Lachdanan.
 - Q7. Lazarus, the Vile Betrayer lair and the L15 gate.

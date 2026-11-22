@@ -110,6 +110,8 @@ public partial class WorldPresentation
     private bool drawingInfraredActor;
     private bool nativePaletteActive;
     private readonly NativeWorldPaletteCycle nativePaletteCycle = new();
+    private NativeWallPaletteBlend? nativeFoulWaterBlend;
+    private NativeWaterPurificationPalette? nativeWaterPurification;
     private NativeUiAssets? nativePaletteAssets;
     private ImageTexture? nativePaletteLookup, nativePaletteBlend;
     private Shader? nativeIndexedSteppedShader, nativeIndexedSmoothShader, nativeSteppedShader, nativeSmoothShader;
@@ -125,7 +127,10 @@ public partial class WorldPresentation
     private void RefreshNativePalette(ShaderMaterial material, uint level, ulong completedTick, bool nativeScene)
     {
         var artDepth = currentLevel.NativeRenderDepth ?? level;
+        var roll = currentLevel.NativePaletteVariant;
         if (!nativeScene || artDepth == 0 || artDepth > 16) {
+            if (nativePaletteLevel.HasValue && (nativePaletteLevel != level || nativePaletteRoll != roll))
+                ResetNativePaletteEpoch();
             if (!ReferenceEquals(nativePaletteMaterial, material) || nativePaletteActive)
                 material.SetShaderParameter(IndexedPaletteParameter, false);
             SetPaletteShader(material, indexed: false);
@@ -134,30 +139,27 @@ public partial class WorldPresentation
             return;
         }
         var location = (NativeSceneLocation)((artDepth - 1) / 4 + 1);
-        var roll = currentLevel.NativePaletteVariant;
-        if (nativePaletteLevel != level || nativePaletteRoll != roll) {
+        var waterLevel = level == Devilution.Protocol.NativeSetLevelPresentation.PoisonedWaterLevelId;
+        var reload = nativePaletteLevel != level || nativePaletteRoll != roll;
+        // The server's palette variant follows quest completion. Only an observed in-place change starts the effect.
+        var startWater = waterLevel && nativePaletteLevel == level && nativePaletteRoll == 1 && roll == 2
+            && nativeFoulWaterBlend is not null;
+        var phase = nativePaletteCycle.Advance(level, location, completedTick, NativeColorCycling, startWater);
+        var waterColors = nativePaletteCycle.WaterColorsApplied;
+        if (reload || nativeWaterPurification is not null && waterColors < 0) {
             nativePaletteLevel = level;
             nativePaletteRoll = roll;
-            nativePaletteMaterial = null;
-            nativePaletteLookup?.Dispose();
-            nativePaletteBlend?.Dispose();
-            nativePaletteLookup = nativePaletteBlend = null;
-            var catalog = (nativePaletteAssets ??= new()).Catalog;
             var variant = roll ?? NativeWorldPalette.SelectVariant(artDepth, currentLevel.NativeMegaTileLayer);
-            nativePalettePath = level == Devilution.Protocol.NativeSetLevelPresentation.PoisonedWaterLevelId
-                ? variant == 2 ? "levels/l3data/l3pwater.pal" : "levels/l3data/l3pfoul.pal"
+            var path = waterLevel
+                ? variant == 2 ? NativeWorldPalette.PurifiedWaterPalette : NativeWorldPalette.PoisonedWaterPalette
                 : NativeWorldPalette.Path(location, variant);
-            if (catalog is not null && catalog.Palette(nativePalettePath) is { IsEmpty: false } palette
-                && catalog.Translation(NativeWorldPalette.InfraTranslation) is { Length: 256 } infra) {
-                var pixels = NativeWorldPalette.BuildLookup(location, palette.Span, infra.Span);
-                using var image = Image.CreateFromData(256, pixels.Length / 1024, false, Image.Format.Rgba8, pixels);
-                nativePaletteLookup = ImageTexture.CreateFromImage(image);
-                using var blend = Image.CreateFromData(256, 256, false, Image.Format.R8,
-                    NativeWallPaletteBlend.Build(location, palette.Span));
-                nativePaletteBlend = ImageTexture.CreateFromImage(blend);
-            }
+            LoadNativePalette(path, location, startWater && waterColors >= 0);
         }
-        var phase = nativePaletteCycle.Advance(level, location, completedTick, NativeColorCycling);
+        if (nativeWaterPurification is { } water && (nativePaletteLookup is null || water.ColorsApplied != waterColors)) {
+            var finished = waterColors == NativeWorldPalette.WaterPurificationColors;
+            UploadNativePalette(water.Apply(waterColors), water.BlendIndices, update: !finished && nativePaletteLookup is not null);
+            if (finished) nativeWaterPurification = null;
+        }
         if (!ReferenceEquals(nativePaletteMaterial, material) || nativePaletteActive != (nativePaletteLookup is not null)) {
             nativePaletteMaterial = material;
             nativePaletteActive = nativePaletteLookup is not null;
@@ -174,6 +176,49 @@ public partial class WorldPresentation
             material.SetShaderParameter(PalettePhaseParameter, phase);
             nativePalettePhase = phase;
         }
+    }
+
+    private void LoadNativePalette(string path, NativeSceneLocation location, bool startWater)
+    {
+        nativePalettePath = path;
+        ClearNativePaletteTextures();
+        var previousBlend = nativeFoulWaterBlend;
+        nativeFoulWaterBlend = null;
+        nativeWaterPurification = null;
+        var catalog = (nativePaletteAssets ??= new()).Catalog;
+        if (catalog is null || catalog.Palette(path) is not { IsEmpty: false } palette
+            || catalog.Translation(NativeWorldPalette.InfraTranslation) is not { Length: 256 } infra)
+            return;
+        if (startWater && previousBlend is not null) {
+            nativeWaterPurification = new(catalog.Palette(NativeWorldPalette.PoisonedWaterPalette).Span,
+                palette, infra, previousBlend, nativePaletteCycle.WaterStartingPhase);
+            return;
+        }
+        var blend = new NativeWallPaletteBlend(location, palette.Span);
+        if (path == NativeWorldPalette.PoisonedWaterPalette) nativeFoulWaterBlend = blend;
+        UploadNativePalette(NativeWorldPalette.BuildLookup(location, palette.Span, infra.Span), blend.Indices);
+    }
+
+    private void UploadNativePalette(byte[] pixels, byte[] indices, bool update = false)
+    {
+        using var image = Image.CreateFromData(256, pixels.Length / 1024, false, Image.Format.Rgba8, pixels);
+        using var blend = Image.CreateFromData(256, 256, false, Image.Format.R8, indices);
+        if (update) {
+            nativePaletteLookup!.Update(image);
+            nativePaletteBlend!.Update(blend);
+        } else {
+            ClearNativePaletteTextures();
+            nativePaletteLookup = ImageTexture.CreateFromImage(image);
+            nativePaletteBlend = ImageTexture.CreateFromImage(blend);
+        }
+    }
+
+    private void ClearNativePaletteTextures()
+    {
+        nativePaletteMaterial = null;
+        nativePaletteLookup?.Dispose();
+        nativePaletteBlend?.Dispose();
+        nativePaletteLookup = nativePaletteBlend = null;
     }
 
     private void SetPaletteShader(ShaderMaterial material, bool indexed)
@@ -195,5 +240,7 @@ public partial class WorldPresentation
     {
         nativePaletteCycle.Reset();
         nativePaletteLevel = null;
+        nativeFoulWaterBlend = null;
+        nativeWaterPurification = null;
     }
 }

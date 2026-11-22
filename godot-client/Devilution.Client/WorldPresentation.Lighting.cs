@@ -65,7 +65,8 @@ public partial class WorldPresentation
 
     private void RefreshDungeonLighting(PlayerSnapshot? player, double tick)
     {
-        if (snapshot is null || player is null || !NativeDungeonArtScope.Contains(player.LevelId) || currentLevel.Width <= 0 || currentLevel.Height <= 0) {
+        if (snapshot is null || player is null || !NativeDungeonArtScope.Contains(currentLevel.NativeRenderDepth ?? player.LevelId)
+            || currentLevel.Width <= 0 || currentLevel.Height <= 0) {
             if (!lightingWasTown) {
                 Material = null;
                 DisableIndexedWorld();

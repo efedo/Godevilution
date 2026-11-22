@@ -323,7 +323,7 @@ Cathedral progression profile is quest-disabled.
 | 7.19 | Anvil of Fury | Implemented | Native L10 island, Anvil pickup and Griswold's one-time Edge reward. | Caves quest milestone pending. |
 | 7.20 | Warlord of Blood | Partial | Quest type/state, encounter and linked-object prerequisites exist. | Integration/parity: native book/room gates, boss encounter, armory loot and completion. |
 | 7.21 | The Curse of King Leoric | Implemented | L3 leads to Leoric's tomb, with skeleton summons, the Undead Crown and exact return after cold resume. | Milestone journey pending. |
-| 7.22 | Poisoned Water Supply | Partial | L2 leads to the cave. Clearing it purifies the water and unlocks Pepin's Ring of Truth. | Native timed palette fade and milestone journey pending. |
+| 7.22 | Poisoned Water Supply | Implemented | Clearing the cave starts the 32-tick native palette transition and unlocks Pepin's Ring of Truth. A cold resume loads the purified palette. | Milestone journey pending. |
 | 7.23 | The Chamber of Bone | Implemented | Enter from L6, open both linked regions and learn Guardian. Return to the exact parent tile after cold resume. | Milestone journey pending. |
 | 7.24 | Archbishop Lazarus / Vile Betrayer | Partial | Quest and book metadata exist. Automatic movie playback is gated. | Needs Lair geometry, portal and quest actors, a movie and greeting completion boundary, and a return route. |
 | 7.25 | Quest items and repeat-safe rewards | Partial | Item-effect/combination catalogs and authored reward/turn-in mutations exist. | Native parity/acceptance: acquisition/drop/turn-in order, capacity refusal, duplicate prevention and recovery. |
