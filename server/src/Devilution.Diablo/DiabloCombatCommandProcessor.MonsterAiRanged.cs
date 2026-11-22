@@ -505,9 +505,14 @@ public sealed partial class DiabloCombatCommandProcessor
     /** ProcessMonsters updates position.last for monsters targeting a visible player, including during frozen modes. */
     private void UpdateNativeEnemyMemory(AuthoritativeCombatTarget monster, IReadOnlyList<AuthoritativePlayerState> players)
     {
-        if (!CanRememberNativeEnemyPosition(monster)
-            || !IsMonsterVisibleToAnyPlayer(monster, players) || SelectNativeEnemy(monster, players) is not { } enemy) return;
-        var position = new AuthoritativeCathedralPopulationPoint(enemy.FuturePositionX, enemy.FuturePositionY);
+        if (!CanRememberNativeEnemyPosition(monster)) return;
+        var visible = IsMonsterVisibleToAnyPlayer(monster, players);
+        var (enemy, golem) = world.IsNativeDiablo(monster)
+            ? SelectNativeDiabloEnemy(monster, players)
+            : (visible ? SelectNativeEnemy(monster, players) : null, null);
+        if (golem is null && (!visible || enemy is null)) return;
+        var position = new AuthoritativeCathedralPopulationPoint(golem?.FuturePositionX ?? enemy!.FuturePositionX,
+            golem?.FuturePositionY ?? enemy!.FuturePositionY);
         var vars = monster.NativeAi == "Counselor" ? NativeCounselorVars(monster) : monster.NativeAiVars ?? InitialNativeAiVars;
         if (vars.LastSeenEnemy != position) monster.RestoreNativeAiVars(vars with { LastSeenEnemy = position });
     }

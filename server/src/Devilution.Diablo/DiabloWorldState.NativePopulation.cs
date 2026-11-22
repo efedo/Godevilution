@@ -93,7 +93,7 @@ public sealed partial class DiabloWorldState
         if (owner is null)
             return true;
         owner.ValidateObject(value);
-        return owner.CanOperate(value);
+        return (UseNativeDiabloRules || !owner.OwnsDiabloSeal(value.EntityId)) && owner.CanOperate(value);
     }
 
     internal bool CanBreakWorldObject([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] AuthoritativeWorldObject? value)

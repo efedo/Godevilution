@@ -215,7 +215,7 @@ internal sealed class NativeBetrayerMovieCue
 
 internal sealed class NativeScreenOutcomes
 {
-    private bool initialized, sawVictory;
+    private bool initialized, sawVictory, endingIssued;
     private ulong? victoryTick, lastDeathFrame;
     private ulong lastDeathObservationTick;
     private bool sawLivingPlayer;
@@ -249,7 +249,14 @@ internal sealed class NativeScreenOutcomes
     {
         initialized = true;
         sawVictory = snapshot.VictoryTriggered;
-        if (!sawVictory) victoryTick = null;
+        if (!sawVictory) {
+            victoryTick = null;
+            endingIssued = false;
+        } else if (!endingIssued && snapshot.NativeDiabloEndingTick > snapshot.Tick
+            && snapshot.Players.FirstOrDefault()?.LevelId == NativeDiabloPresentation.Level) {
+            // An in-progress death is still live, even if its first tick was missed.
+            victoryTick ??= snapshot.Tick;
+        }
     }
 
     public NativeScreenCues Observe(Snapshot? snapshot)
@@ -257,14 +264,17 @@ internal sealed class NativeScreenOutcomes
         if (snapshot is null || snapshot.Players.Count == 0) return default;
         if (snapshot.VictoryTriggered && !sawVictory) {
             sawVictory = true;
-            if (initialized && (snapshot.NativeDiabloEndingTick == 0 || snapshot.Players[0].LevelId == 16))
+            if (initialized && (snapshot.NativeDiabloEndingTick == 0 || snapshot.Players[0].LevelId == NativeDiabloPresentation.Level))
                 victoryTick = snapshot.Tick;
         }
         initialized = true;
         var ending = victoryTick is { } won && (snapshot.NativeDiabloEndingTick is > 0
             ? snapshot.Tick >= snapshot.NativeDiabloEndingTick
             : snapshot.Tick >= won && snapshot.Tick - won >= Devilution.Protocol.AuthoritativeNativeDiabloVictoryState.DeathUpdates);
-        if (ending) victoryTick = null;
+        if (ending) {
+            victoryTick = null;
+            endingIssued = true;
+        }
         ObserveDeath(snapshot);
         return new(CanRestart(snapshot), ending);
     }

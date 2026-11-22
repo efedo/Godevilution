@@ -137,6 +137,7 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
 
     public override void _ExitTree()
     {
+        audio.StopCreditsMusic();
         reader?.Dispose();
         movieTexture?.Dispose();
         RestoreCursor();
@@ -155,7 +156,7 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
                 movieTexture = ImageTexture.CreateFromImage(image);
                 picture.Texture = movieTexture;
                 movieAudio(true);
-                if (step.Music is { } track) audio.PlayMusic(track);
+                if (step.Music is { } track) audio.StartCreditsMusic(track);
                 var clock = new NativeMovieClock(reader.Video, step.Loop);
                 if (pack.OpenAudio(step.Id) is not { } wave || !audio.StartMovieStream(wave, clock))
                     clock.Start();
@@ -219,7 +220,6 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
     {
         var step = program[nextMovie - 1];
         CloseMovie();
-        if (step.Music is not null) audio.StopMusic();
         if (completed) completedMovie?.Invoke(step.Id);
         StartNextMovie();
     }
@@ -227,6 +227,7 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
     private void CloseMovie()
     {
         audio.StopMovieStream();
+        audio.StopCreditsMusic();
         mediaClock = null;
         picture.Texture = null;
         movieTexture?.Dispose();

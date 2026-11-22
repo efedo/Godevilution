@@ -23,6 +23,7 @@ public sealed partial class DiabloCombatCommandProcessor
                         out var projectile)) {
                     continue;
                 }
+                if (world.HasNativeDiabloEndingCompleted(projectile.LevelId, tick)) continue;
                 var activeLevel = projectile.NativeTrapArrow is null && projectile.NativeMonsterMissile is null;
                 if (!activeLevel) foreach (var player in players) if (player.LevelId == projectile.LevelId) { activeLevel = true; break; }
                 if (activeLevel) {

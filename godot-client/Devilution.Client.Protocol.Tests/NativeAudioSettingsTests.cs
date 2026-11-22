@@ -63,6 +63,18 @@ public sealed class NativeAudioSettingsTests
     public void BusGainMatchesTheNativeLogarithmicVolumeSlider(int volume, float decibels)
         => Assert.Equal(decibels, NativeAudioSettings.BusDecibels(volume), precision: 4);
 
+    [Fact]
+    public void CreditsTemporarilyForceOnlyMusicOnAtNativeFullVolume()
+    {
+        var original = new NativeAudioSettings(-1200, -840, MusicMuted: true, SfxMuted: true);
+        var credits = original.WithCreditsMusic(playing: true);
+        Assert.False(credits.MusicOff);
+        Assert.Equal(0f, NativeAudioSettings.BusDecibels(credits.MusicVolume));
+        Assert.Equal((original.SfxVolume, original.SfxMuted), (credits.SfxVolume, credits.SfxMuted));
+        Assert.Equal(original, original.WithCreditsMusic(playing: false));
+        Assert.True(original.MusicOff);
+    }
+
     private sealed class MemorySettings : IClientSettingsStore
     {
         public Dictionary<(string Section, string Key), int> Values { get; } = [];

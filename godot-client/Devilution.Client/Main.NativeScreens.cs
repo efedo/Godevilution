@@ -12,7 +12,17 @@ public partial class Main
     private NativeScreenOutcomes screenOutcomes = new();
     private Task? introMovies, endingMovies, betrayerMovie;
     private NativeBetrayerMovieCue betrayerMovieCue = new();
-    private bool endingReady;
+    private NativeEndingSequence ending = new();
+    internal NativeMovieStep[]? ObservedHeadlessDiabloEnding { get; private set; }
+
+    private static bool HeadlessDiabloAcceptance
+        => System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_QUEST_STAGE") == "Diablo"
+            && System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE") is
+                "NativeQuestJourney" or "NativeQuestResume"
+            && DisplayServer.GetName() == "headless";
+
+    private static string? HeadlessDiabloMenuOwner => HeadlessDiabloAcceptance
+        ? System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_DIABLO_OWNER") : null;
     private long screenModelGeneration, screenConnectionEpoch;
 
     internal bool NativeScreensBlockGameplay => nativeScreens?.BlocksGameplay == true
@@ -57,7 +67,8 @@ public partial class Main
         betrayerMovieCue = new();
         betrayerMovie = null;
         endingMovies = null;
-        endingReady = false;
+        ending = new();
+        ObservedHeadlessDiabloEnding = null;
     }
 
     private void ObserveNativeScreenTravel()
@@ -73,14 +84,14 @@ public partial class Main
 
     partial void ObserveNativeScreenSnapshot(Snapshot snapshot, long connectionAttemptEpoch)
     {
-        if (nativeScreens is null) return;
+        if (nativeScreens is null && !HeadlessDiabloAcceptance) return;
         ResetNativeScreensForSession();
         if (connectionAttemptEpoch != 0 && connectionAttemptEpoch != screenConnectionEpoch) {
             // The first admitted snapshot may restore victory missed during a disconnect.
             screenConnectionEpoch = connectionAttemptEpoch;
             screenOutcomes.ObserveConnectionBaseline(snapshot);
             if (!snapshot.VictoryTriggered) {
-                endingReady = false;
+                ending = new();
                 endingMovies = null;
             }
         }
@@ -96,36 +107,46 @@ public partial class Main
 
     private void ObserveNativeScreens()
     {
-        if (nativeScreens is not { } screens) return;
+        var screens = nativeScreens;
+        var headless = screens is null && HeadlessDiabloAcceptance;
+        if (screens is null && !headless) return;
         ResetNativeScreensForSession();
-        screens.Scaling = options.Scaling;
         var snapshot = model.Snapshot;
-
         var cues = screenOutcomes.Observe(snapshot);
         var player = snapshot?.Players.FirstOrDefault();
-        var tinted = world?.SetNativeDeathPalette(cues.Death, player?.LevelId is >= 13 and <= 16,
-            cues.Death ? screens.DeathTranslation : default) == true;
-        screens.ShowDeath(cues.Death, CanRequestTownRestart(), cues.Death ? worldFrame.GetGlobalRect() : default, tinted);
-        hud?.HideLegacyRestartPrompt();
+        if (screens is not null) {
+            screens.Scaling = options.Scaling;
+            var tinted = world?.SetNativeDeathPalette(cues.Death, player?.LevelId is >= 13 and <= 16,
+                cues.Death ? screens.DeathTranslation : default) == true;
+            screens.ShowDeath(cues.Death, CanRequestTownRestart(), cues.Death ? worldFrame.GetGlobalRect() : default, tinted);
+            hud?.HideLegacyRestartPrompt();
 
-        if (!screens.HasMovies) return;
-        if (!screens.IsPlayingMovie && betrayerMovieCue.Observe(snapshot, client?.ServerIdentity?.GameMode ?? GameMode.Unspecified))
-            betrayerMovie = PlayMovie(NativeMovie.Fprst3, fadeWorld: true);
-        endingReady |= cues.Ending;
-        if (endingReady && player is not null && !screens.IsPlayingMovie && !menuBusy && !sessionTransition
-            && client is { IsConnected: true, PendingCommandCount: 0 } active) {
-            endingReady = false;
-            var classId = player.CharacterClassId;
-            // Archive the solo winner before the credits, even if the player closes the window during the movies.
-            if (snapshot!.NativeDiabloEndingTick > 0 && active.CanSaveGame) {
-                RunMenuOperation(async () => {
-                    if (!active.SessionPaused) await ApplyMenuOperationAsync(SessionMenuOperation.Pause);
-                    await ApplyMenuOperationAsync(SessionMenuOperation.SaveGame);
-                    StartNativeEnding(screens, classId);
-                });
-            } else {
-                StartNativeEnding(screens, classId);
-            }
+            if (!screens.HasMovies) return;
+            if (!screens.IsPlayingMovie && betrayerMovieCue.Observe(snapshot, client?.ServerIdentity?.GameMode ?? GameMode.Unspecified))
+                betrayerMovie = PlayMovie(NativeMovie.Fprst3, fadeWorld: true);
+        }
+
+        ending.Observe(cues.Ending);
+        if (ending.Pending && player is not null && screens?.IsPlayingMovie != true && !menuBusy && !sessionTransition
+            && client is { IsConnected: true, PendingCommandCount: 0 } active && ending.CanPrepare(DateTimeOffset.UtcNow)) {
+            var now = DateTimeOffset.UtcNow;
+            var nativeVictory = snapshot!.NativeDiabloEndingTick > 0;
+            RunMenuOperation(async () => {
+                var program = await ending.PrepareAsync(player.CharacterClassId, async () => {
+                    if (!nativeVictory) return;
+                    if (active.ServerGameMode == GameMode.Multiplayer) {
+                        await PrepareMultiplayerEndingAsync(active);
+                    } else if (active.CanSaveGame) {
+                        if (!active.SessionPaused) await ApplyMenuOperationAsync(SessionMenuOperation.Pause);
+                        await ApplyMenuOperationAsync(SessionMenuOperation.SaveGame);
+                        if (headless) await ApplyMenuOperationAsync(SessionMenuOperation.Resume);
+                    } else if (headless) {
+                        throw new InvalidOperationException("The Diablo acceptance host did not offer a victory archive.");
+                    }
+                }, now);
+                if (screens is not null) StartNativeEnding(screens, program);
+                else ObservedHeadlessDiabloEnding = program;
+            });
         }
         if (endingMovies is null) return;
         hud?.HideLegacyVictoryBanner();
@@ -136,9 +157,9 @@ public partial class Main
         }
     }
 
-    private void StartNativeEnding(NativeScreenPresentation screens, uint classId)
+    private void StartNativeEnding(NativeScreenPresentation screens, NativeMovieStep[] program)
     {
-        var playback = screens.Play(NativeMoviePrograms.Ending(classId));
+        var playback = screens.Play(program);
         if (screens.IsPlayingMovie) endingMovies = playback;
     }
 }

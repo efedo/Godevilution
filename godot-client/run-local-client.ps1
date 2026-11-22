@@ -380,6 +380,7 @@ $environmentNames = @('DEVILUTION_SERVER_HOST', 'DEVILUTION_SERVER_PORT', 'DEVIL
     'GODEVILUTION_ACCEPTANCE_PHASE', 'GODEVILUTION_ACCEPTANCE_DIRECTORY', 'GODEVILUTION_QUIT_AFTER_SECONDS',
     'GODEVILUTION_ACCEPTANCE_SESSION_MENU',
     'GODEVILUTION_PERSISTENCE_MODE', 'GODEVILUTION_COMMAND_TIMING_TRACE', 'GODEVILUTION_MENU_HOST_RECIPE',
+    'GODEVILUTION_ACCEPTANCE_DIABLO_OWNER',
     'GODEVILUTION_LOCAL_PLAYER', 'GODEVILUTION_PORTAL_PREVIEW', 'GODEVILUTION_LIFECYCLE_PREVIEW', 'GODEVILUTION_CATHEDRAL_PROFILE', 'GODEVILUTION_CATHEDRAL_DEPTH_PROFILE', 'GODEVILUTION_CATHEDRAL_DOOR_PROFILE', 'GODEVILUTION_CATHEDRAL_NATIVE_PROFILE', 'GODEVILUTION_CATHEDRAL_NATIVE_TOWN_PROFILE',
     'GODEVILUTION_PERFORMANCE_PARTICIPANTS', 'GODEVILUTION_PERFORMANCE_SHARED_DIRECTORY', 'GODEVILUTION_PERFORMANCE_RESUME_BASELINE_PATH',
     'GODEVILUTION_NATIVE_DEPTH_ENTRY_BASELINE', 'GODEVILUTION_CLIENT_ASSEMBLY_IMAGE_DIRECTORY',
@@ -1381,7 +1382,12 @@ try {
     if ($cathedralNativeTown) {
         $overlayArguments = Get-NativeTownServerContentArguments $cathedralNativeTownProfile
     }
+    $diabloArchiveOwner = if ($QuestStage -eq 'Diablo' -and $AcceptancePhase -eq 'NativeQuestJourney') {
+        if (!$TestParticipantPath) { throw 'The Diablo quest journey requires its test hero to prove Save Game.' }
+        [guid]::NewGuid().ToString('N')
+    }
     $serverLaunch = @{
+        DiabloArchiveOwner = $diabloArchiveOwner
         Executable = $serverExecutable; RepositoryRoot = $repositoryRoot
         SessionDirectory = $SessionDirectory; CaptureRoot = $captureRoot
         GameMode = $serverGameMode; ExpectedGameMode = $expectedGameMode
@@ -1529,6 +1535,9 @@ try {
             $clientEnvironment['GODEVILUTION_ACCEPTANCE_PHASE'] = $AcceptancePhase
             if ($questJourney) {
                 $clientEnvironment['GODEVILUTION_ACCEPTANCE_QUEST_STAGE'] = $QuestStage
+                if ($diabloArchiveOwner) {
+                    $clientEnvironment['GODEVILUTION_ACCEPTANCE_DIABLO_OWNER'] = $diabloArchiveOwner
+                }
                 if ($QuestSetLevel) { $clientEnvironment['GODEVILUTION_ACCEPTANCE_QUEST_SET_LEVEL'] = $QuestSetLevel }
                 if ($AcceptancePhase -eq 'NativeQuestJourney') {
                     $clientEnvironment['GODEVILUTION_ACCEPTANCE_QUEST_SEED'] = $QuestSeed.ToString([Globalization.CultureInfo]::InvariantCulture)

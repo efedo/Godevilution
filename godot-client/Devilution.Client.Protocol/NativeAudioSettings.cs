@@ -17,6 +17,10 @@ public readonly record struct NativeAudioSettings(int MusicVolume, int SfxVolume
     public NativeAudioSettings AdjustMusicSlider(int volume)
         => this with { MusicVolume = ClampVolume(volume), MusicMuted = volume <= MinVolume && MusicMuted };
 
+    // monsters.cpp DoEnding overrides only music for the looped credits.
+    public NativeAudioSettings WithCreditsMusic(bool playing)
+        => playing ? this with { MusicVolume = MaxVolume, MusicMuted = false } : this;
+
     public NativeAudioSettings AdjustSoundSlider(int volume)
         => this with { SfxVolume = ClampVolume(volume), SfxMuted = volume <= MinVolume && SfxMuted };
 

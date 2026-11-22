@@ -23,6 +23,7 @@ public sealed partial class DiabloCombatCommandProcessor
         for (presentationMonsterStepIndex = 0; presentationMonsterStepIndex < targets.Length; presentationMonsterStepIndex++) {
             var target = targets[presentationMonsterStepIndex];
             nativeSkeletonDelayExpired = null;
+            if (world.HasNativeDiabloEndingCompleted(target.LevelId, tick)) continue;
             // Native inactive levels do not process their monster or RNG state.
             if (OwnsNativeMonsterTiming(target)
                 && !players.Any(player => player.LevelId == target.LevelId)) {

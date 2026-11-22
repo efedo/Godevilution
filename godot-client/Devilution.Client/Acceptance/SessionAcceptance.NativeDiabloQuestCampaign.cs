@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
 using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
 using Godot;
@@ -60,6 +62,26 @@ public partial class SessionAcceptance
                 "The fresh host changed the Diablo checkpoint before input.");
         }
 
+        if (previous is null) {
+            await Until(() => main.ObservedHeadlessDiabloEnding is not null,
+                "The native ending did not archive victory and admit the movie program.", 100);
+            var movies = main.ObservedHeadlessDiabloEnding!.Select(step => step.Id.ToString());
+            Require(movies.SequenceEqual(new[] { "Diabvic2", "Diabend", "Loopdend" }),
+                "The archived Warrior victory did not queue its class ending and credits.");
+        } else {
+            Require(main.ObservedHeadlessDiabloEnding is null,
+                "Loading completed victory queued a second ending.");
+        }
+        var savedPath = Path.Combine(directory, "diablo-victory.zip");
+        Require(File.Exists(savedPath), "Save Game did not publish the solo victory archive.");
+        using (var saved = ZipFile.OpenRead(savedPath))
+            Require(saved.GetEntry("authoritative-cohort.json") is { Length: > 0 },
+                "The solo victory archive has no checkpoint.");
+        using var archive = File.OpenRead(savedPath);
+        var archiveHash = Convert.ToHexString(SHA256.HashData(archive));
+        if (previous is not null)
+            Require(archiveHash == previous.DiabloArchiveSha256, "The fresh host changed the solo victory archive.");
+
         warrior = Hero();
         Require(warrior.LevelId == floor && warrior.DiabloKillLevel >= 1
             && Snapshot().NativeDiabloEndingTick > 0 && Snapshot().Tick >= Snapshot().NativeDiabloEndingTick
@@ -70,7 +92,9 @@ public partial class SessionAcceptance
             Passed = true, Mode = identity.GameMode.ToString(), ContentHash = identity.ContentManifestHash,
             RulesetHash = identity.RulesetIdentityHash, EntityId = warrior.EntityId, ClassId = warrior.CharacterClassId,
             warrior.LevelId, X = warrior.PositionX, Y = warrior.PositionY, Sequence = main.ObservedLastQueuedSequence,
-            warrior.DiabloKillLevel, Snapshot().NativeDiabloEndingTick,
+            warrior.DiabloKillLevel, Snapshot().NativeDiabloEndingTick, DiabloArchiveSha256 = archiveHash,
+            EndingProgram = main.ObservedHeadlessDiabloEnding?.Select(step => step.Id.ToString()).ToArray(),
+            WindowedPlaybackVerified = false,
         });
 
         Snapshot Snapshot() => main.ObservedSnapshot!;

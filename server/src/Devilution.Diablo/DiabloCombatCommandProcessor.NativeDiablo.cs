@@ -1,7 +1,85 @@
+using Devilution.Engine;
+
 namespace Devilution.Diablo;
 
 public sealed partial class DiabloCombatCommandProcessor
 {
+    private (AuthoritativePlayerState? Player, AuthoritativeCombatTarget? Golem) SelectNativeDiabloEnemy(
+        AuthoritativeCombatTarget diablo, IReadOnlyList<AuthoritativePlayerState> players)
+        => SelectNativeDiabloEnemy(diablo, players, world.CombatTargets.Values, world.FindLevelGeometry(diablo.LevelId), gameMode);
+
+    // monsters.cpp UpdateEnemy: rank current cells by room then walking distance, and aim at the future cell.
+    internal static (AuthoritativePlayerState? Player, AuthoritativeCombatTarget? Golem) SelectNativeDiabloEnemy(
+        AuthoritativeCombatTarget diablo, IReadOnlyList<AuthoritativePlayerState> players,
+        IEnumerable<AuthoritativeCombatTarget> monsters, AuthoritativeLevel? geometry, DiabloGameMode mode)
+    {
+        AuthoritativePlayerState? playerEnemy = null;
+        AuthoritativeCombatTarget? golemEnemy = null;
+        var sameRoom = false;
+        var distance = long.MaxValue;
+
+        foreach (var player in players.OrderBy(player => player.EntityId)) {
+            if (player.LevelId != diablo.LevelId
+                || player.CombatMode is DiabloPlayerCombatMode.NewLevel or DiabloPlayerCombatMode.Quit
+                || mode == DiabloGameMode.Multiplayer && player.Life < DeterministicFixedPointQ6.Scale)
+                continue;
+            if (Prefer(player.PositionX, player.PositionY))
+                playerEnemy = player;
+        }
+        // Native IsRanged excludes Diablo. Golem slots are reserved in player order, and
+        // a Golem in the holding cell (1,0) does not participate in the fight.
+        var golems = monsters.Where(monster => monster.IsPlayerMinion && monster.LevelId == diablo.LevelId
+            && monster.HitPoints >= 1 && (monster.PositionX, monster.PositionY) != (1, 0)
+            && DeterministicGridMetrics.ChebyshevDistance(diablo.PositionX, diablo.PositionY,
+                monster.PositionX, monster.PositionY) < 2)
+            .OrderBy(monster => monster.OwnerPlayerId).ThenBy(monster => monster.EntityId);
+        foreach (var monster in golems) {
+            if (Prefer(monster.PositionX, monster.PositionY)) {
+                playerEnemy = null;
+                golemEnemy = monster;
+            }
+        }
+        return (playerEnemy, golemEnemy);
+
+        bool Prefer(int x, int y)
+        {
+            var room = geometry?.IsSameTransparencyRegion(diablo.PositionX, diablo.PositionY, x, y) ?? true;
+            var steps = DeterministicGridMetrics.ChebyshevDistance(diablo.PositionX, diablo.PositionY, x, y);
+            if (sameRoom && !room || room == sameRoom && steps >= distance)
+                return false;
+            sameRoom = room;
+            distance = steps;
+            return true;
+        }
+    }
+
+    // monsters.cpp MonsterAttackMonster: native hit roll, whole damage, then hit or death sound.
+    private void ResolveDiabloGolemHit(AuthoritativeCombatTarget diablo, AuthoritativeCombatTarget golem, bool special)
+    {
+        if (golem.HitPoints < 1 || golem.DialogueMessageId != 0 || IsNativeRetreatTarget(golem)) return;
+        var roll = random.GenerateRnd(100);
+        if (!golem.IsPetrified && roll >= GetEffectiveMonsterToHit(diablo, special)) return;
+        var damageQ6 = DeterministicFixedPointQ6.FromWhole(RollEffectiveMonsterDamage(diablo, special));
+        golem.ApplyDamageQ6(damageQ6);
+        if (golem.HitPointsQ6 == 0) {
+            golem.CancelMovement();
+            InterruptNativeMelee(golem);
+            golem.RestoreDirection(0); // MonsterDeath uses South for MT_GOLEM.
+            BeginNativeDeathPresentation(golem);
+            golem.BeginDeathAnimation();
+            random.Restore(golem.MonsterItemSeed);
+            world.PlayNativeMonsterSound(golem, "death", random.GenerateRnd(2));
+        } else {
+            world.PlayNativeMonsterSound(golem, "hit", random.GenerateRnd(2));
+            if (!golem.IsPetrified && IsNativeHardHit(golem, damageQ6)) {
+                golem.RestoreDirection(Opposite(diablo.Direction));
+                golem.CancelMovement();
+                if (golem.NativeInitialization is { NativeHitRecoveryFrameCount: > 0 })
+                    BeginNativeHitRecovery(golem);
+            }
+        }
+    }
+
     // missiles.cpp AddDiabloApocalypse: add a physical Boom immediately at each player future tile with a clear missile line.
     private void AddNativeDiabloApocalypse(AuthoritativeCombatTarget diablo,
         IReadOnlyList<AuthoritativePlayerState> players, int damage)
@@ -36,26 +114,6 @@ public sealed partial class DiabloCombatCommandProcessor
         else boom.RemainingTicks = (uint)duration;
     }
 
-    // diablo.cpp GameLogic: DiabloDeath stops ProcessPlayers; monsters and missiles still update until PrepDoEnding.
-    internal IReadOnlyList<DiabloDirectedGameplayEvent> AdvanceNativeDiabloEnding(ulong tick,
-        IReadOnlyList<AuthoritativePlayerState> players)
-    {
-        if (world.NativeDiabloEndingTick == 0) return [];
-        if (tick >= world.NativeDiabloEndingTick) {
-            world.AdvanceNativeDiabloDeath(tick, players, gameMode, difficulty);
-            return [];
-        }
-        using var audio = world.NativeAudio?.Begin(tick, players);
-        activePlayers = players;
-        presentationTick = tick;
-        var events = new List<DiabloDirectedGameplayEvent>();
-        AdvanceMonstersWithPresentation(tick, players, events);
-        AdvanceMissilesAndNativePortals(tick, players, events);
-        ProcessManaShield(players);
-        world.ProcessNativeVision(players);
-        return events;
-    }
-
     // monsters.cpp DiabloDeath and MonsterDeath: mark the quest done, stop player input and start the death sequence.
     private void StartNativeDiabloDeath(AuthoritativeCombatTarget diablo, AuthoritativePlayerState killer,
         IReadOnlyList<AuthoritativePlayerState> players, ICollection<DiabloGameplayEvent> events)
@@ -74,6 +132,9 @@ public sealed partial class DiabloCombatCommandProcessor
         foreach (var player in players.Where(player => player.LevelId == diablo.LevelId)) {
             player.CurrentAction = null;
             player.NativeWalkPath = null;
+            player.NativeQueuedRangedAttack = null;
+            player.CombatModeEndTick = 0;
+            player.CombatMode = player.Life <= 0 ? DiabloPlayerCombatMode.Death : DiabloPlayerCombatMode.Stand;
         }
         if (diablo.ActiveForTicks != 0) {
             // DiabloDeath starts the other monsters' deaths directly. These are not rewarded kills.

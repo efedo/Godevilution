@@ -199,7 +199,7 @@ public sealed partial class MenuHeroContinuityTests : IDisposable
 
     private AuthoritativeTcpServer Start(string directory, StoreSimulationExecutor module, string? archives = null,
         byte[]? signingKey = null, HostCommandLog? log = null, bool multiplayer = true, bool clockGated = true,
-        ManualClockTimeProvider? time = null)
+        ManualClockTimeProvider? time = null, string? owner = null, string? slot = null)
     {
         var store = new AuthoritativeCohortStore(Path.Combine(root, directory));
         AuthoritativeTcpServer.ValidateCohortRootForStartup(store);
@@ -213,6 +213,7 @@ public sealed partial class MenuHeroContinuityTests : IDisposable
             new ProtocolHandshake(identity), clock, module, port: 0) {
             CohortStore = store, UseClockGatedCommandScheduling = clockGated, CommandLog = log,
             MultiplayerMenuHeroesDirectory = archives, MultiplayerHeroSigningKey = signingKey,
+            MenuOwnerToken = owner, MenuSavePath = slot,
         };
         server.Start();
         clocks.Add(server, time);

@@ -455,6 +455,7 @@ public sealed partial class DiabloCombatCommandProcessor
         if (players.Any(player => player is null))
             throw new ArgumentException("Combat tick players cannot contain null state.", nameof(players));
 
+        world.AdvanceNativeDiabloDeath(tick, players, gameMode, difficulty);
         world.ProcessNativeVision(players, initializeOnly: true);
         activePlayers = players;
         presentationTick = tick;
@@ -466,14 +467,18 @@ public sealed partial class DiabloCombatCommandProcessor
         var completedPriorModes = new bool[players.Count];
         for (var index = 0; index < players.Count; index++) {
             var player = players[index];
+            if (world.HasNativeDiabloEndingCompleted(player.LevelId, tick)) continue;
             CheckNativePlayerDeath(player, tick, players);
             AdvancePlayerEquipmentDamage(player, tick, players, events);
             completedPriorModes[index] = AdvancePlayerAction(player, tick, players, events);
         }
-        for (var index = 0; index < players.Count; index++)
-            completedPriorModes[index] |= AdvanceCombatModeWithEquipmentDamage(players[index], tick);
+        for (var index = 0; index < players.Count; index++) {
+            if (!world.HasNativeDiabloEndingCompleted(players[index].LevelId, tick))
+                completedPriorModes[index] |= AdvanceCombatModeWithEquipmentDamage(players[index], tick);
+        }
         for (var index = 0; index < players.Count; index++) {
             var player = players[index];
+            if (world.IsNativeDiabloEndingLevel(player.LevelId)) continue;
             AdvanceNativeQueuedRangedAttack(player, tick, players, completedPriorModes[index], events);
             if (worldCommands is not null) {
                 AddDirectedEvents(player,
@@ -512,6 +517,7 @@ public sealed partial class DiabloCombatCommandProcessor
         if (players.Any(player => player is null))
             throw new ArgumentException("Combat tick players cannot contain null state.", nameof(players));
 
+        world.AdvanceNativeDiabloDeath(tick, players, gameMode, difficulty);
         world.ProcessNativeVision(players, initializeOnly: true);
         activePlayers = players;
         presentationTick = tick;
@@ -521,11 +527,13 @@ public sealed partial class DiabloCombatCommandProcessor
         deferredLevelTriggers.Clear();
         var events = new List<DiabloDirectedGameplayEvent>();
         foreach (var player in players) {
-            CheckNativePlayerDeath(player, tick, players);
-            AdvancePlayerEquipmentDamage(player, tick, players, events);
-            var completedAction = AdvancePlayerAction(player, tick, players, events);
-            var completedPriorMode = completedAction
-                || AdvanceCombatModeWithEquipmentDamage(player, tick);
+            var completedPriorMode = false;
+            if (!world.HasNativeDiabloEndingCompleted(player.LevelId, tick)) {
+                CheckNativePlayerDeath(player, tick, players);
+                AdvancePlayerEquipmentDamage(player, tick, players, events);
+                var completedAction = AdvancePlayerAction(player, tick, players, events);
+                completedPriorMode = completedAction || AdvanceCombatModeWithEquipmentDamage(player, tick);
+            }
             currentCommandCallbackPhase = completedPriorMode
                 ? DiabloCommandCallbackPhase.CompletionLoopStart
                 : IsReadyRepeat(player, tick)
@@ -544,6 +552,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 currentCommandCallbackPhase = DiabloCommandCallbackPhase.OrdinaryCommandSlot;
             }
 
+            if (world.IsNativeDiabloEndingLevel(player.LevelId)) continue;
             AdvanceNativeQueuedRangedAttack(player, tick, players, completedPriorMode, events);
 
             // Native completes the old mode before the callback. If that
@@ -584,7 +593,8 @@ public sealed partial class DiabloCombatCommandProcessor
     {
         if (worldCommands is null || world.Portals.Count == 0) return;
         foreach (var player in players)
-            AddDirectedEvents(player, worldCommands.ExecuteNativePortalEntry(player, tick, players), events);
+            if (!world.IsNativeDiabloEndingLevel(player.LevelId))
+                AddDirectedEvents(player, worldCommands.ExecuteNativePortalEntry(player, tick, players), events);
     }
 
     /** Fires a deferred stair only when the path did not continue, as native CheckTriggers does. */

@@ -206,7 +206,7 @@ Batch contracts are in [the quest campaign plan](ai/quest-campaign-plan.md). Q1 
 - Q5. Anvil of Fury and Black Mushroom wired into the Caves campaign. Live milestone pending.
 - Q6. Warlord of Blood and Lachdanan implemented in the Hell campaign. Both seeded milestone journeys are pending.
 - Q7. Lazarus's staff, lair and L15 gate implemented with native movie and greeting cues and standard multiplayer on L15 (setup schema 25). Milestone journey pending.
-- Q8. L16 seals, Diablo and the class ending implemented with durable victory. Native New Game enables quests by default. Live milestone pending.
+- Q8. L16 seals and Diablo use command-log v8 rules. The ending requires a solo archive or multiplayer hero handoff. Quest New Game defaults follow an existing multiplayer hero. Headless and windowed milestones pending.
 
 ### Open items
 

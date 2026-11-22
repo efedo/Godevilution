@@ -8,6 +8,7 @@ using Devilution.Server.Stores;
 using Devilution.Tests;
 using Xunit;
 using static Devilution.Diablo.AuthoritativeHellQuests;
+using static Devilution.Tests.NativeHellCampaignTestFixture;
 
 namespace Devilution.Diablo.Tests;
 
@@ -15,14 +16,6 @@ public sealed class NativeCampaignHellTests
 {
     private const string HeroId = "quest-hell";
     private static readonly string Repository = HellMetadataTestFixture.RepositoryRoot();
-    internal static readonly TsvTable Speech = TsvTable.Parse(NativeCampaignContent.HellSpeechTable,
-        "warlord_ticks\tlachdanan_ticks\n3\t4\n");
-    private static readonly ContentPack QuestPack = CampaignPack();
-    private static readonly Lazy<ContentPack> CampaignCatacombs = new(() => CavesRunTestFixture.Catacombs(
-        NativeShrineTestFixture.CreateCathedralMetadata(),
-        new[] { 0U, 1U }.SelectMany(seed => Enumerable.Range(5, 4).Select(depth => AuthoritativeCatacombsGenerator.Generate(
-            depth, AuthoritativeNativeCampaign.CreateDungeonSeeds(seed)[depth], AuthoritativeCatacombsEntry.Main)))));
-
     [Theory]
     [InlineData(0U, Warlord)]
     [InlineData(1U, Lachdanan)]
@@ -368,32 +361,6 @@ public sealed class NativeCampaignHellTests
         } finally {
             directory.Delete(recursive: true);
         }
-    }
-
-    private static ContentPack CampaignPack()
-    {
-        var cathedralSpeech = TsvTable.Parse(AuthoritativeCathedralQuestPieces.SpeechTable,
-            "gharbad_ticks\tsnotspill_ticks\n3\t4\n");
-        var pack = AuthoritativeCathedralQuestPieces.CreatePack(path => File.ReadAllBytes(Path.Combine(Repository, "test/fixtures", path)),
-            cathedralSpeech, includeCaves: true);
-        return new(pack.Id, pack.Version, pack.Tables.Append(Speech).ToArray(), pack.Dependencies, pack.Overlays,
-            pack.Schema, pack.DependencyConstraints, pack.Assets);
-    }
-
-    internal static DiabloContentActivation Activate(uint seed, NativeQuestMode? mode, bool oldProfile = false,
-        DiabloGameMode gameMode = DiabloGameMode.SinglePlayer)
-    {
-        var source = HellRoutingTestFixture.Content.Manifest;
-        var pack = oldProfile ? NativeCampaignContent.RetainedQuestPacks(QuestPack).First() : QuestPack;
-        var packs = source.Packs.Select(value => value.Id switch {
-            AuthoritativeCatacombsPopulationMetadata.ProfileSidecarPackId => CampaignCatacombs.Value,
-            AuthoritativeHellPopulationMetadata.ProfileSidecarPackId => HellMetadataTestFixture.QuestRoutingMetadata.ToProfileSidecar(),
-            _ => NativeCampaignCavesTests.WithQuestFootprints(value, (VeilOfSteel, 2, 2), (GoldenElixir, 1, 1)),
-        }).Append(pack).ToArray();
-        return new DiabloContentBootstrap(DiabloSimulationFactory.Instance,
-            AuthoritativeQuestPoolSelectionOrder.LegacyQuestIdSortedV1, enableCaves: true, enableHell: true)
-            .ActivateNativeTownClass(ComposedContent.Compose(new(source.Id, source.Version, packs)), 0, seed,
-                gameMode, mode);
     }
 
     private sealed class Campaign
