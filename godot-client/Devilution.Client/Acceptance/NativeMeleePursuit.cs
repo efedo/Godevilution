@@ -25,6 +25,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
     private int unproductiveExplorations;
     private bool searchedDownStairs;
     private (int X, int Y)? lastMapPosition;
+    private (int X, int Y)? lastAcidOrigin;
     private (int Width, int Height, int Radius, bool Full, bool NoFog)? mapSightKey;
     private int[] mapSightBlockers = [];
     internal const int MaximumExplorationSteps = 512;
@@ -51,6 +52,21 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
             if (FirstStep is { } first && visible(first)) return first;
             throw new InvalidOperationException("No native melee pursuit waypoint lies inside the world controls.");
         }
+    }
+
+    /** A missed click or InvalidTarget only excludes the position that was actually refused. */
+    internal sealed class AttackRefusals
+    {
+        private readonly Dictionary<uint, AttackPose> last = [];
+        private readonly record struct AttackPose(ClientPosition Attacker, int X, int Y, (int X, int Y) Future);
+
+        internal bool CanRetry(PlayerSnapshot attacker, MonsterSnapshot target)
+            => !last.TryGetValue(target.EntityId, out var pose) || pose != At(attacker, target);
+
+        internal void Record(PlayerSnapshot attacker, MonsterSnapshot target) => last[target.EntityId] = At(attacker, target);
+
+        private static AttackPose At(PlayerSnapshot attacker, MonsterSnapshot target)
+            => new(AuthoritativePlayerPositionProjection.Resolve(attacker), target.PositionX, target.PositionY, Future(target));
     }
 
     internal Decision? Choose(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry,
@@ -302,7 +318,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
             explored.Clear(); surveyed.Clear(); searchedGoals.Clear(); advancedGoalPositions.Clear(); explorationRoute.Clear();
             explorationGoal = null; explorationOrigin = null; ExplorationSteps = 0; stationaryExplorations = 0;
             accountedReveals = 0; unproductiveExplorations = 0; searchedDownStairs = false; lastMapPosition = null;
-            mapSightKey = null; mapSightBlockers = [];
+            mapSightKey = null; mapSightBlockers = []; lastAcidOrigin = null;
         }
         level = currentLevel;
     }
@@ -339,7 +355,8 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
 
     /** Same conservative click-walk occupancy as the acceptance approach, materialized once per snapshot search. */
     internal static HashSet<int> BlockedCells(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry,
-        bool visibleActorsOnly = false, bool includeItems = true, bool avoidAcid = false, uint? walkableWarpId = null)
+        bool visibleActorsOnly = false, bool includeItems = true, bool avoidAcid = false, uint? walkableWarpId = null,
+        bool ignoreActors = false)
     {
         var blocked = geometry.BlockedCells.Concat(geometry.StaticObjectBlockedCells).ToHashSet();
         bool Door(ObjectSnapshot value) => value.CathedralDoor is { DoorState: 1 or 2 }
@@ -351,13 +368,14 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
             if (!Door(value) || objects.Any(other => other.EntityId != value.EntityId && other.PositionX == value.PositionX && other.PositionY == value.PositionY))
                 blocked.Add(value.PositionY * geometry.Width + value.PositionX);
         foreach (var item in snapshot.WorldItems.Where(value => includeItems && value.LevelId == player.LevelId)) blocked.Add(item.PositionY * geometry.Width + item.PositionX);
-        foreach (var value in snapshot.Monsters.Where(value => value.Alive && value.LevelId == player.LevelId
+        foreach (var value in snapshot.Monsters.Where(value => !ignoreActors && value.Alive && value.LevelId == player.LevelId
             && (!visibleActorsOnly || AuthoritativeMonsterPresentationVisibility.IsVisible(value, player.LevelId,
                 geometry, player.PositionX, player.PositionY, player.LightRadius)))) {
             blocked.Add(value.PositionY * geometry.Width + value.PositionX);
             if (value.Moving) blocked.Add(value.FuturePositionY * geometry.Width + value.FuturePositionX);
         }
-        foreach (var value in snapshot.Players.Where(value => value.EntityId != player.EntityId && value.Life > 0 && value.LevelId == player.LevelId
+        foreach (var value in snapshot.Players.Where(value => !ignoreActors
+            && value.EntityId != player.EntityId && value.Life > 0 && value.LevelId == player.LevelId
             && (!visibleActorsOnly || AuthoritativeNativeVisionVisibility.IsVisible(value.LevelId, value.PositionX, value.PositionY,
                 player.LevelId, geometry, player.PositionX, player.PositionY, player.LightRadius)))) {
             blocked.Add(value.PositionY * geometry.Width + value.PositionX);
@@ -382,34 +400,35 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
     {
         if (!exploreShallow || player.LevelId is 0 or > 8)
             return null;
-        // Acid spit aimed at this tile can start stacking puddles during the
-        // command lead. Sidestep a visible volley before it reaches us.
-        var incoming = snapshot.Projectiles.Where(missile => missile.LevelId == player.LevelId
-            && (AuthoritativeProjectileBehavior)missile.Behavior == AuthoritativeProjectileBehavior.Acid
-            && AuthoritativeNativeVisionVisibility.IsVisible(missile.LevelId, missile.PositionX, missile.PositionY,
-                player.LevelId, geometry, player.PositionX, player.PositionY, player.LightRadius)).ToArray();
-        bool AimsAt(ProjectileSnapshot missile, int x, int y) => missile.TargetX == x && missile.TargetY == y;
-        if (AcidAt(snapshot, player.LevelId, player.PositionX, player.PositionY) == 0
-            && incoming.Count(missile => AimsAt(missile, player.PositionX, player.PositionY)) < 2)
+        var origin = (X: player.PositionX, Y: player.PositionY);
+        if (!NativeRouteHealingPolicy.AcidAt(snapshot, player, origin).RequiresSidestep)
             return null;
         ObserveMap(snapshot, player, geometry);
         var blocked = BlockedCells(snapshot, player, geometry, visibleActorsOnly: true, includeItems: false, avoidAcid: true);
-        // A known, dry adjacent tile is immediate progress while the current tile is taking acid damage.
-        foreach (var step in Steps.Take(4)) {
-            var point = (X: player.PositionX + step.X, Y: player.PositionY + step.Y);
-            if ((uint)point.X < geometry.Width && (uint)point.Y < geometry.Height
+        var spitters = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden
+            && monster.NativeAi == "Acid" && AuthoritativeMonsterPresentationVisibility.IsVisible(monster, player.LevelId,
+                geometry, player.PositionX, player.PositionY, player.LightRadius)).ToArray();
+        int ExposedTo((int X, int Y) point) => spitters.Count(monster =>
+            Distance(point.X, point.Y, monster.PositionX, monster.PositionY) <= 8
+            && AuthoritativeNativeVisionVisibility.IsVisible(player.LevelId, point.X, point.Y, player.LevelId,
+                geometry, monster.PositionX, monster.PositionY, 10));
+        // Prefer cover over another tile in the same firing lane. When exposure is equal, don't step back into the old refuge.
+        var exit = Steps.Take(4).Select(step => (X: origin.X + step.X, Y: origin.Y + step.Y))
+            .Where(point => (uint)point.X < geometry.Width && (uint)point.Y < geometry.Height
                 && !blocked.Contains(point.Y * geometry.Width + point.X)
-                && !incoming.Any(missile => AimsAt(missile, point.X, point.Y))
+                && NativeRouteHealingPolicy.AcidAt(snapshot, player, point) == default
                 && visible?.Invoke(point) != false
                 && AuthoritativeNativeVisionVisibility.IsVisible(player.LevelId, point.X, point.Y, player.LevelId, geometry,
-                    player.PositionX, player.PositionY, player.LightRadius)) {
-                explorationOrigin = (player.PositionX, player.PositionY);
-                explorationGoal = null;
-                explorationRoute.Clear();
-                return point;
-            }
+                    player.PositionX, player.PositionY, player.LightRadius))
+            .OrderBy(ExposedTo).ThenBy(point => point == lastAcidOrigin)
+            .Select(point => ((int X, int Y)?)point).FirstOrDefault();
+        if (exit is not null) {
+            lastAcidOrigin = origin;
+            explorationOrigin = origin;
+            explorationGoal = null;
+            explorationRoute.Clear();
         }
-        return null;
+        return exit;
     }
 
     internal static int AcidAt(Snapshot snapshot, uint level, int x, int y)
@@ -427,6 +446,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         var pausedTicks = returnedTick - departedTick;
         foreach (var chase in chases.Values) chase.Started = checked(chase.Started + pausedTicks);
         previous.Clear(); // Do not infer a retreat vector from positions separated by the Town intermission.
+        lastAcidOrigin = null;
     }
 
     internal void Stepped(uint target) { if (chases.TryGetValue(target, out var chase)) chase.Steps++; }

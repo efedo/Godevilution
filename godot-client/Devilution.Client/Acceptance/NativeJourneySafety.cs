@@ -57,8 +57,11 @@ internal sealed class NativeJourneySafety
         var hell = NativeHellTravelPolicy.Applies(player.LevelId) || destination.HasValue && NativeHellTravelPolicy.Applies(destination.Value);
         var protectedSupply = Math.Max(reserve, hell ? NativeHellTravelPolicy.EscapeReserve : 0);
         var mustDefend = adjacentOnly && (escaping || !deepFloor && !protectShallowReserve);
-        if (!escaping && protectShallowReserve && destination > player.LevelId
-            && NeedsEarlyShallowRestock(snapshot, player, supply, protectedSupply))
+        if (!escaping && protectShallowReserve
+            && (destination > player.LevelId && NeedsEarlyShallowRestock(snapshot, player, supply, protectedSupply)
+                || supply <= protectedSupply + NativeCavesCombatBudget.PotionsWithoutProgress
+                    && (long)player.Life * 10 <= (long)player.LifeMaximum * 9
+                    && NativeRouteHealingPolicy.UnderAcidVolley(snapshot, player)))
             return Decision.Restock;
         if (!escaping && !mustDefend && protectedSupply > 0 && supply <= protectedSupply)
             return hell || protectShallowReserve || (long)player.Life * 5 < (long)player.LifeMaximum * 3

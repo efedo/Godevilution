@@ -222,10 +222,13 @@ public sealed class NativeCavesCombatTacticsTests
             new MonsterSnapshot { EntityId = 201, LevelId = 4, Alive = true, PositionX = 12, PositionY = 12, HitPoints = 22 },
             new MonsterSnapshot { EntityId = 202, LevelId = 4, Alive = true, PositionX = 13, PositionY = 10, HitPoints = 24 },
         });
-        Assert.True(NativeCavesExitDefense.FightBeforeShallowApproach(scene, player, 11, 10));
+        Assert.True(NativeCavesExitDefense.FightBeforeShallowApproach(scene, player, [(11, 10)]));
         scene.Monsters.Add(new MonsterSnapshot { EntityId = 203, LevelId = 4, Alive = true, PositionX = 12, PositionY = 9 });
-        Assert.True(NativeCavesExitDefense.FightBeforeShallowApproach(scene, player, 11, 10));
-        Assert.False(NativeCavesExitDefense.FightBeforeShallowApproach(scene, player, 10, 9));
+        Assert.True(NativeCavesExitDefense.FightBeforeShallowApproach(scene, player, [(11, 10)]));
+        Assert.False(NativeCavesExitDefense.FightBeforeShallowApproach(scene, player, [(10, 9)]));
+
+        // The first step still has a pursuer, but the sheltered path leaves the pack within three steps.
+        Assert.False(NativeCavesExitDefense.FightBeforeShallowApproach(scene, player, [(11, 10), (11, 9), (11, 8)], preferCover: true));
     }
 
     [Fact]
@@ -245,7 +248,7 @@ public sealed class NativeCavesCombatTacticsTests
         var safety = new NativeJourneySafety();
         using var objective = safety.ProtectShallowReserve();
         Assert.Equal(NativeJourneySafety.Decision.Continue, safety.Observe(scene, false, false, warriorJourney: true));
-        Assert.True(NativeCavesExitDefense.FightBeforeShallowApproach(scene, player, 47, 55));
+        Assert.True(NativeCavesExitDefense.FightBeforeShallowApproach(scene, player, [(47, 55)]));
         Assert.Equal(151261212U, NativeCavesExitDefense.Target(scene, player, true, fleeing: false));
     }
 

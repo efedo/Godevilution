@@ -373,7 +373,7 @@ public partial class SessionAcceptance
         => await MoveAdjacentToNativePosition(main, snapshot => FindNativeChest(snapshot, entityId), resolveObstruction);
 
     private async Task MoveAdjacentToNativePosition(Main main, Func<Snapshot, ObjectSnapshot> destination,
-        Func<bool, Task<bool>>? resolveObstruction = null, bool pickup = false)
+        Func<bool, Task<bool>>? resolveObstruction = null, bool pickup = false, bool preferCover = false)
     {
         var interruptions = 0;
         for (var attempt = 0; attempt < 256; attempt++) {
@@ -386,7 +386,7 @@ public partial class SessionAcceptance
                     chest.PositionX, chest.PositionY, pickup))
                 return;
             var geometry = DepthGeometryFromSnapshot(snapshot, chest.LevelId);
-            var path = NativeObjectApproachPath.Find(snapshot, geometry, chest, pickup);
+            var path = NativeObjectApproachPath.Find(snapshot, geometry, chest, pickup, preferCover: preferCover);
             if (resolveObstruction is not null) {
                 if (await resolveObstruction(path is null))
                     continue;
@@ -400,15 +400,16 @@ public partial class SessionAcceptance
                         chest.PositionX, chest.PositionY, pickup))
                     return;
                 geometry = DepthGeometryFromSnapshot(snapshot, chest.LevelId);
-                path = NativeObjectApproachPath.Find(snapshot, geometry, chest, pickup);
+                path = NativeObjectApproachPath.Find(snapshot, geometry, chest, pickup, preferCover: preferCover);
             }
             if (path is not { Count: > 0 })
                 throw new NativeObjectApproachUnavailableException($"No ordinary walk path reaches native target {chest.PositionX},{chest.PositionY}.");
             var step = path![0];
             if (nativeWarriorTiming is not null && !nativeCavesCombatRecovery.IsEscaping
-                && NativeCavesExitDefense.FightBeforeShallowApproach(snapshot, player, step.X, step.Y)) {
+                && NativeCavesExitDefense.FightBeforeShallowApproach(snapshot, player, path, preferCover)) {
                 GD.Print($"Native L{player.LevelId} object approach: fighting at ({player.PositionX},{player.PositionY}) before entering a pack.");
-                await ClearNativeWarriorThreatsAsync(main, player.LevelId, adjacentOnly: true, killLimit: 1);
+                await ClearNativeWarriorThreatsAsync(main, player.LevelId, adjacentOnly: true, killLimit: 1,
+                    attackLimit: preferCover ? 1 : NativeWarriorAttacksPerFloor);
                 continue;
             }
             var dx = step.X - player.PositionX;

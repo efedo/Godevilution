@@ -103,6 +103,48 @@ public sealed class NativeMeleePursuitTests
     }
 
     [Fact]
+    public void RefusedL7SwingReacquiresTheSameMonsterAtItsNewTile()
+    {
+        var target = Monster(151392329, 49, 52);
+        var alternate = Monster(151392334, 48, 51);
+        var scene = Scene(target, alternate);
+        var player = scene.Players.Single();
+        (player.PositionX, player.PositionY) = (48, 52);
+        var refusals = new NativeMeleePursuit.AttackRefusals();
+        var aim = Assert.IsType<MonsterSnapshot>(NativeMeleePursuit.RefreshAttackAim(scene, player, target.EntityId));
+        refusals.Record(player, aim);
+
+        Assert.False(refusals.CanRetry(player, target));
+        Assert.True(refusals.CanRetry(player, alternate));
+        target.Moving = true;
+        (target.FuturePositionX, target.FuturePositionY) = (49, 53);
+        Assert.True(refusals.CanRetry(player, target));
+        refusals.Record(player, target);
+        target.Moving = false;
+        (target.PositionX, target.PositionY) = (49, 53);
+        Assert.True(refusals.CanRetry(player, target));
+        Assert.Equal(53, NativeMeleePursuit.RefreshAttackAim(scene, player, target.EntityId)!.PositionY);
+    }
+
+    [Fact]
+    public void ThemeAcidSidestepUsesADifferentDryTileWhenTheLastRefugeIsInReach()
+    {
+        var scene = Scene();
+        var player = scene.Players.Single();
+        var floor = new LevelGeometrySnapshot { LevelId = player.LevelId, Width = 20, Height = 20 };
+        scene.LevelGeometry.Add(floor);
+        (player.PositionX, player.PositionY) = (5, 5);
+        var puddle = new ProjectileSnapshot { LevelId = player.LevelId, PositionX = 5, PositionY = 5,
+            Behavior = (int)Devilution.Protocol.AuthoritativeProjectileBehavior.AcidPuddle };
+        scene.Projectiles.Add(puddle);
+        var pursuit = new NativeMeleePursuit(200, exploreShallow: true);
+        Assert.Equal((5, 6), pursuit.TryLeaveShallowAcid(scene, player, floor));
+        player.PositionY = puddle.PositionY = 6;
+        floor.BlockedCells.Add(new[] { 7 * floor.Width + 5, 6 * floor.Width + 6 });
+        Assert.Equal((4, 6), pursuit.TryLeaveShallowAcid(scene, player, floor));
+    }
+
+    [Fact]
     public void ThemePursuitLeavesTheAimedTileBeforeTheAcidVolleyLands()
     {
         var player = new PlayerSnapshot { EntityId = 1, LevelId = 6, PositionX = 49, PositionY = 48,
@@ -117,7 +159,7 @@ public sealed class NativeMeleePursuitTests
             new ProjectileSnapshot { LevelId = 6, PositionX = 46, PositionY = 46, TargetX = 49, TargetY = 48,
                 Behavior = (int)Devilution.Protocol.AuthoritativeProjectileBehavior.Acid },
         });
-        Assert.False(NativeRouteHealingPolicy.ThresholdReachedInSnapshot(scene, false));
+        Assert.True(NativeRouteHealingPolicy.ThresholdReachedInSnapshot(scene, false));
         var pursuit = new NativeMeleePursuit(200, exploreShallow: true);
         Assert.Equal((49, 49), pursuit.TryLeaveShallowAcid(scene, player, geometry));
         scene.Projectiles[1].TargetY = 47;

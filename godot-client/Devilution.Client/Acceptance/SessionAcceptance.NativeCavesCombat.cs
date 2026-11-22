@@ -6,7 +6,8 @@ namespace Devilution.Client.Acceptance;
 public partial class SessionAcceptance
 {
     private Task<CommandResult?> WaitForNativeDeepCombatAsync(Main main, string context, ulong expectedIntent = 0,
-        Func<Snapshot, bool>? reached = null, double seconds = 10, Action? afterHealing = null, Func<Snapshot, bool>? interrupt = null, int reserve = 0, bool adjacentOnly = false)
+        Func<Snapshot, bool>? reached = null, double seconds = 10, Action? afterHealing = null, Func<Snapshot, bool>? interrupt = null,
+        int reserve = 0, bool adjacentOnly = false, bool returnOnRejection = false)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var initial = main.ObservedSnapshot!;
@@ -23,7 +24,8 @@ public partial class SessionAcceptance
                             throw new NativeWarriorRetreatException($"Native deep-floor wait spent {watchdog.Spent} potions without damage or a kill: {context}; "
                                 + DescribeNativeWarriorSurroundings(main));
                     }, onAdmitted: () => RequireNativeJourneyReserve(main, safety), interrupt: interrupt,
-                    consult: state => safety = ObserveNativeJourneySafety(main, state.Snapshot, reserve, adjacentOnly: adjacentOnly));
+                    consult: state => safety = ObserveNativeJourneySafety(main, state.Snapshot, reserve, adjacentOnly: adjacentOnly),
+                    returnOnRejection: returnOnRejection);
     }
 
     private void RequireNativeHellEscapeReserve(Main main)

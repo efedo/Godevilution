@@ -27,11 +27,11 @@ public sealed class NativeRetreatRouteTests
     [InlineData(4U, 3U, true, true)]
     [InlineData(7U, 6U, true, true)]
     [InlineData(9U, 10U, true, false)]
-    [InlineData(13U, 14U, false, false)]
+    [InlineData(13U, 14U, false, true)]
     [InlineData(13U, 14U, true, true)]
     [InlineData(16U, 15U, true, true)]
     [InlineData(0U, 13U, true, false)]
-    public void OnlyEscapeTravelAndRetainedHellTransitUseShortPlannedSteps(uint from, uint to, bool fleeing, bool use)
+    public void EscapesAndHellDescentUseShortPlannedSteps(uint from, uint to, bool fleeing, bool use)
         => Assert.Equal(use, NativeRetreatRoute.UseForTransit(from, to, fleeing));
 
     [Theory]
@@ -116,6 +116,66 @@ public sealed class NativeRetreatRouteTests
         }, ClearAdjacent, 6, allowStairApproach: true);
         Assert.Equal(6U, arrived);
         Assert.False(monster.Alive);
+    }
+
+    [Fact]
+    public async Task HellStairSearchTakesAnotherFirstStepAfterANativeWalkIsRefused()
+    {
+        var scene = Scene(13);
+        var player = scene.Players.Single();
+        Exit(scene, 1, 14, 10, 8);
+        Exit(scene, 2, 0, 2, 7);
+        var requests = new List<(int X, int Y)>();
+
+        var result = await new NativeRetreatRoute().WalkAsync(() => scene, () => Task.CompletedTask, waypoint => {
+            requests.Add(waypoint);
+            // The host reports InvalidTarget; the next snapshot puts the Warrior on the same tile.
+            if (requests.Count == 1) return Task.CompletedTask;
+            Assert.NotEqual((2, 7), waypoint);
+            (player.PositionX, player.PositionY) = waypoint;
+            if (waypoint == (10, 8)) player.LevelId = 14;
+            return Task.CompletedTask;
+        }, () => throw new InvalidOperationException("There is a walk around the blocked step."), 14, approachBlockedStair: true);
+
+        Assert.Equal(14U, result);
+        Assert.InRange(requests.Count, 2, 6);
+        Assert.Equal((8, 8), requests[0]);
+        Assert.NotEqual(requests[0], requests[1]);
+        Assert.Equal((10, 8), requests[^1]);
+    }
+
+    [Fact]
+    public async Task HellStairSearchClosesOnTheVisibleBlockerBeforeTakingTheExactTrigger()
+    {
+        var scene = Scene(13);
+        var player = scene.Players.Single();
+        Exit(scene, 1, 14, 12, 8);
+        var floor = scene.LevelGeometry.Single();
+        for (var y = 1; y < floor.Height - 1; y++)
+            if (y != 8)
+                for (var x = 1; x < floor.Width - 1; x++) floor.BlockedCells.Add(y * floor.Width + x);
+        var blocker = new MonsterSnapshot { EntityId = 151785513, LevelId = 13, PositionX = 7, PositionY = 8,
+            Alive = true, NativeAi = "Succubus", HitPoints = 87 };
+        scene.Monsters.Add(blocker);
+        var route = new NativeRetreatRoute();
+        Assert.Null(route.Choose(scene, 14));
+        var approach = Assert.IsType<NativeRetreatRoute.Plan>(route.Choose(scene, 14, approachBlockedStair: true));
+        Assert.False(approach.ReachesExit);
+        Assert.Equal((6, 8), approach.Path[^1]);
+
+        var result = await route.WalkAsync(() => scene, () => Task.CompletedTask, waypoint => {
+            (player.PositionX, player.PositionY) = waypoint;
+            if (waypoint == (12, 8)) player.LevelId = 14;
+            return Task.CompletedTask;
+        }, () => {
+            Assert.Equal((6, 8), (player.PositionX, player.PositionY));
+            Assert.Equal(blocker.EntityId, NativeCavesExitDefense.Target(scene, player, true));
+            blocker.Alive = false;
+            return Task.FromResult(true);
+        }, 14, approachBlockedStair: true);
+
+        Assert.Equal(14U, result);
+        Assert.False(blocker.Alive);
     }
 
     [Fact]

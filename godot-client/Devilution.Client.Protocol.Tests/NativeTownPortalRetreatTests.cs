@@ -314,6 +314,42 @@ public sealed class NativeTownPortalRetreatTests
         Assert.Contains("resume its source floor and close the portal", error.Message);
     }
 
+    [Theory]
+    [InlineData(432U, 1, -1)]
+    [InlineData(550U, 1, 0)]
+    [InlineData(432U, 0, 0)]
+    public void SarcophagusRestockKeepsQuotedHealingMoneyBeforeBuyingASpareEscapeScroll(uint gold, int scrolls, int selected)
+    {
+        StoreItemSnapshot[] potions = [new() { Price = 50, State = new() { ItemActionKind = ItemActionKind.RestorePartialLife } }];
+        StoreItemSnapshot[] offers = [new() { Price = 200, State = Scroll() }];
+        var budget = NativeCavesHealingStock.ShallowRefillBudget(4, potions);
+
+        Assert.Equal(350U, budget);
+        Assert.Equal(selected, NativeTownPortalRetreat.Offer(offers, gold, scrolls, budget));
+    }
+
+    [Fact]
+    public async Task SarcophagusRestockDoesNotUseTheReturnPortalWithOnlyTheSpentReserve()
+    {
+        var scene = Scene();
+        var player = scene.Players.Single();
+        player.LevelId = 4;
+        var portal = Portal();
+        portal.SourceLevelId = 4;
+        scene.Portals.Add(portal);
+        var entries = 0;
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => NativeTownPortalRetreat.RoundTripAsync(() => scene,
+            () => Task.CompletedTask, () => throw new InvalidOperationException("The owned portal is already within reach."),
+            _ => { entries++; player.LevelId = 0; return Task.CompletedTask; },
+            () => { NativeCavesHealingStock.RequireDepartureSupply(6, 32, 4, regroupingShallow: true); return Task.CompletedTask; }));
+
+        Assert.Contains("need at least 7", failure.Message);
+        Assert.Equal(0U, player.LevelId);
+        Assert.Equal(1, entries);
+        NativeCavesHealingStock.RequireDepartureSupply(7, 32, 4, regroupingShallow: true);
+    }
+
     [Fact]
     public async Task RestockLosingTheOwnedPortalFailsInsteadOfReturningByAnUnrelatedRoute()
     {

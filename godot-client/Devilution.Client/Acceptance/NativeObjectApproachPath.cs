@@ -16,7 +16,8 @@ internal static class NativeObjectApproachPath
     internal static List<(int X, int Y)>? Find(
         Snapshot snapshot,
         LevelGeometrySnapshot geometry,
-        ObjectSnapshot chest, bool pickup = false, bool allowClosedDoors = false, bool ignoreActors = false, bool visibleActorsOnly = false)
+        ObjectSnapshot chest, bool pickup = false, bool allowClosedDoors = false, bool ignoreActors = false, bool visibleActorsOnly = false,
+        bool preferCover = false)
     {
         var player = snapshot.Players.Single();
         var blocked = geometry.BlockedCells.Concat(geometry.StaticObjectBlockedCells).ToHashSet();
@@ -38,10 +39,14 @@ internal static class NativeObjectApproachPath
         var origin = player.PositionY * geometry.Width + player.PositionX;
         if ((uint)player.PositionX >= geometry.Width || (uint)player.PositionY >= geometry.Height)
             return null;
+        var exposure = preferCover ? ExposedCells(snapshot, player, geometry) : null;
         var parents = new Dictionary<int, int> { [origin] = -1 };
-        var queue = new Queue<int>();
-        queue.Enqueue(origin);
-        while (queue.TryDequeue(out var cell)) {
+        var distances = new Dictionary<int, int> { [origin] = 0 };
+        var queue = new PriorityQueue<int, (int Cost, int Order)>();
+        var order = 0;
+        queue.Enqueue(origin, (0, order++));
+        while (queue.TryDequeue(out var cell, out var priority)) {
+            if (priority.Cost != distances[cell]) continue;
             var x = cell % geometry.Width;
             var y = cell / geometry.Width;
             if (IsInRange(x, y, chest.PositionX, chest.PositionY, pickup)) {
@@ -57,13 +62,33 @@ internal static class NativeObjectApproachPath
                 if ((uint)nextX >= geometry.Width || (uint)nextY >= geometry.Height)
                     continue;
                 var next = nextY * geometry.Width + nextX;
-                if (blocked.Contains(next) || parents.ContainsKey(next))
-                    continue;
-                parents.Add(next, cell);
-                queue.Enqueue(next);
+                if (blocked.Contains(next)) continue;
+                var cost = priority.Cost + 1 + (exposure?.GetValueOrDefault(next) ?? 0);
+                if (distances.TryGetValue(next, out var currentCost) && currentCost <= cost) continue;
+                parents[next] = cell;
+                distances[next] = cost;
+                queue.Enqueue(next, (cost, order++));
             }
         }
         return null;
+    }
+
+    /** Keep a longer sheltered approach available while the direct route crosses a visible pack. */
+    private static Dictionary<int, int> ExposedCells(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry)
+    {
+        var costs = new Dictionary<int, int>();
+        foreach (var monster in snapshot.Monsters) {
+            if (!monster.Alive || monster.IsPlayerMinion || monster.SneakHidden || monster.LevelId != player.LevelId
+                || !AuthoritativeMonsterPresentationVisibility.IsVisible(monster, player.LevelId, geometry,
+                    player.PositionX, player.PositionY, player.LightRadius)) continue;
+            var tile = NativeMeleePursuit.Future(monster);
+            for (var y = Math.Max(0, tile.Y - 2); y <= Math.Min(geometry.Height - 1, tile.Y + 2); y++)
+                for (var x = Math.Max(0, tile.X - 2); x <= Math.Min(geometry.Width - 1, tile.X + 2); x++) {
+                    var cell = y * geometry.Width + x;
+                    costs[cell] = costs.GetValueOrDefault(cell) + 8;
+                }
+        }
+        return costs;
     }
 
     /** Reveal a distant stair approach with short ordinary walks, without consulting unseen monster rows. */
