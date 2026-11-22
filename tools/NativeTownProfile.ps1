@@ -78,7 +78,7 @@ function Get-CathedralNativeTownProfile([string]$Directory, [string]$Session) {
         $townFileName, 'cathedral-native-class-progression-playtest.json',
         'content', 'native_cathedral_population', 'native_cathedral_runtime', 'native_town_geometry', 'sessions')
     # Since batch 2.1 an all-class profile may carry its Catacombs metadata; contentManifestHash binds it.
-    if ($allClass) { $rootEntries += @('native_catacombs_population', 'native_caves_population', 'native_hell_population', 'native_cathedral_quests') }
+    if ($allClass) { $rootEntries += @('native_catacombs_population', 'native_caves_population', 'native_hell_population', 'native_cathedral_quests', 'native_catacombs_quests', 'native_quest_set_levels') }
     foreach ($entry in Get-ChildItem -LiteralPath $root -Force -ErrorAction Stop) {
         if ($entry.Name -notin $rootEntries -or $entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
             throw 'The native Town profile root contains an unexpected entry.'

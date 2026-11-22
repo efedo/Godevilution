@@ -226,7 +226,7 @@ if ($nativeClassPhase -and ((-not $Headless -and $AcceptancePhase -cne 'NativeDe
     }
     throw 'Native class acceptance requires its explicit class profile and automated headless cohort session.'
 }
-if (($cathedralClassNative -or $cathedralNativeTown) -and (($AcceptancePhase -and -not ($nativeClassPhase -or $nativeMultiplayerPhase -or $AcceptancePhase -cin @('TownCapture', 'PresentationCapture'))) -or $SessionMenuAcceptance -or $PersistenceMode -cne 'cohort' -or
+if (($cathedralClassNative -or $cathedralNativeTown) -and (($AcceptancePhase -and -not ($nativeClassPhase -or $questJourney -or $nativeMultiplayerPhase -or $AcceptancePhase -cin @('TownCapture', 'PresentationCapture'))) -or $SessionMenuAcceptance -or $PersistenceMode -cne 'cohort' -or
     ($CharacterClassId -ge 0 -and $CharacterClassId -notin @(0, 1, 2)))) {
     throw 'Class-bound native profiles require a direct single-player Warrior, Rogue or Sorcerer cohort launch or their explicit acceptance phases.'
 }
