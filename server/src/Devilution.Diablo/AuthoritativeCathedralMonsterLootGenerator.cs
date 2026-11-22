@@ -35,6 +35,7 @@ public sealed record AuthoritativeCathedralMonsterLootRequest(
 {
     internal Devilution.Domain.NativeQuestMode? CampaignMode { get; init; }
     internal bool GharbadGift { get; init; }
+    internal bool ReplacesLootWithBrain { get; init; }
 }
 
 /** Detached result of one bounded ordinary Cathedral death-time loot branch. */
@@ -160,7 +161,10 @@ public static class AuthoritativeCathedralMonsterLootGenerator
         }
 
         int selectedNativeItemIndex;
-        if (request.IsUnique) {
+        if (request.ReplacesLootWithBrain) {
+            // items.cpp SpawnItem: the single-player Brain replaces even a no-drop monster's normal roll.
+            selectedNativeItemIndex = AuthoritativeCavesQuests.Brain;
+        } else if (request.IsUnique) {
             selectedNativeItemIndex = SelectUniqueItem(random, effectiveMonsterLevel, request);
         } else {
             if (request.MonsterCatalog.HasNoDrop(request.MonsterId))
@@ -195,7 +199,7 @@ public static class AuthoritativeCathedralMonsterLootGenerator
             random.State,
             request.PositionX,
             request.PositionY,
-            request.IsUnique,
+            request.IsUnique || request.ReplacesLootWithBrain,
             PreGenerate: false,
             Player: request.Player);
         var worldResult = AuthoritativeCathedralThemeItemWorldGenerator.CreateSelectedItem(

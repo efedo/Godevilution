@@ -300,6 +300,8 @@ public sealed class AuthoritativeItemCatalog
 
     /** Non-null only on the explicit, validated native population overlay. */
     internal AuthoritativeNativeGoldStackMetadata? NativeGoldStackMetadata { get; private set; }
+    internal bool HasNativeCathedralQuestBindings { get; private set; }
+    internal bool HasNativeCavesQuestBindings { get; private set; }
 
     public AuthoritativeItemCatalog(
         IEnumerable<AuthoritativeItemDefinition> definitions,
@@ -1074,7 +1076,9 @@ public sealed class AuthoritativeItemCatalog
     internal AuthoritativeItemCatalog WithNativePopulationOverlay(
         IReadOnlyDictionary<uint, AuthoritativeItemDefinition> replacements,
         AuthoritativeNativeGoldStackMetadata goldStackMetadata,
-        IReadOnlyList<AuthoritativeItemDefinition>? additions = null)
+        IReadOnlyList<AuthoritativeItemDefinition>? additions = null,
+        bool withCavesQuestBindings = false,
+        bool withCathedralQuestBindings = false)
     {
         ArgumentNullException.ThrowIfNull(replacements);
         ArgumentNullException.ThrowIfNull(goldStackMetadata);
@@ -1108,6 +1112,8 @@ public sealed class AuthoritativeItemCatalog
             || !AuthoritativeItemClassification.IsGold(goldDefinition))
             throw new InvalidDataException("Native Gold metadata does not match the selected overlay item definition.");
         result.NativeGoldStackMetadata = goldStackMetadata;
+        result.HasNativeCathedralQuestBindings = HasNativeCathedralQuestBindings || withCathedralQuestBindings;
+        result.HasNativeCavesQuestBindings = HasNativeCavesQuestBindings || withCavesQuestBindings;
         return result;
     }
 

@@ -12,6 +12,9 @@ public sealed partial class DiabloWorldCommandProcessor
         if (!world.OwnsNativePopulationLevel(value.LevelId))
             return false;
         switch (value.NativeObjectId) {
+        case AuthoritativeCavesQuests.MushroomPatch when value.QuestId == AuthoritativeCavesQuests.Mushroom:
+            result = OperateMushroomPatch(player, value, participants, applyEffects);
+            return true;
         case AuthoritativeCathedralQuestFloor.SignChest:
             result = OperateInnSignChest(player, value, participants, applyEffects);
             return true;

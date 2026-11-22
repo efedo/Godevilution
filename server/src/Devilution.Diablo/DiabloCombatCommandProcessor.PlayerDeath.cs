@@ -827,7 +827,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 ? 0 : nativeTrap ? GetNativeTrapExperienceReward(player, target)
                     : GetEffectiveMonsterExperienceReward(target);
             var resources = DiabloPlayerProgression.PreviewExperienceResources(player, nativeExperienceReward.Value, experience);
-            nativeLoot = world.PrepareCathedralDeathLoot(target, player, lootPlayers,
+            nativeLoot = PrepareNativeMonsterLoot(target, player, lootPlayers,
                 new(true, false, resources.Mana, resources.Life));
             // Native MonsterDeath grants experience before HP0, reseed and SpawnLoot.
             // The prepared context previews level-up resources while validation remains non-mutating.
@@ -914,7 +914,7 @@ public sealed partial class DiabloCombatCommandProcessor
         target.BeginDeathAnimation();
         TriggerFallenFear(target);
 
-        CompleteCathedralQuestOnDeath(target);
+        CompleteCathedralQuestOnDeath(target, player);
         AdvanceQuestForMonsterDefeat(player, target);
         if (target.IsDiablo) {
             world.VictoryTriggered = true;

@@ -167,6 +167,10 @@ public sealed class NativeSetupTests : IDisposable
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         NativeCampaignCatacombsTests.WriteSyntheticMaps(profile);
         Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        File.Delete(Path.Combine(questRoot, Devilution.Data.NativeCampaignContent.AnvilAsset));
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        NativeCampaignCathedralTests.WriteQuestPack(profile);
+        Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         var town = Path.GetDirectoryName(NativeSetupBuilder.ResourceToFile(repository, state.TownerPack))!;
         NativeSetupWorldArtFixture.WriteTownCatalog(town, "catalog.json", includeWounded: false);
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));

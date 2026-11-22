@@ -81,6 +81,7 @@ public sealed class NativeSetupProfilePublicationTests : IDisposable
         CavesMetadataTestFixture.WriteSidecar(profile);
         HellMetadataTestFixture.WriteSidecar(profile);
         NativeCampaignCathedralTests.WriteQuestPack(profile);
+        NativeCampaignCatacombsTests.WriteSyntheticMaps(profile);
         return profile;
     }
 
@@ -93,8 +94,10 @@ public sealed class NativeSetupProfilePublicationTests : IDisposable
         }).ToArray();
         var audioFixture = NativeSetupAudioFixture.Write(root);
         var movieFixture = NativeSetupMovieFixture.Write(root);
+        var catacombsQuestFingerprint = AuthoritativeCatacombsQuestAssets.LoadDirectory(
+            Path.Combine(published, AuthoritativeCatacombsQuestAssets.DirectoryName)).Fingerprint;
         var state = new NativeSetupState(NativeSetupFingerprint.SchemaVersion, new string('a', 64), "DIABDAT.MPQ",
-            published, ContentHash, catalogs[0], catalogs[1], catalogs[2], catalogs[3], catalogs[4], catalogs[5], catalogs[6], CavesMetadataTestFixture.Metadata.Fingerprint, HellMetadataTestFixture.Metadata.Fingerprint, NativeSetupUiFixture.Write(root), audioFixture.Resource, audioFixture.PackId, movieFixture.Resource, movieFixture.PackId);
+            published, ContentHash, catalogs[0], catalogs[1], catalogs[2], catalogs[3], catalogs[4], catalogs[5], catalogs[6], CavesMetadataTestFixture.Metadata.Fingerprint, HellMetadataTestFixture.Metadata.Fingerprint, NativeSetupUiFixture.Write(root), audioFixture.Resource, audioFixture.PackId, movieFixture.Resource, movieFixture.PackId, catacombsQuestFingerprint);
         File.WriteAllText(Path.Combine(setup, NativeSetupBuilder.StateFileName), JsonSerializer.Serialize(state,
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         return state;

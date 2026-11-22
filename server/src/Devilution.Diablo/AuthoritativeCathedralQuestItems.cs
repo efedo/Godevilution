@@ -7,14 +7,20 @@ internal static class AuthoritativeCathedralQuestItems
     internal const uint CleaverStableId = 2194, SignStableId = 2136, CrestStableId = 116;
 
     internal static AuthoritativeItemCatalog Bind(AuthoritativeItemCatalog items,
-        AuthoritativeCathedralThemeItemCatalog source, AuthoritativeCathedralNativeItemSidecars sidecars)
+        AuthoritativeCathedralThemeItemCatalog source, AuthoritativeCathedralNativeItemSidecars sidecars,
+        bool cathedralQuests)
     {
+        // Older profiles without this footprint could not award the Cleaver.
+        if (!cathedralQuests && !sidecars.Footprints.ContainsKey(Cleaver))
+            return items;
         var cleaver = Definition(Cleaver, CleaverStableId, "butchers_cleaver_base", ["Axe"]);
-        var sign = Definition(Sign, SignStableId, "tavern_sign", ["Misc", "Quest"]);
-        var crest = Definition(Crest, CrestStableId, "harlequin_crest", ["Armor", "Helmet"]);
-        return items.WithNativePopulationOverlay(new Dictionary<uint, AuthoritativeItemDefinition> {
-            [SignStableId] = sign, [CrestStableId] = crest,
-        }, items.NativeGoldStackMetadata!, [cleaver]);
+        var replacements = new Dictionary<uint, AuthoritativeItemDefinition>();
+        if (cathedralQuests) {
+            replacements[SignStableId] = Definition(Sign, SignStableId, "tavern_sign", ["Misc", "Quest"]);
+            replacements[CrestStableId] = Definition(Crest, CrestStableId, "harlequin_crest", ["Armor", "Helmet"]);
+        }
+        return items.WithNativePopulationOverlay(replacements, items.NativeGoldStackMetadata!, [cleaver],
+            withCathedralQuestBindings: cathedralQuests);
 
         AuthoritativeItemDefinition Definition(int index, uint id, string symbol, string[] tags)
         {
@@ -37,13 +43,17 @@ internal static class AuthoritativeCathedralQuestItems
 
     internal static IEnumerable<AuthoritativeCathedralItemContentBinding> Bindings(AuthoritativeItemCatalog items)
     {
-        if (!items.TryGet(CleaverStableId, out var cleaver) || cleaver.NativeItemIndex != Cleaver) yield break;
-        yield return Binding(cleaver);
+        if (!items.HasNativeCathedralQuestBindings) yield break;
+        yield return Binding(items.GetRequired(CleaverStableId));
         yield return Binding(items.GetRequired(SignStableId));
         yield return Binding(items.GetRequired(CrestStableId));
-
-        static AuthoritativeCathedralItemContentBinding Binding(AuthoritativeItemDefinition item)
-            => new(item.NativeItemIndex, item.ItemId, item.StableSymbol, item.InventoryWidth, item.InventoryHeight,
-                DiabloItemSpellSourceKind.None, DiabloItemActionKind.None);
     }
+
+    internal static AuthoritativeCathedralItemContentBinding? CarriedCleaver(AuthoritativeItemCatalog items)
+        => items.TryGet(CleaverStableId, out var cleaver) && cleaver.NativeItemIndex == Cleaver
+            ? Binding(cleaver) : null;
+
+    private static AuthoritativeCathedralItemContentBinding Binding(AuthoritativeItemDefinition item)
+        => new(item.NativeItemIndex, item.ItemId, item.StableSymbol, item.InventoryWidth, item.InventoryHeight,
+            DiabloItemSpellSourceKind.None, DiabloItemActionKind.None);
 }

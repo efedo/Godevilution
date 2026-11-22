@@ -22,7 +22,7 @@ public sealed partial class DiabloCombatCommandProcessor
         var quest = world.Quests[questId];
         var message = target.DialogueMessageId;
         if (message == 21 && quest.Variable1 == 3) {
-            StartCombat();
+            StartCombat(activate: false);
             return false;
         }
         if (target.DialogueState != AuthoritativeMonsterDialogueState.Unspecified) return true;
@@ -32,7 +32,7 @@ public sealed partial class DiabloCombatCommandProcessor
             if (!visible || stillSpeaking) return true;
             quest.Variable1 = message == 22 ? 3 : 5;
             if (message == 22) world.ResyncNativeBanner();
-            StartCombat();
+            StartCombat(activate: true);
             return false;
         }
         if (visible) return true;
@@ -47,16 +47,22 @@ public sealed partial class DiabloCombatCommandProcessor
         target.DialogueState = AuthoritativeMonsterDialogueState.Inquiring;
         return true;
 
-        void StartCombat()
+        void StartCombat(bool activate)
         {
             target.DialogueMessageId = 0;
             target.DialogueState = AuthoritativeMonsterDialogueState.Combat;
-            target.RestoreActiveForTicks(byte.MaxValue);
+            if (activate) target.RestoreActiveForTicks(byte.MaxValue);
         }
     }
 
+    // monsters.cpp SnotSpilAi runs FallenAi only while visible, even after dialogue has cleared.
+    private bool IsSnotspillAiSuppressed(AuthoritativeCombatTarget target, bool visible)
+        => CathedralDialogueQuestId(target) == AuthoritativeCathedralQuestFloor.SignId
+            && world.CathedralQuestSites(target.LevelId)?.Floor.Sign is not null
+            && (!visible || world.Quests[AuthoritativeCathedralQuestFloor.SignId].Variable1 != 3);
+
     // quests.cpp CheckQuestKill.
-    private void CompleteCathedralQuestOnDeath(AuthoritativeCombatTarget target)
+    private void CompleteCathedralQuestOnDeath(AuthoritativeCombatTarget target, AuthoritativePlayerState player)
     {
         if (world.CathedralQuestSites(target.LevelId) is null) return;
         var questId = target.NativeInitialization?.Binding.NativeUniqueId switch {
@@ -68,5 +74,8 @@ public sealed partial class DiabloCombatCommandProcessor
         quest.Progress = quest.RequiredProgress;
         quest.Active = false;
         quest.Completed = true;
+        var speech = questId == AuthoritativeNativeCampaign.Butcher
+            ? "TheSpiritsOfTheDeadAreNowAvenged" : "ImNotImpressed";
+        world.NativeAudio?.ScheduleLocal(DiabloNativeAudioCatalog.Hero(player.CharacterClassId, speech), player, 30);
     }
 }

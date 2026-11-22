@@ -10,7 +10,8 @@ public sealed partial class DiabloWorldCommandProcessor
     private DiabloWorldIntentResult? TalkToOgden(AuthoritativePlayerState player,
         AuthoritativeTownerGreetingDefinition greeting, IReadOnlyList<AuthoritativePlayerState> participants)
     {
-        if (!world.Quests.TryGetValue(AuthoritativeCathedralQuestFloor.SignId, out var sign)
+        if (world.NativeCampaign?.CathedralQuestsEnabled != true
+            || !world.Quests.TryGetValue(AuthoritativeCathedralQuestFloor.SignId, out var sign)
             || string.IsNullOrEmpty(sign.CompletionUniqueIdentity))
             return null;
         if (!player.HasVisitedLevel(1))
@@ -46,7 +47,7 @@ public sealed partial class DiabloWorldCommandProcessor
         if (index < 0) return null;
         // SpawnUnique uses GetSuperItemSpace at Ogden.position + SouthWest.
         var lootRandom = new AuthoritativeLegacyRandom(random.State);
-        var position = FindOgdenCrestPosition(greeting.PositionX, greeting.PositionY + 1, participants, lootRandom);
+        var position = FindTownQuestUniquePosition(greeting.PositionX, greeting.PositionY + 1, participants, lootRandom);
         if (position is { } drop) {
             var (seed, crest) = world.CreateNativeOgdenCrest(drop.X, drop.Y, lootRandom, player);
             world.SetWorldItem(new(AllocateWorldItemEntityId(participants), player.LevelId, drop.X, drop.Y, seed,
@@ -62,7 +63,7 @@ public sealed partial class DiabloWorldCommandProcessor
 
     // items.cpp GetItemSpace and GetSuperItemSpace: draw once even if the
     // surrounding nine cells are blocked, then search successive squares in row order.
-    private (int X, int Y)? FindOgdenCrestPosition(int x, int y,
+    private (int X, int Y)? FindTownQuestUniquePosition(int x, int y,
         IReadOnlyList<AuthoritativePlayerState> participants, AuthoritativeLegacyRandom random)
     {
         var candidates = new List<(int X, int Y)>();

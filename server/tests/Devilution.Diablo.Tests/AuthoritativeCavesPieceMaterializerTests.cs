@@ -75,7 +75,7 @@ public sealed class AuthoritativeCavesPieceMaterializerTests
     public void AnvilFixtureCannotReferenceAnAbsentL3Record()
     {
         var anvil = Words("levels/l3data/anvil.dun"); anvil[2] = 157;
-        Assert.Throws<InvalidDataException>(() => AuthoritativeCavesGenerator.GenerateAnvilFixture(879635115, AuthoritativeCavesEntry.Main, anvil));
+        Assert.Throws<InvalidDataException>(() => AuthoritativeCavesGenerator.GenerateWithAnvil(879635115, AuthoritativeCavesEntry.Main, anvil));
     }
 
     private static byte[] SyntheticTil()
@@ -90,7 +90,7 @@ public sealed class AuthoritativeCavesPieceMaterializerTests
         var expectedTiles = Words($"diablo/{depth}-{seed}.dun").Skip(2).Take(1600).ToArray();
         Assert.All(expectedTiles, tile => Assert.InRange(tile, (ushort)1, (ushort)156));
         if (depth == 9) Assert.Contains((ushort)156, expectedTiles); // Warp uses the last real TIL record.
-        var result = anvil ? AuthoritativeCavesGenerator.GenerateAnvilFixture(seed, AuthoritativeCavesEntry.Main, Words("levels/l3data/anvil.dun"))
+        var result = anvil ? AuthoritativeCavesGenerator.GenerateWithAnvil(seed, AuthoritativeCavesEntry.Main, Words("levels/l3data/anvil.dun"))
             : AuthoritativeCavesGenerator.Generate(depth, seed, AuthoritativeCavesEntry.Main);
         Assert.Equal(expectedTiles, result.MegaTiles);
         var catalog = AuthoritativeDunPieceCatalog.LoadTil("l3.til", til);

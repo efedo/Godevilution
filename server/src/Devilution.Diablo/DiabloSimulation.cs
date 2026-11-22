@@ -1030,7 +1030,8 @@ public sealed partial class DiabloSimulation
         if (result.Succeeded)
             RefreshAuthoredDialogueTargets();
         if (result.Succeeded && intent is DiabloTalkToTownerIntent { TownerId: 6 }
-            && WorldState.HasNativeCathedralItems)
+            && WorldState.HasNativeCathedralItems
+            && !result.Events.Any(value => value.QuestId == AuthoritativeCavesQuests.Mushroom))
             storeCommands.Execute(player, new DiabloOpenStoreIntent(storeCommands.NativeWitchStoreId), appliedTick);
         return result;
     }

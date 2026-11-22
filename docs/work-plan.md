@@ -203,7 +203,7 @@ Batch contracts are in [the quest campaign plan](ai/quest-campaign-plan.md). Q1 
 - Q2. Cathedral quests implemented in the opt-in campaign. The two seeded sign-branch journeys and fresh-host checks are pending.
 - Q3. Native Magic Rock, Halls of the Blind, Valor, Zhar and the Chamber of Bone entrance implemented. Catacombs milestone journey pending.
 - Q4. Set levels: Leoric's tomb, Poisoned Water, Chamber of Bone, with exact returns.
-- Q5. Caves quests: Anvil of Fury, Black Mushroom.
+- Q5. Anvil of Fury and Black Mushroom wired into the Caves campaign. Live milestone pending.
 - Q6. Hell side quests: Warlord of Blood, Lachdanan.
 - Q7. Lazarus, the Vile Betrayer lair and the L15 gate.
 - Q8. Diablo, ending and the normal-launch Town-to-Diablo exit.

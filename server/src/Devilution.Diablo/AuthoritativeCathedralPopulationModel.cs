@@ -83,6 +83,8 @@ public sealed class AuthoritativeCathedralPopulationParameters
     internal AuthoritativeHellPopulationLayout? HellLayout { get; init; }
     internal AuthoritativeCatacombsQuestLayout? CatacombsQuests { get; init; }
     internal AuthoritativeCatacombsRectangle CatacombsSetPiece { get; init; }
+    internal bool MushroomPatch { get; init; }
+    internal bool MultiplayerQuests { get; init; }
     private static readonly int[] SkeletonTypes = [8, 9, 10, 11, 20, 21, 22, 23, 24, 25, 26, 27];
 
     public AuthoritativeCathedralPopulationParameters(

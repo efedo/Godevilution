@@ -166,6 +166,7 @@ public sealed class NativeTownLauncherContractTests
     [Theory(SkipUnless = nameof(IsWindows), Skip = "Uses the Windows PowerShell launcher runtime.")]
     [InlineData("Combat", 19)]
     [InlineData("Cathedral", 20)]
+    [InlineData("Caves", 22)]
     public void QuestStageLauncherAcceptsOtherStageEvidenceAndRequiresAFreshHost(string stage, int schema)
     {
         var launcherPath = Path.Combine(FindRepositoryRoot(), "tools/test-godot-native-depth-progression.ps1");
@@ -188,8 +189,9 @@ public sealed class NativeTownLauncherContractTests
                     param($AcceptancePhase, $SessionDirectory, $QuestStage, $QuestMode, $QuestSeed, $QuitAfterSeconds, $TestParticipantPath)
                     $case.Calls++
                     $journey = $AcceptancePhase -eq 'NativeQuestJourney'
-                    if ($journey -and $QuestStage -in @('Cathedral', 'Catacombs')) {
-                        if ([IO.Path]::GetFileName($TestParticipantPath) -ne 'warrior-l8.json') { throw 'The quest stage lost its combat hero.' }
+                    if ($journey -and $QuestStage -in @('Cathedral', 'Catacombs', 'Caves')) {
+                        $expectedHero = if ($QuestStage -eq 'Caves') { 'warrior-l12.json' } else { 'warrior-l8.json' }
+                        if ([IO.Path]::GetFileName($TestParticipantPath) -ne $expectedHero) { throw 'The quest stage lost its combat hero.' }
                     } elseif ($TestParticipantPath) { throw 'Unexpected combat hero argument.' }
                     if ($QuestStage -eq 'Catacombs') {
                         if ($env:GODEVILUTION_NATIVE_MONSTER_PACK -ne 'test-monsters' -or
@@ -222,11 +224,16 @@ public sealed class NativeTownLauncherContractTests
                     @{ Name = 'failed resume'; JourneyPassed = $true; ResumePassed = $false; ResumeHost = 102; ExpectedCalls = 2; Pass = $false; Calls = 0 },
                     @{ Name = 'same host'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 101; ExpectedCalls = 2; Pass = $false; Calls = 0 },
                     @{ Name = 'missing host identity'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = $null; ExpectedCalls = 2; Pass = $false; Calls = 0 },
+                    @{ Name = 'Caves with Catacombs-only setup schema'; Caves = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 0; Pass = $false; Calls = 0 },
                     @{ Name = 'Catacombs setup and saved participant'; Catacombs = $true; Maps = 'test-maps'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 2; Pass = $true; Calls = 0 },
                     @{ Name = 'Catacombs with Cathedral-only setup schema'; Catacombs = $true; Schema = 20; Maps = 'test-maps'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 0; Pass = $false; Calls = 0 },
                     @{ Name = 'Catacombs with missing quest maps'; Catacombs = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 0; Pass = $false; Calls = 0 }
                 )) {
                     $sessionDirectory = Join-Path $profileRoot ('sessions/quest-test-' + [guid]::NewGuid().ToString('N'))
+                    if ($case.Caves) {
+                        $QuestStage = 'Caves'
+                        $setupState = [pscustomobject]@{ schemaVersion = 21; profileDirectory = $profileRoot }
+                    }
                     if ($case.Catacombs) {
                         $QuestStage = 'Catacombs'; $QuestSeed = 10; $QuestMode = 'full'
                         $catacombsSchema = if ($case.Schema) { $case.Schema } else { 21 }

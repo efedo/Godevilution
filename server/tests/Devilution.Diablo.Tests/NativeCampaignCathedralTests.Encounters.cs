@@ -21,14 +21,33 @@ public sealed partial class NativeCampaignCathedralTests
         var tick = 1UL;
         Enter(simulation, runtime, player, 1, ref tick);
         Enter(simulation, runtime, player, 2, ref tick);
+        simulation.WorldState.EnableNativeAudio();
         var butcher = Unique(simulation, AuthoritativeCathedralQuestFloor.ButcherUnique);
         Assert.Equal(51, butcher.NativeInitialization!.Binding.NativeTypeId);
         Assert.True(simulation.WorldState.CathedralQuestSites(2)!.Floor.Butcher is not null);
-        Defeat(simulation, runtime, player, butcher, ref tick);
+        var deathTick = Defeat(simulation, runtime, player, butcher, ref tick);
         Assert.True(simulation.WorldState.Quests[3007].Completed);
-        Assert.Single(simulation.WorldState.WorldItems.Values, item => item.State.ItemIndex == 6 && item.State.UniqueId == 0);
+        var cleaver = Assert.Single(simulation.WorldState.WorldItems.Values, item => item.State.ItemIndex == 6 && item.State.UniqueId == 0);
         Assert.DoesNotContain(butcher.EntityId, simulation.WorldState.CombatTargets.Keys);
-        ValidatePublication(simulation, player, tick);
+        VerifyDeathReply(simulation, runtime, player, deathTick, "TheSpiritsOfTheDeadAreNowAvenged");
+        ValidatePublication(simulation, player, runtime.LastAdvancedTick);
+
+        StandBy(simulation, player, cleaver.PositionX, cleaver.PositionY);
+        Assert.True(simulation.Execute(player, new DiabloPickupWorldItemIntent(cleaver.EntityId),
+            runtime.LastAdvancedTick, [player]).Succeeded);
+        var savedHero = simulation.CapturePlayerState(player);
+        var ordinary = ActivateCathedral(0, null);
+        runtime = Start(ordinary);
+        var hero = runtime.Read("quest-cathedral", value => value);
+        ordinary.Simulation.RestoreNewGameHero(hero, savedHero);
+        Assert.Null(ordinary.Simulation.WorldState.NativeCampaign);
+        tick = 1;
+        Enter(ordinary.Simulation, runtime, hero, 1, ref tick);
+        Enter(ordinary.Simulation, runtime, hero, 2, ref tick);
+        var item = Assert.Single(hero.Inventory, value => value.ItemSeed == cleaver.ItemSeed);
+        Assert.Equal((AuthoritativeCathedralQuestItems.Cleaver, AuthoritativeCathedralQuestItems.CleaverStableId),
+            (item.State.ItemIndex, item.State.StableItemId));
+        ValidatePublication(ordinary.Simulation, hero, tick);
     }
 
     [Theory]
@@ -70,6 +89,10 @@ public sealed partial class NativeCampaignCathedralTests
             Assert.Equal(3, world.Quests[3008].Variable1);
             Assert.Equal(AuthoritativeMonsterDialogueState.Combat, snotspill.DialogueState);
         } else {
+            player.PositionX = snotspill.PositionX < 55 ? 94 : 18;
+            player.PositionY = snotspill.PositionY;
+            runtime.AdvanceTo(++tick);
+            Assert.Equal(21, snotspill.DialogueMessageId);
             for (uint depth = 3; ; depth--) {
                 Enter(simulation, runtime, player, depth, ref tick);
                 if (depth == 0) break;
@@ -107,12 +130,37 @@ public sealed partial class NativeCampaignCathedralTests
         if (giveSnotspill) {
             StandBy(fresh, hero, chest.PositionX, chest.PositionY);
             Assert.False(fresh.Execute(hero, new DiabloOperateObjectIntent(chest.EntityId), ++tick, [hero]).Succeeded);
-            Assert.False(fresh.Execute(hero, new DiabloTalkToQuestIntent(3008, snotspill.EntityId), tick, [hero]).Succeeded);
+            var restoredSnotspill = fresh.WorldState.CombatTargets[snotspill.EntityId];
+            StandBy(fresh, hero, restoredSnotspill.PositionX, restoredSnotspill.PositionY);
+            Assert.InRange(Math.Max(Math.Abs(hero.PositionX - restoredSnotspill.PositionX),
+                Math.Abs(hero.PositionY - restoredSnotspill.PositionY)), 1, 1);
+            Assert.False(fresh.Execute(hero, new DiabloTalkToQuestIntent(3008, restoredSnotspill.EntityId), tick, [hero]).Succeeded);
             Assert.DoesNotContain(fresh.WorldState.WorldItems.Values, item => item.State.ItemIndex == 12);
         } else {
             Assert.DoesNotContain(fresh.Execute(hero, new DiabloTalkToTownerIntent(3), ++tick, [hero]).Events,
                 line => line.MessageId == 13);
             Assert.Single(fresh.WorldState.WorldItems.Values, item => item.State.ItemIndex == 13);
+
+            // Keep the end of BANNER11 outside vision independently of the arrival stair's position.
+            var restoredSnotspill = fresh.WorldState.CombatTargets[snotspill.EntityId];
+            hero.LevelId = restoredSnotspill.LevelId;
+            var position = (restoredSnotspill.PositionX, restoredSnotspill.PositionY);
+            hero.PositionX = position.PositionX < 55 ? 94 : 18;
+            hero.PositionY = position.PositionY;
+            restoredSnotspill.RestoreActiveForTicks(0);
+            freshRuntime.AdvanceTo(++tick);
+            Assert.Equal(AuthoritativeMonsterDialogueState.Combat, restoredSnotspill.DialogueState);
+            Assert.Equal(0, restoredSnotspill.DialogueMessageId);
+            Assert.Equal(0, restoredSnotspill.ActiveForTicks);
+
+            // A prior sighting can leave an activity window. FallenAi still must not run.
+            restoredSnotspill.RestoreActiveForTicks(200);
+            restoredSnotspill.RestoreFallenRally(20);
+            for (var step = 0; step < 12; step++)
+                freshRuntime.AdvanceTo(++tick);
+            Assert.Equal(position, (restoredSnotspill.PositionX, restoredSnotspill.PositionY));
+            Assert.Equal(position, (restoredSnotspill.FuturePositionX, restoredSnotspill.FuturePositionY));
+            Assert.Equal(20, restoredSnotspill.FallenRallyTicks);
         }
     }
 
@@ -131,13 +179,28 @@ public sealed partial class NativeCampaignCathedralTests
         Assert.False(quest.Logged);
         Talk(sim, player, gharbad, 3003, 144, tick);
         Assert.True(quest.Logged);
-        var itemCount = sim.WorldState.WorldItems.Count;
+        var initialItems = sim.WorldState.WorldItems.Keys.ToHashSet();
+        var itemCount = initialItems.Count;
         LeaveSight(145);
         Talk(sim, player, gharbad, 3003, 145, tick);
         Assert.Equal(itemCount + 1, sim.WorldState.WorldItems.Count);
         ValidatePublication(sim, player, tick);
         Assert.Equal(2, quest.Variable1);
+        var gift = Assert.Single(sim.WorldState.WorldItems.Values, item => !initialItems.Contains(item.EntityId));
+        var codec = new DiabloCohortCodec();
+        var bytes = codec.Serialize(sim.CaptureCohortState(runtime));
+        var restored = ActivateCathedral(0, null).CohortCandidateFactory!(codec.Deserialize(bytes));
+        sim = restored.Simulation;
+        runtime = restored.CreateRuntime();
+        Assert.Equal(bytes, codec.Serialize(sim.CaptureCohortState(runtime)));
+        player = runtime.Read("quest-cathedral", value => value);
+        gharbad = Unique(sim, AuthoritativeCathedralQuestFloor.GharbadUnique);
+        quest = sim.WorldState.Quests[3003];
+        StandBy(sim, player, gharbad.PositionX, gharbad.PositionY);
         Assert.False(sim.Execute(player, new DiabloTalkToQuestIntent(3003, gharbad.EntityId), tick, [player]).Succeeded);
+        var retainedGift = Assert.Single(sim.WorldState.WorldItems.Values, item => !initialItems.Contains(item.EntityId));
+        Assert.Equal((gift.EntityId, gift.ItemSeed, gift.State.StableItemId),
+            (retainedGift.EntityId, retainedGift.ItemSeed, retainedGift.State.StableItemId));
         LeaveSight(146);
         Talk(sim, player, gharbad, 3003, 146, tick);
         LeaveSight(147);
@@ -148,9 +211,11 @@ public sealed partial class NativeCampaignCathedralTests
         runtime.AdvanceTo(tick);
         Assert.Equal(5, quest.Variable1);
         Assert.Equal(AuthoritativeMonsterDialogueState.Combat, gharbad.DialogueState);
-        Defeat(sim, runtime, player, gharbad, ref tick);
+        sim.WorldState.EnableNativeAudio();
+        var deathTick = Defeat(sim, runtime, player, gharbad, ref tick);
         Assert.True(quest.Completed);
         Assert.Equal(itemCount + 2, sim.WorldState.WorldItems.Count);
+        VerifyDeathReply(sim, runtime, player, deathTick, "ImNotImpressed");
 
         void LeaveSight(int expectedMessage)
         {
@@ -249,11 +314,12 @@ public sealed partial class NativeCampaignCathedralTests
         Assert.Equal(message, Assert.Single(result.Events).MessageId);
     }
 
-    private static void Defeat(DiabloSimulation sim, AuthoritativeSimulationRuntime<AuthoritativePlayerState, DiabloGameplayEvent> runtime,
+    private static ulong Defeat(DiabloSimulation sim, AuthoritativeSimulationRuntime<AuthoritativePlayerState, DiabloGameplayEvent> runtime,
         AuthoritativePlayerState player, AuthoritativeCombatTarget target, ref ulong tick)
     {
         target.RestoreHitPointsQ6(64, target.MaxHitPointsQ6);
         player.Life = player.LifeMaximum;
+        ulong? deathTick = null;
         for (var swing = 0; swing < 30 && sim.WorldState.CombatTargets.ContainsKey(target.EntityId); swing++) {
             if (player.CombatMode != DiabloPlayerCombatMode.Stand) {
                 // Let an ordinary hit/block settle out of the monster's attack range before trying again.
@@ -266,8 +332,29 @@ public sealed partial class NativeCampaignCathedralTests
             var result = sim.Execute(player, new DiabloAttackIntent(target.EntityId), ++tick, [player]);
             Assert.True(result.Succeeded || result.Failure is DiabloRuleFailure.InvalidTarget or DiabloRuleFailure.NotAllowed,
                 $"Unexpected attack rejection {result.Failure} at tick {tick}.");
-            runtime.AdvanceTo(tick += 16);
+            var endTick = tick + 16;
+            while (tick < endTick) {
+                runtime.AdvanceTo(++tick);
+                if (target.HitPointsQ6 == 0) deathTick ??= tick;
+                if (sim.WorldState.Corpses.ContainsKey(target.EntityId))
+                    return deathTick ?? throw new InvalidOperationException("The corpse appeared before the lethal hit.");
+            }
         }
-        Assert.Contains(target.EntityId, sim.WorldState.Corpses.Keys);
+        Assert.Fail($"Native monster {target.EntityId} survived the melee encounter.");
+        return 0;
+    }
+
+    private static void VerifyDeathReply(DiabloSimulation sim,
+        AuthoritativeSimulationRuntime<AuthoritativePlayerState, DiabloGameplayEvent> runtime,
+        AuthoritativePlayerState player, ulong deathTick, string speech)
+    {
+        var voice = DiabloNativeAudioCatalog.Hero(player.CharacterClassId, speech);
+        Assert.False(string.IsNullOrEmpty(voice) || voice == "None");
+        var sound = "sfx/" + voice;
+        runtime.AdvanceTo(deathTick + 29);
+        Assert.DoesNotContain(sim.WorldState.DrainNativeAudio(player.EntityId), cue => cue.SoundId == sound);
+        runtime.AdvanceTo(deathTick + 30);
+        var reply = Assert.Single(sim.WorldState.DrainNativeAudio(player.EntityId), cue => cue.SoundId == sound);
+        Assert.Equal((deathTick + 30, player.EntityId, player.LevelId), (reply.Tick, reply.RecipientId, reply.LevelId));
     }
 }

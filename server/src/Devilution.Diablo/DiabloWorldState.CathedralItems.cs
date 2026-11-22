@@ -188,6 +188,7 @@ public sealed partial class DiabloWorldState
     internal bool IsNativeWorldItem(uint entityId) => cathedralItems?.IsBound(entityId) == true;
     internal bool CanAutoPlaceWorldItemInBelt(AuthoritativeItemState item)
         => item.InventoryWidth == 1 && item.InventoryHeight == 1 && item.StatFlag && item.ItemType != 11
+            && !IsNativeSpectralElixirLocked(item)
             && cathedralItems?.Profile.ItemCatalog.Items.Any(row => row.NativeItemIndex == item.ItemIndex && row.Usable) == true;
     internal bool HasNativeItemLevel(uint levelId) => cathedralItems?.HasLevel(levelId) == true;
     internal bool HasWorldItemCapacity(uint levelId) => !HasNativeItemLevel(levelId) || cathedralItems!.HasFreeSlot(levelId);
@@ -234,7 +235,7 @@ public sealed partial class DiabloWorldState
         AuthoritativeCombatTarget target, AuthoritativePlayerState player,
         IReadOnlyList<AuthoritativePlayerState> players,
         AuthoritativeCathedralThemeItemPlayerContext? lootPlayer = null,
-        bool gharbadGift = false)
+        bool gharbadGift = false, bool replacesLootWithBrain = false, uint? lootSeed = null)
     {
         if (!HasNativeItemLevel(target.LevelId))
             return null;
@@ -246,7 +247,7 @@ public sealed partial class DiabloWorldState
         if (target.IsUnique && unique is null)
             throw new InvalidDataException("Native item death requires its exact unique definition.");
         var participants = players.Count == 0 ? new[] { player } : players;
-        var seed = target.MonsterItemSeed;
+        var seed = lootSeed ?? target.MonsterItemSeed;
         var offset = gharbadGift ? 1 : 0;
         if (gharbadGift) {
             // monsters.cpp TalktoMonster discards ten draws from rndItemSeed before the first gift.
@@ -260,7 +261,7 @@ public sealed partial class DiabloWorldState
             target.IsUnique, target.IsPlayerMinion && !target.IsBerserked, unique,
             lootPlayer ?? new(true, false, player.BaseManaMaximum, player.BaseLifeMaximum)) {
             CampaignMode = CathedralQuestSites(target.LevelId) is null ? null : NativeCampaign?.Mode,
-            GharbadGift = gharbadGift,
+            GharbadGift = gharbadGift, ReplacesLootWithBrain = replacesLootWithBrain,
         });
     }
 

@@ -72,7 +72,8 @@ public static partial class AuthoritativeCathedralPopulationGenerator
             else {
                 random.Discard(1);
                 if (familyContext.IsExtended) {
-                    if (input.Depth == 9) AddSlainHero();
+                    if (input.Depth == 9 && !input.MultiplayerQuests) AddObject(96, GetRndObjLoc(5, 2));
+                    if (input.MushroomPatch) AddMushPatch();
                     if (input.Depth is 8 or 12) AddStoryBooks();
                     if (familyContext.IsHell) { AddBarrelGroups(); AddL4Goodies(); }
                     else {
@@ -142,20 +143,28 @@ public static partial class AuthoritativeCathedralPopulationGenerator
             for (var index = 0; index < count; index++)
                 AddObject(type, RequirePlacement(p => AreaAllowed(p, minX, maxX, minY, maxY)));
         }
-        // Native GetRndObjLoc/AddSlainHero. Full quest mode still places this ordinary L9 object with every quest disabled.
-        private void AddSlainHero()
+        // objects.cpp GetRndObjLoc, shared by AddSlainHero and AddMushPatch.
+        private Point GetRndObjLoc(int area, int anchorOffset)
         {
-            var area = 5;
             for (var tries = 1; tries <= input.MaximumPlacementAttempts; tries++) {
                 if (tries > 1000 && area > 1) area--;
                 var p = new Point(random.GenerateRnd(Width), random.GenerateRnd(Width));
                 if ((uint)p.X >= Width || (uint)p.Y >= Width || p.X + area > Width || p.Y + area > Width) continue;
-                if (AreaAllowed(p, 0, area - 1, 0, area - 1)) {
-                    AddObject(96, new(p.X + 2, p.Y + 2));
-                    return;
-                }
+                if (AreaAllowed(p, 0, area - 1, 0, area - 1))
+                    return new(p.X + anchorOffset, p.Y + anchorOffset);
             }
-            throw new InvalidDataException("Native L9 slain-hero placement exhausted its safety bound.");
+            throw new InvalidDataException("Native L9 object placement exhausted its safety bound.");
+        }
+
+        // objects.cpp AddMushPatch: the other three cells carry negative references.
+        private void AddMushPatch()
+        {
+            if (objectCount == Capacity) return;
+            var p = GetRndObjLoc(5, 2);
+            if (AddObject(AuthoritativeCavesQuests.MushroomPatch, p) is not { } slot) return;
+            objectRefs[Index(new(p.X - 1, p.Y - 1))] = -(slot + 1);
+            objectRefs[Index(new(p.X, p.Y - 1))] = -(slot + 1);
+            objectRefs[Index(new(p.X - 1, p.Y))] = -(slot + 1);
         }
 
         private void AddStoryBooks()

@@ -36,9 +36,17 @@ public sealed class AuthoritativeCathedralQuestPieces
     }
 
     public static ContentPack CreatePack(Func<string, byte[]> read, TsvTable? speech = null)
+        => CreatePack(read, speech, includeCaves: false);
+
+    public static ContentPack CreatePack(Func<string, byte[]> read, TsvTable? speech, bool includeCaves)
     {
         var assets = SourcePaths.Select(path => new ContentAsset(AssetPath(path), read(path))).ToArray();
         _ = new AuthoritativeCathedralQuestPieces(assets, speech);
+        if (includeCaves) {
+            var data = read(NativeCampaignContent.AnvilSource);
+            _ = AuthoritativeCavesQuests.ReadAnvil(data);
+            assets = [.. assets, new(NativeCampaignContent.AnvilAsset, data)];
+        }
         return new ContentPack(PackId, "1.0.0", speech is null ? [] : [speech], assets: assets);
     }
 

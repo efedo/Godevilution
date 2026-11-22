@@ -3,7 +3,7 @@ namespace Devilution.Diablo;
 /**
  * Quest-disabled Original Diablo L3 generation, following level_l3.cpp. Native minisets are compiled constants;
  * generation opens no archive and needs no TIL/SOL. Pass3 expands the result separately with setup-owned TIL data.
- * Anvil is always unavailable through Generate: none of its three quest branches consumes RNG or reserves tiles.
+ * The campaign selects the Anvil branch with its setup-owned DUN.
  */
 public static partial class AuthoritativeCavesGenerator
 {
@@ -24,14 +24,14 @@ public static partial class AuthoritativeCavesGenerator
         return new GenerationState(depth, dungeonSeed, entry, retainedLevelSeed, null).Run();
     }
 
-    /** The existing native 10-879635115 fixture enables Anvil. This internal comparison entry is never a runtime quest policy. */
-    internal static AuthoritativeCavesGenerationResult GenerateAnvilFixture(uint dungeonSeed, AuthoritativeCavesEntry entry,
-        ReadOnlySpan<ushort> anvilDun)
+    /** level_l3.cpp CreateL3Dungeon/PlaceAnvil: the quest branches also own the retained-seed retry path. */
+    internal static AuthoritativeCavesGenerationResult GenerateWithAnvil(uint dungeonSeed, AuthoritativeCavesEntry entry,
+        ReadOnlySpan<ushort> anvilDun, uint? retainedLevelSeed = null)
     {
         ValidateInputs(10, entry, AuthoritativeCavesGenerationPolicy.QuestDisabledOriginalDiabloStairs);
         if (anvilDun.Length < 83 || anvilDun[0] != 9 || anvilDun[1] != 9 || anvilDun.Slice(2, 81).ContainsAnyExceptInRange((ushort)0, (ushort)AuthoritativeCavesGenerationResult.NativeMegaTileCount))
-            throw new InvalidDataException("The native Anvil fixture requires its bounded 9x9 coarse DUN layer.");
-        return new GenerationState(10, dungeonSeed, entry, null, anvilDun.Slice(2, 81).ToArray()).Run();
+            throw new InvalidDataException("The native Anvil requires its bounded 9x9 coarse DUN layer.");
+        return new GenerationState(10, dungeonSeed, entry, retainedLevelSeed, anvilDun.Slice(2, 81).ToArray()).Run();
     }
 
     private static void ValidateInputs(int depth, AuthoritativeCavesEntry entry, AuthoritativeCavesGenerationPolicy policy)

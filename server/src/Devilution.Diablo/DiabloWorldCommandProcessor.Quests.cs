@@ -54,6 +54,9 @@ public sealed partial class DiabloWorldCommandProcessor
         if (townerId == 3 && TalkToOgden(player, greeting, participants) is { } ogden)
             return ogden;
 
+        if (TalkToCavesQuestTowner(player, townerId, greeting, participants) is { } cavesQuest)
+            return cavesQuest;
+
         if (townerId == HealerTownerId && player.Life > 0)
             player.Life = player.LifeMaximum;
 
@@ -817,6 +820,9 @@ public sealed partial class DiabloWorldCommandProcessor
     {
         if (!participants.Contains(player))
             participants = participants.Append(player).ToArray();
+        if (world.NativeCampaign?.CavesQuests is not null
+            && questId is AuthoritativeCavesQuests.Mushroom or AuthoritativeCavesQuests.Anvil)
+            return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
         var authoredInteraction = TryQuestTownerInteraction(
             player,
             questId,

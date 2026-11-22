@@ -1103,7 +1103,8 @@ public sealed partial class DiabloStoreCommandProcessor
             return DiabloIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
         }
 
-        if (!IsConsumableUsable(item.State))
+        // items.cpp Item::isUsable enables the Spectral Elixir after Adria has seen it.
+        if (!IsConsumableUsable(item.State) || AudioWorld?.IsNativeSpectralElixirLocked(item.State) == true)
             return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
 
         var action = ResolveItemActionKind(item.State);

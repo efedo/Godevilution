@@ -571,6 +571,8 @@ public sealed partial class DiabloCohortCodec
                 || IsOptionalNativeQueuedRangedAttackField(type, name, schema)
                 || IsOptionalCatacombsActorField(type, name, schema)
                 || IsOptionalObjectTrapMissileField(type, name)
+                // D1 omits this nullable cursor from native and pre-D1 projectiles.
+                || type == typeof(DiabloProjectileState) && name == nameof(DiabloProjectileState.AuthoredArrowDistance)
                 || IsOptionalNativeShrineField(type, name)
                 || IsOptionalNativeCorpseField(type, name)
                 || IsOptionalNativeCavesField(type, name)

@@ -25,7 +25,7 @@ param(
     # Development runs: server simulation rate for both phases; acceptance evidence uses the default 20 Hz.
     [ValidateRange(1, 200)] [int]$TickRateHz = 20,
     [switch]$TownSmoke,
-    [ValidateSet('Town', 'Cathedral', 'Catacombs')] [string]$QuestStage,
+    [ValidateSet('Town', 'Cathedral', 'Catacombs', 'Caves')] [string]$QuestStage,
     [ValidateSet('pooled', 'full')] [string]$QuestMode = 'pooled',
     [uint32]$QuestSeed = 0
 )
@@ -47,7 +47,7 @@ if ($QuestStage -eq 'Catacombs' -and $QuestMode -ne 'full') {
 if (!$QuestStage -and ($PSBoundParameters.ContainsKey('QuestMode') -or $PSBoundParameters.ContainsKey('QuestSeed'))) {
     throw '-QuestMode and -QuestSeed require -QuestStage.'
 }
-if ($QuestStage -eq 'Cathedral' -and !$PSBoundParameters.ContainsKey('QuestMode')) { $QuestMode = 'full' }
+if ($QuestStage -in @('Cathedral', 'Caves') -and !$PSBoundParameters.ContainsKey('QuestMode')) { $QuestMode = 'full' }
 if ($TownSmoke) {
     if (-not $allClass -or $Visible -or $RequireTrappedDoor -or $RequireTrappedSarcophagus -or $RequireShrine -or $RequireThemeObject) {
         throw '-TownSmoke requires the all-class Town profile, headless, without required dungeon checks.'
@@ -197,9 +197,9 @@ if ($QuestStage -or (Test-Path -LiteralPath $setupPath -PathType Leaf) -or @(
 $setupState = if ($null -ne $setup) { $setup.State } else { $null }
 $contentManifestHash = [string]$profileMetadata.contentManifestHash
 if ($QuestStage) {
-    $cathedralQuestStage = $QuestStage -eq 'Cathedral'
+    $dungeonQuestStage = $QuestStage -in @('Cathedral', 'Catacombs', 'Caves')
     $catacombsQuestStage = $QuestStage -eq 'Catacombs'
-    $minimumSchema = if ($catacombsQuestStage) { 21 } elseif ($cathedralQuestStage) { 20 } else { 19 }
+    $minimumSchema = switch ($QuestStage) { 'Caves' { 22 } 'Catacombs' { 21 } 'Cathedral' { 20 } default { 19 } }
     if ($null -eq $setupState -or $setupState.schemaVersion -lt $minimumSchema -or
         (Resolve-Path -LiteralPath $setupState.profileDirectory).ProviderPath -ne $profileRoot) {
         throw "Quest stage $QuestStage needs the current SetupOnly profile (schema $minimumSchema or newer)."
@@ -211,7 +211,7 @@ if ($QuestStage) {
         GODEVILUTION_NATIVE_UI_PACK = 'uiPack'
         GODEVILUTION_NATIVE_AUDIO_PACK = 'audioPack'
     }
-    if ($cathedralQuestStage -or $catacombsQuestStage) {
+    if ($dungeonQuestStage) {
         $stagePacks['GODEVILUTION_NATIVE_MONSTER_PACK'] = 'monsterPack'
         $stagePacks['GODEVILUTION_NATIVE_ITEM_PACK'] = 'itemPack'
         $stagePacks['GODEVILUTION_NATIVE_OBJECT_PACK'] = 'objectPack'
@@ -232,15 +232,16 @@ if ($QuestStage) {
         $env:GODEVILUTION_NATIVE_DEPTH_CAVES = if ($catacombsQuestStage) { $null } else { '1' }
         $env:GODEVILUTION_NATIVE_CATACOMBS_SEED = $null
         if (-not $catacombsQuestStage) {
-            $stageTimeout = if ($cathedralQuestStage) { 720 } else { 180 }
+            $stageTimeout = if ($dungeonQuestStage) { 720 } else { 180 }
             $arguments.QuitAfterSeconds = [Math]::Min($QuitAfterSeconds, $stageTimeout)
         }
         $arguments.QuestStage = $QuestStage
         if ($GodotExecutable) { $arguments.GodotExecutable = $GodotExecutable }
         if ($CommandTimingTrace) { $arguments.CommandTimingTrace = $true }
         $startArguments = @{}
-        if ($cathedralQuestStage -or $catacombsQuestStage) {
-            $startArguments.TestParticipantPath = Join-Path $repositoryRoot 'tools/native-test-heroes/warrior-l8.json'
+        if ($dungeonQuestStage) {
+            $heroFile = if ($QuestStage -eq 'Caves') { 'warrior-l12.json' } else { 'warrior-l8.json' }
+            $startArguments.TestParticipantPath = Join-Path $repositoryRoot "tools/native-test-heroes/$heroFile"
         }
         & $launcher @arguments @startArguments -AcceptancePhase NativeQuestJourney -QuestSeed $QuestSeed -QuestMode $QuestMode
         if ($LASTEXITCODE -ne 0) { throw "Native quest $QuestStage journey failed with exit $LASTEXITCODE." }

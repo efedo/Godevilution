@@ -27,7 +27,8 @@ public static class AuthoritativeCathedralInitialItemGenerator
 
     internal static AuthoritativeCathedralInitialItemResult Generate(
         AuthoritativeCathedralInitialItemParameters parameters,
-        AuthoritativeNativeDungeonFamilyContext familyContext)
+        AuthoritativeNativeDungeonFamilyContext familyContext,
+        Func<AuthoritativeCathedralInitialItemState[], int[], int[], AuthoritativeLegacyRandom, int>? spawnQuestItem = null)
     {
         ArgumentNullException.ThrowIfNull(parameters);
         ValidateParameters(parameters, familyContext);
@@ -69,7 +70,8 @@ public static class AuthoritativeCathedralInitialItemGenerator
                 PostDraw = true, AnimFlag = true, SelectionRegion = 2,
                 Animation = raw.Animation with { CurrentFrame = 10 },
             };
-        }
+        } else if (spawnQuestItem is not null)
+            activeItemCount = spawnQuestItem(items, activeItemIds, tileRefs, random);
         // items.cpp InitItems: L16 still consumes the discard but never calls AddInitItems.
         var itemCount = parameters.Depth < 16 ? GenerateRnd(random, 3, "AddInitItems count") + 3 : 0;
         for (var index = 0; index < itemCount; index++) {
