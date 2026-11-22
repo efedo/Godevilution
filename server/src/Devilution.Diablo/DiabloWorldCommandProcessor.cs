@@ -594,6 +594,7 @@ public sealed partial class DiabloWorldCommandProcessor
             ScheduleNativeLevelNarration(player);
         EnsureLevelEntryState(player.LevelId, player.EntityId, emitDialogue: true);
         ResyncNativeMushroom(player, participants);
+        ResyncNativeLachdanan(player, participants, firstVisit);
         player.ManaShieldActive = false;
         RemoveLevelTransitionStatuses(player);
         nativeStoreTransitionInvalidator?.Invoke(
@@ -1081,6 +1082,8 @@ public sealed partial class DiabloWorldCommandProcessor
         EnsureLevelEntryState(player.LevelId, player.EntityId, emitDialogue: true);
         if (player.LevelId == 9)
             ResyncNativeMushroom(player, players.ToArray());
+        if (player.LevelId == 15)
+            ResyncNativeLachdanan(player, players.ToArray(), firstVisit);
         player.ManaShieldActive = false;
         RemoveLevelTransitionStatuses(player);
         nativeStoreTransitionInvalidator?.Invoke(

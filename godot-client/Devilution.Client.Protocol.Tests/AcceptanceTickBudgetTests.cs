@@ -103,6 +103,23 @@ public sealed class AcceptanceTickBudgetTests
     }
 
     [Fact]
+    public void HellQuestThanksFitsTheBoundAtBothTheNativeAndFastJourneyRates()
+    {
+        // The original thanks clip is 30.57 seconds and setup rounds its 20 Hz duration to 612 updates.
+        const double clipSeconds = 30.57;
+        var budget = AcceptanceTickBudget.NativeSpeechCompletionSeconds(clipSeconds);
+        Assert.Equal(35.6, budget, precision: 2);
+        Assert.False(AcceptanceTickBudget.StageExpired(budget, 30.6, 20, 1000, 1612));
+        Assert.False(AcceptanceTickBudget.StageExpired(budget, 3.06, 200, 1000, 1612));
+        Assert.True(AcceptanceTickBudget.StageExpired(budget, 3.565, 200, 1000, 1713));
+        Assert.True(AcceptanceTickBudget.StageExpired(budget, budget, 20, 1000, 1000));
+        Assert.True(AcceptanceTickBudget.StageExpired(budget, 18, 200, 1000, 1000));
+
+        Assert.Equal(660, AcceptanceTickBudget.QuestRunWallSeconds("Hell"));
+        Assert.Equal(40, AcceptanceTickBudget.QuestRunWallSeconds("Town"));
+    }
+
+    [Fact]
     public void ReactionSummaryReportsOrderStatistics()
     {
         Assert.Null(AcceptanceTickBudget.Summarize([]));

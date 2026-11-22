@@ -4,7 +4,9 @@ public sealed partial class DiabloWorldState
 {
     internal bool CanOperateNativeThemeItem(AuthoritativeWorldObject value)
         => cathedralItems is not null && (Quests.Count == 0
-                || NativePopulationForLevel(value.LevelId)?.CatacombsQuests is not null)
+                || NativePopulationForLevel(value.LevelId)?.CatacombsQuests is not null
+                || value.NativeObjectId is 89 or 90
+                    && NativePopulationForLevel(value.LevelId)?.HellArmory is { } armory && IsHellArmoryOpen(armory))
             && NativePopulationForLevel(value.LevelId)?.CanOperateNativeThemeItem(value) == true;
 
     internal IReadOnlySet<uint> CaptureNativeThemeObjectInteractableEntityIds()

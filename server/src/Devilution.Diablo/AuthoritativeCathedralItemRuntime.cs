@@ -1309,6 +1309,8 @@ public partial class AuthoritativeCathedralItemRuntime
         if (nativeItemIndex == AuthoritativeCathedralQuestItems.Crown && contentItems is not null
             && AuthoritativeCathedralQuestItems.CarriedCrown(contentItems) is { } crown)
             return crown;
+        if (contentItems is not null && AuthoritativeHellQuestItems.CarriedItem(contentItems, nativeItemIndex) is { } hellQuestItem)
+            return hellQuestItem;
         // Older floor-scoped profiles omit higher-level vendor rows and the three
         // non-dropping Witch rows. Resolve through the same validated native content,
         // retaining IDidx for the fixed aliases rather than changing saved item identity.

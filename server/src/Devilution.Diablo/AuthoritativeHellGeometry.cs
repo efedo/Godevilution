@@ -8,6 +8,20 @@ public sealed record AuthoritativeHellGeometry(
 
 public static class AuthoritativeHellGeometryMaterializer
 {
+    // objects.cpp ObjChangeMap copies from the replacement layer with inclusive end coordinates.
+    internal static AuthoritativeLevel OpenArmory(AuthoritativeHellPopulationResult fresh)
+    {
+        var closed = fresh.Geometry.GenerationResult;
+        var area = closed.SetPiece;
+        var opened = closed.MegaTiles.ToArray();
+        for (var y = area.Y; y <= area.Y + area.Height; y++)
+            for (var x = area.X; x <= area.X + area.Width; x++)
+                opened[y * 40 + x] = closed.ReplacementMegaTiles[y * 40 + x];
+        var geometry = Materialize(fresh.Geometry.Level.LevelId, closed with { MegaTiles = opened },
+            fresh.Metadata, fresh.Geometry.Level.StableSymbol).Level;
+        return AuthoritativeCathedralDoors.CopyLevel(geometry, special: [], automapTiles: opened);
+    }
+
     public static AuthoritativeHellGeometry Materialize(uint levelId, AuthoritativeHellGenerationResult generation,
         AuthoritativeHellPopulationMetadata metadata, string stableSymbol,
         AuthoritativeHellGenerationPolicy policy = AuthoritativeHellGenerationPolicy.QuestDisabledOriginalDiabloStairs)

@@ -85,7 +85,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 }
                 continue;
             }
-            if (AdvanceCathedralQuestDialogue(target, players))
+            if (AdvanceCathedralQuestDialogue(target, players) || AdvanceHellQuestDialogue(target, players, events))
                 continue;
             ApplyNativeMonsterRegeneration(target, rules.MonsterRegenerationLevelDivisor);
             if (target.NativeAi == "Rhino" && target.NativeAiVars is { Charging: true })

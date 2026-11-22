@@ -138,6 +138,7 @@ public sealed partial class DiabloWorldCommandProcessor
                 itemState);
             world.RemoveWorldItem(itemEntityId, itemState);
             ApplyCatacombsQuestPickup(player, itemState);
+            PickUpNativeHellQuestItem(player, itemState);
             return DiabloWorldIntentResult.Accepted;
         }
 
@@ -339,6 +340,7 @@ public sealed partial class DiabloWorldCommandProcessor
     private void ApplyItemQuestEffects(AuthoritativePlayerState player, AuthoritativeItemState itemState)
     {
         ApplyCatacombsQuestPickup(player, itemState);
+        PickUpNativeHellQuestItem(player, itemState);
         if (items is null || itemQuestEffects is null)
             return;
 

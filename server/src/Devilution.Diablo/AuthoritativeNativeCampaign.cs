@@ -20,6 +20,7 @@ internal sealed class AuthoritativeNativeCampaign
     private readonly bool multiplayer;
     internal DiabloGameMode GameMode => multiplayer ? DiabloGameMode.Multiplayer : DiabloGameMode.SinglePlayer;
     internal AuthoritativeCavesQuests? CavesQuests { get; set; }
+    internal AuthoritativeHellQuestSpeech? HellQuestSpeech { get; set; }
 
     internal AuthoritativeNativeCampaign(uint gameSeed, NativeQuestMode mode, DiabloGameMode gameMode)
         : this(CreateDungeonSeeds(gameSeed), mode, gameMode)
@@ -70,6 +71,8 @@ internal sealed class AuthoritativeNativeCampaign
                 AuthoritativeCathedralQuestFloor.GharbadId when cathedralQuestContent => "native-cathedral-unique-000",
                 AuthoritativeCathedralQuestFloor.SignId when cathedralQuestContent => "native-cathedral-unique-003",
                 AuthoritativeCatacombsQuestAssets.Zhar when CatacombsQuestsEnabled => AuthoritativeCatacombsQuestAssets.ZharIdentity,
+                AuthoritativeHellQuests.Lachdanan when HellQuestSpeech is not null => AuthoritativeHellQuests.UniqueIdentity(AuthoritativeHellQuests.LachdananUnique),
+                AuthoritativeHellQuests.Warlord when HellQuestSpeech is not null => AuthoritativeHellQuests.UniqueIdentity(AuthoritativeHellQuests.WarlordUnique),
                 _ => "",
             })).ToArray();
 

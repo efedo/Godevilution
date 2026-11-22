@@ -132,6 +132,11 @@ public sealed partial class DiabloWorldCommandProcessor
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
         }
 
+        if (world.IsNativeHellQuestActor(target))
+            return questId == AuthoritativeHellQuests.Lachdanan
+                ? TalkToLachdanan(player, target, quest, participants)
+                : DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed); // Warlord speaks on sight.
+
         if (questId is AuthoritativeCathedralQuestFloor.SignId or AuthoritativeCathedralQuestFloor.GharbadId
             && world.CathedralQuestSites(target.LevelId) is { } sites)
             return TalkToCathedralQuestMonster(player, target, quest, sites, participants);

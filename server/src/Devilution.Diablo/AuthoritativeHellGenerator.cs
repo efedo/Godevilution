@@ -16,12 +16,16 @@ public static partial class AuthoritativeHellGenerator
     public static AuthoritativeHellGenerationResult Generate(int depth, uint dungeonSeed, AuthoritativeHellEntry entry,
         AuthoritativeHellSetPieceCatalog? setPieces = null, uint? retainedLevelSeed = null,
         AuthoritativeHellGenerationPolicy policy = AuthoritativeHellGenerationPolicy.QuestDisabledOriginalDiabloStairs)
+        => GenerateCampaign(depth, dungeonSeed, entry, setPieces, retainedLevelSeed, policy, warlord: false);
+
+    internal static AuthoritativeHellGenerationResult GenerateCampaign(int depth, uint dungeonSeed, AuthoritativeHellEntry entry,
+        AuthoritativeHellSetPieceCatalog? setPieces, uint? retainedLevelSeed, AuthoritativeHellGenerationPolicy policy, bool warlord)
     {
         ValidateInputs(depth, entry, policy);
         if (depth == 16 && setPieces is null) throw new InvalidDataException("L16 requires setup-owned Diablo quad inputs.");
         // Playable quest-disabled runs open the L15 pentagram without completing Betrayer.
         // Literal native comparisons retain the original quest-gated default policy.
-        return new GenerationState(depth, dungeonSeed, entry, setPieces, retainedLevelSeed, false, false,
+        return new GenerationState(depth, dungeonSeed, entry, setPieces, retainedLevelSeed, warlord, false,
             policy == AuthoritativeHellGenerationPolicy.QuestDisabledOpenHellStairs).Run();
     }
 
@@ -85,7 +89,7 @@ public static partial class AuthoritativeHellGenerator
             if (depth != 16) PlaceThemeRooms();
             ApplyShadowsPatterns(); FixCornerTiles(); Substitution();
             var replacement = megaTiles.Select(v => (ushort)v).ToArray();
-            // DRLG_CheckQuests has no work in runtime's quest-disabled policy.
+            // quests.cpp DrawWarLord: keep the open armory in the replacement layer.
             if (warlord) PlaceDun("warlord2", new(setPieceRoom.X, setPieceRoom.Y), updateSetPiece: true);
             if (depth == 15) {
                 if (!multiplayerQuests && !gateOpen) Place(L4PENTA, gate!.Value);

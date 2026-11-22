@@ -15,6 +15,7 @@ contracts stay in their existing guides.
 
 ## 2026-11-21
 
+- Native Hell campaigns include the Warlord's Steel Tome and armory, and Lachdanan's Golden Elixir and Veil of Steel. Setup schema 24 adds private speech timings.
 - The game adapter owns campaign-pack validation. Ground-item and restart tests account for native death and shield-block transitions, and portal restart tests clean up failed runs.
 - Native set levels support Leoric's tomb, Poisoned Water and the Chamber of Bone with exact returns, retained encounters and loot. Setup schema 23 adds the private set maps and water palettes.
 

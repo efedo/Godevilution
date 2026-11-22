@@ -925,6 +925,7 @@ public sealed partial class DiabloCombatCommandProcessor
         CompleteCathedralQuestOnDeath(target, player);
         world.CompleteNativeKingQuest(target, player);
         CompleteNativeZharQuest(target, player);
+        CompleteWarlordQuest(target, player);
         AdvanceQuestForMonsterDefeat(player, target);
         if (target.IsDiablo) {
             world.VictoryTriggered = true;

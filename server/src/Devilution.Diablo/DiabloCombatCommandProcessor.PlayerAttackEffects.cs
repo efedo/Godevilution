@@ -1116,7 +1116,8 @@ public sealed partial class DiabloCombatCommandProcessor
     {
         if (!target.IsUnique || target.UniqueIdentity.Length == 0)
             return false;
-        if (IsPendingNativeLairGreeting(target) || IsNativeCathedralDialogueTarget(target))
+        if (IsPendingNativeLairGreeting(target) || IsNativeCathedralDialogueTarget(target)
+            || target.DialogueMessageId > 0 && world.IsNativeHellQuestActor(target))
             return true;
 
         foreach (var quest in world.Quests.Values) {

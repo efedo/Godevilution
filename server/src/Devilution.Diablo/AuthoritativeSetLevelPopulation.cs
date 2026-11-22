@@ -33,7 +33,7 @@ internal sealed record NativeSetLevelBuild(NativeSetLevelDungeon Dungeon,
             metadata.Population.Objects, definitions, new(0, depth, true, true,
                 new(rule.Entry.X, rule.Entry.Y), new(rule.Entry.X, rule.Entry.Y)), 0,
             metadata.StoryMessages, 100_000, family);
-        var reserved = AuthoritativeCathedralPopulationGenerator.ReserveSetLevelGolems(parameters);
+        var reserved = AuthoritativeCathedralPopulationGenerator.ReserveGolems(parameters);
         var slots = AuthoritativeCathedralMonsterPoolInitializer.CreateFresh(dungeon.Seed).Monsters.ToArray();
         for (var slot = 0; slot < reserved.Monsters.Count; slot++)
             slots[slot] = reserved.Monsters[slot];

@@ -279,12 +279,12 @@ public static class NativePlayerArtProfiles
             var questPack = ContentPackLoader.LoadManifestDirectory(ResolveProfileDirectory(root,
                 AuthoritativeCathedralQuestPieces.SidecarDirectory, profilePath));
             if (questPack.Id != AuthoritativeCathedralQuestPieces.PackId
-                || questPack.Tables.Any(table => table.SourcePath != AuthoritativeCathedralQuestPieces.SpeechTable))
+                || questPack.Tables.Any(table => table.SourcePath is not (AuthoritativeCathedralQuestPieces.SpeechTable
+                    or NativeCampaignContent.HellSpeechTable)))
                 throw new InvalidDataException("The Cathedral quest sidecar must be the private setup pack.");
             questHashes.Add(new ContentManifest(manifest.Id, manifest.Version, [.. packs, questPack]).Sha256);
-            if (questPack.Assets.Any(asset => asset.SourcePath == NativeCampaignContent.AnvilAsset))
-                questHashes.Add(new ContentManifest(manifest.Id, manifest.Version,
-                    [.. packs, NativeCampaignContent.WithoutCavesQuests(questPack)]).Sha256);
+            foreach (var earlierPack in NativeCampaignContent.RetainedQuestPacks(questPack))
+                questHashes.Add(new ContentManifest(manifest.Id, manifest.Version, [.. packs, earlierPack]).Sha256);
         }
         return new VerifiedTownProfile(declaredHash, catalogFingerprint, catacombs, caves, hell, questHashes);
     }

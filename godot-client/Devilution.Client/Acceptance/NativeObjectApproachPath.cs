@@ -81,7 +81,9 @@ internal static class NativeObjectApproachPath
             if (!monster.Alive || monster.IsPlayerMinion || monster.SneakHidden || monster.LevelId != player.LevelId
                 || !AuthoritativeMonsterPresentationVisibility.IsVisible(monster, player.LevelId, geometry,
                     player.PositionX, player.PositionY, player.LightRadius)) continue;
-            var tile = NativeMeleePursuit.Future(monster);
+            var tile = monster.Moving
+                ? (X: monster.FuturePositionX, Y: monster.FuturePositionY)
+                : (X: monster.PositionX, Y: monster.PositionY);
             for (var y = Math.Max(0, tile.Y - 2); y <= Math.Min(geometry.Height - 1, tile.Y + 2); y++)
                 for (var x = Math.Max(0, tile.X - 2); x <= Math.Min(geometry.Width - 1, tile.X + 2); x++) {
                     var cell = y * geometry.Width + x;

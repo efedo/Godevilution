@@ -314,14 +314,14 @@ Cathedral progression profile is quest-disabled.
 | 7.10 | Black Mushroom | Implemented | Native L9 tome and patch, first eligible Brain drop, Pepin's Elixir and Adria's unlock persist across host restore. | Caves quest milestone pending. |
 | 7.11 | Gharbad the Weak | Implemented | Native L4 sight transitions, gift, betrayal and combat use the quest campaign. | Seeded journey pending. |
 | 7.12 | Zhar the Mad | Implemented | Native L8 library selection, missing-library rule, book, provocation and Counselor combat (Q3). | Catacombs milestone journey pending. |
-| 7.13 | Lachdanan | Partial | Quest metadata/state and item/reward systems exist. | Integration/acceptance: Golden Elixir acquisition/turn-in, native dialogue and retained reward/completion. |
+| 7.13 | Lachdanan | Implemented | L14 dialogue, L15 Golden Elixir, Veil of Steel and departure restore from checkpoints. | Seeded Hell journey pending. |
 | 7.14 | Diablo | Partial | Boss behavior and kill/quest/DiabloKillLevel progression logic exist. | Integration/acceptance: native L16 encounter, final-level mutations and complete ending/victory consequences. |
 | 7.15 | The Butcher | Implemented | The selected quest generates its L2 room, boss and Cleaver reward. | Seeded journey pending. |
 | 7.16 | Ogden's Sign | Implemented | Both native hand-ins consume the sign and retain the revealed room. Ogden gives the Harlequin Crest. | Both seeded journeys pending. |
 | 7.17 | Halls of the Blind | Implemented | Native L7 hall closure, book reveal, map monsters and Optic Amulet (Q3). | Catacombs milestone journey pending. |
 | 7.18 | Arkaine's Valor | Implemented | Native L5 book, three Blood Stones, pedestal geometry and one unique reward across fresh-host resume (Q3). | Catacombs milestone journey pending. |
 | 7.19 | Anvil of Fury | Implemented | Native L10 island, Anvil pickup and Griswold's one-time Edge reward. | Caves quest milestone pending. |
-| 7.20 | Warlord of Blood | Partial | Quest type/state, encounter and linked-object prerequisites exist. | Integration/parity: native book/room gates, boss encounter, armory loot and completion. |
+| 7.20 | Warlord of Blood | Implemented | L13 Steel Tome opens the native armory and its racks. The Warlord's taunt, defeat and the opened room survive checkpoints. | Seeded Hell journey pending. |
 | 7.21 | The Curse of King Leoric | Implemented | L3 leads to Leoric's tomb, with skeleton summons, the Undead Crown and exact return after cold resume. | Milestone journey pending. |
 | 7.22 | Poisoned Water Supply | Implemented | Clearing the cave starts the 32-tick native palette transition and unlocks Pepin's Ring of Truth. A cold resume loads the purified palette. | Milestone journey pending. |
 | 7.23 | The Chamber of Bone | Implemented | Enter from L6, open both linked regions and learn Guardian. Return to the exact parent tile after cold resume. | Milestone journey pending. |

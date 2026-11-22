@@ -17,7 +17,8 @@ public sealed partial class NativeCampaignCathedralTests
     private static byte[] ReadQuestAsset(string path) => File.ReadAllBytes(Path.Combine(Fixtures, path));
 
     internal static void WriteQuestPack(string profile)
-        => Godevilution.Tools.Setup.NativeSetupBuilder.WriteCathedralQuestPack(profile, ReadQuestAsset, Speech, includeCaves: true);
+        => Godevilution.Tools.Setup.NativeSetupBuilder.WriteCathedralQuestPack(profile, ReadQuestAsset, Speech, includeCaves: true,
+            hellSpeech: TsvTable.Parse(NativeCampaignContent.HellSpeechTable, "warlord_ticks\tlachdanan_ticks\n4\t5\n"));
     private static readonly AuthoritativeCathedralQuestPieces QuestPieces = AuthoritativeCathedralQuestPieces.LoadOptional(
         ComposedContent.Compose(new ContentManifest(QuestPack.Id, QuestPack.Version, [QuestPack])))!;
 

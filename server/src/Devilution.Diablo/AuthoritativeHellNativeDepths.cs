@@ -19,13 +19,15 @@ internal sealed class AuthoritativeHellNativeDepths
         var levels = new List<AuthoritativeLevel>();
         (AuthoritativeCathedralPoint Trigger, AuthoritativeCathedralPoint Entry)? warp = null;
         foreach (var depth in NativeDungeonFamilies.Hell.Depths) {
-            var generation = AuthoritativeHellGenerator.Generate(depth, campaign?.SeedForDepth(depth) ?? Seed, AuthoritativeHellEntry.Main, metadata.SetPieces, policy: RoutingPolicy);
+            var warlord = AuthoritativeHellQuests.HasWarlord(campaign, depth);
+            var generation = AuthoritativeHellGenerator.GenerateCampaign(depth, campaign?.SeedForDepth(depth) ?? Seed,
+                AuthoritativeHellEntry.Main, metadata.SetPieces, null, RoutingPolicy, warlord);
             var level = AuthoritativeHellGeometryMaterializer.Materialize((uint)depth, generation, metadata,
                 AuthoritativeNativeDungeonStairs.Symbol(depth), RoutingPolicy).Level;
             var main = generation.EntryPosition;
             // Native PlaceStairs: ordinary down stairs arrive at (7,5); the L15 pentagram at (6,5).
             var previous = generation.StairsDown is { } down
-                ? new AuthoritativeCathedralPoint(16 + 2 * down.X + (depth == 15 ? 6 : 7), 16 + 2 * down.Y + 5) : main;
+                ? new AuthoritativeCathedralPoint(16 + 2 * down.X + (depth == 15 ? 6 : 7), 16 + 2 * down.Y + (warlord ? 7 : 5)) : main;
             var up = Find(level, 82);
             var next = depth == 16 ? up : Find(level, depth == 15 ? (ushort)369 : (ushort)119);
             routes.Add((uint)depth, new(up, next, main, previous));

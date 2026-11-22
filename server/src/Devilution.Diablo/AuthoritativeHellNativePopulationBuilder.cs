@@ -18,10 +18,11 @@ internal static class AuthoritativeHellNativePopulationBuilder
         => new(NativeDungeonFamilies.Hell, entry => {
             if (entry.CurrentLifeQ6 is not { } life) throw new InvalidDataException("Hell entry needs sampled player life.");
             var hero = entry.Hero;
-            var fresh = AuthoritativeHellPopulationGenerator.Generate(metadata, (int)entry.LevelId,
+            var fresh = AuthoritativeHellPopulationGenerator.GenerateCampaign(metadata, (int)entry.LevelId,
                 campaign?.SeedForDepth((int)entry.LevelId) ?? seed, storySeed,
                 new(hero.MaximumLifeBase, hero.MaximumManaBase, hero.LightRadius, hero.IdleFrames, hero.PreEntryFuture,
-                    hero.LevelChanging, hero.LevelLoading), entry: (AuthoritativeHellEntry)(entry.DungeonEntry ?? AuthoritativeCatacombsEntry.Main), initialUniqueItemFlags: entry.InitialUniqueItemFlags.ToHashSet(), gameMode: mode, generationPolicy: generationPolicy);
+                    hero.LevelChanging, hero.LevelLoading), (AuthoritativeHellEntry)(entry.DungeonEntry ?? AuthoritativeCatacombsEntry.Main),
+                null, entry.InitialUniqueItemFlags.ToHashSet(), mode, 1_000_000, generationPolicy, campaign);
             return Build(fresh, life, character, runtime, classes, monsters, items, spells, [], storeItems, sidecars);
         });
 
@@ -61,6 +62,10 @@ internal static class AuthoritativeHellNativePopulationBuilder
             monsterTypes, metadata.UniqueMonsters.Definitions.ToDictionary(d => d.NativeUniqueId, d => $"native-hell-unique-{d.NativeUniqueId:D3}"), context);
         var objects = AuthoritativeCatacombsNativePopulationBuilder.BuildObjects(state, levelId, depth,
             checked(0x09002000U + offset), metadata.Population.Objects);
+        var steelTome = fresh.Initial.HellLayout?.Warlord == true
+            ? objects.Single(value => value.NativeObjectId == AuthoritativeHellQuests.SteelTome) : null;
+        if (steelTome is not null)
+            steelTome.QuestId = AuthoritativeHellQuests.Warlord;
         var targets = monsters.SharedRuntime.Records.Where(r => r.Target is not null).Select(r => r.Target!).ToArray();
         var itemBindings = AuthoritativeCathedralNativePopulationBuilder.BuildItemBindings(metadata.Items.Catalog,
             items, spells, state, targets.Where(t => !t.IsPlayerMinion).Select(t => unchecked((sbyte)t.MonsterLevel)).Distinct().ToArray(),
@@ -88,7 +93,11 @@ internal static class AuthoritativeHellNativePopulationBuilder
         var owner = new AuthoritativeNativePopulationBindings(AuthoritativeNativePopulationFamily.Hell, depth,
             state, monsters.SharedRuntime, objects, backing, metadata.Population.Monsters.Select(m => m.PopulationDefinition).ToArray(),
             profile, postGenerationRandomState: fresh.Geometry.GenerationResult.FinalRandomState,
-            automapTiles: fresh.Geometry.GenerationResult.MegaTiles);
+            automapTiles: fresh.Geometry.GenerationResult.MegaTiles) {
+                RetainedElixirRandomState = fresh.RetainedElixirRandomState,
+                HellArmory = steelTome is null ? null : new(steelTome.EntityId, steelTome.AnimationFrame + 1,
+                    AuthoritativeHellQuests.TomeMessage(character.ClassId), AuthoritativeHellGeometryMaterializer.OpenArmory(fresh)),
+            };
         var generationFingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new {
             Policy = "native-hell-l13-l16-population-v1", depth, character.ClassId, metadata.Fingerprint,
             Geometry = geometryFingerprint, MonsterMetadata = fingerprint, DoorCatalog = (string?)null,

@@ -4,6 +4,25 @@ public static partial class AuthoritativeCathedralPopulationGenerator
 {
     private sealed partial class Population
     {
+        // objects.cpp InitObjects: AddBookLever followed by LoadMapObjects, before barrels.
+        private void AddWarlordArmory()
+        {
+            if (input.HellLayout is not { Warlord: true } layout) return;
+            for (var attempt = 0; attempt <= 20000; attempt++) {
+                var tile = RandomCandidate();
+                if (!AreaAllowed(tile, -2, 2, -2, 2)) continue;
+                if (AddObject(AuthoritativeHellQuests.SteelTome, tile) is { } id) {
+                    var room = layout.Generation.SetPiece;
+                    var book = objects[id];
+                    objects[id] = book with { Var1 = room.X, Var2 = room.Y,
+                        Var3 = room.X + room.Width, Var4 = room.Y + room.Height, Var6 = book.AnimFrame + 1, Var8 = 1 };
+                }
+                break;
+            }
+            foreach (var (type, tile) in layout.ArmoryObjects())
+                AddObject(type, tile);
+        }
+
         /** objects.cpp AddL4Goodies, after InitRndBarrels and before the ordinary chests. */
         private void AddL4Goodies()
         {

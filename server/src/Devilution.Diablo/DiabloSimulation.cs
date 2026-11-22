@@ -1047,6 +1047,8 @@ public sealed partial class DiabloSimulation
         foreach (var target in WorldState.CombatTargets.Values
                      .Where(target => target.IsUnique
                          && !string.IsNullOrWhiteSpace(target.UniqueIdentity))) {
+            if (WorldState.IsNativeHellQuestActor(target))
+                continue;
             if (WorldState.CathedralQuestSites(target.LevelId) is { } sites
                 && (sites.Floor.Sign is not null && target.NativeInitialization?.Binding.NativeUniqueId == AuthoritativeCathedralQuestFloor.SnotspillUnique
                     || sites.Floor.Gharbad && target.NativeInitialization?.Binding.NativeUniqueId == AuthoritativeCathedralQuestFloor.GharbadUnique))

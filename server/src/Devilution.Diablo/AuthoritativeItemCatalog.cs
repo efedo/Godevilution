@@ -302,6 +302,7 @@ public sealed class AuthoritativeItemCatalog
     internal AuthoritativeNativeGoldStackMetadata? NativeGoldStackMetadata { get; private set; }
     internal bool HasNativeCathedralQuestBindings { get; private set; }
     internal bool HasNativeCavesQuestBindings { get; private set; }
+    internal bool HasNativeHellQuestBindings { get; private set; }
     internal IReadOnlyDictionary<int, AuthoritativeCathedralItemContentBinding> NativeQuestRewardAliases { get; private set; }
         = new Dictionary<int, AuthoritativeCathedralItemContentBinding>();
 
@@ -1088,7 +1089,8 @@ public sealed class AuthoritativeItemCatalog
         AuthoritativeNativeGoldStackMetadata goldStackMetadata,
         IReadOnlyList<AuthoritativeItemDefinition>? additions = null,
         bool withCavesQuestBindings = false,
-        bool withCathedralQuestBindings = false)
+        bool withCathedralQuestBindings = false,
+        bool withHellQuestBindings = false)
     {
         ArgumentNullException.ThrowIfNull(replacements);
         ArgumentNullException.ThrowIfNull(goldStackMetadata);
@@ -1124,6 +1126,7 @@ public sealed class AuthoritativeItemCatalog
         result.NativeGoldStackMetadata = goldStackMetadata;
         result.HasNativeCathedralQuestBindings = HasNativeCathedralQuestBindings || withCathedralQuestBindings;
         result.HasNativeCavesQuestBindings = HasNativeCavesQuestBindings || withCavesQuestBindings;
+        result.HasNativeHellQuestBindings = HasNativeHellQuestBindings || withHellQuestBindings;
         return result;
     }
 

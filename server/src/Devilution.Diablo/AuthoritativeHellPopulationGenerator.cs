@@ -7,9 +7,10 @@ public sealed class AuthoritativeHellPopulationResult
         AuthoritativeHellGeometry geometry, AuthoritativeNativeInitialPopulationView initial,
         AuthoritativeNativeFullPopulationOutput output, AuthoritativeCathedralPlayerPreparation preparation,
         AuthoritativeNativeFreshLevelView fresh, AuthoritativeCathedralThemeItemPolicy itemPolicy,
-        AuthoritativeCatacombsFreshLevelHeroContext hero)
+        AuthoritativeCatacombsFreshLevelHeroContext hero, uint? retainedElixirRandomState)
     { Metadata = metadata; Geometry = geometry; Initial = initial; Output = output;
-        PlayerPreparation = preparation; Fresh = fresh; ItemPolicy = itemPolicy; Hero = hero with { }; }
+        PlayerPreparation = preparation; Fresh = fresh; ItemPolicy = itemPolicy; Hero = hero with { };
+        RetainedElixirRandomState = retainedElixirRandomState; }
     public AuthoritativeHellPopulationMetadata Metadata { get; }
     public AuthoritativeCatacombsFreshLevelHeroContext Hero { get; }
     public AuthoritativeHellGeometry Geometry { get; }
@@ -26,10 +27,11 @@ public sealed class AuthoritativeHellPopulationResult
     internal AuthoritativeNativeFullPopulationOutput Output { get; }
     internal AuthoritativeNativeFreshLevelView Fresh { get; }
     internal AuthoritativeCathedralThemeItemPolicy ItemPolicy { get; }
+    internal uint? RetainedElixirRandomState { get; }
 }
 
 /** Native GetLevelMTypes, InitThemes/HoldThemeRooms, InitGolems/InitObjects, InitMonsters, InitItems, CreateThemeRooms.
- * Quests stay disabled; ordinary uniques and fixed Diablo quad placements retain native depth/pool gating. */
+ * Ordinary uniques and fixed Diablo quad placements retain native depth/pool gating. */
 public static class AuthoritativeHellPopulationGenerator
 {
     private const int Cells = 112 * 112;
@@ -39,6 +41,14 @@ public static class AuthoritativeHellPopulationGenerator
         IReadOnlySet<int>? initialUniqueItemFlags = null, DiabloGameMode gameMode = DiabloGameMode.SinglePlayer,
         int maximumPlacementAttempts = 1_000_000,
         AuthoritativeHellGenerationPolicy generationPolicy = AuthoritativeHellGenerationPolicy.QuestDisabledOriginalDiabloStairs)
+        => GenerateCampaign(metadata, depth, dungeonSeed, storySeed, hero, entry, retainedLevelSeed,
+            initialUniqueItemFlags, gameMode, maximumPlacementAttempts, generationPolicy, null);
+
+    internal static AuthoritativeHellPopulationResult GenerateCampaign(AuthoritativeHellPopulationMetadata metadata,
+        int depth, uint dungeonSeed, uint storySeed, AuthoritativeCatacombsFreshLevelHeroContext hero,
+        AuthoritativeHellEntry entry, uint? retainedLevelSeed, IReadOnlySet<int>? initialUniqueItemFlags,
+        DiabloGameMode gameMode, int maximumPlacementAttempts,
+        AuthoritativeHellGenerationPolicy generationPolicy, AuthoritativeNativeCampaign? campaign)
     {
         ArgumentNullException.ThrowIfNull(metadata); ArgumentNullException.ThrowIfNull(hero);
         var context = AuthoritativeNativeDungeonFamilyContext.Hell(depth);
@@ -49,10 +59,13 @@ public static class AuthoritativeHellPopulationGenerator
             throw new InvalidDataException("Fresh Hell requires a valid native class/entry context.");
         var history = initialUniqueItemFlags?.ToHashSet() ?? [];
         if (history.Any(v => v is < 0 or >= AuthoritativeCathedralInitialItemGenerator.PoolCapacity)) throw new InvalidDataException("Invalid unique-item history.");
-        var generation = AuthoritativeHellGenerator.Generate(depth, dungeonSeed, entry, metadata.SetPieces, retainedLevelSeed, generationPolicy);
+        var warlord = AuthoritativeHellQuests.HasWarlord(campaign, depth);
+        var lachdanan = AuthoritativeHellQuests.HasLachdanan(campaign, depth);
+        var generation = AuthoritativeHellGenerator.GenerateCampaign(depth, dungeonSeed, entry, metadata.SetPieces,
+            retainedLevelSeed, generationPolicy, warlord);
         var geometry = AuthoritativeHellGeometryMaterializer.Materialize((uint)depth, generation, metadata, $"hell{depth}", generationPolicy);
         var level = geometry.Level;
-        var layout = new AuthoritativeHellPopulationLayout(generation, metadata.SetPieces);
+        var layout = new AuthoritativeHellPopulationLayout(generation, metadata.SetPieces, warlord, lachdanan);
         var triggers = geometry.Triggers.Select(t => new AuthoritativeCathedralPopulationPoint(t.X, t.Y)).ToArray();
         var triggerCount = depth == 13 ? 3 : depth == 16 || depth == 15 && generationPolicy == AuthoritativeHellGenerationPolicy.QuestDisabledOriginalDiabloStairs ? 1 : 2;
         if (triggers.Length != triggerCount || triggers.Distinct().Count() != triggers.Length)
@@ -67,7 +80,8 @@ public static class AuthoritativeHellPopulationGenerator
             new byte[Cells], generation.NativeTransparency, metadata.EffectivePieceProperties,
             populated, new bool[Cells], new bool[Cells]);
         var bestiary = AuthoritativeCathedralBestiaryGenerator.Generate(new(depth, dungeonSeed,
-            metadata.Population.Monsters, context), context);
+            metadata.Population.Monsters, context), context, hellQuestType: warlord ? AuthoritativeHellQuests.WarlordType
+                : lachdanan ? AuthoritativeHellQuests.LachdananType : null);
         if (depth == 16) bestiary = layout.AddMapTypes(bestiary, metadata.Population.Monsters);
         var themeInput = new AuthoritativeCathedralThemeParameters(depth, preTheme.Pieces,
             preTheme.Transparency, preTheme.PieceProperties, populated, new bool[Cells],
@@ -85,6 +99,7 @@ public static class AuthoritativeHellPopulationGenerator
             metadata.Population.Objects, bestiary.PopulationDefinitions, player, rule.TrapPercent,
             new int[] { 0, 0, 0 }, maximumPlacementAttempts, context) { Multiplayer = gameMode == DiabloGameMode.Multiplayer, HellLayout = layout };
         var objects = AuthoritativeCathedralPopulationGenerator.Generate(parameters, context);
+        if (warlord || lachdanan) bestiary = layout.AddMapTypes(bestiary, metadata.Population.Monsters);
         var initial = new AuthoritativeNativeInitialPopulationView(context, depth, dungeonSeed, storySeed, preTheme,
             parameters.Objects, player, rule.TrapPercent, new int[] { 0, 0, 0 }, maximumPlacementAttempts, bestiary, themes, objects) { HellLayout = layout };
         var light = Enumerable.Repeat((byte)15, Cells).ToArray();
@@ -109,7 +124,12 @@ public static class AuthoritativeHellPopulationGenerator
             Enumerable.Range(0, AuthoritativeCathedralInitialItemGenerator.ActiveCapacity).ToArray(), 0, history,
             Enumerable.Range(0, Cells).Select(_ => new AuthoritativeCathedralInitialItemTile()).ToArray(),
             potionRows, maximumPlacementAttempts, maximumPlacementAttempts, new bool[256]);
-        var output = AuthoritativeCathedralFullPopulationGenerator.GenerateAfterInitial(full, initial);
+        // items.cpp InitItems: multiplayer pregenerates the Elixir before AddInitItems.
+        AuthoritativeCavesQuestSpawn? elixir = gameMode == DiabloGameMode.Multiplayer
+            && AuthoritativeHellQuests.HasLachdanan(campaign, depth - 1)
+            ? new(AuthoritativeHellQuests.GoldenElixir, 0, 0, CavesQuestItemPlacement.RandomArea, Settled: true, PreGenerated: true)
+            : null;
+        var output = AuthoritativeCathedralFullPopulationGenerator.GenerateAfterInitial(full, initial, null, elixir);
         var animationRandom = new AuthoritativeLegacyRandom(themes.FinalRandomState);
         var frame = animationRandom.GenerateRnd(hero.IdleFrames - 1); var count = animationRandom.GenerateRnd(3);
         var preparation = new AuthoritativeCathedralPlayerPreparation(hero.IdleFrames, frame, count, 4,
@@ -121,7 +141,34 @@ public static class AuthoritativeHellPopulationGenerator
             generation.MegaTiles, triggers, vision, new[] { true, false, false, false }, true,
             hero.LightRadius, hero.LevelChanging, output.ThemeRooms.FinalRandomState,
             AuthoritativeCathedralMonsterPoolInitializer.CreateFresh(dungeonSeed).FinalRandomState);
-        return new(metadata, geometry, initial, output, preparation, fresh, policy, hero);
+        uint? retainedElixirRandomState = depth == 15 && gameMode == DiabloGameMode.SinglePlayer
+            && AuthoritativeHellQuests.HasLachdanan(campaign, depth - 1)
+            ? InitRetainedL15Monsters(parameters, initial, full, geometry, output.ClearedMonsterPool)
+            : null;
+        return new(metadata, geometry, initial, output, preparation, fresh, policy, hero, retainedElixirRandomState);
+    }
+
+    // diablo.cpp LoadGameLevelDungeon: on a retained floor, reseed and run HoldThemeRooms,
+    // InitGolems and InitMonsters on the unoccupied map. LoadLevel restores the real actors
+    // and objects after this, so only the resulting RNG state is needed.
+    private static uint InitRetainedL15Monsters(AuthoritativeCathedralPopulationParameters parameters,
+        AuthoritativeNativeInitialPopulationView initial, AuthoritativeNativeFullPopulationInputView full,
+        AuthoritativeHellGeometry geometry, AuthoritativeCathedralFreshMonsterPool cleared)
+    {
+        var reserved = AuthoritativeCathedralPopulationGenerator.ReserveGolems(parameters);
+        var slots = cleared.Monsters.ToArray();
+        foreach (var golem in reserved.Monsters)
+            slots[golem.Slot] = golem;
+        var flags = full.InitialTileFlags.Select((value, index) =>
+            (byte)(value | (initial.Themes.HeldPopulatedCells[index] ? 8 : 0))).ToArray();
+        // monsters.cpp InitMonsters uses only the first trigger on L15. InitL4Triggers
+        // appends the pentagram after the up stairs, regardless of their map order.
+        var up = geometry.Triggers.Single(trigger => trigger.Kind == AuthoritativeCatacombsTriggerKind.PreviousLevel);
+        return AuthoritativeCathedralEncounterGenerator.Generate(new(parameters, reserved,
+            full.InitialMonsterTileRefs, flags.Select(value => (value & 2) != 0).ToArray(),
+            [new(up.X, up.Y)], [], full.OrderedUniqueDefinitions, full.MonsterDensityDivisor, full.LightAllocator,
+            full.MaximumPlacementAttempts, full.InitialVisibleTransparencyRegions, initialMonsterSlots: slots,
+            initialTileFlags: flags, composedBestiary: initial.Bestiary)).FinalRandomState;
     }
 
     internal static AuthoritativeNativeLevelReadyOutput Prepare(AuthoritativeHellPopulationResult fresh,

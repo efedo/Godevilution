@@ -302,6 +302,9 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
         var cavesDepths = cavesMetadata is null ? null : new AuthoritativeCavesNativeDepths(cavesMetadata, cavesSeed, campaign);
         var hellMetadata = enableHell && cavesDepths is not null
             ? AuthoritativeHellPopulationMetadata.LoadProfileSidecar(content.Manifest) : null;
+        if (hellMetadata is not null && campaign is not null
+            && content.TryGetTable(NativeCampaignContent.HellSpeechTable, out var hellSpeech))
+            campaign.HellQuestSpeech = AuthoritativeHellQuestSpeech.Read(hellSpeech);
         var hellDepths = hellMetadata is null ? null : new AuthoritativeHellNativeDepths(hellMetadata, campaign: campaign);
         // Batch 2.2b: the multiplayer L1-L8 run draws its Town with the open native warps.
         if (catacombsDepths is not null && gameMode == DiabloGameMode.Multiplayer)
@@ -472,6 +475,9 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
                 nativePopulationSidecars.Items, campaign?.CathedralQuestsEnabled == true, setLevelPack is not null);
         if (campaign?.CavesQuests is not null && nativePopulationSidecars is not null)
             itemCatalog = AuthoritativeCavesQuestItems.Bind(itemCatalog, nativePopulationSidecars.Population.Items.Catalog, nativePopulationSidecars.Items);
+        if (nativePopulationSidecars is not null)
+            itemCatalog = AuthoritativeHellQuestItems.Bind(itemCatalog, nativePopulationSidecars.Population.Items.Catalog,
+                nativePopulationSidecars.Items, campaign?.HellQuestSpeech is not null);
         if (nativePopulationSidecars is { } rewardSidecars)
             itemCatalog = itemCatalog.WithNativeQuestRewardAliases(AuthoritativeCatacombsQuestItemBindings.Register(
                 rewardSidecars.Population.Items.Catalog, itemCatalog, rewardSidecars.Items.Footprints));

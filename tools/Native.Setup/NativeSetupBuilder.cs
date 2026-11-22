@@ -120,6 +120,7 @@ public static partial class NativeSetupBuilder
                 .Single(asset => asset.SourcePath == "cathedral_quests/" + path).Contents.ToArray(),
                 questPack.Tables.Single(table => table.SourcePath == AuthoritativeCathedralQuestPieces.SpeechTable), includeCaves: true);
             if (questPack.Id != AuthoritativeCathedralQuestPieces.PackId) return null;
+            _ = AuthoritativeHellQuestSpeech.Read(questPack.Tables.Single(table => table.SourcePath == NativeCampaignContent.HellSpeechTable));
             if (string.IsNullOrEmpty(state.CavesMetadataFingerprint)
                 || CavesPopulationMetadataCompiler.LoadProfileDirectory(state.ProfileDirectory).Fingerprint != state.CavesMetadataFingerprint
                 || string.IsNullOrEmpty(state.HellMetadataFingerprint)
@@ -314,7 +315,9 @@ public static partial class NativeSetupBuilder
         var snotspill = SpeechTicks(@"sfx\monsters\snot03.wav");
         var speech = TsvTable.Parse(AuthoritativeCathedralQuestPieces.SpeechTable,
             FormattableString.Invariant($"gharbad_ticks\tsnotspill_ticks\n{gharbad}\t{snotspill}\n"));
-        WriteCathedralQuestPack(profile, path => archive.ReadFile(path.Replace('/', '\\')), speech, includeCaves: true);
+        var hellSpeech = TsvTable.Parse(NativeCampaignContent.HellSpeechTable,
+            FormattableString.Invariant($"warlord_ticks\tlachdanan_ticks\n{SpeechTicks(@"sfx\monsters\warlrd01.wav")}\t{SpeechTicks(@"sfx\monsters\lach03.wav")}\n"));
+        WriteCathedralQuestPack(profile, path => archive.ReadFile(path.Replace('/', '\\')), speech, includeCaves: true, hellSpeech);
 
         int SpeechTicks(string path)
         {
@@ -325,9 +328,11 @@ public static partial class NativeSetupBuilder
     }
 
     internal static void WriteCathedralQuestPack(string profile, Func<string, byte[]> read, TsvTable speech,
-        bool includeCaves = false)
+        bool includeCaves = false, TsvTable? hellSpeech = null)
     {
         var pack = AuthoritativeCathedralQuestPieces.CreatePack(read, speech, includeCaves);
+        if (hellSpeech is not null)
+            _ = AuthoritativeHellQuestSpeech.Read(hellSpeech);
         var root = Path.Combine(profile, AuthoritativeCathedralQuestPieces.SidecarDirectory);
         Directory.CreateDirectory(root);
         foreach (var asset in pack.Assets) {
@@ -335,7 +340,15 @@ public static partial class NativeSetupBuilder
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllBytes(path, asset.Contents.ToArray());
         }
-        File.WriteAllText(Path.Combine(root, speech.SourcePath), speech.ToCanonicalTsv().Replace("\n", "\r\n", StringComparison.Ordinal));
+        WriteTable(speech);
+        if (hellSpeech is not null) WriteTable(hellSpeech);
+
+        void WriteTable(TsvTable table)
+        {
+            var path = Path.Combine(root, table.SourcePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, table.ToCanonicalTsv().Replace("\n", "\r\n", StringComparison.Ordinal));
+        }
         File.WriteAllText(Path.Combine(root, ContentPackLoader.ManifestFileName),
             JsonSerializer.Serialize(new { formatVersion = 1, id = pack.Id, version = pack.Version }, Json));
     }
