@@ -11,6 +11,7 @@ contracts stay in their existing guides.
 ## 2026-11-22
 
 - Quest campaigns bind Town residents to the published art pack using the compiled Town fingerprint.
+- The Diablo quest journey clears inherited multiplayer settings when starting its solo Save Game host, including on PowerShell 7.
 
 - Snapshot references preserve the native Diablo ending tick. Portal restart and shield-roll tests retain the native v7 combat rules and cover legacy replay.
 
