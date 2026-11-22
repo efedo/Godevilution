@@ -9,6 +9,12 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-11-22 — Quest New Game seeds and art follow-up
+
+Master `5a366db49`, setup schema 26. Unit suites: client 3,741, Diablo 4,826 and server 2,427, with load-sensitive tests passing in isolation; a Barbarian Rage fixture race (ambient combat before the cast) was fixed and passed 10 fresh-process runs.
+All eight quest startup stages and the Town smoke check passed. Seed sweeps (2,048 per mode for every family, 4,096 per mode for Catacombs) found no startup failures.
+The Cathedral, Catacombs and Chamber of Bone quest journeys no longer draw placeholders and stop later on bot combat or chest approaches.
+
 ### 2026-11-22 — Base-game quest campaign
 
 Master `9be3b36a1`. Unit suites: client 3,738, Diablo 4,813 and server 2,427. The load-sensitive tests passed in isolation; two client restart tests failed deterministically and were fixed separately.

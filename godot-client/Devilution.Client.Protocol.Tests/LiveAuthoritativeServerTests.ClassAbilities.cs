@@ -582,8 +582,9 @@ public sealed class LiveAuthoritativeClassAbilityTests : LiveAuthoritativeTestBa
     [Fact]
     public async Task LiveServerUsesBarbarianRageAbilityController()
     {
+        // Keep ambient combat from putting the Barbarian in hit recovery or block before the cast.
         using var server = await StartedServer.StartAsync(
-            TestContext.Current.CancellationToken);
+            TestContext.Current.CancellationToken, passiveMonsters: true, controlledClock: true);
         await using var client = new AuthoritativeClient(
             CreateOptions(server, "godot-barbarian-rage", requestedClassId: 5));
 
@@ -597,9 +598,10 @@ public sealed class LiveAuthoritativeClassAbilityTests : LiveAuthoritativeTestBa
         Assert.Equal(5U, player.CharacterClassId);
         Assert.Equal(22U, player.AbilitySpellId);
         Assert.Equal(PlayerAbilityKind.Rage, player.AbilityKind);
+        Assert.Equal(PlayerCombatMode.Stand, player.CombatMode);
+        Assert.Null(player.CurrentAction);
         var initialLife = player.Life;
 
-        using var observation = server.HoldClockForObservation(client.SuggestedCommandTick(model.CurrentTick));
         var sequence = client.Queue(new Command {
             CastRequested = new CastRequested {
                 SpellId = 22,
@@ -612,13 +614,8 @@ public sealed class LiveAuthoritativeClassAbilityTests : LiveAuthoritativeTestBa
             acknowledgement.Status == CommandStatus.Accepted,
             $"Barbarian Rage was {acknowledgement.Status}/{acknowledgement.RejectReason} at tick {acknowledgement.AppliedTick}; class was {player.CharacterClassId}, ability was {player.AbilitySpellId}.");
 
-        var active = await WaitForGameConditionAsync(server,
-            client,
-            message => message.Snapshot?.Projectiles.Any(projectile =>
-                projectile.SourceEntityId == player.EntityId
-                && projectile.SpellId == 22
-                && projectile.Behavior == 34
-                && projectile.RemainingTicks > 0) == true);
+        var active = await WaitForCastEffectAsync(server, client, player.EntityId, 22,
+            acknowledgement.AppliedTick);
         var activePlayer = Assert.Single(active.Snapshot!.Players);
         Assert.InRange(activePlayer.Life, 1, initialLife);
         var rage = Assert.Single(
