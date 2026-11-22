@@ -1,6 +1,6 @@
 # Godevilution Working Status and Memory
 
-Native art, sound, music and original menu options are implemented. Native New Game enables the base-game quest campaign by default with setup schema 25. Existing multiplayer heroes default to their saved campaign mode.
+Native art, sound, music and original menu options are implemented. Native New Game enables the base-game quest campaign by default with setup schema 26, which adds art for every monster the Cathedral quest maps place. Existing multiplayer heroes default to their saved campaign mode.
 Caves and Hell user exit playtests remain open. Test-suite consolidation is done. Quest milestone journeys are tracked in the [work plan](work-plan.md).
 
 This file contains current facts, unresolved limits and session memory. It is

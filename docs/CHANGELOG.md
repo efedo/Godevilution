@@ -10,6 +10,7 @@ contracts stay in their existing guides.
 
 ## 2026-11-22
 
+- The live Barbarian Rage test controls startup time and checks the controller at the cast effect tick with passive monsters.
 - Catacombs generation retries unreachable hallway layouts, allowing quest seed 44 to start in every campaign mode.
 - Native Hell quests resolve solid stair and Town warp view origins through native player placement, preserving generated layouts and save identities.
 - The Hell quest journey records a settled checkpoint and verifies the restored command cursor from the fresh host's handshake.

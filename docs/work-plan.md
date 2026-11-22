@@ -196,7 +196,7 @@ Behavior coverage and both CI tiers were preserved:
 
 ### Base-game quest campaign (implemented 2026-11-22)
 
-D1 and Q1–Q8 are merged and reviewed. Native New Game enables all 16 base quests with setup schema 25 and command-log v9. The startup check passes all eight quest stages. Live results are in [the quest campaign milestone](test-history.md#2026-11-22--base-game-quest-campaign).
+D1 and Q1–Q8 are merged and reviewed. Native New Game enables all 16 base quests with setup schema 26 and command-log v9. The startup check passes all eight quest stages. Seed sweeps over every native family and quest mode found no New Game startup failures after the Hell arrival and Catacombs L8 hallway fixes. Live results are in [the quest campaign milestone](test-history.md#2026-11-22--base-game-quest-campaign).
 
 - D1. Native hit/item rolls with replay compatibility (2.8), store quote admission (4.19, 12.9) and Crown `INT_MIN` life publication (2.10).
 - Q1–Q4. Town introduction; Cathedral, Catacombs and set-level quests with exact returns and cold resume.
@@ -207,15 +207,15 @@ D1 and Q1–Q8 are merged and reviewed. Native New Game enables all 16 base ques
 
 The Town quest journey passes. After three fix passes the other quest journeys still stop before completion. These are recorded, not looped on:
 
-- Native art placeholders: a missile on L2 (both Cathedral seeds) and a monster on L4 (Catacombs, Chamber of Bone). These are presentation gaps.
 - Bot routing: no walk path in Caves (41,50); no transit route from L12 to L11 (Hell seed 1) or L3 to L2 (Leoric).
+- Bot combat: an L2 unique (Cathedral seed 0) and an L13 unique (Hell seed 0) survive five attempts; cardinal chest approaches do not settle (Cathedral seed 1, Catacombs) or end in death (Chamber of Bone).
 - Bot survival: refused healing at low life on the Betrayer and Diablo routes. The Betrayer run also ended in a Godot access violation, as Cathedral seed 0 did earlier, with no native stack.
-- Hell seed 0: the fresh host changed the quest checkpoint before input. Needs a resume-determinism check.
+- Hell seed 0: the cold-resume check now uses the restored command cursor; the live rerun stops earlier, at the L13 unique.
 - Poisoned Water: Catacombs quest 3014 did not show message 41.
 
 ### Open items
 
-- Quest journey limitations above, starting with the art placeholders and the Hell checkpoint.
+- Quest journey limitations above, starting with bot combat and chest approaches.
 - Journey-bot fixes await a milestone rerun. L4 sarcophagus uses a lower-exposure approach and a Town refill budget, L7 shrine combat re-aims after a refused attack, L6 theme pursuit avoids incoming acid, and Hell descent searches toward its exact stair in short steps.
 - User checks remain open for Caves, Hell and Adria's shop.
 - Parity/robustness: Crown `INT_MIN` life steal and persistent `WeaponExplosion` (inventory 2.10);
