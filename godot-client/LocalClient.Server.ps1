@@ -63,7 +63,29 @@ function Start-SessionServer([int]$ListenPort, [string]$LogPrefix, [hashtable]$L
     $serverArguments = '--port {0} --protocol-version 0.2.0 --game-mode {4} --command-scheduling clock-gated --save-root "{1}/save" {2} {3} --persistence-mode {5} {6} {7} --tick-rate {8}' -f $ListenPort, $Launch.SessionDirectory, $startingArguments, $Launch.ContentArguments, $Launch.GameMode, $Launch.PersistenceMode, $commandTimingArguments, $testParticipantArguments, $Launch.TickRateHz
     $stdoutPath = Join-Path $Launch.CaptureRoot ($LogPrefix + '.stdout.log')
     $stderrPath = Join-Path $Launch.CaptureRoot ($LogPrefix + '.stderr.log')
-    $serverProcess = Start-Process -FilePath $Launch.Executable -ArgumentList $serverArguments -WorkingDirectory $Launch.RepositoryRoot -WindowStyle Hidden -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath -PassThru
+    $savedMenuEnvironment = @{}
+    try {
+        if ($Launch['DiabloArchiveOwner']) {
+            # Exercise the same Save Game permission and archive writer as the normal local menu.
+            $menu = @{
+                GODEVILUTION_MENU_CHILD = '1'
+                GODEVILUTION_MENU_OWNER = $Launch.DiabloArchiveOwner
+                GODEVILUTION_MENU_SAVE = Join-Path $Launch.SessionDirectory 'diablo-victory.zip'
+                GODEVILUTION_MENU_LOAD = '0'
+                GODEVILUTION_MENU_PASSWORD = $null
+                GODEVILUTION_MENU_MULTIPLAYER_HEROES = $null
+            }
+            foreach ($variable in $menu.Keys) {
+                $savedMenuEnvironment[$variable] = [Environment]::GetEnvironmentVariable($variable)
+                [Environment]::SetEnvironmentVariable($variable, $menu[$variable])
+            }
+        }
+        $serverProcess = Start-Process -FilePath $Launch.Executable -ArgumentList $serverArguments -WorkingDirectory $Launch.RepositoryRoot -WindowStyle Hidden -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath -PassThru
+    } finally {
+        foreach ($variable in $savedMenuEnvironment.Keys) {
+            [Environment]::SetEnvironmentVariable($variable, $savedMenuEnvironment[$variable])
+        }
+    }
     try {
         Write-GodevilutionTempOwner $Launch.CaptureRoot $serverProcess -Child
         # Retain the native handle before startup polling can observe an

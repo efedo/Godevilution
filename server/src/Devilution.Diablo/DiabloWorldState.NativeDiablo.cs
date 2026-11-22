@@ -33,14 +33,24 @@ internal sealed partial class AuthoritativeNativePopulationBindings
 public sealed partial class DiabloWorldState
 {
     internal ulong NativeDiabloEndingTick { get; set; }
+    internal bool UseNativeDiabloRules { get; set; } = true;
+
+    internal bool BlocksPlayerAfterVictory(AuthoritativePlayerState player)
+        => VictoryTriggered && (NativeDiabloEndingTick == 0 || IsNativeDiabloEndingLevel(player.LevelId));
+
+    internal bool IsNativeDiabloEndingLevel(uint levelId)
+        => NativeDiabloEndingTick != 0 && levelId == AuthoritativeDiabloQuads.Level;
+
+    internal bool HasNativeDiabloEndingCompleted(uint levelId, ulong tick)
+        => IsNativeDiabloEndingLevel(levelId) && tick >= NativeDiabloEndingTick;
 
     internal bool IsNativeDiablo(AuthoritativeCombatTarget monster)
-        => monster.LevelId == AuthoritativeDiabloQuads.Level
+        => UseNativeDiabloRules && monster.LevelId == AuthoritativeDiabloQuads.Level
             && monster.NativeInitialization?.Binding.NativeTypeId == AuthoritativeDiabloQuads.NativeType
             && NativePopulationForLevel(monster.LevelId)?.DiabloQuads is not null;
 
     internal bool OwnsDiabloSeal(AuthoritativeWorldObject value)
-        => NativePopulationForLevel(value.LevelId)?.OwnsDiabloSeal(value.EntityId) == true;
+        => UseNativeDiabloRules && NativePopulationForLevel(value.LevelId)?.OwnsDiabloSeal(value.EntityId) == true;
 
     internal void RefreshDiabloQuadGeometry()
     {
@@ -62,6 +72,7 @@ public sealed partial class DiabloWorldState
             player.DiabloKillLevel = Math.Max(player.DiabloKillLevel, checked((uint)difficulty + 1));
             player.CurrentAction = null;
             player.NativeWalkPath = null;
+            player.NativeQueuedRangedAttack = null;
             player.CombatMode = DiabloPlayerCombatMode.Quit;
             player.CombatModeEndTick = 0;
             if (gameMode != DiabloGameMode.Multiplayer) continue;

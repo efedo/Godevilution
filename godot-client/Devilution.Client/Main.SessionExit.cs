@@ -33,9 +33,7 @@ public partial class Main
             if (client is { IsConnected: true, PendingCommandCount: 0 } active
                 && !sessionTransition && cleanupClient is null && localSessionWarning is null) {
                 if (active.CanHandOffMultiplayerHero && activeMenuHero is { Mode: GameMode.Multiplayer } hero) {
-                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-                    timeout.CancelAfter(TimeSpan.FromSeconds(15));
-                    saveWarning = await heroRoster!.LeaveWithHandoffAsync(hero, active, timeout.Token);
+                    saveWarning = await LeaveWithRosterHandoffAsync(hero, active);
                 } else if (active.CanLeaveGame)
                     await ApplyMenuOperationAsync(SessionMenuOperation.LeaveGame);
                 else if (active is { CanPauseSession: true, SessionPaused: true })
@@ -48,6 +46,33 @@ public partial class Main
         await CloseOwnedMenuHostAsync();
         if (saveWarning is not null)
             throw new InvalidDataException(saveWarning);
+    }
+
+    private async Task<string?> LeaveWithRosterHandoffAsync(LocalMenuHero hero, AuthoritativeClient active)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        return await heroRoster!.LeaveWithHandoffAsync(hero, active, timeout.Token);
+    }
+
+    private async Task PrepareMultiplayerEndingAsync(AuthoritativeClient active)
+    {
+        leavingGame = true;
+        try {
+            if (active.CanHandOffMultiplayerHero && activeMenuHero is { Mode: GameMode.Multiplayer } hero) {
+                if (await LeaveWithRosterHandoffAsync(hero, active) is { } warning)
+                    throw new InvalidDataException(warning);
+            } else if (active.CanLeaveGame) {
+                await ApplyMenuOperationAsync(SessionMenuOperation.LeaveGame);
+            }
+            await BeginTrackedSessionReturn();
+            if (client is not null || cleanupClient is not null)
+                throw new InvalidOperationException(sessionStatusOverride ?? "The current session has not finished closing.");
+        } finally {
+            leavingGame = false;
+        }
+        // Keep the roster lease and local host until credits close. The handoff is already durable.
+        ResetNativeScreensForSession();
     }
 
     private async Task CloseOwnedMenuHostAsync()

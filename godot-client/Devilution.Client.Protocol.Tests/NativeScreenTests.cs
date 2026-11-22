@@ -187,28 +187,65 @@ public sealed class NativeScreenTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void AuthoritativeDiabloEndTickSurvivesWireAndOnlyLiveVictoryStartsTheEnding(bool restored)
+    public void AuthoritativeDiabloEndTickSurvivesWireAndAReconnectDuringDeathStillCuesTheEnding(bool reconnecting)
     {
         var snapshot = SnapshotOn(16);
         var flow = new NativeScreenOutcomes();
-        if (!restored) flow.Observe(snapshot);
+        flow.Observe(snapshot);
         snapshot.Tick = 80;
         snapshot.VictoryTriggered = true;
         snapshot.NativeDiabloEndingTick = 160; // The client first observes victory well after Diablo died.
         var wire = Snapshot.Parser.ParseFrom(Google.Protobuf.MessageExtensions.ToByteArray(snapshot));
         Devilution.Protocol.AuthoritativeNativeDiabloVictoryState.Validate(wire);
-        if (restored) flow.ObserveConnectionBaseline(wire);
+        if (reconnecting) flow.ObserveConnectionBaseline(wire);
         Assert.False(flow.Observe(wire).Ending);
         wire.Tick = 159;
         Assert.False(flow.Observe(wire).Ending);
         wire.Tick = 160;
-        Assert.Equal(!restored, flow.Observe(wire).Ending);
+        Assert.True(flow.Observe(wire).Ending);
         Assert.False(flow.Observe(wire).Ending);
+        flow.ObserveConnectionBaseline(wire);
+        Assert.False(flow.Observe(wire).Ending);
+        var cold = new NativeScreenOutcomes();
+        cold.ObserveConnectionBaseline(wire);
+        Assert.False(cold.Observe(wire).Ending);
         wire.VictoryTriggered = false;
         Assert.Throws<InvalidDataException>(() => Devilution.Protocol.AuthoritativeNativeDiabloVictoryState.Validate(wire));
         wire.VictoryTriggered = true;
         wire.NativeDiabloEndingTick = 301;
         Assert.Throws<InvalidDataException>(() => Devilution.Protocol.AuthoritativeNativeDiabloVictoryState.Validate(wire));
+    }
+
+    [Fact]
+    public async Task RejectedVictoryArchiveLeavesTheEndingPendingUntilSaveSucceeds()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        var ending = new NativeEndingSequence();
+        ending.Observe(true);
+        Assert.True(ending.CanPrepare(now));
+        await Assert.ThrowsAsync<IOException>(() => ending.PrepareAsync(0,
+            () => Task.FromException(new IOException("Save Game failed")), now));
+        Assert.True(ending.Pending);
+        Assert.False(ending.CanPrepare(now));
+        var later = now.AddSeconds(1);
+        Assert.True(ending.CanPrepare(later));
+        var sequence = await ending.PrepareAsync(0, () => Task.CompletedTask, later);
+        Assert.Equal([NativeMovie.Diabvic2, NativeMovie.Diabend, NativeMovie.Loopdend], sequence.Select(step => step.Id));
+        Assert.False(ending.Pending);
+    }
+
+    [Fact]
+    public async Task HeadlessEndingCuesWaitForArchiveOrHandoffAcknowledgement()
+    {
+        var acknowledgement = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ending = new NativeEndingSequence();
+        ending.Observe(true);
+        var program = ending.PrepareAsync(2, () => acknowledgement.Task, DateTimeOffset.UnixEpoch);
+        Assert.False(program.IsCompleted);
+        Assert.True(ending.Pending);
+        acknowledgement.SetResult();
+        Assert.Equal(NativeMovie.Diabvic1, (await program)[0].Id);
+        Assert.False(ending.Pending);
     }
 
     [Fact]

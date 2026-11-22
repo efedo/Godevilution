@@ -48,11 +48,14 @@ public sealed partial class DiabloCombatCommandProcessor
         ulong tick,
         ICollection<DiabloDirectedGameplayEvent> events)
     {
-        var enemy = SelectNativeEnemy(target, players);
+        var (enemy, golem) = world.IsNativeDiablo(target)
+            ? SelectNativeDiabloEnemy(target, players)
+            : (SelectNativeEnemy(target, players), null);
         for (var pass = 0; pass < 8; pass++) {
-            if (enemy is not null && IsNativeStanding(target) && !NativeCavesAiPlanPath(target, enemy, players))
-                RunNativeRangedAi(target, enemy, players);
-            if (!UpdateNativeRangedModeStance(target, enemy, players, tick, events))
+            if (IsNativeStanding(target) && (golem is not null
+                || enemy is not null && !NativeCavesAiPlanPath(target, enemy, players)))
+                RunNativeRangedAi(target, enemy, players, golem);
+            if (!UpdateNativeRangedModeStance(target, enemy, players, tick, events, golem))
                 return;
             ApplyNativeCatacombsGroupUnityAfterModeCompletion(target);
         }
@@ -87,7 +90,8 @@ public sealed partial class DiabloCombatCommandProcessor
         AuthoritativePlayerState? enemy,
         IReadOnlyList<AuthoritativePlayerState> players,
         ulong tick,
-        ICollection<DiabloDirectedGameplayEvent> events)
+        ICollection<DiabloDirectedGameplayEvent> events,
+        AuthoritativeCombatTarget? golem)
     {
         // A walk admitted this update receives its first MonsterWalk with the other new walks.
         if (target.IsMoving)
@@ -115,7 +119,9 @@ public sealed partial class DiabloCombatCommandProcessor
                 if (cursor.RangedMissile is { } missile) {
                     ReleaseNativeRangedMissile(target, enemy, cursor, missile, players);
                 } else {
-                    if (enemy is not null
+                    if (golem is not null)
+                        ResolveDiabloGolemHit(target, golem, step.UsesSpecialAttack);
+                    else if (enemy is not null
                         && DeterministicGridMetrics.ChebyshevDistance(target.PositionX, target.PositionY,
                             enemy.PositionX, enemy.PositionY) <= 1
                         && !IsPlayerProtectedByFlash(enemy) && !IsPlayerEtherealized(enemy))
@@ -172,18 +178,19 @@ public sealed partial class DiabloCombatCommandProcessor
 
     private void RunNativeRangedAi(
         AuthoritativeCombatTarget target,
-        AuthoritativePlayerState enemy,
-        IReadOnlyList<AuthoritativePlayerState> players)
+        AuthoritativePlayerState? enemy,
+        IReadOnlyList<AuthoritativePlayerState> players,
+        AuthoritativeCombatTarget? golem)
     {
         var geometry = world.NativeSetLevel(target.LevelId) is not null
             || world.NativePopulationForLevel(target.LevelId)?.CatacombsQuests is not null || world.IsNativeDiablo(target)
             ? world.FindLevelGeometry(target.LevelId)
             : world.World?.Levels.FirstOrDefault(level => level.LevelId == target.LevelId);
-        var sameRegion = geometry?.IsSameTransparencyRegion(target.PositionX, target.PositionY,
-            enemy.FuturePositionX, enemy.FuturePositionY) ?? true;
         var vars = target.NativeAiVars ?? InitialNativeAiVars;
         if (target.NativeAi is "Counselor" or "Zhar" or "Lazarus") vars = NativeCounselorVars(target);
-        var context = new NativeRangedAiContext(target, enemy, players, vars) { SameTransparencyRegion = sameRegion };
+        var context = new NativeRangedAiContext(target, enemy!, players, vars, golem);
+        context.SameTransparencyRegion = geometry?.IsSameTransparencyRegion(target.PositionX, target.PositionY,
+            context.EnemyX, context.EnemyY) ?? true;
         switch (target.NativeAi) {
         case "SkeletonKing":
             NativeLeoricAi(context);
@@ -518,16 +525,17 @@ public sealed partial class DiabloCombatCommandProcessor
         AuthoritativeCombatTarget target,
         AuthoritativePlayerState enemy,
         IReadOnlyList<AuthoritativePlayerState> players,
-        AuthoritativeNativeAiVars vars)
+        AuthoritativeNativeAiVars vars,
+        AuthoritativeCombatTarget? golem = null)
     {
         public AuthoritativeCombatTarget Target { get; } = target;
         public IReadOnlyList<AuthoritativePlayerState> Players { get; } = players;
         public AuthoritativePlayerState Enemy { get; } = enemy;
         public AuthoritativeNativeAiVars Vars { get; set; } = vars;
 
-        /** Native enemyPosition: the player's future tile. */
-        public int EnemyX { get; } = enemy.FuturePositionX;
-        public int EnemyY { get; } = enemy.FuturePositionY;
+        /** Native enemyPosition: the selected actor's future tile. */
+        public int EnemyX { get; } = golem?.FuturePositionX ?? enemy.FuturePositionX;
+        public int EnemyY { get; } = golem?.FuturePositionY ?? enemy.FuturePositionY;
 
         public int Distance => Math.Max(Math.Abs(Target.PositionX - EnemyX), Math.Abs(Target.PositionY - EnemyY));
 
@@ -538,6 +546,6 @@ public sealed partial class DiabloCombatCommandProcessor
         public int LastDirection => (Vars.LastSeenEnemy ?? Target.NativeInitialization?.InitialState.Last) is { } last
             ? GetDirection(Target.PositionX, Target.PositionY, last.X, last.Y) : EnemyDirection;
 
-        public bool SameTransparencyRegion { get; init; } = true;
+        public bool SameTransparencyRegion { get; set; } = true;
     }
 }

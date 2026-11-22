@@ -669,5 +669,8 @@ public partial class SessionAcceptance : Node
     }
 
     private sealed record Evidence(bool Passed, string Mode, string ContentHash, string RulesetHash,
-        uint EntityId, uint ClassId, uint LevelId, int X, int Y, ulong Sequence, bool Visible);
+        uint EntityId, uint ClassId, uint LevelId, int X, int Y, ulong Sequence, bool Visible)
+    {
+        public string? DiabloArchiveSha256 { get; init; }
+    }
 }

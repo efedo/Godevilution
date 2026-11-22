@@ -1823,6 +1823,8 @@ public sealed partial class DiabloCombatCommandProcessor
             .Where(candidate => candidate.HitPointsQ6 > 0
                 && !candidate.SneakHidden
                 && !candidate.StoneCurseImmune
+                // Native AddStoneCurse excludes MT_DIABLO even without a magic immunity flag.
+                && (!world.UseNativeDiabloRules || candidate.NativeInitialization?.Binding.NativeTypeId != AuthoritativeDiabloQuads.NativeType)
                 && candidate.NativeAiVars is not { Charging: true } // AddStoneCurse excludes MonsterMode::Charge.
                 && (candidate.LevelId == 0 || candidate.LevelId == levelId)
                 && ((candidate.PositionX == positionX

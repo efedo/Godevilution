@@ -27,6 +27,7 @@
   <ItemGroup>
     <Compile Include="../Shared/CavesRunTestFixture.cs" Link="CavesRunTestFixture.cs" />
     <Compile Include="../Shared/HellRoutingTestFixture.cs" Link="HellRoutingTestFixture.cs" />
+    <Compile Include="../Shared/NativeHellCampaignTestFixture.cs" Link="NativeHellCampaignTestFixture.cs" />
     <Compile Include="../Shared/CavesMetadataTestFixture.cs" Link="CavesMetadataTestFixture.cs" />
     <Compile Include="../Shared/HellMetadataTestFixture.cs" Link="HellMetadataTestFixture.cs" />
     <Compile Include="../Shared/HellPopulationTestFixture.cs" Link="HellPopulationTestFixture.cs" />

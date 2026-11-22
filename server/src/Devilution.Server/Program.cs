@@ -344,7 +344,8 @@ internal static class Program
             LoadModuleCandidates,
             cancellation.Cancel,
             cancellation.Token,
-            stopOnInputEnd: menuHost is not null);
+            // An automated journey owns the test host process instead of a roster menu's stdin.
+            stopOnInputEnd: menuHost is not null && options.TestParticipantPath is null);
         Exception? hostFailure = null;
         try {
             var stopped = Task.Delay(Timeout.InfiniteTimeSpan, cancellation.Token);
@@ -432,7 +433,10 @@ internal static class Program
                 return;
             }
             if (line is null) {
-                if (stopOnInputEnd) requestShutdown();
+                if (stopOnInputEnd) {
+                    await server.WaitForVictoryHandoffsAsync(TimeSpan.FromSeconds(15), cancellationToken);
+                    requestShutdown();
+                }
                 return;
             }
 

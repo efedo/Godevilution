@@ -1,4 +1,5 @@
 using Devilution.Client.PresentationAssets;
+using Devilution.Protocol;
 using Devilution.Protocol.V1;
 using Xunit;
 
@@ -29,6 +30,35 @@ public sealed class NativeCampaignClientTests
         Assert.Equal($" --native-quests {questMode}",
             recipe.NewGameCampaignArguments(LocalGameStart.New, mode, enableNativeCampaign: true));
         Assert.Empty(recipe.NewGameCampaignArguments(LocalGameStart.Load, mode, enableNativeCampaign: true));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MultiplayerNewGameDefaultsToTheArchivedHerosContentIdentity(bool questHero)
+    {
+        const string ordinaryHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        var directory = Directory.CreateTempSubdirectory("campaign-menu-choice-");
+        try {
+            var recipe = new LocalMenuHostRecipe("server", ".", "", directory.FullName, false, true) { SupportsNativeCampaign = true };
+            var hero = new LocalHeroRoster(directory.FullName).Create("Saved", 0, GameMode.Multiplayer);
+            Assert.True(recipe.DefaultNativeCampaignFor(hero, ordinaryHash));
+            var session = LocalMultiplayerHeroCheckpoint.Hash(hero.TokenForLocalMultiplayer(recipe.MultiplayerRealm));
+            var archive = LocalMultiplayerHeroCheckpoint.PathForSession(
+                LocalMultiplayerHeroCheckpoint.DirectoryFor(directory.FullName), session);
+            Directory.CreateDirectory(Path.GetDirectoryName(archive)!);
+            var contentHash = questHero ? new string('b', 64) : ordinaryHash;
+            var saved = new LocalMultiplayerHeroCheckpoint(Guid.NewGuid(), "devilution.diablo", contentHash,
+                new string('c', 64), 1, "packed");
+            File.WriteAllText(archive, System.Text.Json.JsonSerializer.Serialize(saved));
+
+            var enable = recipe.DefaultNativeCampaignFor(hero, ordinaryHash);
+            Assert.Equal(questHero, enable);
+            Assert.Equal(questHero ? " --native-quests multiplayer" : "",
+                recipe.NewGameCampaignArguments(LocalGameStart.New, hero.Mode, enable));
+        } finally {
+            directory.Delete(recursive: true);
+        }
     }
 
     [Theory]

@@ -988,7 +988,7 @@ public sealed partial class DiabloSimulation
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(intent);
-        if (WorldState.VictoryTriggered)
+        if (WorldState.BlocksPlayerAfterVictory(player))
             return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         ConfigurePlayer(player);
         worldCommands.EnsureLevelEntryState(player.LevelId);
@@ -1007,7 +1007,7 @@ public sealed partial class DiabloSimulation
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(intent);
         ArgumentNullException.ThrowIfNull(players);
-        if (WorldState.VictoryTriggered)
+        if (WorldState.BlocksPlayerAfterVictory(player))
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         ConfigurePlayer(player);
         var participants = players as IReadOnlyList<AuthoritativePlayerState>
@@ -1336,7 +1336,7 @@ public sealed partial class DiabloSimulation
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(intent);
-        if (WorldState.VictoryTriggered)
+        if (WorldState.BlocksPlayerAfterVictory(player))
             return DiabloCombatIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         ConfigurePlayer(player);
         worldCommands.EnsureLevelEntryState(player.LevelId);
@@ -1355,7 +1355,7 @@ public sealed partial class DiabloSimulation
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(intent);
         ArgumentNullException.ThrowIfNull(players);
-        if (WorldState.VictoryTriggered)
+        if (WorldState.BlocksPlayerAfterVictory(player))
             return DiabloCombatIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         ConfigurePlayer(player);
         foreach (var participant in players)
@@ -1372,7 +1372,7 @@ public sealed partial class DiabloSimulation
     public void AdvanceStatusEffects(AuthoritativePlayerState player, ulong tick)
     {
         ArgumentNullException.ThrowIfNull(player);
-        if (WorldState.VictoryTriggered)
+        if (WorldState.BlocksPlayerAfterVictory(player))
             return;
         ConfigurePlayer(player);
         worldCommands.EnsureLevelEntryState(player.LevelId);
@@ -1384,8 +1384,8 @@ public sealed partial class DiabloSimulation
         IReadOnlyList<AuthoritativePlayerState> players)
     {
         ArgumentNullException.ThrowIfNull(players);
-        if (WorldState.VictoryTriggered)
-            return combatCommands.AdvanceNativeDiabloEnding(tick, players);
+        if (WorldState.VictoryTriggered && WorldState.NativeDiabloEndingTick == 0)
+            return [];
         foreach (var participant in players) {
             ConfigurePlayer(participant);
             worldCommands.EnsureLevelEntryState(participant.LevelId);
@@ -1411,8 +1411,8 @@ public sealed partial class DiabloSimulation
     {
         ArgumentNullException.ThrowIfNull(players);
         ArgumentNullException.ThrowIfNull(executeCommands);
-        if (WorldState.VictoryTriggered) {
-            var victoryEvents = new List<DiabloDirectedGameplayEvent>(combatCommands.AdvanceNativeDiabloEnding(tick, players));
+        if (WorldState.VictoryTriggered && WorldState.NativeDiabloEndingTick == 0) {
+            var victoryEvents = new List<DiabloDirectedGameplayEvent>();
             foreach (var participant in players) {
                 var callbackEvents = executeCommands(participant)
                     ?? throw new InvalidOperationException(

@@ -9,6 +9,7 @@ public sealed partial class DiabloCombatCommandProcessor
         ICollection<DiabloDirectedGameplayEvent> events)
     {
         foreach (var cross in world.NativeBurningCrossesInActiveOrder()) {
+            if (world.HasNativeDiabloEndingCompleted(cross.LevelId, tick)) continue;
             world.ValidateNativePopulationObject(cross);
             foreach (var player in players) {
                 if (player.LevelId != cross.LevelId || player.CombatMode == DiabloPlayerCombatMode.Death

@@ -22,6 +22,13 @@ public sealed record LocalMenuHostRecipe(string Executable, string WorkingDirect
         => !enableNativeCampaign || !SupportsNativeCampaign || start != LocalGameStart.New ? ""
             : mode == GameMode.Multiplayer ? " --native-quests multiplayer" : " --native-quests pooled";
 
+    /** Existing local multiplayer archives carry their original content identity. */
+    public bool DefaultNativeCampaignFor(LocalMenuHero hero, string? ordinaryContentHash)
+        => NativeQuestCampaignDefaultEnabled && SupportsNativeCampaign
+            && (hero.Mode != GameMode.Multiplayer || ordinaryContentHash is not { Length: > 0 }
+                || !string.Equals(LocalMultiplayerHeroCheckpoint.Read(ArchivePath(hero))?.ContentHash,
+                    ordinaryContentHash, StringComparison.OrdinalIgnoreCase));
+
     public bool Allows(GameDifficulty difficulty, GameMode mode, uint heroLevel = 1)
         => SessionMenuFlow.AllowsDifficulty(difficulty, mode, heroLevel,
             hostSupportsDifficulty: (mode != GameMode.Multiplayer || SupportsMultiplayer)
@@ -78,7 +85,7 @@ public sealed class LocalMenuHost : IAsyncDisposable
         LocalMenuHero hero, string? savePath, LocalGameStart start, GameDifficulty difficulty, string gameName,
         string password, string discoveryDirectory, CancellationToken cancellationToken)
         => StartAsync(recipe, defaults, hero, savePath, start, difficulty, gameName, password, discoveryDirectory,
-            LocalMenuHostRecipe.NativeQuestCampaignDefaultEnabled, cancellationToken);
+            recipe.DefaultNativeCampaignFor(hero, defaults.ContentManifestHash), cancellationToken);
 
     public static async Task<LocalMenuHost> StartAsync(LocalMenuHostRecipe recipe, ClientConnectionOptions defaults,
         LocalMenuHero hero, string? savePath, LocalGameStart start, GameDifficulty difficulty, string gameName,
@@ -254,7 +261,7 @@ public sealed class LocalMenuHost : IAsyncDisposable
             // The operator loop also shuts down on EOF if the owning client exits unexpectedly.
             if (!process.HasExited) {
                 process.StandardInput.Close();
-                try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(12)).ConfigureAwait(false); }
+                try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(multiplayer ? 25 : 12)).ConfigureAwait(false); }
                 catch (TimeoutException) {
                     if (!process.HasExited) process.Kill(entireProcessTree: true);
                     await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);

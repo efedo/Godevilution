@@ -20,7 +20,7 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
     private readonly NativeMusicTransition musicTransition = new();
     private int? admittedMusicLevel;
     private bool musicFailed;
-    private bool focusMuted, quietWorld, movieActive;
+    private bool focusMuted, quietWorld, movieActive, creditsMusic;
     private int walkingVolume, autoEquipVolume;
     private NativeAudioPack? pack;
 
@@ -51,7 +51,7 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
         var effectsWereMuted = EffectsMuted;
         Settings = settings.Normalize();
         ApplyBus(sfxBus, Settings.SfxVolume, EffectsMuted);
-        ApplyBus(musicBus, Settings.MusicVolume, MusicMuted || focusMuted);
+        ApplyEffectiveMusicBus();
         RefreshMovieVolume();
         if (EffectsMuted && !effectsWereMuted) StopEffects();
         if (MusicMuted && !musicWasMuted) {
@@ -64,7 +64,11 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
         }
     }
 
-    private bool MusicMuted => Settings.MusicOff;
+    private NativeAudioSettings EffectiveMusicSettings => Settings.WithCreditsMusic(creditsMusic);
+    private bool MusicMuted => EffectiveMusicSettings.MusicOff;
+
+    private void ApplyEffectiveMusicBus()
+        => ApplyBus(musicBus, EffectiveMusicSettings.MusicVolume, MusicMuted || !creditsMusic && focusMuted);
     public bool WorldAudioQuiet => quietWorld;
     public bool EffectsMuted => Settings.SfxOff;
 
@@ -75,7 +79,7 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
     {
         if (focusMuted != scene.FocusMuted) {
             focusMuted = scene.FocusMuted;
-            AudioServer.SetBusMute(musicBus, MusicMuted || focusMuted);
+            ApplyEffectiveMusicBus();
             RefreshMovieVolume();
         }
         if (quietWorld != scene.QuietWorld) {
@@ -85,12 +89,14 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
         var levelChanged = admittedMusicLevel != scene.Level;
         // Native LoadGameLevelStopMusic cuts different-family music before loading.
         // For moves without a prior visible destination, cut as soon as the new level is admitted.
-        if (scene.Movie || scene.CrossFamilyLoad
-            || (levelChanged && scene.Level is { } destination && NativeMusicScene.ChangesFamily(admittedMusicLevel, destination)))
-            StopMusic();
+        if (!creditsMusic) {
+            if (scene.Movie || scene.CrossFamilyLoad
+                || (levelChanged && scene.Level is { } destination && NativeMusicScene.ChangesFamily(admittedMusicLevel, destination)))
+                StopMusic();
+            FadeMusicTo(scene.Track, retry: levelChanged);
+        }
         admittedMusicLevel = scene.Level;
         movieActive = scene.Movie;
-        FadeMusicTo(scene.Track, retry: levelChanged);
     }
 
     /** Native PrivSoundInit's mask. The caller owns when to preload class or UI samples. */
@@ -165,6 +171,21 @@ internal sealed partial class NativeAudioMixer : Node, INativeWorldAudioOutput
         if (BeginMusic(clip)) return true;
         FailMusic();
         return false;
+    }
+
+    public void StartCreditsMusic(NativeMusicTrack track)
+    {
+        creditsMusic = true;
+        ApplyEffectiveMusicBus();
+        PlayMusic(track);
+    }
+
+    public void StopCreditsMusic()
+    {
+        if (!creditsMusic) return;
+        StopMusic();
+        creditsMusic = false;
+        ApplyEffectiveMusicBus();
     }
 
     public void StopMusic()

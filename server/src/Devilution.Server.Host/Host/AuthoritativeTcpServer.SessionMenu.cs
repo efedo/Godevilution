@@ -127,6 +127,40 @@ public sealed partial class AuthoritativeTcpServer
         return ack;
     }
 
+    /** Local multiplayer shutdown leaves time for connected winners to collect their signed heroes. */
+    public async Task WaitForVictoryHandoffsAsync(TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        if (handshake.Identity.GameMode != AuthoritativeGameMode.Multiplayer || !SupportsMultiplayerHeroSaves)
+            return;
+        var pending = commandServer.WithSynchronizedState(() => {
+            var result = new List<string>();
+            foreach (var sessionId in menuConnections.Values.Distinct()) {
+                if (!cohortSessionsById.TryGetValue(sessionId, out var session)
+                    || session.MenuHero?.HandoffGroupId is null)
+                    continue;
+                var snapshot = snapshotProvider?.CreateSnapshot(sessionId, session.EntityId, commandServer.CurrentTick);
+                if (snapshot is { VictoryTriggered: true, NativeDiabloEndingTick: > 0 }
+                    && snapshot.Tick >= snapshot.NativeDiabloEndingTick
+                    && snapshot.Players.FirstOrDefault()?.CombatMode == PlayerCombatMode.Quit)
+                    result.Add(sessionId);
+            }
+            return result;
+        });
+        if (pending.Count == 0) return;
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(timeout);
+        try {
+            while (commandServer.WithSynchronizedState(() => pending.Any(sessionId =>
+                       cohortSessionsById.TryGetValue(sessionId, out var session)
+                       && (session.MenuHero?.Departed != true || menuConnections.Values.Contains(sessionId))))) {
+                await Task.Delay(25, deadline.Token).ConfigureAwait(false);
+            }
+        } catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) {
+            // PackRemainingMultiplayerMenuHeroes still writes local recovery copies at shutdown.
+        }
+    }
+
     private string? SaveMenuGame(string sessionId, uint entityId)
     {
         if (sessionMenuOwner != sessionId || CohortStore is null || MenuSavePath is null

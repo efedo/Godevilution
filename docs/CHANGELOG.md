@@ -14,6 +14,7 @@ contracts stay in their existing guides.
 
 - Native Betrayer campaigns support Cain's staff hand-in, the Vile Betrayer lair and greeting, and the L15 pentagram unlock. Setup schema 25 adds the private maps and timing.
 - Native New Game enables quests by default. The L16 seals unlock Diablo's encounter, class ending and retained kill rank.
+- Command-log v8 isolates the native Diablo encounter from older replays. L16 victory preserves other floors and saves the winning hero before the ending.
 - Poisoned Water replaces one palette color per game update, with the corresponding transparency colors. Cold resume loads the purified palette.
 - Quest-enabled startup and the Anvil of Fury reward use the native Griswold's Edge item and footprint already present in setup schema 23.
 - Native quest launches verify the current campaign manifest on New Game and the exact checkpoint manifest on resume.

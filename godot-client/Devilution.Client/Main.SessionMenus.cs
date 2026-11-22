@@ -197,7 +197,7 @@ public partial class Main
         view.AddButton("Load Game", () => StartRosterGame(LocalGameStart.Load, GameDifficulty.Normal),
             menuHostRecipe is not null && roster.HasSave(hero));
         var difficulty = AddDifficulties(view, GameMode.SinglePlayer);
-        var quests = AddQuestCampaignChoice(view);
+        var quests = AddQuestCampaignChoice(view, hero);
         view.AddButton("New Game", () => StartRosterGame(LocalGameStart.New, (GameDifficulty)difficulty.GetSelectedId(),
             enableNativeCampaign: quests?.GetSelectedId() == 1), menuHostRecipe is not null);
         view.AddButton("Delete Hero", ConfirmDeleteHero);
@@ -216,13 +216,13 @@ public partial class Main
         return list;
     }
 
-    private OptionButton? AddQuestCampaignChoice(SessionMenuPresentation view)
+    private OptionButton? AddQuestCampaignChoice(SessionMenuPresentation view, LocalMenuHero hero)
     {
-        if (menuHostRecipe?.SupportsNativeCampaign != true) return null;
+        if (menuHostRecipe is not { SupportsNativeCampaign: true } recipe) return null;
         var quests = view.AddChoices("Quest campaign");
         quests.AddItem("Off", 0);
         quests.AddItem("On", 1);
-        quests.Select(LocalMenuHostRecipe.NativeQuestCampaignDefaultEnabled ? 1 : 0);
+        quests.Select(recipe.DefaultNativeCampaignFor(hero, connectionOptions?.ContentManifestHash) ? 1 : 0);
         return quests;
     }
 
@@ -234,7 +234,7 @@ public partial class Main
         var name = view.AddField("Game name", title[..Math.Min(title.Length, 31)], 31);
         var difficulty = AddDifficulties(view, GameMode.Multiplayer);
         var password = view.AddField("Password (optional)", "", 15, secret: true);
-        var quests = AddQuestCampaignChoice(view);
+        var quests = AddQuestCampaignChoice(view, hero);
         view.AddButton("Create Game", () => StartRosterGame(LocalGameStart.New, (GameDifficulty)difficulty.GetSelectedId(),
             name.Text, password.Text, enableNativeCampaign: quests?.GetSelectedId() == 1),
             menuHostRecipe?.SupportsMultiplayer == true);
