@@ -10,8 +10,42 @@ namespace Devilution.Diablo.Tests;
 /** Sweep the production route planners against private setup geometry. Regular regression tests use synthetic SOL. */
 public sealed class NativeCampaignArrivalSweepTests
 {
+    [Theory]
+    [InlineData(NativeQuestMode.Pooled)]
+    [InlineData(NativeQuestMode.Full)]
+    [InlineData(NativeQuestMode.Multiplayer)]
+    public void QuestSeed44RetriesL8AndReplaysItsRetainedLayout(NativeQuestMode mode)
+    {
+        var multiplayer = mode == NativeQuestMode.Multiplayer;
+        var campaign = new AuthoritativeNativeCampaign(44, mode,
+            multiplayer ? DiabloGameMode.Multiplayer : DiabloGameMode.SinglePlayer);
+        // L8 may add Zhar, but it has no DUN set piece.
+        var quests = multiplayer ? null : new AuthoritativeCatacombsQuestLayout(
+            false, campaign.IsSelected(AuthoritativeCatacombsQuestAssets.Zhar), 0, null, null);
+        var seed = campaign.SeedForDepth(8);
+        Assert.Equal(3033677848U, seed);
+
+        var generated = AuthoritativeCatacombsGenerator.Generate(8, seed, AuthoritativeCatacombsEntry.Main, null, quests);
+        Assert.NotEqual(125800759U, generated.AttemptSeed); // The native walker cannot leave row 17 in this attempt.
+        var retained = AuthoritativeCatacombsGenerator.Generate(8, seed, AuthoritativeCatacombsEntry.Previous,
+            generated.AttemptSeed, quests);
+
+        Assert.Equal(generated.AttemptSeed, retained.AttemptSeed);
+        Assert.Equal(generated.FinalRandomState, retained.FinalRandomState);
+        Assert.Equal(generated.MegaTiles, retained.MegaTiles);
+        Assert.Equal(generated.ReplacementMegaTiles, retained.ReplacementMegaTiles);
+        Assert.Equal(generated.NativeTransparency, retained.NativeTransparency);
+        Assert.Equal(generated.StairsUp, retained.StairsUp);
+        Assert.Equal(generated.StairsDown, retained.StairsDown);
+    }
+
     [Fact(Explicit = true)]
-    public async Task PublishedProfileBuildsQuestArrivalsAcrossSeeds()
+    public Task PublishedProfileBuildsQuestArrivalsAcrossSeeds() => SweepQuestArrivals(catacombsOnly: false);
+
+    [Fact(Explicit = true)]
+    public Task PublishedProfileBuildsCatacombsQuestArrivalsAcrossSeeds() => SweepQuestArrivals(catacombsOnly: true);
+
+    private static async Task SweepQuestArrivals(bool catacombsOnly)
     {
         var profile = Environment.GetEnvironmentVariable("GODEVILUTION_ARRIVAL_PROFILE");
         if (string.IsNullOrEmpty(profile))
@@ -69,19 +103,23 @@ public sealed class NativeCampaignArrivalSweepTests
                     SetLevelsEnabled = true,
                     Betrayer = setLevels.BetrayerTiming,
                 };
-                campaign.CavesQuests = AuthoritativeCavesQuests.Load(content, campaign);
-                await Check(families[0], () => cathedral.Prepare(cathedralWorld, cathedralGeometry, campaign, cathedralQuests));
+                if (!catacombsOnly) {
+                    campaign.CavesQuests = AuthoritativeCavesQuests.Load(content, campaign);
+                    await Check(families[0], () => cathedral.Prepare(cathedralWorld, cathedralGeometry, campaign, cathedralQuests));
+                }
                 await Check(families[1], () => AuthoritativeCatacombsNativeDepths.Create(catacombs, catacombsAutomap, 0x13579BDF,
                     campaign, multiplayer ? null : catacombsQuests));
-                await Check(families[2], () => new AuthoritativeCavesNativeDepths(caves, campaign: campaign));
-                await Check(families[3], () => new AuthoritativeHellNativeDepths(hell, campaign: campaign).CreateWarps(default, multiplayer));
-                if (!multiplayer)
-                    await Check(families[4], () => {
-                        foreach (var rule in NativeSetLevelRule.Rules.Where(rule => campaign.IsSelected(rule.QuestId)))
-                            _ = setLevels.Load(rule, campaign.SeedForDepth(rule.Id));
-                    });
-                if (campaign.UsesBetrayer)
-                    await Check(families[5], () => setLevels.Load(NativeSetLevelRule.Betrayer, campaign.SeedForDepth(5)));
+                if (!catacombsOnly) {
+                    await Check(families[2], () => new AuthoritativeCavesNativeDepths(caves, campaign: campaign));
+                    await Check(families[3], () => new AuthoritativeHellNativeDepths(hell, campaign: campaign).CreateWarps(default, multiplayer));
+                    if (!multiplayer)
+                        await Check(families[4], () => {
+                            foreach (var rule in NativeSetLevelRule.Rules.Where(rule => campaign.IsSelected(rule.QuestId)))
+                                _ = setLevels.Load(rule, campaign.SeedForDepth(rule.Id));
+                        });
+                    if (campaign.UsesBetrayer)
+                        await Check(families[5], () => setLevels.Load(NativeSetLevelRule.Betrayer, campaign.SeedForDepth(5)));
+                }
 
                 async Task Check(string family, Action build)
                 {
@@ -100,7 +138,7 @@ public sealed class NativeCampaignArrivalSweepTests
                     Console.WriteLine($"{mode}: {total}/{count} seeds checked");
             });
             Console.WriteLine($"{mode}, {count} New Game seeds in {timer.Elapsed.TotalSeconds:0.0}s");
-            foreach (var family in families) {
+            foreach (var family in catacombsOnly ? families[1..2] : families) {
                 if (multiplayer && family == families[4]) continue;
                 var failed = failures.Where(row => row.Mode == mode && row.Family == family).OrderBy(row => row.Seed).ToArray();
                 Console.WriteLine($"  {family}: {failed.Length}/{count} failed");
