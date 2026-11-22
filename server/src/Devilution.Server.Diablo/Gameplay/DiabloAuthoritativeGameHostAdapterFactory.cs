@@ -268,6 +268,29 @@ public static class BuiltInAuthoritativeGameHostAdapters
             : new DiabloAuthoritativeGameHostAdapterFactory(selectedFactoryId == DiabloAuthoritativeGameHostAdapterFactory.NativeGeneratedId)];
     }
 
+    /** Resolves the private campaign pack and the earlier manifest retained by a saved game. */
+    public static ContentManifest? LoadCampaignContent(ContentManifest ordinaryContent,
+        string? questRoot, AuthoritativeQuestMode? questMode, string? savedContentHash)
+    {
+        if (questRoot is null || questMode is null
+            && (savedContentHash is null || savedContentHash == ordinaryContent.Sha256))
+            return null;
+
+        var questPack = ContentPackLoader.LoadManifestDirectory(questRoot);
+        if (questPack.Id != AuthoritativeCathedralQuestPieces.PackId
+            || questPack.Tables.Any(table => table.SourcePath != AuthoritativeCathedralQuestPieces.SpeechTable))
+            throw new InvalidDataException("The Cathedral quest content must be the private setup pack.");
+        var questContent = new ContentManifest(ordinaryContent.Id, ordinaryContent.Version, [.. ordinaryContent.Packs, questPack]);
+        if (savedContentHash is not null && savedContentHash != questContent.Sha256
+            && questPack.Assets.Any(asset => asset.SourcePath == NativeCampaignContent.AnvilAsset)) {
+            var retained = new ContentManifest(ordinaryContent.Id, ordinaryContent.Version,
+                [.. ordinaryContent.Packs, NativeCampaignContent.WithoutCavesQuests(questPack)]);
+            if (retained.Sha256 == savedContentHash)
+                return retained;
+        }
+        return questContent;
+    }
+
     public static AuthoritativeGameHostAdapterCatalog Create(
         string? selectedFactoryId = null)
     {

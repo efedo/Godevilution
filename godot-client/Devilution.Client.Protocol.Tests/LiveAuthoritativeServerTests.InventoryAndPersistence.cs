@@ -188,10 +188,12 @@ public sealed class LiveAuthoritativeInventoryPersistenceTests : LiveAuthoritati
         try {
             string resumeToken;
             int movedPositionY;
+            // Keep the nearby monster from interrupting the saved move with a native shield block.
             using (var server = await StartedServer.StartAsync(
                 TestContext.Current.CancellationToken,
                 saveRootOverride: saveRoot,
-                deleteSaveRootOnDispose: false)) {
+                deleteSaveRootOnDispose: false,
+                passiveMonsters: true)) {
                 await using var client = new AuthoritativeClient(
                     CreateOptions(server, "godot-persistence-first", requestedClassId: 0));
                 await client.ConnectAsync(TestContext.Current.CancellationToken);
@@ -227,7 +229,8 @@ public sealed class LiveAuthoritativeInventoryPersistenceTests : LiveAuthoritati
 
             using var restartedServer = await StartedServer.StartAsync(
                 TestContext.Current.CancellationToken,
-                saveRootOverride: saveRoot);
+                saveRootOverride: saveRoot,
+                passiveMonsters: true);
             await using var resumedClient = new AuthoritativeClient(
                 CreateOptions(restartedServer, "godot-persistence-resumed", requestedClassId: 2) with {
                     ResumeToken = resumeToken,
@@ -272,7 +275,8 @@ public sealed class LiveAuthoritativeInventoryPersistenceTests : LiveAuthoritati
             using (var server = await StartedServer.StartAsync(
                 TestContext.Current.CancellationToken,
                 saveRootOverride: saveRoot,
-                deleteSaveRootOnDispose: false)) {
+                deleteSaveRootOnDispose: false,
+                passiveMonsters: true)) {
                 await using var firstClient = new AuthoritativeClient(
                     CreateOptions(server, "godot-multiplayer-persistence-first", requestedClassId: 0) with {
                         RequestedCharacterName = "Godot-Restart-First",
@@ -331,7 +335,8 @@ public sealed class LiveAuthoritativeInventoryPersistenceTests : LiveAuthoritati
 
             using var restartedServer = await StartedServer.StartAsync(
                 TestContext.Current.CancellationToken,
-                saveRootOverride: saveRoot);
+                saveRootOverride: saveRoot,
+                passiveMonsters: true);
             await using var resumedFirst = new AuthoritativeClient(
                 CreateOptions(restartedServer, "godot-multiplayer-persistence-resumed-first", requestedClassId: 2) with {
                     ResumeToken = firstResumeToken,
