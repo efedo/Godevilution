@@ -211,6 +211,41 @@ public sealed class NativeItemFamilyContextTests
         Assert.Equal(JsonSerializer.Serialize(checkpoint), JsonSerializer.Serialize(runtime.CaptureCheckpoint()));
     }
 
+    [Theory]
+    [InlineData(108, true)] // The later decoration owns the shared tile.
+    [InlineData(121, false)] // The earlier barrel cannot overwrite a later anchor.
+    [InlineData(0, false)] // An overlap cannot hide a missing tile marker.
+    public void HellObjectAnchorsFollowNativePlacementOrderRatherThanSlotOrder(int marker, bool valid)
+    {
+        const int depth = 14;
+        const int x = 87, y = 46;
+        var initial = Profile(depth, depth);
+        var references = new int[AuthoritativeCathedralItemRuntime.CellCount];
+        references[y * AuthoritativeCathedralItemRuntime.Width + x] = marker;
+        var profile = initial with { LevelProfiles = [initial.LevelProfiles.Single() with {
+            InitialObjectRefs = references,
+            ObjectBindings = [new(120, 151855224, 57, x, y, true, 3,
+                MutationPolicy: AuthoritativeCathedralItemObjectMutationPolicy.NativeBarrel),
+                new(107, 151855211, 37, x, y, false, 0)],
+            PreserveSparseNativeObjectSlots = true,
+        }] };
+        var contexts = new Dictionary<uint, AuthoritativeNativeDungeonFamilyContext> {
+            [depth] = AuthoritativeNativeDungeonFamilyContext.Hell(depth),
+        };
+
+        if (!valid) {
+            Assert.Throws<InvalidDataException>(() => new AuthoritativeCathedralItemRuntime(profile, null, null, contexts));
+            return;
+        }
+
+        var runtime = new AuthoritativeCathedralItemRuntime(profile, null, null, contexts);
+        var checkpoint = runtime.CaptureCheckpoint();
+        var restored = new AuthoritativeCathedralItemRuntime(profile, checkpoint, null, contexts);
+        var level = restored.Profile.LevelProfiles.Single();
+        Assert.Equal(new[] { 120, 107 }, level.ObjectBindings.Select(binding => binding.NativeObjectSlot));
+        Assert.Equal(108, level.InitialObjectRefs[y * AuthoritativeCathedralItemRuntime.Width + x]);
+    }
+
     internal static AuthoritativeCathedralItemRuntimeProfile Profile(uint levelId, int depth, bool forceDrop = false)
     {
         var source = AuthoritativeCathedralItemRuntimeTestData.Profile(forceDrop);

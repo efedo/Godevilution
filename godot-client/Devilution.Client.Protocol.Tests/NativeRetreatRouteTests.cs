@@ -179,6 +179,31 @@ public sealed class NativeRetreatRouteTests
     }
 
     [Fact]
+    public void L13DescentRequiresTheSteelTomeWhileTheSelectedWarlordArmoryHidesTheStairs()
+    {
+        var scene = Scene(13);
+        Exit(scene, 1, 14, 12, 8);
+        var floor = scene.LevelGeometry.Single();
+        for (var y = 1; y < floor.Height - 1; y++) floor.BlockedCells.Add(y * floor.Width + 8);
+        var quest = new QuestSnapshot { QuestId = 3012, Initial = true };
+        var tome = new ObjectSnapshot { EntityId = 40, LevelId = 13, NativeObjectId = 88, QuestId = 3012, PositionX = 5, PositionY = 9 };
+        scene.Quests.Add(quest);
+        scene.Objects.Add(tome);
+        var route = new NativeRetreatRoute();
+
+        Assert.Null(route.Choose(scene, 14, approachBlockedStair: true));
+        Assert.Same(tome, NativeRetreatRoute.ClosedHellArmoryTome(scene, 14));
+        Assert.Null(NativeRetreatRoute.ClosedHellArmoryTome(scene, 0));
+        quest.Unavailable = true;
+        Assert.Null(NativeRetreatRoute.ClosedHellArmoryTome(scene, 14));
+        quest.Unavailable = false;
+        Assert.True(floor.BlockedCells.Remove(8 * floor.Width + 8));
+        quest.Variable1 = 1;
+        Assert.Null(NativeRetreatRoute.ClosedHellArmoryTome(scene, 14));
+        AssertPath(scene, Assert.IsType<NativeRetreatRoute.Plan>(route.Choose(scene, 14, approachBlockedStair: true)));
+    }
+
+    [Fact]
     public void RetainedHellTransitRequiresTheDownstairsWhileTownEscapeStillChoosesAnUpwardExit()
     {
         var scene = Scene(13);

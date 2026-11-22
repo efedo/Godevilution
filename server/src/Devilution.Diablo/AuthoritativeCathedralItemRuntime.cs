@@ -1585,8 +1585,15 @@ public partial class AuthoritativeCathedralItemRuntime
                     throw new InvalidDataException("Native positive object footprint disagrees with object provenance.");
             }
         }
-        foreach (var binding in bindings) {
+        // objects.cpp AddObject overwrites dObject when a Hell theme adds a decoration
+        // over an earlier object. Both slots stay active in placement order.
+        var hellAnchors = profile.PreserveSparseNativeObjectSlots && familyContexts is not null
+            && familyContexts[profile.LevelId].IsHell ? new HashSet<int>() : null;
+        for (var index = bindings.Length - 1; index >= 0; index--) {
+            var binding = bindings[index];
             var mainIndex = binding.PositionY * Width + binding.PositionX;
+            if (hellAnchors is not null && !hellAnchors.Add(mainIndex))
+                continue;
             if (profile.InitialObjectRefs[mainIndex] != binding.NativeObjectSlot + 1)
                 throw new InvalidDataException("Native positive object footprint disagrees with object provenance.");
         }

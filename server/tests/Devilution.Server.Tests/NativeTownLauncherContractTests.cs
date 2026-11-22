@@ -207,9 +207,9 @@ public sealed class NativeTownLauncherContractTests
                         }
                         if ([IO.Path]::GetFileName($TestParticipantPath) -ne $expectedHero) { throw 'The quest stage lost its combat hero.' }
                     } elseif ($TestParticipantPath) { throw 'Unexpected combat hero argument.' }
-                    if ($QuestStage -in 'Hell', 'Betrayer', 'Diablo' -and ($env:GODEVILUTION_NATIVE_DEPTH_CAVES -ne '1' -or
+                    if ($QuestStage -in 'Caves', 'Hell', 'Betrayer', 'Diablo' -and ($env:GODEVILUTION_NATIVE_DEPTH_CAVES -ne '1' -or
                         $env:GODEVILUTION_NATIVE_MISSILE_PACK -ne 'test-missiles')) {
-                        throw 'The Hell quest launcher did not enable deep content and stage the missile pack.'
+                        throw "The $QuestStage quest launcher did not enable deep content and stage the missile pack for $AcceptancePhase."
                     }
                     if ($QuestStage -eq 'Diablo' -and $journey -and $QuestMode -ne 'full') {
                         throw 'The Diablo journey did not start the full campaign.'

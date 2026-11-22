@@ -100,6 +100,17 @@ public partial class SessionAcceptance
         async Task FromTownToL15()
         {
             await Travel(13);
+            if (NativeRetreatRoute.ClosedHellArmoryTome(View(), 14) is { } tome) {
+                await MoveAdjacentToNativePosition(main, _ => tome, ResolveObstruction(main, tome));
+                var events = main.ObservedRecentEventSequenceEnd;
+                var sequence = main.ObservedLastQueuedSequence;
+                await ClickWorld(main, tome.PositionX, tome.PositionY);
+                await FinishNativeQuestSpeech(main, tome.QuestId, 238, events, sequence);
+                var opened = View();
+                Require(opened.Quests.Single(value => value.QuestId == tome.QuestId) is { Logged: true, Variable1: >= 1 }
+                    && opened.Objects.Single(value => value.EntityId == tome.EntityId).AnimationFrame == tome.AnimationFrame + 1,
+                    "The Steel Tome did not open the Warlord's armory for descent to L14.");
+            }
             await Travel(14);
             await Travel(15);
         }
