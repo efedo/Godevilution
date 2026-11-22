@@ -36,7 +36,7 @@ param(
     [ValidateSet('Debug', 'Release')] [string]$ClientBuildConfiguration = 'Debug',
     [switch]$TownCaptureSmoke,
     [switch]$NativeCampaignProfile,
-    [ValidateSet('Town', 'Cathedral', 'Catacombs', 'Caves', 'SetLevels', 'Hell')] [string]$QuestStage,
+    [string]$QuestStage,
     [ValidateSet('pooled', 'full')] [string]$QuestMode,
     [uint32]$QuestSeed,
     [ValidateSet('Leoric', 'Water', 'Chamber')] [string]$QuestSetLevel
@@ -45,7 +45,12 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $questJourney = $AcceptancePhase -in @('NativeQuestJourney', 'NativeQuestResume')
-if (($QuestStage -eq 'SetLevels') -ne [bool]$QuestSetLevel) {
+$questStageNeedsSetLevel = $false
+if ($QuestStage) {
+    . (Join-Path $PSScriptRoot '../tools/NativeQuestStages.ps1')
+    $questStageNeedsSetLevel = [bool](Get-NativeQuestStage $QuestStage).SetLevel
+}
+if ($questStageNeedsSetLevel -ne [bool]$QuestSetLevel) {
     throw '-QuestSetLevel is required for the SetLevels stage only.'
 }
 if ($questJourney -ne [bool]$QuestStage -or ($questJourney -and
@@ -307,8 +312,8 @@ $repositoryRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Pat
 if ($AcceptancePhase -eq 'TownSmoke' -and -not $TestParticipantPath) {
     $TestParticipantPath = Join-Path $repositoryRoot 'tools/native-test-heroes/warrior-l4.json'
 }
-$serverProject = Join-Path $repositoryRoot 'server/src/Devilution.Server/Devilution.Server.csproj'
-$serverExecutable = Join-Path $repositoryRoot "server/src/Devilution.Server/bin/$ServerBuildConfiguration/net10.0/Devilution.Server.exe"
+. (Join-Path $PSScriptRoot 'LocalClient.Server.ps1')
+$serverExecutable = Get-LocalServerExecutable $repositoryRoot $ServerBuildConfiguration
 $clientSourceProject = Join-Path $repositoryRoot 'godot-client/Devilution.Client'
 $clientProject = $clientSourceProject
 if ([string]::IsNullOrWhiteSpace($SessionDirectory)) {
@@ -1008,19 +1013,6 @@ function Assert-LocalLauncherCleanup([bool]$LaunchFailed, [string[]]$CleanupErro
     }
 }
 
-function Stop-OwnedLocalProcess($Process, [ValidateRange(1, 60000)] [int]$TimeoutMilliseconds = 5000) {
-    if ($null -eq $Process -or $Process.HasExited) { return }
-    try {
-        $Process.Kill()
-    } catch {
-        # A natural exit between HasExited and Kill does not require cleanup.
-        if (-not $Process.HasExited) { throw }
-    }
-    if (-not $Process.HasExited -and -not $Process.WaitForExit($TimeoutMilliseconds) -and -not $Process.HasExited) {
-        throw "Owned process $($Process.Id) did not terminate within $TimeoutMilliseconds ms after cleanup."
-    }
-}
-
 function Get-OwnedTerminalExitCode($Process) {
     if ($null -eq $Process -or -not $Process.HasExited) {
         throw 'Native exit evidence requires a terminated owned process.'
@@ -1342,8 +1334,7 @@ try {
     Write-ProjectStageEvidence $staging $null $projectStageEvidencePath $null
     $engine = Get-GodotEngineVersion
     $engineVersion = $engine.Version
-    & dotnet build $serverProject -c $ServerBuildConfiguration --nologo -m:1 -nodeReuse:false -p:UseSharedCompilation=false
-    if ($LASTEXITCODE -ne 0) { throw 'Could not build the authoritative server.' }
+    Build-LocalAuthoritativeServer $repositoryRoot $ServerBuildConfiguration
     Invoke-GodotImportWithCache $repositoryRoot $staging $engineVersion $engine.Build ($Headless -and $Automated -and $AcceptancePhase) {
         $importLogPath = Join-Path $captureRoot 'import.log'
         $importArguments = '--headless --editor --import --path "{0}" --log-file "{1}"' -f $clientProject, $importLogPath
@@ -1388,117 +1379,25 @@ try {
             $cathedralNativeClassProfile.Metadata.AdapterId, $cathedralNativeClassProfile.PopulationRoot, $cathedralNativeClassProfile.RuntimeRoot
     }
     if ($cathedralNativeTown) {
-        $overlayArguments = '--content-root "{0}" --content-id {1} --content-version {2} --game-adapter {3} --content-overlay "{4}" --content-overlay "{5}" --content-overlay "{6}"' -f
-            $cathedralNativeTownProfile.ContentRoot, $cathedralNativeTownProfile.Metadata.classProfile.contentId,
-            $cathedralNativeTownProfile.Metadata.classProfile.contentVersion, $cathedralNativeTownProfile.Metadata.adapterId,
-            $cathedralNativeTownProfile.PopulationRoot, $cathedralNativeTownProfile.RuntimeRoot, $cathedralNativeTownProfile.TownRoot
-        if ($cathedralNativeTownProfile.CatacombsRoot) {
-            $overlayArguments += ' --content-overlay "{0}"' -f $cathedralNativeTownProfile.CatacombsRoot
-        }
-        if ($cathedralNativeTownProfile.CavesRoot) {
-            $overlayArguments += ' --content-overlay "{0}"' -f $cathedralNativeTownProfile.CavesRoot
-        }
-        if ($cathedralNativeTownProfile.HellRoot) {
-            $overlayArguments += ' --content-overlay "{0}"' -f $cathedralNativeTownProfile.HellRoot
-        }
-        if ($cathedralNativeTownProfile.CathedralQuestRoot) {
-            $overlayArguments += ' --cathedral-quest-content "{0}"' -f $cathedralNativeTownProfile.CathedralQuestRoot
-        }
+        $overlayArguments = Get-NativeTownServerContentArguments $cathedralNativeTownProfile
     }
-    if ($QuestMode) {
-        $acceptanceArguments = '--starting-level 0 --random-seed {0} --native-quests {1}' -f $QuestSeed, $QuestMode
-    } elseif ($questJourney) {
-        $acceptanceArguments = '--starting-level 0'
-    }
-    function Start-SessionServer([int]$ListenPort, [string]$LogPrefix) {
-        $checkpointPath = Join-Path $SessionDirectory 'save/authoritative-cohort.json'
-        $restoringCohort = $PersistenceMode -eq 'cohort' -and (Test-Path -LiteralPath $checkpointPath -PathType Leaf)
-        $resumeContentHash = $null
-        if ($AcceptancePhase -eq 'NativeQuestJourney' -and $restoringCohort) {
-            throw 'A new native quest journey requires a fresh session without a checkpoint.'
-        }
-        if ($AcceptancePhase -eq 'NativeQuestResume') {
-            if (!$restoringCohort) { throw 'A native quest resume requires an existing cohort checkpoint.' }
-            # Pin the retained world before the host can publish a new checkpoint.
-            $checkpoint = Get-Content -LiteralPath $checkpointPath -Raw | ConvertFrom-Json
-            $resumeContentHash = [string]$checkpoint.Identity.ContentManifestHash
-            if ($resumeContentHash -cnotmatch '^[0-9a-fA-F]{64}$') {
-                throw 'The native quest checkpoint has an invalid content identity.'
-            }
-        }
-        $commandTimingArguments = if ($CommandTimingTrace) { '--command-timing-trace true' } else { '' }
-        $testParticipantArguments = if ($TestParticipantPath) { '--test-participant "{0}"' -f [IO.Path]::GetFullPath($TestParticipantPath) } else { '' }
-        $serverArguments = '--port {0} --protocol-version 0.2.0 --game-mode {4} --command-scheduling clock-gated --save-root "{1}/save" {2} {3} --persistence-mode {5} {6} {7} --tick-rate {8}' -f $ListenPort, $SessionDirectory, $acceptanceArguments, $overlayArguments, $serverGameMode, $PersistenceMode, $commandTimingArguments, $testParticipantArguments, $TickRateHz
-        $stdoutPath = Join-Path $captureRoot ($LogPrefix + '.stdout.log')
-        $stderrPath = Join-Path $captureRoot ($LogPrefix + '.stderr.log')
-        $serverProcess = Start-Process -FilePath $serverExecutable -ArgumentList $serverArguments -WorkingDirectory $repositoryRoot -WindowStyle Hidden -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath -PassThru
-        try {
-            Write-GodevilutionTempOwner $captureRoot $serverProcess -Child
-            # Retain the native handle before startup polling can observe an
-            # exit. Terminal evidence must come from this owned handle, never
-            # a PID lookup after termination or a synthesized exit code.
-            $null = $serverProcess.Handle
-            $actualPort = $null
-            $contentHash = $null
-            $rulesetHash = $null
-            $gameMode = $null
-            $commandScheduling = $null
-            $persistence = $null
-            # A populated Caves/Hell cohort reconstructs every visited native floor before binding.
-            # Keep new-world failures quick, but allow the bounded cold restore to finish in Debug.
-            $startupTimeoutSeconds = if ($restoringCohort) { 180 } else { 30 }
-            for ($attempt = 0; $attempt -lt ($startupTimeoutSeconds * 4); $attempt++) {
-                if ($serverProcess.HasExited) { throw "Authoritative server exited during startup. See $stderrPath" }
-                # A [string] keeps -match scalar, so a partly written log still sets $Matches.
-                $output = [string](Get-Content -LiteralPath $stdoutPath -Raw -ErrorAction SilentlyContinue)
-                if ($output -match 'listening on [^:]+:(\d+)') { $actualPort = [int]$Matches[1] }
-                if ($output -match 'Content manifest: ([0-9a-fA-F]{64})') { $contentHash = $Matches[1] }
-                if ($output -match 'Ruleset identity: ([0-9a-fA-F]{64})') { $rulesetHash = $Matches[1] }
-                if ($output -match 'Game mode: (\w+)') { $gameMode = $Matches[1] }
-                if ($output -match 'Command scheduling: ([a-z-]+)') { $commandScheduling = $Matches[1] }
-                if ($output -match 'Persistence: (complete cohort|legacy per-session)') { $persistence = $Matches[1] }
-                if ($actualPort -and $contentHash -and $rulesetHash -and $gameMode -and $commandScheduling -and $persistence) { break }
-                Start-Sleep -Milliseconds 250
-            }
-            if (-not ($actualPort -and $contentHash -and $rulesetHash -and $gameMode -and $commandScheduling -and $persistence)) {
-                $lastStage = @($output -split '\r?\n' | Where-Object { $_ -like 'Server startup:*' } | Select-Object -Last 1)
-                throw "Timed out waiting for the authoritative server identity after $startupTimeoutSeconds s. Last stage: $lastStage. See $stdoutPath and $stderrPath"
-            }
-            if ($gameMode -ne $expectedGameMode) { throw "Unexpected server mode: $gameMode" }
-            if ($commandScheduling -ne 'clock-gated') { throw "Unexpected command scheduling: $commandScheduling" }
-            $expectedPersistence = if ($PersistenceMode -eq 'cohort') { 'complete cohort' } else { 'legacy per-session' }
-            if ($persistence -cne $expectedPersistence) { throw "Unexpected server persistence mode: $persistence" }
-            if ($cathedral -and $contentHash -cne $cathedralProfile.Metadata.ContentManifestHash) { throw 'The Cathedral host loaded a different content identity than the compiled profile.' }
-            if ($cathedralDoors -and $contentHash -cne $cathedralDoorProfile.Metadata.ContentManifestHash) { throw 'The Cathedral door host loaded a different content identity than the compiled profile.' }
-            if ($cathedralNative -and $contentHash -cne $cathedralNativeProfile.Metadata.ContentManifestHash) { throw 'The native Cathedral host loaded a different content identity than the pinned profile.' }
-            if ($cathedralClassNative -and $contentHash -cne $cathedralNativeClassProfile.Metadata.ContentManifestHash) { throw 'The native class host loaded a different content identity than the compiled class-bound profile.' }
-            if ($cathedralNativeTown) {
-                $pinnedHash = $cathedralNativeTownProfile.Metadata.contentManifestHash
-                $baseHash = $contentHash
-                if ($questJourney) {
-                    $baseHash = if ($output -cmatch '(?m)^Base content identity: ([0-9a-fA-F]{64})\r?$') { $Matches[1] }
-                }
-                if ($baseHash -cne $pinnedHash) {
-                    throw 'The native Town host loaded a different content identity than the compiled Town-enabled profile.'
-                }
-                if ($questJourney) {
-                    $expectedHash = if ($AcceptancePhase -eq 'NativeQuestResume') { $resumeContentHash }
-                        elseif ($output -cmatch '(?m)^New quest campaign identity: ([0-9a-fA-F]{64})\r?$') { $Matches[1] }
-                    if (!$expectedHash -or $expectedHash -ceq $baseHash -or $contentHash -cne $expectedHash) {
-                        throw 'The native Town host loaded a different content identity than the selected quest campaign.'
-                    }
-                }
-            }
-            return [pscustomobject]@{ Process = $serverProcess; Port = $actualPort; ContentHash = $contentHash; RulesetHash = $rulesetHash; Mode = $gameMode; Persistence = $persistence }
-        } catch {
-            if ($null -ne $serverProcess) {
-                try {
-                    Stop-OwnedLocalProcess $serverProcess
-                } catch { Write-Warning "Could not stop the failed server process: $($_.Exception.Message)" }
-                try { $serverProcess.Dispose() }
-                catch { Write-Warning "Could not dispose the failed server process: $($_.Exception.Message)" }
-            }
-            throw
+    $serverLaunch = @{
+        Executable = $serverExecutable; RepositoryRoot = $repositoryRoot
+        SessionDirectory = $SessionDirectory; CaptureRoot = $captureRoot
+        GameMode = $serverGameMode; ExpectedGameMode = $expectedGameMode
+        PersistenceMode = $PersistenceMode; TickRateHz = $TickRateHz
+        AcceptancePhase = $AcceptancePhase; StartingArguments = $acceptanceArguments
+        QuestMode = $QuestMode; QuestSeed = $QuestSeed; ContentArguments = $overlayArguments
+        CommandTimingTrace = $CommandTimingTrace; TestParticipantPath = $TestParticipantPath
+        NativeTownProfile = $cathedralNativeTownProfile
+        ContentPin = if ($cathedral) {
+            @{ Hash = $cathedralProfile.Metadata.ContentManifestHash; Message = 'The Cathedral host loaded a different content identity than the compiled profile.' }
+        } elseif ($cathedralDoors) {
+            @{ Hash = $cathedralDoorProfile.Metadata.ContentManifestHash; Message = 'The Cathedral door host loaded a different content identity than the compiled profile.' }
+        } elseif ($cathedralNative) {
+            @{ Hash = $cathedralNativeProfile.Metadata.ContentManifestHash; Message = 'The native Cathedral host loaded a different content identity than the pinned profile.' }
+        } elseif ($cathedralClassNative) {
+            @{ Hash = $cathedralNativeClassProfile.Metadata.ContentManifestHash; Message = 'The native class host loaded a different content identity than the compiled class-bound profile.' }
         }
     }
     function Wait-SceneEvidence([string]$Name) {
@@ -1523,7 +1422,7 @@ try {
         }
         return Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
     }
-    $startedServer = Start-SessionServer $Port 'server'
+    $startedServer = Start-SessionServer $Port 'server' $serverLaunch
     $serverProcess = $startedServer.Process
     $actualPort = $startedServer.Port
     $contentHash = $startedServer.ContentHash
@@ -1770,7 +1669,7 @@ try {
         if (-not $offline.Passed -or $offline.Sequence -ne $ready.Sequence -or $offline.OfflineSeconds -lt 1.5) {
             throw 'Godot did not verify frozen disconnected state and disabled gameplay input.'
         }
-        $restartedServer = Start-SessionServer $actualPort 'server-restarted'
+        $restartedServer = Start-SessionServer $actualPort 'server-restarted' $serverLaunch
         $serverProcess = $restartedServer.Process
         if ($restartedServer.Port -ne $actualPort -or $restartedServer.ContentHash -ne $contentHash -or $restartedServer.RulesetHash -ne $rulesetHash -or
             $restartedServer.Persistence -cne $startedServer.Persistence) {
@@ -1847,7 +1746,7 @@ try {
                 throw 'Pending recovery offline evidence lost or renumbered the original command.'
             }
         }
-        $restartedServer = Start-SessionServer $actualPort 'server-multiplayer-recovery-restarted'
+        $restartedServer = Start-SessionServer $actualPort 'server-multiplayer-recovery-restarted' $serverLaunch
         $serverProcess = $restartedServer.Process
         if ($restartedServer.Port -ne $actualPort -or $restartedServer.ContentHash -ne $contentHash -or
             $restartedServer.RulesetHash -ne $rulesetHash -or $restartedServer.Persistence -cne 'complete cohort') {

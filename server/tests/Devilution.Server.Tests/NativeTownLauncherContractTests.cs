@@ -164,7 +164,7 @@ public sealed class NativeTownLauncherContractTests
     }
 
     [Theory(SkipUnless = nameof(IsWindows), Skip = "Uses the Windows PowerShell launcher runtime.")]
-    [InlineData("Combat", 19)]
+    [InlineData("Town", 19)]
     [InlineData("Cathedral", 20)]
     [InlineData("Caves", 22)]
     [InlineData("Hell", 24)]
@@ -178,13 +178,12 @@ public sealed class NativeTownLauncherContractTests
                 $ast = [Management.Automation.Language.Parser]::ParseFile({{QuotePowerShell(launcherPath)}}, [ref]$null, [ref]$null)
                 $questBlock = $ast.FindAll({
                     param($node)
-                    $node -is [Management.Automation.Language.IfStatementAst] -and $node.Clauses[0].Item1.Extent.Text -ceq '$QuestStage'
+                    $node -is [Management.Automation.Language.IfStatementAst] -and $node.Clauses[0].Item1.Extent.Text -ceq '$QuestStage' -and
+                    $node.Clauses[0].Item2.Extent.Text.Contains('-AcceptancePhase NativeQuestJourney')
                 }, $true)
                 if ($questBlock.Count -ne 1) { throw 'Quest stage dispatch block is missing or ambiguous.' }
                 $runStage = [scriptblock]::Create($questBlock[0].Extent.Text)
-                $options = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
-                    $node.Name -eq 'Resolve-NativeQuestJourneyOptions' }, $true)
-                . ([scriptblock]::Create($options.Extent.Text))
+                . {{QuotePowerShell(Path.Combine(FindRepositoryRoot(), "tools/NativeQuestStages.ps1"))}}
                 $custom = Resolve-NativeQuestJourneyOptions 'Catacombs' 'full' 17 $true $true ''
                 if ($custom.Mode -ne 'full' -or $custom.Seed -ne 17) { throw 'Explicit Catacombs options were lost.' }
                 $rejected = $false
@@ -192,8 +191,8 @@ public sealed class NativeTownLauncherContractTests
                 if (!$rejected) { throw 'An explicit pooled Catacombs campaign was accepted.' }
                 $repositoryRoot = {{QuotePowerShell(FindRepositoryRoot())}}
                 $profileRoot = {{QuotePowerShell(profile.FullName)}}
-                $setupState = [pscustomobject]@{ schemaVersion = {{schema}}; profileDirectory = $profileRoot; missilePack = 'test-missiles' }
-                $QuestStage = {{QuotePowerShell(stage)}}; $QuestSeed = 0; $QuestMode = 'pooled'; $QuitAfterSeconds = 100; $QuestSetLevel = ''
+                $QuitAfterSeconds = 100
+                $defaultSetup = [pscustomobject]@{ schemaVersion = {{schema}}; profileDirectory = $profileRoot; missilePack = 'test-missiles' }
                 $launcher = {
                     param($AcceptancePhase, $SessionDirectory, $QuestStage, $QuestMode, $QuestSeed, $QuitAfterSeconds, $TestParticipantPath, $QuestSetLevel)
                     $case.Calls++
@@ -254,6 +253,9 @@ public sealed class NativeTownLauncherContractTests
                     @{ Name = 'Set levels with no maps'; SetLevels = $true; Schema = 23; ExpectedCalls = 0; Pass = $false; Calls = 0 }
                 )) {
                     $sessionDirectory = Join-Path $profileRoot ('sessions/quest-test-' + [guid]::NewGuid().ToString('N'))
+                    $QuestStage = {{QuotePowerShell(stage)}}
+                    $QuestSetLevel = ''
+                    $setupState = $defaultSetup
                     if ($case.Hell) {
                         $QuestStage = 'Hell'
                         $setupState = [pscustomobject]@{ schemaVersion = 23; profileDirectory = $profileRoot }
@@ -264,8 +266,6 @@ public sealed class NativeTownLauncherContractTests
                     }
                     if ($case.Catacombs) {
                         $QuestStage = 'Catacombs'
-                        $selected = Resolve-NativeQuestJourneyOptions $QuestStage 'pooled' 0 $false $false ''
-                        $QuestSeed = $selected.Seed; $QuestMode = $selected.Mode
                         $catacombsSchema = if ($case.Schema) { $case.Schema } else { 21 }
                         $setupState = [pscustomobject]@{ schemaVersion = $catacombsSchema; profileDirectory = $profileRoot
                             catacombsQuestFingerprint = $case.Maps; objectPack = 'test-objects'; monsterPack = 'test-monsters'
@@ -273,11 +273,11 @@ public sealed class NativeTownLauncherContractTests
                     }
                     if ($case.SetLevels) {
                         $QuestStage = 'SetLevels'; $QuestSetLevel = 'Leoric'
-                        $selected = Resolve-NativeQuestJourneyOptions $QuestStage 'pooled' 0 $false $false $QuestSetLevel
-                        $QuestSeed = $selected.Seed; $QuestMode = $selected.Mode
                         $setupState = [pscustomobject]@{ schemaVersion = $case.Schema; profileDirectory = $profileRoot
                             setLevelFingerprint = $case.Maps }
                     }
+                    $questOptions = Resolve-NativeQuestJourneyOptions $QuestStage 'pooled' 0 $false $false $QuestSetLevel
+                    $QuestSeed = $questOptions.Seed; $QuestMode = $questOptions.Mode
                     if ($case.ExpectedCalls -gt 0) { [IO.Directory]::CreateDirectory($sessionDirectory) | Out-Null }
                     $arguments = @{ SessionDirectory = $sessionDirectory }
                     $failure = $null
@@ -298,26 +298,22 @@ public sealed class NativeTownLauncherContractTests
     [Fact(SkipUnless = nameof(IsWindows), Skip = "Uses the Windows PowerShell launcher runtime.")]
     public void TownHostIdentityPinsCurrentCampaignForNewGameAndRetainedCampaignForResume()
     {
-        var launcherPath = Path.Combine(FindRepositoryRoot(), "godot-client/run-local-client.ps1");
+        var helperPath = Path.Combine(FindRepositoryRoot(), "godot-client/LocalClient.Server.ps1");
         var session = Directory.CreateTempSubdirectory("native-quest-identity-");
         try {
             var script = $$"""
                 $ErrorActionPreference = 'Stop'
-                $ast = [Management.Automation.Language.Parser]::ParseFile({{QuotePowerShell(launcherPath)}}, [ref]$null, [ref]$null)
-                $start = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
-                    $node.Name -eq 'Start-SessionServer' }, $true)
-                . ([scriptblock]::Create($start.Extent.Text))
-                $SessionDirectory = $captureRoot = $repositoryRoot = {{QuotePowerShell(session.FullName)}}
-                $checkpointPath = Join-Path $SessionDirectory 'save/authoritative-cohort.json'
+                . {{QuotePowerShell(helperPath)}}
+                $session = {{QuotePowerShell(session.FullName)}}
+                $checkpointPath = Join-Path $session 'save/authoritative-cohort.json'
                 [void][IO.Directory]::CreateDirectory((Split-Path -Parent $checkpointPath))
-                $PersistenceMode = 'cohort'
-                $TickRateHz = 20
-                $serverExecutable = 'identity-fixture.exe'
-                $serverGameMode = 'single-player'
-                $expectedGameMode = 'SinglePlayer'
-                $cathedralNativeTown = $true
                 $ordinary = 'a' * 64; $current = 'b' * 64; $retained = 'c' * 64
-                $cathedralNativeTownProfile = @{ Metadata = @{ contentManifestHash = $ordinary } }
+                $launch = @{
+                    Executable = 'identity-fixture.exe'; RepositoryRoot = $session; SessionDirectory = $session; CaptureRoot = $session
+                    PersistenceMode = 'cohort'; TickRateHz = 20; GameMode = 'single-player'; ExpectedGameMode = 'SinglePlayer'
+                    NativeTownProfile = @{ Metadata = @{ contentManifestHash = $ordinary } }
+                    QuestMode = 'pooled'; QuestSeed = 0
+                }
 
                 function Start-Process($FilePath, $ArgumentList, $WorkingDirectory, $WindowStyle,
                     $RedirectStandardOutput, $RedirectStandardError, [switch]$PassThru) {
@@ -350,11 +346,10 @@ public sealed class NativeTownLauncherContractTests
                         @{ Identity = @{ ContentManifestHash = $case.Saved } } | ConvertTo-Json |
                             Set-Content -LiteralPath $checkpointPath
                     }
-                    $AcceptancePhase = $case.Phase
-                    $questJourney = $AcceptancePhase -in @('NativeQuestJourney', 'NativeQuestResume')
+                    $launch.AcceptancePhase = $case.Phase
                     $started = $null
                     $failure = $null
-                    try { $started = Start-SessionServer 0 'fixture-host' }
+                    try { $started = Start-SessionServer 0 'fixture-host' $launch }
                     catch { $failure = $_.Exception.Message }
                     finally { if ($started) { $started.Process.Dispose() } }
                     if ($case.Error) {
@@ -370,6 +365,156 @@ public sealed class NativeTownLauncherContractTests
             Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
         } finally {
             session.Delete(recursive: true);
+        }
+    }
+
+    [Fact(SkipUnless = nameof(IsWindows), Skip = "Uses the Windows PowerShell launcher runtime.")]
+    public void QuestStartupUsesJourneyArgumentsAndCleansUpAfterSuccessAndFailure()
+    {
+        var source = FindRepositoryRoot();
+        var fixture = Directory.CreateTempSubdirectory("native-quest-startup-");
+        try {
+            var script = $$"""
+                $ErrorActionPreference = 'Stop'
+                $source = {{QuotePowerShell(source)}}
+                $fixture = {{QuotePowerShell(fixture.FullName)}}
+                foreach ($file in @('tools/test-quest-startup.ps1', 'tools/NativeQuestStages.ps1', 'tools/TempHygiene.ps1',
+                    'godot-client/LocalClient.ProfileHelpers.ps1', 'godot-client/LocalClient.Server.ps1')) {
+                    $destination = Join-Path $fixture $file
+                    [void][IO.Directory]::CreateDirectory((Split-Path -Parent $destination))
+                    [IO.File]::Copy((Join-Path $source $file), $destination)
+                }
+                $profile = Join-Path $fixture 'published/profile with spaces'
+                $pointer = Join-Path $fixture 'published/current.json'
+                $events = Join-Path $fixture 'events'
+                foreach ($directory in @($profile, $events, (Join-Path $fixture '.local'))) { [void][IO.Directory]::CreateDirectory($directory) }
+                . (Join-Path $source 'tools/NativeQuestStages.ps1')
+                $setup = @{ schemaVersion = ($nativeQuestStages.Values.Schema | Measure-Object -Maximum).Maximum; profileDirectory = $profile }
+                foreach ($definition in $nativeQuestStages.Values) {
+                    if ($definition.Fingerprint) { $setup[$definition.Fingerprint] = 'fixture-maps' }
+                }
+                $setup | ConvertTo-Json | Set-Content -LiteralPath $pointer
+                $savedPointer = [IO.File]::ReadAllText($pointer)
+                $keep = Join-Path $fixture '.local/keep.txt'
+                [IO.File]::WriteAllText($keep, 'keep')
+                Set-Content -LiteralPath (Join-Path $fixture 'tools/NativeTownProfile.ps1') -Value @'
+                function Get-CathedralNativeTownProfile($Directory, $Session) {
+                    if ($PSBoundParameters.ContainsKey('Session')) { throw 'Startup tried to allocate a profile session.' }
+                    $profile = @{ AllClass = $true; Metadata = @{
+                        contentManifestHash = 'a' * 64; adapterId = 'town'
+                        classProfile = @{ contentId = 'native'; contentVersion = '1.0.0' }
+                    } }
+                    foreach ($pack in @('Content', 'Population', 'Runtime', 'Town', 'Catacombs', 'Caves', 'Hell', 'CathedralQuest')) {
+                        $profile[$pack + 'Root'] = Join-Path $Directory $pack
+                    }
+                    return $profile
+                }
+                '@
+                Add-Content -LiteralPath (Join-Path $fixture 'godot-client/LocalClient.Server.ps1') -Value @'
+                function dotnet {
+                    [IO.File]::AppendAllLines((Join-Path $PSScriptRoot '../builds.txt'), [string[]]@($args -join ' '))
+                    $global:LASTEXITCODE = 0
+                }
+                function Write-GodevilutionTempOwner($Directory, $Process, [switch]$Child) {}
+                function Start-Process($FilePath, $ArgumentList, $WorkingDirectory, $WindowStyle,
+                    $RedirectStandardOutput, $RedirectStandardError, [switch]$PassThru) {
+                    if ($ArgumentList -cnotmatch '--save-root "([^"]+)"') { throw 'Missing save root.' }
+                    $save = $Matches[1]
+                    $directory = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($save))
+                    $name = [IO.Path]::GetFileName($directory)
+                    $phase = [IO.Path]::GetFileName($RedirectStandardOutput).Split('.')[0]
+                    $event = Join-Path $WorkingDirectory "events/$name-$phase"
+                    [IO.File]::WriteAllText("$event.args", $ArgumentList)
+                    $checkpoint = Join-Path $save 'authoritative-cohort.json'
+                    $campaign = 'b' * 64
+                    if ($phase -eq 'new') {
+                        [void][IO.Directory]::CreateDirectory($save)
+                        @{ Identity = @{ ContentManifestHash = $campaign } } | ConvertTo-Json | Set-Content -LiteralPath $checkpoint
+                    } elseif (!(Test-Path -LiteralPath (Join-Path $WorkingDirectory "events/$name-new.dispose"))) {
+                        throw 'The first host was not stopped and disposed before resume.'
+                    }
+                    $active = if ($phase -eq 'resume' -and $name -eq $env:QUEST_STARTUP_FIXTURE_FAIL) { 'e' * 64 } else { $campaign }
+                    $lines = @('listening on 127.0.0.1:12345', "Base content identity: $('a' * 64)", "Content manifest: $active",
+                        "Ruleset identity: $('c' * 64)", 'Game mode: SinglePlayer', 'Command scheduling: clock-gated', 'Persistence: complete cohort')
+                    if ($phase -eq 'new') { $lines += "New quest campaign identity: $campaign" }
+                    [IO.File]::WriteAllLines($RedirectStandardOutput, [string[]]$lines)
+                    $id = if ($phase -eq 'new') { 101 } else { 102 }
+                    $process = [pscustomobject]@{ Id = $id; StartTime = [DateTime]'2026-01-01T00:00:00Z'; HasExited = $false; Handle = 1; Event = $event }
+                    $process | Add-Member ScriptMethod Kill {
+                        $this.HasExited = $true
+                        [IO.File]::WriteAllText(($this.Event + '.kill'), '')
+                    }
+                    $process | Add-Member ScriptMethod Dispose { [IO.File]::WriteAllText(($this.Event + '.dispose'), '') }
+                    return $process
+                }
+                '@
+                function Assert-Clean {
+                    if (@(Get-ChildItem -LiteralPath (Join-Path $fixture '.local') -Force).Count -ne 1 -or
+                        [IO.File]::ReadAllText($keep) -ne 'keep' -or [IO.File]::ReadAllText($pointer) -ne $savedPointer -or
+                        @(Get-ChildItem -LiteralPath $profile -Force).Count -ne 0) {
+                        throw 'The probe leaked staging or wrote into the published profile.'
+                    }
+                }
+                function Assert-Stage([string]$Name, [string]$Mode, [int]$Seed, [string]$Hero) {
+                    $new = [IO.File]::ReadAllText((Join-Path $events "$Name-new.args"))
+                    $resume = [IO.File]::ReadAllText((Join-Path $events "$Name-resume.args"))
+                    if (!$new.Contains("--starting-level 0 --random-seed $Seed --native-quests $Mode") -or
+                        $resume -match '--native-quests|--random-seed|--test-participant' -or
+                        ($Hero -and !$new.Contains((Join-Path $fixture "tools/native-test-heroes/$Hero"))) -or
+                        (!$Hero -and $new -match '--test-participant')) {
+                        throw "Quest arguments differ for $Name."
+                    }
+                    foreach ($command in @($new, $resume)) {
+                        if ($command -notmatch '--port 0 --protocol-version 0\.2\.0 --game-mode single-player --command-scheduling clock-gated' -or
+                            $command -notmatch '--starting-level 0' -or $command -notmatch '--persistence-mode cohort .*--tick-rate 20' -or
+                            !$command.Contains('--content-root "' + (Join-Path $profile 'Content') + '"') -or
+                            !$command.Contains('--cathedral-quest-content "' + (Join-Path $profile 'CathedralQuest') + '"')) {
+                            throw "The host did not receive the native profile or cohort arguments for $Name."
+                        }
+                    }
+                    foreach ($phase in @('new', 'resume')) {
+                        foreach ($operation in @('kill', 'dispose')) {
+                            if (!(Test-Path -LiteralPath (Join-Path $events "$Name-$phase.$operation"))) {
+                                throw "The $Name $phase host missed $operation."
+                            }
+                        }
+                    }
+                }
+                $tool = Join-Path $fixture 'tools/test-quest-startup.ps1'
+                $env:QUEST_STARTUP_FIXTURE_FAIL = $null
+                $lines = @(& $tool -ProfileDirectory $profile)
+                $status = $LASTEXITCODE
+                $passingStages = @($lines | Where-Object { $_ -like '* PASS *' } | ForEach-Object { ($_ -split ' ', 2)[0] })
+                if ($status -ne 0 -or $lines.Count -ne $nativeQuestStages.Count -or
+                    ($passingStages -join ',') -cne ($nativeQuestStages.Keys -join ',')) {
+                    throw "Default startup probe failed: $lines"
+                }
+                Assert-Stage Town pooled 0 ''
+                Assert-Stage Cathedral full 0 'warrior-l8.json'
+                Assert-Stage Catacombs full 10 'warrior-l8.json'
+                Assert-Stage Caves full 0 'warrior-l12.json'
+                Assert-Stage SetLevels full 10 'warrior-l8.json'
+                Assert-Stage Hell pooled 0 'warrior-l16.json'
+                Assert-Clean
+                Get-ChildItem -LiteralPath $events -File | ForEach-Object { [IO.File]::Delete($_.FullName) }
+                $env:QUEST_STARTUP_FIXTURE_FAIL = 'Hell'
+                $lines = @(& $tool -ProfileDirectory $profile -Stage Hell,Catacombs)
+                if ($LASTEXITCODE -ne 1 -or $lines.Count -ne 2 -or $lines[0] -notlike 'Catacombs PASS *' -or
+                    $lines[1] -notlike 'Hell FAIL resume *selected quest campaign*') {
+                    throw "The stage filter or identity failure was lost: $lines"
+                }
+                Assert-Stage Catacombs full 10 'warrior-l8.json'
+                Assert-Stage Hell pooled 0 'warrior-l16.json'
+                if (@(Get-ChildItem -LiteralPath $events -Filter '*.args').Count -ne 4 -or
+                    @(Get-Content -LiteralPath (Join-Path $fixture 'builds.txt')).Count -ne 2) {
+                    throw 'The probe did not select the requested stages or built the host more than once per run.'
+                }
+                Assert-Clean
+                'PASS'
+                """;
+            Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        } finally {
+            fixture.Delete(recursive: true);
         }
     }
 

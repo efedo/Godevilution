@@ -64,7 +64,8 @@ function Initialize-LauncherFixture {
         'run-godot-portal-preview.ps1', 'run-godot-lifecycle-preview.ps1', 'run-godot-multiplayer.ps1',
         'tools/run-native-acceptance.ps1', 'tools/measure-godot-client.ps1', 'tools/measure-authoritative-host.ps1',
         'tools/test-godot-session.ps1', 'tools/TempHygiene.ps1', 'godot-client/run-local-client.ps1',
-        'godot-client/LocalClient.ProfileHelpers.ps1', 'godot-client/LocalClient.ImportCache.ps1')) {
+        'godot-client/LocalClient.ProfileHelpers.ps1', 'godot-client/LocalClient.ImportCache.ps1',
+        'godot-client/LocalClient.Server.ps1', 'tools/NativeQuestStages.ps1')) {
         Copy-FixtureFile $file
     }
     $startChild = '($StartInfo) { return Start-FixtureGodot $StartInfo }'

@@ -33,12 +33,14 @@ public sealed class CommandTimingLauncherContractTests
     public void TimingCaptureIsExplicitAndRequiresAcceptance()
     {
         var launcher = ReadSource("godot-client/run-local-client.ps1");
+        var server = ReadSource("godot-client/LocalClient.Server.ps1");
         Assert.Contains("[switch]$CommandTimingTrace", launcher, StringComparison.Ordinal);
         Assert.Contains("if ($CommandTimingTrace -and [string]::IsNullOrWhiteSpace($AcceptancePhase))", launcher, StringComparison.Ordinal);
         Assert.Contains("Command timing traces require an explicit isolated acceptance phase.", launcher, StringComparison.Ordinal);
-        Assert.Contains("$commandTimingArguments = if ($CommandTimingTrace) { '--command-timing-trace true' } else { '' }", launcher, StringComparison.Ordinal);
-        Assert.Contains("--persistence-mode {5} {6}", launcher, StringComparison.Ordinal);
-        Assert.Contains("$PersistenceMode, $commandTimingArguments", launcher, StringComparison.Ordinal);
+        Assert.Contains("CommandTimingTrace = $CommandTimingTrace", launcher, StringComparison.Ordinal);
+        Assert.Contains("$commandTimingArguments = if ($Launch.CommandTimingTrace) { '--command-timing-trace true' } else { '' }", server, StringComparison.Ordinal);
+        Assert.Contains("--persistence-mode {5} {6}", server, StringComparison.Ordinal);
+        Assert.Contains("$Launch.PersistenceMode, $commandTimingArguments", server, StringComparison.Ordinal);
         Assert.Contains("if ($CommandTimingTrace) { $clientEnvironment['GODEVILUTION_COMMAND_TIMING_TRACE'] = '1' }", launcher, StringComparison.Ordinal);
         Assert.Contains("if ($CommandTimingTrace -and $performance)", launcher, StringComparison.Ordinal);
         Assert.Contains("Command timing diagnostics cannot be combined with performance measurement.", launcher, StringComparison.Ordinal);
@@ -50,8 +52,10 @@ public sealed class CommandTimingLauncherContractTests
         var launcher = ReadSource("godot-client/run-local-client.ps1");
         Assert.Contains("[ValidateRange(1, 200)] [int]$TickRateHz = 20", launcher, StringComparison.Ordinal);
         Assert.Contains("if ($TickRateHz -ne 20 -and (-not $Automated -or [string]::IsNullOrWhiteSpace($AcceptancePhase) -or $AcceptancePhase -like 'Performance*'))", launcher, StringComparison.Ordinal);
-        Assert.Contains("--tick-rate {8}'", launcher, StringComparison.Ordinal);
-        Assert.Contains("$testParticipantArguments, $TickRateHz", launcher, StringComparison.Ordinal);
+        var server = ReadSource("godot-client/LocalClient.Server.ps1");
+        Assert.Contains("TickRateHz = $TickRateHz", launcher, StringComparison.Ordinal);
+        Assert.Contains("--tick-rate {8}'", server, StringComparison.Ordinal);
+        Assert.Contains("$testParticipantArguments, $Launch.TickRateHz", server, StringComparison.Ordinal);
         var depth = ReadSource("tools/test-godot-native-depth-progression.ps1");
         Assert.Contains("[ValidateRange(1, 200)] [int]$TickRateHz = 20", depth, StringComparison.Ordinal);
         Assert.Contains("TickRateHz = $TickRateHz", depth, StringComparison.Ordinal);

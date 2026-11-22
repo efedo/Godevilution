@@ -58,22 +58,19 @@ public sealed partial class LocalLauncherBehaviorTests
             }
             Invoke-LauncherCases $rows
 
-            $startServer = Get-FixtureFunction $head Start-SessionServer
+            $startServer = Get-FixtureFunction (Join-Path $fixtureRoot 'godot-client/LocalClient.Server.ps1') Start-SessionServer
             . ([scriptblock]::Create($startServer.Text))
             Invoke-LauncherCases @(
                 @{ Name='native acceptance passes the authorized hero definition to the host'; Run={
-                    $repositoryRoot = $fixtureRoot
-                    $sessionDirectory = $session
-                    $captureRoot = $session
-                    $serverExecutable = Join-Path $fixtureRoot 'server/src/Devilution.Server/bin/Debug/net10.0/Devilution.Server.exe'
-                    $serverGameMode = 'single-player'
-                    $expectedGameMode = 'SinglePlayer'
-                    $persistenceMode = 'cohort'
-                    $tickRateHz = 20
-                    $testParticipantPath = $hero
+                    $launch = @{
+                        RepositoryRoot = $fixtureRoot; SessionDirectory = $session; CaptureRoot = $session
+                        Executable = Join-Path $fixtureRoot 'server/src/Devilution.Server/bin/Debug/net10.0/Devilution.Server.exe'
+                        GameMode = 'single-player'; ExpectedGameMode = 'SinglePlayer'; PersistenceMode = 'cohort'
+                        TickRateHz = 20; TestParticipantPath = $hero
+                    }
                     function Write-GodevilutionTempOwner([string]$Directory, $Process, [switch]$Child) {}
                     function Stop-OwnedLocalProcess($Process) { $Process.Kill() }
-                    $started = Start-SessionServer 0 'fixture-host'
+                    $started = Start-SessionServer 0 'fixture-host' $launch
                     try {
                         Assert-Case ((Get-FixtureArgument $state.Hosts[0].Arguments '--test-participant') -eq $hero) 'Host did not receive the selected played hero.'
                     } finally {

@@ -9,6 +9,7 @@ internal static class LauncherFragmentSource
             $clientDirectory = Split-Path $launcherPath -Parent
             $helpers = @(
                 (Join-Path $clientDirectory 'LocalClient.ProfileHelpers.ps1'),
+                (Join-Path $clientDirectory 'LocalClient.Server.ps1'),
                 (Join-Path $clientDirectory 'LocalClient.ImportCache.ps1'),
                 (Join-Path (Split-Path $clientDirectory -Parent) 'tools/TempHygiene.ps1')
             )

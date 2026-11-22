@@ -110,6 +110,7 @@ State each item in one or two lines:
   - Orchestrator, per merge of one or more batches: the three full unit
     suites once. Rerun only failing classes, in isolation; do not rerun a
     whole suite for a known load-sensitive failure.
+    Run `tools/test-quest-startup.ps1 -ProfileDirectory <published profile>` for server startup and fresh-host resume of the quest stages.
   - Live Godot runs (journeys, windowed capture, audio probe, parity): only
     at a milestone or before a push, not after each fix. Journeys only for
     the sections whose code changed; the Town smoke check first when shared

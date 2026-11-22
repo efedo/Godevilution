@@ -25,7 +25,7 @@ param(
     # Development runs: server simulation rate for both phases; acceptance evidence uses the default 20 Hz.
     [ValidateRange(1, 200)] [int]$TickRateHz = 20,
     [switch]$TownSmoke,
-    [ValidateSet('Town', 'Cathedral', 'Catacombs', 'Caves', 'SetLevels', 'Hell')] [string]$QuestStage,
+    [string]$QuestStage,
     [ValidateSet('pooled', 'full')] [string]$QuestMode = 'pooled',
     [uint32]$QuestSeed = 0,
     [ValidateSet('Leoric', 'Water', 'Chamber')] [string]$QuestSetLevel
@@ -42,23 +42,15 @@ if ($QuestStage -and (!$allClass -or $TownSmoke -or $Visible -or $TestParticipan
     $RequireTrappedSarcophagus -or $RequireShrine -or $RequireThemeObject)) {
     throw '-QuestStage needs an all-class native profile and a fresh headless campaign.'
 }
-function Resolve-NativeQuestJourneyOptions([string]$Stage, [string]$Mode, [uint32]$Seed,
-    [bool]$ExplicitMode, [bool]$ExplicitSeed, [string]$SetLevel) {
-    if ($Stage -in @('Cathedral', 'Catacombs', 'Caves', 'SetLevels') -and !$ExplicitMode) { $Mode = 'full' }
-    # Seed 10 generates Zhar's library in the full native campaign.
-    if ($Stage -in @('Catacombs', 'SetLevels') -and !$ExplicitSeed) { $Seed = 10 }
-    if (($Stage -eq 'SetLevels') -ne [bool]$SetLevel -or ($SetLevel -and $Mode -ne 'full')) {
-        throw 'SetLevels requires -QuestSetLevel and a full campaign.'
-    }
-    if ($Stage -eq 'Catacombs' -and $Mode -ne 'full') {
-        throw '-QuestStage Catacombs needs -QuestMode full to exercise all five quest owners.'
-    }
-    return @{ Mode = $Mode; Seed = $Seed }
+if ($QuestStage) {
+    . (Join-Path $PSScriptRoot 'NativeQuestStages.ps1')
+    $questOptions = Resolve-NativeQuestJourneyOptions $QuestStage $QuestMode $QuestSeed (
+        $PSBoundParameters.ContainsKey('QuestMode')) ($PSBoundParameters.ContainsKey('QuestSeed')) $QuestSetLevel
+    $QuestMode = $questOptions.Mode
+    $QuestSeed = $questOptions.Seed
+} elseif ($QuestSetLevel) {
+    throw 'SetLevels requires -QuestSetLevel and a full campaign.'
 }
-$questOptions = Resolve-NativeQuestJourneyOptions $QuestStage $QuestMode $QuestSeed (
-    $PSBoundParameters.ContainsKey('QuestMode')) ($PSBoundParameters.ContainsKey('QuestSeed')) $QuestSetLevel
-$QuestMode = $questOptions.Mode
-$QuestSeed = $questOptions.Seed
 if (!$QuestStage -and ($PSBoundParameters.ContainsKey('QuestMode') -or $PSBoundParameters.ContainsKey('QuestSeed'))) {
     throw '-QuestMode and -QuestSeed require -QuestStage.'
 }
@@ -213,15 +205,8 @@ if ($QuestStage -or (Test-Path -LiteralPath $setupPath -PathType Leaf) -or @(
 $setupState = if ($null -ne $setup) { $setup.State } else { $null }
 $contentManifestHash = [string]$profileMetadata.contentManifestHash
 if ($QuestStage) {
-    $dungeonQuestStage = $QuestStage -in @('Cathedral', 'Catacombs', 'Caves', 'SetLevels', 'Hell')
-    $catacombsQuestStage = $QuestStage -eq 'Catacombs'
-    $setLevelQuestStage = $QuestStage -eq 'SetLevels'
-    $hellQuestStage = $QuestStage -eq 'Hell'
-    $minimumSchema = switch ($QuestStage) { 'Hell' { 24 } 'SetLevels' { 23 } 'Caves' { 22 } 'Catacombs' { 21 } 'Cathedral' { 20 } default { 19 } }
-    if ($null -eq $setupState -or $setupState.schemaVersion -lt $minimumSchema -or
-        (Resolve-Path -LiteralPath $setupState.profileDirectory).ProviderPath -ne $profileRoot) {
-        throw "Quest stage $QuestStage needs the current SetupOnly profile (schema $minimumSchema or newer)."
-    }
+    $stageDefinition = Get-NativeQuestStage $QuestStage
+    Assert-NativeQuestSetup $QuestStage $setupState $profileRoot
     $stagePacks = [ordered]@{
         GODEVILUTION_NATIVE_PLAYER_PACK = 'playerPack'
         GODEVILUTION_NATIVE_SCENE_PACK = 'scenePack'
@@ -229,26 +214,15 @@ if ($QuestStage) {
         GODEVILUTION_NATIVE_UI_PACK = 'uiPack'
         GODEVILUTION_NATIVE_AUDIO_PACK = 'audioPack'
     }
-    if ($dungeonQuestStage) {
+    if ($stageDefinition.Hero) {
         $stagePacks['GODEVILUTION_NATIVE_MONSTER_PACK'] = 'monsterPack'
         $stagePacks['GODEVILUTION_NATIVE_ITEM_PACK'] = 'itemPack'
         $stagePacks['GODEVILUTION_NATIVE_OBJECT_PACK'] = 'objectPack'
     }
-    if ($catacombsQuestStage) {
-        if ([string]::IsNullOrWhiteSpace($setupState.catacombsQuestFingerprint)) {
-            throw 'The Catacombs quest stage needs the private quest maps from SetupOnly.'
-        }
-    }
-    if ($catacombsQuestStage -or $hellQuestStage) {
+    if ($stageDefinition.Missiles) {
         $stagePacks['GODEVILUTION_NATIVE_MISSILE_PACK'] = 'missilePack'
     }
-    if ($setLevelQuestStage) {
-        if ([string]::IsNullOrWhiteSpace($setupState.setLevelFingerprint)) {
-            throw 'The set-level quest stage needs the private set maps from SetupOnly.'
-        }
-        $stagePacks['GODEVILUTION_NATIVE_MISSILE_PACK'] = 'missilePack'
-        $arguments.QuestSetLevel = $QuestSetLevel
-    }
+    if ($stageDefinition.SetLevel) { $arguments.QuestSetLevel = $QuestSetLevel }
     $previousStagePacks = @{}
     $stageResume = Join-Path $profileRoot ('sessions/quest-resume-' + [guid]::NewGuid().ToString('N'))
     try {
@@ -256,23 +230,17 @@ if ($QuestStage) {
             $previousStagePacks[$variable] = [Environment]::GetEnvironmentVariable($variable)
             [Environment]::SetEnvironmentVariable($variable, [string]$setupState.($stagePacks[$variable]))
         }
-        $env:GODEVILUTION_NATIVE_DEPTH_CAVES = if ($catacombsQuestStage) { $null } else { '1' }
+        $env:GODEVILUTION_NATIVE_DEPTH_CAVES = if ($stageDefinition.CatacombsOnly) { $null } else { '1' }
         $env:GODEVILUTION_NATIVE_CATACOMBS_SEED = $null
-        if (-not ($catacombsQuestStage -or $setLevelQuestStage)) {
-            $stageTimeout = if ($dungeonQuestStage) { 720 } else { 180 }
-            $arguments.QuitAfterSeconds = [Math]::Min($QuitAfterSeconds, $stageTimeout)
+        if ($stageDefinition.Timeout) {
+            $arguments.QuitAfterSeconds = [Math]::Min($QuitAfterSeconds, $stageDefinition.Timeout)
         }
         $arguments.QuestStage = $QuestStage
         if ($GodotExecutable) { $arguments.GodotExecutable = $GodotExecutable }
         if ($CommandTimingTrace) { $arguments.CommandTimingTrace = $true }
         $startArguments = @{}
-        if ($dungeonQuestStage) {
-            $heroFile = switch ($QuestStage) {
-                'Hell' { 'warrior-l16.json' }
-                'Caves' { 'warrior-l12.json' }
-                default { 'warrior-l8.json' }
-            }
-            $startArguments.TestParticipantPath = Join-Path $repositoryRoot "tools/native-test-heroes/$heroFile"
+        if ($questOptions.TestParticipantPath) {
+            $startArguments.TestParticipantPath = $questOptions.TestParticipantPath
         }
         & $launcher @arguments @startArguments -AcceptancePhase NativeQuestJourney -QuestSeed $QuestSeed -QuestMode $QuestMode
         if ($LASTEXITCODE -ne 0) { throw "Native quest $QuestStage journey failed with exit $LASTEXITCODE." }

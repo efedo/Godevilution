@@ -958,14 +958,12 @@ public sealed class CohortLauncherBehaviorTests
         try {
             if (checkpoint) File.WriteAllText(Path.Combine(root, "save/authoritative-cohort.json"), "{}");
             var body = $$"""
-                $SessionDirectory = {{QuotePowerShell(root)}}
-                $captureRoot = $SessionDirectory
-                $repositoryRoot = $SessionDirectory
-                $PersistenceMode = 'cohort'
-                $TickRateHz = 200
-                $serverExecutable = 'fixture-no-process.exe'
-                $serverGameMode = 'single-player'
-                $expectedGameMode = 'SinglePlayer'
+                $captureRoot = {{QuotePowerShell(root)}}
+                $launch = @{
+                    SessionDirectory = $captureRoot; CaptureRoot = $captureRoot; RepositoryRoot = $captureRoot
+                    Executable = 'fixture-no-process.exe'; PersistenceMode = 'cohort'; TickRateHz = 200
+                    GameMode = 'single-player'; ExpectedGameMode = 'SinglePlayer'
+                }
                 $script:polls = 0
                 $script:stopped = $false
                 # Use a genuine process handle for the owner stamp. Stop-OwnedLocalProcess is stubbed below.
@@ -987,7 +985,7 @@ public sealed class CohortLauncherBehaviorTests
                 function Stop-OwnedLocalProcess { param($Process) $script:stopped = $true }
                 try {
                     $failure = $null
-                    try { $result = Start-SessionServer 0 'server' } catch { $failure = $_.Exception.Message }
+                    try { $result = Start-SessionServer 0 'server' $launch } catch { $failure = $_.Exception.Message }
                     if ({{(succeeds ? "$true" : "$false")}}) {
                         if ($failure -or $result.Port -ne 12345 -or $script:polls -ne {{readyPoll}} -or $script:stopped) {
                             throw "A valid delayed restore was rejected: $failure"
