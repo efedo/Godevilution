@@ -15,9 +15,11 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed class NativeCavesMonsterArtCoverageTests(ITestOutputHelper output)
 {
     [Theory]
+    [InlineData(1, "cathedral", "levels/l1data/l1_1.pal")]
+    [InlineData(5, "catacombs", "levels/l2data/l2_1.pal")]
     [InlineData(9, "caves", "levels/l3data/l3_1.pal")]
     [InlineData(13, "hell", "levels/l4data/l4_1.pal")]
-    public void EveryCavesAndHellPoolTypeAndUniqueHasEveryNativeGraphicDirectionFrameAndCorpse(int firstDepth, string location, string palettePath)
+    public void EveryDungeonPoolAndQuestTypeHasItsNativeGraphicsDirectionsFramesAndCorpse(int firstDepth, string location, string palettePath)
     {
         using var f = new NativeMonsterArtFixture();
         var root = RepositoryRoot();
@@ -28,7 +30,13 @@ public sealed class NativeCavesMonsterArtCoverageTests(ITestOutputHelper output)
             Table(AuthoritativeCathedralPopulationCatalog.ObjectTableName));
         var uniques = AuthoritativeCathedralUniqueMonsterCatalog.Load(Table(AuthoritativeCathedralUniqueMonsterCatalog.TableName));
         var bindings = Enumerable.Range(firstDepth, 4).Select(level => new NativeMonsterProfileBinding(NativeMonsterArtFixture.Hash, (uint)level, location)).ToArray();
-        var selection = NativeMonsterArtProfiles.SelectPopulation(pool, uniques, bindings);
+        var ordinary = NativeMonsterArtProfiles.SelectPopulation(pool, uniques, bindings);
+        var selection = NativeMonsterArtProfiles.SelectPopulation(pool, uniques, bindings,
+            cathedralQuests: firstDepth == 1 ? f.CathedralQuests() : null,
+            catacombsQuests: firstDepth == 5 ? f.CatacombsQuests() : null,
+            hellQuests: firstDepth == 13);
+        Assert.All(ordinary.Types, type => Assert.Contains(type, selection.Types));
+        Assert.All(ordinary.UniqueTypes, unique => Assert.Contains(unique, selection.UniqueTypes));
         var monsters = TsvTable.Parse("monstdat.tsv", File.ReadAllText(Path.Combine(publicMetadata, "monsters/monstdat.tsv"))).Rows;
         var uniqueRows = TsvTable.Parse("unique_monstdat.tsv", File.ReadAllText(Path.Combine(publicMetadata, "monsters/unique_monstdat.tsv"))).Rows;
         foreach (var name in new[] { "monstdat.tsv", "unique_monstdat.tsv" })
@@ -60,19 +68,27 @@ public sealed class NativeCavesMonsterArtCoverageTests(ITestOutputHelper output)
             Assert.Contains(selection.Types, value => value.Type == 76); Assert.Contains(selection.Types, value => value.Type == 85);
             Assert.Contains(selection.Types, value => value.Type == 89); Assert.Contains(selection.Types, value => value.Type == 93);
             Assert.Contains(selection.Types, value => value.Type == 101);
-        } else {
+        } else if (firstDepth == 13) {
             Assert.Contains(selection.Types, value => value.Type == 96); Assert.Contains(selection.Types, value => value.Type == 108);
             Assert.Contains(selection.Types, value => value.Type == 110); // GetLevelMTypes explicitly loads Diablo on L16.
         }
         Assert.NotEmpty(selection.UniqueTypes);
         Assert.DoesNotContain(selection.Types, value => value.Type == 97); // unused MT_UNRAV
         Assert.DoesNotContain(selection.UniqueTypes, value => value.UniqueType == 79); // Soulslash has no eligible base type
-        foreach (var unique in selection.UniqueTypes) {
+        foreach (var unique in ordinary.UniqueTypes) {
             var definition = pool.Monsters.Single(row => row.NativeMonsterId == unique.Type);
             var level = uniques.Definitions.Single(row => row.NativeUniqueId == unique.UniqueType).DungeonLevel;
             Assert.NotEqual(AuthoritativeCathedralMonsterAvailability.Never, definition.Availability);
             if (level == 16) { Assert.Equal(96, unique.Type); Assert.Equal(92, unique.UniqueType); } // Sir Gorash
             else Assert.InRange(level, definition.MinDungeonLevel, definition.MaxDungeonLevel);
+        }
+        if (firstDepth == 1)
+            Assert.Contains(new NativeMonsterTypeBinding(52, location), selection.Types);
+        if (firstDepth == 5) {
+            var mapMonster = new NativeMonsterTypeBinding(12, location);
+            Assert.DoesNotContain(mapMonster, ordinary.Types);
+            Assert.Contains(mapMonster, selection.Types);
+            Assert.Contains(selection.UniqueTypes, type => type.UniqueType == AuthoritativeCatacombsQuestAssets.ZharUnique);
         }
         foreach (var variant in selection.Types.Select(t => (t.Type, Unique: (int?)null))
                      .Concat(selection.UniqueTypes.Select(t => (t.Type, Unique: (int?)t.UniqueType)))) {

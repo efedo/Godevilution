@@ -57,6 +57,19 @@ public sealed class NativeSetupProfilePublicationTests : IDisposable
     }
 
     [Fact]
+    public void PreBannerArtSetupRequiresRebuildAndKeepsItsProfilePath()
+    {
+        var setup = Directory.CreateDirectory(Path.Combine(root, "setup")).FullName;
+        var profile = Publish(setup, BuiltProfile(setup, "schema-25"));
+        var old = WriteReusableState(setup, profile, schema: 25);
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, root, old.Fingerprint));
+
+        Assert.Equal(profile, Publish(setup, BuiltProfile(setup, "repaired")));
+        var rebuilt = WriteReusableState(setup, profile);
+        Assert.NotNull(NativeSetupBuilder.TryReuse(setup, root, rebuilt.Fingerprint));
+    }
+
+    [Fact]
     public void UpdatedProfileMetadataAlsoKeepsExistingSessionStorageAtItsOriginalPath()
     {
         var setup = Directory.CreateDirectory(Path.Combine(root, "setup")).FullName;
@@ -86,7 +99,7 @@ public sealed class NativeSetupProfilePublicationTests : IDisposable
         return profile;
     }
 
-    private NativeSetupState WriteReusableState(string setup, string published)
+    private NativeSetupState WriteReusableState(string setup, string published, int schema = NativeSetupFingerprint.SchemaVersion)
     {
         var catalogs = Enumerable.Range(0, 7).Select(i => {
             var path = Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(root), "pack-" + i, "catalog.json");
@@ -97,7 +110,7 @@ public sealed class NativeSetupProfilePublicationTests : IDisposable
         var movieFixture = NativeSetupMovieFixture.Write(root);
         var catacombsQuestFingerprint = AuthoritativeCatacombsQuestAssets.LoadDirectory(
             Path.Combine(published, AuthoritativeCatacombsQuestAssets.DirectoryName)).Fingerprint;
-        var state = new NativeSetupState(NativeSetupFingerprint.SchemaVersion, new string('a', 64), "DIABDAT.MPQ",
+        var state = new NativeSetupState(schema, new string('a', 64), "DIABDAT.MPQ",
             published, ContentHash, catalogs[0], catalogs[1], catalogs[2], catalogs[3], catalogs[4], catalogs[5], catalogs[6], CavesMetadataTestFixture.Metadata.Fingerprint, HellMetadataTestFixture.Metadata.Fingerprint, NativeSetupUiFixture.Write(root), audioFixture.Resource, audioFixture.PackId, movieFixture.Resource, movieFixture.PackId, catacombsQuestFingerprint,
             AuthoritativeSetLevelAssets.LoadDirectory(Path.Combine(published, AuthoritativeSetLevelAssets.DirectoryName)).Fingerprint);
         File.WriteAllText(Path.Combine(setup, NativeSetupBuilder.StateFileName), JsonSerializer.Serialize(state,

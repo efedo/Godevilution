@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using Devilution.Client.PresentationAssets;
+using Devilution.Diablo;
 using Devilution.Tools.NativeMonsterArt;
 
 namespace Devilution.Client.Protocol.Tests;
@@ -49,6 +50,55 @@ internal sealed class NativeMonsterArtFixture : IDisposable
     {
         var file = Path.Combine(Source, path); Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllBytes(file, bytes);
     }
+    internal AuthoritativeCathedralQuestPieces CathedralQuests()
+    {
+        var root = Path.Combine(Root, AuthoritativeCathedralQuestPieces.SidecarDirectory);
+        var pack = AuthoritativeCathedralQuestPieces.CreatePack(path => path switch {
+            "levels/l1data/rnd6.dun" => QuestRoom(6, 6),
+            "levels/l1data/skngdo.dun" => QuestRoom(7, 7),
+            "levels/l1data/banner2.dun" => QuestRoom(8, 8),
+            "levels/l1data/banner1.dun" => QuestRoom(8, 8, 13, 31, 16, 50, 0x0132),
+            _ => throw new ArgumentException($"Unexpected fixture room {path}."),
+        });
+        foreach (var asset in pack.Assets) {
+            var path = Path.Combine(root, asset.SourcePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, asset.Contents.ToArray());
+        }
+        File.WriteAllText(Path.Combine(root, "content-pack.json"),
+            JsonSerializer.Serialize(new { formatVersion = 1, id = pack.Id, version = pack.Version }));
+        return AuthoritativeCathedralQuestPieces.LoadDirectory(root);
+    }
+
+    internal AuthoritativeCatacombsQuestAssets CatacombsQuests()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(Root, AuthoritativeCatacombsQuestAssets.DirectoryName)).FullName;
+        foreach (var name in AuthoritativeCatacombsQuestAssets.FileNames) {
+            var room = name switch {
+                "blind1.dun" => QuestRoom(11, 11),
+                "blind2.dun" => QuestRoom(11, 11, 50),
+                "blood1.dun" => QuestRoom(10, 16),
+                "blood2.dun" => QuestRoom(10, 16, 13),
+                _ => QuestRoom(7, 7),
+            };
+            File.WriteAllBytes(Path.Combine(root, name), room);
+        }
+        File.WriteAllText(Path.Combine(root, AuthoritativeCatacombsQuestAssets.ZharSpeechFileName), "60\r\n");
+        return AuthoritativeCatacombsQuestAssets.LoadDirectory(root);
+    }
+
+    private static byte[] QuestRoom(ushort width, ushort height, params ushort[] monsters)
+    {
+        var size = width * height;
+        var room = new byte[sizeof(ushort) * (2 + 17 * size)];
+        BinaryPrimitives.WriteUInt16LittleEndian(room, width);
+        BinaryPrimitives.WriteUInt16LittleEndian(room.AsSpan(2), height);
+        // The monster layer follows the mega-tile and reserved fine-cell layers.
+        for (var i = 0; i < monsters.Length; i++)
+            BinaryPrimitives.WriteUInt16LittleEndian(room.AsSpan(sizeof(ushort) * (2 + 5 * size + i)), monsters[i]);
+        return room;
+    }
+
     internal NativeMonsterImportOptions Options(string? output = null) => new(Source, Metadata, [], output ?? Path.Combine(Root, Guid.NewGuid().ToString("N")));
     internal static NativeMonsterProfileSelection Selection(bool unique = true, bool golem = false) => new([
         new(Hash, 1, "cathedral"), new(Hash, 5, "catacombs"),

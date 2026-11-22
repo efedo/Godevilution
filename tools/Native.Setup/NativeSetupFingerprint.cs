@@ -11,7 +11,7 @@ namespace Godevilution.Tools.Setup;
  */
 public static class NativeSetupFingerprint
 {
-    public const int SchemaVersion = 25; // Adds the private Betrayer set map and cinematic timing.
+    public const int SchemaVersion = 26; // Rebuilds monster art with all types placed by Cathedral quest maps.
 
     /** Repository-relative inputs; directories are hashed recursively without bin/obj. */
     public static IReadOnlyList<string> InputPaths { get; } = [

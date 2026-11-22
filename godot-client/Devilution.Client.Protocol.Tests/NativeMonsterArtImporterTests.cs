@@ -23,14 +23,17 @@ public sealed class NativeMonsterArtImporterTests
         NativeMonsterProfileBinding[] floors = [
             new(NativeMonsterArtFixture.Hash, 2, "cathedral"), new(NativeMonsterArtFixture.Hash, 4, "cathedral"),
         ];
+        using var fixture = new NativeMonsterArtFixture();
         var ordinary = NativeMonsterArtProfiles.SelectPopulation(pool, uniques, floors);
-        var campaign = NativeMonsterArtProfiles.SelectPopulation(pool, uniques, floors, cathedralQuests: true);
+        var campaign = NativeMonsterArtProfiles.SelectPopulation(pool, uniques, floors, fixture.CathedralQuests());
         foreach (var (unique, type) in new[] { (9, 51), (3, 7), (0, 34) }) {
             var variant = new NativeMonsterUniqueBinding(unique, type, "cathedral");
             Assert.DoesNotContain(variant, ordinary.UniqueTypes);
             Assert.Contains(variant, campaign.UniqueTypes);
         }
-        Assert.Contains(new NativeMonsterTypeBinding(31, "cathedral"), campaign.Types); // banner1.dun Unseen
+        foreach (var type in new[] { 12, 15, 31, 52 })
+            Assert.Contains(new NativeMonsterTypeBinding(type, "cathedral"), campaign.Types);
+        Assert.DoesNotContain(new NativeMonsterTypeBinding(52, "cathedral"), ordinary.Types);
     }
 
     [Fact]

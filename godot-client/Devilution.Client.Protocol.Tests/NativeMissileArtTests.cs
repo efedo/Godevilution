@@ -12,11 +12,17 @@ public sealed class NativeMissileArtTests
 {
     internal static void ImportsEveryNamedBaseGraphicEveryDirectionAndPhaseWithItsNativeBoundsAndOpaqueCompositing()
     {
-        using var f = new MissileArtFixture(); var data = f.Import(); var catalog = NativeItemArtTests.Parse(data);
-        Assert.Equal(120, data.Clips.Count); Assert.True(File.Exists(Path.Combine(f.Output, ".gdignore")));
+        var floors = Enumerable.Range(0, 17).Select(level => new NativeMonsterProfileBinding(
+            ItemArtFixture.Hash, (uint)level, Devilution.Domain.NativeDungeonFamilies.Location((uint)level))).ToArray();
+        using var f = new MissileArtFixture();
+        var data = f.Import(new NativeMonsterProfileSelection(floors, [], []));
+        var catalog = NativeItemArtTests.Parse(data);
+        Assert.Equal(200, data.Clips.Count);
+        Assert.True(File.Exists(Path.Combine(f.Output, ".gdignore")));
         foreach (var d in NativeMissileGraphics.All.Where(d => d.Name.Length != 0))
-            foreach (var level in new uint[] { 0, 1, 5 }) {
-                Assert.True(catalog.TryGetClip("missile", d.Id, ItemArtFixture.Hash, level, out var clip));
+            foreach (var floor in floors) {
+                Assert.True(catalog.TryGetClip("missile", d.Id, floor.ContentManifestHash, floor.LevelId, out var clip),
+                    $"Missing {d.Symbol} on L{floor.LevelId}.");
                 Assert.Equal(d.Groups, clip.Delays.Length); Assert.Equal("opaque", clip.Blend);
                 Assert.Equal(d.Lengths.Take(d.Groups).Sum(), clip.Frames.Count);
                 foreach (var region in clip.Frames) {
@@ -25,11 +31,12 @@ public sealed class NativeMissileArtTests
                 }
                 for (var direction = 0; direction < d.Groups; direction++)
                     for (var frame = 0; frame < d.Lengths[direction]; frame++) {
-                        var state = new ProjectileSnapshot { RemainingTicks = 99, NativeAnimation = new() {
+                        var state = new ProjectileSnapshot { LevelId = floor.LevelId, RemainingTicks = 99, NativeAnimation = new() {
                             Graphic = (uint)d.Id, Direction = (uint)direction, Frame = (uint)frame, FrameCount = (uint)d.Lengths[direction],
                             TicksPerFrame = (uint)(d.Animated ? Math.Max(1, d.Delays[direction]) : 0), Loop = true,
                         } };
-                        Assert.True(NativeMissilePresentation.TryResolve(catalog, state, ItemArtFixture.Hash, level, 100, 100, out var selected));
+                        Assert.True(NativeMissilePresentation.TryResolve(catalog, state, floor.ContentManifestHash,
+                            floor.LevelId, 100, 100, out var selected), $"{d.Symbol} on L{floor.LevelId}, direction {direction}, frame {frame}.");
                         Assert.Equal((direction, frame), (selected.Region.Direction, selected.Region.Frame));
                     }
             }

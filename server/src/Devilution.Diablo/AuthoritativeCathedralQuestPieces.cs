@@ -56,6 +56,22 @@ public sealed class AuthoritativeCathedralQuestPieces
                 content.TryGetTable(SpeechTable, out var speech) ? speech : null)
             : null;
 
+    public static AuthoritativeCathedralQuestPieces LoadDirectory(string directory)
+    {
+        var pack = ContentPackLoader.LoadManifestDirectory(directory);
+        if (pack.Id != PackId)
+            throw new InvalidDataException($"Expected Cathedral quest content pack '{PackId}', got '{pack.Id}'.");
+        return LoadOptional(ComposedContent.Compose(new ContentManifest(pack.Id, pack.Version, [pack])))
+            ?? throw new InvalidDataException("The native Cathedral quest pack is missing its room maps.");
+    }
+
+    /** SetMapMonsters loads the L4 replacement map, including monsters outside the ordinary pool. */
+    public IReadOnlyList<int> MapMonsterTypes(int depth)
+        => depth == 4
+            ? replacement.MonsterLayer.Select(id => (byte)id).Where(id => id != 0)
+                .Distinct().Select(BannerMonsterType).ToArray()
+            : [];
+
     // quests.cpp Quest::IsAvailable; the campaign has already applied the vanilla quest pools.
     internal AuthoritativeCathedralQuestFloor ForDepth(AuthoritativeNativeCampaign campaign, int depth)
         => new(

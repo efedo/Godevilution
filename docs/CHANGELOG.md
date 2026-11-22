@@ -18,6 +18,7 @@ contracts stay in their existing guides.
 - Cathedral entry admits native ranged skeleton emergence and banner monsters. The quest bot opens blocked stair doors,
   restocks during Hell objectives and verifies exact quest-item pickups.
 - The Caves quest journey stages native missile art. The Betrayer and Diablo journeys open the Warlord's armory before descending, and Hell floor admission preserves native overlapping object anchors.
+- Quest journeys stage native missile art, and setup schema 26 imports every monster placed by the Cathedral Banner quest map.
 - Quest campaigns bind Town residents to the published art pack using the compiled Town fingerprint.
 - The Diablo quest journey clears inherited multiplayer settings when starting its solo Save Game host, including on PowerShell 7.
 
