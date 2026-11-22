@@ -1,4 +1,5 @@
 using Devilution.Client.Protocol;
+using Devilution.Protocol;
 using Devilution.Protocol.V1;
 
 namespace Devilution.Client.PresentationAssets;
@@ -196,20 +197,58 @@ internal readonly record struct NativeScreenCues(bool Death, bool Ending);
 
 internal sealed class NativeBetrayerMovieCue
 {
-    private bool played;
+    internal const int GreetingMessageId = 35;
+    private const uint LazarusUniqueType = 4;
 
-    // LazarusAi's movie is a single-player presentation of the authoritative stage-5 edge.
-    public bool Observe(Snapshot? snapshot, GameMode mode)
+    private enum Phase { Outside, AwaitingMovie, Movie }
+    private Phase previousPhase;
+    private ulong previousTick;
+    private long connectionEpoch;
+    private bool pending;
+
+    public ulong? ObservedTick { get; private set; }
+
+    public void Observe(Snapshot snapshot, GameMode mode, long epoch)
     {
-        if (played || mode != GameMode.SinglePlayer || snapshot?.Players.FirstOrDefault()?.LevelId
-                != Devilution.Protocol.NativeSetLevelPresentation.BetrayerLevelId
-            || !snapshot.Quests.Any(quest => quest.QuestId == Devilution.Protocol.NativeSetLevelPresentation.BetrayerQuestId
-                && quest is { Initial: false, Unavailable: false, Completed: false, Variable1: 5 })
-            || !snapshot.LevelGeometry.Any(level => level.NativeSetLevel is not null
-                && level.LevelId == Devilution.Protocol.NativeSetLevelPresentation.BetrayerLevelId))
-            return false;
-        played = true;
+        var sameTimeline = (epoch == 0 || epoch == connectionEpoch) && snapshot.Tick >= previousTick;
+        if (epoch != 0) connectionEpoch = epoch;
+        var phase = GetPhase(snapshot, mode);
+        if (!sameTimeline || phase != Phase.Movie) pending = false;
+        if (sameTimeline && snapshot.Tick > previousTick && previousPhase == Phase.AwaitingMovie
+            && phase == Phase.Movie && ObservedTick is null) {
+            ObservedTick = snapshot.Tick;
+            pending = true;
+        }
+        previousPhase = phase;
+        previousTick = snapshot.Tick;
+    }
+
+    public bool TryTake()
+    {
+        if (!pending) return false;
+        pending = false;
         return true;
+    }
+
+    public static bool PrecedesGreeting(ulong? movieTick, ulong? greetingTick)
+        => movieTick is { } movie && greetingTick is { } greeting && movie < greeting;
+
+    // LazarusAi starts the SP movie on entry to stage 5. Once he speaks, the
+    // stage stays at 5 but his dialogue state changes from Inquiring to Talking.
+    private static Phase GetPhase(Snapshot snapshot, GameMode mode)
+    {
+        const uint lair = NativeSetLevelPresentation.BetrayerLevelId;
+        if (mode != GameMode.SinglePlayer
+            || snapshot.Players.FirstOrDefault() is not { LevelId: lair, Life: > 0 }
+            || !snapshot.LevelGeometry.Any(level => level.LevelId == lair && level.NativeSetLevel is not null)
+            || snapshot.Quests.FirstOrDefault(quest => quest.QuestId == NativeSetLevelPresentation.BetrayerQuestId)
+                is not { Initial: false, Unavailable: false, Completed: false } quest)
+            return Phase.Outside;
+        if (quest.Variable1 is 3 or 4) return Phase.AwaitingMovie;
+        return quest.Variable1 == 5 && snapshot.Monsters.Any(actor => actor is {
+            LevelId: lair, Alive: true, HasNativeUniqueType: true, NativeUniqueType: LazarusUniqueType,
+            DialogueMessageId: GreetingMessageId, DialogueState: MonsterDialogueState.Inquiring,
+        }) ? Phase.Movie : Phase.Outside;
     }
 }
 

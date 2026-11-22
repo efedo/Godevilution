@@ -375,7 +375,8 @@ public sealed partial class DiabloWorldState
     private AuthoritativeCathedralItemOccupancyContext BuildCathedralItemOccupancy(
         AuthoritativeCathedralItemRuntimeProfile profile, uint levelId,
         IReadOnlyList<AuthoritativePlayerState> players,
-        List<Action>? deferredValidations = null)
+        List<Action>? deferredValidations = null,
+        uint nonselectableObjectId = 0)
     {
         var definition = profile.LevelProfiles.Single(value => value.LevelId == levelId);
         var solid = definition.SolidTiles.ToArray();
@@ -453,7 +454,7 @@ public sealed partial class DiabloWorldState
                 throw new NotSupportedException("Native item placement does not yet admit this object mutation policy.");
             }
             objectSolid[binding.NativeObjectSlot] = isSolid;
-            objectInteractive[binding.NativeObjectSlot] = isInteractive;
+            objectInteractive[binding.NativeObjectSlot] = isInteractive && binding.EntityId != nonselectableObjectId;
         }
         if (Objects.Values.Any(value => value.LevelId == levelId && !boundEntities.Contains(value.EntityId))
             || objectRefs.Any(reference => reference != 0 && !definition.ObjectBindings.Any(

@@ -610,13 +610,16 @@ public sealed class DiabloCohortCandidate
 
     /** Installs this detached candidate in one fresh engine runtime. */
     public AuthoritativeSimulationRuntime<AuthoritativePlayerState, DiabloGameplayEvent>
-        CreateRuntime()
+        CreateRuntime() => CreateRuntime(forReplay: false);
+
+    public AuthoritativeSimulationRuntime<AuthoritativePlayerState, DiabloGameplayEvent>
+        CreateRuntime(bool forReplay)
     {
         if (System.Threading.Interlocked.Exchange(ref runtimeCreated, 1) != 0)
             throw new InvalidOperationException(
                 "A Diablo cohort candidate can only initialize one runtime.");
         try {
-            return Simulation.CreateCohortRuntime(Tick, Participants);
+            return Simulation.CreateCohortRuntime(Tick, Participants, forReplay);
         } catch {
             System.Threading.Volatile.Write(ref runtimeCreated, 0);
             throw;

@@ -33,7 +33,8 @@ public sealed partial class DiabloWorldCommandProcessor
         return QuestSpeech(player, 0, quest, CainIntroduction);
     }
 
-    // objects.cpp OperateLazStand: use GetSuperItemLoc and SpawnQuestItem before releasing the stand.
+    // objects.cpp OperateLazStand disables selection before GetSuperItemLoc.
+    // Preview placement with that state and commit it with the staff drop.
     private DiabloWorldIntentResult OperateLazarusStand(AuthoritativePlayerState player, AuthoritativeWorldObject stand,
         IReadOnlyList<AuthoritativePlayerState> players, bool applyEffects)
     {

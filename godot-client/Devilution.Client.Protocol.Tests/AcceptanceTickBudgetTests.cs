@@ -114,11 +114,16 @@ public sealed class AcceptanceTickBudgetTests
         Assert.True(AcceptanceTickBudget.StageExpired(budget, 3.565, 200, 1000, 1713));
         Assert.True(AcceptanceTickBudget.StageExpired(budget, budget, 20, 1000, 1000));
         Assert.True(AcceptanceTickBudget.StageExpired(budget, 18, 200, 1000, 1000));
-
-        Assert.Equal(660, AcceptanceTickBudget.QuestRunWallSeconds("Hell"));
-        Assert.Equal(1740, AcceptanceTickBudget.QuestRunWallSeconds("Diablo"));
-        Assert.Equal(40, AcceptanceTickBudget.QuestRunWallSeconds("Town"));
     }
+
+    [Theory]
+    [InlineData("Hell", 660)]
+    [InlineData("Betrayer", 660)]
+    [InlineData("betrayer", 660)]
+    [InlineData("Diablo", 1740)]
+    [InlineData("Town", 40)]
+    public void QuestRunDeadlineCoversTheLongHellAndBetrayerStages(string stage, int expected)
+        => Assert.Equal(expected, AcceptanceTickBudget.QuestRunWallSeconds(stage));
 
     [Fact]
     public void ReactionSummaryReportsOrderStatistics()
