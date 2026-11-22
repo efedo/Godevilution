@@ -295,6 +295,84 @@ public sealed class NativeTownLauncherContractTests
         }
     }
 
+    [Fact(SkipUnless = nameof(IsWindows), Skip = "Uses the Windows PowerShell launcher runtime.")]
+    public void TownHostIdentityPinsCurrentCampaignForNewGameAndRetainedCampaignForResume()
+    {
+        var launcherPath = Path.Combine(FindRepositoryRoot(), "godot-client/run-local-client.ps1");
+        var session = Directory.CreateTempSubdirectory("native-quest-identity-");
+        try {
+            var script = $$"""
+                $ErrorActionPreference = 'Stop'
+                $ast = [Management.Automation.Language.Parser]::ParseFile({{QuotePowerShell(launcherPath)}}, [ref]$null, [ref]$null)
+                $start = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+                    $node.Name -eq 'Start-SessionServer' }, $true)
+                . ([scriptblock]::Create($start.Extent.Text))
+                $SessionDirectory = $captureRoot = $repositoryRoot = {{QuotePowerShell(session.FullName)}}
+                $checkpointPath = Join-Path $SessionDirectory 'save/authoritative-cohort.json'
+                [void][IO.Directory]::CreateDirectory((Split-Path -Parent $checkpointPath))
+                $PersistenceMode = 'cohort'
+                $TickRateHz = 20
+                $serverExecutable = 'identity-fixture.exe'
+                $serverGameMode = 'single-player'
+                $expectedGameMode = 'SinglePlayer'
+                $cathedralNativeTown = $true
+                $ordinary = 'a' * 64; $current = 'b' * 64; $retained = 'c' * 64
+                $cathedralNativeTownProfile = @{ Metadata = @{ contentManifestHash = $ordinary } }
+
+                function Start-Process($FilePath, $ArgumentList, $WorkingDirectory, $WindowStyle,
+                    $RedirectStandardOutput, $RedirectStandardError, [switch]$PassThru) {
+                    $identity = @('listening on 127.0.0.1:12345', "Content manifest: $($case.Active)",
+                        "Ruleset identity: $('d' * 64)", 'Game mode: SinglePlayer',
+                        'Command scheduling: clock-gated', 'Persistence: complete cohort')
+                    if ($case.Base) { $identity += "Base content identity: $($case.Base)" }
+                    if ($case.NewHash) { $identity += "New quest campaign identity: $($case.NewHash)" }
+                    [IO.File]::WriteAllLines($RedirectStandardOutput, [string[]]$identity)
+                    return [Diagnostics.Process]::GetCurrentProcess()
+                }
+                function Write-GodevilutionTempOwner($Root, $Process, [switch]$Child) {}
+                function Stop-OwnedLocalProcess($Process) {}
+                $cases = @(
+                    @{ Name='ordinary Town'; Active=$ordinary },
+                    @{ Name='ordinary Town wrong identity'; Active=$current; Error='compiled Town-enabled profile' },
+                    @{ Name='new campaign'; Phase='NativeQuestJourney'; Base=$ordinary; NewHash=$current; Active=$current },
+                    @{ Name='new campaign selects retained'; Phase='NativeQuestJourney'; Base=$ordinary; NewHash=$current; Active=$retained; Error='selected quest campaign' },
+                    @{ Name='new campaign without a quest pack'; Phase='NativeQuestJourney'; Base=$ordinary; Active=$ordinary; Error='selected quest campaign' },
+                    @{ Name='new campaign on checkpoint root'; Phase='NativeQuestJourney'; Saved=$retained; Error='fresh session' },
+                    @{ Name='retained campaign'; Phase='NativeQuestResume'; Base=$ordinary; Saved=$retained; Active=$retained },
+                    @{ Name='resume selects current instead of retained'; Phase='NativeQuestResume'; Base=$ordinary; Saved=$retained; Active=$current; Error='selected quest campaign' },
+                    @{ Name='resume selects unpinned ordinary pack'; Phase='NativeQuestResume'; Base=$current; Saved=$retained; Active=$retained; Error='compiled Town-enabled profile' },
+                    @{ Name='resume with invalid checkpoint identity'; Phase='NativeQuestResume'; Saved='invalid'; Error='invalid content identity' },
+                    @{ Name='resume without checkpoint'; Phase='NativeQuestResume'; Error='existing cohort checkpoint' }
+                )
+                foreach ($case in $cases) {
+                    [IO.File]::Delete($checkpointPath)
+                    if ($case.Saved) {
+                        @{ Identity = @{ ContentManifestHash = $case.Saved } } | ConvertTo-Json |
+                            Set-Content -LiteralPath $checkpointPath
+                    }
+                    $AcceptancePhase = $case.Phase
+                    $questJourney = $AcceptancePhase -in @('NativeQuestJourney', 'NativeQuestResume')
+                    $started = $null
+                    $failure = $null
+                    try { $started = Start-SessionServer 0 'fixture-host' }
+                    catch { $failure = $_.Exception.Message }
+                    finally { if ($started) { $started.Process.Dispose() } }
+                    if ($case.Error) {
+                        if ($failure -cnotlike ('*' + $case.Error + '*')) {
+                            throw "Unexpected rejection for $($case.Name): $failure"
+                        }
+                    } elseif ($failure -or $started.ContentHash -cne $case.Active) {
+                        throw "Could not start $($case.Name): $failure"
+                    }
+                }
+                'PASS'
+                """;
+            Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+        } finally {
+            session.Delete(recursive: true);
+        }
+    }
+
     private static string RunPowerShell(string script)
     {
         var scriptPath = Path.Combine(Path.GetTempPath(), $"godevilution-native-town-test-{Guid.NewGuid():N}.ps1");

@@ -271,8 +271,14 @@ public static class BuiltInAuthoritativeGameHostAdapters
     /** Checkpoint Load uses its retained world. New Game imports the hero against its old manifest. */
     public static (ContentManifest World, ContentManifest? ImportedHero) SelectSessionContent(
         ContentManifest ordinary, string? questRoot, AuthoritativeQuestMode? questMode, string? savedWorldHash, string? importedHeroHash)
+        => SelectSessionContent(ordinary, questRoot, questMode, savedWorldHash, importedHeroHash, out _);
+
+    public static (ContentManifest World, ContentManifest? ImportedHero) SelectSessionContent(
+        ContentManifest ordinary, string? questRoot, AuthoritativeQuestMode? questMode, string? savedWorldHash,
+        string? importedHeroHash, out string? newCampaignHash)
     {
         var campaign = LoadCampaignContent(ordinary, questRoot, questMode, savedWorldHash);
+        newCampaignHash = savedWorldHash is null && questMode is not null ? campaign?.Sha256 : null;
         var world = campaign is not null
             && (savedWorldHash is null && questMode is not null || savedWorldHash == campaign.Sha256)
             ? campaign : ordinary;
