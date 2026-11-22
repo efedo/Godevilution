@@ -41,6 +41,59 @@ public sealed class AuthoritativeHellRoutingTests
         Assert.Equal(10, warps.Count);
     }
 
+    [Theory]
+    [InlineData(4U, NativeQuestMode.Full, 0U, 13, 50, 64)]
+    [InlineData(5U, NativeQuestMode.Pooled, 13U, 14, 46, 70)]
+    [InlineData(7U, NativeQuestMode.Multiplayer, 0U, 13, 82, 72)]
+    [InlineData(14U, NativeQuestMode.Pooled, 14U, 15, 84, 48)]
+    [InlineData(21U, NativeQuestMode.Multiplayer, 15U, 16, 58, 26)]
+    [InlineData(27U, NativeQuestMode.Pooled, 15U, 16, 58, 62)] // The old from-below guard also checked L16's main view.
+    public void CampaignAcceptsNativeStairViewsOnSolidSubstitutedFloor(uint seed, NativeQuestMode mode,
+        uint source, int depth, int x, int y)
+    {
+        var metadata = HellMetadataTestFixture.ArrivalRoutingMetadata;
+        var multiplayer = mode == NativeQuestMode.Multiplayer;
+        var campaign = new AuthoritativeNativeCampaign(seed, mode, multiplayer ? DiabloGameMode.Multiplayer : DiabloGameMode.SinglePlayer) {
+            HellQuestSpeech = AuthoritativeHellQuestSpeech.Read(NativeHellCampaignTestFixture.Speech),
+            Betrayer = new(5, 4),
+        };
+        var entry = source == 0 ? AuthoritativeHellEntry.TownWarpDown : AuthoritativeHellEntry.Main;
+        var generation = AuthoritativeHellGenerator.GenerateCampaign(depth, campaign.SeedForDepth(depth), entry, metadata.SetPieces,
+            null, depth == 15 ? AuthoritativeHellGenerationPolicy.QuestDisabledOriginalDiabloStairs : AuthoritativeHellNativeDepths.RoutingPolicy,
+            AuthoritativeHellQuests.HasWarlord(campaign, depth), multiplayer && depth == 15);
+        Assert.Equal(new(x, y), generation.EntryPosition);
+        var level = AuthoritativeHellGeometryMaterializer.Materialize((uint)depth, generation, metadata, "hell").Level;
+        Assert.False(level.IsWalkable(x, y));
+        Assert.True(level.IsWalkable(x + 1, y));
+        Assert.True(level.IsWalkable(x, y + 1));
+
+        var depths = new AuthoritativeHellNativeDepths(metadata, campaign: campaign);
+        var warp = Assert.Single(depths.CreateWarps(default, multiplayer), route => route.SourceLevelId == source && route.TargetLevelId == depth);
+        Assert.Equal((x, y), (warp.TargetX, warp.TargetY));
+    }
+
+    [Fact]
+    public void HellTownWarpUsesNativeEastFirstLandingAndRestoresFromCheckpoint()
+    {
+        var metadata = HellMetadataTestFixture.ArrivalRoutingMetadata;
+        DiabloContentActivation Activate() => NativeHellCampaignTestFixture.Activate(7, NativeQuestMode.Multiplayer,
+            gameMode: DiabloGameMode.Multiplayer, hellMetadata: metadata);
+        var activation = Activate();
+        var (runtime, player) = AuthoritativeCavesRoutingTests.Start(activation, 0);
+        player.CharacterLevel = 17;
+        AuthoritativeCavesRoutingTests.Use(activation.Simulation, player, 0, 13);
+        Assert.Equal((83, 72), (player.PositionX, player.PositionY));
+        Assert.False(activation.Simulation.WorldState.IsWalkable(13, 82, 72));
+        Assert.True(activation.Simulation.WorldState.IsWalkable(13, 82, 73));
+        Assert.Equal(AuthoritativeCatacombsEntry.TownWarpDown,
+            Assert.Single(activation.Simulation.WorldState.CaptureNativeFloorEntries()!).DungeonEntry);
+
+        var codec = new DiabloCohortCodec();
+        var bytes = codec.Serialize(activation.Simulation.CaptureCohortState(runtime));
+        var restored = Activate().CohortCandidateFactory!(codec.Deserialize(bytes));
+        Assert.Equal(bytes, codec.Serialize(restored.Simulation.CaptureCohortState(restored.CreateRuntime())));
+    }
+
     [Fact]
     public void QuestDisabledL15RoutingOpensOnlyThePentagramWithoutChangingNativeDrawsOrTheLiteralOracle()
     {

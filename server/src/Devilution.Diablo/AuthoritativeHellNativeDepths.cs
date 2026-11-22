@@ -45,17 +45,31 @@ internal sealed class AuthoritativeHellNativeDepths
                 // level_l4.cpp GenerateLevel: L4PENTA's 98 is the north tile, one mega tile in.
                 BetrayerEntrance = new(18 + 2 * gate.X, 18 + 2 * gate.Y);
             }
+            // PlaceStairs sets view origins before L4 Substitution. A substituted floor can be solid
+            // at the view origin; Player::syncInitialPosition finds the landing after the level loads.
             routes.Add((uint)depth, new(up, next, main, previous));
-            var arrivals = new List<AuthoritativeCathedralPoint> { main };
-            if (!downLevel.IsWalkable(previous.X, previous.Y))
-                throw new InvalidDataException("A native Hell arrival from below must be walkable.");
-            if (generation.TownWarpStairs is { } origin) {
-                warp = (Find(level, 421), new(16 + 2 * origin.X + 6, 16 + 2 * origin.Y + 6));
-                arrivals.Add(warp.Value.Entry);
-            }
-            if (arrivals.Any(p => !level.IsWalkable(p.X, p.Y)))
-                throw new InvalidDataException("A native Hell arrival must be walkable.");
+            (AuthoritativeCathedralPoint Trigger, AuthoritativeCathedralPoint Entry)? fromTown = null;
+            if (generation.TownWarpStairs is { } origin)
+                warp = fromTown = (Find(level, 421), new(16 + 2 * origin.X + 6, 16 + 2 * origin.Y + 6));
+
+            if (generation.StairsDown is not null)
+                RequireArrival(downLevel, previous, AuthoritativeHellEntry.Previous);
+            RequireArrival(level, main, AuthoritativeHellEntry.Main);
+            if (fromTown is { } town)
+                RequireArrival(level, town.Entry, AuthoritativeHellEntry.TownWarpDown);
             levels.Add(new((uint)depth, level.Width, level.Height) { StableSymbol = level.StableSymbol });
+
+            void RequireArrival(AuthoritativeLevel map, AuthoritativeCathedralPoint view, AuthoritativeHellEntry entry)
+            {
+                if (AuthoritativeNativeDungeonStairs.FindArrival(view.X, view.Y, map.IsWalkable, AllowsCrawl) is null)
+                    throw new InvalidDataException($"Native Hell L{depth} {entry} view ({view.X},{view.Y}) has no walkable landing.");
+            }
+
+            bool AllowsCrawl(int x, int y)
+            {
+                var cell = new AuthoritativeCathedralPoint(x, y);
+                return cell != up && cell != next && cell != fromTown?.Trigger;
+            }
         }
         townWarp = warp ?? throw new InvalidDataException("L13 requires the native Town warp stairs.");
         Levels = levels.AsReadOnly();

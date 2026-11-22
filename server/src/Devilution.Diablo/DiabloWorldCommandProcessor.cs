@@ -1,4 +1,5 @@
 using System.Buffers;
+using Devilution.Domain;
 using Devilution.Domain.Inventory;
 using Devilution.Engine;
 
@@ -550,24 +551,32 @@ public sealed partial class DiabloWorldCommandProcessor
         var destinationWorld = entry?.Admission.Floor ?? world;
         var setLevel = world.NativeSetLevel(warp.TargetLevelId);
         var exactSetLevelRoute = setLevel is not null || world.NativeSetLevel(warp.SourceLevelId) is not null;
-        var destination = DeterministicGridCrawl.FindClosestValidPosition(
-            warp.TargetX,
-            warp.TargetY,
-            0,
-            exactSetLevelRoute ? 0 : searchRadius,
-            (candidateX, candidateY) =>
-                destinationWorld.IsWalkable(warp.TargetLevelId, candidateX, candidateY)
-                && !destinationWorld.IsMissileBlocked(warp.TargetLevelId, candidateX, candidateY)
-                && !destinationWorld.IsOccupied(
-                    warp.TargetLevelId,
-                    candidateX,
-                    candidateY,
-                    participants,
-                    player.EntityId)
-                && !world.World!.IsWarpTrigger(
-                    warp.TargetLevelId,
-                    candidateX,
-                    candidateY));
+        // Previously admitted Hell stair views were walkable. Use native placement for the solid
+        // L4 views without changing recorded arrivals at ordinary stairs or exact set-level returns.
+        var solidHellStairView = !exactSetLevelRoute
+            && NativeDungeonFamilies.Hell.Contains(warp.TargetLevelId)
+            && destinationWorld.OwnsNativePopulationLevel(warp.TargetLevelId)
+            && !destinationWorld.IsWalkable(warp.TargetLevelId, warp.TargetX, warp.TargetY);
+        var destination = solidHellStairView
+            ? NativeLevelArrival(destinationWorld, warp.TargetLevelId, warp.TargetX, warp.TargetY, participants)
+            : DeterministicGridCrawl.FindClosestValidPosition(
+                warp.TargetX,
+                warp.TargetY,
+                0,
+                exactSetLevelRoute ? 0 : searchRadius,
+                (candidateX, candidateY) =>
+                    destinationWorld.IsWalkable(warp.TargetLevelId, candidateX, candidateY)
+                    && !destinationWorld.IsMissileBlocked(warp.TargetLevelId, candidateX, candidateY)
+                    && !destinationWorld.IsOccupied(
+                        warp.TargetLevelId,
+                        candidateX,
+                        candidateY,
+                        participants,
+                        player.EntityId)
+                    && !world.World!.IsWarpTrigger(
+                        warp.TargetLevelId,
+                        candidateX,
+                        candidateY));
         if (!destination.HasValue)
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         if (!applyEffects)
@@ -1055,7 +1064,7 @@ public sealed partial class DiabloWorldCommandProcessor
             // portal.cpp GetPortalLvlPos: Town always shifts southeast, as does a non-owner's dungeon arrival.
             if (destinationLevelId == combatRules.TownLevelId
                 || useDestinationEndpoint && portal.OwnerEntityId != player.EntityId) { destinationPositionX++; destinationPositionY++; }
-            var arrival = NativePortalArrival(destinationLevelId, destinationPositionX, destinationPositionY, players.ToArray());
+            var arrival = NativeLevelArrival(world, destinationLevelId, destinationPositionX, destinationPositionY, players.ToArray());
             if (arrival is null) return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
             destinationPositionX = arrival.Value.X; destinationPositionY = arrival.Value.Y;
         } else if (!world.IsWalkable(destinationLevelId, destinationPositionX, destinationPositionY)
