@@ -83,6 +83,8 @@ public partial class Main
     private void ApplyNativeWorldAudio()
     {
         ObserveNativeScreens();
+        // Keep the greeting queued if the server reaches its speech boundary while the movie fades out.
+        if (betrayerMovie is { IsCompleted: false }) return;
         var player = model.Snapshot is { Players.Count: > 0 } snapshot ? snapshot.Players[0] : null;
         var listener = player is null ? default : world?.NativeMapPlayerPosition(player)
             ?? new ClientPresentationPosition(player.PositionX, player.PositionY);

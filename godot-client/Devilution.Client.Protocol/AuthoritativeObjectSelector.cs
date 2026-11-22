@@ -92,7 +92,7 @@ public static class AuthoritativeObjectSelector
     {
         ArgumentNullException.ThrowIfNull(@object);
         if (@object.NativeSetLevelInteractable)
-            return Devilution.Protocol.NativeSetLevelPresentation.CanOperate(@object.NativeObjectId, @object.Activated);
+            return Devilution.Protocol.NativeSetLevelPresentation.CanOperate(@object.NativeObjectId, @object.Activated, @object.LevelId);
         if (@object.NativeThemeObjectInteractable)
             return AuthoritativeNativeThemeObjectState.IsValidInteraction(@object);
         if (@object.NativeShrineInteractable)

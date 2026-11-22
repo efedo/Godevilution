@@ -84,6 +84,7 @@ public sealed partial class DiabloSimulation
 
     private static IEnumerable<DiabloSimulationOptions> EarlierCampaigns(AuthoritativeCathedralNativeProgression run)
     {
+        if (run.BeforeBetrayer is { } withoutBetrayer) yield return withoutBetrayer().TrustedOptions!;
         if (run.BeforeSetLevels is { } withoutSetLevels) yield return withoutSetLevels().TrustedOptions!;
         if (run.BeforeLeoricQuestSplit is { } withoutSplit) yield return withoutSplit().TrustedOptions!;
         if (run.BeforeCatacombsQuests is not { } withoutCatacombs) yield break;

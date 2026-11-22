@@ -15,6 +15,17 @@ public partial class WorldPresentation
             currentLevel.Id, snapshot!.Tick, nativePlayerPresentationTick ?? snapshot.Tick, out var selection, NativeArtDepth);
         return DrawNativeOverlay(resolved, selection, anchor, NativeWorldDrawKind.Portal, portal.PortalId);
     }
+    private void DrawNativeBetrayerPortal(WarpTriggerSnapshot warp)
+    {
+        var anchor = PositionFor(warp.WarpId, warp.TriggerX, warp.TriggerY);
+        var tick = snapshot!.Tick;
+        var resolved = nativePortalPresentation.TryResolveBetrayer(nativeMissileAssets.Catalog, warp,
+            nativeMissileAssets.Hash, NativeArtDepth, tick, nativePlayerPresentationTick ?? tick, out var selection);
+        if (DrawNativeOverlay(resolved, selection, anchor, NativeWorldDrawKind.Portal, warp.WarpId)) return;
+        RecordWorldDraw(NativeWorldDrawKind.Portal, anchor, false, warp.WarpId, new Rect2(anchor - new Vector2(15, 15), new Vector2(30, 30)));
+        DrawArc(anchor, 13, 0, Mathf.Tau, 24, Colors.IndianRed, 3);
+    }
+
     private void DrawNativePlayerStatus(PlayerSnapshot player, Vector2 anchor)
     {
         var viewer = snapshot!.Players[0];

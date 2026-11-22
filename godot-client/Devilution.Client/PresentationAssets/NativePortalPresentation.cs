@@ -1,4 +1,5 @@
 using Devilution.Client.Protocol;
+using Devilution.Protocol;
 using Devilution.Protocol.V1;
 
 namespace Devilution.Client.PresentationAssets;
@@ -26,6 +27,13 @@ public sealed class NativePortalPresentation
             if (!phases.TryGetValue(portal.PortalId, out var phase) || snapshot.Tick < phase.LastTick || portal.RemainingTicks > phase.Remaining)
                 phases[portal.PortalId] = Initial(portal, level, snapshot.Tick, entering);
         }
+        if (snapshot.LevelGeometry.FirstOrDefault(value => value.LevelId == level) is { } geometry)
+            foreach (var warp in geometry.WarpTriggers) {
+                if (!IsBetrayerPortal(warp)) continue;
+                observed.Add(warp.WarpId);
+                if (!phases.ContainsKey(warp.WarpId))
+                    phases[warp.WarpId] = (snapshot.Tick, snapshot.Tick, 100, false);
+            }
         removed.Clear();
         foreach (var id in phases.Keys) if (!observed.Contains(id)) removed.Add(id);
         foreach (var id in removed) phases.Remove(id);
@@ -58,6 +66,27 @@ public sealed class NativePortalPresentation
         var frame = group == 0 ? (int)Math.Floor(age) : (int)Math.Floor(age - OpeningTicks + (phase.Synced ? 0 : 1)) % 16;
         return TryFrame(catalog, (int)NativeMissileGraphic.TownPortal, hash, artDepth ?? level, group, frame, out selection);
     }
+    public static bool IsBetrayerPortal(WarpTriggerSnapshot warp)
+        => warp.Available && NativeSetLevelPresentation.IsBetrayerPortal(warp.WarpId);
+
+    public int BetrayerRadius(uint id, ulong snapshotTick, double tick)
+        => Math.Min(15, 1 + (int)Math.Min(OpeningTicks, BetrayerAge(id, snapshotTick, tick)));
+
+    private double BetrayerAge(uint id, ulong snapshotTick, double tick)
+        => Math.Max(0, (double.IsFinite(tick) ? Math.Max(snapshotTick, tick) : snapshotTick)
+            - (phases.TryGetValue(id, out var phase) ? phase.Start : snapshotTick));
+
+    public bool TryResolveBetrayer(NativeSpriteCatalog? catalog, WarpTriggerSnapshot warp, string? hash, uint artDepth,
+        ulong snapshotTick, double tick, out NativeSpriteSelection selection)
+    {
+        var age = BetrayerAge(warp.WarpId, snapshotTick, tick);
+        var group = age < OpeningTicks ? 0 : 1;
+        var frame = (int)((Math.Floor(age) + group) % OpeningTicks);
+        selection = default;
+        return IsBetrayerPortal(warp)
+            && TryFrame(catalog, (int)NativeMissileGraphic.RedPortal, hash, artDepth, group, frame, out selection);
+    }
+
     public static bool TryFrame(NativeSpriteCatalog? catalog, int graphic, string? hash, uint level, int group, int frame,
         out NativeSpriteSelection selection, string kind = "missile")
     {

@@ -23,8 +23,14 @@ internal sealed record NativeSetLevelRule(int Id, uint QuestId, uint ParentDepth
             new(31, 83), new(30, 83), new(0, 1)),
     ];
 
+    // setmaps.cpp LoadSetMap / quests.cpp GetMapReturnPosition / InitVPTriggers.
+    internal static NativeSetLevelRule Betrayer { get; } = new(5, AuthoritativeBetrayer.QuestId, 15, 1,
+        "vile2.dun", "vile1.dun", "vile1.dun", 13, 22, new(35, 36), new(35, 32), new(1, 1));
+
+    internal static IEnumerable<NativeSetLevelRule> All => Rules.Append(Betrayer);
+
     internal static bool MatchesBacking(AuthoritativeLevel level)
-        => Rules.Any(rule => rule.LevelId == level.LevelId && rule.Symbol == level.StableSymbol);
+        => All.Any(rule => rule.LevelId == level.LevelId && rule.Symbol == level.StableSymbol);
 
     private string AssetFamily => $"l{(RenderDepth - 1) / 4 + 1}";
     internal string AssetPath(string name) => $"levels/{AssetFamily}data/{name}";
@@ -47,22 +53,31 @@ public sealed class AuthoritativeSetLevelAssets
     public static IReadOnlyList<string> Paths { get; } =
         Array.AsReadOnly(NativeSetLevelRule.Rules.SelectMany(rule => rule.Inputs()).Distinct().ToArray());
 
+    public static IReadOnlyList<string> BetrayerPaths { get; } =
+        Array.AsReadOnly(NativeSetLevelRule.Betrayer.Inputs().Distinct().Except(Paths).ToArray());
+
     private readonly IReadOnlyDictionary<string, byte[]> assets;
     public string Fingerprint { get; }
 
-    private AuthoritativeSetLevelAssets(IReadOnlyDictionary<string, byte[]> assets, string fingerprint)
+    public NativeBetrayerTiming? BetrayerTiming { get; }
+
+    private AuthoritativeSetLevelAssets(IReadOnlyDictionary<string, byte[]> assets, string fingerprint, NativeBetrayerTiming? betrayerTiming)
     {
         this.assets = assets;
         Fingerprint = fingerprint;
+        BetrayerTiming = betrayerTiming;
     }
 
-    public static AuthoritativeSetLevelAssets LoadDirectory(string directory)
+    public static AuthoritativeSetLevelAssets LoadDirectory(string directory, bool includeBetrayer = true)
     {
         if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
             throw new InvalidDataException("Set-level assets cannot use a reparse point.");
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var assets = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        foreach (var input in Paths) {
+        var timingPath = Path.Combine(directory, NativeBetrayerTiming.FileName);
+        var hasBetrayer = includeBetrayer && (File.Exists(timingPath)
+            || BetrayerPaths.Any(input => File.Exists(Path.Combine(directory, Path.GetFileName(input)))));
+        foreach (var input in hasBetrayer ? Paths.Concat(BetrayerPaths) : Paths) {
             var info = new FileInfo(Path.Combine(directory, Path.GetFileName(input)));
             if (!info.Exists || info.Length is < 4 or > 65_536 || (info.Attributes & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException($"Missing or invalid set-level input {input}.");
@@ -70,26 +85,35 @@ public sealed class AuthoritativeSetLevelAssets
             hash.AppendData(SHA256.HashData(bytes));
             assets.Add(input, bytes);
         }
-        var result = new AuthoritativeSetLevelAssets(assets, Convert.ToHexString(hash.GetHashAndReset()));
-        foreach (var rule in NativeSetLevelRule.Rules)
+        NativeBetrayerTiming? betrayer = null;
+        if (hasBetrayer) {
+            var info = new FileInfo(timingPath);
+            if (!info.Exists || info.Length is < 1 or > 1024 || (info.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("The Betrayer set map requires its private cinematic timing.");
+            var timing = File.ReadAllText(timingPath);
+            betrayer = NativeBetrayerTiming.Read(TsvTable.Parse(NativeBetrayerTiming.FileName, timing));
+            hash.AppendData(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(timing)));
+        }
+        var result = new AuthoritativeSetLevelAssets(assets, Convert.ToHexString(hash.GetHashAndReset()), betrayer);
+        foreach (var rule in hasBetrayer ? NativeSetLevelRule.All : NativeSetLevelRule.Rules)
             _ = result.Load(rule, 0);
         return result;
     }
 
-    internal static AuthoritativeSetLevelAssets? LoadProfile(ContentManifest manifest)
+    internal static AuthoritativeSetLevelAssets? LoadProfile(ContentManifest manifest, bool includeBetrayer)
     {
         var content = manifest.Packs.SingleOrDefault(pack => pack.Id == AuthoritativeCatacombsPopulationMetadata.ProfileSidecarPackId);
         if (content?.SourceDirectory is not { } source)
             return null;
         var directory = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(source))!, DirectoryName);
-        return Directory.Exists(directory) ? LoadDirectory(directory) : null;
+        return Directory.Exists(directory) ? LoadDirectory(directory, includeBetrayer) : null;
     }
 
     private AuthoritativeDunMapAsset Map(NativeSetLevelRule rule, string name)
         => AuthoritativeDunMapAsset.Load(name, assets[rule.AssetPath(name)]);
 
     public IReadOnlyList<(int NativeType, int Depth)> MonsterArt()
-        => NativeSetLevelRule.Rules.SelectMany(rule => NativeSetLevelDungeon.Placements(Map(rule, rule.Map), monster: true)
+        => (BetrayerTiming is null ? NativeSetLevelRule.Rules : NativeSetLevelRule.All).SelectMany(rule => NativeSetLevelDungeon.Placements(Map(rule, rule.Map), monster: true)
             .Select(row => (row.Type, (int)rule.RenderDepth))).Append((50, 1)).Distinct().ToArray();
 
     internal NativeSetLevelDungeon Load(NativeSetLevelRule rule, uint seed)
@@ -210,16 +234,34 @@ internal sealed class NativeSetLevelDungeon
         }
     }
 
-    internal AuthoritativeLevel Project(IReadOnlyCollection<(int X, int Y)> operated)
+    internal AuthoritativeLevel Project(IReadOnlyCollection<(int X, int Y)> operated, int betrayerStage = 0,
+        bool betrayerResynced = false)
     {
-        if (operated.Count == 0 || replacement.Length == 0) return Geometry;
+        if (operated.Count == 0 && betrayerStage < 4 || replacement.Length == 0) return Geometry;
         var tiles = (ushort[])active.Clone();
         foreach (var (x, y, w, h, triggers) in Links()) {
             if (!triggers.All(point => operated.Contains((point.X, point.Y)))) continue;
             for (var row = y; row <= y + h; row++)
                 Array.Copy(replacement, row * MegaWidth + x, tiles, row * MegaWidth + x, w + 1);
         }
+        // objects.cpp OperateBook/UpdateCircle and monsters.cpp LazarusAi.
+        if (Rule.Id == 5) {
+            if (operated.Contains((26, 45))) CopyRegion(1, 1, 9, 10);
+            if (operated.Contains((45, 46))) CopyRegion(11, 1, 20, 10);
+            if (betrayerStage >= 4) {
+                // ResyncQuests uses a wider rectangle than the live UpdateCircle operation.
+                if (betrayerResynced) CopyRegion(1, 11, 20, 18);
+                else CopyRegion(7, 11, 13, 18);
+            }
+            if (betrayerStage >= 6) CopyRegion(1, 18, 20, 24);
+        }
         return Build(tiles);
+
+        void CopyRegion(int x, int y, int endX, int endY)
+        {
+            for (var row = y; row <= endY; row++)
+                Array.Copy(replacement, row * MegaWidth + x, tiles, row * MegaWidth + x, endX - x + 1);
+        }
     }
 
     private AuthoritativeLevel Build(ushort[] tiles)

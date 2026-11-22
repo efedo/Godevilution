@@ -369,7 +369,7 @@ internal static partial class DiabloProtocolMapper
                 NativeObjectId = @object.NativeObjectId,
                 NativeSetLevelInteractable = projectedLevels.TryGetValue(@object.LevelId, out var objectLevel)
                     && objectLevel.NativeRenderDepth.HasValue
-                    && Devilution.Protocol.NativeSetLevelPresentation.CanOperate(@object.NativeObjectId, @object.Activated),
+                    && Devilution.Protocol.NativeSetLevelPresentation.CanOperate(@object.NativeObjectId, @object.Activated, @object.LevelId),
                 NativeChestInteractable = source.NativeChestInteractableEntityIds.Contains(@object.EntityId),
                 NativeShrineInteractable = source.NativeShrineInteractableEntityIds.Contains(@object.EntityId),
                 NativeShrineType = (uint)nativeShrine.Type,
@@ -1175,6 +1175,9 @@ internal static partial class DiabloProtocolMapper
         if (warp.RequiredQuestId == 0)
             return true;
         var quest = quests.FirstOrDefault(quest => quest.QuestId == warp.RequiredQuestId);
+        if (warp.WarpId == Devilution.Protocol.NativeSetLevelPresentation.BetrayerEntrance)
+            return quest is not null && Devilution.Protocol.NativeSetLevelPresentation.BetrayerEntranceAvailable(
+                quest.Unavailable, quest.Active, quest.Completed, quest.Variable1);
         return quest is not null
             && !quest.Unavailable
             && (warp.RequiredQuestCompleted ? quest.Completed : quest.Active || isSetLevelEntrance);

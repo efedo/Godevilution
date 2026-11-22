@@ -129,9 +129,11 @@ public static partial class NativeSetupBuilder
                 || AuthoritativeCatacombsQuestAssets.LoadDirectory(Path.Combine(state.ProfileDirectory,
                     AuthoritativeCatacombsQuestAssets.DirectoryName)).Fingerprint != state.CatacombsQuestFingerprint)
                 return null;
-            if (string.IsNullOrEmpty(state.SetLevelFingerprint)
-                || AuthoritativeSetLevelAssets.LoadDirectory(Path.Combine(state.ProfileDirectory,
-                    AuthoritativeSetLevelAssets.DirectoryName)).Fingerprint != state.SetLevelFingerprint)
+            if (string.IsNullOrEmpty(state.SetLevelFingerprint))
+                return null;
+            var setLevels = AuthoritativeSetLevelAssets.LoadDirectory(Path.Combine(state.ProfileDirectory,
+                AuthoritativeSetLevelAssets.DirectoryName));
+            if (setLevels.Fingerprint != state.SetLevelFingerprint || setLevels.BetrayerTiming is null)
                 return null;
             ValidateSetLevelPalettes(ResourceToFile(repositoryRoot, state.UiPack));
             for (var i = 0; i < AudioPackIndex; i++)

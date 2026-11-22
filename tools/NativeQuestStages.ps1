@@ -6,6 +6,7 @@ $nativeQuestStages = [ordered]@{
     Caves = @{ Schema = 22; Mode = 'full'; Hero = 'warrior-l12.json'; Timeout = 720 }
     SetLevels = @{ Schema = 23; Mode = 'full'; Seed = 10; Hero = 'warrior-l8.json'; Missiles = $true; SetLevel = 'Leoric'; Fingerprint = 'setLevelFingerprint' }
     Hell = @{ Schema = 24; Hero = 'warrior-l16.json'; Missiles = $true; Timeout = 720 }
+    Betrayer = @{ Schema = 25; Mode = 'full'; Hero = 'warrior-l16.json'; Missiles = $true; Timeout = 720; Fingerprint = 'setLevelFingerprint' }
 }
 
 function Get-NativeQuestStage([string]$Stage) {

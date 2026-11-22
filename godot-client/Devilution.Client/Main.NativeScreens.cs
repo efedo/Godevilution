@@ -10,7 +10,8 @@ public partial class Main
     private NativeScreenPresentation? nativeScreens;
     private NativeScreenTravel screenTravel = new();
     private NativeScreenOutcomes screenOutcomes = new();
-    private Task? introMovies, endingMovies;
+    private Task? introMovies, endingMovies, betrayerMovie;
+    private NativeBetrayerMovieCue betrayerMovieCue = new();
     private bool endingReady;
     private long screenModelGeneration, screenConnectionEpoch;
 
@@ -51,6 +52,8 @@ public partial class Main
         screenConnectionEpoch = 0;
         screenTravel = new();
         screenOutcomes = new();
+        betrayerMovieCue = new();
+        betrayerMovie = null;
         endingMovies = null;
         endingReady = false;
     }
@@ -104,8 +107,8 @@ public partial class Main
         hud?.HideLegacyRestartPrompt();
 
         if (!screens.HasMovies) return;
-        // Automatic Fprst3 playback requires the quest to hold combat until
-        // both the movie and LazarusGreeting finish. Shipped profiles lack that sequence.
+        if (!screens.IsPlayingMovie && betrayerMovieCue.Observe(snapshot, client?.ServerIdentity?.GameMode ?? GameMode.Unspecified))
+            betrayerMovie = PlayMovie(NativeMovie.Fprst3, fadeWorld: true);
         endingReady |= cues.Ending;
         if (endingReady && player is not null && !screens.IsPlayingMovie) {
             endingReady = false;

@@ -68,6 +68,17 @@ internal static partial class DiabloNativeAudioCatalog
         return missing.Count == 0 ? authored : new(definitions.Concat(missing));
     }
 
+    internal static AuthoritativeDialogueMessageCatalog WithBetrayerDialogue(AuthoritativeDialogueMessageCatalog? authored)
+    {
+        int[] messages = [AuthoritativeBetrayer.CainIntroduction, AuthoritativeBetrayer.CainCompletion, AuthoritativeBetrayer.Greeting];
+        return new((authored?.Definitions ?? []).Where(row => !messages.Contains(row.MessageId))
+            .Concat(messages.Select(id => {
+                var row = DialogueTable.Value.Rows[id];
+                return new AuthoritativeDialogueMessage(id, row.Required("txtstrid"),
+                    row.Required("txtstr").Replace("\\n", "\n", StringComparison.Ordinal));
+            })));
+    }
+
     internal static string? Hero(uint classId, string speech) => classId < ClassNames.Length
         ? HeroSounds.Value[classId].GetValueOrDefault(speech) : null;
 

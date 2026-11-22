@@ -25,7 +25,7 @@ public sealed partial class DiabloCombatCommandProcessor
     private static readonly AuthoritativeNativeAiVars InitialNativeAiVars = new(NativeStandMode, 0, false, NativeNormalGoal, 0, 0);
 
     private bool IsNativeRangedFamily(AuthoritativeCombatTarget target)
-        => UsesNativeLeoric(target) || IsNativeSetSkeletonEmerging(target)
+        => UsesNativeLeoric(target) || IsNativeSetSkeletonEmerging(target) || world.IsNativeBetrayerActor(target)
             || IsNativeCatacombsActor(target)
             && (target.NativeAi is "SkeletonRanged" or "GoatRanged" or "Acid" or "Magma"
                 or "Storm" or "Succubus" or "LazarusSuccubus" or "Mega" or "Snake" or "Counselor" or "Gargoyle" || IsNativeFamiliar(target)
@@ -181,7 +181,7 @@ public sealed partial class DiabloCombatCommandProcessor
         var sameRegion = geometry?.IsSameTransparencyRegion(target.PositionX, target.PositionY,
             enemy.FuturePositionX, enemy.FuturePositionY) ?? true;
         var vars = target.NativeAiVars ?? InitialNativeAiVars;
-        if (target.NativeAi is "Counselor" or "Zhar") vars = NativeCounselorVars(target);
+        if (target.NativeAi is "Counselor" or "Zhar" or "Lazarus") vars = NativeCounselorVars(target);
         var context = new NativeRangedAiContext(target, enemy, players, vars) { SameTransparencyRegion = sameRegion };
         switch (target.NativeAi) {
         case "SkeletonKing":
@@ -203,6 +203,7 @@ public sealed partial class DiabloCombatCommandProcessor
             NativeSkeletonAi(context);
             break;
         case "Zhar":
+        case "Lazarus":
         case "Counselor":
             NativeCounselorAi(context);
             break;

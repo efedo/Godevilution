@@ -23,10 +23,12 @@ public sealed partial class DiabloWorldState
             resources) {
                 CampaignMode = NativeCampaign!.Mode,
                 SetLevelKing = map.Dungeon.Rule.Id == 1 && binding is { NativeTypeId: 50, NativeUniqueId: 1 },
+            BetrayerEncounter = IsNativeBetrayerActor(target),
                 ReplacesLootWithBrain = replacesLootWithBrain,
             };
         var result = depth <= 4 ? AuthoritativeCathedralMonsterLootGenerator.SpawnLoot(loot)
-            : AuthoritativeCathedralMonsterLootGenerator.SpawnLoot(loot, AuthoritativeNativeDungeonFamilyContext.Catacombs(depth));
+            : AuthoritativeCathedralMonsterLootGenerator.SpawnLoot(loot, depth == 15
+                ? AuthoritativeNativeDungeonFamilyContext.Hell(depth) : AuthoritativeNativeDungeonFamilyContext.Catacombs(depth));
         return new(result.FinalRandomState, result.UniqueItemFlags,
             result.Dropped && result.PlacementSucceeded && result.Item is { } raw
                 ? [runtime.ProjectSetLevelDrop(result.SelectedSlot, raw)] : []);
@@ -42,7 +44,7 @@ public sealed partial class DiabloWorldState
         var depth = (int)map.Dungeon.Rule.ParentDepth;
         var policy = runtime.Profile.ItemPolicy with { Depth = depth, CurrentDungeonLevel = depth };
         var family = depth <= 4 ? AuthoritativeNativeDungeonFamilyContext.Cathedral(depth)
-            : AuthoritativeNativeDungeonFamilyContext.Catacombs(depth);
+            : depth == 15 ? AuthoritativeNativeDungeonFamilyContext.Hell(depth) : AuthoritativeNativeDungeonFamilyContext.Catacombs(depth);
         var state = SetLevelItemWorld(map, players);
         var seed = raw.RndSeed;
         var drops = new List<AuthoritativeCathedralNativeItemProjection>();

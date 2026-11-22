@@ -28,7 +28,7 @@ public static class AuthoritativeProtocolLimits
     public const int NativeInventoryHeight = 4;
 
     public static bool IsValidItemArmor(int armorClass, uint stableItemId, int itemIndex, int quality, int uniqueId)
-        => armorClass >= 0 || NativeCompatibilityLimits.IsHarlequinCrestArmor(armorClass, stableItemId, itemIndex, quality, uniqueId);
+        => armorClass >= 0 || NativeCompatibilityLimits.IsNativeUniqueArmorCurse(armorClass, stableItemId, itemIndex, quality, uniqueId);
     public const int NativeStashPageCount = NativeCompatibilityLimits.StashPageCount;
     public const int NativeStashCellCount = NativeCompatibilityLimits.StashCellCount;
     public const int NativeStashGridWidth = 10;

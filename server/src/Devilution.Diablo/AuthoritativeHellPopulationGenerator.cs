@@ -1,3 +1,5 @@
+using Devilution.Domain;
+
 namespace Devilution.Diablo;
 
 /** Detached native L13-L16 result. The shared raw level state owns every pool, tile and light. */
@@ -61,11 +63,16 @@ public static class AuthoritativeHellPopulationGenerator
         if (history.Any(v => v is < 0 or >= AuthoritativeCathedralInitialItemGenerator.PoolCapacity)) throw new InvalidDataException("Invalid unique-item history.");
         var warlord = AuthoritativeHellQuests.HasWarlord(campaign, depth);
         var lachdanan = AuthoritativeHellQuests.HasLachdanan(campaign, depth);
+        var betrayerFloor = depth == 15 && campaign?.UsesBetrayer == true;
+        var betrayerMultiplayer = betrayerFloor && campaign!.Mode == NativeQuestMode.Multiplayer;
+        if (betrayerFloor) generationPolicy = AuthoritativeHellGenerationPolicy.QuestDisabledOriginalDiabloStairs;
         var generation = AuthoritativeHellGenerator.GenerateCampaign(depth, dungeonSeed, entry, metadata.SetPieces,
-            retainedLevelSeed, generationPolicy, warlord);
+            retainedLevelSeed, generationPolicy, warlord, betrayerMultiplayer);
         var geometry = AuthoritativeHellGeometryMaterializer.Materialize((uint)depth, generation, metadata, $"hell{depth}", generationPolicy);
         var level = geometry.Level;
-        var layout = new AuthoritativeHellPopulationLayout(generation, metadata.SetPieces, warlord, lachdanan);
+        var layout = new AuthoritativeHellPopulationLayout(generation, metadata.SetPieces, warlord, lachdanan) {
+            StaffStand = betrayerFloor && !betrayerMultiplayer, BetrayerMultiplayer = betrayerMultiplayer,
+        };
         var triggers = geometry.Triggers.Select(t => new AuthoritativeCathedralPopulationPoint(t.X, t.Y)).ToArray();
         var triggerCount = depth == 13 ? 3 : depth == 16 || depth == 15 && generationPolicy == AuthoritativeHellGenerationPolicy.QuestDisabledOriginalDiabloStairs ? 1 : 2;
         if (triggers.Length != triggerCount || triggers.Distinct().Count() != triggers.Length)
@@ -99,7 +106,7 @@ public static class AuthoritativeHellPopulationGenerator
             metadata.Population.Objects, bestiary.PopulationDefinitions, player, rule.TrapPercent,
             new int[] { 0, 0, 0 }, maximumPlacementAttempts, context) { Multiplayer = gameMode == DiabloGameMode.Multiplayer, HellLayout = layout };
         var objects = AuthoritativeCathedralPopulationGenerator.Generate(parameters, context);
-        if (warlord || lachdanan) bestiary = layout.AddMapTypes(bestiary, metadata.Population.Monsters);
+        if (warlord || lachdanan || betrayerMultiplayer) bestiary = layout.AddMapTypes(bestiary, metadata.Population.Monsters);
         var initial = new AuthoritativeNativeInitialPopulationView(context, depth, dungeonSeed, storySeed, preTheme,
             parameters.Objects, player, rule.TrapPercent, new int[] { 0, 0, 0 }, maximumPlacementAttempts, bestiary, themes, objects) { HellLayout = layout };
         var light = Enumerable.Repeat((byte)15, Cells).ToArray();

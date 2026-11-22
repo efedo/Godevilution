@@ -22,6 +22,21 @@ public static class AuthoritativeHellGeometryMaterializer
         return AuthoritativeCathedralDoors.CopyLevel(geometry, special: [], automapTiles: opened);
     }
 
+    // quests.cpp ResyncQuests copies the L4PENTA2 replacement tiles over the closed pentagram.
+    internal static AuthoritativeLevel OpenPentagram(uint levelId, AuthoritativeHellGenerationResult generation,
+        AuthoritativeHellPopulationMetadata metadata, string symbol, IReadOnlyList<ushort>? transparency = null)
+    {
+        var origin = generation.StairsDown!.Value;
+        var tiles = generation.MegaTiles.ToArray();
+        var replacement = generation.ReplacementMegaTiles.ToArray();
+        for (var y = origin.Y; y <= origin.Y + 5; y++)
+            Array.Copy(replacement, y * 40 + origin.X, tiles, y * 40 + origin.X, 6);
+        var level = Materialize(levelId, generation with { MegaTiles = tiles }, metadata, symbol,
+            AuthoritativeHellGenerationPolicy.QuestDisabledOpenHellStairs).Level;
+        return AuthoritativeCathedralDoors.CopyLevel(level, special: [], automapTiles: tiles,
+            transparency: transparency);
+    }
+
     public static AuthoritativeHellGeometry Materialize(uint levelId, AuthoritativeHellGenerationResult generation,
         AuthoritativeHellPopulationMetadata metadata, string stableSymbol,
         AuthoritativeHellGenerationPolicy policy = AuthoritativeHellGenerationPolicy.QuestDisabledOriginalDiabloStairs)

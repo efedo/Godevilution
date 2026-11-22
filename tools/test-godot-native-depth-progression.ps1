@@ -90,7 +90,7 @@ function Resolve-NativeDepthJourneySection([string]$Section, [uint32]$Target, [b
         $FirstFight, $ExplicitFirstFight, $Sarc, $Door, $Shrine, $Theme)
 }
 # Hell quests enter through the native Hell warp and require both deep profile inputs.
-if ($QuestStage -eq 'Hell' -and !$Section) { $Section = 'Hell' }
+if ($QuestStage -in @('Hell', 'Betrayer') -and !$Section) { $Section = 'Hell' }
 # Town Smoke uses the standard Cathedral test hero and does not stage deeper server content.
 if ($TownSmoke) {
     $Section = 'Cathedral'
@@ -225,6 +225,7 @@ if ($QuestStage) {
     if ($stageDefinition.SetLevel) { $arguments.QuestSetLevel = $QuestSetLevel }
     $previousStagePacks = @{}
     $stageResume = Join-Path $profileRoot ('sessions/quest-resume-' + [guid]::NewGuid().ToString('N'))
+    $postKillResume = Join-Path $profileRoot ('sessions/quest-resume-' + [guid]::NewGuid().ToString('N'))
     try {
         foreach ($variable in $stagePacks.Keys) {
             $previousStagePacks[$variable] = [Environment]::GetEnvironmentVariable($variable)
@@ -263,13 +264,32 @@ if ($QuestStage) {
             ($firstHost.HostProcessId -eq $secondHost.HostProcessId -and $firstHost.HostStartedUtc -eq $secondHost.HostStartedUtc)) {
             throw "Native quest $QuestStage did not prove a fresh host on resume."
         }
+        if ($QuestStage -eq 'Betrayer') {
+            if ($created.Step -ne 'before-greeting' -or $resumed.Step -ne 'after-kill') {
+                throw 'The Betrayer stage did not capture both required lair checkpoints.'
+            }
+            Copy-Item -LiteralPath $stageResume -Destination $postKillResume -Recurse
+            [IO.File]::Copy((Join-Path $postKillResume 'nativequestresume.json'),
+                (Join-Path $postKillResume 'nativequestjourney.json'), $true)
+            [IO.File]::Delete((Join-Path $postKillResume 'nativequestresume.json'))
+            $arguments.SessionDirectory = $postKillResume
+            & $launcher @arguments -AcceptancePhase NativeQuestResume
+            if ($LASTEXITCODE -ne 0) { throw "Native Betrayer post-kill resume failed with exit $LASTEXITCODE." }
+            $returned = Get-Content -LiteralPath (Join-Path $postKillResume 'nativequestresume.json') -Raw | ConvertFrom-Json
+            $thirdHost = Get-Content -LiteralPath (Join-Path $postKillResume 'nativequestresume-processes.json') -Raw | ConvertFrom-Json
+            if ($returned.Passed -isnot [bool] -or !$returned.Passed -or $returned.Step -ne 'pentagram' -or
+                [int]$thirdHost.HostProcessId -le 0 -or !$thirdHost.HostStartedUtc -or
+                ($thirdHost.HostProcessId -eq $secondHost.HostProcessId -and $thirdHost.HostStartedUtc -eq $secondHost.HostStartedUtc)) {
+                throw 'The Betrayer stage did not prove fresh-host return and pentagram admission after the kill.'
+            }
+        }
         Write-Output "Native quest $QuestStage passed at seed $QuestSeed ($QuestMode), including fresh-host resume."
     } finally {
         foreach ($variable in $previousStagePacks.Keys) {
             [Environment]::SetEnvironmentVariable($variable, $previousStagePacks[$variable])
         }
         $sessionRoot = [IO.Path]::GetFullPath((Join-Path $profileRoot 'sessions'))
-        foreach ($directory in @($sessionDirectory, $stageResume)) {
+        foreach ($directory in @($sessionDirectory, $stageResume, $postKillResume)) {
             if (-not (Test-Path -LiteralPath $directory -PathType Container)) { continue }
             $run = Get-Item -LiteralPath $directory
             if ($run.Parent.FullName -ne $sessionRoot -or ($run.Attributes -band [IO.FileAttributes]::ReparsePoint)) {

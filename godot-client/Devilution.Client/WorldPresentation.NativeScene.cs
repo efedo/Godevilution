@@ -242,6 +242,12 @@ public partial class WorldPresentation
                 portal.PortalId,
                 () => DrawPortal(portal, levelId, null, viewerX, viewerY, lightRadius), lighting: new NativeActorLighting(true));
         }
+        if (geometry is not null)
+            foreach (var warp in geometry.WarpTriggers) {
+                if (!NativePortalPresentation.IsBetrayerPortal(warp)) continue;
+                AddNativeSceneActorCommand(commands, warp.TriggerX, warp.TriggerY, NativeSceneActorPhase.Missile,
+                    warp.WarpId, () => DrawNativeBetrayerPortal(warp), lighting: new NativeActorLighting(true));
+            }
         foreach (var projectile in visibleProjectiles) {
             AddNativeProjectileActor(commands, projectile, () => DrawProjectile(projectile));
         }

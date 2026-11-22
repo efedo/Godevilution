@@ -189,7 +189,7 @@ public sealed class NativeSetupPublicationCrashTests : IDisposable
         HellMetadataTestFixture.WriteSidecar(built);
         NativeCampaignCathedralTests.WriteQuestPack(built);
         NativeCampaignCatacombsTests.WriteSyntheticMaps(built);
-        NativeCampaignSetLevelsTests.WriteSetLevelAssets(built);
+        NativeCampaignSetLevelsTests.WriteSetLevelAssets(built, includeBetrayer: true);
         // The outer profile JSON deliberately matches: the input fingerprint and intended profile identity did not change.
         File.WriteAllText(Path.Combine(built, NativeSetupBuilder.TownProfileFileName), JsonSerializer.Serialize(new { contentManifestHash = new string('b', 64) }));
         File.WriteAllText(Path.Combine(built, "cathedral-native-class-progression-playtest.json"), contents);

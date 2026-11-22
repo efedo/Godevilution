@@ -4,6 +4,15 @@ namespace Devilution.Diablo;
 internal sealed record AuthoritativeHellPopulationLayout(AuthoritativeHellGenerationResult Generation, AuthoritativeHellSetPieceCatalog SetPieces,
     bool Warlord = false, bool Lachdanan = false)
 {
+    internal bool StaffStand { get; init; }
+    internal bool BetrayerMultiplayer { get; init; }
+
+    internal AuthoritativeCathedralPopulationPoint BetrayerTile(int x, int y)
+        => new(16 + 2 * Generation.SetPiece.X + x, 16 + 2 * Generation.SetPiece.Y + y);
+
+    internal IEnumerable<(int Type, AuthoritativeCathedralPopulationPoint Tile)> BetrayerMonsters()
+        => MonstersAt("vile1", new(Generation.SetPiece.X, Generation.SetPiece.Y));
+
     // monsters.cpp SetMapMonsters/AddMonsterType extends the bestiary in DUN scan order.
     // This has no RNG or pool effects, so resolve it before constructing the detached population inputs.
     internal AuthoritativeCathedralBestiaryResult AddMapTypes(AuthoritativeCathedralBestiaryResult initial,
@@ -11,13 +20,17 @@ internal sealed record AuthoritativeHellPopulationLayout(AuthoritativeHellGenera
     {
         var entries = initial.Entries.ToList();
         var imageCost = initial.ImageCost;
-        foreach (var placement in Monsters()) {
-            var index = entries.FindIndex(e => e.NativeType == placement.Type);
+        var mapTypes = Monsters().Select(placement => placement.Type);
+        if (BetrayerMultiplayer)
+            mapTypes = mapTypes.Concat(new[] { AuthoritativeBetrayer.LazarusType, AuthoritativeBetrayer.GuardType })
+                .Concat(BetrayerMonsters().Select(placement => placement.Type));
+        foreach (var type in mapTypes) {
+            var index = entries.FindIndex(e => e.NativeType == type);
             if (index >= 0) entries[index] = entries[index] with { PlaceFlags = entries[index].PlaceFlags | 2 };
             else {
-                if ((uint)placement.Type >= catalog.Count || entries.Count >= AuthoritativeCathedralBestiaryGenerator.MaxLevelMonsterTypes)
+                if ((uint)type >= catalog.Count || entries.Count >= AuthoritativeCathedralBestiaryGenerator.MaxLevelMonsterTypes)
                     throw new InvalidDataException("Diablo quad exceeds the native bestiary.");
-                var raw = catalog[placement.Type];
+                var raw = catalog[type];
                 entries.Add(new(entries.Count, raw, AuthoritativeCathedralBestiaryGenerator.PlaceSpecial));
                 imageCost += raw.Image;
             }

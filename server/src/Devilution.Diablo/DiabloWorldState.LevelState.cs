@@ -16,6 +16,7 @@ public sealed partial class DiabloWorldState
         public AuthoritativeMonsterMissileCatalog? RangedMissiles;
         public DiabloNativeFloorEntry? FloorEntry;
         public NativeSetLevelBuild? SetLevel;
+        public bool BetrayerMapResynced;
         public NativeTransparencyVision? NativeVision;
     }
 

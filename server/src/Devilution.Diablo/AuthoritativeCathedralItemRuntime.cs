@@ -169,6 +169,7 @@ public sealed record AuthoritativeCathedralItemDeathRequest(
     internal Devilution.Domain.NativeQuestMode? CampaignMode { get; init; }
     internal bool GharbadGift { get; init; }
     internal bool ReplacesLootWithBrain { get; init; }
+    internal bool BetrayerEncounter { get; init; }
 }
 
 /** Prepared mutation; constructing it never changes the live runtime. */
@@ -615,7 +616,7 @@ public partial class AuthoritativeCathedralItemRuntime
                 request.Unique,
                 request.Player) {
             CampaignMode = request.CampaignMode, GharbadGift = request.GharbadGift,
-            ReplacesLootWithBrain = request.ReplacesLootWithBrain,
+            ReplacesLootWithBrain = request.ReplacesLootWithBrain, BetrayerEncounter = request.BetrayerEncounter,
         };
         var family = NativeItemFamily(request.LevelId);
         var loot = family.IsExtended

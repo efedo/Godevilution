@@ -368,7 +368,7 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 			var nativeWalkTicksPerFrame = populationMonsters is null ? 0 : populationMonsters[stateRow.Type].Rates[1];
 			var binding = bindingBySlot[nativeSlot];
 			var usesSpecial = admissionPolicy == AdmissionPolicy.Dungeon
-				|| NativeSetLevelRule.Rules.Any(rule => rule.LevelId == binding.LevelId);
+				|| NativeSetLevelRule.All.Any(rule => rule.LevelId == binding.LevelId);
 			var nativeSpecialAttackFrameCount = usesSpecial && populationMonsters is not null
 				? populationMonsters[stateRow.Type].Frames[5]
 				: 0;
@@ -415,7 +415,7 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 				uniqueIdentity);
 
 			var reason = GetUnsupportedReason(stateRow, definition, state.MonsterPetrified[nativeSlot],
-				admissionPolicy, populationMonsters?[stateRow.Type], unique, uniqueIdentity, dungeonDepth);
+				admissionPolicy, populationMonsters?[stateRow.Type], unique, uniqueIdentity, dungeonDepth, binding.LevelId);
 			AuthoritativeCombatTarget? target = null;
 			if (reason == AuthoritativeCathedralMonsterRuntimeUnsupportedReason.None) {
 				try {
@@ -594,7 +594,7 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 		AdmissionPolicy admissionPolicy,
         AuthoritativeCathedralRawMonsterDefinition? nativeDefinition,
 		AuthoritativeCathedralUniqueDefinition? unique,
-		string uniqueIdentity, int dungeonDepth)
+		string uniqueIdentity, int dungeonDepth, uint levelId)
 	{
 		if (state.Invalid)
 			return AuthoritativeCathedralMonsterRuntimeUnsupportedReason.InvalidNativeState;
@@ -670,7 +670,13 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 			&& unique.MonsterType == state.Type && unique.Ai == state.Ai
 			&& unique.TalkMessage == state.TalkMessage && state.TalkMessage > 0
 			&& uniqueIdentity == AuthoritativeHellQuests.UniqueIdentity(state.UniqueType);
-		if ((state.Goal != 1 && !supportedCathedralDialogue && !catacombsZhar && !hellQuestActor)
+		var betrayerActor = state.Goal == 6 && unique is not null && unique.NativeUniqueId == state.UniqueType
+			&& unique.MonsterType == state.Type && unique.Ai == state.Ai && unique.TalkMessage == AuthoritativeBetrayer.Greeting
+			&& state.TalkMessage == unique.TalkMessage
+			&& (levelId == Devilution.Domain.NativeSetLevelPresentation.BetrayerLevelId
+					&& AuthoritativeBetrayer.IsEncounterUnique(state.UniqueType)
+				|| dungeonDepth == 15 && state.UniqueType == AuthoritativeBetrayer.Lazarus);
+		if ((state.Goal != 1 && !supportedCathedralDialogue && !catacombsZhar && !hellQuestActor && !betrayerActor)
 			|| state.GoalVar1 != 0 || state.GoalVar2 != 0 || state.GoalVar3 != 0)
 			return AuthoritativeCathedralMonsterRuntimeUnsupportedReason.UnsupportedGoalState;
 		if (!TryGetNativeAi(state.Ai, out _))
@@ -800,6 +806,8 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 				|| (uniqueIdentity == AuthoritativeCatacombsQuestAssets.ZharIdentity && state.Goal == 6)
 				|| (state.Goal == 6 && state.UniqueType is AuthoritativeHellQuests.WarlordUnique or AuthoritativeHellQuests.LachdananUnique
 					&& uniqueIdentity == AuthoritativeHellQuests.UniqueIdentity(state.UniqueType))
+				|| (state.Goal == 6 && state.TalkMessage == AuthoritativeBetrayer.Greeting
+					&& AuthoritativeBetrayer.IsEncounterUnique(state.UniqueType))
 				? AuthoritativeMonsterDialogueState.Inquiring : AuthoritativeMonsterDialogueState.Unspecified,
 			stoneCurseImmune: typeDefinition?.StoneCurseImmune ?? false,
 			undead: definition.MonsterClass == 0,

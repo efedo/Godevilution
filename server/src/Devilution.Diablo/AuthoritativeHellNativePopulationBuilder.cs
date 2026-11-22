@@ -66,6 +66,8 @@ internal static class AuthoritativeHellNativePopulationBuilder
             ? objects.Single(value => value.NativeObjectId == AuthoritativeHellQuests.SteelTome) : null;
         if (steelTome is not null)
             steelTome.QuestId = AuthoritativeHellQuests.Warlord;
+        if (fresh.Initial.HellLayout is { StaffStand: true })
+            objects.Single(value => value.NativeObjectId == AuthoritativeBetrayer.StaffStand).QuestId = AuthoritativeBetrayer.QuestId;
         var targets = monsters.SharedRuntime.Records.Where(r => r.Target is not null).Select(r => r.Target!).ToArray();
         var itemBindings = AuthoritativeCathedralNativePopulationBuilder.BuildItemBindings(metadata.Items.Catalog,
             items, spells, state, targets.Where(t => !t.IsPlayerMinion).Select(t => unchecked((sbyte)t.MonsterLevel)).Distinct().ToArray(),
@@ -95,6 +97,10 @@ internal static class AuthoritativeHellNativePopulationBuilder
             profile, postGenerationRandomState: fresh.Geometry.GenerationResult.FinalRandomState,
             automapTiles: fresh.Geometry.GenerationResult.MegaTiles) {
                 RetainedElixirRandomState = fresh.RetainedElixirRandomState,
+                BetrayerOpenGate = fresh.Initial.HellLayout is { StaffStand: true } or { BetrayerMultiplayer: true }
+                    ? AuthoritativeHellGeometryMaterializer.OpenPentagram(levelId, fresh.Geometry.GenerationResult, metadata,
+                        generated.StableSymbol, backing.NativeTransparency)
+                    : null,
                 HellArmory = steelTome is null ? null : new(steelTome.EntityId, steelTome.AnimationFrame + 1,
                     AuthoritativeHellQuests.TomeMessage(character.ClassId), AuthoritativeHellGeometryMaterializer.OpenArmory(fresh)),
             };
