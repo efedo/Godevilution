@@ -7,6 +7,23 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed class AcceptanceCommandBoundaryTests
 {
     [Fact]
+    public void ColdResumeUsesThePersistedCursorAndStillRequiresAnUntouchedClientQueue()
+    {
+        const ulong savedSequence = 316;
+        var cold = ReadyNativeBoundary() with { LastQueuedSequence = 0, Receipt = null };
+        Assert.True(AcceptanceCommandBoundary.MatchesColdResume(cold, savedSequence, savedSequence));
+        Assert.False(AcceptanceCommandBoundary.MatchesColdResume(cold, savedSequence - 1, savedSequence));
+        Assert.False(AcceptanceCommandBoundary.MatchesColdResume(cold, null, savedSequence));
+        Assert.False(AcceptanceCommandBoundary.MatchesColdResume(cold with { PendingCount = 1 }, savedSequence, savedSequence));
+        var sent = cold with {
+            LastQueuedSequence = savedSequence,
+            Receipt = new CommandResult { ClientSequence = savedSequence, AppliedTick = cold.Snapshot!.Tick },
+        };
+        Assert.True(sent.CommandsAdmitted);
+        Assert.False(AcceptanceCommandBoundary.MatchesColdResume(sent, savedSequence, savedSequence));
+    }
+
+    [Fact]
     public void AWorldClickWithAnotherIntentCannotProveAnObjectOpening()
     {
         Command.IntentOneofCase[] cases = [Command.IntentOneofCase.DropItemRequested, Command.IntentOneofCase.DropHeldItemRequested, Command.IntentOneofCase.MoveRequested, Command.IntentOneofCase.DisarmTrapRequested];

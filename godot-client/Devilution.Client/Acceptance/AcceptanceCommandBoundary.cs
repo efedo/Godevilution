@@ -93,6 +93,10 @@ internal static class AcceptanceCommandBoundary
             throw new InvalidOperationException($"{context}: the character died; {state.Describe()}.");
     }
 
+    /** The fresh client's queue is empty. Its resumable cursor comes from the admitted ServerHello. */
+    internal static bool MatchesColdResume(Observation state, ulong? restoredSequence, ulong checkpointSequence)
+        => state.LastQueuedSequence == 0 && state.CommandsAdmitted && restoredSequence == checkpointSequence;
+
     /** A rejected movement can precede death; it must not wait forever for Stand. */
     internal static bool CommandSettled(Observation state, ulong sequence, string context)
     {

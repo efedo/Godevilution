@@ -16,6 +16,9 @@ public partial class SessionAcceptance
         const string stateFile = "hell-quests.json";
         using var stage = NativeObjectStage(new AcceptanceStageBudget("Hell quests", AcceptanceTickBudget.HellQuestStageSeconds));
         var identity = main.ObservedIdentity!;
+        var restoredSequence = main.ObservedInitialConnection is {
+            AdmissionCompleted: true, ServerHello: { ResumedSessionMatched: true } hello,
+        } ? hello.LastClientSequence : (ulong?)null;
         var hero = Hero();
         var hasWarlord = !Quest(warlord).Unavailable;
         var hasLachdanan = !Quest(lachdanan).Unavailable;
@@ -42,11 +45,16 @@ public partial class SessionAcceptance
             }
             WriteEvidence(directory, stateFile, evidence);
         } else {
+            var boundary = ObserveNativeCommandBoundary(main);
             Require(identity.ContentManifestHash == previous.ContentHash && identity.RulesetIdentityHash == previous.RulesetHash
                 && hero.EntityId == previous.EntityId && hero.LevelId == previous.LevelId
                 && hero.PositionX == previous.X && hero.PositionY == previous.Y
-                && main.ObservedLastQueuedSequence == previous.Sequence,
-                "The fresh host changed the Hell quest checkpoint before input.");
+                && AcceptanceCommandBoundary.MatchesColdResume(boundary, restoredSequence, previous.Sequence),
+                $"The fresh host changed the Hell quest checkpoint before input. Expected content={previous.ContentHash}, "
+                + $"ruleset={previous.RulesetHash}, hero={previous.EntityId}/L{previous.LevelId}/({previous.X},{previous.Y}), "
+                + $"cursor={previous.Sequence}; observed content={identity.ContentManifestHash}, ruleset={identity.RulesetIdentityHash}, "
+                + $"hero={hero.EntityId}/L{hero.LevelId}/({hero.PositionX},{hero.PositionY}), ServerHello cursor={restoredSequence}; "
+                + boundary.Describe());
             var evidence = JsonSerializer.Deserialize<HellQuestEvidence>(System.IO.File.ReadAllText(
                 System.IO.Path.Combine(directory, stateFile)))!;
             if (hasLachdanan)
@@ -58,11 +66,18 @@ public partial class SessionAcceptance
             }
         }
 
-        hero = Hero();
+        AcceptanceCommandBoundary.Observation checkpoint = default;
+        await Until(() => {
+            checkpoint = ObserveNativeCommandBoundary(main);
+            AcceptanceCommandBoundary.RequireAlive(checkpoint, "The Hell quest checkpoint");
+            return checkpoint.CommandsAdmitted && checkpoint.PlayerSettled;
+        }, "The Hell quest did not reach a settled checkpoint.", stageSeconds: 10);
+        hero = checkpoint.Player!;
         WriteEvidence(directory, phase.ToLowerInvariant() + ".json", new {
             Passed = true, Mode = identity.GameMode.ToString(), ContentHash = identity.ContentManifestHash,
             RulesetHash = identity.RulesetIdentityHash, EntityId = hero.EntityId, ClassId = hero.CharacterClassId,
-            hero.LevelId, X = hero.PositionX, Y = hero.PositionY, Sequence = main.ObservedLastQueuedSequence,
+            hero.LevelId, X = hero.PositionX, Y = hero.PositionY,
+            Sequence = checkpoint.Receipt?.ClientSequence ?? restoredSequence ?? 0,
             WarlordComplete = Quest(warlord).Completed, LachdananComplete = Quest(lachdanan).Completed,
         });
 
