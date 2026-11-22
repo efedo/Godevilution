@@ -15,7 +15,9 @@ public partial class Main
     private bool endingReady;
     private long screenModelGeneration, screenConnectionEpoch;
 
-    internal bool NativeScreensBlockGameplay => nativeScreens?.BlocksGameplay == true;
+    internal bool NativeScreensBlockGameplay => nativeScreens?.BlocksGameplay == true
+        || nativeScreens is not null && model.Snapshot is { NativeDiabloEndingTick: > 0, Players.Count: > 0 } victory
+            && victory.Players[0].LevelId == NativeDiabloPresentation.Level && victory.Tick < victory.NativeDiabloEndingTick;
     internal bool ShowNativeTitleSplash => options.Splash != ClientSplash.None;
     internal ClientIntro ObservedIntroOption => options.Intro;
 
@@ -110,10 +112,20 @@ public partial class Main
         if (!screens.IsPlayingMovie && betrayerMovieCue.Observe(snapshot, client?.ServerIdentity?.GameMode ?? GameMode.Unspecified))
             betrayerMovie = PlayMovie(NativeMovie.Fprst3, fadeWorld: true);
         endingReady |= cues.Ending;
-        if (endingReady && player is not null && !screens.IsPlayingMovie) {
+        if (endingReady && player is not null && !screens.IsPlayingMovie && !menuBusy && !sessionTransition
+            && client is { IsConnected: true, PendingCommandCount: 0 } active) {
             endingReady = false;
-            var playback = screens.Play(NativeMoviePrograms.Ending(player.CharacterClassId));
-            if (screens.IsPlayingMovie) endingMovies = playback;
+            var classId = player.CharacterClassId;
+            // Archive the solo winner before the credits, even if the player closes the window during the movies.
+            if (snapshot!.NativeDiabloEndingTick > 0 && active.CanSaveGame) {
+                RunMenuOperation(async () => {
+                    if (!active.SessionPaused) await ApplyMenuOperationAsync(SessionMenuOperation.Pause);
+                    await ApplyMenuOperationAsync(SessionMenuOperation.SaveGame);
+                    StartNativeEnding(screens, classId);
+                });
+            } else {
+                StartNativeEnding(screens, classId);
+            }
         }
         if (endingMovies is null) return;
         hud?.HideLegacyVictoryBanner();
@@ -122,5 +134,11 @@ public partial class Main
             endingMovies = null;
             RunMenuOperation(ExitCurrentGameAsync);
         }
+    }
+
+    private void StartNativeEnding(NativeScreenPresentation screens, uint classId)
+    {
+        var playback = screens.Play(NativeMoviePrograms.Ending(classId));
+        if (screens.IsPlayingMovie) endingMovies = playback;
     }
 }

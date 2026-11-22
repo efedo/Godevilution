@@ -68,6 +68,25 @@ public sealed class NativeHellLightingTests
         Assert.Equal(uploads, world.LightTestUploads);
     }
 
+    [Fact]
+    public void WarmedBetrayerPortalLightingCollectsThePortalWithoutAllocating()
+    {
+        var state = Scene(15);
+        state.LevelGeometry.Add(new LevelGeometrySnapshot {
+            LevelId = 15, WarpTriggers = { new WarpTriggerSnapshot {
+                WarpId = Devilution.Protocol.NativeSetLevelPresentation.BetrayerEntrance,
+                Available = true, TriggerX = 15, TriggerY = 18,
+            } },
+        });
+        var sources = new List<NativeLightSource>();
+        var portals = new NativePortalPresentation();
+        Action<int> sample = _ => NativeDungeonLightSources.CollectKnown(state, 15, 20, sources,
+            localVisual: null, solidCells: null, width: 48, identities: null, portalPresentation: portals);
+        HotPathAllocation.Warm(sample);
+        Assert.Contains(sources, source => source.Kind == NativeLightSourceKind.Portal && source.X == 15 && source.Y == 18);
+        Assert.Equal(0, HotPathAllocation.Measure(sample, 1024).Bytes);
+    }
+
     private static NativeSceneViewport View() => NativeSceneViewport.Create(808, 520, 48, 48, 15, 15);
     private static Snapshot Scene(uint level) => new() { Tick = 20, Players = { new PlayerSnapshot {
         EntityId = 1, LevelId = level, PositionX = 4, PositionY = 4, LightRadius = 2 } } };

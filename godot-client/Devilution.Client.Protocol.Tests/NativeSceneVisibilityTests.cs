@@ -42,6 +42,32 @@ public sealed class NativeSceneVisibilityTests
     }
 
     [Fact]
+    public void DiabloDeathRevealsHisTileAndPansTheCameraFromTheLocalPlayer()
+    {
+        var geometry = new LevelGeometrySnapshot { LevelId = 16, Width = 32, Height = 32 };
+        geometry.NativePieceLayer.AddRange(Enumerable.Repeat(1U, 32 * 32));
+        var viewer = new PlayerSnapshot { EntityId = 1, LevelId = 16, PositionX = 23, PositionY = 1, LightRadius = 2 };
+        var boss = new MonsterSnapshot { EntityId = 5, LevelId = 16, NativeMonsterType = 110, PositionX = 4, PositionY = 16 };
+        var snapshot = new Snapshot { Tick = 90, Players = { viewer }, Monsters = { boss } };
+        var visibility = new NativeSceneVisibility();
+        visibility.Update(geometry, snapshot.Players, 16, 1);
+        Assert.False(visibility.IsLit(4, 16));
+        Assert.Null(NativeDiabloPresentation.Camera(snapshot, viewer));
+        snapshot.VictoryTriggered = true;
+        snapshot.NativeDiabloEndingTick = 227; // Three native MonsterDeath updates have completed.
+        var dying = Assert.IsType<MonsterSnapshot>(NativeDiabloPresentation.DyingBoss(snapshot, 16));
+        Assert.True(visibility.Update(geometry, snapshot.Players, 16, 1, (dying.PositionX, dying.PositionY)));
+        Assert.True(visibility.IsLit(4, 16));
+        Assert.Equal(new ClientPresentationPosition(20, 4), NativeDiabloPresentation.Camera(snapshot, viewer));
+        snapshot.Tick = 227;
+        Assert.Equal(new ClientPresentationPosition(4, 16), NativeDiabloPresentation.Camera(snapshot, viewer));
+        viewer.LevelId = 15;
+        Assert.Null(NativeDiabloPresentation.Camera(snapshot, viewer));
+        Assert.True(visibility.Update(geometry, [], 16, 1));
+        Assert.False(visibility.IsLit(4, 16));
+    }
+
+    [Fact]
     public void ReopenedPathAndBlockedCornerFollowTheNativeVisionPass()
     {
         var geometry = new LevelGeometrySnapshot { LevelId = 1, Width = 3, Height = 3 };

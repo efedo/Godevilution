@@ -309,13 +309,13 @@ Cathedral progression profile is quest-disabled.
 | 7.5 | Towner interaction and turn-in | Partial | Roster-bound proximity/item admission, authored turn-ins and reward paths exist. | Integration/acceptance: all NPC/quest combinations and correct native item/reward placement. |
 | 7.6 | Town roster and nonvendor interactions | Partial | Native Town exposes eight humans, three cows, resident collision, greeting speech and per-resident gossip. The windowed capture exercised Cain’s topic text and speech. | Native parity/integration: exact NPC initialization RNG and animation phase, plus quest-specific actors and conditions. |
 | 7.7 | Town service entry and exit lifecycle | Partial | Native role/range/held-item gates, healing and cross-level cleanup exist; both new class pairs open/close Smith and Pepin on native Town geometry. | Native parity/acceptance: full stock refresh, service dialogue and supported campaign transitions; economy is area 4. |
-| 7.8 | Quest-enabled native profile | Partial | Opt-in native campaigns select quests before generation and support Town, Cathedral, Catacombs and Caves quest encounters. | Q6-Q8 remain. Quests stay off by default. |
+| 7.8 | Quest-enabled native profile | Implemented | Native New Game defaults to quests with schema 25. Quest selection precedes generation, and the campaign runs from Town through Diablo. | Live campaign milestones pending. |
 | 7.9 | The Magic Rock | Implemented | Native L5 stand and Rock, Griswold introduction and Empyrean Band turn-in (Q3). | Catacombs milestone journey pending. |
 | 7.10 | Black Mushroom | Implemented | Native L9 tome and patch, first eligible Brain drop, Pepin's Elixir and Adria's unlock persist across host restore. | Caves quest milestone pending. |
 | 7.11 | Gharbad the Weak | Implemented | Native L4 sight transitions, gift, betrayal and combat use the quest campaign. | Seeded journey pending. |
 | 7.12 | Zhar the Mad | Implemented | Native L8 library selection, missing-library rule, book, provocation and Counselor combat (Q3). | Catacombs milestone journey pending. |
 | 7.13 | Lachdanan | Implemented | L14 dialogue, L15 Golden Elixir, Veil of Steel and departure restore from checkpoints. | Seeded Hell journey pending. |
-| 7.14 | Diablo | Partial | Boss behavior and kill/quest/DiabloKillLevel progression logic exist. | Integration/acceptance: native L16 encounter, final-level mutations and complete ending/victory consequences. |
+| 7.14 | Diablo | Implemented | Native L16 seal groups, Diablo's Apocalypse, quest completion and cold-resume victory work in quest campaigns. | Town-to-victory milestone pending. |
 | 7.15 | The Butcher | Implemented | The selected quest generates its L2 room, boss and Cleaver reward. | Seeded journey pending. |
 | 7.16 | Ogden's Sign | Implemented | Both native hand-ins consume the sign and retain the revealed room. Ogden gives the Harlequin Crest. | Both seeded journeys pending. |
 | 7.17 | Halls of the Blind | Implemented | Native L7 hall closure, book reveal, map monsters and Optic Amulet (Q3). | Catacombs milestone journey pending. |
@@ -332,7 +332,7 @@ Cathedral progression profile is quest-disabled.
 | 7.28 | Set-level entry and return ownership | Implemented | The shared floor retains set-level objects and actors. The Betrayer return opens on Lazarus's defeat and lands beside the L15 entrance. | Live Betrayer milestone pending. |
 | 7.29 | Quest-gated portals and warps | Partial | Required-quest metadata and authored portal journeys exist. | Integration/parity: every quest unlock/close/return condition in native campaigns. |
 | 7.30 | Town shortcuts and depth unlocks | Partial | Warp/visited-level metadata and selected Town/Cathedral travel exist. | Integration/acceptance: supported dungeon-family unlocks, entry positions and persisted progression. |
-| 7.31 | Ending, victory and difficulty progression | Partial | Diablo completion/kill-level logic is present; it is not a full ending implementation. | Integration/acceptance: final encounter consequences, ending flow and supported post-victory/difficulty transitions. |
+| 7.31 | Ending, victory and difficulty progression | Implemented | The native ending waits for Diablo's death, plays the class movie and credits, and retains the kill rank for host-supported difficulties. | Verify windowed playback and hero-roster retention at the Q8 milestone. |
 | 7.32 | Quest retention and multiplayer decisions | Partial | Quest state is included in module/cohort snapshots and authored transitions exist. | Native parity/acceptance: selected-world quests, shared/individual consequences, join/return and fresh-host continuation. |
 
 Basis: [quest types](../server/content/base/quest_types.tsv),

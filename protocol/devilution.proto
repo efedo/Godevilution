@@ -652,6 +652,8 @@ message Snapshot {
 	repeated PlayerRosterEntry player_roster = 30;
 	// Initial snapshot only. Cues through this sequence already belong to the baseline.
 	AudioEventWatermark audio_baseline = 31;
+	// Authoritative completion tick of the L16 death sequence, zero for older or noncampaign victories.
+	uint64 native_diablo_ending_tick = 32;
 }
 
 message AudioEventWatermark {

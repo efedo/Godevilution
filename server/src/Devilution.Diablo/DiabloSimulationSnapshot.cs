@@ -700,6 +700,7 @@ public sealed record DiabloSimulationSnapshot(
 
     /** Native-compatible terminal Diablo defeat state. */
     public bool VictoryTriggered { get; init; }
+    public ulong NativeDiabloEndingTick { get; init; }
 
     /** Native difficulty persisted with the authoritative session. */
     public DiabloDifficulty Difficulty { get; init; } = DiabloDifficulty.Normal;
@@ -957,7 +958,7 @@ public sealed partial class DiabloSimulation
                     @object.PositionX,
                     @object.PositionY,
                     @object.Activated,
-                    @object.QuestId,
+                    !includeDoorPersistence && WorldState.OwnsDiabloSeal(@object) ? AuthoritativeDiabloQuads.Quest : @object.QuestId,
                     @object.EffectKind,
                     @object.EffectAmount) {
                     QuestProgressAmount = @object.QuestProgressAmount,
@@ -1129,6 +1130,7 @@ public sealed partial class DiabloSimulation
                 })
                 .ToArray(),
             VictoryTriggered = WorldState.VictoryTriggered,
+            NativeDiabloEndingTick = WorldState.NativeDiabloEndingTick,
             Difficulty = this.Difficulty,
             NativeMonsterMetadataFingerprint = this.NativeMonsterMetadataFingerprint,
             NativeGeneratedWorldIdentity = this.NativeGeneratedWorldIdentity,

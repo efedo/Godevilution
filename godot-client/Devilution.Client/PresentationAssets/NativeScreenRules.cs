@@ -65,6 +65,9 @@ internal enum NativeMovieInput { KeyDown, EscapeDown, MouseUp, ControllerButton,
 
 internal readonly record struct NativeMovieStep(NativeMovie Id, bool UserCanClose = false, bool Loop = false)
 {
+    // monsters.cpp DoEnding plays Catacombs music over the looped credits.
+    public NativeMusicTrack? Music => Id == NativeMovie.Loopdend ? NativeMusicTrack.Catacombs : null;
+
     // movie.cpp: most movies require Escape. Skippable movies also accept keydown and button release.
     public bool CanSkip(NativeMovieInput input)
         => input == NativeMovieInput.EscapeDown
@@ -212,7 +215,6 @@ internal sealed class NativeBetrayerMovieCue
 
 internal sealed class NativeScreenOutcomes
 {
-    private const ulong DiabloDeathUpdates = 140; // monsters.cpp MonsterDeath's Diablo branch.
     private bool initialized, sawVictory;
     private ulong? victoryTick, lastDeathFrame;
     private ulong lastDeathObservationTick;
@@ -255,10 +257,13 @@ internal sealed class NativeScreenOutcomes
         if (snapshot is null || snapshot.Players.Count == 0) return default;
         if (snapshot.VictoryTriggered && !sawVictory) {
             sawVictory = true;
-            if (initialized) victoryTick = snapshot.Tick;
+            if (initialized && (snapshot.NativeDiabloEndingTick == 0 || snapshot.Players[0].LevelId == 16))
+                victoryTick = snapshot.Tick;
         }
         initialized = true;
-        var ending = victoryTick is { } won && snapshot.Tick >= won && snapshot.Tick - won >= DiabloDeathUpdates;
+        var ending = victoryTick is { } won && (snapshot.NativeDiabloEndingTick is > 0
+            ? snapshot.Tick >= snapshot.NativeDiabloEndingTick
+            : snapshot.Tick >= won && snapshot.Tick - won >= Devilution.Protocol.AuthoritativeNativeDiabloVictoryState.DeathUpdates);
         if (ending) victoryTick = null;
         ObserveDeath(snapshot);
         return new(CanRestart(snapshot), ending);

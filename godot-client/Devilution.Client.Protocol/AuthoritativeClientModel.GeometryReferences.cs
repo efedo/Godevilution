@@ -70,7 +70,7 @@ public sealed partial class AuthoritativeClientModel
         ExpandSnapshotGeometry(wire);
         if (wire.PlayerRoster.Count != 0 || wire.Players.Count != 0 || wire.Monsters.Count != 0 || wire.WorldItems.Count != 0 || wire.Objects.Count != 0
             || wire.Quests.Count != 0 || wire.Projectiles.Count != 0 || wire.Portals.Count != 0 || wire.Corpses.Count != 0
-            || wire.ActiveStore is not null || wire.RandomState != 0 || wire.VictoryTriggered || wire.Difficulty != GameDifficulty.Unspecified
+            || wire.ActiveStore is not null || wire.RandomState != 0 || wire.VictoryTriggered || wire.NativeDiabloEndingTick != 0 || wire.Difficulty != GameDifficulty.Unspecified
             || wire.QuestTownerInteractions.Count != 0 || wire.ActiveWorldMutationIds.Count != 0 || wire.SetLevelObjectOrigins.Count != 0
             || wire.MaterializedProceduralLevelIds.Count != 0 || wire.TownerGreetings.Count != 0
             || wire.ProceduralQuestPieceOrigins.Count != 0 || wire.NativeTownResidents.Count != 0 || wire.NativeTownCatalogFingerprint.Length != 0)

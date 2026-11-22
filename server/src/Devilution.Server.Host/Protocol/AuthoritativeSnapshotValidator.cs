@@ -101,6 +101,7 @@ public static class AuthoritativeSnapshotValidator
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         AuthoritativeAudioEventValidator.ValidateBaseline(snapshot);
+        AuthoritativeNativeDiabloVictoryState.Validate(snapshot);
         ValidateSessionMetadata(snapshot);
         ValidatePlayerNames(snapshot);
         ValidatePlayerPoolCapacity(snapshot);

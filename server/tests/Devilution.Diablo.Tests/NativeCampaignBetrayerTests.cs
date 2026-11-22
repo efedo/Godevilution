@@ -121,6 +121,9 @@ public sealed class NativeCampaignBetrayerTests
         f.Advance(12);
         Assert.True(f.Trigger(pentagram).Succeeded);
         Assert.Equal(16U, f.Player.LevelId);
+        Assert.Single(f.World.CombatTargets.Values, f.World.IsNativeDiablo);
+        var finalFloor = f.World.NativePopulationForLevel(16)!;
+        Assert.Equal(4, f.World.Objects.Values.Count(value => value.LevelId == 16 && finalFloor.OwnsDiabloSeal(value.EntityId)));
     }
 
     [Fact]

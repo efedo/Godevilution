@@ -106,8 +106,9 @@ public partial class WorldPresentation
         var viewportHeight = GetParent() is Control parentFrame
             ? Math.Max(1, Mathf.RoundToInt(parentFrame.Size.Y))
             : Math.Max(1, Mathf.RoundToInt(GetViewportRect().Size.Y));
-        nativeSceneViewport = localMovement.NativeViewport(
-            viewportWidth, viewportHeight, currentLevel.Width, currentLevel.Height);
+        nativeSceneViewport = NativeDiabloPresentation.Camera(snapshot, localPlayer) is { } finale
+            ? NativeSceneViewport.Create(viewportWidth, viewportHeight, currentLevel.Width, currentLevel.Height, finale.X, finale.Y)
+            : localMovement.NativeViewport(viewportWidth, viewportHeight, currentLevel.Width, currentLevel.Height);
     }
 
     private NativeSceneDrawingObservation ObserveInactiveNativeSceneDrawing()

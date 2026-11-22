@@ -51,6 +51,17 @@ public sealed class NativeCampaignCavesTests
         var hell = snapshot.LevelGeometry.Single(level => level.LevelId == 15);
         Assert.Equal(2, hell.WarpTriggers.Count(warp => !warp.Available && warp.RequiredQuestId == AuthoritativeBetrayer.QuestId));
         AuthoritativeSnapshotValidator.Validate(snapshot);
+
+        var campaign = new DiabloContentBootstrap(DiabloSimulationFactory.Instance, AuthoritativeQuestPoolSelectionOrder.LegacyQuestIdSortedV1,
+            enableCaves: true, enableHell: true).ActivateNativeTownClass(ComposedContent.Compose(manifest),
+                0, seed, DiabloGameMode.SinglePlayer, NativeQuestMode.Full);
+        var hero = campaign.PlayerLoadouts.CreateTemplate("diablo-activation", 0, null, null, null, startingLevelId: 0).CreatePlayer();
+        hero.EntityId = 1;
+        NativeCampaignDiabloTests.MaterializeFinalFloor(campaign.Simulation, hero);
+        var world = campaign.Simulation.WorldState;
+        Assert.Single(world.CombatTargets.Values, world.IsNativeDiablo);
+        var seals = campaign.Simulation.CapturePresentationSnapshot(hero, 0).Objects.Where(value => value.QuestId == 3006);
+        Assert.Equal(4, seals.Count(value => value.NativeObjectId == AuthoritativeDiabloQuads.SkullSwitch));
     }
 
     internal static ContentManifest FullCampaignProfile(NativeCampaignCatacombsTests.FloorAssetFixture profile,

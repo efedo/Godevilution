@@ -12,6 +12,16 @@ public sealed partial class DiabloWorldCommandProcessor
         if (!world.OwnsNativePopulationLevel(value.LevelId))
             return false;
         switch (value.NativeObjectId) {
+        case AuthoritativeDiabloQuads.SkullSwitch when world.OwnsDiabloSeal(value):
+            // objects.cpp OperateLever: sound, disable selection, increment the frame, then change the map.
+            if (applyEffects) {
+                world.PlayNativeEffect("OperateLever", value);
+                value.Activated = true;
+                value.AnimationFrame++;
+                world.RefreshDiabloQuadGeometry();
+            }
+            result = DiabloWorldIntentResult.Accepted;
+            return true;
         case AuthoritativeHellQuests.SteelTome when value.QuestId == AuthoritativeHellQuests.Warlord:
             result = OperateSteelTome(player, value, applyEffects);
             return true;

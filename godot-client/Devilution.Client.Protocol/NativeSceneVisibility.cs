@@ -14,16 +14,20 @@ public sealed class NativeSceneVisibility
     private byte[] blockers = [];
     private LevelGeometrySnapshot? geometry;
     private int width, height;
+    private (int X, int Y)? diabloDeathTile;
 
     public bool IsLit(int x, int y) => geometry is null || Contains(x, y) && lit[y * width + x];
     public bool IsTransparent(int x, int y) => geometry is not null && Contains(x, y) && regions[tileRegions[y * width + x]];
     private bool Contains(int x, int y) => (uint)x < width && (uint)y < height;
 
-    public bool Update(LevelGeometrySnapshot? next, IReadOnlyList<PlayerSnapshot> players, uint level, uint localId)
+    public bool Update(LevelGeometrySnapshot? next, IReadOnlyList<PlayerSnapshot> players, uint level, uint localId,
+        (int X, int Y)? deathReveal = null)
     {
         if (level == 0 || next?.NativePieceLayer.Count == 0) next = null;
-        var changed = !ReferenceEquals(geometry, next);
-        if (changed) {
+        var changed = diabloDeathTile != deathReveal;
+        diabloDeathTile = deathReveal;
+        if (!ReferenceEquals(geometry, next)) {
+            changed = true;
             geometry = next;
             if (geometry is not null) {
                 width = geometry.Width; height = geometry.Height;
@@ -56,6 +60,10 @@ public sealed class NativeSceneVisibility
         foreach (var viewer in viewers)
             NativeVision.Reveal(width, height, viewer.X, viewer.Y, viewer.Radius,
                 blockers, tileRegions, viewer.Local ? lit : [], regions);
+        // monsters.cpp DiabloDeath: DoVision reveals the scene without exploring the automap.
+        if (deathReveal is { } diablo)
+            NativeVision.Reveal(width, height, diablo.X, diablo.Y, NativeDiabloPresentation.DeathRadius,
+                blockers, tileRegions, lit, regions);
         return true;
     }
 }

@@ -74,6 +74,9 @@ public sealed partial class DiabloCombatCommandProcessor
         case AuthoritativeNativeMonsterMissileKind.Fireball:
             AdvanceNativeCounselorFireball(tick, projectile, players, events);
             break;
+        case AuthoritativeNativeMonsterMissileKind.DiabloApocalypseBoom:
+            AdvanceNativeDiabloApocalypseBoom(tick, projectile, players, events);
+            break;
         case AuthoritativeNativeMonsterMissileKind.FlashBottom:
         case AuthoritativeNativeMonsterMissileKind.FlashTop:
             AdvanceNativeCounselorFlash(tick, projectile, players, events);
@@ -441,7 +444,8 @@ public sealed partial class DiabloCombatCommandProcessor
             : GetEffectiveMonsterLevel(source);
         var characterLevel = checked((int)target.CharacterLevel);
         var hit = random.GenerateRnd(100);
-        var hitChance = Math.Max(40 + sourceLevel * 2 - characterLevel * 2, NativeMissileMinimumHitChance);
+        var minimumHit = state.Kind == AuthoritativeNativeMonsterMissileKind.DiabloApocalypseBoom ? 30 : NativeMissileMinimumHitChance;
+        var hitChance = Math.Max(40 + sourceLevel * 2 - characterLevel * 2, minimumHit);
         var targetClass = GetPlayerClass(target);
         var canBlock = target.CombatMode is DiabloPlayerCombatMode.Stand or DiabloPlayerCombatMode.Attack
             && CanBlock(target);

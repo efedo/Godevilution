@@ -7,6 +7,19 @@ public sealed partial record AuthoritativeNativeMonsterMissileState
     /** Native Counselor missile payloads; no player spell state or unrelated controller state is admitted. */
     private void ValidateHellShape(AuthoritativeProjectile p)
     {
+        if (Kind == AuthoritativeNativeMonsterMissileKind.DiabloApocalypseBoom) {
+            if (SourceNativeTypeId != AuthoritativeDiabloQuads.NativeType || p.LevelId != AuthoritativeDiabloQuads.Level
+                || p.Behavior != AuthoritativeProjectileBehavior.ApocalypseBoom || p.SpellId == 0 || p.TargetEntityId == 0
+                || p.Phase != AuthoritativeProjectilePhase.Travel || p.RemainingTicks is 0 or > AuthoritativeDiabloQuads.BoomLifetime
+                || p.Damage != AuthoritativeDiabloQuads.BoomDamage || p.DamageType != AuthoritativeDamageType.Physical
+                || p.Speed != 0 || p.AreaRadius != 0 || p.ImpactLifetime != 0 || p.OriginalDirection != 0
+                || p.VelocityX != 0 || p.VelocityY != 0 || p.TraveledX != 0 || p.TraveledY != 0
+                || p.PathIndex != 0 || p.PathTicks != 0 || LastCollisionTargetHash != 0
+                || (uint)p.PositionX >= 112 || (uint)p.PositionY >= 112
+                || (p.StartX, p.StartY) != (p.PositionX, p.PositionY) || (p.TargetX, p.TargetY) != (p.PositionX, p.PositionY))
+                throw new InvalidDataException("Diablo's native Apocalypse Boom changed its caster, tile or duration.");
+            return;
+        }
         var impact = p.Phase == AuthoritativeProjectilePhase.Impact;
         var (behavior, element, speed, lifetime) = Kind switch {
             AuthoritativeNativeMonsterMissileKind.Firebolt => (AuthoritativeProjectileBehavior.Firebolt, AuthoritativeDamageType.Fire, 26, 256),

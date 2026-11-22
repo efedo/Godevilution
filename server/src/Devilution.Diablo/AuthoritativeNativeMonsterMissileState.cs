@@ -25,6 +25,7 @@ public enum AuthoritativeNativeMonsterMissileKind
     Fireball = 20,
     FlashBottom = 21,
     FlashTop = 22,
+    DiabloApocalypseBoom = 23,
 }
 
 /**

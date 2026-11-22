@@ -12,10 +12,11 @@ public sealed record LocalMenuHostRecipe(string Executable, string WorkingDirect
     bool SupportsHigherDifficulties, bool SupportsMultiplayer)
 {
     public const string EnvironmentVariable = "GODEVILUTION_MENU_HOST_RECIPE";
+    public const bool NativeQuestCampaignDefaultEnabled = true;
     public bool SupportsNativeCampaign { get; init; }
 
     public string NewGameCampaignArguments(LocalGameStart start, GameMode mode)
-        => NewGameCampaignArguments(start, mode, enableNativeCampaign: false);
+        => NewGameCampaignArguments(start, mode, NativeQuestCampaignDefaultEnabled);
 
     public string NewGameCampaignArguments(LocalGameStart start, GameMode mode, bool enableNativeCampaign)
         => !enableNativeCampaign || !SupportsNativeCampaign || start != LocalGameStart.New ? ""
@@ -77,7 +78,7 @@ public sealed class LocalMenuHost : IAsyncDisposable
         LocalMenuHero hero, string? savePath, LocalGameStart start, GameDifficulty difficulty, string gameName,
         string password, string discoveryDirectory, CancellationToken cancellationToken)
         => StartAsync(recipe, defaults, hero, savePath, start, difficulty, gameName, password, discoveryDirectory,
-            enableNativeCampaign: false, cancellationToken);
+            LocalMenuHostRecipe.NativeQuestCampaignDefaultEnabled, cancellationToken);
 
     public static async Task<LocalMenuHost> StartAsync(LocalMenuHostRecipe recipe, ClientConnectionOptions defaults,
         LocalMenuHero hero, string? savePath, LocalGameStart start, GameDifficulty difficulty, string gameName,

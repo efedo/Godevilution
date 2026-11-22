@@ -68,6 +68,8 @@ public sealed partial class DiabloCombatCommandProcessor
                     || world.AdvanceNativeBarrelSpecialStand(target)))
                 continue;
             if (target.HitPoints <= 0) {
+                if (world.NativeDiabloEndingTick != 0 && world.IsNativeDiablo(target))
+                    continue;
                 world.CancelNativeRangedAction(target.EntityId);
                 // Native Stone Curse keeps a dead target in its petrified
                 // shatter state instead of converting it into a corpse tile.
@@ -98,7 +100,7 @@ public sealed partial class DiabloCombatCommandProcessor
             var checkVisibility = world.World is not null && players.Count > 0;
             var visible = checkVisibility && IsMonsterVisibleToAnyPlayer(target, players);
             if (checkVisibility && !visible) {
-                if (target.ActiveForTicks > 0 && !target.IsDiablo)
+                if (target.ActiveForTicks > 0 && !target.IsDiablo && !world.IsNativeDiablo(target))
                     target.RestoreActiveForTicks(target.ActiveForTicks - 1);
                 if (target.ActiveForTicks == 0
                     && !world.HasNativeMonsterPhase(target.EntityId)

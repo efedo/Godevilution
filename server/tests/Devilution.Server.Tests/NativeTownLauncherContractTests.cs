@@ -168,6 +168,7 @@ public sealed class NativeTownLauncherContractTests
     [InlineData("Cathedral", 20)]
     [InlineData("Caves", 22)]
     [InlineData("Hell", 24)]
+    [InlineData("Diablo", 25)]
     public void QuestStageLauncherAcceptsOtherStageEvidenceAndRequiresAFreshHost(string stage, int schema)
     {
         var launcherPath = Path.Combine(FindRepositoryRoot(), "tools/test-godot-native-depth-progression.ps1");
@@ -192,23 +193,26 @@ public sealed class NativeTownLauncherContractTests
                 $repositoryRoot = {{QuotePowerShell(FindRepositoryRoot())}}
                 $profileRoot = {{QuotePowerShell(profile.FullName)}}
                 $QuitAfterSeconds = 100
-                $defaultSetup = [pscustomobject]@{ schemaVersion = {{schema}}; profileDirectory = $profileRoot; missilePack = 'test-missiles' }
+                $defaultSetup = [pscustomobject]@{ schemaVersion = {{schema}}; profileDirectory = $profileRoot
+                    setLevelFingerprint = 'maps'; missilePack = 'test-missiles' }
                 $launcher = {
                     param($AcceptancePhase, $SessionDirectory, $QuestStage, $QuestMode, $QuestSeed, $QuitAfterSeconds, $TestParticipantPath, $QuestSetLevel)
                     $case.Calls++
                     $journey = $AcceptancePhase -eq 'NativeQuestJourney'
-                    if ($journey -and $QuestStage -in @('Cathedral', 'Catacombs', 'Caves', 'SetLevels', 'Hell', 'Betrayer')) {
+                    if ($journey -and $QuestStage -in @('Cathedral', 'Catacombs', 'Caves', 'SetLevels', 'Hell', 'Betrayer', 'Diablo')) {
                         $expectedHero = switch ($QuestStage) {
-                            Hell { 'warrior-l16.json' }
-                            Betrayer { 'warrior-l16.json' }
+                            { $_ -in 'Hell', 'Betrayer', 'Diablo' } { 'warrior-l16.json' }
                             Caves { 'warrior-l12.json' }
                             default { 'warrior-l8.json' }
                         }
                         if ([IO.Path]::GetFileName($TestParticipantPath) -ne $expectedHero) { throw 'The quest stage lost its combat hero.' }
                     } elseif ($TestParticipantPath) { throw 'Unexpected combat hero argument.' }
-                    if ($QuestStage -in @('Hell', 'Betrayer') -and ($env:GODEVILUTION_NATIVE_DEPTH_CAVES -ne '1' -or
+                    if ($QuestStage -in 'Hell', 'Betrayer', 'Diablo' -and ($env:GODEVILUTION_NATIVE_DEPTH_CAVES -ne '1' -or
                         $env:GODEVILUTION_NATIVE_MISSILE_PACK -ne 'test-missiles')) {
                         throw 'The Hell quest launcher did not enable deep content and stage the missile pack.'
+                    }
+                    if ($QuestStage -eq 'Diablo' -and $journey -and $QuestMode -ne 'full') {
+                        throw 'The Diablo journey did not start the full campaign.'
                     }
                     if ($QuestStage -eq 'Catacombs') {
                         if ($env:GODEVILUTION_NATIVE_MONSTER_PACK -ne 'test-monsters' -or
@@ -256,6 +260,8 @@ public sealed class NativeTownLauncherContractTests
                     @{ Name = 'Set levels with no maps'; SetLevels = $true; Schema = 23; ExpectedCalls = 0; Pass = $false; Calls = 0 },
                     @{ Name = 'Betrayer with both cold resumes'; Betrayer = $true; Schema = 25; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 3; Pass = $true; Calls = 0 },
                     @{ Name = 'Betrayer before schema 25'; Betrayer = $true; Schema = 24; ExpectedCalls = 0; Pass = $false; Calls = 0 },
+                    @{ Name = 'Diablo before schema 25'; Diablo = $true; Schema = 24; Maps = 'maps'; ExpectedCalls = 0; Pass = $false; Calls = 0 },
+                    @{ Name = 'Diablo without the Betrayer maps'; Diablo = $true; Schema = 25; ExpectedCalls = 0; Pass = $false; Calls = 0 },
                     @{ Name = 'Betrayer omitted post-kill checkpoint'; Betrayer = $true; Schema = 25; WrongCheckpoint = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 2; Pass = $false; Calls = 0 },
                     @{ Name = 'Betrayer reused the post-kill host'; Betrayer = $true; Schema = 25; RepeatHost = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 3; Pass = $false; Calls = 0 }
                 )) {
@@ -287,6 +293,11 @@ public sealed class NativeTownLauncherContractTests
                         $QuestStage = 'Betrayer'
                         $setupState = [pscustomobject]@{ schemaVersion = $case.Schema; profileDirectory = $profileRoot
                             setLevelFingerprint = 'maps'; missilePack = 'test-missiles' }
+                    }
+                    if ($case.Diablo) {
+                        $QuestStage = 'Diablo'
+                        $setupState = [pscustomobject]@{ schemaVersion = $case.Schema; profileDirectory = $profileRoot
+                            setLevelFingerprint = $case.Maps; missilePack = 'test-missiles' }
                     }
                     $questOptions = Resolve-NativeQuestJourneyOptions $QuestStage 'pooled' 0 $false $false $QuestSetLevel
                     $QuestSeed = $questOptions.Seed; $QuestMode = $questOptions.Mode

@@ -23,14 +23,16 @@ internal static class AuthoritativeHellNativePopulationBuilder
                 new(hero.MaximumLifeBase, hero.MaximumManaBase, hero.LightRadius, hero.IdleFrames, hero.PreEntryFuture,
                     hero.LevelChanging, hero.LevelLoading), (AuthoritativeHellEntry)(entry.DungeonEntry ?? AuthoritativeCatacombsEntry.Main),
                 null, entry.InitialUniqueItemFlags.ToHashSet(), mode, 1_000_000, generationPolicy, campaign);
-            return Build(fresh, life, character, runtime, classes, monsters, items, spells, [], storeItems, sidecars);
+            return Build(fresh, life, character, runtime, classes, monsters, items, spells, [], storeItems, sidecars,
+                enableDiablo: campaign?.IsSelected(AuthoritativeDiabloQuads.Quest) == true);
         });
 
     internal static AuthoritativeNativeDungeonFloorBuild Build(AuthoritativeHellPopulationResult fresh, int lifeQ6,
         AuthoritativeCathedralNativeCharacterStart character, AuthoritativeCathedralMonsterRuntimeCatalog runtime,
         AuthoritativePlayerClassCatalog classes, AuthoritativeMonsterTypeCatalog monsterTypes,
         AuthoritativeItemCatalog items, AuthoritativeSpellCatalog spells, IReadOnlyCollection<AuthoritativeItemState> carried,
-        IReadOnlyCollection<AuthoritativeItemState> store, AuthoritativeCathedralNativeItemSidecars sidecars)
+        IReadOnlyCollection<AuthoritativeItemState> store, AuthoritativeCathedralNativeItemSidecars sidecars,
+        bool enableDiablo = false)
     {
         var metadata = fresh.Metadata;
         var depth = fresh.Geometry.GenerationResult.Depth;
@@ -56,7 +58,7 @@ internal static class AuthoritativeHellNativePopulationBuilder
             }
             bindings.Add(new(slot, checked(0x09001000U + offset + (uint)slot), type.MonsterId, levelId));
         }
-        // Counselor and Diablo retain their current controllers until 2.8e; keep their exact native initialization.
+        // Keep native initialization and generation fingerprints independent of runtime quest operations.
         var monsters = AuthoritativeCatacombsMonsterRuntimeAdapter.AdaptWithBindings(depth, levelId, state, runtime,
             fingerprint, bindings, metadata.Population.Monsters, DiabloDifficulty.Normal, metadata.UniqueMonsters.Definitions,
             monsterTypes, metadata.UniqueMonsters.Definitions.ToDictionary(d => d.NativeUniqueId, d => $"native-hell-unique-{d.NativeUniqueId:D3}"), context);
@@ -101,6 +103,7 @@ internal static class AuthoritativeHellNativePopulationBuilder
                     ? AuthoritativeHellGeometryMaterializer.OpenPentagram(levelId, fresh.Geometry.GenerationResult, metadata,
                         generated.StableSymbol, backing.NativeTransparency)
                     : null,
+                DiabloQuads = enableDiablo && levelId == AuthoritativeDiabloQuads.Level ? new(fresh.Geometry.GenerationResult, metadata) : null,
                 HellArmory = steelTome is null ? null : new(steelTome.EntityId, steelTome.AnimationFrame + 1,
                     AuthoritativeHellQuests.TomeMessage(character.ClassId), AuthoritativeHellGeometryMaterializer.OpenArmory(fresh)),
             };

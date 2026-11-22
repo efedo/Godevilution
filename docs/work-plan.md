@@ -199,14 +199,14 @@ Behavior coverage and both CI tiers were preserved:
 Batch contracts are in [the quest campaign plan](ai/quest-campaign-plan.md). Q1 lands first; Q2/Q3 and then Q4/Q5 may run in parallel; Q6-Q8 are serial. D1 runs alongside.
 
 - D1. Implemented native hit/item rolls with replay compatibility (2.8), store quote admission (4.19, 12.9) and Crown `INT_MIN` life publication (2.10). Milestone journey pending.
-- Q1. Opt-in Town quest preview implemented. Town journey milestone pending.
-- Q2. Cathedral quests implemented in the opt-in campaign. The two seeded sign-branch journeys and fresh-host checks are pending.
+- Q1. Town quest selection and introduction implemented. Town journey milestone pending.
+- Q2. Cathedral quests implemented. The two seeded sign-branch journeys and fresh-host checks are pending.
 - Q3. Native Magic Rock, Halls of the Blind, Valor, Zhar and the Chamber of Bone entrance implemented. Catacombs milestone journey pending.
 - Q4. Implemented Leoric's tomb, Poisoned Water and the Chamber of Bone with exact returns and cold resume (setup schema 23). Milestone journeys remain open.
 - Q5. Anvil of Fury and Black Mushroom wired into the Caves campaign. Live milestone pending.
 - Q6. Warlord of Blood and Lachdanan implemented in the Hell campaign. Both seeded milestone journeys are pending.
 - Q7. Lazarus's staff, lair and L15 gate implemented with native movie and greeting cues and standard multiplayer on L15 (setup schema 25). Milestone journey pending.
-- Q8. Diablo, ending and the normal-launch Town-to-Diablo exit.
+- Q8. L16 seals, Diablo and the class ending implemented with durable victory. Native New Game enables quests by default. Live milestone pending.
 
 ### Open items
 

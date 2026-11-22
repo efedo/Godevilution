@@ -45,6 +45,10 @@ public static partial class NativeDungeonLightSources
             var position = AuthoritativeMonsterPositionProjection.ResolvePresentation(value, tick);
             AddAt(sources, NativeLightSourceKind.Monster, position.X, position.Y, 3, solidCells, width, identities, value.EntityId);
         }
+        // monsters.cpp DiabloDeath adds the reveal light until the ending takes over.
+        if (NativeDiabloPresentation.DyingBoss(snapshot, level) is { } diablo)
+            Add(sources, new(NativeLightSourceKind.Monster, diablo.PositionX, diablo.PositionY, NativeDiabloPresentation.DeathRadius),
+                identities, diablo.EntityId);
         // missiles.cpp AddLight/ChangeLight: the server supplies the current native radius,
         // including impacts. Older hosts and non-emitting missiles leave it absent/zero.
         for (var i = 0; i < snapshot.Projectiles.Count; i++) {
@@ -65,15 +69,19 @@ public static partial class NativeDungeonLightSources
             if (radius > 0 && AuthoritativePortalPresentation.Resolve(value, level) is { } endpoint)
                 AddAt(sources, NativeLightSourceKind.Portal, endpoint.X, endpoint.Y, radius, solidCells, width, identities, value.PortalId);
         }
-        if (portalPresentation is not null)
-            foreach (var geometry in snapshot.LevelGeometry) {
+        if (portalPresentation is not null) {
+            for (var i = 0; i < snapshot.LevelGeometry.Count; i++) {
+                var geometry = snapshot.LevelGeometry[i];
                 if (geometry.LevelId != level) continue;
-                foreach (var warp in geometry.WarpTriggers)
+                for (var j = 0; j < geometry.WarpTriggers.Count; j++) {
+                    var warp = geometry.WarpTriggers[j];
                     if (NativePortalPresentation.IsBetrayerPortal(warp))
                         AddAt(sources, NativeLightSourceKind.Portal, warp.TriggerX, warp.TriggerY,
                             portalPresentation.BetrayerRadius(warp.WarpId, snapshot.Tick, tick), solidCells, width, identities, warp.WarpId);
+                }
                 break;
             }
+        }
         // monsters.cpp DeleteMonster removes berserk lights, but ordinary unique deaths retain their light.
         for (var i = 0; i < snapshot.Corpses.Count; i++) {
             var value = snapshot.Corpses[i];

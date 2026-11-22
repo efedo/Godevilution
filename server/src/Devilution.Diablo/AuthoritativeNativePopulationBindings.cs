@@ -279,6 +279,8 @@ internal sealed partial class AuthoritativeNativePopulationBindings
             return;
         if (IsCatacombsQuestObjectProjection(current, expected, raw))
             return;
+        if (IsDiabloSeal(raw) && current == expected with { Activated = true, AnimationFrame = expected.AnimationFrame + 1 })
+            return;
         if (HellArmory is { } armory && expected.EntityId == armory.BookId
             && current == expected with { AnimationFrame = armory.OpenFrame })
             return;
@@ -339,6 +341,7 @@ internal sealed partial class AuthoritativeNativePopulationBindings
             || CanOperateNativeThemeItem(value)
             || IsSupportedNativeShrine(raw) && !value.Activated
             || IsSupportedNativeThemeEffect(raw) && !value.Activated
+            || IsDiabloSeal(raw) && !value.Activated
             || HellArmory?.BookId == value.EntityId
             || BetrayerOpenGate is not null && raw.Type == AuthoritativeBetrayer.StaffStand && !value.Activated
             || CatacombsQuests is not null && value.QuestId != 0 && !value.Activated
