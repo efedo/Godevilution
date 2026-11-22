@@ -398,8 +398,11 @@ public sealed class NativeObjectApproachTests
         Assert.True(NativeObjectApproachPath.CanInteractFrom(player, geometry, elixir, x, y, pickup: true, requireVisiblePickup: true));
     }
 
-    [Fact]
-    public void RejectedCathedralStairApproachOpensOnlyTheDoorsOnThatRoute()
+    [Theory]
+    [InlineData(2U)]
+    [InlineData(0x8000_0003U)] // The Skeleton King's Lair is a native warp with a set-level destination.
+    [InlineData(0x8000_0009U)] // The Poisoned Water Supply has the same route recovery.
+    public void RejectedCathedralWarpApproachOpensOnlyTheDoorsOnThatRoute(uint destination)
     {
         var scene = new Snapshot { Players = { new PlayerSnapshot { LevelId = 1, PositionX = 1, PositionY = 2 } } };
         scene.Objects.Add([
@@ -407,7 +410,7 @@ public sealed class NativeObjectApproachTests
             new ObjectSnapshot { EntityId = 11, LevelId = 1, PositionX = 3, PositionY = 2, CathedralDoor = new() },
             new ObjectSnapshot { EntityId = 12, LevelId = 1, PositionX = 5, PositionY = 2, CathedralDoor = new() },
         ]);
-        var stair = new WarpTriggerSnapshot { TriggerX = 7, TriggerY = 2, TargetLevelId = 2, Available = true };
+        var stair = new WarpTriggerSnapshot { TriggerX = 7, TriggerY = 2, TargetLevelId = destination, Available = true };
         var geometry = new LevelGeometrySnapshot { LevelId = 1, Width = 9, Height = 5, WarpTriggers = { stair } };
         for (var y = 0; y < geometry.Height; y++)
             for (var x = 0; x < geometry.Width; x++)
@@ -422,6 +425,34 @@ public sealed class NativeObjectApproachTests
         geometry.BlockedCells.Remove(2 * geometry.Width + 5);
         Assert.Null(NativeObjectApproachPath.CathedralStairDoor(scene, geometry, stair));
         Assert.False(scene.Objects[0].MissilePassable);
+    }
+
+    [Fact]
+    public void CathedralBossApproachOpensOnlyTheDoorsBetweenTheHeroAndTheEncounter()
+    {
+        var scene = new Snapshot { Players = { new PlayerSnapshot { LevelId = 2, PositionX = 1, PositionY = 2 } } };
+        var geometry = new LevelGeometrySnapshot { LevelId = 2, Width = 10, Height = 5 };
+        var boss = new MonsterSnapshot { EntityId = 31, LevelId = 2, Alive = true, PositionX = 8, PositionY = 2, NativeUniqueType = 9 };
+        scene.Monsters.Add(boss);
+        var goal = new ObjectSnapshot { LevelId = 2, PositionX = boss.PositionX, PositionY = boss.PositionY };
+        var door = new ObjectSnapshot { EntityId = 11, LevelId = 2, PositionX = 3, PositionY = 2, CathedralDoor = new() };
+        var innerDoor = new ObjectSnapshot { EntityId = 12, LevelId = 2, PositionX = 6, PositionY = 2, CathedralDoor = new() };
+        var sideDoor = new ObjectSnapshot { EntityId = 13, LevelId = 2, PositionX = 1, PositionY = 1, CathedralDoor = new() };
+        scene.Objects.Add([door, innerDoor, sideDoor]);
+        for (var y = 0; y < geometry.Height; y++)
+            for (var x = 0; x < geometry.Width; x++)
+                if (y != 2 || x is 3 or 6) geometry.BlockedCells.Add(y * geometry.Width + x);
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 32, LevelId = 2, Alive = true, PositionX = 5, PositionY = 2 });
+
+        Assert.Same(door, NativeObjectApproachPath.CathedralApproachDoor(scene, geometry, goal, pickup: true));
+        door.MissilePassable = true;
+        geometry.BlockedCells.Remove(2 * geometry.Width + 3);
+        Assert.Same(innerDoor, NativeObjectApproachPath.CathedralApproachDoor(scene, geometry, goal, pickup: true));
+        innerDoor.MissilePassable = true;
+        geometry.BlockedCells.Remove(2 * geometry.Width + 6);
+        Assert.Null(NativeObjectApproachPath.CathedralApproachDoor(scene, geometry, goal, pickup: true));
+        Assert.False(sideDoor.MissilePassable);
+        Assert.True(boss.Alive); // Planning does not prove a successful fight.
     }
 
     [Fact]

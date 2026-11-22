@@ -23,13 +23,16 @@ public partial class SessionAcceptance
         var evidencePath = System.IO.Path.Combine(directory, "quest-set-level.json");
         if (previous is null) {
             Require(Player().LevelId == 0 && !Quest().Unavailable, "Start the set-level quest journey in Town with the quest selected.");
-            for (uint depth = 1; depth <= parent; depth++)
+            for (uint depth = 1; depth <= parent; depth++) {
+                if (depth == 5) await CompleteBannerForCatacombsDescentAsync(main);
                 await TravelNativeWarriorAsync(main, directory, depth);
+            }
             if (number == 2)
                 await CatacombsQuestOperateAsync(main, CurrentObject(41), questId, 235);
 
             var trigger = Geometry(parent).WarpTriggers.Single(warp => warp.WarpId == enter);
-            await TravelCathedralRoute(main, directory, enter, level, stopEarly: false, minimumDistinctPositions: 1);
+            Require(trigger.Available && trigger.TargetLevelId == level, "The native set-level entrance is unavailable.");
+            await TravelNativeWarriorAsync(main, directory, level);
             Require(Player().PositionX == entryX && Player().PositionY == entryY && Geometry(level).NativeSetLevel?.RenderDepth == artDepth,
                 "The set-level entry did not use the native spawn and render family.");
             if (number == 1) {
@@ -74,10 +77,13 @@ public partial class SessionAcceptance
                 && checkpoint.PaletteVariant == Geometry(level).NativeSetLevel?.PaletteVariant
                 && checkpoint.SpellLevel == GuardianLevel() && checkpoint.UsedObjects.SequenceEqual(Used()),
                 $"Cold resume inside {target} changed its quest, geometry, objects, palette or Guardian level.");
-            await TravelCathedralRoute(main, directory, enter + 1, parent, stopEarly: false, minimumDistinctPositions: 1);
+            Require(Geometry(level).WarpTriggers.Any(warp => warp.WarpId == enter + 1 && warp.Available
+                && warp.TargetLevelId == parent), "The native set-level return route is unavailable.");
+            await TravelNativeWarriorAsync(main, directory, parent);
             Require(Player().PositionX == checkpoint!.ReturnX && Player().PositionY == checkpoint.ReturnY,
                 $"The {target} exit did not return to its exact parent tile.");
             if (number == 4) {
+                await TravelNativeWarriorAsync(main, directory, 1);
                 await TravelNativeWarriorAsync(main, directory, 0);
                 var healer = main.ObservedSnapshot!.NativeTownResidents.Single(value => value.TownerId == 1);
                 await MoveAdjacentToNativePosition(main, _ => new ObjectSnapshot {

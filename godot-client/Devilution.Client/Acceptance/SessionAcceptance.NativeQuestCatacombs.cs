@@ -19,8 +19,10 @@ public partial class SessionAcceptance
         if (previous is null) {
             Require(player.LevelId == 0 && !Quest(3010).Unavailable && !Quest(3004).Unavailable,
                 "The Catacombs quest stage requires all quests selected and a fresh Town hero.");
-            for (uint depth = 1; depth <= 5; depth++)
+            for (uint depth = 1; depth <= 4; depth++)
                 await TravelNativeWarriorAsync(main, directory, depth);
+            await CompleteBannerForCatacombsDescentAsync(main);
+            await TravelNativeWarriorAsync(main, directory, 5);
 
             await CatacombsQuestPickupAsync(main, FindItem(9));
             await TravelNativeWarriorAsync(main, directory, 0);

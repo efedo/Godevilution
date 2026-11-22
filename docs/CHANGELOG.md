@@ -10,6 +10,7 @@ contracts stay in their existing guides.
 
 ## 2026-11-22
 
+- Cathedral checkpoints retain ranged skeleton emergence. Banner room resync follows native quest phases (command-log v9), and quest journeys open route doors and complete the sign hand-in before descending to L5.
 - Cathedral entry admits native ranged skeleton emergence and banner monsters. The quest bot opens blocked stair doors,
   restocks during Hell objectives and verifies exact quest-item pickups.
 - The Caves quest journey stages native missile art. The Betrayer and Diablo journeys open the Warlord's armory before descending, and Hell floor admission preserves native overlapping object anchors.

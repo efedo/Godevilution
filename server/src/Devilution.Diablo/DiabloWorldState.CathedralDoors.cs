@@ -550,8 +550,7 @@ public sealed partial class DiabloWorldState
                     || nativePopulationPolicy.AutomapTiles.Count > 0)
                     projection = AuthoritativeCathedralDoors.CopyLevel(source, staticObjectBlocked: staticObjectCells,
                         paletteVariant: nativePopulationPolicy.NativePaletteVariant,
-                        automapTiles: nativePopulationPolicy.CathedralPolicy?.BannerAutomap(nativePopulationPolicy.AutomapTiles, NativeBannerPhase)
-                            ?? (source.NativeAutomapTiles.Count != 0 ? source.NativeAutomapTiles : nativePopulationPolicy.AutomapTiles));
+                        automapTiles: source.NativeAutomapTiles.Count != 0 ? source.NativeAutomapTiles : nativePopulationPolicy.AutomapTiles);
             } else if (setLevel is not null) {
                 var staticObjects = Enumerable.Range(0, setLevel.RawObjects.TileObjectRefs.Count)
                     .Where(cell => IsNativeSetObjectSolid(source.LevelId, cell % source.Width, cell / source.Width));

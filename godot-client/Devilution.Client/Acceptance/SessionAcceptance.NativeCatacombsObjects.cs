@@ -196,6 +196,10 @@ public partial class SessionAcceptance
                 throw new NativeObjectApproachUnavailableException($"No native floor route reaches object {target.EntityId}.");
             var neededDoor = NativeObjectApproachPath.FirstClosedDoorOnRoute(snapshot, target.LevelId, route!);
             if (neededDoor is not null) {
+                if (target.LevelId is > 0 and <= 4) {
+                    await OpenNativeCathedralApproachDoorAsync(main, neededDoor, $"native object {target.EntityId}");
+                    return true;
+                }
                 await MoveAdjacentToNativePosition(main,
                     current => current.Objects.Single(value => value.EntityId == neededDoor.EntityId),
                     async actorBlocked => {

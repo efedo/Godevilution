@@ -133,7 +133,6 @@ public sealed partial class DiabloWorldState
                 || saved.EffectiveSpecial.Count != baseline.Width * baseline.Height)
                 throw new InvalidDataException("Native door checkpoint coverage or raw backing special bytes changed.");
             var projected = AuthoritativeCathedralDoors.CopyLevel(effective[policy.LevelId], special: saved.EffectiveSpecial);
-            effective[policy.LevelId] = projected;
             if (!saved.Doors.SequenceEqual(saved.Doors.OrderBy(value => value.PositionY).ThenBy(value => value.PositionX)))
                 throw new InvalidDataException("Native door checkpoint ordering changed.");
             foreach (var state in saved.Doors) {
@@ -152,8 +151,20 @@ public sealed partial class DiabloWorldState
                 AuthoritativeCathedralDoors.Validate(projected, door);
                 policy.ValidateObject(value);
             }
-            var questBase = policy.CathedralPolicy?.ResyncBanner(baseline, NativeBannerPhase) ?? baseline;
-            ValidateCathedralDoorEffectiveGeometry(questBase, projected, saved.Doors);
+            var banner = policy.CathedralPolicy;
+            var phase = NativeBannerPhase;
+            var questBase = banner?.ResyncBanner(baseline, phase) ?? baseline;
+            try {
+                ValidateCathedralDoorEffectiveGeometry(questBase, projected, saved.Doors);
+            } catch (InvalidDataException) when (banner?.QuestSites?.Floor.Sign is not null && phase is 1 or 2) {
+                // Older checkpoints omitted the replacement tiles at these phases.
+                // Accept their exact geometry and apply the native resync on the next entry.
+                questBase = banner.ResyncBanner(baseline, phase, nativeRectangles: false);
+                ValidateCathedralDoorEffectiveGeometry(questBase, projected, saved.Doors);
+            }
+            if (questBase.NativeAutomapTiles.Count != 0)
+                projected = AuthoritativeCathedralDoors.CopyLevel(projected, automapTiles: questBase.NativeAutomapTiles);
+            effective[policy.LevelId] = projected;
             doorLevels.Add(policy.LevelId, projected);
         }
         // Publish only after all floors pass. No scanner or operation replay is involved.

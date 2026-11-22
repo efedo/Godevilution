@@ -159,7 +159,7 @@ public sealed partial record DiabloCohortState
             }
             if (target.NativeInitialization is not { } native
                 || native.InitialState.Mode != 11
-                || native.InitialState.Ai != 2 && !(native.InitialState.Ai == 3 && AuthoritativeNativeDungeonFamilyContext.IsExtendedLevel(phase.LevelId))
+                || native.InitialState.Ai is not (2 or 3)
                 || native.Binding.NativeSlot != phase.NativeSlot || native.Binding.LevelId != phase.LevelId
                 || target.Monster.LevelId != phase.LevelId || native.SpecialAttackEffectFrame != 0
                 || !phase.Completed && (target.Monster.Moving || target.Monster.HitPointsQ6 <= 0

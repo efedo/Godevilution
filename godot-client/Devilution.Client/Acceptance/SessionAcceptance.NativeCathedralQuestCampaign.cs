@@ -45,26 +45,11 @@ public partial class SessionAcceptance
             await DefeatNativeCampaignUnique(main, 4, 0);
             Require(Quest(gharbad).Completed, "Gharbad's kill did not complete his quest.");
 
-            await SpeakToCathedralQuestMonster(main, 3, signQuest, 20);
-            Require(Quest(signQuest).Variable1 == 2, "Snotspill did not reveal the sign chamber.");
-            var chest = main.ObservedSnapshot!.Objects.Single(item => item.LevelId == 4 && item.NativeObjectId == 97);
-            await MoveAdjacentToNativePosition(main, _ => chest, ResolveObstruction(main, chest));
-            var before = main.ObservedLastQueuedSequence;
-            await ClickWorld(main, chest.PositionX, chest.PositionY);
-            await AcceptedObjectOperationAndSettled(main, before, chest.EntityId, "Open the Tavern Sign chest");
-            var sign = main.ObservedSnapshot!.WorldItems.Single(item => item.LevelId == 4 && item.State.StableItemId == 2136);
-            var spot = new ObjectSnapshot { LevelId = 4, PositionX = sign.PositionX, PositionY = sign.PositionY };
-            await MoveAdjacentToNativePosition(main, _ => spot, ResolveObstruction(main, spot), pickup: true);
-            before = main.ObservedLastQueuedSequence;
-            await ClickWorld(main, sign.PositionX, sign.PositionY);
-            await AcceptedAndSettled(main, before, "Pick up the Tavern Sign");
-            Require(main.ObservedSnapshot!.Players.Single().Inventory.Any(item => item.State.StableItemId == 2136),
-                "The Tavern Sign was not carried.");
+            var chest = await PickUpNativeBannerSignAsync(main);
 
             uint reward = 0;
             if (snotspill) {
-                await SpeakToCathedralQuestMonster(main, 3, signQuest, 22);
-                await Until(() => Quest(signQuest).Variable1 == 3, "Snotspill did not open his room after speaking.", 20);
+                await HandNativeBannerSignToSnotspillAsync(main);
             } else {
                 for (var depth = 3; depth >= 0; depth--) await TravelNativeWarriorAsync(main, directory, (uint)depth);
                 var ogden = main.ObservedSnapshot!.NativeTownResidents.Single(towner => towner.TownerId == 3);
@@ -78,7 +63,7 @@ public partial class SessionAcceptance
                 await MoveAdjacentToNativePosition(main, _ => new ObjectSnapshot {
                     LevelId = 0, PositionX = crest.PositionX, PositionY = crest.PositionY,
                 }, pickup: true);
-                before = main.ObservedLastQueuedSequence;
+                var before = main.ObservedLastQueuedSequence;
                 await ClickWorld(main, crest.PositionX, crest.PositionY);
                 await AcceptedAndSettled(main, before, "Pick up Ogden's Harlequin Crest");
                 reward = crest.ItemSeed;
@@ -125,21 +110,81 @@ public partial class SessionAcceptance
 
     private async Task DefeatNativeCampaignUnique(Main main, uint depth, uint unique)
     {
-        for (var attempt = 0; attempt < 5; attempt++) {
+        var combatAttempts = 0;
+        var doorAttempts = 0;
+        while (true) {
             var snapshot = main.ObservedSnapshot!;
             if (snapshot.Corpses.Any(corpse => corpse.LevelId == depth && corpse.HasNativeUniqueType && corpse.NativeUniqueType == unique))
                 return;
+            if (combatAttempts == 5)
+                throw new InvalidOperationException($"The native L{depth} unique {unique} survived five combat attempts.");
             var target = CathedralQuestMonster(snapshot, depth, unique);
+            if (depth is > 0 and <= 4) {
+                var goal = new ObjectSnapshot { LevelId = depth, PositionX = target.PositionX, PositionY = target.PositionY };
+                if (NativeObjectApproachPath.CathedralApproachDoor(snapshot, DepthGeometry(main, depth), goal, pickup: true) is { } door) {
+                    if (++doorAttempts > NativeWarriorTravelAttempts)
+                        throw new InvalidOperationException($"The route to native L{depth} unique {unique} exceeded its door approach limit.");
+                    await OpenNativeCathedralApproachDoorAsync(main, door, $"unique {unique}");
+                    continue;
+                }
+            }
+            combatAttempts++;
             await AttackNativeWarriorTargetAsync(main, depth, target.EntityId, NativeWarriorAttacksPerFloor);
         }
-        throw new InvalidOperationException($"The native L{depth} unique {unique} survived five combat attempts.");
+    }
+
+    private async Task OpenNativeCathedralApproachDoorAsync(Main main, ObjectSnapshot door, string objective)
+    {
+        await MoveAdjacentToNativePosition(main, _ => door, ResolveObstruction(main, door, openDoors: false));
+        ObjectSnapshot Door() => main.ObservedSnapshot!.Objects.Single(item => item.EntityId == door.EntityId);
+        if (!Door().MissilePassable) {
+            var sequence = main.ObservedLastQueuedSequence;
+            await ClickWorld(main, door.PositionX, door.PositionY);
+            await AcceptedObjectOperationAndSettled(main, sequence, door.EntityId, "Open the Cathedral approach door");
+        }
+        Require(Door().MissilePassable, $"The native Cathedral approach door {door.EntityId} did not open.");
+        GD.Print($"Native Warrior opened Cathedral door {door.EntityId} at ({door.PositionX},{door.PositionY}) toward {objective}.");
+    }
+
+    private async Task CompleteBannerForCatacombsDescentAsync(Main main)
+    {
+        var quest = main.ObservedSnapshot!.Quests.SingleOrDefault(value => value.QuestId == 3008);
+        if (quest is null || quest.Unavailable || quest.Completed) return;
+        using var stage = NativeObjectStage(new AcceptanceStageBudget("Tavern Sign before the Catacombs descent", 200));
+        await PickUpNativeBannerSignAsync(main);
+        await HandNativeBannerSignToSnotspillAsync(main);
+    }
+
+    private async Task<ObjectSnapshot> PickUpNativeBannerSignAsync(Main main)
+    {
+        const uint signQuest = 3008;
+        await SpeakToCathedralQuestMonster(main, 3, signQuest, 20);
+        Require(main.ObservedSnapshot!.Quests.Single(quest => quest.QuestId == signQuest).Variable1 == 2,
+            "Snotspill did not reveal the sign chamber.");
+        var chest = main.ObservedSnapshot.Objects.Single(item => item.LevelId == 4 && item.NativeObjectId == 97);
+        await MoveAdjacentToNativePosition(main, _ => chest, NativeObjectObstruction(main, chest));
+        var before = main.ObservedLastQueuedSequence;
+        await ClickWorld(main, chest.PositionX, chest.PositionY);
+        await AcceptedObjectOperationAndSettled(main, before, chest.EntityId, "Open the Tavern Sign chest");
+        var sign = main.ObservedSnapshot!.WorldItems.Single(item => item.LevelId == 4 && item.State.StableItemId == 2136);
+        await CatacombsQuestPickupAsync(main, sign);
+        Require(main.ObservedSnapshot!.Players.Single().Inventory.Any(item => item.State.StableItemId == 2136),
+            "The Tavern Sign was not carried.");
+        return chest;
+    }
+
+    private async Task HandNativeBannerSignToSnotspillAsync(Main main)
+    {
+        await SpeakToCathedralQuestMonster(main, 3, 3008, 22);
+        await Until(() => main.ObservedSnapshot!.Quests.Single(quest => quest.QuestId == 3008) is { Variable1: 3, Completed: true },
+            "Snotspill did not open the room after taking the Tavern Sign.", 20);
     }
 
     private async Task SpeakToCathedralQuestMonster(Main main, uint unique, uint quest, int message)
     {
         var monster = CathedralQuestMonster(main.ObservedSnapshot!, 4, unique);
         var spot = new ObjectSnapshot { LevelId = 4, PositionX = monster.PositionX, PositionY = monster.PositionY };
-        await MoveAdjacentToNativePosition(main, _ => spot, ResolveObstruction(main, spot), pickup: true);
+        await MoveAdjacentToNativePosition(main, _ => spot, NativeObjectObstruction(main, spot, pickup: true), pickup: true);
         var start = main.ObservedRecentEventSequenceEnd;
         var previous = main.ObservedLastQueuedSequence;
         await ClickWorld(main, monster.PositionX, monster.PositionY);
