@@ -10,6 +10,7 @@ contracts stay in their existing guides.
 
 ## 2026-11-22
 
+- Restart tests package the selected host build, isolate Town Portal lifetime from combat, and show stdout and stderr on startup refusal.
 - Quest journeys wait for the exact Warlord kill, use the Caves stage budget, recheck occupied Hell stairs, and stock escape supplies for Betrayer and Diablo.
 - Cathedral checkpoints retain ranged skeleton emergence. Banner room resync follows native quest phases (command-log v9), and quest journeys open route doors and complete the sign hand-in before descending to L5.
 - Cathedral entry admits native ranged skeleton emergence and banner monsters. The quest bot opens blocked stair doors,

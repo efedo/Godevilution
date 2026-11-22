@@ -122,11 +122,7 @@ public abstract class LiveAuthoritativeTestBase : IAsyncLifetime
             var repositoryRoot = FindRepositoryRoot();
             var owner = TestContext.Current.TestClassInstance as LiveAuthoritativeTestBase
                 ?? throw new InvalidOperationException("Live hosts require a per-test cleanup owner.");
-            var assembly = useProcess ? await LiveServerProcess.ResolveAssemblyAsync(
-                repositoryRoot, ResolveBuildConfiguration(),
-                Environment.GetEnvironmentVariable("GODEVILUTION_ARTIFACTS_PATH"),
-                Environment.GetEnvironmentVariable("GODEVILUTION_SERVER_ASSEMBLY"),
-                cancellationToken) : null;
+            var assembly = useProcess ? await ResolveLiveServerAssemblyAsync(cancellationToken) : null;
             cancellationToken.ThrowIfCancellationRequested();
             var ownsSaveRoot = string.IsNullOrWhiteSpace(saveRootOverride);
             var saveRoot = Path.GetFullPath(saveRootOverride ?? Path.Combine(
@@ -673,6 +669,12 @@ public abstract class LiveAuthoritativeTestBase : IAsyncLifetime
         throw new TimeoutException(
             $"Could not reach projected towner {townerId} from the authoritative player position.");
     }
+
+    private protected static Task<string> ResolveLiveServerAssemblyAsync(CancellationToken cancellationToken)
+        => LiveServerProcess.ResolveAssemblyAsync(FindRepositoryRoot(), ResolveBuildConfiguration(),
+            Environment.GetEnvironmentVariable("GODEVILUTION_ARTIFACTS_PATH"),
+            Environment.GetEnvironmentVariable("GODEVILUTION_SERVER_ASSEMBLY"),
+            cancellationToken);
 
     private protected static string FindRepositoryRoot()
     {

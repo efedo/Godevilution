@@ -68,8 +68,9 @@ public sealed partial class LiveAuthoritativeServerTests : LiveAuthoritativeTest
     [Fact]
     public async Task PackagedDiabloAdapterRestoresAuthoritativeStateAfterProcessRestart()
     {
-        using var package = new PackagedDiabloAdapterPackage("0.1.0");
-        using var upgradedPackage = new PackagedDiabloAdapterPackage("0.2.0");
+        var hostAssembly = await ResolveLiveServerAssemblyAsync(TestContext.Current.CancellationToken);
+        using var package = new PackagedDiabloAdapterPackage("0.1.0", hostAssembly);
+        using var upgradedPackage = new PackagedDiabloAdapterPackage("0.2.0", hostAssembly);
         Assert.NotEqual(package.Version, upgradedPackage.Version);
         var saveRoot = Path.Combine(
             Path.GetTempPath(),
