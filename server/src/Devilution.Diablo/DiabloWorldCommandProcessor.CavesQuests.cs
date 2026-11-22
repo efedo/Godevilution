@@ -136,7 +136,8 @@ public sealed partial class DiabloWorldCommandProcessor
             return null;
         var lootRandom = new AuthoritativeLegacyRandom(random.State);
         if (FindTownQuestUniquePosition(smith.PositionX, smith.PositionY + 1, participants, lootRandom) is { } position)
-            DropCavesTownReward(player, participants, 32, AuthoritativeCavesQuests.GriswoldEdge, position.X, position.Y, lootRandom);
+            DropCavesTownReward(player, participants, AuthoritativeCavesQuests.GriswoldEdgeItem,
+                AuthoritativeCavesQuests.GriswoldEdge, position.X, position.Y, lootRandom);
         random.Restore(lootRandom.State);
         CompleteCathedralQuest(quest);
         return QuestSpeech(player, 0, quest, 90); // TEXT_ANVIL7

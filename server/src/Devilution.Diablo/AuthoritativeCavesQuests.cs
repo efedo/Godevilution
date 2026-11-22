@@ -9,6 +9,7 @@ internal sealed class AuthoritativeCavesQuests(AuthoritativeNativeCampaign campa
 
     internal const uint Mushroom = 3002, Anvil = 3011;
     internal const int AnvilItem = 16, MushroomItem = 17, Brain = 18, FungalTome = 19, SpectralElixir = 20;
+    internal const int GriswoldEdgeItem = 31; // IDI_GRISWOLD
     internal const int GriswoldEdge = 8;
     internal const uint GriswoldEdgeStableId = 119;
     internal const int MushroomPatch = 94;
