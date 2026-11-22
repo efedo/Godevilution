@@ -378,6 +378,53 @@ public sealed class NativeObjectApproachTests
     }
 
     [Fact]
+    public void QuestPickupDoesNotStopAtADiagonallyAdjacentTileWithoutVision()
+    {
+        var player = new PlayerSnapshot { LevelId = 15, PositionX = 3, PositionY = 3, LightRadius = 10 };
+        var scene = new Snapshot { Players = { player } };
+        var geometry = new LevelGeometrySnapshot { LevelId = 15, Width = 9, Height = 9 };
+        foreach (var cell in new[] { 3 * geometry.Width + 4, 4 * geometry.Width + 3 }) {
+            geometry.BlockedCells.Add(cell);
+            geometry.NativeVisionBlockedCells.Add(cell);
+        }
+        var elixir = new ObjectSnapshot { LevelId = 15, PositionX = 4, PositionY = 4 };
+
+        Assert.Empty(NativeObjectApproachPath.Find(scene, geometry, elixir, pickup: true)!);
+        Assert.False(NativeObjectApproachPath.CanInteractFrom(player, geometry, elixir, 3, 3, pickup: true, requireVisiblePickup: true));
+        var visible = Assert.IsType<List<(int X, int Y)>>(NativeObjectApproachPath.Find(scene, geometry, elixir,
+            pickup: true, requireVisiblePickup: true));
+        Assert.NotEmpty(visible);
+        var (x, y) = visible[^1];
+        Assert.True(NativeObjectApproachPath.CanInteractFrom(player, geometry, elixir, x, y, pickup: true, requireVisiblePickup: true));
+    }
+
+    [Fact]
+    public void RejectedCathedralStairApproachOpensOnlyTheDoorsOnThatRoute()
+    {
+        var scene = new Snapshot { Players = { new PlayerSnapshot { LevelId = 1, PositionX = 1, PositionY = 2 } } };
+        scene.Objects.Add([
+            new ObjectSnapshot { EntityId = 10, LevelId = 1, PositionX = 1, PositionY = 1, CathedralDoor = new() },
+            new ObjectSnapshot { EntityId = 11, LevelId = 1, PositionX = 3, PositionY = 2, CathedralDoor = new() },
+            new ObjectSnapshot { EntityId = 12, LevelId = 1, PositionX = 5, PositionY = 2, CathedralDoor = new() },
+        ]);
+        var stair = new WarpTriggerSnapshot { TriggerX = 7, TriggerY = 2, TargetLevelId = 2, Available = true };
+        var geometry = new LevelGeometrySnapshot { LevelId = 1, Width = 9, Height = 5, WarpTriggers = { stair } };
+        for (var y = 0; y < geometry.Height; y++)
+            for (var x = 0; x < geometry.Width; x++)
+                if (y != 2 || x is 3 or 5) geometry.BlockedCells.Add(y * geometry.Width + x);
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 20, LevelId = 1, PositionX = 4, PositionY = 2, Alive = true });
+
+        Assert.Equal(11U, NativeObjectApproachPath.CathedralStairDoor(scene, geometry, stair)?.EntityId);
+        scene.Objects[1].MissilePassable = true;
+        geometry.BlockedCells.Remove(2 * geometry.Width + 3);
+        Assert.Equal(12U, NativeObjectApproachPath.CathedralStairDoor(scene, geometry, stair)?.EntityId);
+        scene.Objects[2].MissilePassable = true;
+        geometry.BlockedCells.Remove(2 * geometry.Width + 5);
+        Assert.Null(NativeObjectApproachPath.CathedralStairDoor(scene, geometry, stair));
+        Assert.False(scene.Objects[0].MissilePassable);
+    }
+
+    [Fact]
     public void RequiredShrinePlanningRetainsAVisitBlockedByAMonsterAndARouteDoor()
     {
         var snapshot = new Snapshot {

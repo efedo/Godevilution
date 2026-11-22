@@ -68,12 +68,14 @@ public sealed class AuthoritativeCathedralQuestPieces
                 MultiplayerKing = depth == 3 && campaign.SetLevelsEnabled && campaign.Mode == NativeQuestMode.Multiplayer,
             };
 
-    // monstdat.cpp MonstConvTbl: the banner1 monster layer uses RFALLSD and UNSEEN.
-    internal static int BannerMonsterType(ushort id) => id switch {
-        13 => 12,
-        31 => 31,
-        _ => throw new InvalidDataException($"Unknown native banner monster conversion {id}."),
-    };
+    // monsters.cpp SetMapMonsters reads the low byte and indexes MonstConvTbl at id - 1.
+    internal static int BannerMonsterType(byte id)
+    {
+        var conversion = AuthoritativeHellPopulationLayout.MonstConvTbl;
+        if (id == 0 || id > conversion.Length || conversion[id - 1] < 0)
+            throw new InvalidDataException($"Unknown native banner monster conversion {id}.");
+        return conversion[id - 1];
+    }
 
     internal static bool IsSupplied(ComposedContent content)
         => content.TryGetAsset(AssetPath(SourcePaths[0]), out _);

@@ -234,7 +234,7 @@ public partial class Main
         ObservedLastQueuedSequence = 0;
         ObservedLastQueuedIntentSequence = 0;
         ObservedLastQueuedIntent = default;
-        ObservedLastQueuedObjectEntityId = 0;
+        ObservedLastQueuedTargetEntityId = 0;
         localSessionWarning = null;
         bookmarkRetrySeconds = 0;
         persistLocalSession = false;

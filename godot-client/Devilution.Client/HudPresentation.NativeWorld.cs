@@ -360,6 +360,14 @@ public partial class HudPresentation
         world.SetNativeLootOutline(nativeHoverItem, nativeGroundLabels, nativeUi!, nativePalette);
     }
 
+    internal Vector2? NativeGroundLabelCenter(uint entityId)
+    {
+        if (nativeGroundLabels)
+            foreach (var label in nativeGround)
+                if (label.EntityId == entityId) return label.Bounds.GetCenter();
+        return null;
+    }
+
     internal NativeLootLabelHit? NativeGroundItemAt(Vector2 position)
     {
         if (!nativeGroundLabels || !PlayArea.HasPoint(position)) return null;

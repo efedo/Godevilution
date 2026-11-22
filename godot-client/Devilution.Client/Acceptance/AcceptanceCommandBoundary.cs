@@ -17,34 +17,39 @@ internal static class AcceptanceCommandBoundary
     }
 
     /** A carried-item cursor can turn a world click into a drop; its receipt cannot prove an opening. */
-    internal static void RequireObjectOperation(ulong previousSequence, ulong queuedSequence,
-        Command.IntentOneofCase intent, uint queuedObjectEntityId, uint expectedObjectEntityId, string context)
+    internal static void RequireWorldInteraction(ulong previousSequence, ulong queuedSequence,
+        Command.IntentOneofCase intent, uint queuedEntityId, uint expectedEntityId, string context,
+        Command.IntentOneofCase expectedIntent = Command.IntentOneofCase.OperateObjectRequested)
     {
-        if (queuedSequence <= previousSequence || intent != Command.IntentOneofCase.OperateObjectRequested
-            || queuedObjectEntityId != expectedObjectEntityId || expectedObjectEntityId == 0)
-            throw new InvalidOperationException($"{context}: queued {intent} for object {queuedObjectEntityId}, "
-                + $"expected OperateObjectRequested for object {expectedObjectEntityId}; "
+        var kind = expectedIntent == Command.IntentOneofCase.PickupWorldItemRequested ? "item" : "object";
+        if (queuedSequence <= previousSequence || intent != expectedIntent
+            || queuedEntityId != expectedEntityId || expectedEntityId == 0)
+            throw new InvalidOperationException($"{context}: queued {intent} for {kind} {queuedEntityId}, "
+                + $"expected {expectedIntent} for {kind} {expectedEntityId}; "
                 + $"previousSequence={previousSequence}, queuedSequence={queuedSequence}.");
     }
 
-    internal readonly record struct QueuedCommandObservation(Observation Boundary, Command.IntentOneofCase Intent, uint ObjectEntityId);
+    internal readonly record struct QueuedCommandObservation(Observation Boundary, Command.IntentOneofCase Intent, uint TargetEntityId);
 
-    /** Knockback can make the ordinary click approach first; only its exact operation completes this wait. */
-    internal static async Task WaitForObjectOperationAsync(Func<QueuedCommandObservation> observe, Func<Task> nextFrame,
-        Func<Observation, bool> expired, ulong previousSequence, uint expectedObjectEntityId, string context)
+    /** Knockback can make the ordinary click approach first; only its exact world interaction completes this wait. */
+    internal static async Task WaitForWorldInteractionAsync(Func<QueuedCommandObservation> observe, Func<Task> nextFrame,
+        Func<Observation, bool> expired, ulong previousSequence, uint expectedEntityId, string context,
+        Command.IntentOneofCase expectedIntent = Command.IntentOneofCase.OperateObjectRequested)
     {
         while (true) {
             var queued = observe();
             var state = queued.Boundary;
             RequireAlive(state, context);
             if (state.LastQueuedSequence > previousSequence && queued.Intent != Command.IntentOneofCase.MoveRequested) {
-                RequireObjectOperation(previousSequence, state.LastQueuedSequence, queued.Intent,
-                    queued.ObjectEntityId, expectedObjectEntityId, context);
+                RequireWorldInteraction(previousSequence, state.LastQueuedSequence, queued.Intent,
+                    queued.TargetEntityId, expectedEntityId, context, expectedIntent);
                 return;
             }
-            if (expired(state))
-                throw new InvalidOperationException($"{context} timed out waiting for OperateObjectRequested for object {expectedObjectEntityId}; "
-                    + $"intent={queued.Intent}, object={queued.ObjectEntityId}; {state.Describe()}.");
+            if (expired(state)) {
+                var kind = expectedIntent == Command.IntentOneofCase.PickupWorldItemRequested ? "item" : "object";
+                throw new InvalidOperationException($"{context} timed out waiting for {expectedIntent} for {kind} {expectedEntityId}; "
+                    + $"intent={queued.Intent}, {kind}={queued.TargetEntityId}; {state.Describe()}.");
+            }
             await nextFrame();
         }
     }

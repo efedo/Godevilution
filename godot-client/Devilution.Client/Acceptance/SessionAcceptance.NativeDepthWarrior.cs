@@ -57,7 +57,6 @@ public partial class SessionAcceptance
     private const int NativeWarriorPotionSupply = 16;
     private static int NativeWarriorPotionReserveOn(uint levelId) => NativeJourneySafety.WarriorReserve(levelId);
 
-    private sealed class NativeWarriorRetreatException(string message) : InvalidOperationException(message);
 
     private async Task VerifyNativeWarriorDepthsAsync(Main main, string directory, string phase, Evidence? previous)
     {
@@ -606,8 +605,28 @@ public partial class SessionAcceptance
         var player = snapshot.Players.Single();
         var geometry = DepthGeometryFromSnapshot(snapshot, player.LevelId);
         var route = geometry.WarpTriggers.SingleOrDefault(value => value.Available && value.TargetLevelId == destination);
-        if (route is null || NativeObjectApproachPath.RouteWaypoint(snapshot, geometry, route.TriggerX, route.TriggerY,
-                (x, y) => IsRenderedWorldTileVisible(main, x, y)) is not { } waypoint) return;
+        if (route is null) return;
+        var door = NativeObjectApproachPath.CathedralStairDoor(snapshot, geometry, route);
+        if (door is not null) {
+            try {
+                await MoveAdjacentToNativePosition(main, _ => door, ResolveObstruction(main, door, openDoors: false));
+                var beforeOpen = main.ObservedLastQueuedSequence;
+                await ClickWorld(main, door.PositionX, door.PositionY);
+                await AcceptedObjectOperationAndSettled(main, beforeOpen, door.EntityId, "Open the Cathedral stair-route door");
+                Require(main.ObservedSnapshot!.Objects.Single(item => item.EntityId == door.EntityId).MissilePassable,
+                    $"The native Cathedral stair-route door {door.EntityId} did not open.");
+                GD.Print($"Native Warrior opened Cathedral door {door.EntityId} at ({door.PositionX},{door.PositionY}) toward L{destination}.");
+                return;
+            } catch (NativeObjectApproachUnavailableException) {
+                // An unseen actor can cut off the door. Reveal the corridor with the same short walks used for stairs.
+                snapshot = main.ObservedSnapshot!;
+                player = snapshot.Players.Single();
+                if (player.LevelId != geometry.LevelId) return;
+                geometry = DepthGeometryFromSnapshot(snapshot, player.LevelId);
+            }
+        }
+        if (NativeObjectApproachPath.RouteWaypoint(snapshot, geometry, door?.PositionX ?? route.TriggerX,
+                door?.PositionY ?? route.TriggerY, (x, y) => IsRenderedWorldTileVisible(main, x, y)) is not { } waypoint) return;
         GD.Print($"Native L{player.LevelId} rejected route: revealing the stair approach via ({waypoint.X},{waypoint.Y}) before retrying L{destination}.");
         var sequence = main.ObservedLastQueuedSequence;
         await ClickNativePlayfieldAsync(main, waypoint.X, waypoint.Y, walk: true);

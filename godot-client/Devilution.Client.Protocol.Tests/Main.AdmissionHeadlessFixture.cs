@@ -31,7 +31,7 @@ public partial class Main : IAsyncDisposable
     internal ulong ObservedLastQueuedSequence { get; private set; }
     internal ulong ObservedLastQueuedIntentSequence { get; private set; }
     internal Command.IntentOneofCase ObservedLastQueuedIntent { get; private set; }
-    internal uint ObservedLastQueuedObjectEntityId { get; private set; }
+    internal uint ObservedLastQueuedTargetEntityId { get; private set; }
     internal AuthoritativeClientModel AdmissionModel => model;
     internal void SetNativeMonsterDrawsForTest(IReadOnlyList<PresentationAssets.NativeMonsterDrawObservation> draws)
         => world = new HeadlessWorld(draws);

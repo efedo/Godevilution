@@ -10,6 +10,8 @@ contracts stay in their existing guides.
 
 ## 2026-11-22
 
+- Cathedral entry admits native ranged skeleton emergence and banner monsters. The quest bot opens blocked stair doors,
+  restocks during Hell objectives and verifies exact quest-item pickups.
 - Quest campaigns bind Town residents to the published art pack using the compiled Town fingerprint.
 - The Diablo quest journey clears inherited multiplayer settings when starting its solo Save Game host, including on PowerShell 7.
 

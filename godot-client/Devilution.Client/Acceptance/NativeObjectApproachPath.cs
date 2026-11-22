@@ -13,18 +13,23 @@ internal static class NativeObjectApproachPath
         => pickup ? Math.Max(Math.Abs((long)x - targetX), Math.Abs((long)y - targetY)) <= 1
             : Math.Abs((long)x - targetX) + Math.Abs((long)y - targetY) == 1;
 
+    internal static bool CanInteractFrom(PlayerSnapshot player, LevelGeometrySnapshot geometry,
+        ObjectSnapshot target, int x, int y, bool pickup, bool requireVisiblePickup)
+        => IsInRange(x, y, target.PositionX, target.PositionY, pickup)
+            && (!requireVisiblePickup || AuthoritativeNativeVisionVisibility.IsVisible(target.LevelId,
+                target.PositionX, target.PositionY, player.LevelId, geometry, x, y, player.LightRadius));
+
     internal static List<(int X, int Y)>? Find(
         Snapshot snapshot,
         LevelGeometrySnapshot geometry,
         ObjectSnapshot chest, bool pickup = false, bool allowClosedDoors = false, bool ignoreActors = false, bool visibleActorsOnly = false,
-        bool preferCover = false)
+        bool preferCover = false, bool requireVisiblePickup = false)
     {
         var player = snapshot.Players.Single();
         var blocked = geometry.BlockedCells.Concat(geometry.StaticObjectBlockedCells).ToHashSet();
         foreach (var trigger in geometry.WarpTriggers)
             blocked.Add(trigger.TriggerY * geometry.Width + trigger.TriggerX);
-        foreach (var door in snapshot.Objects.Where(value => value.LevelId == player.LevelId
-                && value.NativeObjectId is 42 or 43 && !value.MissilePassable)) {
+        foreach (var door in snapshot.Objects.Where(value => value.LevelId == player.LevelId && IsSupportedClosedDoor(value))) {
             var cell = door.PositionY * geometry.Width + door.PositionX;
             if (allowClosedDoors) blocked.Remove(cell);
             else blocked.Add(cell);
@@ -49,7 +54,7 @@ internal static class NativeObjectApproachPath
             if (priority.Cost != distances[cell]) continue;
             var x = cell % geometry.Width;
             var y = cell / geometry.Width;
-            if (IsInRange(x, y, chest.PositionX, chest.PositionY, pickup)) {
+            if (CanInteractFrom(player, geometry, chest, x, y, pickup, requireVisiblePickup)) {
                 var path = new List<(int X, int Y)>();
                 for (var cursor = cell; cursor != origin; cursor = parents[cursor])
                     path.Add((cursor % geometry.Width, cursor / geometry.Width));
@@ -152,8 +157,21 @@ internal static class NativeObjectApproachPath
 
     internal static ObjectSnapshot? FirstClosedDoorOnRoute(Snapshot snapshot, uint levelId, IReadOnlyList<(int X, int Y)> path)
         => path.Select(cell => snapshot.Objects.FirstOrDefault(value => value.LevelId == levelId
-                && value.NativeObjectId is 42 or 43 && !value.MissilePassable
+                && IsSupportedClosedDoor(value)
                 && value.PositionX == cell.X && value.PositionY == cell.Y)).FirstOrDefault(value => value is not null);
+
+    private static bool IsSupportedClosedDoor(ObjectSnapshot value)
+        => !value.MissilePassable && (value.CathedralDoor is not null || value.NativeObjectId is 42 or 43);
+
+    /** Open a Cathedral door only when the requested stair is cut off by closed doors in the terrain. */
+    internal static ObjectSnapshot? CathedralStairDoor(Snapshot snapshot, LevelGeometrySnapshot geometry, WarpTriggerSnapshot stair)
+    {
+        if (geometry.LevelId is 0 or > 4) return null;
+        var target = new ObjectSnapshot { LevelId = geometry.LevelId, PositionX = stair.TriggerX, PositionY = stair.TriggerY };
+        if (Find(snapshot, geometry, target, ignoreActors: true) is not null) return null;
+        var path = Find(snapshot, geometry, target, allowClosedDoors: true, ignoreActors: true);
+        return path is null ? null : FirstClosedDoorOnRoute(snapshot, geometry.LevelId, path);
+    }
 
     /** Native players.cpp Player::positionIsAvailable refuses occupied and negative future-cell monster refs. */
     internal static bool IsActorOccupied(Snapshot snapshot, uint levelId, int x, int y)

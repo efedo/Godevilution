@@ -55,15 +55,19 @@ public partial class SessionAcceptance
     private async Task WithNativeObjectRecoveryAsync(Main main, string directory, Func<Task> approach)
     {
         using var objective = nativeJourneySafety.ProtectShallowReserve();
-        for (var retreats = 0; ; retreats++) {
-            try {
-                await approach();
-                return;
-            } catch (NativeWarriorRetreatException retreat) when (retreats < NativeWarriorRetreats
-                && main.ObservedSnapshot!.Players.Single().LevelId is > 0 and < 9) {
-                await RegroupNativeShallowWarriorAsync(main, directory, main.ObservedSnapshot!.Players.Single().LevelId,
-                    retreat.Message);
-            }
-        }
+        await NativeJourneySafety.FinishObjectiveAsync(approach,
+            () => main.ObservedSnapshot!.Players.Single() is { LevelId: > 0, Life: > 0 }, async retreat => {
+                var level = main.ObservedSnapshot!.Players.Single().LevelId;
+                if (!NativeCavesCombatRecovery.SupportsLevel(level)) {
+                    await RegroupNativeShallowWarriorAsync(main, directory, level, retreat.Message);
+                    return;
+                }
+                GD.Print($"Native quest objective L{level}: {retreat.Message}; retreating to Town to restock.");
+                await CancelNativeCavesRouteAsync(main, guard: null);
+                await nativeCavesCombatRecovery.RestockAsync(level,
+                    (destination, escaping) => TravelNativeWarriorAsync(main, directory, destination, escaping),
+                    () => VisitNativeWarriorTownAsync(main),
+                    () => RetreatNativeWarriorToTownAsync(main, directory), () => RestockViaNativeTownPortalAsync(main));
+            }, NativeWarriorRetreats);
     }
 }

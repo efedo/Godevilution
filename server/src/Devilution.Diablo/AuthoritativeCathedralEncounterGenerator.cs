@@ -604,7 +604,7 @@ public static class AuthoritativeCathedralEncounterGenerator
 			if (sites.Floor.SignReplacement is { } banner) {
 				for (var y = 0; y < banner.TileHeight; y++) {
 					for (var x = 0; x < banner.TileWidth; x++) {
-						var id = banner.GetMonsterId(x, y);
+						var id = (byte)banner.GetMonsterId(x, y);
 						if (id == 0) continue;
 						PlaceMonster(FindBestiaryType(AuthoritativeCathedralQuestPieces.BannerMonsterType(id)), sites.RoomWorld(x, y));
 						activeMonsterCount++;

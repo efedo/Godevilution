@@ -45,7 +45,7 @@ public sealed class AuthoritativeCatacombsMonsterRuntimeAdapterTests
     [Theory]
     [InlineData(22)]
     [InlineData(23)]
-    public void CatacombsAdapterAdmitsOnlyExactRangedSkeletonSpecialStand(int nativeType)
+    public void DungeonAndCathedralFirstEntriesAdmitExactRangedSkeletonSpecialStand(int nativeType)
     {
         var state = CreateState(CreateRangedSkeletonSpecialStand(nativeType));
         var (catalog, bestiary) = CreateMetadata();
@@ -63,11 +63,17 @@ public sealed class AuthoritativeCatacombsMonsterRuntimeAdapterTests
             Assert.Single(catacombs.SharedRuntime.InitialSpecialStandActors));
 
         var firstEntry = AuthoritativeCathedralMonsterRuntimeAdapter.AdaptLevelEntryWithBindings(
-            state, catalog, Fingerprint, Bindings(7), bestiary);
-        Assert.Null(Assert.Single(firstEntry.Records).Target);
-        Assert.Equal(AuthoritativeCathedralMonsterRuntimeUnsupportedReason.NonStandMode,
+            state, catalog, Fingerprint, Bindings(2), bestiary);
+        Assert.NotNull(Assert.Single(firstEntry.Records).Target);
+        Assert.Equal(AuthoritativeCathedralMonsterRuntimeUnsupportedReason.None,
             firstEntry.Records[0].UnsupportedReason);
-        Assert.Empty(firstEntry.InitialSpecialStandActors);
+        Assert.Equal(new AuthoritativeNativeInitialSpecialStand(0, 501, 2, 3, 2, 1, 1),
+            Assert.Single(firstEntry.InitialSpecialStandActors));
+
+        var legacy = AuthoritativeCathedralMonsterRuntimeAdapter.AdaptWithBindings(
+            state, catalog, Fingerprint, Bindings(2), populationMonsters: bestiary);
+        Assert.Equal(AuthoritativeCathedralMonsterRuntimeUnsupportedReason.NonStandMode, Assert.Single(legacy.Records).UnsupportedReason);
+        Assert.Empty(legacy.InitialSpecialStandActors);
     }
 
     [Fact]

@@ -373,7 +373,7 @@ public partial class SessionAcceptance
         => await MoveAdjacentToNativePosition(main, snapshot => FindNativeChest(snapshot, entityId), resolveObstruction);
 
     private async Task MoveAdjacentToNativePosition(Main main, Func<Snapshot, ObjectSnapshot> destination,
-        Func<bool, Task<bool>>? resolveObstruction = null, bool pickup = false, bool preferCover = false)
+        Func<bool, Task<bool>>? resolveObstruction = null, bool pickup = false, bool preferCover = false, bool requireVisiblePickup = false)
     {
         var interruptions = 0;
         for (var attempt = 0; attempt < 256; attempt++) {
@@ -381,12 +381,12 @@ public partial class SessionAcceptance
             var snapshot = main.ObservedSnapshot!;
             var player = snapshot.Players.Single();
             var chest = destination(snapshot);
-            if (player.LevelId == chest.LevelId
-                && NativeObjectApproachPath.IsInRange(player.PositionX, player.PositionY,
-                    chest.PositionX, chest.PositionY, pickup))
-                return;
             var geometry = DepthGeometryFromSnapshot(snapshot, chest.LevelId);
-            var path = NativeObjectApproachPath.Find(snapshot, geometry, chest, pickup, preferCover: preferCover);
+            if (player.LevelId == chest.LevelId && NativeObjectApproachPath.CanInteractFrom(player, geometry,
+                    chest, player.PositionX, player.PositionY, pickup, requireVisiblePickup))
+                return;
+            var path = NativeObjectApproachPath.Find(snapshot, geometry, chest, pickup, preferCover: preferCover,
+                requireVisiblePickup: requireVisiblePickup);
             if (resolveObstruction is not null) {
                 if (await resolveObstruction(path is null))
                     continue;
@@ -395,12 +395,12 @@ public partial class SessionAcceptance
                 snapshot = main.ObservedSnapshot!;
                 player = snapshot.Players.Single();
                 chest = destination(snapshot);
-                if (player.LevelId == chest.LevelId
-                    && NativeObjectApproachPath.IsInRange(player.PositionX, player.PositionY,
-                        chest.PositionX, chest.PositionY, pickup))
-                    return;
                 geometry = DepthGeometryFromSnapshot(snapshot, chest.LevelId);
-                path = NativeObjectApproachPath.Find(snapshot, geometry, chest, pickup, preferCover: preferCover);
+                if (player.LevelId == chest.LevelId && NativeObjectApproachPath.CanInteractFrom(player, geometry,
+                        chest, player.PositionX, player.PositionY, pickup, requireVisiblePickup))
+                    return;
+                path = NativeObjectApproachPath.Find(snapshot, geometry, chest, pickup, preferCover: preferCover,
+                    requireVisiblePickup: requireVisiblePickup);
             }
             if (path is not { Count: > 0 })
                 throw new NativeObjectApproachUnavailableException($"No ordinary walk path reaches native target {chest.PositionX},{chest.PositionY}.");

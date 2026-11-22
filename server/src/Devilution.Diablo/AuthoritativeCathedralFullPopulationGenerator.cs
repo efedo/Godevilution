@@ -383,7 +383,7 @@ public static class AuthoritativeCathedralFullPopulationGenerator
         // SetMapMonsters loads any missing banner types after InitObjects, without
         // affecting the GetLevelMTypes image budget or the earlier theme selection.
         if (questSites?.Floor.SignReplacement is { } banner) {
-            var bannerTypes = banner.MonsterLayer.Where(id => id != 0)
+            var bannerTypes = banner.MonsterLayer.Select(id => (byte)id).Where(id => id != 0)
                 .Select(AuthoritativeCathedralQuestPieces.BannerMonsterType).ToHashSet();
             var entries = bestiary.Entries.Select(entry => bannerTypes.Remove(entry.NativeType)
                 ? entry with { PlaceFlags = entry.PlaceFlags | AuthoritativeCathedralBestiaryGenerator.PlaceSpecial }
