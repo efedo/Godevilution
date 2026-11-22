@@ -1,9 +1,12 @@
 using Devilution.Data;
 using Devilution.Domain;
+using Devilution.Engine;
 using Devilution.Server.Gameplay;
+using Devilution.Server.Host;
 using Devilution.Server.Protocol;
 using Devilution.Server.Stores;
 using Devilution.Tests;
+using Godevilution.Tools.Setup;
 using Xunit;
 
 namespace Devilution.Diablo.Tests;
@@ -14,6 +17,41 @@ public sealed class NativeCampaignCavesTests
     private static readonly TsvTable Speech = TsvTable.Parse(AuthoritativeCathedralQuestPieces.SpeechTable,
         "gharbad_ticks\tsnotspill_ticks\n3\t4\n");
     private static readonly ContentPack QuestPack = AuthoritativeCathedralQuestPieces.CreatePack(ReadQuestAsset, Speech, includeCaves: true);
+
+    [Fact]
+    public void PublishedFootprintsActivateTheFullCampaignRuleset()
+    {
+        const uint seed = 0;
+        using var profile = new NativeCampaignCatacombsTests.FloorAssetFixture();
+        NativeCampaignSetLevelsTests.WriteSetLevelAssets(profile.ProfileDirectory);
+        NativeSetupBuilder.WriteCathedralQuestPack(profile.ProfileDirectory, ReadQuestAsset, Speech, includeCaves: true);
+        var source = HellRoutingTestFixture.Content.Manifest;
+        var ordinary = profile.Bind(new(source.Id, source.Version, source.Packs.Select(WithQuestFootprints)), qualifyGameSeed: seed).Manifest;
+        var footprints = ordinary.Packs.SelectMany(pack => pack.Tables).Single(table =>
+            Path.GetFileName(table.SourcePath) == "native-rogue-l1-inventory.tsv");
+        Assert.Contains(footprints.Rows, row => row.RequiredInt32("native_item_index") == 31);
+        Assert.DoesNotContain(footprints.Rows, row => row.RequiredInt32("native_item_index") == 32);
+
+        const AuthoritativeQuestMode mode = AuthoritativeQuestMode.Full;
+        var questRoot = Path.Combine(profile.ProfileDirectory, AuthoritativeCathedralQuestPieces.SidecarDirectory);
+        var manifest = BuiltInAuthoritativeGameHostAdapters.LoadCampaignContent(ordinary, questRoot, mode, null);
+        Assert.NotNull(manifest);
+        var adapters = BuiltInAuthoritativeGameHostAdapters.Create(DiabloAuthoritativeGameHostAdapterFactory.CathedralNativeAllClassTownId);
+        var start = new AuthoritativePlayerStartConfiguration(null, null, null) {
+            QuestMode = mode, RandomSeed = seed, StartingLevelId = 0,
+        };
+        var runtime = new GameplayRulesetRuntime<IAuthoritativeGameHostAdapter>(manifest, adapters.CreateBuiltInModules(),
+            new DelegateAuthoritativeClock(() => 0), (content, registry) => adapters.Activate(registry, content, start));
+        var adapter = runtime.Active.Target;
+        adapter.InitializeParticipant("full-campaign", new(0) { EntityId = 1 });
+        var snapshot = adapter.CreateSnapshot("full-campaign", 1, 0);
+        Assert.Equal(0U, Assert.Single(snapshot.Players).LevelId);
+        var availableQuests = snapshot.Quests.Where(row => !row.Unavailable).Select(row => row.QuestId).ToArray();
+        foreach (var quest in new uint[] { 3001, 3002, 3003, 3004, 3011, 3013, 3014, 3015 })
+            Assert.Contains(quest, availableQuests);
+        foreach (var setLevel in NativeSetLevelRule.Rules)
+            Assert.Contains(snapshot.LevelGeometry, level => level.LevelId == setLevel.LevelId && level.NativeSetLevel is not null);
+    }
 
     [Fact]
     public void AnvilCampaignMatchesTheNativeFixtureOnBothEntries()
@@ -143,6 +181,9 @@ public sealed class NativeCampaignCavesTests
         Talk(0, 90);
         var edge = Assert.Single(world.WorldItems.Values, value => value.State.UniqueId == AuthoritativeCavesQuests.GriswoldEdge
             && value.State.StableItemId == 119);
+        Assert.Equal(31, edge.State.ItemIndex);
+        Assert.Equal(61, edge.State.NativeCursorGraphic);
+        Assert.Equal((1, 3), (sim.Items!.GetRequired(119).InventoryWidth, sim.Items.GetRequired(119).InventoryHeight));
         Talk(6, 130);
         Assert.Equal(5, Mushroom().Variable1);
         Assert.Contains(sim.CaptureCohortState(runtime).Projectiles, missile =>
@@ -282,11 +323,14 @@ public sealed class NativeCampaignCavesTests
     {
         var footprints = pack.Tables.SingleOrDefault(table => table.SourcePath.EndsWith("native-rogue-l1-inventory.tsv", StringComparison.Ordinal));
         if (footprints is null) return pack;
-        var requested = new[] { 6, 12, 13, 16, 17, 18, 19, 20, 32 };
+        // Match the published Diablo footprint rows for quest items. The Hellfire-only Bovine Plate has no row.
+        (int Index, int Width, int Height)[] requested = [(6, 2, 3), (12, 2, 3), (13, 2, 2),
+            (16, 2, 3), (17, 2, 2), (18, 1, 1), (19, 2, 2), (20, 1, 1), (31, 1, 3)];
         var rows = NativeShrineTestFixture.CreateCathedralMetadata().Items.Catalog.Items;
-        var added = requested.Where(index => !footprints.Rows.Any(row => row.RequiredInt32("native_item_index") == index));
+        var added = requested.Where(item => !footprints.Rows.Any(row => row.RequiredInt32("native_item_index") == item.Index));
         var table = TsvTable.Parse(footprints.SourcePath, footprints.ToCanonicalTsv()
-            + string.Concat(added.Select(index => $"{index}\t{rows.Single(item => item.NativeItemIndex == index).CursorGraphic + 12}\t28\t28\t1\t1\n")));
+            + string.Concat(added.Select(item => $"{item.Index}\t{rows.Single(row => row.NativeItemIndex == item.Index).CursorGraphic + 12}"
+                + $"\t{item.Width * 28}\t{item.Height * 28}\t{item.Width}\t{item.Height}\n")));
         return new(pack.Id, pack.Version, pack.Tables.Select(value => value == footprints ? table : value).ToArray(),
             pack.Dependencies, pack.Overlays, pack.Schema, pack.DependencyConstraints, pack.Assets);
     }

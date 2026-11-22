@@ -8,6 +8,10 @@ contracts stay in their existing guides.
 - Agent rules add a tiered test schedule (focused checks per batch, full suites per merge, live Godot runs only at milestones) and disk hygiene: temporary and staging data must be deleted after every run.
 - Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
 
+## 2026-11-22
+
+- Quest-enabled startup and the Anvil of Fury reward use the native Griswold's Edge item and footprint already present in setup schema 23.
+
 ## 2026-11-21
 
 - The game adapter owns campaign-pack validation. Ground-item and restart tests account for native death and shield-block transitions, and portal restart tests clean up failed runs.

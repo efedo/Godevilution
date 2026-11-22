@@ -5,7 +5,8 @@ internal static class AuthoritativeCavesQuestItems
     private static readonly (uint ItemId, int NativeIndex)[] Items = [
         (2138, AuthoritativeCavesQuests.AnvilItem), (2139, AuthoritativeCavesQuests.MushroomItem),
         (2140, AuthoritativeCavesQuests.Brain), (2141, AuthoritativeCavesQuests.FungalTome),
-        (2142, AuthoritativeCavesQuests.SpectralElixir), (AuthoritativeCavesQuests.GriswoldEdgeStableId, 32),
+        (2142, AuthoritativeCavesQuests.SpectralElixir),
+        (AuthoritativeCavesQuests.GriswoldEdgeStableId, AuthoritativeCavesQuests.GriswoldEdgeItem),
     ];
 
     internal static AuthoritativeItemCatalog Bind(AuthoritativeItemCatalog items,
@@ -15,11 +16,18 @@ internal static class AuthoritativeCavesQuestItems
         foreach (var (id, index) in Items) {
             var item = items.GetRequired(id);
             var raw = source.Items.Single(value => value.NativeItemIndex == index);
-            var footprint = sidecars.Footprints[index];
-            if (item.NativeItemIndex != index || footprint.NativeCursorId != raw.CursorGraphic + 12)
-                throw new InvalidDataException("Native Caves quest item has an invalid item or footprint identity.");
+            var isEdge = id == AuthoritativeCavesQuests.GriswoldEdgeStableId;
+            // Published content has 32 in this one stable row. SpawnUnique uses the GRISWOLD base at 31.
+            var legacyEdgeIndex = isEdge && item.NativeItemIndex == 32;
+            if ((item.NativeItemIndex != index && !legacyEdgeIndex) || !raw.Available
+                || !sidecars.Footprints.TryGetValue(index, out var footprint)
+                || footprint.NativeCursorId != raw.CursorGraphic + 12)
+                throw new InvalidDataException($"Native Caves quest item {id} has an invalid native item or footprint for index {index}.");
+            if (isEdge && raw.NativeItemId != source.Uniques.Single(unique =>
+                    unique.NativeUniqueId == AuthoritativeCavesQuests.GriswoldEdge).NativeBaseItemId)
+                throw new InvalidDataException("The native Griswold's Edge reward disagrees with its base item.");
             definitions.Add(id, item with {
-                NativeCursorGraphic = raw.CursorGraphic, InventoryWidth = footprint.InventoryWidth,
+                NativeItemIndex = index, NativeCursorGraphic = raw.CursorGraphic, InventoryWidth = footprint.InventoryWidth,
                 InventoryHeight = footprint.InventoryHeight, MiscId = raw.MiscId, Flags = raw.Flags,
                 EquipLocation = raw.EquipLocation, ItemClass = raw.ItemClass,
                 MinimumStrength = raw.MinimumStrength, MinimumMagic = raw.MinimumMagic,
