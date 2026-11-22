@@ -122,19 +122,21 @@ public partial class SessionAcceptance
                 await Until(() => Quest(warlord).Variable1 == 3 && Monster(warlordUnique).DialogueMessageId == 0,
                     "The Warlord did not finish his native taunt and become hostile.", SpeechCompletionSeconds(110));
             }
-            await WithNativeObjectRecoveryAsync(main, directory, async () => {
-                if (Quest(warlord).Completed && Gone(warlordUnique)) return;
-                var (killed, _) = await AttackNativeWarriorTargetAsync(main, 13, boss.EntityId, NativeWarriorAttacksPerFloor);
-                Require(killed is not null, "The Warrior did not defeat the Warlord.");
-            });
+            // An ordinary combat attempt can kill a surrounding attacker before the Warlord.
+            await WithNativeObjectRecoveryAsync(main, directory, () => DefeatNativeCampaignUnique(main, 13, warlordUnique));
             return new(opened.EntityId, opened.AnimationFrame, rack.EntityId, 0);
         }
 
         void VerifyArmory(HellQuestEvidence evidence)
-            => Require(Hero().LevelId == 13 && Quest(warlord).Completed && Gone(warlordUnique)
-                && Snapshot().Objects.Any(value => value.EntityId == evidence.Book && value.AnimationFrame == evidence.OpenFrame)
-                && Snapshot().Objects.Any(value => value.EntityId == evidence.Rack && value.Activated),
-                "The Warlord's defeat, open armory or used rack did not survive.");
+        {
+            var snapshot = Snapshot();
+            Require(snapshot.Players.Single().LevelId == 13 && Quest(warlord).Completed && Gone(warlordUnique),
+                "The L13 armory check did not see the Warlord's defeat.");
+            Require(snapshot.Objects.Any(value => value.EntityId == evidence.Book && value.AnimationFrame == evidence.OpenFrame),
+                "The Steel Tome and its open armory state were lost.");
+            Require(snapshot.Objects.Any(value => value.EntityId == evidence.Rack && value.Activated),
+                "The exact used armory rack was lost or became usable again.");
+        }
 
         void VerifyReward(HellQuestEvidence evidence)
             => Require(Hero().LevelId == 14 && Quest(lachdanan).Completed && Gone(lachdananUnique)
