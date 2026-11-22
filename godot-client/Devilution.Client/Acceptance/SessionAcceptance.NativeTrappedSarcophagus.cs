@@ -25,7 +25,7 @@ public partial class SessionAcceptance
             "The required sarcophagus must start unopened and interactable with an unspent linked wall trap.");
         await UseNativeHealingPotionIfNeeded(main);
         await MoveAdjacentToNativePosition(main, current => current.Objects.Single(value => value.EntityId == target.EntityId),
-            NativeObjectObstruction(main, target, allowClosedDoors: false));
+            NativeObjectObstruction(main, target, allowClosedDoors: false), preferCover: true);
         await PrepareNativeObjectAsync(main, "Before opening the native trapped sarcophagus");
         var before = main.ObservedSnapshot!.Clone();
         target = before.Objects.Single(value => value.EntityId == target.EntityId);

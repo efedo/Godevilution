@@ -6,7 +6,7 @@ namespace Devilution.Client.Acceptance;
 
 public partial class SessionAcceptance
 {
-    private async Task BuyNativeTownPortalScrollsAsync(Main main)
+    private async Task BuyNativeTownPortalScrollsAsync(Main main, uint refillBudget)
     {
         var target = NativeTownPortalRetreat.DesiredScrolls(NativeWarriorDeepestFloor);
         if (NativeTownPortalRetreat.Scrolls(main.ObservedSnapshot!.Players.Single()) >= target) return;
@@ -18,7 +18,7 @@ public partial class SessionAcceptance
             if (NativeTownPortalRetreat.Scrolls(player) >= target) break;
             Require(scene.ActiveStore?.StoreId == AuthoritativeWitchStore.StoreId, "Adria's native shop closed before buying escape scrolls.");
             var rows = scene.ActiveStore!.Items.OrderBy(item => item.StoreSlot).ToArray();
-            var index = NativeTownPortalRetreat.Offer(rows, player.Gold);
+            var index = NativeTownPortalRetreat.Offer(rows, player.Gold, NativeTownPortalRetreat.Scrolls(player), refillBudget);
             if (index < 0 || player.Belt.Count >= 8 && !InventoryLayout.Build(player.Inventory, player.InventoryGrid).Occupants.Any(cell => cell < 0)) break;
             var offer = rows[index]; var count = NativeTownPortalRetreat.Scrolls(player); var gold = player.Gold;
             await SelectNativeJourneyOfferAsync(main, sections, index);
@@ -129,11 +129,11 @@ public partial class SessionAcceptance
         throw new InvalidOperationException($"Native Town Portal {portal.PortalId} could not be entered after 12 checked approaches.");
     }
 
-    private async Task<bool> RestockViaNativeTownPortalAsync(Main main)
+    private async Task<bool> RestockViaNativeTownPortalAsync(Main main, uint? regroupDepth = null)
     {
         using var escape = nativeCavesCombatRecovery.BeginEscape(true);
         var returned = await NativeTownPortalRetreat.RoundTripAsync(() => main.ObservedSnapshot!, () => CheckNativeJourneySafetyAsync(main),
-            () => CastNativeEscapePortalAsync(main), portal => EnterNativeEscapePortalAsync(main, portal), () => VisitNativeWarriorTownAsync(main));
+            () => CastNativeEscapePortalAsync(main), portal => EnterNativeEscapePortalAsync(main, portal), () => VisitNativeWarriorTownAsync(main, regroupDepth));
         if (!returned) GD.Print("Native Town Portal escape unavailable: no scroll or casting remained impossible after bounded native attempts; walking instead.");
         return returned;
     }

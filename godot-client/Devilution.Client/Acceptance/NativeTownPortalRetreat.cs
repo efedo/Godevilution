@@ -15,9 +15,11 @@ internal static class NativeTownPortalRetreat
         && state.SpellSourceKind == ItemSpellSourceKind.ConsumableItem;
     internal static int Scrolls(PlayerSnapshot player) => player.Inventory.Count(item => IsScroll(item.State))
         + player.Belt.Count(item => IsScroll(item.State));
-    internal static int Offer(IReadOnlyList<StoreItemSnapshot> rows, uint gold)
+    internal static int Offer(IReadOnlyList<StoreItemSnapshot> rows, uint gold, int scrolls = 0, uint refillBudget = 0)
     {
-        for (var i = 0; i < rows.Count; i++) if (IsScroll(rows[i].State) && rows[i].Price <= gold) return i;
+        // Keep one escape available. A spare scroll must leave enough gold for the next shallow healing reserve.
+        var spendable = scrolls == 0 ? gold : gold - Math.Min(gold, refillBudget);
+        for (var i = 0; i < rows.Count; i++) if (IsScroll(rows[i].State) && rows[i].Price <= spendable) return i;
         return -1;
     }
     internal static PortalSnapshot? OwnedPortal(Snapshot snapshot, uint level)

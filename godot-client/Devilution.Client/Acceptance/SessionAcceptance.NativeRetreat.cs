@@ -6,29 +6,39 @@ namespace Devilution.Client.Acceptance;
 
 public partial class SessionAcceptance
 {
-    /** Escapes and retained Hell revisits use short real walks that can replan around newly visible packs. */
-    private async Task<bool> TravelNativeRetreatRouteAsync(Main main, uint destination, bool allowStairApproach = false)
+    /** Use short real walks when a long native path would cross unseen blockers or known packs. */
+    private async Task<bool> TravelNativeRetreatRouteAsync(Main main, uint destination, bool allowStairApproach = false, bool escaping = true)
     {
-        using var escape = nativeCavesCombatRecovery.BeginEscape(true);
+        using var escape = nativeCavesCombatRecovery.BeginEscape(escaping);
         var initial = main.ObservedSnapshot!;
         var initialPlayer = initial.Players.Single();
         var origin = initialPlayer.LevelId;
+        var searchStairs = NativeHellTravelPolicy.Applies(origin) && destination > origin;
         var budget = NativeCavesCombatRecovery.SupportsLevel(origin)
             ? new NativeCavesCombatBudget(initial, NativeHealingSupply(initialPlayer), () => nativeCavesCombatRecovery.Progressed(origin))
             : null;
         var supplies = budget is null ? null : new NativeRetreatSupplies(budget, nativeCavesCombatRecovery);
         if (!NativeHellTravelPolicy.Applies(origin)) await OpenNativeWarriorCatacombsDoorsAsync(main, destination);
-        GD.Print($"Native retreat L{origin}->L{destination}: taking short walk steps away from known packs.");
+        GD.Print($"Native transit L{origin}->L{destination}: taking short walks around known packs.");
         var route = new NativeRetreatRoute();
         var progress = new NativeRetreatRoute.Progress(initialPlayer);
+        NativeRetreatRoute.Plan? Plan(Snapshot snapshot) => route.Choose(snapshot, destination, approachBlockedStair: searchStairs);
         ulong? combatTick = null; bool combatNeeded = false;
+        (int X, int Y)? lastPlannedFrom = null;
         bool NeedsCombat(Snapshot snapshot)
         {
             var player = snapshot.Players.Single();
             if (player.LevelId != origin) return false;
             if (combatTick == snapshot.Tick) return combatNeeded;
             combatTick = snapshot.Tick;
-            var plan = route.Choose(snapshot, destination);
+            var position = (player.PositionX, player.PositionY);
+            // During the same tile's animation, only a new blocker warrants another full stair search.
+            if (searchStairs && lastPlannedFrom == position && NativeCavesExitDefense.Target(snapshot, player, routeBlocked: true) is null) {
+                budget?.Exhausted(snapshot, NativeHealingSupply(player));
+                return combatNeeded = false;
+            }
+            lastPlannedFrom = position;
+            var plan = Plan(snapshot);
             var advanced = progress.Advanced(player, plan);
             var exhausted = budget?.Exhausted(snapshot, NativeHealingSupply(player), transitProgress: advanced) == true;
             return combatNeeded = route.NeedsDefense(snapshot, plan, exhausted);
@@ -65,8 +75,8 @@ public partial class SessionAcceptance
                 // The walking guard may already be spent; the focused 24/128-attempt combat guard owns this breakout.
                 var (_, used) = await AttackNativeWarriorTargetAsync(main, origin, target, attacks, adjacentOnly: true);
                 return used;
-            }, canWalk: budget is null ? snapshot => snapshot.Players.Single().LevelId != origin
-                || route.Choose(snapshot, destination) is { } plan && !route.NeedsDefense(snapshot, plan) : null);
+            }, canWalk: budget is null || searchStairs ? snapshot => snapshot.Players.Single().LevelId != origin
+                || Plan(snapshot) is { } plan && !route.NeedsDefense(snapshot, plan) : null);
             combatTick = null;
             await Resupply();
             RequireBudget(); // Resupply is bounded too; an unavailable portal still keeps the original guard.
@@ -75,10 +85,12 @@ public partial class SessionAcceptance
         void RequireBudget()
         {
             var snapshot = main.ObservedSnapshot!;
-            if (snapshot.Players.Single().LevelId == origin
-                && budget?.Exhausted(snapshot, NativeHealingSupply(snapshot.Players.Single())) == true)
-                throw new InvalidOperationException($"Native L{origin}: cannot disengage; {budget.Spent} potions spent without coming closer to the exit or damaging an enemy; "
-                    + DescribeNativeWarriorSurroundings(main));
+            if (snapshot.Players.Single().LevelId != origin
+                || budget?.Exhausted(snapshot, NativeHealingSupply(snapshot.Players.Single())) != true) return;
+            var message = $"Native L{origin}: {budget.Spent} potions spent without progress toward L{destination} or damaging an enemy; "
+                + DescribeNativeWarriorSurroundings(main);
+            if (!escaping) throw new NativeWarriorRetreatException(message);
+            throw new InvalidOperationException(message);
         }
         void CheckBudget()
         {
@@ -99,22 +111,23 @@ public partial class SessionAcceptance
                 && main.ObservedLastQueuedIntent == Command.IntentOneofCase.MoveRequested,
                 "Native retreat click queued a non-movement command.");
             var receipt = await WaitForNativeDeepCombatAsync(main, "Native retreat walk step", sequence + 1,
-                reached: snapshot => Settled(main) || NativeRetreatRoute.NeedsReplan(snapshot, step, before), afterHealing: CheckBudget, interrupt: Interrupt);
+                reached: snapshot => Settled(main) || NativeRetreatRoute.NeedsReplan(snapshot, step, before), afterHealing: CheckBudget,
+                interrupt: Interrupt, returnOnRejection: searchStairs);
             Require(receipt is not null, "Native retreat walk has no admitted receipt.");
             await Resupply();
             if (!AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt!)) {
                 Require(receipt!.Status == CommandStatus.Rejected
                     && receipt.RejectReason is CommandRejectReason.NotAllowed or CommandRejectReason.InvalidTarget or CommandRejectReason.TooLate,
                     $"Native retreat walk: {receipt.Status}/{receipt.RejectReason}.");
-                // A blocked step fights one focused adjacent blocker, never another eight-swing route cycle.
-                await ClearBlocker();
+                // Stair search tries another reachable first step before committing to a blocker fight.
+                if (!searchStairs) await ClearBlocker();
             } else if (NeedsCombat(main.ObservedSnapshot!)) {
                 await ClearBlocker();
             } else if (NativeRetreatRoute.NeedsReplan(main.ObservedSnapshot!, step, before)) {
                 await CancelNativeCavesRouteAsync(main, guard: null, stopShallowWalk: true);
                 CheckBudget();
             }
-        }, ClearBlocker, destination, allowStairApproach);
+        }, ClearBlocker, destination, allowStairApproach, approachBlockedStair: searchStairs);
         return arrived.HasValue;
     }
 

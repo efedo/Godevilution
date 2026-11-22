@@ -132,6 +132,28 @@ public sealed class NativeJourneySafetyTests
     }
 
     [Fact]
+    public void AcidVolleyAtTheReservedTileLeavesTimeForATownEscape()
+    {
+        var scene = Scene(7, 9);
+        var player = scene.Players.Single();
+        (player.PositionX, player.PositionY, player.Life, player.LifeMaximum) = (48, 52, 10063, 11648);
+        player.CurrentAction = new() { Kind = PlayerActionKind.Move, DirectionX = 1 };
+        scene.Projectiles.Add(new[] {
+            new ProjectileSnapshot { LevelId = 7, PositionX = 49, PositionY = 52,
+                Behavior = (int)Devilution.Protocol.AuthoritativeProjectileBehavior.AcidPuddle },
+            new ProjectileSnapshot { LevelId = 7, PositionX = 46, PositionY = 52, TargetX = 49, TargetY = 52,
+                Behavior = (int)Devilution.Protocol.AuthoritativeProjectileBehavior.Acid },
+        });
+        var safety = new NativeJourneySafety();
+        using var objective = safety.ProtectShallowReserve();
+
+        Assert.Equal(NativeJourneySafety.Decision.Restock, safety.Observe(scene, false, false, warriorJourney: true));
+        Assert.Equal(NativeJourneySafety.Decision.Heal, safety.Observe(scene, false, true, warriorJourney: true));
+        scene.Projectiles[1].TargetY++;
+        Assert.Equal(NativeJourneySafety.Decision.Continue, safety.Observe(scene, false, false, warriorJourney: true));
+    }
+
+    [Fact]
     public void RecordedLastPotionWasGoneRatherThanSuppressedWhileEscaping()
     {
         var snapshot = Scene(13, 1); var player = snapshot.Players[0]; var safety = new NativeJourneySafety();

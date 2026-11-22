@@ -10,7 +10,8 @@ internal static class NativeDeepCombatWait
         Func<Task> nextFrame, Func<Task> heal, Func<PlayerSnapshot, bool> healingDue,
         Func<AcceptanceCommandBoundary.Observation, bool> expired, string context, ulong expectedIntent = 0,
         Func<Snapshot, bool>? reached = null, Action? afterHealing = null, Action? onAdmitted = null,
-        Func<Snapshot, bool>? interrupt = null, Action<AcceptanceCommandBoundary.Observation>? consult = null)
+        Func<Snapshot, bool>? interrupt = null, Action<AcceptanceCommandBoundary.Observation>? consult = null,
+        bool returnOnRejection = false)
     {
         CommandResult? actionReceipt = null;
         ulong? lastHealingAttempt = null;
@@ -40,7 +41,9 @@ internal static class NativeDeepCombatWait
                     await nextFrame();
                     continue;
                 }
-                if (reached?.Invoke(state.Snapshot!) ?? state.PlayerSettled) return actionReceipt;
+                // A refused intent cannot start an action. Waiting for Stand can strand the bot in successive hit recoveries.
+                if ((returnOnRejection && actionReceipt?.Status == CommandStatus.Rejected)
+                    || (reached?.Invoke(state.Snapshot!) ?? state.PlayerSettled)) return actionReceipt;
             }
             if (expired(state))
                 throw new InvalidOperationException($"{context} timed out; expectedIntent={expectedIntent}; {state.Describe()}.");

@@ -4,15 +4,23 @@ using Devilution.Client.Protocol;
 
 namespace Devilution.Client.Acceptance;
 
-/** Caves and Hell trips use full heals; shallow journeys retain the ordinary Pepin purchase. */
+/** Pepin's quoted prices determine which healing and escape supplies a journey can afford. */
 internal static class NativeCavesHealingStock
 {
-    internal static void RequireDepartureSupply(int supply, uint gold, uint depth = 0)
+    internal static void RequireDepartureSupply(int supply, uint gold, uint depth = 0, bool regroupingShallow = false)
     {
-        var minimum = NativeHellTravelPolicy.Applies(depth) ? NativeHellTravelPolicy.EscapeReserve + 1 : NativeCavesCombatBudget.PotionsWithoutProgress;
+        var minimum = regroupingShallow || NativeHellTravelPolicy.Applies(depth)
+            ? NativeJourneySafety.WarriorReserve(depth) + 1 : NativeCavesCombatBudget.PotionsWithoutProgress;
         if (supply < minimum)
-            throw new InvalidOperationException($"Town restock cannot support another deep-floor fight: potions={supply}, Gold={gold}; "
-                + $"need at least {minimum} healing items.");
+            throw new InvalidOperationException($"Town restock cannot support another L{depth} objective: potions={supply}, Gold={gold}; "
+                + $"need at least {minimum} healing items before leaving Town.");
+    }
+
+    internal static uint ShallowRefillBudget(uint depth, IReadOnlyList<StoreItemSnapshot> offers)
+    {
+        var potion = Select(offers, uint.MaxValue, caves: false);
+        return depth is > 0 and <= 8 && potion >= 0
+            ? checked((uint)(NativeJourneySafety.WarriorReserve(depth) + 1) * offers[potion].Price) : 0;
     }
 
     internal static int Select(IReadOnlyList<StoreItemSnapshot> rows, uint gold, bool caves)
@@ -276,19 +284,17 @@ internal static class NativeCavesExitDefense
     }
 
     /** Fight from the current foothold before advancing into a pack. The shared reserve policy owns retreats. */
-    internal static bool FightBeforeShallowApproach(Snapshot snapshot, PlayerSnapshot player, int nextX, int nextY)
+    internal static bool FightBeforeShallowApproach(Snapshot snapshot, PlayerSnapshot player,
+        IReadOnlyList<(int X, int Y)> approach, bool preferCover = false)
     {
         if (player.LevelId is 0 or > 8 || player.Life <= 0 || player.Life >= player.LifeMaximum
             || Target(snapshot, player, routeBlocked: true, fleeing: false) is null) return false;
-        var before = 0;
-        var after = 0;
-        foreach (var monster in snapshot.Monsters) {
-            if (!monster.Alive || monster.IsPlayerMinion || monster.SneakHidden || monster.LevelId != player.LevelId) continue;
-            var tile = NativeMeleePursuit.Future(monster);
-            if (Math.Max(Math.Abs(tile.X - player.PositionX), Math.Abs(tile.Y - player.PositionY)) <= 2) before++;
-            if (Math.Max(Math.Abs(tile.X - nextX), Math.Abs(tile.Y - nextY)) <= 2) after++;
-        }
-        return after >= 3 && after >= before;
+        var threats = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion
+            && !monster.SneakHidden && monster.LevelId == player.LevelId).Select(NativeMeleePursuit.Future).ToArray();
+        int Exposure((int X, int Y) cell) => threats.Count(tile => Math.Max(Math.Abs(tile.X - cell.X), Math.Abs(tile.Y - cell.Y)) <= 2);
+        var limit = Math.Max(3, Exposure((player.PositionX, player.PositionY)));
+        // A short guarded step can lead out of melee. Do not turn a walk past a pack into a fight with every pursuer.
+        return approach.Take(preferCover ? 3 : 1).All(cell => Exposure(cell) >= limit);
     }
 
     /** Stop the long shallow return walk before the no-potion retreat rule lets a pursuer box the hero in. */
@@ -307,6 +313,7 @@ internal static class NativeCavesExitDefense
         RequireAlive(initial, player);
         if (Target(initial, player, routeBlocked, fleeing) is not { } target) return false;
         if (NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) {
+            if (canWalk?.Invoke(initial) == true) return false;
             var lowest = Life(FocusedTarget(initial, player, target)!);
             var missed = 0;
             for (var total = 0; total < 128;) {
@@ -314,7 +321,8 @@ internal static class NativeCavesExitDefense
                 var snapshot = observe();
                 var current = snapshot.Players.Single();
                 RequireAlive(snapshot, current);
-                if (current.LevelId != player.LevelId || FocusedTarget(snapshot, current, target) is null) return true;
+                if (current.LevelId != player.LevelId || canWalk?.Invoke(snapshot) == true
+                    || FocusedTarget(snapshot, current, target) is null) return true;
                 var used = await fight(target, 1);
                 var attempts = Math.Max(1, used); // A refused/unqueued click cannot spin forever either.
                 total += attempts;

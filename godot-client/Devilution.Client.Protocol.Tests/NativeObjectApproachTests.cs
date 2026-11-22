@@ -8,6 +8,30 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed class NativeObjectApproachTests
 {
     [Fact]
+    public void SarcophagusApproachPrefersTheLongerPathAroundThePack()
+    {
+        var scene = new Snapshot();
+        var player = new PlayerSnapshot { EntityId = 1, LevelId = 4, PositionX = 41, PositionY = 75, Life = 6400, LightRadius = 10 };
+        var floor = new LevelGeometrySnapshot { LevelId = 4, Width = 112, Height = 112 };
+        scene.Players.Add(player);
+        scene.LevelGeometry.Add(floor);
+        floor.BlockedCells.Add(new[] { 75 * floor.Width + 42, 74 * floor.Width + 41 });
+        // The direct westward approach crosses melee reach. The southward corridor leads around it.
+        foreach (var (id, x, y) in new[] { (151195705U, 40, 74), (151195706U, 39, 74), (151195708U, 38, 74) })
+            scene.Monsters.Add(new MonsterSnapshot { EntityId = id, LevelId = 4, PositionX = x, PositionY = y, Alive = true });
+        var sarcophagus = new ObjectSnapshot { LevelId = 4, NativeObjectId = 48, PositionX = 35, PositionY = 75 };
+
+        var direct = NativeObjectApproachPath.Find(scene, floor, sarcophagus)!;
+        var covered = NativeObjectApproachPath.Find(scene, floor, sarcophagus, preferCover: true)!;
+
+        Assert.Equal((40, 75), direct[0]);
+        Assert.Equal((41, 76), covered[0]);
+        Assert.True(covered.Count > direct.Count);
+        Assert.DoesNotContain(covered, cell => cell.Y == 75 && cell.X is >= 36 and <= 40);
+        Assert.True(NativeObjectApproachPath.IsInRange(covered[^1].X, covered[^1].Y, sarcophagus.PositionX, sarcophagus.PositionY, pickup: false));
+    }
+
+    [Fact]
     public void ARejectedStepStillReplansWhenTheNativeBatHasLeftBeforePublication()
     {
         // Private replay of 28al: Bat 151261230 occupied (44,42) at 10440-10462,

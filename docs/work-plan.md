@@ -210,8 +210,7 @@ Batch contracts are in [the quest campaign plan](ai/quest-campaign-plan.md). Q1 
 
 ### Open items
 
-- Open journey-bot acceptance gaps. Sarcophagus reports "Town could not replenish the Warrior's L4 healing reserve".
-  Shrine dies on L7 after `InvalidTarget` against a moving monster. Theme room dies in L6 melee pursuit. Hell cannot reach L14.
+- Journey-bot fixes await a milestone rerun. L4 sarcophagus uses a lower-exposure approach and a Town refill budget, L7 shrine combat re-aims after a refused attack, L6 theme pursuit avoids incoming acid, and Hell descent searches toward its exact stair in short steps.
 - User checks remain open for Caves, Hell and Adria's shop.
 - Parity/robustness: Crown `INT_MIN` life steal and persistent `WeaponExplosion` (inventory 2.10);
   quote omission/empty-quote replay (4.19, 12.9); profile existing-cohort restores (27–35 s, 180 s allowance; 12.7).

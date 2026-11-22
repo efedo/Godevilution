@@ -127,6 +127,33 @@ public sealed class NativeDeepCombatWaitTests
     }
 
     [Fact]
+    public async Task RefusedL7AttackUsesItsOwnReceiptWithoutWaitingForHitRecoveryToEnd()
+    {
+        var state = State() with { LastQueuedSequence = 487, ReceiptIntentSequence = 486, Receipt = new() {
+            ClientSequence = 486, AppliedTick = 40678, Status = CommandStatus.Rejected, RejectReason = CommandRejectReason.InvalidTarget,
+        } };
+        state.Snapshot!.Tick = 40716;
+        state.Player!.LevelId = 7;
+        state.Player.CombatMode = PlayerCombatMode.GotHit;
+        var frames = 0;
+
+        var receipt = await NativeDeepCombatWait.WaitAsync(() => state, () => {
+            frames++;
+            state = state with { LastQueuedSequence = 489, ReceiptIntentSequence = 487, Receipt = new() {
+                ClientSequence = 489, AppliedTick = 40717, Status = CommandStatus.Rejected, RejectReason = CommandRejectReason.InvalidTarget,
+            } };
+            if (frames == 2) state.Snapshot.Tick++;
+            return Task.CompletedTask;
+        }, () => throw new InvalidOperationException("Healing is not due"), _ => false, _ => frames >= 3,
+            "L7 retreat swing", 487, returnOnRejection: true);
+
+        Assert.Equal(2, frames);
+        Assert.Equal(489UL, receipt!.ClientSequence);
+        Assert.Equal(CommandRejectReason.InvalidTarget, receipt.RejectReason);
+        Assert.Equal(PlayerCombatMode.GotHit, state.Player.CombatMode);
+    }
+
+    [Fact]
     public async Task AnAlreadyBoxedAdmittedWalkYieldsBeforeDrinkingAndStillRequiresItsOwnReceipt()
     {
         var state = State() with { PendingCount = 1 };

@@ -11,10 +11,11 @@ internal sealed class NativeRetreatRoute
         => !escaping && (destination >= level || NativeCavesCombatRecovery.SupportsLevel(level));
 
     internal static bool UseForTransit(uint origin, uint destination, bool escaping, bool wholePathRejected = false)
-        => origin > 0 && (escaping && (destination < origin || destination > origin && NativeHellTravelPolicy.Applies(origin))
-            || wholePathRejected && origin <= 8 && destination < origin);
+        => origin > 0 && (destination > origin && NativeHellTravelPolicy.Applies(origin)
+            || destination < origin && (escaping || wholePathRejected && origin <= 8));
 
-    internal sealed record Plan(WarpTriggerSnapshot Exit, IReadOnlyList<(int X, int Y)> Path, long ThreatCost, long Cost);
+    internal sealed record Plan(WarpTriggerSnapshot Exit, IReadOnlyList<(int X, int Y)> Path, long ThreatCost, long Cost,
+        bool ReachesExit = true);
 
     /** A new tile on a reachable exit leg is progress even when a pack forces a longer path. */
     internal sealed class Progress(PlayerSnapshot initial)
@@ -31,7 +32,8 @@ internal sealed class NativeRetreatRoute
     private int bestRemaining = int.MaxValue;
 
     /** Find the least exposed path to the requested trigger. A Town escape only considers upward routes. */
-    internal Plan? Choose(Snapshot snapshot, uint? destination = null, uint minimumLevel = 1)
+    internal Plan? Choose(Snapshot snapshot, uint? destination = null, uint minimumLevel = 1, bool approachBlockedStair = false,
+        IReadOnlySet<(int X, int Y)>? failedFirstSteps = null)
     {
         var player = snapshot.Players.Single();
         var geometry = snapshot.LevelGeometry.Single(row => row.LevelId == player.LevelId);
@@ -61,12 +63,13 @@ internal sealed class NativeRetreatRoute
                 }
         }
         var hazards = player.LevelId is > 0 and <= 8 && snapshot.Projectiles.Any(missile => NativeMeleePursuit.IsAcidHazard(missile, player.LevelId));
-        return FindPlan(snapshot, player, geometry, exits, danger, hazards)
-            ?? (hazards ? FindPlan(snapshot, player, geometry, exits, danger, avoidAcid: false) : null);
+        return FindPlan(snapshot, player, geometry, exits, danger, hazards, approachBlockedStair, failedFirstSteps)
+            ?? (hazards ? FindPlan(snapshot, player, geometry, exits, danger, false, approachBlockedStair, failedFirstSteps) : null);
     }
 
     private static Plan? FindPlan(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry,
-        WarpTriggerSnapshot[] exits, long[] danger, bool avoidAcid)
+        WarpTriggerSnapshot[] exits, long[] danger, bool avoidAcid, bool approachBlockedStair,
+        IReadOnlySet<(int X, int Y)>? failedFirstSteps)
     {
         var blocked = NativeMeleePursuit.BlockedCells(snapshot, player, geometry, visibleActorsOnly: true, includeItems: false, avoidAcid: avoidAcid);
         // Other stair triggers stay blocked, even if they offer a shorter path.
@@ -99,7 +102,7 @@ internal sealed class NativeRetreatRoute
                 var nx = x + step.X; var ny = y + step.Y;
                 if ((uint)nx >= geometry.Width || (uint)ny >= geometry.Height) continue;
                 var next = ny * geometry.Width + nx;
-                if (blocked.Contains(next)) continue;
+                if (blocked.Contains(next) || cell == origin && failedFirstSteps?.Contains((nx, ny)) == true) continue;
                 var cost = priority.Cost + 1 + danger[next];
                 if (cost >= costs[next]) continue;
                 costs[next] = cost; parents[next] = cell;
@@ -109,16 +112,50 @@ internal sealed class NativeRetreatRoute
         var plans = new List<Plan>();
         foreach (var exit in exits) {
             var cell = exit.TriggerY * geometry.Width + exit.TriggerX;
-            if (costs[cell] == long.MaxValue) continue;
+            var reachesExit = costs[cell] != long.MaxValue;
+            if (!reachesExit) {
+                if (!approachBlockedStair) continue;
+                var terrain = NativeMeleePursuit.BlockedCells(snapshot, player, geometry, includeItems: false,
+                    avoidAcid: avoidAcid, walkableWarpId: exit.WarpId, ignoreActors: true);
+                cell = ClosestReachableApproach(geometry, terrain, costs, cell, origin);
+                if (cell < 0) continue;
+            }
             var path = new List<(int X, int Y)>(); long exposure = 0;
             for (var cursor = cell; cursor != origin; cursor = parents[cursor]) {
                 if (cursor < 0) throw new InvalidOperationException("Native retreat route lost its walk parent.");
                 path.Add((cursor % geometry.Width, cursor / geometry.Width)); exposure += danger[cursor];
             }
-            path.Reverse(); plans.Add(new(exit, path, exposure, costs[cell]));
+            path.Reverse(); plans.Add(new(exit, path, exposure, costs[cell], reachesExit));
         }
-        return plans.OrderBy(plan => plan.Exit.TargetLevelId == 0 && plan.ThreatCost == 0 ? 0 : 1)
+        return plans.OrderBy(plan => !plan.ReachesExit)
+            .ThenBy(plan => plan.Exit.TargetLevelId == 0 && plan.ThreatCost == 0 ? 0 : 1)
             .ThenBy(plan => plan.Cost).ThenBy(plan => plan.Exit.WarpId).FirstOrDefault();
+    }
+
+    /** Search back from the exact stair through terrain. Stop at the nearest reachable edge of an occupied corridor. */
+    private static int ClosestReachableApproach(LevelGeometrySnapshot geometry, HashSet<int> blocked, long[] costs, int stair, int origin)
+    {
+        if (blocked.Contains(stair)) return -1;
+        var visited = new HashSet<int> { stair };
+        var queue = new Queue<int>();
+        queue.Enqueue(stair);
+        while (queue.Count != 0) {
+            var candidate = -1;
+            for (var layer = queue.Count; layer > 0; layer--) {
+                var cell = queue.Dequeue();
+                if (cell == origin) return -1;
+                if (costs[cell] != long.MaxValue && (candidate < 0 || costs[cell] < costs[candidate])) candidate = cell;
+                foreach (var offset in Steps) {
+                    var x = cell % geometry.Width + offset.X;
+                    var y = cell / geometry.Width + offset.Y;
+                    if ((uint)x >= geometry.Width || (uint)y >= geometry.Height) continue;
+                    var next = y * geometry.Width + x;
+                    if (!blocked.Contains(next) && visited.Add(next)) queue.Enqueue(next);
+                }
+            }
+            if (candidate >= 0) return candidate;
+        }
+        return -1;
     }
 
     /** A straight, clear segment retains native walking cadence instead of paying command lead for every tile. */
@@ -178,10 +215,13 @@ internal sealed class NativeRetreatRoute
 
     /** Heal and settle each step. An optional short return can defer a blocked corridor to the stair approach. */
     internal async Task<uint?> WalkAsync(Func<Snapshot> observe, Func<Task> settle,
-        Func<(int X, int Y), Task> walk, Func<Task<bool>> clearBlocker, uint destination, bool allowStairApproach = false)
+        Func<(int X, int Y), Task> walk, Func<Task<bool>> clearBlocker, uint destination, bool allowStairApproach = false,
+        bool approachBlockedStair = false)
     {
         var origin = observe().Players.Single().LevelId;
         var visited = new HashSet<(int X, int Y)>();
+        var failedFirstSteps = new HashSet<(int X, int Y)>();
+        (int X, int Y)? failedFrom = null;
         var shortest = int.MaxValue;
         var stalled = 0;
         for (var attempts = 0; attempts < 1024; attempts++) {
@@ -194,32 +234,46 @@ internal sealed class NativeRetreatRoute
                     throw new InvalidOperationException($"Native retreat reached unexpected L{player.LevelId}; expected L{destination}.");
                 return player.LevelId;
             }
-            var plan = Choose(snapshot, destination);
-            if (visited.Add((player.PositionX, player.PositionY)) || plan is not null && plan.Path.Count < shortest) stalled = 0;
+            var position = (player.PositionX, player.PositionY);
+            if (failedFrom != position) failedFirstSteps.Clear();
+            var plan = Choose(snapshot, destination, approachBlockedStair: approachBlockedStair, failedFirstSteps: failedFirstSteps);
+            if (visited.Add(position) || plan is { ReachesExit: true } && plan.Path.Count < shortest) stalled = 0;
             else stalled++;
-            if (plan is not null) shortest = Math.Min(shortest, plan.Path.Count);
+            if (plan is { ReachesExit: true }) shortest = Math.Min(shortest, plan.Path.Count);
             if (stalled >= 24)
                 throw new InvalidOperationException($"Native retreat made no route progress over 24 settled steps on L{origin}; "
                     + $"at ({player.PositionX},{player.PositionY}), target=L{destination}, tick={snapshot.Tick}.");
             if (plan is null || NeedsDefense(snapshot, plan)) {
-                if (await clearBlocker()) continue;
+                if (await clearBlocker()) {
+                    failedFirstSteps.Clear();
+                    continue;
+                }
                 if (plan is not null) continue; // The target moved during cancellation; re-observe before another walk.
+                if (failedFirstSteps.Count != 0) {
+                    // No alternate first step exists. Recheck transient occupancy within the existing stall bound.
+                    failedFirstSteps.Clear();
+                    continue;
+                }
                 if (allowStairApproach) return null;
                 throw new InvalidOperationException($"Native transit has no reachable route on L{origin} to L{destination}; "
                     + $"at ({player.PositionX},{player.PositionY}), tick={snapshot.Tick}.");
             }
             if (plan.Path.Count == 0)
                 throw new InvalidOperationException($"Native retreat trigger did not transition from L{origin} to L{destination}.");
-            bestRemaining = Math.Min(bestRemaining, plan.Path.Count);
+            if (plan.ReachesExit) bestRemaining = Math.Min(bestRemaining, plan.Path.Count);
             var waypoint = Waypoint(plan, player);
             if (snapshot.Monsters.Any(monster => ThreatensSegment(snapshot, monster, waypoint))) waypoint = plan.Path[0];
-            var submittedFrom = (player.PositionX, player.PositionY);
             await walk(waypoint);
             var after = observe(); var current = after.Players.Single();
-            // Accepted only admits the path: native can consume blocked directions or interrupt the walk before it moves.
-            if (current.LevelId == origin && (current.PositionX, current.PositionY) == submittedFrom
-                && NativeCavesExitDefense.Target(after, current, true) is not null)
-                await clearBlocker();
+            // An accepted path can still be interrupted before taking its first step.
+            if (current.LevelId == origin && (current.PositionX, current.PositionY) == position) {
+                if (approachBlockedStair) {
+                    failedFrom = position;
+                    failedFirstSteps.Add(plan.Path[0]);
+                } else if (NativeCavesExitDefense.Target(after, current, true) is not null) {
+                    await clearBlocker();
+                }
+            }
         }
         throw new InvalidOperationException($"Native retreat exceeded 1024 settled steps on L{origin} to L{destination}.");
     }
