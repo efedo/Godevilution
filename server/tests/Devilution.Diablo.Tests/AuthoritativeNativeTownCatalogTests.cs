@@ -145,6 +145,15 @@ public sealed class AuthoritativeNativeTownCatalogTests
     }
 
     [Fact]
+    public void MultiplayerUsesTheSameCompiledResidentArtAsSinglePlayer()
+    {
+        var ordinary = LoadCatalog();
+        var multiplayer = ordinary.ForMultiplayer();
+        Assert.NotEqual(ordinary.Fingerprint, multiplayer.Fingerprint);
+        Assert.Equal(ordinary.Fingerprint, multiplayer.PresentationFingerprint);
+    }
+
+    [Fact]
     public void RestoreRejectsChangedProvenanceChannelsSettingsAndMutationHistory()
     {
         var catalog = LoadCatalog();

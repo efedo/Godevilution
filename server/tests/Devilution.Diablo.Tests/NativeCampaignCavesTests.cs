@@ -24,6 +24,7 @@ public sealed class NativeCampaignCavesTests
         const uint seed = 0;
         using var profile = new NativeCampaignCatacombsTests.FloorAssetFixture();
         var ordinary = FullCampaignProfile(profile, seed);
+        var publishedTownFingerprint = AuthoritativeNativeTownCatalog.Load(ComposedContent.Compose(ordinary)).Fingerprint;
         var footprints = ordinary.Packs.SelectMany(pack => pack.Tables).Single(table =>
             Path.GetFileName(table.SourcePath) == "native-rogue-l1-inventory.tsv");
         Assert.Contains(footprints.Rows, row => row.RequiredInt32("native_item_index") == 31);
@@ -43,6 +44,10 @@ public sealed class NativeCampaignCavesTests
         adapter.InitializeParticipant("full-campaign", new(0) { EntityId = 1 });
         var snapshot = adapter.CreateSnapshot("full-campaign", 1, 0);
         Assert.Equal(0U, Assert.Single(snapshot.Players).LevelId);
+        // Schema 25 resident art pairs the campaign manifest with the compiled Town fingerprint.
+        Assert.Equal(publishedTownFingerprint, snapshot.NativeTownCatalogFingerprint);
+        Assert.Equal(0, snapshot.NativeTownResidents[0].TownerId);
+        Assert.Contains(snapshot.NativeTownResidents, resident => resident.TownerId == 2 && resident.ResidentSlot == 11);
         var availableQuests = snapshot.Quests.Where(row => !row.Unavailable).Select(row => row.QuestId).ToArray();
         foreach (var quest in new uint[] { 3001, 3002, 3003, 3004, 3005, 3006, 3011, 3012, 3013, 3014, 3015, 3016 })
             Assert.Contains(quest, availableQuests);
@@ -55,6 +60,9 @@ public sealed class NativeCampaignCavesTests
         var campaign = new DiabloContentBootstrap(DiabloSimulationFactory.Instance, AuthoritativeQuestPoolSelectionOrder.LegacyQuestIdSortedV1,
             enableCaves: true, enableHell: true).ActivateNativeTownClass(ComposedContent.Compose(manifest),
                 0, seed, DiabloGameMode.SinglePlayer, NativeQuestMode.Full);
+        var checkpoint = campaign.Simulation.WorldState.CaptureNativeTown();
+        Assert.NotNull(checkpoint);
+        Assert.NotEqual(publishedTownFingerprint, checkpoint.CatalogFingerprint);
         var hero = campaign.PlayerLoadouts.CreateTemplate("diablo-activation", 0, null, null, null, startingLevelId: 0).CreatePlayer();
         hero.EntityId = 1;
         NativeHellCampaignTestFixture.MaterializeFinalFloor(campaign.Simulation, hero);

@@ -10,6 +10,8 @@ contracts stay in their existing guides.
 
 ## 2026-11-22
 
+- Quest campaigns bind Town residents to the published art pack using the compiled Town fingerprint.
+
 - Snapshot references preserve the native Diablo ending tick. Portal restart and shield-roll tests retain the native v7 combat rules and cover legacy replay.
 
 - Betrayer replay retains the saved lair reveal. Live movie cues precede the greeting, the acceptance run has a matching deadline, and staff placement accounts for the consumed stand.
