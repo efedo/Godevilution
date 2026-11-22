@@ -1411,6 +1411,21 @@ try {
         $acceptanceArguments = '--starting-level 0'
     }
     function Start-SessionServer([int]$ListenPort, [string]$LogPrefix) {
+        $checkpointPath = Join-Path $SessionDirectory 'save/authoritative-cohort.json'
+        $restoringCohort = $PersistenceMode -eq 'cohort' -and (Test-Path -LiteralPath $checkpointPath -PathType Leaf)
+        $resumeContentHash = $null
+        if ($AcceptancePhase -eq 'NativeQuestJourney' -and $restoringCohort) {
+            throw 'A new native quest journey requires a fresh session without a checkpoint.'
+        }
+        if ($AcceptancePhase -eq 'NativeQuestResume') {
+            if (!$restoringCohort) { throw 'A native quest resume requires an existing cohort checkpoint.' }
+            # Pin the retained world before the host can publish a new checkpoint.
+            $checkpoint = Get-Content -LiteralPath $checkpointPath -Raw | ConvertFrom-Json
+            $resumeContentHash = [string]$checkpoint.Identity.ContentManifestHash
+            if ($resumeContentHash -cnotmatch '^[0-9a-fA-F]{64}$') {
+                throw 'The native quest checkpoint has an invalid content identity.'
+            }
+        }
         $commandTimingArguments = if ($CommandTimingTrace) { '--command-timing-trace true' } else { '' }
         $testParticipantArguments = if ($TestParticipantPath) { '--test-participant "{0}"' -f [IO.Path]::GetFullPath($TestParticipantPath) } else { '' }
         $serverArguments = '--port {0} --protocol-version 0.2.0 --game-mode {4} --command-scheduling clock-gated --save-root "{1}/save" {2} {3} --persistence-mode {5} {6} {7} --tick-rate {8}' -f $ListenPort, $SessionDirectory, $acceptanceArguments, $overlayArguments, $serverGameMode, $PersistenceMode, $commandTimingArguments, $testParticipantArguments, $TickRateHz
@@ -1431,8 +1446,6 @@ try {
             $persistence = $null
             # A populated Caves/Hell cohort reconstructs every visited native floor before binding.
             # Keep new-world failures quick, but allow the bounded cold restore to finish in Debug.
-            $restoringCohort = $PersistenceMode -eq 'cohort' -and
-                (Test-Path -LiteralPath (Join-Path $SessionDirectory 'save/authoritative-cohort.json') -PathType Leaf)
             $startupTimeoutSeconds = if ($restoringCohort) { 180 } else { 30 }
             for ($attempt = 0; $attempt -lt ($startupTimeoutSeconds * 4); $attempt++) {
                 if ($serverProcess.HasExited) { throw "Authoritative server exited during startup. See $stderrPath" }
@@ -1459,7 +1472,23 @@ try {
             if ($cathedralDoors -and $contentHash -cne $cathedralDoorProfile.Metadata.ContentManifestHash) { throw 'The Cathedral door host loaded a different content identity than the compiled profile.' }
             if ($cathedralNative -and $contentHash -cne $cathedralNativeProfile.Metadata.ContentManifestHash) { throw 'The native Cathedral host loaded a different content identity than the pinned profile.' }
             if ($cathedralClassNative -and $contentHash -cne $cathedralNativeClassProfile.Metadata.ContentManifestHash) { throw 'The native class host loaded a different content identity than the compiled class-bound profile.' }
-            if ($cathedralNativeTown -and $contentHash -cne $cathedralNativeTownProfile.Metadata.contentManifestHash) { throw 'The native Town host loaded a different content identity than the compiled Town-enabled profile.' }
+            if ($cathedralNativeTown) {
+                $pinnedHash = $cathedralNativeTownProfile.Metadata.contentManifestHash
+                $baseHash = $contentHash
+                if ($questJourney) {
+                    $baseHash = if ($output -cmatch '(?m)^Base content identity: ([0-9a-fA-F]{64})\r?$') { $Matches[1] }
+                }
+                if ($baseHash -cne $pinnedHash) {
+                    throw 'The native Town host loaded a different content identity than the compiled Town-enabled profile.'
+                }
+                if ($questJourney) {
+                    $expectedHash = if ($AcceptancePhase -eq 'NativeQuestResume') { $resumeContentHash }
+                        elseif ($output -cmatch '(?m)^New quest campaign identity: ([0-9a-fA-F]{64})\r?$') { $Matches[1] }
+                    if (!$expectedHash -or $expectedHash -ceq $baseHash -or $contentHash -cne $expectedHash) {
+                        throw 'The native Town host loaded a different content identity than the selected quest campaign.'
+                    }
+                }
+            }
             return [pscustomobject]@{ Process = $serverProcess; Port = $actualPort; ContentHash = $contentHash; RulesetHash = $rulesetHash; Mode = $gameMode; Persistence = $persistence }
         } catch {
             if ($null -ne $serverProcess) {

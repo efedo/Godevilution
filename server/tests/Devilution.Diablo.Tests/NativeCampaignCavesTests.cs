@@ -26,7 +26,7 @@ public sealed class NativeCampaignCavesTests
         NativeCampaignSetLevelsTests.WriteSetLevelAssets(profile.ProfileDirectory);
         NativeSetupBuilder.WriteCathedralQuestPack(profile.ProfileDirectory, ReadQuestAsset, Speech, includeCaves: true);
         var source = HellRoutingTestFixture.Content.Manifest;
-        var ordinary = profile.Bind(new(source.Id, source.Version, source.Packs.Select(WithQuestFootprints)), qualifyGameSeed: seed).Manifest;
+        var ordinary = profile.Bind(new(source.Id, source.Version, source.Packs.Select(pack => WithQuestFootprints(pack))), qualifyGameSeed: seed).Manifest;
         var footprints = ordinary.Packs.SelectMany(pack => pack.Tables).Single(table =>
             Path.GetFileName(table.SourcePath) == "native-rogue-l1-inventory.tsv");
         Assert.Contains(footprints.Rows, row => row.RequiredInt32("native_item_index") == 31);
@@ -312,22 +312,23 @@ public sealed class NativeCampaignCavesTests
     private static DiabloContentActivation Activate(uint seed, NativeQuestMode? mode)
     {
         var source = CavesRunTestFixture.Content.Manifest;
-        var packs = source.Packs.Select(WithQuestFootprints).Append(QuestPack).ToArray();
+        var packs = source.Packs.Select(pack => WithQuestFootprints(pack)).Append(QuestPack).ToArray();
         return new DiabloContentBootstrap(DiabloSimulationFactory.Instance,
             AuthoritativeQuestPoolSelectionOrder.LegacyQuestIdSortedV1, enableCaves: true)
             .ActivateNativeTownClass(ComposedContent.Compose(new(source.Id, source.Version, packs)), 0, seed,
                 DiabloGameMode.SinglePlayer, mode);
     }
 
-    private static ContentPack WithQuestFootprints(ContentPack pack)
+    internal static ContentPack WithQuestFootprints(ContentPack pack,
+        params (int Index, int Width, int Height)[] additional)
     {
         var footprints = pack.Tables.SingleOrDefault(table => table.SourcePath.EndsWith("native-rogue-l1-inventory.tsv", StringComparison.Ordinal));
         if (footprints is null) return pack;
         // Match the published Diablo footprint rows for quest items. The Hellfire-only Bovine Plate has no row.
         (int Index, int Width, int Height)[] requested = [(6, 2, 3), (12, 2, 3), (13, 2, 2),
-            (16, 2, 3), (17, 2, 2), (18, 1, 1), (19, 2, 2), (20, 1, 1), (31, 1, 3)];
+            (16, 2, 3), (17, 2, 2), (18, 1, 1), (19, 2, 2), (20, 1, 1), (AuthoritativeCavesQuests.GriswoldEdgeItem, 1, 3)];
         var rows = NativeShrineTestFixture.CreateCathedralMetadata().Items.Catalog.Items;
-        var added = requested.Where(item => !footprints.Rows.Any(row => row.RequiredInt32("native_item_index") == item.Index));
+        var added = requested.Concat(additional).Where(item => !footprints.Rows.Any(row => row.RequiredInt32("native_item_index") == item.Index));
         var table = TsvTable.Parse(footprints.SourcePath, footprints.ToCanonicalTsv()
             + string.Concat(added.Select(item => $"{item.Index}\t{rows.Single(row => row.NativeItemIndex == item.Index).CursorGraphic + 12}"
                 + $"\t{item.Width * 28}\t{item.Height * 28}\t{item.Width}\t{item.Height}\n")));

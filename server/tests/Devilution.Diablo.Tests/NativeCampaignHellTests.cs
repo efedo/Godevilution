@@ -307,6 +307,10 @@ public sealed class NativeCampaignHellTests
         Assert.Null(world.NativePopulationForLevel(13)!.HellArmory);
         old.Resume();
         Assert.Null(old.Simulation.WorldState.NativePopulationForLevel(13)!.HellArmory);
+        var edge = old.Simulation.Items!.GetRequired(AuthoritativeCavesQuests.GriswoldEdgeStableId);
+        Assert.Equal(mode is null ? 32 : AuthoritativeCavesQuests.GriswoldEdgeItem, edge.NativeItemIndex);
+        if (mode is not null)
+            Assert.Equal((61, 1, 3), (edge.NativeCursorGraphic, edge.InventoryWidth, edge.InventoryHeight));
     }
 
     [Fact]
@@ -345,14 +349,18 @@ public sealed class NativeCampaignHellTests
                 [.. ordinary.Packs, NativeCampaignContent.RetainedQuestPacks(current).First()]);
 
             var (world, hero) = BuiltInAuthoritativeGameHostAdapters.SelectSessionContent(
-                ordinary, root, AuthoritativeQuestMode.Pooled, savedWorldHash: null, importedHeroHash: saved.Sha256);
+                ordinary, root, AuthoritativeQuestMode.Pooled, savedWorldHash: null, importedHeroHash: saved.Sha256,
+                out var newCampaignHash);
             Assert.Equal(saved.Sha256, hero!.Sha256);
             Assert.NotEqual(saved.Sha256, world.Sha256);
+            Assert.Equal(new ContentManifest(ordinary.Id, ordinary.Version, [.. ordinary.Packs, current]).Sha256, newCampaignHash);
+            Assert.Equal(newCampaignHash, world.Sha256);
             Assert.Contains(world.Packs.SelectMany(pack => pack.Tables), table => table.SourcePath == NativeCampaignContent.HellSpeechTable);
 
             var (loaded, _) = BuiltInAuthoritativeGameHostAdapters.SelectSessionContent(
-                ordinary, root, null, savedWorldHash: saved.Sha256, importedHeroHash: null);
+                ordinary, root, null, savedWorldHash: saved.Sha256, importedHeroHash: null, out var resumedCampaignHash);
             Assert.Equal(saved.Sha256, loaded.Sha256);
+            Assert.Null(resumedCampaignHash);
             var (off, retainedHero) = BuiltInAuthoritativeGameHostAdapters.SelectSessionContent(
                 ordinary, root, null, savedWorldHash: null, importedHeroHash: saved.Sha256);
             Assert.Same(ordinary, off);
@@ -379,25 +387,12 @@ public sealed class NativeCampaignHellTests
         var packs = source.Packs.Select(value => value.Id switch {
             AuthoritativeCatacombsPopulationMetadata.ProfileSidecarPackId => CampaignCatacombs.Value,
             AuthoritativeHellPopulationMetadata.ProfileSidecarPackId => HellMetadataTestFixture.QuestRoutingMetadata.ToProfileSidecar(),
-            _ => WithQuestFootprints(value),
+            _ => NativeCampaignCavesTests.WithQuestFootprints(value, (VeilOfSteel, 2, 2), (GoldenElixir, 1, 1)),
         }).Append(pack).ToArray();
         return new DiabloContentBootstrap(DiabloSimulationFactory.Instance,
             AuthoritativeQuestPoolSelectionOrder.LegacyQuestIdSortedV1, enableCaves: true, enableHell: true)
             .ActivateNativeTownClass(ComposedContent.Compose(new(source.Id, source.Version, packs)), 0, seed,
                 DiabloGameMode.SinglePlayer, mode);
-    }
-
-    private static ContentPack WithQuestFootprints(ContentPack pack)
-    {
-        var footprints = pack.Tables.SingleOrDefault(table => table.SourcePath.EndsWith("native-rogue-l1-inventory.tsv", StringComparison.Ordinal));
-        if (footprints is null) return pack;
-        var rows = NativeShrineTestFixture.CreateCathedralMetadata().Items.Catalog.Items;
-        int[] requested = [6, 12, 13, 14, 15, 16, 17, 18, 19, 20, 32];
-        var added = requested.Where(index => !footprints.Rows.Any(row => row.RequiredInt32("native_item_index") == index));
-        var table = TsvTable.Parse(footprints.SourcePath, footprints.ToCanonicalTsv()
-            + string.Concat(added.Select(index => $"{index}\t{rows.Single(item => item.NativeItemIndex == index).CursorGraphic + 12}\t28\t28\t1\t1\n")));
-        return new(pack.Id, pack.Version, pack.Tables.Select(value => value == footprints ? table : value).ToArray(),
-            pack.Dependencies, pack.Overlays, pack.Schema, pack.DependencyConstraints, pack.Assets);
     }
 
     private sealed class Campaign

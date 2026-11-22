@@ -150,7 +150,8 @@ internal static class Program
         var savedWorldHash = existingCohort?.Identity.ContentManifestHash;
         var importedHeroHash = menuHost is { Load: false } ? menuSave?.Document.Identity.ContentManifestHash : null;
         var (contentManifest, heroContent) = BuiltInAuthoritativeGameHostAdapters.SelectSessionContent(
-            ordinaryContent, options.CathedralQuestContentRoot, options.QuestMode, savedWorldHash, importedHeroHash);
+            ordinaryContent, options.CathedralQuestContentRoot, options.QuestMode, savedWorldHash, importedHeroHash,
+            out var newCampaignHash);
         var saveStore = options.UseCohortPersistence ? null : new AuthoritativeSaveStore(options.SaveRoot);
         var worldSeedStore = cohortStore is null
             ? new AuthoritativeWorldSeedStore(options.SaveRoot)
@@ -311,6 +312,10 @@ internal static class Program
         }
         foreach (var diagnostic in modulePlan.Diagnostics)
             Console.WriteLine($"Module {diagnostic.ModuleId}: {diagnostic.Message}");
+        if (options.QuestMode is not null || contentManifest != ordinaryContent)
+            Console.WriteLine($"Base content identity: {ordinaryContent.Sha256}");
+        if (newCampaignHash is not null)
+            Console.WriteLine($"New quest campaign identity: {newCampaignHash}");
         Console.WriteLine($"Content manifest: {contentManifest.Sha256}");
         Console.WriteLine($"Ruleset identity: {ruleset.CombinedSha256}");
         Console.WriteLine($"Protocol schema: {options.ProtocolSchemaVersion}");
