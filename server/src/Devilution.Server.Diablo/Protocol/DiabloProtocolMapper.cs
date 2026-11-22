@@ -167,6 +167,7 @@ internal static partial class DiabloProtocolMapper
             Tick = source.Tick,
             RandomState = source.RandomState,
             VictoryTriggered = source.VictoryTriggered,
+            NativeDiabloEndingTick = source.NativeDiabloEndingTick,
             Difficulty = ToProtocolDifficulty(source.Difficulty),
             NativeTownCatalogFingerprint = source.NativeTownCatalogFingerprint,
         };
@@ -551,7 +552,9 @@ internal static partial class DiabloProtocolMapper
                     projectile.Behavior,
                     projectile.DamageType,
                     projectile.NativeMissileId),
-                NativeMissileId = projectile.NativeMissileId ?? string.Empty,
+                // Boom already has a wire behavior and native graphic. The owner id is cohort-only.
+                NativeMissileId = projectile.NativeMonsterMissile?.Kind == AuthoritativeNativeMonsterMissileKind.DiabloApocalypseBoom
+                    ? string.Empty : projectile.NativeMissileId ?? string.Empty,
                 NativeAnimation = ProjectMissileAnimation(projectile.NativeAnimation),
                 PresentationKind = projectile.NativeDrawFlag == false ? ProjectilePresentationKind.Hidden : ResolveProjectilePresentationKind(
                     projectile.Behavior,
@@ -1563,6 +1566,7 @@ internal static partial class DiabloProtocolMapper
                 corpse.PositionX,
                 corpse.PositionY) { NativeArt = ReadNativeCorpseArt(corpse), Animation = ReadNativeCorpseAnimation(corpse) }).ToArray(),
             VictoryTriggered = source.VictoryTriggered,
+            NativeDiabloEndingTick = source.NativeDiabloEndingTick,
             Difficulty = FromProtocolDifficulty(source.Difficulty),
             ActiveWorldMutationIds = source.ActiveWorldMutationIds.ToArray(),
             MaterializedProceduralLevelIds = source.MaterializedProceduralLevelIds.ToArray(),

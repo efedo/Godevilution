@@ -90,7 +90,7 @@ function Resolve-NativeDepthJourneySection([string]$Section, [uint32]$Target, [b
         $FirstFight, $ExplicitFirstFight, $Sarc, $Door, $Shrine, $Theme)
 }
 # Hell quests enter through the native Hell warp and require both deep profile inputs.
-if ($QuestStage -in @('Hell', 'Betrayer') -and !$Section) { $Section = 'Hell' }
+if ($QuestStage -in @('Hell', 'Betrayer', 'Diablo') -and !$Section) { $Section = 'Hell' }
 # Town Smoke uses the standard Cathedral test hero and does not stage deeper server content.
 if ($TownSmoke) {
     $Section = 'Cathedral'

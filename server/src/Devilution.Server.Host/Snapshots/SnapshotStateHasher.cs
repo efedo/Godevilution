@@ -16,6 +16,10 @@ public static class SnapshotStateHasher
             hasher.AppendString("godevilution-victory-v1");
             hasher.AppendBool(true);
         }
+        if (snapshot.NativeDiabloEndingTick != 0) {
+            hasher.AppendString("godevilution-native-diablo-ending-v1");
+            hasher.AppendUInt64(snapshot.NativeDiabloEndingTick);
+        }
         if (snapshot.Difficulty != GameDifficulty.Unspecified
             && snapshot.Difficulty != GameDifficulty.Normal) {
             hasher.AppendString("godevilution-game-difficulty-v1");

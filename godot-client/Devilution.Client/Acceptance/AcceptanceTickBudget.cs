@@ -15,8 +15,11 @@ internal static class AcceptanceTickBudget
     public const double MinimumStageWallSeconds = 3;
     internal const int HellQuestStageSeconds = 600;
 
+    internal const int DiabloQuestFloorSeconds = 420;
+
     internal static int QuestRunWallSeconds(string? stage)
-        => string.Equals(stage, "Hell", StringComparison.OrdinalIgnoreCase) ? HellQuestStageSeconds + 60 : 40;
+        => string.Equals(stage, "Diablo", StringComparison.OrdinalIgnoreCase) ? 1740
+            : string.Equals(stage, "Hell", StringComparison.OrdinalIgnoreCase) ? HellQuestStageSeconds + 60 : 40;
 
     /** Setup rounds private speech up to one native tick. Allow an extra five game seconds for admission and departure. */
     internal static double NativeSpeechCompletionSeconds(double duration)

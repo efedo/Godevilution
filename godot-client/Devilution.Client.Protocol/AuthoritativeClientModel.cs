@@ -306,6 +306,7 @@ public sealed partial class AuthoritativeClientModel
                 if (!Devilution.Protocol.NativeSetLevelPresentation.IsValid(@object, message.Snapshot.LevelGeometry))
                     throw new InvalidDataException("Invalid set-level object ownership.");
             }
+            AuthoritativeNativeDiabloVictoryState.Validate(message.Snapshot);
             AuthoritativeNativeTrapFiringState.Validate(message.Snapshot.Objects, message.Snapshot.Tick);
             foreach (var projectile in message.Snapshot.Projectiles) {
                 ValidateEntityId(entityIds, projectile.EntityId);

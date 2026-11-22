@@ -1,0 +1,81 @@
+using Devilution.Client.Protocol;
+using Devilution.Protocol.V1;
+using Godot;
+
+namespace Devilution.Client.Acceptance;
+
+public partial class SessionAcceptance
+{
+    private async Task VerifyNativeCampaignDiabloAsync(Main main, string directory, string phase, Evidence? previous)
+    {
+        const uint questId = 3006, sealType = 28, floor = NativeDiabloPresentation.Level;
+        const int nativeSealCount = 4;
+        var identity = main.ObservedIdentity!;
+        var warrior = Hero();
+        if (previous is null) {
+            Require(warrior.LevelId == 0, "The Diablo campaign must start in Town.");
+            await VerifyNativeBetrayerAsync(main, directory, phase, previous: null, continueToL16: true);
+            Require(Hero().LevelId == floor, "The Betrayer pentagram did not admit the Diablo journey to L16.");
+
+            using var stage = NativeObjectStage(new AcceptanceStageBudget("Diablo seals and fight", AcceptanceTickBudget.DiabloQuestFloorSeconds));
+            var pending = Seals().Where(value => !value.Activated).ToDictionary(value => value.EntityId);
+            Require(pending.Count == nativeSealCount, "L16 did not start with all four native seals.");
+            while (pending.Count > 0) {
+                var operated = false;
+                foreach (var candidate in pending.Values.OrderBy(value => NativeDistance(Hero().PositionX, Hero().PositionY,
+                             value.PositionX, value.PositionY)).ToArray()) {
+                    try {
+                        await MoveAdjacentToNativePosition(main, _ => candidate, ResolveObstruction(main, candidate));
+                    } catch (InvalidOperationException failure) when (failure is not NativeWarriorRetreatException && Hero().Life > 0) {
+                        GD.Print($"L16 seal {candidate.EntityId} is not reachable yet: {failure.Message}");
+                        continue;
+                    }
+                    var sequence = main.ObservedLastQueuedSequence;
+                    await ClickWorld(main, candidate.PositionX, candidate.PositionY);
+                    await AcceptedObjectOperationAndSettled(main, sequence, candidate.EntityId, "Operate the L16 seal");
+                    var current = Seals().Single(value => value.EntityId == candidate.EntityId);
+                    Require(current.Activated && current.AnimationFrame == candidate.AnimationFrame + 1,
+                        $"L16 seal {candidate.EntityId} did not change to its native activated frame.");
+                    pending.Remove(candidate.EntityId);
+                    operated = true;
+                    break;
+                }
+                Require(operated, "None of the remaining native L16 seals was reachable.");
+            }
+            var boss = Snapshot().Monsters.Single(value => value.LevelId == floor
+                && value.HasNativeMonsterType && value.NativeMonsterType == NativeDiabloPresentation.MonsterType);
+            var attacks = 0;
+            for (var round = 0; !Snapshot().VictoryTriggered && round < 4 && attacks < NativeWarriorAttacksPerFloor; round++) {
+                var (_, used) = await AttackNativeWarriorTargetAsync(main, floor, boss.EntityId, NativeWarriorAttacksPerFloor - attacks);
+                attacks += used;
+            }
+            Require(Snapshot().VictoryTriggered && NativeDiabloPresentation.DyingBoss(Snapshot(), floor)?.EntityId == boss.EntityId,
+                "The Warrior did not defeat native Diablo.");
+            await Until(() => Snapshot().Tick >= Snapshot().NativeDiabloEndingTick && Hero().CombatMode == PlayerCombatMode.Quit,
+                "The host did not finish the native Diablo death sequence.", 15);
+        } else {
+            Require(identity.ContentManifestHash == previous.ContentHash && identity.RulesetIdentityHash == previous.RulesetHash
+                && warrior.EntityId == previous.EntityId && warrior.LevelId == previous.LevelId
+                && warrior.PositionX == previous.X && warrior.PositionY == previous.Y && main.ObservedLastQueuedSequence == previous.Sequence,
+                "The fresh host changed the Diablo checkpoint before input.");
+        }
+
+        warrior = Hero();
+        Require(warrior.LevelId == floor && warrior.DiabloKillLevel >= 1
+            && Snapshot().NativeDiabloEndingTick > 0 && Snapshot().Tick >= Snapshot().NativeDiabloEndingTick
+            && Snapshot().Quests.Single(value => value.QuestId == questId).Completed
+            && Seals().ToArray() is { Length: nativeSealCount } seals && seals.All(value => value.Activated),
+            "The ending boundary, Diablo kill rank or activated seals were missing.");
+        WriteEvidence(directory, phase.ToLowerInvariant() + ".json", new {
+            Passed = true, Mode = identity.GameMode.ToString(), ContentHash = identity.ContentManifestHash,
+            RulesetHash = identity.RulesetIdentityHash, EntityId = warrior.EntityId, ClassId = warrior.CharacterClassId,
+            warrior.LevelId, X = warrior.PositionX, Y = warrior.PositionY, Sequence = main.ObservedLastQueuedSequence,
+            warrior.DiabloKillLevel, Snapshot().NativeDiabloEndingTick,
+        });
+
+        Snapshot Snapshot() => main.ObservedSnapshot!;
+        PlayerSnapshot Hero() => Snapshot().Players.Single();
+        IEnumerable<ObjectSnapshot> Seals() => Snapshot().Objects.Where(value => value.LevelId == floor
+            && value.NativeObjectId == sealType && value.QuestId == questId);
+    }
+}

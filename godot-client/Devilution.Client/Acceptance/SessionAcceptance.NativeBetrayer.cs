@@ -7,7 +7,8 @@ namespace Devilution.Client.Acceptance;
 
 public partial class SessionAcceptance
 {
-    private async Task VerifyNativeBetrayerAsync(Main main, string directory, string phase, Evidence? previous)
+    private async Task VerifyNativeBetrayerAsync(Main main, string directory, string phase, Evidence? previous,
+        bool continueToL16 = false)
     {
         const uint questId = NativeSetLevelPresentation.BetrayerQuestId;
         const uint lair = NativeSetLevelPresentation.BetrayerLevelId;
@@ -50,6 +51,11 @@ public partial class SessionAcceptance
                     "A Book of Vileness did not phase the player to its native alcove.");
             }
             VerifyPeacefulLair();
+            if (continueToL16) {
+                await DefeatLairAsync();
+                await ReturnThroughPentagramAsync();
+                return;
+            }
             step = "before-greeting";
         } else {
             Require(identity.ContentManifestHash == previous.ContentHash && identity.RulesetIdentityHash == previous.RulesetHash
@@ -60,27 +66,10 @@ public partial class SessionAcceptance
                 VerifyPeacefulLair();
                 Require(View().Objects.Count(value => value.LevelId == lair && value.NativeObjectId == 25 && value.Activated) == 2,
                     "Fresh-host resume lost a Book of Vileness operation.");
-                var events = main.ObservedRecentEventSequenceEnd;
-                await WalkTo(35, 36, phaseDestination: (35, 46));
-                await Until(() => main.ObservedRecentEventSequenceEnd > events
-                    && main.ObservedRecentEvents.Any(value => value.Dialogue is { QuestId: questId, MessageId: 35 }),
-                    "Lazarus did not speak his native greeting.", 30);
-                await Until(() => Quest().Variable1 == 6 && Monster(4).DialogueMessageId == 0,
-                    "Lazarus did not open the fight after his greeting.", 30);
-                foreach (var unique in new uint[] { 4, 5, 6 })
-                    await DefeatNativeCampaignUnique(main, lair, unique);
-                Require(Quest().Completed && Warp(lair, exit).Available, "Defeating Lazarus did not open the return portal.");
+                await DefeatLairAsync();
                 step = "after-kill";
             } else {
-                Require(Quest().Variable1 == 7 && Warp(lair, exit).Available
-                    && View().Monsters.All(value => value.LevelId != lair || !value.HasNativeUniqueType
-                        || value.NativeUniqueType is not (4 or 5 or 6) || !value.Alive),
-                    "The second fresh host lost the lair victory or its return portal.");
-                var route = Warp(lair, exit);
-                await TravelCathedralRoute(main, directory, exit, 15, stopEarly: false, minimumDistinctPositions: 1);
-                Require((Hero().PositionX, Hero().PositionY) == (route.TargetX, route.TargetY) && Gate().Available,
-                    "Lazarus's portal did not return to the native L15 tile or unlock the pentagram.");
-                await TravelCathedralRoute(main, directory, Gate().WarpId, 16, stopEarly: false, minimumDistinctPositions: 1);
+                await ReturnThroughPentagramAsync();
                 step = "pentagram";
             }
         }
@@ -118,6 +107,33 @@ public partial class SessionAcceptance
                 "The native lair left its peaceful phase before both books and the middle circle.");
             foreach (var unique in new uint[] { 4, 5, 6 })
                 Require(Monster(unique).DialogueMessageId == 35, $"The Betrayer actor {unique} was already hostile.");
+        }
+
+        async Task DefeatLairAsync()
+        {
+            var events = main.ObservedRecentEventSequenceEnd;
+            await WalkTo(35, 36, phaseDestination: (35, 46));
+            await Until(() => main.ObservedRecentEventSequenceEnd > events
+                && main.ObservedRecentEvents.Any(value => value.Dialogue is { QuestId: questId, MessageId: 35 }),
+                "Lazarus did not speak his native greeting.", 30);
+            await Until(() => Quest().Variable1 == 6 && Monster(4).DialogueMessageId == 0,
+                "Lazarus did not open the fight after his greeting.", 30);
+            foreach (var unique in new uint[] { 4, 5, 6 })
+                await DefeatNativeCampaignUnique(main, lair, unique);
+            Require(Quest().Completed && Warp(lair, exit).Available, "Defeating Lazarus did not open the return portal.");
+        }
+
+        async Task ReturnThroughPentagramAsync()
+        {
+            Require(Quest().Variable1 == 7 && Warp(lair, exit).Available
+                && View().Monsters.All(value => value.LevelId != lair || !value.HasNativeUniqueType
+                    || value.NativeUniqueType is not (4 or 5 or 6) || !value.Alive),
+                "The lair victory or its return portal was missing.");
+            var route = Warp(lair, exit);
+            await TravelCathedralRoute(main, directory, exit, 15, stopEarly: false, minimumDistinctPositions: 1);
+            Require((Hero().PositionX, Hero().PositionY) == (route.TargetX, route.TargetY) && Gate().Available,
+                "Lazarus's portal did not return to the native L15 tile or unlock the pentagram.");
+            await TravelCathedralRoute(main, directory, Gate().WarpId, 16, stopEarly: false, minimumDistinctPositions: 1);
         }
 
         async Task WalkTo(int x, int y, (int X, int Y)? phaseDestination = null)

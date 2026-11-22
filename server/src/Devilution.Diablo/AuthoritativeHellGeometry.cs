@@ -8,17 +8,28 @@ public sealed record AuthoritativeHellGeometry(
 
 public static class AuthoritativeHellGeometryMaterializer
 {
-    // objects.cpp ObjChangeMap copies from the replacement layer with inclusive end coordinates.
     internal static AuthoritativeLevel OpenArmory(AuthoritativeHellPopulationResult fresh)
+        => ChangeMap(fresh.Geometry.Level.LevelId, fresh.Geometry.GenerationResult, fresh.Metadata,
+            fresh.Geometry.Level.StableSymbol, [fresh.Geometry.GenerationResult.SetPiece]);
+
+    internal static AuthoritativeLevel OpenDiabloQuads(uint levelId, AuthoritativeDiabloQuads quads,
+        string symbol, IReadOnlyList<AuthoritativeHellRectangle> ranges)
     {
-        var closed = fresh.Geometry.GenerationResult;
-        var area = closed.SetPiece;
-        var opened = closed.MegaTiles.ToArray();
-        for (var y = area.Y; y <= area.Y + area.Height; y++)
-            for (var x = area.X; x <= area.X + area.Width; x++)
-                opened[y * 40 + x] = closed.ReplacementMegaTiles[y * 40 + x];
-        var geometry = Materialize(fresh.Geometry.Level.LevelId, closed with { MegaTiles = opened },
-            fresh.Metadata, fresh.Geometry.Level.StableSymbol).Level;
+        var opened = ChangeMap(levelId, quads.Layout, quads.Metadata, symbol, ranges);
+        return AuthoritativeCathedralDoors.CopyLevel(opened,
+            vision: opened.NativeVisionBlockedCells.Concat(opened.NativePieceCollisionCells).Distinct());
+    }
+
+    // objects.cpp ObjChangeMap copies from the replacement layer with inclusive end coordinates.
+    private static AuthoritativeLevel ChangeMap(uint levelId, AuthoritativeHellGenerationResult layout,
+        AuthoritativeHellPopulationMetadata metadata, string symbol, IReadOnlyList<AuthoritativeHellRectangle> ranges)
+    {
+        var opened = layout.MegaTiles.ToArray();
+        foreach (var area in ranges)
+            for (var y = area.Y; y <= area.Y + area.Height; y++)
+                for (var x = area.X; x <= area.X + area.Width; x++)
+                    opened[y * 40 + x] = layout.ReplacementMegaTiles[y * 40 + x];
+        var geometry = Materialize(levelId, layout with { MegaTiles = opened }, metadata, symbol).Level;
         return AuthoritativeCathedralDoors.CopyLevel(geometry, special: [], automapTiles: opened);
     }
 

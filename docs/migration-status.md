@@ -1,7 +1,7 @@
 # Godevilution Working Status and Memory
 
-As of 2026-11-20 on master `37dbf26b7`. Native art, sound and music, and original menu options are implemented.
-Caves and Hell user exit playtests remain open. Test-suite consolidation is done; the base-game quest campaign is next in the [work plan](work-plan.md).
+Native art, sound, music and original menu options are implemented. Native New Game enables the base-game quest campaign by default with setup schema 25.
+Caves and Hell user exit playtests remain open. Test-suite consolidation is done. Quest milestone journeys are tracked in the [work plan](work-plan.md).
 
 This file contains current facts, unresolved limits and session memory. It is
 revised in place. Git history preserves superseded versions; do not add archive
@@ -25,7 +25,7 @@ copies, per-run diaries or repeated verification transcripts here.
   C1 persists display and HUD preferences alongside them. The host authorizes single-player speed.
   Normal windowed launches migrate staged settings when no user file exists. Windowed clients merge individual edits
   into versioned `user://settings.cfg`, retaining legacy keys. Shift+Alt saves the Ground Labels preference.
-  Walking volume controls B3 footsteps. Run-in-Town, friendly-fire, quest and pickup rules await host support.
+  Walking volume controls B3 footsteps. Run-in-Town, friendly-fire and pickup rules await host support.
 - C2 supplies temporary roster, difficulty, host/join and game menus. A local single-player Save Game captures the
   authoritative cohort and viewer map. Load starts a fresh host from that save, and New Game retains the saved hero.
   Multiplayer saves heroes and stash between local games and between dedicated hosts in a configured trust group.
@@ -118,8 +118,8 @@ Godot presentation client remain unfinished. The server does not require MPQs.
   residents, retain separate 112x112 fine/special and 40x40 coarse/protected
   channels in v11, and validate detached mutation replay without advancing shared
   RNG. Both headless pairs pass Smith/Pepin controls and full checkpoint retention.
-  This is Original Diablo single-player Normal with quests disabled; exact NPC
-  initialization/animation phase, complete vendor stock and quest-enabled Town remain open.
+  These checks cover Original Diablo single-player Normal with quests disabled. Exact NPC
+  initialization and animation phase and complete vendor stock remain open.
 - Original Town residents now have immutable 11-instance projection, optional
   native CEL/PAL import and isometric drawing. All 248 frames and prepared native
   frame-order/delay traces compare exactly; both headless class pairs cover all
@@ -143,8 +143,8 @@ meaningful delivered changes. There is no calibrated overall percentage.
 | --- | --- | --- |
 | M0: Launch and acceptance | Partial | Normal native profile launch, scoped transport, cohort recovery and shutdown checks pass. C++ compatibility-client cold resume after movement and broader platform, fault and budget coverage remain open. |
 | M1: Usable Godot loop | Partial | Windowed Release capture verifies the native panels, audio, menus and Town-to-Cathedral flow through death/restart and exit. Broader class, quest, service and multiplayer acceptance remains open. |
-| M2: Native world | Partial | Quest-disabled Cathedral, Catacombs, Caves and Hell generate, populate and route through L16. Caves/Hell user exit playtests, quests and set levels remain open. Hellfire is out of scope. |
-| M3: Base campaign | Partial | Many gameplay systems and native comparisons exist. Complete supported campaigns, final encounters, classes/difficulties and campaign-wide multiplayer retention are unproved or incomplete. |
+| M2: Native world | Partial | Native Cathedral, Catacombs, Caves, Hell and base quest set levels generate, populate and route through L16. Caves and Hell user exit playtests remain open. Hellfire is out of scope. |
+| M3: Base campaign | Partial | The native campaign reaches Diablo, the class ending and durable victory. Live quest journeys, class and difficulty coverage and campaign-wide multiplayer retention remain open. |
 | M4: Release client and operation | Partial | Private art and audio packs, scoped Release presentation and packaging foundations exist. Matched rendering, input/accessibility, clean installs and release performance/soaks remain open. |
 | M5: Legacy retirement | Partial | Authoritative execution is Lua-free. Production C++/SDL retirement and physical Lua removal still depend on replacement and compatibility closure. |
 
@@ -158,7 +158,7 @@ Passing a scoped test or adding a schema version does not close a milestone.
 - Legacy native profiles admit canonical Rogue; class-bound profiles admit
   Warrior/Sorcerer in single-player Normal. Remaining classes, modes,
   difficulties and full campaigns stay open. See item 1.
-- Native quest campaigns support the Cathedral, Catacombs, Caves and the three Q4 set levels. Hell quests and the set-level journeys remain open. See inventory areas 5 and 7.
+- The native quest campaign includes the Betrayer route to L16, Diablo's ending and a retained kill rank. Live quest journeys remain open. See inventory areas 5 and 7.
 - Catacombs generation, population, actors, doors, items and native missiles are active in the
   default profile (2.1–2.6). Since 2.2a the server run
   descends to L8 and saves it (format 12, written as compact format 13). The headless

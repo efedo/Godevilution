@@ -1297,6 +1297,7 @@ public sealed partial class DiabloSimulation
         combatCommands.RestoreCohortAllocators(state.Allocators.CombatCommand);
         nextGeneratedMonsterEntityId = state.Allocators.NextGeneratedMonsterEntityId;
         WorldState.VictoryTriggered = state.VictoryTriggered;
+        WorldState.NativeDiabloEndingTick = state.NativeDiabloEndingTick;
         WorldState.RestoreCohortInfrastructure(state.WorldInfrastructure);
         WorldState.RestoreNativeTown(state.NativeTown);
         WorldState.RestoreCathedralDoors(state.CathedralDoors, state.Objects);
@@ -1462,6 +1463,7 @@ public sealed partial class DiabloSimulation
             Geometry: WorldState.World?.CaptureGeometryState(),
             WorldInfrastructure: infrastructure) {
             NativeTown = WorldState.CaptureNativeTown(deferredValidations),
+            NativeDiabloEndingTick = WorldState.NativeDiabloEndingTick,
             CathedralDoors = WorldState.CaptureCathedralDoors(deferredValidations),
             CathedralItems = WorldState.CaptureCathedralItems(deferredValidations),
             NativeSarcophagi = WorldState.HasNativeProgression || WorldState.HasNativeSarcophagusMutations || hasNativeBarrelState

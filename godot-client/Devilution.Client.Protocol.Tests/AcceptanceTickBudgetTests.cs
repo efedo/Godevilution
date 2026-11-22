@@ -116,6 +116,7 @@ public sealed class AcceptanceTickBudgetTests
         Assert.True(AcceptanceTickBudget.StageExpired(budget, 18, 200, 1000, 1000));
 
         Assert.Equal(660, AcceptanceTickBudget.QuestRunWallSeconds("Hell"));
+        Assert.Equal(1740, AcceptanceTickBudget.QuestRunWallSeconds("Diablo"));
         Assert.Equal(40, AcceptanceTickBudget.QuestRunWallSeconds("Town"));
     }
 

@@ -357,6 +357,9 @@ public partial class WorldPresentation : Node2D
         PlayerSnapshot? localPlayer)
     {
         var size = GetParent() is Control frame ? frame.Size : GetViewportRect().Size;
+        if (NativeDiabloPresentation.Camera(snapshot, localPlayer) is { } finale)
+            return AuthoritativeWorldViewport.Create(Math.Max(1, Mathf.RoundToInt(size.X)), Math.Max(1, Mathf.RoundToInt(size.Y)),
+                level.Width, level.Height, finale.X, finale.Y, TileSize);
         if (localPlayer is not null && localVisualPosition.HasValue)
             return localMovement.FallbackViewport(Math.Max(1, Mathf.RoundToInt(size.X)),
                 Math.Max(1, Mathf.RoundToInt(size.Y)), level.Width, level.Height, TileSize);

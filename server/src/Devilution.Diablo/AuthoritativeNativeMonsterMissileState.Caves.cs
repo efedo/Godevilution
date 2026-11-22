@@ -14,6 +14,7 @@ public sealed partial record AuthoritativeNativeMonsterMissileState
             StartX = p.StartX, StartY = p.StartY, TraveledX = p.TraveledX, TraveledY = p.TraveledY,
             VelocityX = p.VelocityX, VelocityY = p.VelocityY, OriginalDirection = p.OriginalDirection,
             PathIndex = p.PathIndex, PathTicks = p.PathTicks, Speed = p.Speed, ImpactLifetime = 0,
+            ApocalypseHit = Kind == AuthoritativeNativeMonsterMissileKind.DiabloApocalypseBoom && p.ApocalypseHit,
             NativeMonsterMissile = this,
         };
         if (p != canonical) throw new InvalidDataException("A native monster missile contains unrelated spell state.");

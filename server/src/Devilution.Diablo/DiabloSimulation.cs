@@ -1385,7 +1385,7 @@ public sealed partial class DiabloSimulation
     {
         ArgumentNullException.ThrowIfNull(players);
         if (WorldState.VictoryTriggered)
-            return [];
+            return combatCommands.AdvanceNativeDiabloEnding(tick, players);
         foreach (var participant in players) {
             ConfigurePlayer(participant);
             worldCommands.EnsureLevelEntryState(participant.LevelId);
@@ -1412,7 +1412,7 @@ public sealed partial class DiabloSimulation
         ArgumentNullException.ThrowIfNull(players);
         ArgumentNullException.ThrowIfNull(executeCommands);
         if (WorldState.VictoryTriggered) {
-            var victoryEvents = new List<DiabloDirectedGameplayEvent>();
+            var victoryEvents = new List<DiabloDirectedGameplayEvent>(combatCommands.AdvanceNativeDiabloEnding(tick, players));
             foreach (var participant in players) {
                 var callbackEvents = executeCommands(participant)
                     ?? throw new InvalidOperationException(

@@ -395,7 +395,7 @@ public sealed partial class DiabloCohortCodec
 
     /** Older schemas refuse even explicitly written default C2 fields. */
     private static bool IsCatacombsActorField(Type type, string name) =>
-        type == typeof(DiabloCohortState) && name == nameof(DiabloCohortState.NativeCatacombs)
+        type == typeof(DiabloCohortState) && name is nameof(DiabloCohortState.NativeCatacombs) or nameof(DiabloCohortState.NativeDiabloEndingTick)
         || type == typeof(DiabloNativeFloorEntry)
             && name is nameof(DiabloNativeFloorEntry.CatacombsLifeQ6) or nameof(DiabloNativeFloorEntry.CatacombsEntry)
         || type == typeof(AuthoritativeNativeMeleeCursor)
@@ -576,6 +576,7 @@ public sealed partial class DiabloCohortCodec
                 || IsOptionalNativeShrineField(type, name)
                 || IsOptionalNativeCorpseField(type, name)
                 || IsOptionalNativeCavesField(type, name)
+                || IsOptionalDiabloEndingField(type, name)
                 || IsOptionalStoreField(type, name)
                 || type == typeof(DiabloNativeProgressionCheckpoint) && name == nameof(DiabloNativeProgressionCheckpoint.QuestMode)
                 || type == typeof(AuthoritativeNativeAiVars) && name is nameof(AuthoritativeNativeAiVars.PathCount) or nameof(AuthoritativeNativeAiVars.LastSeenEnemy)
@@ -585,6 +586,9 @@ public sealed partial class DiabloCohortCodec
     private static bool IsOptionalStoreField(Type type, string name)
         => type == typeof(DiabloStoreCatalogState) && name == nameof(DiabloStoreCatalogState.PersonalStocks)
             || type == typeof(StorePlayerSnapshot) && name == nameof(StorePlayerSnapshot.ActiveStoreOpeningSequence);
+
+    private static bool IsOptionalDiabloEndingField(Type type, string name)
+        => type == typeof(DiabloCohortState) && name == nameof(DiabloCohortState.NativeDiabloEndingTick);
 
     /** Added actor mechanics retain the exact pre-Caves bytes when their state is unused. */
     private static bool IsOptionalNativeCavesField(Type type, string name)
@@ -772,7 +776,7 @@ public sealed partial class DiabloCohortCodec
                 ?? throw new NotSupportedException($"Cohort field '{field.Name}' has no public getter.");
             var getter = (Func<T, TProperty>)getterMethod.CreateDelegate(typeof(Func<T, TProperty>));
             var propertyName = JsonEncodedText.Encode(field.Name);
-            var omitDefault = IsOptionalNativeCavesField(typeof(T), field.Name)
+            var omitDefault = IsOptionalNativeCavesField(typeof(T), field.Name) || IsOptionalDiabloEndingField(typeof(T), field.Name)
                 || IsOptionalStoreField(typeof(T), field.Name)
                 || IsOptionalNativeCorpseField(typeof(T), field.Name);
             return (writer, value, options) => {
@@ -797,7 +801,8 @@ public sealed partial class DiabloCohortCodec
                         : IsOptionalNativeShrineField(typeof(T), field.Name) ? null
                         : IsOptionalNativeCorpseField(typeof(T), field.Name) ? field.PropertyType == typeof(bool) ? false : null
                         : IsOptionalStoreField(typeof(T), field.Name) ? null
-                        : IsOptionalNativeCavesField(typeof(T), field.Name) ? Activator.CreateInstance(field.PropertyType)
+                        : IsOptionalNativeCavesField(typeof(T), field.Name) || IsOptionalDiabloEndingField(typeof(T), field.Name)
+                            ? Activator.CreateInstance(field.PropertyType)
                         : IsOptionalCatacombsActorField(typeof(T), field.Name, schema)
                             ? field.PropertyType.IsValueType ? Activator.CreateInstance(field.PropertyType) : null
                         : throw new InvalidDataException($"Missing cohort field '{field.Name}'."),

@@ -151,8 +151,9 @@ public sealed class NativeScreenTests
     [InlineData(5, NativeMovie.Diabvic2)]
     public void EndingOrdersTheHeroMovieAndOnlyLoopsSkippableCredits(uint heroClass, NativeMovie first)
     {
-        Assert.Equal(new NativeMovieStep[] { new(first), new(NativeMovie.Diabend), new(NativeMovie.Loopdend, true, true) },
-            NativeMoviePrograms.Ending(heroClass));
+        var ending = NativeMoviePrograms.Ending(heroClass);
+        Assert.Equal(new NativeMovieStep[] { new(first), new(NativeMovie.Diabend), new(NativeMovie.Loopdend, true, true) }, ending);
+        Assert.Equal(new NativeMusicTrack?[] { null, null, NativeMusicTrack.Catacombs }, ending.Select(step => step.Music));
     }
 
     [Fact]
@@ -181,6 +182,33 @@ public sealed class NativeScreenTests
         Assert.Equal(223, NativeScreenOutcomes.DeathIndex(32, hell: true, trn));
         Assert.Equal(31, NativeScreenOutcomes.DeathIndex(31, hell: true, trn));
         Assert.Equal(224, NativeScreenOutcomes.DeathIndex(31, hell: false, trn));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AuthoritativeDiabloEndTickSurvivesWireAndOnlyLiveVictoryStartsTheEnding(bool restored)
+    {
+        var snapshot = SnapshotOn(16);
+        var flow = new NativeScreenOutcomes();
+        if (!restored) flow.Observe(snapshot);
+        snapshot.Tick = 80;
+        snapshot.VictoryTriggered = true;
+        snapshot.NativeDiabloEndingTick = 160; // The client first observes victory well after Diablo died.
+        var wire = Snapshot.Parser.ParseFrom(Google.Protobuf.MessageExtensions.ToByteArray(snapshot));
+        Devilution.Protocol.AuthoritativeNativeDiabloVictoryState.Validate(wire);
+        if (restored) flow.ObserveConnectionBaseline(wire);
+        Assert.False(flow.Observe(wire).Ending);
+        wire.Tick = 159;
+        Assert.False(flow.Observe(wire).Ending);
+        wire.Tick = 160;
+        Assert.Equal(!restored, flow.Observe(wire).Ending);
+        Assert.False(flow.Observe(wire).Ending);
+        wire.VictoryTriggered = false;
+        Assert.Throws<InvalidDataException>(() => Devilution.Protocol.AuthoritativeNativeDiabloVictoryState.Validate(wire));
+        wire.VictoryTriggered = true;
+        wire.NativeDiabloEndingTick = 301;
+        Assert.Throws<InvalidDataException>(() => Devilution.Protocol.AuthoritativeNativeDiabloVictoryState.Validate(wire));
     }
 
     [Fact]

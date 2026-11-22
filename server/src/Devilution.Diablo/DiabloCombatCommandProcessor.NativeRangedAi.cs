@@ -25,7 +25,8 @@ public sealed partial class DiabloCombatCommandProcessor
     private static readonly AuthoritativeNativeAiVars InitialNativeAiVars = new(NativeStandMode, 0, false, NativeNormalGoal, 0, 0);
 
     private bool IsNativeRangedFamily(AuthoritativeCombatTarget target)
-        => UsesNativeLeoric(target) || IsNativeSetSkeletonEmerging(target) || world.IsNativeBetrayerActor(target)
+        => UsesNativeLeoric(target) || IsNativeSetSkeletonEmerging(target)
+            || world.IsNativeBetrayerActor(target) || world.IsNativeDiablo(target)
             || IsNativeCatacombsActor(target)
             && (target.NativeAi is "SkeletonRanged" or "GoatRanged" or "Acid" or "Magma"
                 or "Storm" or "Succubus" or "LazarusSuccubus" or "Mega" or "Snake" or "Counselor" or "Gargoyle" || IsNativeFamiliar(target)
@@ -112,7 +113,7 @@ public sealed partial class DiabloCombatCommandProcessor
             var step = AdvanceNativeMelee(target);
             if (step.EffectFrame) {
                 if (cursor.RangedMissile is { } missile) {
-                    ReleaseNativeRangedMissile(target, enemy, cursor, missile);
+                    ReleaseNativeRangedMissile(target, enemy, cursor, missile, players);
                 } else {
                     if (enemy is not null
                         && DeterministicGridMetrics.ChebyshevDistance(target.PositionX, target.PositionY,
@@ -175,7 +176,7 @@ public sealed partial class DiabloCombatCommandProcessor
         IReadOnlyList<AuthoritativePlayerState> players)
     {
         var geometry = world.NativeSetLevel(target.LevelId) is not null
-            || world.NativePopulationForLevel(target.LevelId)?.CatacombsQuests is not null
+            || world.NativePopulationForLevel(target.LevelId)?.CatacombsQuests is not null || world.IsNativeDiablo(target)
             ? world.FindLevelGeometry(target.LevelId)
             : world.World?.Levels.FirstOrDefault(level => level.LevelId == target.LevelId);
         var sameRegion = geometry?.IsSameTransparencyRegion(target.PositionX, target.PositionY,
@@ -299,7 +300,7 @@ public sealed partial class DiabloCombatCommandProcessor
         }
     }
 
-    /** AiRangedAvoidance (Acid, Magma, Storm): circle a distant enemy, cast specials, melee when adjacent. */
+    /** monsters.cpp AiRangedAvoidance: circle a distant enemy, cast specials, melee when adjacent. */
     private void NativeAiRangedAvoidance(NativeRangedAiContext context)
     {
         var target = context.Target;
@@ -307,7 +308,10 @@ public sealed partial class DiabloCombatCommandProcessor
             return;
         var md = context.LastDirection;
         var lessMissiles = target.NativeAi == "Acid" ? 1 : 0;
-        var missile = target.NativeAi switch { "Acid" => "Acid", "Storm" => "ThinLightningControl", _ => "MagmaBall" };
+        var missile = target.NativeAi switch {
+            "Acid" => "Acid", "Storm" => "ThinLightningControl", "Diablo" => "DiabloApocalypse", _ => "MagmaBall",
+        };
+        var damage = target.NativeAi == "Diablo" ? AuthoritativeDiabloQuads.BoomDamage : 0;
         if ((target.NativeAi == "Storm" || target.NativeAi == "Magma" && IsNativeCavesActor(target))
             && target.ActiveForTicks < NativeFullActiveWindow) NativeMonstCheckDoors(context);
         var intelligence = target.Intelligence;
@@ -323,7 +327,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 if (goalVar1 >= 2 * distance && NativeIsDirOk(context, md)) {
                     context.Vars = context.Vars with { Goal = NativeNormalGoal };
                 } else if (v < (500 * (intelligence + 1) >> lessMissiles) && NativeLineClearMovingMissile(context)) {
-                    StartNativeRangedAttack(context, missile, 0, special: true);
+                    StartNativeRangedAttack(context, missile, damage, special: true);
                 } else {
                     NativeRoundWalk(context, md);
                 }
@@ -335,7 +339,7 @@ public sealed partial class DiabloCombatCommandProcessor
             if ((distance >= 3 && v < (500 * (intelligence + 2) >> lessMissiles)
                     || v < (500 * (intelligence + 1) >> lessMissiles))
                 && NativeLineClearMovingMissile(context)) {
-                StartNativeRangedAttack(context, missile, 0, special: true);
+                StartNativeRangedAttack(context, missile, damage, special: true);
             } else if (distance >= 2) {
                 v = random.GenerateRnd(100);
                 if (v < 1000 * (intelligence + 5)
@@ -445,10 +449,14 @@ public sealed partial class DiabloCombatCommandProcessor
         AuthoritativeCombatTarget target,
         AuthoritativePlayerState? enemy,
         AuthoritativeNativeMeleeCursor cursor,
-        string missile)
+        string missile,
+        IReadOnlyList<AuthoritativePlayerState> players)
     {
         var created = false;
-        if (RetainsNativeAcidAim(cursor) && cursor.RangedAim is { } aim && (UsesCurrentNativeActionRules || enemy is null)) {
+        if (missile == "DiabloApocalypse") {
+            AddNativeDiabloApocalypse(target, players, cursor.RangedDamage);
+            created = true;
+        } else if (RetainsNativeAcidAim(cursor) && cursor.RangedAim is { } aim && (UsesCurrentNativeActionRules || enemy is null)) {
             // MonsterRangedSpecialAttack calls AddMissile at enemyPosition without reacquiring a live enemy.
             CreateNativeMappedRangedProjectile(target, aim.EntityId, aim.X, aim.Y, missile);
             created = true;

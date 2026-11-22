@@ -134,7 +134,10 @@ public sealed partial class AuthoritativeTcpServer
             return "Save Game requires a settled, paused single-player session and its local slot.";
         var snapshot = snapshotProvider?.CreateSnapshot(sessionId, entityId, commandServer.CurrentTick);
         var player = snapshot?.Players.FirstOrDefault();
-        if (player is not { Life: > 0 } || player.CombatMode == PlayerCombatMode.Death || player.HeldItem is not null)
+        var completedEnding = snapshot is { VictoryTriggered: true, NativeDiabloEndingTick: > 0 }
+            && snapshot.Tick >= snapshot.NativeDiabloEndingTick && player?.DiabloKillLevel > 0;
+        if (player is null || !completedEnding
+            && (player.Life <= 0 || player.CombatMode == PlayerCombatMode.Death || player.HeldItem is not null))
             return "Save Game requires a living hero and an empty cursor.";
         PublishCohortCore(force: true);
         try {

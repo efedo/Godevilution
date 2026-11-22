@@ -7,20 +7,23 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed class NativeCampaignClientTests
 {
     [Theory]
-    [InlineData(GameMode.SinglePlayer)]
-    [InlineData(GameMode.Multiplayer)]
-    public void PreparedProfileStartsNewGamesWithQuestsOffByDefault(GameMode mode)
+    [InlineData(GameMode.SinglePlayer, "pooled")]
+    [InlineData(GameMode.Multiplayer, "multiplayer")]
+    public void PreparedProfileStartsNewGamesWithQuestsOnByDefault(GameMode mode, string questMode)
     {
         var recipe = new LocalMenuHostRecipe("server", ".", "", ".", false, true) { SupportsNativeCampaign = true };
-        Assert.Empty(recipe.NewGameCampaignArguments(LocalGameStart.New, mode));
+        Assert.Equal($" --native-quests {questMode}", recipe.NewGameCampaignArguments(LocalGameStart.New, mode));
+        Assert.Empty(recipe.NewGameCampaignArguments(LocalGameStart.New, mode, enableNativeCampaign: false));
+        Assert.Empty(recipe.NewGameCampaignArguments(LocalGameStart.Load, mode));
     }
 
     [Theory]
     [InlineData(GameMode.SinglePlayer, "pooled")]
     [InlineData(GameMode.Multiplayer, "multiplayer")]
-    public void CampaignOptInRequiresACompatibleProfileAndDoesNotOverrideLoad(GameMode mode, string questMode)
+    public void CampaignChoiceRequiresACompatibleProfileAndDoesNotOverrideLoad(GameMode mode, string questMode)
     {
         var recipe = new LocalMenuHostRecipe("server", ".", "", ".", false, true);
+        Assert.Empty(recipe.NewGameCampaignArguments(LocalGameStart.New, mode));
         Assert.Empty(recipe.NewGameCampaignArguments(LocalGameStart.New, mode, enableNativeCampaign: true));
         recipe = recipe with { SupportsNativeCampaign = true };
         Assert.Equal($" --native-quests {questMode}",

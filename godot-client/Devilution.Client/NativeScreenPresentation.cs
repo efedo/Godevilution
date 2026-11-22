@@ -155,6 +155,7 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
                 movieTexture = ImageTexture.CreateFromImage(image);
                 picture.Texture = movieTexture;
                 movieAudio(true);
+                if (step.Music is { } track) audio.PlayMusic(track);
                 var clock = new NativeMovieClock(reader.Video, step.Loop);
                 if (pack.OpenAudio(step.Id) is not { } wave || !audio.StartMovieStream(wave, clock))
                     clock.Start();
@@ -216,8 +217,10 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
 
     private void EndCurrentMovie(bool completed)
     {
+        var step = program[nextMovie - 1];
         CloseMovie();
-        if (completed) completedMovie?.Invoke(program[nextMovie - 1].Id);
+        if (step.Music is not null) audio.StopMusic();
+        if (completed) completedMovie?.Invoke(step.Id);
         StartNextMovie();
     }
 

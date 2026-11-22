@@ -6,7 +6,16 @@ public sealed partial class DiabloWorldState
     internal DiabloMonsterAnimationState? CaptureNativeMonsterAnimation(AuthoritativeCombatTarget target, ulong tick)
     {
         if (target.NativeInitialization is not { } native) return null;
-        if (target.HitPointsQ6 <= 0) return target.NativeDeathPresentation?.Capture(tick);
+        if (target.HitPointsQ6 <= 0) {
+            if (IsNativeDiablo(target) && NativeDiabloEndingTick is > 0
+                && CreateNativeMonsterDeathPresentation(target, 0, false) is { } ending) {
+                var elapsed = AuthoritativeDiabloQuads.DeathUpdates - (int)Math.Min((ulong)AuthoritativeDiabloQuads.DeathUpdates,
+                    NativeDiabloEndingTick > tick ? NativeDiabloEndingTick - tick : 0);
+                return Animation(AuthoritativeMonsterGraphic.Death, elapsed / ending.TicksPerFrame % ending.FrameCount,
+                    elapsed % ending.TicksPerFrame, ending.FrameCount, ending.TicksPerFrame, held: tick >= NativeDiabloEndingTick);
+            }
+            return target.NativeDeathPresentation?.Capture(tick);
+        }
         var owner = NativePopulationForLevel(target.LevelId);
         if (target.NativeMeleeCursor is { } cursor) {
             var special = cursor.UsesSpecialGraphic;

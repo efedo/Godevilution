@@ -900,6 +900,7 @@ public sealed partial class DiabloCombatCommandProcessor
         if (!wasAlive || target.HitPointsQ6 != 0)
             return;
 
+        var nativeDiablo = world.IsNativeDiablo(target);
         if (nativeMeleeHit && nativeExperienceReward is { } nativeMeleeExperience)
             GrantAudibleExperience(player, nativeMeleeExperience);
 
@@ -911,10 +912,10 @@ public sealed partial class DiabloCombatCommandProcessor
                 : world.CommitCathedralDeathLoot(nativeLoot!, Allocate));
             // Native combat MonsterDeath plays Death after SpawnLoot, even muted.
             // Legacy item-only runtimes retain their frozen pre-native combat stream.
-            if ((nativeTrap || OwnsNativeMonsterTiming(target)) && !target.IsDiablo)
-                world.PlayNativeMonsterSound(target, "death", random.GenerateRnd(2));
-            else if (target.IsDiablo)
+            if (target.IsDiablo || nativeDiablo)
                 world.PlayNativeEffect("DiabloDeath", target.LevelId, target.PositionX, target.PositionY, target.EntityId);
+            else if (nativeTrap || OwnsNativeMonsterTiming(target))
+                world.PlayNativeMonsterSound(target, "death", random.GenerateRnd(2));
         }
 
         target.CancelMovement();
@@ -928,7 +929,9 @@ public sealed partial class DiabloCombatCommandProcessor
         CompleteWarlordQuest(target, player);
         world.CompleteNativeBetrayer(target, player);
         AdvanceQuestForMonsterDefeat(player, target);
-        if (target.IsDiablo) {
+        if (nativeDiablo) {
+            StartNativeDiabloDeath(target, player, lootPlayers, events);
+        } else if (target.IsDiablo) {
             world.VictoryTriggered = true;
             events.Add(new DiabloGameplayEvent(
                 DiabloGameplayEventKind.Victory,
@@ -961,7 +964,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 target.Drop.Price,
                 target.Drop.State));
         }
-        if (!target.IsPlayerMinion && target.DeathAnimationTicks == 0)
+        if (!nativeDiablo && !target.IsPlayerMinion && target.DeathAnimationTicks == 0)
             // monsters.cpp StartMonsterDeath faces the killer; only the new corpse art uses this direction.
             ReplaceDeadMonsterWithCorpse(target, nativeTrap ? null
                 : GetDirection(target.PositionX, target.PositionY, player.PositionX, player.PositionY));

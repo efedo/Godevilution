@@ -15,7 +15,7 @@ public sealed class NativeCampaignHellTests
 {
     private const string HeroId = "quest-hell";
     private static readonly string Repository = HellMetadataTestFixture.RepositoryRoot();
-    private static readonly TsvTable Speech = TsvTable.Parse(NativeCampaignContent.HellSpeechTable,
+    internal static readonly TsvTable Speech = TsvTable.Parse(NativeCampaignContent.HellSpeechTable,
         "warlord_ticks\tlachdanan_ticks\n3\t4\n");
     private static readonly ContentPack QuestPack = CampaignPack();
     private static readonly Lazy<ContentPack> CampaignCatacombs = new(() => CavesRunTestFixture.Catacombs(
@@ -380,7 +380,8 @@ public sealed class NativeCampaignHellTests
             pack.Schema, pack.DependencyConstraints, pack.Assets);
     }
 
-    private static DiabloContentActivation Activate(uint seed, NativeQuestMode? mode, bool oldProfile = false)
+    internal static DiabloContentActivation Activate(uint seed, NativeQuestMode? mode, bool oldProfile = false,
+        DiabloGameMode gameMode = DiabloGameMode.SinglePlayer)
     {
         var source = HellRoutingTestFixture.Content.Manifest;
         var pack = oldProfile ? NativeCampaignContent.RetainedQuestPacks(QuestPack).First() : QuestPack;
@@ -392,7 +393,7 @@ public sealed class NativeCampaignHellTests
         return new DiabloContentBootstrap(DiabloSimulationFactory.Instance,
             AuthoritativeQuestPoolSelectionOrder.LegacyQuestIdSortedV1, enableCaves: true, enableHell: true)
             .ActivateNativeTownClass(ComposedContent.Compose(new(source.Id, source.Version, packs)), 0, seed,
-                DiabloGameMode.SinglePlayer, mode);
+                gameMode, mode);
     }
 
     private sealed class Campaign

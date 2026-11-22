@@ -30,6 +30,7 @@ public sealed partial class DiabloWorldState
     {
         if (NativePopulationForLevel(13)?.HellArmory is { } armory && IsHellArmoryOpen(armory))
             projectedLevels[13] = armory.OpenLevel;
+        RefreshDiabloQuadGeometry();
     }
 
     internal void SpawnGoldenElixir(AuthoritativePlayerState player, DeterministicLegacyRandom random,

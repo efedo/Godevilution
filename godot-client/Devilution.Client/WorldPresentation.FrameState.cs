@@ -31,7 +31,9 @@ public partial class WorldPresentation
         var native = nativeSceneFamily is not null && level != 0;
         if (!snapshotDataChanged && native == nativePresentationMembers) return;
         nativePresentationMembers = native;
-        nativeVisibility.Update(native ? geometry : null, snapshot.Players, level, player.EntityId);
+        var diablo = NativeDiabloPresentation.DyingBoss(snapshot, level);
+        nativeVisibility.Update(native ? geometry : null, snapshot.Players, level, player.EntityId,
+            diablo is null ? null : (diablo.PositionX, diablo.PositionY));
         var infra = native && NativeActorLighting.ViewerInfravision(player);
         var ordinaryVision = native ? null : geometry;
 

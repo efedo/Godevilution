@@ -181,7 +181,9 @@ internal sealed partial class AuthoritativeNativeMissilePresentation
         case AuthoritativeProjectileBehavior.StoneCurse:
             return impact ? ((int)NativeMissileGraphic.StoneCurseShatter, 0) : (-1, 0);
         case AuthoritativeProjectileBehavior.InfernoSegment: g = NativeMissileGraphic.Inferno; break;
-        case AuthoritativeProjectileBehavior.ApocalypseBoom: g = NativeMissileGraphic.ApocalypseBoom; break;
+        case AuthoritativeProjectileBehavior.ApocalypseBoom:
+            g = p.NativeMissileId == "DiabloApocalypseBoom" ? NativeMissileGraphic.DiabloApocalypseBoom : NativeMissileGraphic.ApocalypseBoom;
+            break;
         case AuthoritativeProjectileBehavior.ResurrectionBeam: g = NativeMissileGraphic.Resurrect; break;
         case AuthoritativeProjectileBehavior.Flash: case AuthoritativeProjectileBehavior.FlashBottom: g = NativeMissileGraphic.FlashBottom; break;
         case AuthoritativeProjectileBehavior.FlashTop: g = NativeMissileGraphic.FlashTop; break;

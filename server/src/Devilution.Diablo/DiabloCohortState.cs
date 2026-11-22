@@ -127,6 +127,8 @@ public sealed partial record DiabloCohortState(
      */
     public const int NativeCatacombsCompactGeometryFormatVersion = 13;
 
+    public ulong NativeDiabloEndingTick { get; init; }
+
     /** Explicit native Town backing; absent from every earlier cohort schema. */
     public DiabloNativeTownCheckpoint? NativeTown { get; init; }
 
@@ -156,9 +158,15 @@ public sealed partial record DiabloCohortState(
     /** Detached records are captured in deterministic identity order. */
     public void ValidateShape()
     {
+        if (NativeDiabloEndingTick != 0
+            && (FormatVersion != NativeCatacombsProgressionFormatVersion || !VictoryTriggered || NativeProgression?.QuestMode is null
+                || (NativeDiabloEndingTick > Tick && NativeDiabloEndingTick - Tick > AuthoritativeDiabloQuads.DeathUpdates)
+                || CombatTargets is null || CombatTargets.Count(actor => actor?.Monster is { LevelId: AuthoritativeDiabloQuads.Level, HitPointsQ6: 0 }
+                    && actor.NativeInitialization?.Binding.NativeTypeId == AuthoritativeDiabloQuads.NativeType) != 1))
+            throw new InvalidDataException("A native Diablo ending must retain its defeated L16 boss and victory boundary.");
         if (FormatVersion == NativeCatacombsProgressionFormatVersion) {
             // v12 adds native-family floors to the v11 run; immutable owners recheck each family.
-            (this with { FormatVersion = NativeTownProgressionFormatVersion, NativeCatacombs = null, DungeonFloorsAllowed = true })
+            (this with { FormatVersion = NativeTownProgressionFormatVersion, NativeCatacombs = null, NativeDiabloEndingTick = 0, DungeonFloorsAllowed = true })
                 .ValidateShape();
             (NativeCatacombs ?? throw new InvalidDataException("Catacombs cohorts require their owner checkpoint."))
                 .ValidateShape(NativeProgression!.Entries.Select(entry => entry.LevelId)

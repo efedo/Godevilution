@@ -31,6 +31,9 @@ public partial class SessionAcceptance
         case "betrayer":
             await VerifyNativeBetrayerAsync(main, directory, phase, previous);
             break;
+        case "diablo":
+            await VerifyNativeCampaignDiabloAsync(main, directory, phase, previous);
+            break;
         default:
             throw new InvalidOperationException($"Unsupported native quest stage '{stage}'.");
         }
