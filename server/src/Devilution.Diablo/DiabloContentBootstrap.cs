@@ -290,6 +290,8 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
                 : null;
         var cavesMetadata = enableCaves && catacombsDepths is not null
             ? AuthoritativeCavesPopulationMetadata.LoadProfileSidecar(content.Manifest) : null;
+        if (cavesMetadata is not null && campaign is not null)
+            campaign.CavesQuests = AuthoritativeCavesQuests.Load(content, campaign);
         var cavesDepths = cavesMetadata is null ? null : new AuthoritativeCavesNativeDepths(cavesMetadata, cavesSeed, campaign);
         var hellMetadata = enableHell && cavesDepths is not null
             ? AuthoritativeHellPopulationMetadata.LoadProfileSidecar(content.Manifest) : null;
@@ -456,9 +458,13 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
                 itemCatalog,
                 spells,
                 nativePopulationSidecars.Items);
-        var cathedralQuests = campaign is not null && AuthoritativeCathedralQuestPieces.IsSupplied(content);
-        if (cathedralQuests && nativePopulationSidecars is not null)
-            itemCatalog = AuthoritativeCathedralQuestItems.Bind(itemCatalog, nativePopulationSidecars.Population.Items.Catalog, nativePopulationSidecars.Items);
+        if (campaign is not null)
+            campaign.CathedralQuestsEnabled = AuthoritativeCathedralQuestPieces.IsSupplied(content);
+        if (nativePopulationSidecars is not null)
+            itemCatalog = AuthoritativeCathedralQuestItems.Bind(itemCatalog, nativePopulationSidecars.Population.Items.Catalog,
+                nativePopulationSidecars.Items, campaign?.CathedralQuestsEnabled == true);
+        if (campaign?.CavesQuests is not null && nativePopulationSidecars is not null)
+            itemCatalog = AuthoritativeCavesQuestItems.Bind(itemCatalog, nativePopulationSidecars.Population.Items.Catalog, nativePopulationSidecars.Items);
         stableIds.ValidateReferences("item", itemId => itemCatalog.TryGet(itemId, out _));
         var spellBooksTable = GetRequiredExternalTable(content, "spell_books.tsv");
         if (content.Manifest.Schema == DiabloContentSchema.Current)
@@ -1059,7 +1065,7 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
                     questStatesTable.SourcePath);
         }
         if (campaign is not null)
-            quests = campaign.CreateInitialQuests(cathedralQuests);
+            quests = campaign.CreateInitialQuests(campaign.CathedralQuestsEnabled);
         if (world is not null && questTypes is not null && quests is not null)
             questTypes.ValidateWorldItemAnchors(quests, world);
 
@@ -1068,6 +1074,9 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
             out var questTownerInteractionsTable)
             ? LoadQuestTownerInteractions(content, questTownerInteractionsTable, stableIds)
             : null;
+        if (campaign?.CavesQuests is not null && questTownerInteractions is not null)
+            questTownerInteractions = new(questTownerInteractions.Definitions.Where(row =>
+                row.QuestId is not (AuthoritativeCavesQuests.Mushroom or AuthoritativeCavesQuests.Anvil)));
         var questDialogueStages = content.TryGetTable(
             "quest_dialogue_stages.tsv",
             out var questDialogueStagesTable)
@@ -1575,16 +1584,29 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
                     depthRunFingerprint, playerAnimations, entry => {
                         if (!candidatesByLevel.TryGetValue(entry.LevelId, out var candidate))
                             throw new InvalidDataException("A native progression entry is outside its immutable depth plan.");
-                        var request = AuthoritativeCathedralFreshLevelGenerator.CreateEntryRequest(
-                            sidecars.Population, candidate.Identity.Depth, candidate.Identity.DungeonSeed,
-                            0x13579BDF, candidate.Identity.Entry, entry.Hero,
-                            entry.InitialUniqueItemFlags.ToHashSet(), candidate.Level.StableSymbol, gameMode: gameMode);
-                        request.QuestFloor = candidate.GenerationResult.QuestSites?.Floor;
-                        return AuthoritativeCathedralNativePopulationBuilder.Build(sidecars.Population,
-                            sidecars.Runtime, candidate, playerClasses, playerAnimations, playerLoadouts,
-                            monsterTypes, itemCatalog, spells,
-                            depthDoors.Single(definition => definition.LevelId == entry.LevelId),
-                            stock, sidecars.Items, request, [], nativeCharacterStart);
+                        const uint legacyStorySeed = 0x13579BDF;
+                        // objects.cpp AddStoryBook uses DungeonSeeds[16] without advancing RNG.
+                        var storySeed = entry.LevelId == 4 && campaign is not null
+                            ? campaign.SeedForDepth(16) : legacyStorySeed;
+                        var build = BuildFloor(storySeed);
+                        // A retained preview floor may already have a book from the old fixed seed.
+                        return storySeed != legacyStorySeed && entry.GenerationFingerprint.Length != 0
+                            && entry.GenerationFingerprint != build.Policy.Fingerprint
+                            ? BuildFloor(legacyStorySeed) : build;
+
+                        AuthoritativeCathedralNativePopulationBuild BuildFloor(uint seed)
+                        {
+                            var request = AuthoritativeCathedralFreshLevelGenerator.CreateEntryRequest(
+                                sidecars.Population, candidate.Identity.Depth, candidate.Identity.DungeonSeed,
+                                seed, candidate.Identity.Entry, entry.Hero,
+                                entry.InitialUniqueItemFlags.ToHashSet(), candidate.Level.StableSymbol, gameMode: gameMode);
+                            request.QuestFloor = candidate.GenerationResult.QuestSites?.Floor;
+                            return AuthoritativeCathedralNativePopulationBuilder.Build(sidecars.Population,
+                                sidecars.Runtime, candidate, playerClasses, playerAnimations, playerLoadouts,
+                                monsterTypes, itemCatalog, spells,
+                                depthDoors.Single(definition => definition.LevelId == entry.LevelId),
+                                stock, sidecars.Items, request, [], nativeCharacterStart);
+                        }
                     }, dungeonFamilies.Length == 0 ? nativeProgressionMaximumDepth : dungeonFamilies[^1].Descriptor.LastDepth,
                     buildCatacombs is not null ? DiabloCohortState.NativeCatacombsProgressionFormatVersion
                         : nativeTown ? DiabloCohortState.NativeTownProgressionFormatVersion

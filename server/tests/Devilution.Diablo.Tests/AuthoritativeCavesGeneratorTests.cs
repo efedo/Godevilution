@@ -30,8 +30,8 @@ public sealed class AuthoritativeCavesGeneratorTests
             : new[] { AuthoritativeCavesEntry.Main, AuthoritativeCavesEntry.Previous };
         AuthoritativeCavesGenerationResult? baseline = null;
         foreach (var entry in entries) {
-            // level_l3_test.cpp explicitly enables Anvil only for 10-879635115. Runtime Generate never enables it.
-            var actual = anvil ? AuthoritativeCavesGenerator.GenerateAnvilFixture(seed, entry, Words("levels/l3data/anvil.dun"))
+            // level_l3_test.cpp explicitly enables Anvil only for 10-879635115.
+            var actual = anvil ? AuthoritativeCavesGenerator.GenerateWithAnvil(seed, entry, Words("levels/l3data/anvil.dun"))
                 : AuthoritativeCavesGenerator.Generate(depth, seed, entry);
             Assert.Equal(words.Skip(2).Take(1600), actual.MegaTiles);
             Assert.Equal(words.Skip(20802).Take(6400), Enumerable.Range(0, 6400)
@@ -120,7 +120,7 @@ public sealed class AuthoritativeCavesGeneratorTests
         Assert.Throws<ArgumentOutOfRangeException>(() => AuthoritativeCavesGenerator.Generate(9, 0, (AuthoritativeCavesEntry)99));
         Assert.Throws<ArgumentOutOfRangeException>(() => AuthoritativeCavesGenerator.Generate(9, 0, AuthoritativeCavesEntry.Main,
             policy: (AuthoritativeCavesGenerationPolicy)99));
-        Assert.Throws<InvalidDataException>(() => AuthoritativeCavesGenerator.GenerateAnvilFixture(0, AuthoritativeCavesEntry.Main, []));
+        Assert.Throws<InvalidDataException>(() => AuthoritativeCavesGenerator.GenerateWithAnvil(0, AuthoritativeCavesEntry.Main, []));
     }
 
     [Fact]

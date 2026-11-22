@@ -19,7 +19,8 @@ internal static class AuthoritativeCavesNativePopulationBuilder
             var fresh = AuthoritativeCavesPopulationGenerator.Generate(metadata, (int)entry.LevelId,
                 campaign?.SeedForDepth((int)entry.LevelId) ?? seed, storySeed,
                 new(hero.MaximumLifeBase, hero.MaximumManaBase, hero.LightRadius, hero.IdleFrames, hero.PreEntryFuture,
-                    hero.LevelChanging, hero.LevelLoading), entry: (AuthoritativeCavesEntry)(entry.DungeonEntry ?? AuthoritativeCatacombsEntry.Main), initialUniqueItemFlags: entry.InitialUniqueItemFlags.ToHashSet(), gameMode: mode);
+                    hero.LevelChanging, hero.LevelLoading), (AuthoritativeCavesEntry)(entry.DungeonEntry ?? AuthoritativeCatacombsEntry.Main),
+                null, entry.InitialUniqueItemFlags.ToHashSet(), mode, 1_000_000, campaign?.CavesQuests);
             return Build(fresh, life, character, runtime, classes, monsters, items, spells, [], storeItems, sidecars);
         });
 
@@ -58,6 +59,8 @@ internal static class AuthoritativeCavesNativePopulationBuilder
             monsterTypes, metadata.UniqueMonsters.Definitions.ToDictionary(d => d.NativeUniqueId, d => $"native-caves-unique-{d.NativeUniqueId:D3}"), context);
         var objects = AuthoritativeCatacombsNativePopulationBuilder.BuildObjects(state, levelId, depth,
             checked(0x09002000U + offset), metadata.Population.Objects);
+        foreach (var patch in objects.Where(value => value.NativeObjectId == AuthoritativeCavesQuests.MushroomPatch))
+            patch.QuestId = AuthoritativeCavesQuests.Mushroom;
         var targets = monsters.SharedRuntime.Records.Where(r => r.Target is not null).Select(r => r.Target!).ToArray();
         var itemBindings = AuthoritativeCathedralNativePopulationBuilder.BuildItemBindings(metadata.Items.Catalog,
             items, spells, state, targets.Where(t => !t.IsPlayerMinion).Select(t => unchecked((sbyte)t.MonsterLevel)).Distinct().ToArray(),

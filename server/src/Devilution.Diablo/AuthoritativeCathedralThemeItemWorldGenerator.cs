@@ -441,13 +441,25 @@ public static class AuthoritativeCathedralThemeItemWorldGenerator
             AuthoritativeNativeDungeonFamilyContext.Cathedral(request.Policy.Depth),
             fixedQuestItem: true, uniqueId: uniqueId);
 
+    internal static AuthoritativeCathedralThemeItemWorldResult CreateCavesQuestItem(
+        AuthoritativeCathedralThemeItemWorldRequest request, AuthoritativeCavesQuestSpawn spawn,
+        AuthoritativeNativeDungeonFamilyContext familyContext)
+    {
+        var random = new AuthoritativeLegacyRandom(request.RandomState);
+        var position = spawn.FindPosition(random, (x, y) => ItemSpaceOk(request.State, x, y));
+        if (position is not { } found)
+            return new(request.State, spawn.ItemIndex, -1, random.State, random.State, 0, null, new(false, true, 0, 0));
+        return CreateCore(request with { PositionX = found.X, PositionY = found.Y },
+            new(spawn.ItemIndex, random.State), request.Policy.Depth, 0, familyContext, cavesSpawn: spawn);
+    }
+
     private static AuthoritativeCathedralThemeItemWorldResult CreateCore(
         AuthoritativeCathedralThemeItemWorldRequest request,
         AuthoritativeCathedralThemeItemWorldSelectionResult selection,
         int generationLevel,
         int uniqueChance,
         AuthoritativeNativeDungeonFamilyContext familyContext,
-        bool fixedQuestItem = false, int uniqueId = -1)
+        bool fixedQuestItem = false, int uniqueId = -1, AuthoritativeCavesQuestSpawn? cavesSpawn = null)
     {
         ValidateRequest(request, familyContext);
         if (request.State.ActiveItemCount >= ActiveCapacity) {
@@ -474,7 +486,14 @@ public static class AuthoritativeCathedralThemeItemWorldGenerator
         items[slot] = new AuthoritativeCathedralInitialItemState();
         var random = new AuthoritativeLegacyRandom(selection.FinalRandomState);
         AuthoritativeCathedralThemeItemPlacementResult placement;
-        if (fixedQuestItem && uniqueId < 0) {
+        if (cavesSpawn is not null) {
+            placement = new(true, false, request.PositionX, request.PositionY);
+            var cell = TileIndex(placement.X, placement.Y);
+            if (itemRefs[cell] != 0)
+                return new(request.State, selection.SelectedNativeItemIndex, -1, random.State, random.State,
+                    0, null, new(false, false, 0, 0));
+            itemRefs[cell] = slot + 1;
+        } else if (fixedQuestItem && uniqueId < 0) {
             // items.cpp GetSuperItemLoc, used by OperateInnSignChest before SpawnQuestItem.
             var position = Devilution.Engine.DeterministicGridCrawl.FindClosestValidPosition(
                 request.PositionX, request.PositionY, 1, 50, (x, y) => ItemSpaceOk(request.State, x, y));
@@ -488,7 +507,7 @@ public static class AuthoritativeCathedralThemeItemWorldGenerator
         }
         items[slot] = items[slot] with { PositionX = placement.X, PositionY = placement.Y };
 
-        var itemSeed = fixedQuestItem ? 0 : unchecked((uint)random.AdvanceRndSeed());
+        var itemSeed = fixedQuestItem || cavesSpawn is not null ? 0 : unchecked((uint)random.AdvanceRndSeed());
         var itemRequest = new AuthoritativeCathedralThemeItemRequest(
             itemSeed,
             selection.SelectedNativeItemIndex,
@@ -502,7 +521,12 @@ public static class AuthoritativeCathedralThemeItemWorldGenerator
             UniqueItemFlags: request.State.UniqueItemFlags);
         uint finalRandom;
         IReadOnlySet<int> uniqueFlags;
-        if (fixedQuestItem) {
+        if (cavesSpawn is { } spawn) {
+            items[slot] = spawn.Roll(placement.X, placement.Y, random, request.Catalog, request.Policy, request.Player!);
+            uniqueFlags = request.State.UniqueItemFlags;
+            finalRandom = random.State;
+            itemSeed = items[slot].Seed;
+        } else if (fixedQuestItem) {
             items[slot] = AuthoritativeCathedralThemeItemGenerator.GenerateFixedQuestItem(items[slot],
                 selection.SelectedNativeItemIndex, uniqueId, generationLevel, random, request.Catalog, request.Policy, request.Player);
             uniqueFlags = uniqueId < 0 ? request.State.UniqueItemFlags : request.State.UniqueItemFlags.Append(uniqueId).ToHashSet();

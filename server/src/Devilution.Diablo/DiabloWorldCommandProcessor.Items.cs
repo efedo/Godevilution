@@ -122,6 +122,7 @@ public sealed partial class DiabloWorldCommandProcessor
                 if (TryAutoPlaceOutsideInventory(player, item, itemState)) {
                     world.RemoveWorldItem(itemEntityId, itemState);
                     ApplyItemQuestEffects(itemState);
+                    PickUpNativeCavesQuestItem(player, itemState);
                     ApplyItemCombinations(player, appliedTick);
                     return DiabloWorldIntentResult.Accepted;
                 }
@@ -157,6 +158,7 @@ public sealed partial class DiabloWorldCommandProcessor
         world.PlayNativeEffect("GrabItem", item.LevelId, item.PositionX, item.PositionY, itemEntityId, player.EntityId);
         world.RemoveWorldItem(itemEntityId, itemState);
         ApplyItemQuestEffects(itemState);
+        PickUpNativeCavesQuestItem(player, itemState);
         ApplyItemCombinations(player, appliedTick);
         return DiabloWorldIntentResult.Accepted;
     }
@@ -340,6 +342,9 @@ public sealed partial class DiabloWorldCommandProcessor
             return;
 
         foreach (var effect in itemQuestEffects.Definitions) {
+            if (world.NativeCampaign?.CavesQuests is not null
+                && effect.QuestId is AuthoritativeCavesQuests.Mushroom or AuthoritativeCavesQuests.Anvil)
+                continue;
             if (!items.TryGet(effect.ItemId, out var itemDefinition)
                 || !items.IsStateForDefinition(itemState, itemDefinition)
                 || !world.Quests.TryGetValue(effect.QuestId, out var quest)

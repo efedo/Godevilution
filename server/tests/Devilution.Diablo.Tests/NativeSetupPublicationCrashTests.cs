@@ -10,7 +10,8 @@ public sealed class NativeSetupPublicationCrashTests : IDisposable
 {
     private readonly string root = Directory.CreateTempSubdirectory("native-publication-crash-").FullName;
     private static readonly string[] Packs = ["content", "native_cathedral_population", "native_cathedral_runtime", "native_town_geometry", "native_catacombs_population", "native_caves_population", "native_hell_population"];
-    private static readonly string[] Entries = [.. Packs, "native_cathedral_quests", "cathedral-native-class-progression-playtest.json", NativeSetupBuilder.TownProfileFileName];
+    private static readonly string[] Entries = [.. Packs, "native_cathedral_quests", AuthoritativeCatacombsQuestAssets.DirectoryName,
+        "cathedral-native-class-progression-playtest.json", NativeSetupBuilder.TownProfileFileName];
     public void Dispose() => Directory.Delete(root, true);
     public static IEnumerable<object[]> CrashPoints => new[] { "TransactionCreated", "IntentFlushed", "IntentPublished", "BeforeCommit", "CommitFlushed", "CommitPublished", "TransactionRemoved", "JournalRemoved" }
         .Concat(Entries.Select(n => "Staged:" + n)).Concat(Entries.Select(n => "BackedUp:" + n)).Concat(Entries.Select(n => "Installed:" + n)).Select(p => new object[] { p });
@@ -165,8 +166,10 @@ public sealed class NativeSetupPublicationCrashTests : IDisposable
         }).ToArray();
         var audioFixture = NativeSetupAudioFixture.Write(root);
         var movieFixture = NativeSetupMovieFixture.Write(root);
+        var catacombsQuestFingerprint = AuthoritativeCatacombsQuestAssets.LoadDirectory(
+            Path.Combine(target, AuthoritativeCatacombsQuestAssets.DirectoryName)).Fingerprint;
         var state = new NativeSetupState(NativeSetupFingerprint.SchemaVersion, new string('a', 64), "DIABDAT.MPQ", target, new string('b', 64),
-            catalogs[0], catalogs[1], catalogs[2], catalogs[3], catalogs[4], catalogs[5], catalogs[6], CavesMetadataTestFixture.Metadata.Fingerprint, HellMetadataTestFixture.Metadata.Fingerprint, NativeSetupUiFixture.Write(root), audioFixture.Resource, audioFixture.PackId, movieFixture.Resource, movieFixture.PackId);
+            catalogs[0], catalogs[1], catalogs[2], catalogs[3], catalogs[4], catalogs[5], catalogs[6], CavesMetadataTestFixture.Metadata.Fingerprint, HellMetadataTestFixture.Metadata.Fingerprint, NativeSetupUiFixture.Write(root), audioFixture.Resource, audioFixture.PackId, movieFixture.Resource, movieFixture.PackId, catacombsQuestFingerprint);
         File.WriteAllText(Path.Combine(root, NativeSetupBuilder.StateFileName), JsonSerializer.Serialize(state,
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         var save = Path.Combine(target, "sessions", "save"); Directory.CreateDirectory(save);
@@ -184,6 +187,7 @@ public sealed class NativeSetupPublicationCrashTests : IDisposable
         CavesMetadataTestFixture.WriteSidecar(built);
         HellMetadataTestFixture.WriteSidecar(built);
         NativeCampaignCathedralTests.WriteQuestPack(built);
+        NativeCampaignCatacombsTests.WriteSyntheticMaps(built);
         // The outer profile JSON deliberately matches: the input fingerprint and intended profile identity did not change.
         File.WriteAllText(Path.Combine(built, NativeSetupBuilder.TownProfileFileName), JsonSerializer.Serialize(new { contentManifestHash = new string('b', 64) }));
         File.WriteAllText(Path.Combine(built, "cathedral-native-class-progression-playtest.json"), contents);

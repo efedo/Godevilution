@@ -350,7 +350,8 @@ public static class AuthoritativeCathedralFullPopulationGenerator
     internal static AuthoritativeNativeFullPopulationOutput GenerateAfterInitial(
         AuthoritativeNativeFullPopulationInputView request,
         AuthoritativeNativeInitialPopulationView initial,
-        AuthoritativeCathedralInitialPopulationParameters? cathedral = null)
+        AuthoritativeCathedralInitialPopulationParameters? cathedral = null,
+        AuthoritativeCavesQuestSpawn? cavesQuestItem = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(initial);
@@ -481,7 +482,27 @@ public static class AuthoritativeCathedralFullPopulationGenerator
                             request.ItemCatalog.Items.Single(row => row.NativeItemIndex == AuthoritativeCatacombsQuestAssets.NativeRock)))
                         : null,
             },
-            request.FamilyContext);
+            request.FamilyContext, cavesQuestItem.HasValue ? SpawnQuestItem : null);
+
+        int SpawnQuestItem(AuthoritativeCathedralInitialItemState[] items, int[] active, int[] refs,
+            AuthoritativeLegacyRandom random)
+        {
+            var spawn = cavesQuestItem!.Value;
+            var state = new AuthoritativeCathedralThemeItemWorldState(items, active, 0, refs,
+                request.InitialPlayerRefs, encounters.MonsterTileRefs, initial.Population.TileObjectRefs,
+                itemTiles.Select(tile => tile.Solid).ToArray(), itemTiles.Select(tile => tile.SetPiece).ToArray(),
+                initial.Population.Objects.Select(value => value.SolidFlag).ToArray(),
+                initial.Population.Objects.Select(value => value.SelectionRegion != 0).ToArray());
+            var loot = AuthoritativeCathedralThemeItemWorldGenerator.CreateCavesQuestItem(
+                new(state, request.ItemCatalog, request.ItemPolicy, random.State, spawn.X, spawn.Y,
+                    false, Player: request.ItemPlayer), spawn, request.FamilyContext);
+            if (loot.Item is not { } item)
+                throw new InvalidDataException("Native Caves quest item has no initial pool slot.");
+            items[loot.SelectedSlot] = item;
+            refs[item.PositionY * 112 + item.PositionX] = loot.SelectedSlot + 1;
+            random.Restore(loot.FinalRandomState);
+            return 1;
+        }
 
         var roomCatalog = new AuthoritativeCathedralThemeRoomCatalog(
             initial.Objects,

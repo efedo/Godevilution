@@ -168,6 +168,7 @@ public sealed record AuthoritativeCathedralItemDeathRequest(
 {
     internal Devilution.Domain.NativeQuestMode? CampaignMode { get; init; }
     internal bool GharbadGift { get; init; }
+    internal bool ReplacesLootWithBrain { get; init; }
 }
 
 /** Prepared mutation; constructing it never changes the live runtime. */
@@ -612,7 +613,10 @@ public partial class AuthoritativeCathedralItemRuntime
                 request.IsUnique,
                 request.IsPlayerMinion,
                 request.Unique,
-                request.Player) { CampaignMode = request.CampaignMode, GharbadGift = request.GharbadGift };
+                request.Player) {
+            CampaignMode = request.CampaignMode, GharbadGift = request.GharbadGift,
+            ReplacesLootWithBrain = request.ReplacesLootWithBrain,
+        };
         var family = NativeItemFamily(request.LevelId);
         var loot = family.IsExtended
             ? AuthoritativeCathedralMonsterLootGenerator.SpawnLoot(lootRequest, family)
@@ -1296,6 +1300,10 @@ public partial class AuthoritativeCathedralItemRuntime
     private AuthoritativeCathedralItemContentBinding GetBinding(int nativeItemIndex)
     {
         if (profile.ItemBindings.TryGetValue(nativeItemIndex, out var binding)) return binding;
+        // Admit a hero's quest reward in a new quest-disabled game without changing the floor's fingerprint.
+        if (nativeItemIndex == AuthoritativeCathedralQuestItems.Cleaver && contentItems is not null
+            && AuthoritativeCathedralQuestItems.CarriedCleaver(contentItems) is { } cleaver)
+            return cleaver;
         // Older floor-scoped profiles omit higher-level vendor rows and the three
         // non-dropping Witch rows. Resolve through the same validated native content,
         // retaining IDidx for the fixed aliases rather than changing saved item identity.

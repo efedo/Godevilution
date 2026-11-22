@@ -157,10 +157,16 @@ internal static class Program
                 || questPack.Tables.Any(table => table.SourcePath != "cathedral_quests/speech.tsv"))
                 throw new InvalidDataException("The Cathedral quest content must be the private setup pack.");
             questContent = new ContentManifest(ordinaryContent.Id, ordinaryContent.Version, [.. ordinaryContent.Packs, questPack]);
+            if (savedContentHash is not null && savedContentHash != questContent.Sha256
+                && questPack.Assets.Any(asset => asset.SourcePath == NativeCampaignContent.AnvilAsset)) {
+                var retained = new ContentManifest(ordinaryContent.Id, ordinaryContent.Version,
+                    [.. ordinaryContent.Packs, NativeCampaignContent.WithoutCavesQuests(questPack)]);
+                if (retained.Sha256 == savedContentHash)
+                    questContent = retained;
+            }
         }
         var contentManifest = questContent is not null
-            && (existingCohort is null && options.QuestMode is not null
-                || existingCohort?.Identity.ContentManifestHash == questContent.Sha256)
+            && (savedContentHash is null && options.QuestMode is not null || savedContentHash == questContent.Sha256)
             ? questContent : ordinaryContent;
         var saveStore = options.UseCohortPersistence ? null : new AuthoritativeSaveStore(options.SaveRoot);
         var worldSeedStore = cohortStore is null

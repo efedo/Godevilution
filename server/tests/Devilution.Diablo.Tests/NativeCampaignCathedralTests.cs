@@ -17,7 +17,7 @@ public sealed partial class NativeCampaignCathedralTests
     private static byte[] ReadQuestAsset(string path) => File.ReadAllBytes(Path.Combine(Fixtures, path));
 
     internal static void WriteQuestPack(string profile)
-        => Godevilution.Tools.Setup.NativeSetupBuilder.WriteCathedralQuestPack(profile, ReadQuestAsset, Speech);
+        => Godevilution.Tools.Setup.NativeSetupBuilder.WriteCathedralQuestPack(profile, ReadQuestAsset, Speech, includeCaves: true);
     private static readonly AuthoritativeCathedralQuestPieces QuestPieces = AuthoritativeCathedralQuestPieces.LoadOptional(
         ComposedContent.Compose(new ContentManifest(QuestPack.Id, QuestPack.Version, [QuestPack])))!;
 
@@ -61,6 +61,53 @@ public sealed partial class NativeCampaignCathedralTests
         Assert.Equal(195, leoric.GetMegaTile(leoricRoom.X + 5, leoricRoom.Y + 2));
         Assert.Equal(new AuthoritativeCathedralPoint(leoricRoom.X * 2 + 28, leoricRoom.Y * 2 + 23),
             leoric.QuestSites.Entrance);
+    }
+
+    [Fact]
+    public void QuestDisabledOgdenKeepsHisAuthoredGreetingAfterL4()
+    {
+        var pack = ContentPackLoader.LoadManifestDirectory(Path.Combine(Fixtures, "..", "..", "server", "content", "base"));
+        var active = DiabloModule.Instance.ContentBootstrap.Activate(ComposedContent.Compose(new(pack.Id, pack.Version, [pack])));
+        var sim = active.Simulation;
+        var template = active.PlayerLoadouts.CreateTemplate("quest-cathedral", 0, null, null, null,
+            startingLevelId: 0, startingPositionX: 55, startingPositionY: 61);
+        var runtime = sim.CreateRuntime(template);
+        var player = runtime.Read("quest-cathedral", value => value);
+        player.EntityId = 0x70000001;
+        player.MarkLevelVisited(1);
+        player.MarkLevelVisited(4);
+        var sign = sim.WorldState.Quests[AuthoritativeCathedralQuestFloor.SignId];
+        Assert.False(string.IsNullOrEmpty(sign.CompletionUniqueIdentity));
+        var before = (sign.Active, sign.Logged, sign.Variable1, sign.Variable2);
+
+        var result = sim.Execute(player, new DiabloTalkToTownerIntent(3), 1, [player]);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(160, Assert.Single(result.Events).MessageId);
+        Assert.Equal(before, (sign.Active, sign.Logged, sign.Variable1, sign.Variable2));
+    }
+
+    [Theory]
+    [InlineData(0U, NativeQuestMode.Full)]
+    [InlineData(1U, NativeQuestMode.Full)]
+    [InlineData(0U, null)]
+    public void CathedralStoryBookUsesTheCampaignsLastLevelSeed(uint seed, NativeQuestMode? mode)
+    {
+        var active = ActivateCathedral(seed, mode);
+        var runtime = Start(active);
+        var sim = active.Simulation;
+        var player = runtime.Read("quest-cathedral", value => value);
+        var tick = 1UL;
+        for (uint depth = 1; depth <= 4; depth++) Enter(sim, runtime, player, depth, ref tick);
+        var raw = sim.WorldState.NativePopulationForLevel(4)!.InitialState;
+        var book = Assert.Single(raw.ActiveObjectIds.Take(raw.ActiveObjectCount)
+            .Select(slot => raw.ObjectSlots[slot]), value => value.Type == 86);
+        var storySeed = mode.HasValue ? AuthoritativeNativeCampaign.CreateDungeonSeeds(seed)[16] : 0x13579BDF;
+        var row = (int)((storySeed >> 16) % 3);
+        // objects.cpp StoryText[][0] is TEXT_BOOK11, TEXT_BOOK21, TEXT_BOOK31.
+        var messages = new[] { 249, 252, 255 };
+        Assert.Equal((row, messages[row], (uint)(5 - 2 * row), 6 - 2 * row),
+            (book.Var1, book.Var2, book.AnimFrame, book.Var4));
     }
 
     private static IEnumerable<DirectoryInfo> EnumerableParents(DirectoryInfo start)

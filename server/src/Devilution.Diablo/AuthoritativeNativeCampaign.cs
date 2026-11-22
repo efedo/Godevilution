@@ -18,6 +18,8 @@ internal sealed class AuthoritativeNativeCampaign
     private readonly uint[] dungeonSeeds;
     private readonly HashSet<uint> unavailable;
     private readonly bool multiplayer;
+    internal DiabloGameMode GameMode => multiplayer ? DiabloGameMode.Multiplayer : DiabloGameMode.SinglePlayer;
+    internal AuthoritativeCavesQuests? CavesQuests { get; set; }
 
     internal AuthoritativeNativeCampaign(uint gameSeed, NativeQuestMode mode, DiabloGameMode gameMode)
         : this(CreateDungeonSeeds(gameSeed), mode, gameMode)
@@ -44,6 +46,7 @@ internal sealed class AuthoritativeNativeCampaign
     internal bool IsSelected(uint questId) => QuestTypes.TryGet(questId, out _) && !unavailable.Contains(questId);
     internal uint SeedForDepth(int depth) => dungeonSeeds[depth];
     internal int MessageFor(uint questId) => Metadata.Value.Messages[questId];
+    internal bool CathedralQuestsEnabled { get; set; }
     internal bool CatacombsQuestsEnabled { get; set; }
 
     // InitQuests initializes metadata even for unavailable quests. Managed level zero

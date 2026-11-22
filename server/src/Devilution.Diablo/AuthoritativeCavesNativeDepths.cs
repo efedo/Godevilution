@@ -19,7 +19,8 @@ internal sealed class AuthoritativeCavesNativeDepths
         var levels = new List<AuthoritativeLevel>();
         (AuthoritativeCathedralPoint Trigger, AuthoritativeCathedralPoint Entry)? warp = null;
         foreach (var depth in NativeDungeonFamilies.Caves.Depths) {
-            var generation = AuthoritativeCavesGenerator.Generate(depth, campaign?.SeedForDepth(depth) ?? Seed, AuthoritativeCavesEntry.Main);
+            var generation = AuthoritativeCavesQuests.Generate(depth, campaign?.SeedForDepth(depth) ?? Seed,
+                AuthoritativeCavesEntry.Main, null, campaign?.CavesQuests);
             var level = AuthoritativeCavesGeometryMaterializer.Materialize((uint)depth, generation, metadata,
                 AuthoritativeNativeDungeonStairs.Symbol(depth)).Level;
             var main = generation.EntryPosition;

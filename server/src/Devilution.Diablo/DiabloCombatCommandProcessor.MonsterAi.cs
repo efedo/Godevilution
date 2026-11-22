@@ -94,9 +94,9 @@ public sealed partial class DiabloCombatCommandProcessor
                 continue;
             if (target.IsPetrified && !OwnsNativeMonsterTiming(target))
                 continue; // Keep the authored compatibility controller frozen.
-            if (world.World is not null
-                && players.Count > 0
-                && !IsMonsterVisibleToAnyPlayer(target, players)) {
+            var checkVisibility = world.World is not null && players.Count > 0;
+            var visible = checkVisibility && IsMonsterVisibleToAnyPlayer(target, players);
+            if (checkVisibility && !visible) {
                 if (target.ActiveForTicks > 0 && !target.IsDiablo)
                     target.RestoreActiveForTicks(target.ActiveForTicks - 1);
                 if (target.ActiveForTicks == 0
@@ -108,7 +108,7 @@ public sealed partial class DiabloCombatCommandProcessor
                     // Native still runs UpdateModeStance, counting Stand and Delay, for an idle ranged actor.
                     && !IsNativeRangedFamily(target))
                     continue;
-            } else if (world.World is not null && players.Count > 0) {
+            } else if (visible) {
                 // Native ProcessMonsters wakes visible monsters for the full
                 // active window before dispatching their AI.
                 if (target.ActiveForTicks == 0 && target.NativeInitialization?.Binding.NativeTypeId == 51)
@@ -187,7 +187,7 @@ public sealed partial class DiabloCombatCommandProcessor
                 // Native UpdateModeStance repeats AI in the same update after entering Stand.
                 target.RestoreFallenAnimation(0, 0);
             }
-            if (IsQuestDialogueTarget(target))
+            if (IsQuestDialogueTarget(target) || IsSnotspillAiSuppressed(target, visible))
                 continue;
             if (IsLazarusMinionCombatSuppressed(target))
                 continue;

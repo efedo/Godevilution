@@ -19,6 +19,9 @@ public partial class SessionAcceptance
         case "catacombs":
             await VerifyNativeCampaignCatacombsAsync(main, directory, phase, previous);
             break;
+        case "caves":
+            await VerifyNativeCampaignCavesAsync(main, directory, phase, previous);
+            break;
         default:
             throw new InvalidOperationException($"Unsupported native quest stage '{stage}'.");
         }

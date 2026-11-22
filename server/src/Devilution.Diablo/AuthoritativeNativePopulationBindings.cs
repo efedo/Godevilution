@@ -281,6 +281,10 @@ internal sealed partial class AuthoritativeNativePopulationBindings
             return;
         if (IsNativeThemeEffectProjection(current, expected, raw))
             return;
+        if (expected.QuestId == AuthoritativeCavesQuests.Mushroom && current.Activated
+            && current.AnimationFrame == expected.AnimationFrame + 1
+            && current with { Activated = expected.Activated, AnimationFrame = expected.AnimationFrame } == expected)
+            return;
         if (IsSupportedNativeShrine(raw) && current.Activated
             && current.AnimationFrame == raw.AnimLength
             && current with { Activated = expected.Activated, AnimationFrame = expected.AnimationFrame } == expected)
@@ -329,7 +333,9 @@ internal sealed partial class AuthoritativeNativePopulationBindings
             || CanOperateNativeThemeItem(value)
             || IsSupportedNativeShrine(raw) && !value.Activated
             || IsSupportedNativeThemeEffect(raw) && !value.Activated
-            || CatacombsQuests is not null && value.QuestId != 0 && !value.Activated;
+            || CatacombsQuests is not null && value.QuestId != 0 && !value.Activated
+            || value.QuestId == AuthoritativeCavesQuests.Mushroom
+                && raw.Type == AuthoritativeCavesQuests.MushroomPatch && !value.Activated;
     }
 
     internal bool CanOperateNativeChest(AuthoritativeWorldObject value)

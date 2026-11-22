@@ -118,7 +118,7 @@ public static partial class NativeSetupBuilder
                 AuthoritativeCathedralQuestPieces.SidecarDirectory));
             _ = AuthoritativeCathedralQuestPieces.CreatePack(path => questPack.Assets
                 .Single(asset => asset.SourcePath == "cathedral_quests/" + path).Contents.ToArray(),
-                questPack.Tables.Single(table => table.SourcePath == AuthoritativeCathedralQuestPieces.SpeechTable));
+                questPack.Tables.Single(table => table.SourcePath == AuthoritativeCathedralQuestPieces.SpeechTable), includeCaves: true);
             if (questPack.Id != AuthoritativeCathedralQuestPieces.PackId) return null;
             if (string.IsNullOrEmpty(state.CavesMetadataFingerprint)
                 || CavesPopulationMetadataCompiler.LoadProfileDirectory(state.ProfileDirectory).Fingerprint != state.CavesMetadataFingerprint
@@ -308,7 +308,7 @@ public static partial class NativeSetupBuilder
         var snotspill = SpeechTicks(@"sfx\monsters\snot03.wav");
         var speech = TsvTable.Parse(AuthoritativeCathedralQuestPieces.SpeechTable,
             FormattableString.Invariant($"gharbad_ticks\tsnotspill_ticks\n{gharbad}\t{snotspill}\n"));
-        WriteCathedralQuestPack(profile, path => archive.ReadFile(path.Replace('/', '\\')), speech);
+        WriteCathedralQuestPack(profile, path => archive.ReadFile(path.Replace('/', '\\')), speech, includeCaves: true);
 
         int SpeechTicks(string path)
         {
@@ -318,9 +318,10 @@ public static partial class NativeSetupBuilder
         }
     }
 
-    internal static void WriteCathedralQuestPack(string profile, Func<string, byte[]> read, TsvTable speech)
+    internal static void WriteCathedralQuestPack(string profile, Func<string, byte[]> read, TsvTable speech,
+        bool includeCaves = false)
     {
-        var pack = AuthoritativeCathedralQuestPieces.CreatePack(read, speech);
+        var pack = AuthoritativeCathedralQuestPieces.CreatePack(read, speech, includeCaves);
         var root = Path.Combine(profile, AuthoritativeCathedralQuestPieces.SidecarDirectory);
         Directory.CreateDirectory(root);
         foreach (var asset in pack.Assets) {

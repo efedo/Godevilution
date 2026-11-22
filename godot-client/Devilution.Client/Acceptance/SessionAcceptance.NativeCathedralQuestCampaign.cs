@@ -71,9 +71,9 @@ public partial class SessionAcceptance
                 await MoveAdjacentToNativePosition(main, _ => new ObjectSnapshot {
                     LevelId = 0, PositionX = ogden.PositionX, PositionY = ogden.PositionY,
                 });
-                await HearCathedralQuestSpeech(main, 3001, 1, () => CaptureResidentPoint(main, ogden.PositionX, ogden.PositionY));
-                await HearCathedralQuestSpeech(main, signQuest, 12, () => CaptureResidentPoint(main, ogden.PositionX, ogden.PositionY));
-                await HearCathedralQuestSpeech(main, signQuest, 13, () => CaptureResidentPoint(main, ogden.PositionX, ogden.PositionY));
+                await HearNativeQuestSpeech(main, 3001, 1, () => CaptureResidentPoint(main, ogden.PositionX, ogden.PositionY));
+                await HearNativeQuestSpeech(main, signQuest, 12, () => CaptureResidentPoint(main, ogden.PositionX, ogden.PositionY));
+                await HearNativeQuestSpeech(main, signQuest, 13, () => CaptureResidentPoint(main, ogden.PositionX, ogden.PositionY));
                 var crest = main.ObservedSnapshot!.WorldItems.Single(item => item.LevelId == 0 && item.State.StableItemId == 116);
                 await MoveAdjacentToNativePosition(main, _ => new ObjectSnapshot {
                     LevelId = 0, PositionX = crest.PositionX, PositionY = crest.PositionY,
@@ -143,23 +143,23 @@ public partial class SessionAcceptance
         var start = main.ObservedRecentEventSequenceEnd;
         var previous = main.ObservedLastQueuedSequence;
         await ClickWorld(main, monster.PositionX, monster.PositionY);
-        await FinishCathedralQuestSpeech(main, quest, message, start, previous);
+        await FinishNativeQuestSpeech(main, quest, message, start, previous);
     }
 
-    private async Task HearCathedralQuestSpeech(Main main, uint quest, int message, Func<Vector2> position)
+    private async Task HearNativeQuestSpeech(Main main, uint quest, int message, Func<Vector2> position)
     {
         var start = main.ObservedRecentEventSequenceEnd;
         var previous = main.ObservedLastQueuedSequence;
         await Click(position);
-        await FinishCathedralQuestSpeech(main, quest, message, start, previous);
+        await FinishNativeQuestSpeech(main, quest, message, start, previous);
     }
 
-    private async Task FinishCathedralQuestSpeech(Main main, uint quest, int message, ulong start, ulong previous)
+    private async Task FinishNativeQuestSpeech(Main main, uint quest, int message, ulong start, ulong previous)
     {
         await AcceptedAndSettled(main, previous, $"Speak quest line {message}");
         await Until(() => main.ObservedRecentEventSequenceEnd > start
             && main.ObservedRecentEvents.Any(item => item.Dialogue is { } speech && speech.QuestId == quest && speech.MessageId == message),
-            $"Cathedral quest {quest} omitted native speech {message}.", 10);
+            $"Quest {quest} omitted native speech {message}.", 10);
         await ClickPresentationControl(main, "CloseNativeDialogue");
     }
 
@@ -183,14 +183,15 @@ public partial class SessionAcceptance
         if (!blocked) return false;
         var snapshot = main.ObservedSnapshot!;
         var geometry = DepthGeometry(main, spot.LevelId);
-        var door = snapshot.Objects.Where(item => item.LevelId == spot.LevelId && item.CathedralDoor is not null && !item.MissilePassable
+        var door = snapshot.Objects.Where(item => item.LevelId == spot.LevelId
+            && (item.CathedralDoor is not null || item.NativeObjectId is 74 or 75) && !item.MissilePassable
             && NativeObjectApproachPath.Find(snapshot, geometry, item) is not null)
             .OrderBy(item => NativeDistance(item.PositionX, item.PositionY, spot.PositionX, spot.PositionY)).FirstOrDefault();
         if (door is not null) {
             await MoveAdjacentToNativePosition(main, _ => door);
             var sequence = main.ObservedLastQueuedSequence;
             await ClickWorld(main, door.PositionX, door.PositionY);
-            await AcceptedObjectOperationAndSettled(main, sequence, door.EntityId, "Open the Cathedral door on the quest approach");
+            await AcceptedObjectOperationAndSettled(main, sequence, door.EntityId, "Open the door on the quest approach");
             return true;
         }
         if (NativeObjectApproachPath.FirstRouteBlocker(snapshot, geometry, spot.PositionX, spot.PositionY) is not { DialogueMessageId: 0 } monster)

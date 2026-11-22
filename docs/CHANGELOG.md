@@ -10,6 +10,7 @@ contracts stay in their existing guides.
 
 ## 2026-11-21
 
+- Native Caves campaigns generate the Anvil of Fury and advance the Black Mushroom chain through Town, combat loot and the Spectral Elixir. Setup schema 22 adds the private Anvil data.
 - Opt-in Cathedral campaigns generate native quest rooms, support the Butcher, both sign hand-ins and Gharbad, and retain quest changes on resume. Setup schema 20 supplies the private room data.
 - Opt-in Catacombs campaigns use native Magic Rock, Blind, Valor and Zhar rules and generate the Chamber of Bone entrance.
   Setup schema 21 publishes the private maps. Valor resumes from the saved pedestal frame and native item pool.

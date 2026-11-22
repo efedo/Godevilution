@@ -29,7 +29,7 @@ public sealed class AuthoritativeCavesPopulationResult
 }
 
 /** Native GetLevelMTypes, InitThemes/HoldThemeRooms, InitGolems/InitObjects, InitMonsters, InitItems, CreateThemeRooms.
- * Quests (including Anvil/Zhar/Warlord) stay disabled; ordinary uniques retain native depth/pool gating. */
+ * The Caves campaign supplies the Anvil and Mushroom branches. */
 public static class AuthoritativeCavesPopulationGenerator
 {
     private const int Cells = 112 * 112;
@@ -38,6 +38,13 @@ public static class AuthoritativeCavesPopulationGenerator
         AuthoritativeCavesEntry entry = AuthoritativeCavesEntry.Main, uint? retainedLevelSeed = null,
         IReadOnlySet<int>? initialUniqueItemFlags = null, DiabloGameMode gameMode = DiabloGameMode.SinglePlayer,
         int maximumPlacementAttempts = 1_000_000)
+        => Generate(metadata, depth, dungeonSeed, storySeed, hero, entry, retainedLevelSeed,
+            initialUniqueItemFlags, gameMode, maximumPlacementAttempts, quests: null);
+
+    internal static AuthoritativeCavesPopulationResult Generate(AuthoritativeCavesPopulationMetadata metadata,
+        int depth, uint dungeonSeed, uint storySeed, AuthoritativeCatacombsFreshLevelHeroContext hero,
+        AuthoritativeCavesEntry entry, uint? retainedLevelSeed, IReadOnlySet<int>? initialUniqueItemFlags,
+        DiabloGameMode gameMode, int maximumPlacementAttempts, AuthoritativeCavesQuests? quests)
     {
         ArgumentNullException.ThrowIfNull(metadata); ArgumentNullException.ThrowIfNull(hero);
         var context = AuthoritativeNativeDungeonFamilyContext.Caves(depth);
@@ -48,14 +55,14 @@ public static class AuthoritativeCavesPopulationGenerator
             throw new InvalidDataException("Fresh Caves requires a valid native class/entry context.");
         var history = initialUniqueItemFlags?.ToHashSet() ?? [];
         if (history.Any(v => v is < 0 or >= AuthoritativeCathedralInitialItemGenerator.PoolCapacity)) throw new InvalidDataException("Invalid unique-item history.");
-        var generation = AuthoritativeCavesGenerator.Generate(depth, dungeonSeed, entry, retainedLevelSeed);
+        var generation = AuthoritativeCavesQuests.Generate(depth, dungeonSeed, entry, retainedLevelSeed, quests);
         var geometry = AuthoritativeCavesGeometryMaterializer.Materialize((uint)depth, generation, metadata, $"caves{depth}");
         var level = geometry.Level;
         var triggers = geometry.Triggers.Select(t => new AuthoritativeCathedralPopulationPoint(t.X, t.Y)).ToArray();
         if (triggers.Length != (depth == 9 ? 3 : 2) || triggers.Distinct().Count() != triggers.Length)
             throw new InvalidDataException("Caves requires its exact native stair/warp triggers.");
         // Native CreateLevel Freeupstairs reserves each trigger's 5x5 before theme selection/objects.
-        var populated = new bool[Cells];
+        var populated = generation.NativeTileFlags.Select(flags => (flags & 8) != 0).ToArray();
         foreach (var t in triggers) for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) {
             if ((uint)(t.X + dx) >= 112 || (uint)(t.Y + dy) >= 112) throw new InvalidDataException("Caves trigger crosses grid.");
             populated[(t.Y + dy) * 112 + t.X + dx] = true;
@@ -79,7 +86,11 @@ public static class AuthoritativeCavesPopulationGenerator
         var rule = metadata.RuleForDepth(depth);
         var parameters = new AuthoritativeCathedralPopulationParameters(depth, dungeonSeed, storySeed, held,
             metadata.Population.Objects, bestiary.PopulationDefinitions, player, rule.TrapPercent,
-            metadata.StoryMessages, maximumPlacementAttempts, context) { Multiplayer = gameMode == DiabloGameMode.Multiplayer };
+            metadata.StoryMessages, maximumPlacementAttempts, context) {
+            Multiplayer = gameMode == DiabloGameMode.Multiplayer,
+            MushroomPatch = depth == 9 && quests?.HasMushroom == true,
+            MultiplayerQuests = quests?.MultiplayerQuests == true,
+        };
         var objects = AuthoritativeCathedralPopulationGenerator.Generate(parameters, context);
         var initial = new AuthoritativeNativeInitialPopulationView(context, depth, dungeonSeed, storySeed, preTheme,
             parameters.Objects, player, rule.TrapPercent, metadata.StoryMessages, maximumPlacementAttempts, bestiary, themes, objects);
@@ -111,7 +122,16 @@ public static class AuthoritativeCavesPopulationGenerator
             Enumerable.Range(0, AuthoritativeCathedralInitialItemGenerator.ActiveCapacity).ToArray(), 0, history,
             Enumerable.Range(0, Cells).Select(_ => new AuthoritativeCathedralInitialItemTile()).ToArray(),
             potionRows, maximumPlacementAttempts, maximumPlacementAttempts, new bool[256]);
-        var output = AuthoritativeCathedralFullPopulationGenerator.GenerateAfterInitial(full, initial);
+        // items.cpp InitItems: Anvil is fixed; multiplayer spawns the Tome before AddInitItems.
+        var site = generation.SetPiece;
+        AuthoritativeCavesQuestSpawn? questItem = generation.AnvilAvailable
+            ? new(AuthoritativeCavesQuests.AnvilItem, 27 + 2 * site.X, 27 + 2 * site.Y,
+                CavesQuestItemPlacement.Exact, Settled: true, PreGenerated: true)
+            : depth == 9 && gameMode == DiabloGameMode.Multiplayer && quests?.HasMushroom == true
+                ? new(AuthoritativeCavesQuests.FungalTome, 0, 0, CavesQuestItemPlacement.RandomArea,
+                    Settled: true, PreGenerated: true)
+                : null;
+        var output = AuthoritativeCathedralFullPopulationGenerator.GenerateAfterInitial(full, initial, cavesQuestItem: questItem);
         var animationRandom = new AuthoritativeLegacyRandom(themes.FinalRandomState);
         var frame = animationRandom.GenerateRnd(hero.IdleFrames - 1); var count = animationRandom.GenerateRnd(3);
         var preparation = new AuthoritativeCathedralPlayerPreparation(hero.IdleFrames, frame, count, 4,
