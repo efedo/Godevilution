@@ -194,22 +194,28 @@ Behavior coverage and both CI tiers were preserved:
 7. Done. Reproducible fixtures cover historical regressions and preserve legacy save checks.
 8. Done. Class fixtures reuse compiled Cathedral depth inputs and PowerShell startup for data guards.
 
-### Base-game quest campaign (current queue)
+### Base-game quest campaign (implemented 2026-11-22)
 
-Batch contracts are in [the quest campaign plan](ai/quest-campaign-plan.md). Q1 lands first; Q2/Q3 and then Q4/Q5 may run in parallel; Q6-Q8 are serial. D1 runs alongside.
+D1 and Q1–Q8 are merged and reviewed. Native New Game enables all 16 base quests with setup schema 25 and command-log v9. The startup check passes all eight quest stages. Live results are in [the quest campaign milestone](test-history.md#2026-11-22--base-game-quest-campaign).
 
-- D1. Implemented native hit/item rolls with replay compatibility (2.8), store quote admission (4.19, 12.9) and Crown `INT_MIN` life publication (2.10). Milestone journey pending.
-- Q1. Town quest selection and introduction implemented. Town journey milestone pending.
-- Q2. Cathedral quests implemented. The two seeded sign-branch journeys and fresh-host checks are pending.
-- Q3. Native Magic Rock, Halls of the Blind, Valor, Zhar and the Chamber of Bone entrance implemented. Catacombs milestone journey pending.
-- Q4. Implemented Leoric's tomb, Poisoned Water and the Chamber of Bone with exact returns and cold resume (setup schema 23). Milestone journeys remain open.
-- Q5. Anvil of Fury and Black Mushroom wired into the Caves campaign. Live milestone pending.
-- Q6. Warlord of Blood and Lachdanan implemented in the Hell campaign. Both seeded milestone journeys are pending.
-- Q7. Lazarus's staff, lair and L15 gate implemented with native movie and greeting cues and standard multiplayer on L15 (setup schema 25). Milestone journey pending.
-- Q8. L16 seals and Diablo use command-log v8 rules. The ending requires a solo archive or multiplayer hero handoff. Quest New Game defaults follow an existing multiplayer hero. Headless and windowed milestones pending.
+- D1. Native hit/item rolls with replay compatibility (2.8), store quote admission (4.19, 12.9) and Crown `INT_MIN` life publication (2.10).
+- Q1–Q4. Town introduction; Cathedral, Catacombs and set-level quests with exact returns and cold resume.
+- Q5–Q6. Caves (Anvil, Black Mushroom) and Hell (Warlord, Lachdanan) quests.
+- Q7–Q8. Lazarus, the L15 gate, L16 seals, Diablo, the ending and the normal-launch exit.
+
+### Quest journey limitations
+
+The Town quest journey passes. After three fix passes the other quest journeys still stop before completion. These are recorded, not looped on:
+
+- Native art placeholders: a missile on L2 (both Cathedral seeds) and a monster on L4 (Catacombs, Chamber of Bone). These are presentation gaps.
+- Bot routing: no walk path in Caves (41,50); no transit route from L12 to L11 (Hell seed 1) or L3 to L2 (Leoric).
+- Bot survival: refused healing at low life on the Betrayer and Diablo routes. The Betrayer run also ended in a Godot access violation, as Cathedral seed 0 did earlier, with no native stack.
+- Hell seed 0: the fresh host changed the quest checkpoint before input. Needs a resume-determinism check.
+- Poisoned Water: Catacombs quest 3014 did not show message 41.
 
 ### Open items
 
+- Quest journey limitations above, starting with the art placeholders and the Hell checkpoint.
 - Journey-bot fixes await a milestone rerun. L4 sarcophagus uses a lower-exposure approach and a Town refill budget, L7 shrine combat re-aims after a refused attack, L6 theme pursuit avoids incoming acid, and Hell descent searches toward its exact stair in short steps.
 - User checks remain open for Caves, Hell and Adria's shop.
 - Parity/robustness: Crown `INT_MIN` life steal and persistent `WeaponExplosion` (inventory 2.10);
