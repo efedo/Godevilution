@@ -31,7 +31,7 @@ public sealed record NativeSetupState(
     string ItemPack = "",
     string MissilePack = "",
     string CavesMetadataFingerprint = "", string HellMetadataFingerprint = "", string UiPack = "", string AudioPack = "", string AudioPackId = "",
-    string MoviePack = "", string MoviePackId = "", string CatacombsQuestFingerprint = "");
+    string MoviePack = "", string MoviePackId = "", string CatacombsQuestFingerprint = "", string SetLevelFingerprint = "");
 
 /**
  * Builds the all-class native profile (Town, Cathedral, and the Catacombs inputs) and
@@ -128,6 +128,11 @@ public static partial class NativeSetupBuilder
                 || AuthoritativeCatacombsQuestAssets.LoadDirectory(Path.Combine(state.ProfileDirectory,
                     AuthoritativeCatacombsQuestAssets.DirectoryName)).Fingerprint != state.CatacombsQuestFingerprint)
                 return null;
+            if (string.IsNullOrEmpty(state.SetLevelFingerprint)
+                || AuthoritativeSetLevelAssets.LoadDirectory(Path.Combine(state.ProfileDirectory,
+                    AuthoritativeSetLevelAssets.DirectoryName)).Fingerprint != state.SetLevelFingerprint)
+                return null;
+            ValidateSetLevelPalettes(ResourceToFile(repositoryRoot, state.UiPack));
             for (var i = 0; i < AudioPackIndex; i++)
                 ValidateArtPack(repositoryRoot, PackFolders[i].Folder, ResourceToFile(repositoryRoot, packs[i]));
             ValidateAudioPack(repositoryRoot, ResourceToFile(repositoryRoot, state.AudioPack), state.AudioPackId);
@@ -167,6 +172,7 @@ public static partial class NativeSetupBuilder
                     AllClasses = true, CatacombsMetadataDirectory = sources.CatacombsMetadataDirectory, CavesMetadataDirectory = cavesDirectory, HellMetadataDirectory = hellDirectory,
                 });
             var catacombsQuestFingerprint = ExportCatacombsQuestAssets(archive, townDirectory);
+            var setLevelFingerprint = ExportSetLevels(archive, assets, townDirectory);
             Directory.Delete(classDirectory, recursive: true);
             WriteCathedralQuestPack(townDirectory, archive);
             string[] townProfiles = [townDirectory];
@@ -195,7 +201,7 @@ public static partial class NativeSetupBuilder
                     statusArchive is null ? null : new NativeArchiveSource(statusArchive)));
 
                 var ui = NativeUiArtCompiler.Import(new(assets, packs[7], source,
-                    statusArchive is null ? null : new NativeArchiveSource(statusArchive)));
+                    statusArchive is null ? null : new NativeArchiveSource(statusArchive)) { IncludeSetLevelPalettes = true });
                 log.WriteLine($"Imported native UI art: {ui.Sheets} sheets, {ui.Palettes} palettes, {ui.FontPages} font pages.");
 
                 BuildAudioPack(repositoryRoot, packs[AudioPackIndex], archivePath, source, townProfiles, log);
@@ -216,7 +222,7 @@ public static partial class NativeSetupBuilder
                     FileToResource(repositoryRoot, packs[7], PackFolders[7].Catalog),
                     FileToResource(repositoryRoot, packs[AudioPackIndex], PackFolders[AudioPackIndex].Catalog),
                     MoviePack: FileToResource(repositoryRoot, packs[MoviePackIndex], PackFolders[MoviePackIndex].Catalog),
-                    CatacombsQuestFingerprint: catacombsQuestFingerprint);
+                    CatacombsQuestFingerprint: catacombsQuestFingerprint, SetLevelFingerprint: setLevelFingerprint);
             });
         } finally {
             if (Directory.Exists(staging))

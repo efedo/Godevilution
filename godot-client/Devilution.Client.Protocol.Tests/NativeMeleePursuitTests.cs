@@ -7,6 +7,13 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed class NativeMeleePursuitTests
 {
     [Theory]
+    [InlineData(Devilution.Protocol.NativeSetLevelPresentation.LeoricLevelId, true)]
+    [InlineData(Devilution.Protocol.NativeSetLevelPresentation.PoisonedWaterLevelId, true)]
+    [InlineData(68U, false)]
+    public void SearchesNativeSetLevelsForAnOutOfSightQuestTarget(uint level, bool canExplore)
+        => Assert.Equal(canExplore, new NativeMeleePursuit().CanExplore(level, requiredTarget: 123));
+
+    [Theory]
     [InlineData(20U)] [InlineData(200U)]
     public void TownRestockingDoesNotSpendTheActiveChaseClockOrResetItsRemainingBounds(uint rate)
     {

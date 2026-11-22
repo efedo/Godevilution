@@ -55,7 +55,8 @@ public partial class WorldPresentation
         NativeObjectFrame? frame = null;
         if (nativeSceneViewport is not null && nativeObjectArtReady
             && NativeObjectPresentation.TryResolve(nativeObjectAssets.Catalog, state, nativeObjectContentIdentity,
-                currentLevel.Id, snapshot!.Tick, nativePlayerPresentationTick ?? snapshot.Tick, nativeObjectAnimation, out frame, out diagnostic)
+                currentLevel.Id, snapshot!.Tick, nativePlayerPresentationTick ?? snapshot.Tick, nativeObjectAnimation,
+                out frame, out diagnostic, currentLevel.NativeRenderDepth)
             && nativeObjectAssets.TryGetTexture(frame!.AtlasId, out var texture)) {
             var bounds = NativeObjectPlacement.ResolveBounds(anchor.X, anchor.Y, frame);
             if (!bounds.IntersectsViewport((int)size.X, (int)size.Y))

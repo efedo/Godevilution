@@ -494,6 +494,8 @@ public sealed class DiabloSimulationFactory : IDiabloCohortSimulationFactory
         simulation.ConfigureNativeGeneratedWorldIdentity(options.NativeGeneratedWorldIdentity);
         simulation.ConfigureCathedralDepthWorldIdentity(options.CathedralDepthWorldIdentity);
         simulation.ConfigureNativeMonsterMetadata(options.NativeMonsterMetadataFingerprint);
+        if (options.NativeProgression is { SetLevels.Count: > 0 } run)
+            worldState.ConfigureSetLevels(run.SetLevels);
         if (!options.DeferCohortInitialization) {
             worldState.ConfigureNativePopulationPolicy(options.NativePopulationPolicy, options.NativeCathedralItems,
                 options.NativeMonsterMetadataFingerprint);
@@ -1388,6 +1390,7 @@ public sealed partial class DiabloSimulation
         }
         using var audio = WorldState.NativeAudio?.Begin(tick, players);
         var events = combatCommands.AdvanceTick(tick, players);
+        WorldState.CheckPoisonedWater(players);
         WorldState.AdvanceCathedralItemAnimations(players);
         WorldState.UpdateCathedralDoorOccupancy(players);
         WorldState.UpdateNativeCatacombsDoorOccupancy(players);
@@ -1425,6 +1428,7 @@ public sealed partial class DiabloSimulation
             tick,
             players,
             executeCommands);
+        WorldState.CheckPoisonedWater(players);
         WorldState.AdvanceCathedralItemAnimations(players);
         WorldState.UpdateCathedralDoorOccupancy(players);
         WorldState.UpdateNativeCatacombsDoorOccupancy(players);

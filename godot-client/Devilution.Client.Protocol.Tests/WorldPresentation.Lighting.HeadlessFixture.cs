@@ -103,7 +103,7 @@ namespace Devilution.Client
 
     public partial class WorldPresentation
     {
-        private sealed record HeadlessLightLevel(uint Id, int Width, int Height, IReadOnlySet<int> Blocked) { internal IReadOnlyList<uint> NativePieceLayer { get; init; } = []; internal IReadOnlyList<uint> NativeMegaTileLayer => NativePieceLayer; internal int? NativePaletteVariant { get; init; } }
+        private sealed record HeadlessLightLevel(uint Id, int Width, int Height, IReadOnlySet<int> Blocked) { internal IReadOnlyList<uint> NativePieceLayer { get; init; } = []; internal IReadOnlyList<uint> NativeMegaTileLayer => NativePieceLayer; internal int? NativePaletteVariant { get; init; } internal uint? NativeRenderDepth { get; init; } }
         internal void ProvideTestPalettes(NativeUiCatalog catalog) => nativePaletteAssets = new() { Catalog = catalog };
         internal ImageTexture? PaletteTexture => Material?.PaletteLookup;
         internal (bool Active, int Phase, int Lookups) PaletteBinding => (Material!.IndexedPalette, Material.PalettePhase, Material.PaletteLookup?.InitialData.Length ?? 0);

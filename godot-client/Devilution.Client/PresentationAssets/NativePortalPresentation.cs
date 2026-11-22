@@ -38,7 +38,7 @@ public sealed class NativePortalPresentation
         return (tick - age, tick, portal.RemainingTicks, synced);
     }
     public bool TryResolve(NativeSpriteCatalog? catalog, PortalSnapshot portal, string? hash, uint level,
-        ulong snapshotTick, double presentationTick, out NativeSpriteSelection selection)
+        ulong snapshotTick, double presentationTick, out NativeSpriteSelection selection, uint? artDepth = null)
     {
         selection = default;
         if (catalog is null || AuthoritativePortalPresentation.Resolve(portal, level) is null) return false;
@@ -56,7 +56,7 @@ public sealed class NativePortalPresentation
         // is followed by ProcessMissiles' generic advance in the same tick, so its first idle frame is one.
         var group = age < OpeningTicks ? 0 : 1;
         var frame = group == 0 ? (int)Math.Floor(age) : (int)Math.Floor(age - OpeningTicks + (phase.Synced ? 0 : 1)) % 16;
-        return TryFrame(catalog, (int)NativeMissileGraphic.TownPortal, hash, level, group, frame, out selection);
+        return TryFrame(catalog, (int)NativeMissileGraphic.TownPortal, hash, artDepth ?? level, group, frame, out selection);
     }
     public static bool TryFrame(NativeSpriteCatalog? catalog, int graphic, string? hash, uint level, int group, int frame,
         out NativeSpriteSelection selection, string kind = "missile")

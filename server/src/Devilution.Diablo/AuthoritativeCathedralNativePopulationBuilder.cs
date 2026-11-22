@@ -157,7 +157,8 @@ internal static class AuthoritativeCathedralNativePopulationBuilder
 
         if (entryRequest is not null && monsters.Records.Any(record => record.Target is not null
             && runtimeCatalog.HasUniqueTreasure(record.InitialState.Type)
-            && !(request.QuestFloor?.Butcher is not null && record.InitialState.Type == 51)))
+            && !(request.QuestFloor?.Butcher is not null && record.InitialState.Type == 51)
+            && !(request.QuestFloor?.MultiplayerKing == true && record.InitialState.Type == 50)))
             throw new NotSupportedException("A native floor with special-treasure actors requires the exact reward compositor.");
         var hasUniqueLoot = entryRequest is not null && monsters.Records.Any(record => record.Target?.IsUnique == true);
         var supportedLootLevels = monsters.Records
@@ -356,6 +357,10 @@ internal static class AuthoritativeCathedralNativePopulationBuilder
 
         foreach (var nativeIndex in requiredIndexes.Order()) {
             if (result.ContainsKey(nativeIndex)) continue;
+            if (contentItems.NativeQuestRewardAliases.TryGetValue(nativeIndex, out var reward)) {
+                result.Add(nativeIndex, reward);
+                continue;
+            }
             var native = nativeItems.Items.SingleOrDefault(item => item.NativeItemIndex == nativeIndex)
                 ?? throw new InvalidDataException($"Native Cathedral item index {nativeIndex} has no raw metadata row.");
             if (!itemSidecars.Footprints.TryGetValue(nativeIndex, out var footprint)

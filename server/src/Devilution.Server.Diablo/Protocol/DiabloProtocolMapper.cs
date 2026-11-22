@@ -367,6 +367,9 @@ internal static partial class DiabloProtocolMapper
                 QuestSequenceFollowUpOffsetY = @object.QuestSequenceFollowUpOffsetY,
                 ProjectileSourceKind = (int)@object.ProjectileSourceKind,
                 NativeObjectId = @object.NativeObjectId,
+                NativeSetLevelInteractable = projectedLevels.TryGetValue(@object.LevelId, out var objectLevel)
+                    && objectLevel.NativeRenderDepth.HasValue
+                    && Devilution.Protocol.NativeSetLevelPresentation.CanOperate(@object.NativeObjectId, @object.Activated),
                 NativeChestInteractable = source.NativeChestInteractableEntityIds.Contains(@object.EntityId),
                 NativeShrineInteractable = source.NativeShrineInteractableEntityIds.Contains(@object.EntityId),
                 NativeShrineType = (uint)nativeShrine.Type,
@@ -606,8 +609,15 @@ internal static partial class DiabloProtocolMapper
             geometry.NativeVisionBlockedCells.Add(level.NativeVisionBlockedCells);
             geometry.NativeMonsterLayer.Add(level.NativeMonsterLayer.Select(value => (uint)value));
             geometry.NativeSpecialLayer.Add(level.NativeSpecialLayer.Select(value => (uint)value));
-            if (level.NativePaletteVariant is { } variant) geometry.NativePaletteVariant = variant;
-            geometry.NativeAutomapTiles.Add(level.NativeAutomapTiles.Select(value => (uint)value));
+            if (level.NativeRenderDepth is { } renderDepth) {
+                geometry.NativeSetLevel = new NativeSetLevelView {
+                    RenderDepth = renderDepth, PaletteVariant = level.NativePaletteVariant ?? 2,
+                };
+                geometry.NativeSetLevel.AutomapTiles.Add(level.NativeAutomapTiles.Select(value => (uint)value));
+            } else {
+                if (level.NativePaletteVariant is { } variant) geometry.NativePaletteVariant = variant;
+                geometry.NativeAutomapTiles.Add(level.NativeAutomapTiles.Select(value => (uint)value));
+            }
             foreach (var warp in projectedWarpTargets
                          .Where(warp => warp.SourceLevelId == level.LevelId)
                          .OrderBy(warp => warp.WarpId)) {
@@ -621,7 +631,8 @@ internal static partial class DiabloProtocolMapper
                     RequiredQuestId = warp.RequiredQuestId,
                     RequiredQuestCompleted = warp.RequiredQuestCompleted,
                     StableSymbol = warp.StableSymbol,
-                    Available = IsWarpAvailable(warp, source.Quests),
+                    Available = IsWarpAvailable(warp, source.Quests,
+                        projectedLevels.TryGetValue(warp.TargetLevelId, out var destination) && destination.NativeRenderDepth.HasValue),
                 });
             }
             snapshot.LevelGeometry.Add(geometry);
@@ -1159,14 +1170,14 @@ internal static partial class DiabloProtocolMapper
 
     private static bool IsWarpAvailable(
         AuthoritativeWarpTarget warp,
-        IReadOnlyList<DiabloQuestState> quests)
+        IReadOnlyList<DiabloQuestState> quests, bool isSetLevelEntrance)
     {
         if (warp.RequiredQuestId == 0)
             return true;
         var quest = quests.FirstOrDefault(quest => quest.QuestId == warp.RequiredQuestId);
         return quest is not null
             && !quest.Unavailable
-            && (warp.RequiredQuestCompleted ? quest.Completed : quest.Active);
+            && (warp.RequiredQuestCompleted ? quest.Completed : quest.Active || isSetLevelEntrance);
     }
 
     public static DiabloSimulationSnapshot FromProtocolSnapshot(Snapshot source)

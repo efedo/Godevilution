@@ -2,6 +2,8 @@ using System.Buffers.Binary;
 using System.Text.Json;
 using Devilution.Data;
 using Devilution.Domain;
+using Devilution.Engine;
+using Devilution.Server.Gameplay;
 using Devilution.Server.Stores;
 using Devilution.Tests;
 using Godevilution.Tools;
@@ -64,6 +66,42 @@ public sealed class NativeCampaignCatacombsTests
         }
     }
 
+    [Fact]
+    public void QuestLayoutsMatchBundledNativeCases()
+    {
+        using var fixture = new FloorAssetFixture();
+        var inputs = Path.Combine(CavesMetadataTestFixture.RepositoryRoot(), "test", "fixtures", "levels", "l2data");
+        // The native level_l2_test.cpp loads these fixture overrides. Blind2 affects
+        // the later book operation, so the generation cases use their synthetic copy.
+        foreach (var map in FileNames.Where(name => name != "blind2.dun"))
+            File.Copy(Path.Combine(inputs, map), Path.Combine(fixture.AssetDirectory, map), overwrite: true);
+        var assets = LoadDirectory(fixture.AssetDirectory);
+        var full = new AuthoritativeNativeCampaign(0, NativeQuestMode.Full, DiabloGameMode.SinglePlayer);
+        (int Level, uint Seed, int MainX, int MainY, int PreviousX, int PreviousY)[] cases = [
+            (5, 68685319, 37, 36, 44, 28),
+            (6, 1824554527, 35, 36, 28, 76),
+            (6, 2033265779, 27, 28, 64, 64),
+            (7, 1607627156, 53, 26, 50, 88),
+        ];
+        NativeDungeonCaseRunner.Run(cases, row => $"L{row.Level}/{row.Seed}", row => {
+            var path = Path.Combine(CavesMetadataTestFixture.RepositoryRoot(), "test", "fixtures", "diablo", $"{row.Level}-{row.Seed}.dun");
+            var expected = AuthoritativeDunMapAsset.Load(path, File.ReadAllBytes(path));
+            var input = assets.ForDepth(row.Level, full);
+            Compare(AuthoritativeCatacombsEntry.Main, row.MainX, row.MainY);
+            Compare(AuthoritativeCatacombsEntry.Previous, row.PreviousX, row.PreviousY);
+            if (row.Level == 5) Compare(AuthoritativeCatacombsEntry.TownWarpDown, 45, 76);
+
+            void Compare(AuthoritativeCatacombsEntry entry, int x, int y)
+            {
+                var actual = AuthoritativeCatacombsGenerator.Generate(row.Level, row.Seed, entry, null, input);
+                Assert.Equal(expected.TileLayer, actual.MegaTiles);
+                Assert.Equal(expected.TransparencyLayer,
+                    Enumerable.Range(0, 6400).Select(cell => (ushort)actual.GetTransparency(16 + cell % 80, 16 + cell / 80)));
+                Assert.Equal(new AuthoritativeCathedralPoint(x, y), actual.EntryPosition);
+            }
+        });
+    }
+
     [Theory]
     [InlineData(null, false)]
     [InlineData(NativeQuestMode.Full, false)]
@@ -102,6 +140,70 @@ public sealed class NativeCampaignCatacombsTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    [Trait("Category", "Slow")]
+    public void ZharDropsNativeUniqueLootAndStaysDeadOnColdResume(bool skipIntroduction)
+    {
+        using var fixture = new FloorAssetFixture();
+        var content = fixture.Bind(CampaignManifest(cathedralQuests: true), qualifyGameSeed: 10, libraryTrapWalls: true);
+        var run = Start(content, gameSeed: 10, combatHero: true);
+        EnterCatacombs(run.Simulation, run.Player);
+        for (uint depth = 6; depth <= 8; depth++) Stair(run.Simulation, run.Player, depth);
+        var world = run.Simulation.WorldState;
+        var zhar = Assert.Single(world.CombatTargets.Values, world.IsNativeCatacombsZhar);
+        var tick = run.Runtime.LastAdvancedTick;
+        if (!skipIntroduction) {
+            PlaceNextTo(run.Player, zhar.PositionX, zhar.PositionY);
+            var talk = run.Simulation.Execute(run.Player, new DiabloTalkToQuestIntent(Zhar, zhar.EntityId), tick, [run.Player]);
+            Assert.Equal((Zhar, 148), Dialogue(talk.Events));
+        }
+        zhar.RestoreActiveForTicks(byte.MaxValue);
+        var geometry = Geometry(run.Simulation, 8);
+        var library = geometry.NativeTransparency[zhar.PositionY * 112 + zhar.PositionX];
+        var bookcase = world.Objects.Values.First(value => value.LevelId == 8 && value.NativeObjectId is 62 or 63
+            && geometry.NativeTransparency[value.PositionY * 112 + value.PositionX] == library
+            && world.CanOperateNativeThemeItem(value));
+        PlaceNextTo(run.Player, bookcase.PositionX, bookcase.PositionY);
+        var anger = run.Simulation.Execute(run.Player, new DiabloOperateObjectIntent(bookcase.EntityId), tick, [run.Player]);
+        Assert.True(anger.Succeeded, $"Operate the library bookcase: {anger.Failure}");
+        Assert.Equal((Zhar, 149), Dialogue(anger.Events));
+        Assert.Equal(!skipIntroduction, world.Quests[Zhar].Logged);
+        Assert.Equal(!skipIntroduction, world.Quests[Zhar].Active);
+        // The archive-free TIL uses synthetic wall pieces. Put the real
+        // generated actor on an open combat lane without changing its binding.
+        var arena = (from cell in Enumerable.Range(0, 112 * 112)
+                     let tile = (X: cell % 112, Y: cell / 112)
+                     where geometry.IsWalkable(tile.X, tile.Y) && geometry.IsWalkable(tile.X - 1, tile.Y)
+                         && geometry.HasNativeVisionLineOfSight(tile.X - 1, tile.Y, tile.X, tile.Y)
+                         && !world.IsOccupied(8, tile.X, tile.Y, [run.Player])
+                         && !world.IsOccupied(8, tile.X - 1, tile.Y, [run.Player])
+                     select tile).First();
+        zhar.PositionX = arena.X;
+        zhar.PositionY = arena.Y;
+        zhar.CancelMovement();
+        PlaceNextTo(run.Player, arena.X, arena.Y);
+        tick += (ulong)world.NativePopulationForLevel(8)!.CatacombsQuests!.ZharSpeechTicks + 1;
+        run.Runtime.AdvanceTo(tick);
+        Assert.Equal(AuthoritativeMonsterDialogueState.Combat, zhar.DialogueState);
+        var before = world.WorldItems.Keys.ToHashSet();
+        NativeCampaignCathedralTests.Defeat(run.Simulation, run.Runtime, run.Player, zhar, ref tick);
+        Assert.True(world.Quests[Zhar].Completed);
+        var loot = Assert.Single(world.WorldItems.Values, item => item.LevelId == 8 && !before.Contains(item.EntityId));
+        Assert.NotNull(loot.State.NativeCursorGraphic);
+        NativeCampaignCathedralTests.ValidatePublication(run.Simulation, run.Player, tick);
+
+        var codec = new DiabloCohortCodec();
+        var bytes = codec.Serialize(run.Simulation.CaptureCohortState(run.Runtime));
+        var resumed = Activate(content, 10, NativeQuestMode.Full).CohortCandidateFactory!(codec.Deserialize(bytes));
+        var restored = resumed.CreateRuntime();
+        Assert.Equal(bytes, codec.Serialize(resumed.Simulation.CaptureCohortState(restored)));
+        Assert.Contains(zhar.EntityId, resumed.Simulation.WorldState.Corpses.Keys);
+        Assert.Equal(loot.State, resumed.Simulation.WorldState.WorldItems[loot.EntityId].State);
+        Assert.True(resumed.Simulation.WorldState.Quests[Zhar].Completed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void BloodPedestalResumesWithNativeGeometryAndExactlyOneRemainingReward(bool cathedralQuests)
     {
         using var fixture = new FloorAssetFixture();
@@ -109,12 +211,88 @@ public sealed class NativeCampaignCatacombsTests
             cathedralQuests);
     }
 
-    private static ContentManifest CampaignManifest(bool cathedralQuests)
+    internal static ContentManifest CampaignManifest(bool cathedralQuests)
     {
         var source = CavesRunTestFixture.Content.Manifest;
         return cathedralQuests ? new(source.Id, source.Version, source.Packs
             .Select(NativeCampaignCathedralTests.AddTestQuestFootprints)
             .Append(NativeCampaignCathedralTests.QuestPack)) : source;
+    }
+
+    [Fact]
+    public void OgdenUsesLeoricQuestAndOldCohortsRetainThePriorRule()
+    {
+        using var fixture = new FloorAssetFixture();
+        var content = fixture.Bind(CampaignManifest(cathedralQuests: true), qualifyGameSeed: 0);
+        var current = Start(content);
+        var oldActivation = new DiabloContentBootstrap(DiabloSimulationFactory.Instance) { LegacyLeoricQuest = true }
+            .ActivateNativeTownClass(content, 0, 0, DiabloGameMode.SinglePlayer, NativeQuestMode.Full);
+        var legacy = Start(content, activation: oldActivation);
+        VisitAndTalk(current.Simulation, current.Player, 3013);
+        Assert.False(current.Simulation.WorldState.Quests[MagicRock].Logged);
+        Assert.Equal(0, current.Simulation.WorldState.Quests[MagicRock].Variable2);
+        VisitAndTalk(legacy.Simulation, legacy.Player, MagicRock);
+
+        var codec = new DiabloCohortCodec();
+        var bytes = codec.Serialize(legacy.Simulation.CaptureCohortState(legacy.Runtime));
+        var restored = Activate(content, 0, NativeQuestMode.Full).CohortCandidateFactory!(codec.Deserialize(bytes));
+        Assert.True(restored.Simulation.WorldState.NativeCampaign!.LegacyLeoricQuest);
+        Assert.Equal(bytes, codec.Serialize(restored.Simulation.CaptureCohortState(restored.CreateRuntime())));
+
+        var packs = AuthoritativeCathedralQuestPieces.LoadOptional(content)!;
+        var pooledSeed = Enumerable.Range(0, 100).Select(value => (uint)value).First(seed => {
+            var selection = new AuthoritativeNativeCampaign(seed, NativeQuestMode.Pooled, DiabloGameMode.SinglePlayer);
+            return selection.IsSelected(3013) != selection.IsSelected(MagicRock);
+        });
+        var pooled = new AuthoritativeNativeCampaign(pooledSeed, NativeQuestMode.Pooled, DiabloGameMode.SinglePlayer);
+        var oldPool = new AuthoritativeNativeCampaign(pooledSeed, NativeQuestMode.Pooled, DiabloGameMode.SinglePlayer) {
+            LegacyLeoricQuest = true,
+        };
+        Assert.Equal(pooled.IsSelected(3013), packs.ForDepth(pooled, 3).Leoric is not null);
+        Assert.Equal(pooled.IsSelected(MagicRock), packs.ForDepth(oldPool, 3).Leoric is not null);
+
+        static void VisitAndTalk(DiabloSimulation sim, AuthoritativePlayerState hero, uint quest)
+        {
+            Stair(sim, hero, 2);
+            Stair(sim, hero, 3);
+            Stair(sim, hero, 2);
+            Stair(sim, hero, 1);
+            Stair(sim, hero, 0);
+            var ogden = sim.WorldState.NativeTownCatalog!.Roster.Residents.Single(value => value.TownerId == 3);
+            PlaceNextTo(hero, ogden.PositionX, ogden.PositionY);
+            Assert.Equal(quest, Dialogue(sim.Execute(hero, new DiabloTalkToTownerIntent(3), 1, [hero]).Events).QuestId);
+        }
+    }
+
+    [Fact]
+    public void RetainedCatacombsRewardsSurviveFreshCathedralAdmission()
+    {
+        using var fixture = new FloorAssetFixture();
+        var content = fixture.Bind(CampaignManifest(cathedralQuests: true), qualifyGameSeed: 0);
+        var previous = Start(content, combatHero: true);
+        EnterCatacombs(previous.Simulation, previous.Player);
+        var world = previous.Simulation.WorldState;
+        var player = previous.Player;
+        for (var index = 0; index < 3; index++) {
+            var reward = new[] { NativeEmpyreanUnique, NativeOpticUnique, NativeValorUnique }[index];
+            world.SpawnCatacombsQuestItem(player, [player], 5, player.PositionX + 1, player.PositionY + 1,
+                -1, reward, () => 0x6100_0000 + (uint)index, new DeterministicLegacyRandom((uint)index + 1));
+            Pickup(previous.Simulation, player, world.WorldItems[0x6100_0000 + (uint)index]);
+        }
+        var armor = Assert.Single(player.Inventory, item => item.State.ItemIndex == 28);
+        var old = previous.Simulation.CapturePlayerState(player);
+        var fresh = Start(content, mode: null, startingInTown: true);
+        fresh.Simulation.RestoreNewGameHero(fresh.Player, old);
+        var armorSlot = fresh.Player.Inventory.ToList().FindIndex(value => value.ItemSeed == armor.ItemSeed);
+        Assert.True(armorSlot >= 0);
+        Assert.True(fresh.Simulation.Execute(fresh.Player, new DiabloAutoEquipItemIntent(new(
+            DiabloPlayerItemLocation.Inventory, (uint)armorSlot, armor.State.StableItemId)), 1).Succeeded);
+        Stair(fresh.Simulation, fresh.Player, 1);
+        Stair(fresh.Simulation, fresh.Player, 2);
+        Assert.Contains(fresh.Player.Equipment, value => value.State.ItemIndex == 28);
+        Assert.Contains(fresh.Player.Inventory, value => value.State.ItemIndex == 8);
+        Assert.Contains(fresh.Player.Inventory, value => value.State.ItemIndex == 10);
+        NativeCampaignCathedralTests.ValidatePublication(fresh.Simulation, fresh.Player, 1);
     }
 
     private static void VerifyCathedralRoomAndReturn(DiabloSimulation simulation, AuthoritativePlayerState player)
@@ -155,8 +333,25 @@ public sealed class NativeCampaignCatacombsTests
         var rock = Assert.Single(world.WorldItems.Values, item => item.LevelId == 5 && item.State.ItemIndex == NativeRock);
         var stand = Assert.Single(world.Objects.Values, item => item.LevelId == 5 && item.NativeObjectId == RockStand);
         Assert.Equal((stand.PositionX, stand.PositionY, 0U), (rock.PositionX, rock.PositionY, rock.ItemSeed));
-        Pickup(run.Simulation, run.Player, rock);
-        Assert.False(world.Quests[MagicRock].Active);
+        var smith = world.NativeTownCatalog!.Roster.Residents.Single(resident => resident.TownerId == 0);
+        if (cathedralQuests) {
+            Stair(run.Simulation, run.Player, 0);
+            PlaceNextTo(run.Player, smith.PositionX, smith.PositionY);
+            Assert.Equal((MagicRock, 115), Dialogue(run.Simulation.Execute(run.Player,
+                new DiabloTalkToTownerIntent(0), run.Runtime.LastAdvancedTick, [run.Player]).Events));
+            Stair(run.Simulation, run.Player, 5);
+        }
+        world.EnableNativeAudio();
+        var rockTick = run.Runtime.LastAdvancedTick;
+        PlaceNextTo(run.Player, rock.PositionX, rock.PositionY);
+        Assert.True(run.Simulation.Execute(run.Player, new DiabloPickupWorldItemIntent(rock.EntityId), rockTick, [run.Player]).Succeeded);
+        Assert.True(world.Quests[MagicRock].Active);
+        Assert.Equal(cathedralQuests, world.Quests[MagicRock].Logged);
+        var line = "sfx/" + DiabloNativeAudioCatalog.Hero(0, "ThisMustBeWhatGriswoldWanted");
+        run.Runtime.AdvanceTo(rockTick + 9);
+        Assert.DoesNotContain(world.DrainNativeAudio(run.Player.EntityId), cue => cue.SoundId == line);
+        run.Runtime.AdvanceTo(rockTick + 10);
+        Assert.Equal(cathedralQuests, world.DrainNativeAudio(run.Player.EntityId).Any(cue => cue.SoundId == line));
 
         var book = Assert.Single(world.Objects.Values, value => value.NativeObjectId == BloodBook);
         var pedestal = Assert.Single(world.Objects.Values, value => value.NativeObjectId == Pedestal);
@@ -190,8 +385,20 @@ public sealed class NativeCampaignCatacombsTests
         pedestal = restored.Objects[pedestal.EntityId];
 
         Pickup(loaded.Simulation, hero, Stone(restored));
-        Operate(loaded.Simulation, hero, pedestal);
+        var carriedStone = Assert.Single(hero.Inventory, item => item.State.ItemIndex == NativeStone);
         var third = WorldPoint(area, 15, 10);
+        var blocker = new AuthoritativeWorldItem(0x6000_0010, 5, third.X, third.Y,
+            carriedStone.ItemSeed, carriedStone.Price, carriedStone.State);
+        restored.AddWorldItem(blocker);
+        PlaceNextTo(hero, pedestal.PositionX, pedestal.PositionY);
+        var blocked = loaded.Simulation.Execute(hero, new DiabloOperateObjectIntent(pedestal.EntityId), 0, [hero]);
+        Assert.False(blocked.Succeeded);
+        Assert.Contains(carriedStone, hero.Inventory);
+        Assert.Equal(2, pedestal.AnimationFrame);
+        Assert.False(pedestal.Activated);
+        Assert.Equal(partial.NativePieceLayer, Geometry(loaded.Simulation, 5).NativePieceLayer);
+        Assert.True(restored.RemoveWorldItem(blocker.EntityId));
+        Operate(loaded.Simulation, hero, pedestal);
         Assert.Equal((third.X, third.Y), (Stone(restored).PositionX, Stone(restored).PositionY));
         Pickup(loaded.Simulation, hero, Stone(restored));
         Operate(loaded.Simulation, hero, pedestal);
@@ -208,17 +415,37 @@ public sealed class NativeCampaignCatacombsTests
         Assert.True(restored.Quests[Valor].Completed);
 
         Stair(loaded.Simulation, hero, 0);
-        var smith = restored.NativeTownCatalog!.Roster.Residents.Single(resident => resident.TownerId == 0);
         PlaceNextTo(hero, smith.PositionX, smith.PositionY);
-        var intro = loaded.Simulation.Execute(hero, new DiabloTalkToTownerIntent(0), 0, [hero]);
-        Assert.Equal((MagicRock, 115), Dialogue(intro.Events));
+        if (!cathedralQuests) {
+            var intro = loaded.Simulation.Execute(hero, new DiabloTalkToTownerIntent(0), 0, [hero]);
+            Assert.Equal((MagicRock, 115), Dialogue(intro.Events));
+        }
+        var expectedDrop = DropAt(smith.PositionX, smith.PositionY + 1);
+        var oldOriginDrop = DropAt(smith.PositionX + 1, smith.PositionY);
+        Assert.NotEqual(oldOriginDrop, expectedDrop);
         var reward = loaded.Simulation.Execute(hero, new DiabloTalkToTownerIntent(0), 0, [hero]);
         Assert.Equal((MagicRock, 117), Dialogue(reward.Events));
         Assert.True(restored.Quests[MagicRock].Completed);
         Assert.DoesNotContain(hero.Inventory, item => item.State.ItemIndex == NativeRock);
         var ring = Assert.Single(restored.WorldItems.Values, item => item.LevelId == 0 && item.State.ItemIndex == 8);
         Assert.Equal((2195U, NativeEmpyreanUnique), (ring.State.StableItemId, ring.State.UniqueId));
-        Assert.False(restored.NativeTownCatalog.Roster.IsOccupied(ring.PositionX, ring.PositionY));
+        Assert.Equal(expectedDrop, (ring.PositionX, ring.PositionY));
+
+        (int X, int Y) DropAt(int x, int y)
+        {
+            var town = Geometry(loaded.Simulation, 0);
+            var open = (from dy in Enumerable.Range(-1, 3)
+                        from dx in Enumerable.Range(-1, 3)
+                        let tile = (X: x + dx, Y: y + dy)
+                        where town.IsWalkable(tile.X, tile.Y) && tile != (hero.PositionX, hero.PositionY)
+                            && !restored.NativeTownCatalog!.Roster.IsOccupied(tile.X, tile.Y)
+                            && !restored.WorldItems.Values.Any(item => item.LevelId == 0
+                                && tile == (item.PositionX, item.PositionY))
+                        select tile).ToArray();
+            Assert.NotEmpty(open);
+            var roll = new DiabloRandom(loaded.Simulation.RandomState).GenerateRnd(15);
+            return open[roll % open.Length];
+        }
     }
 
     private static void VerifyBlindChamberAndZhar(ComposedContent content, uint gameSeed)
@@ -325,7 +552,7 @@ public sealed class NativeCampaignCatacombsTests
         Stair(simulation, player, 5);
     }
 
-    private static void Stair(DiabloSimulation simulation, AuthoritativePlayerState player, uint destination)
+    internal static void Stair(DiabloSimulation simulation, AuthoritativePlayerState player, uint destination)
     {
         var command = (DiabloWorldCommandProcessor)typeof(DiabloSimulation)
             .GetField("worldCommands", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
@@ -340,21 +567,34 @@ public sealed class NativeCampaignCatacombsTests
         Assert.Equal(destination, player.LevelId);
     }
 
-    private static DiabloContentActivation Activate(ComposedContent content, uint gameSeed, NativeQuestMode? mode)
+    internal static DiabloContentActivation Activate(ComposedContent content, uint gameSeed, NativeQuestMode? mode)
         => DiabloModule.Instance.CathedralNativeTownProgressionContentBootstrap
             .ActivateNativeTownClass(content, 0, gameSeed, DiabloGameMode.SinglePlayer, mode);
 
-    private static (DiabloSimulation Simulation, Devilution.Engine.AuthoritativeSimulationRuntime<AuthoritativePlayerState, DiabloGameplayEvent> Runtime,
-        AuthoritativePlayerState Player) Start(ComposedContent content, uint gameSeed = 0, NativeQuestMode? mode = NativeQuestMode.Full)
+    internal static (DiabloSimulation Simulation, Devilution.Engine.AuthoritativeSimulationRuntime<AuthoritativePlayerState, DiabloGameplayEvent> Runtime,
+        AuthoritativePlayerState Player) Start(ComposedContent content, uint gameSeed = 0, NativeQuestMode? mode = NativeQuestMode.Full,
+        bool combatHero = false, DiabloContentActivation? activation = null, bool startingInTown = false)
     {
-        var active = Activate(content, gameSeed, mode);
+        var active = activation ?? Activate(content, gameSeed, mode);
+        var testStart = combatHero ? NativeTestParticipant.Parse(File.ReadAllText(Path.Combine(
+            CavesMetadataTestFixture.RepositoryRoot(), "tools", "native-test-heroes", "warrior-l8.json")))
+            .ToTestStart(active.Simulation.Items!, active) : null;
+        // Start where a new native campaign actually starts, then use the
+        // same floor admission as live play to get the exact starting tile.
+        var world = active.Simulation.WorldState;
+        var first = world.FindLevelGeometry(0)!;
+        var spawn = DeterministicGridCrawl.FindClosestValidPosition(first.StartPositionX, first.StartPositionY, 0, 50,
+            (x, y) => world.IsWalkable(0, x, y) && !world.IsOccupied(0, x, y, []));
+        Assert.NotNull(spawn);
         var template = active.PlayerLoadouts.CreateTemplate("catacombs-quests", 0, null, null, null,
-            startingLevelId: 1, startingPositionX: active.Simulation.WorldState.World!.Levels.Single(v => v.LevelId == 1).StartPositionX,
-            startingPositionY: active.Simulation.WorldState.World.Levels.Single(v => v.LevelId == 1).StartPositionY);
+            startingLevelId: first.LevelId, startingPositionX: spawn.Value.X, startingPositionY: spawn.Value.Y,
+            testStart: testStart);
         var runtime = active.Simulation.CreateRuntime(template);
         runtime.Write("catacombs-quests", player => player.EntityId = 0x70000001);
         runtime.AdvanceTo(1);
-        return (active.Simulation, runtime, runtime.Read("catacombs-quests", player => player));
+        var player = runtime.Read("catacombs-quests", value => value);
+        if (!startingInTown) Stair(active.Simulation, player, 1);
+        return (active.Simulation, runtime, player);
     }
 
     internal static string WriteSyntheticMaps(string profile)
@@ -382,14 +622,15 @@ public sealed class NativeCampaignCatacombsTests
         return LoadDirectory(root).Fingerprint;
     }
 
-    private sealed class FloorAssetFixture : IDisposable
+    internal sealed class FloorAssetFixture : IDisposable
     {
         private readonly string root = Directory.CreateTempSubdirectory("catacombs-quests-").FullName;
         internal FloorAssetFixture() => Fingerprint = WriteSyntheticMaps(root);
+        internal string ProfileDirectory => root;
         internal string AssetDirectory => Path.Combine(root, DirectoryName);
         internal string Fingerprint { get; }
 
-        internal ComposedContent Bind(ContentManifest source, uint? qualifyGameSeed = null)
+        internal ComposedContent Bind(ContentManifest source, uint? qualifyGameSeed = null, bool libraryTrapWalls = false)
         {
             var sidecar = source.Packs.Single(pack => pack.Id == AuthoritativeCatacombsPopulationMetadata.ProfileSidecarPackId);
             var pack = sidecar;
@@ -401,7 +642,7 @@ public sealed class NativeCampaignCatacombsTests
                     AuthoritativeCatacombsGenerator.Generate(depth, campaign.SeedForDepth(depth),
                         AuthoritativeCatacombsEntry.Main, null, assets.ForDepth(depth, campaign)),
                 });
-                pack = CavesRunTestFixture.Catacombs(NativeShrineTestFixture.CreateCathedralMetadata(), floors);
+                pack = CavesRunTestFixture.Catacombs(NativeShrineTestFixture.CreateCathedralMetadata(), floors, libraryTrapWalls);
             }
             var mount = Directory.CreateDirectory(Path.Combine(root, "catacombs")).FullName;
             File.WriteAllText(Path.Combine(mount, ContentPackLoader.ManifestFileName),
@@ -420,9 +661,12 @@ public sealed class NativeCampaignCatacombsTests
         {
             const string path = "native-rogue-l1-inventory.tsv";
             var table = runtime.Tables.Single(row => Path.GetFileName(row.SourcePath) == path);
-            var rows = new[] { "8\t30\t28\t28\t1\t1", "10\t56\t28\t28\t1\t1", "28\t169\t56\t84\t2\t3" };
+            var raw = NativeShrineTestFixture.CreateCathedralMetadata().Items.Catalog.Items;
+            var rows = new[] { (7, 2, 2), (8, 1, 1), (10, 1, 1), (11, 1, 1), (28, 2, 3) }
+                .Where(row => !table.Rows.Any(value => value.RequiredInt32("native_item_index") == row.Item1))
+                .Select(row => $"{row.Item1}\t{raw.Single(value => value.NativeItemIndex == row.Item1).CursorGraphic + 12}\t{28 * row.Item2}\t{28 * row.Item3}\t{row.Item2}\t{row.Item3}");
             var footprints = TsvTable.Parse(table.SourcePath,
-                table.ToCanonicalTsv().TrimEnd() + "\n" + string.Join("\n", rows));
+                table.ToCanonicalTsv() + string.Join("\n", rows));
             return new(runtime.Id, runtime.Version, runtime.Tables.Select(row => row == table ? footprints : row).ToArray(),
                 runtime.Dependencies, runtime.Overlays, runtime.Schema, runtime.DependencyConstraints, runtime.Assets);
         }

@@ -139,7 +139,7 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
     }
 
     internal bool CanExplore(uint levelId, uint? requiredTarget = null) => NativeCavesCombatRecovery.SupportsLevel(levelId)
-        || exploreShallow && requiredTarget is null && levelId is > 0 and <= 8;
+        || NativeSetLevelPresentation.IsSetLevel(levelId) || exploreShallow && requiredTarget is null && levelId is > 0 and <= 8;
 
     /** Remember only native-visible terrain (or a legitimately revealed automap), never hidden actor positions. */
     internal void ObserveMap(Snapshot snapshot, PlayerSnapshot player, LevelGeometrySnapshot geometry)

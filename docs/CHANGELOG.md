@@ -11,6 +11,8 @@ contracts stay in their existing guides.
 ## 2026-11-21
 
 - The game adapter owns campaign-pack validation. Ground-item and restart tests account for native death and shield-block transitions, and portal restart tests clean up failed runs.
+- Native set levels support Leoric's tomb, Poisoned Water and the Chamber of Bone with exact returns, retained encounters and loot. Setup schema 23 adds the private set maps and water palettes.
+
 - Native Caves campaigns generate the Anvil of Fury and advance the Black Mushroom chain through Town, combat loot and the Spectral Elixir. Setup schema 22 adds the private Anvil data.
 - Opt-in Cathedral campaigns generate native quest rooms, support the Butcher, both sign hand-ins and Gharbad, and retain quest changes on resume. Setup schema 20 supplies the private room data.
 - Opt-in Catacombs campaigns use native Magic Rock, Blind, Valor and Zhar rules and generate the Chamber of Bone entrance.

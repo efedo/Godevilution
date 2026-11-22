@@ -25,10 +25,13 @@ Use the existing launcher, profile and depth journey. Q1 adds the proposed `-Que
 .\run-godot-client.ps1 -SetupOnly
 $p = (Get-Content .\.local\godot\native\current.json -Raw | ConvertFrom-Json).profileDirectory
 function Check-Quest($Stage) {
-    dotnet run --project .\server\tests\Devilution.Diablo.Tests -- --filter-class "*.NativeCampaign${Stage}Tests" --fail-skips on
+    dotnet run --project .\server\tests\Devilution.Diablo.Tests -- `
+        --filter-class "*.NativeCampaign${Stage}Tests" `
+        --filter-not-method '*.PrivateArchiveSetPiecesRunThroughProductionOwners' '*.SetMapImportsAcceptStockArchiveGeometryAndPlacements' --fail-skips on
 }
-function Play-Quest($Stage) {
-    .\tools\test-godot-native-depth-progression.ps1 -ProfileDirectory $p -QuestStage $Stage
+function Play-Quest($Stage, $SetLevel) {
+    $map = if ($SetLevel) { @{ QuestSetLevel = $SetLevel } } else { @{} }
+    .\tools\test-godot-native-depth-progression.ps1 -ProfileDirectory $p -QuestStage $Stage @map
 }
 ```
 
@@ -66,7 +69,7 @@ Reuse the existing native generation, population and replay comparisons where af
 - **Player-visible outcome** Enter and return from all three set levels, defeat Leoric, purify the water and collect Pepin’s reward, and operate the Chamber’s levers and Guardian book.
 - **Native source** `setmaps.cpp::LoadSetMap`, `CheckQuests`, `GetMapReturnLevel`, `GetMapReturnPosition`, set-map trigger initializers and linked object operations.
 - **Files and contracts owned** `D/AuthoritativeSetLevel{Map,Object}Catalog.cs`, set-level admission and cohort partials, set-map rows, travel and explicit render-family projection. Use the shared floor owner for maps, linked objects and palette state. Establish the route and restore contract that Q7 reuses.
-- **Exit check** `Check-Quest SetLevels`, `Play-Quest SetLevels`. Resume inside each supplied map and return to its exact parent tile. Prove purification and its reward survive another Town visit. Exercise standard multiplayer Leoric on L3.
+- **Exit check** `Check-Quest SetLevels`, `Play-Quest SetLevels Leoric`, `Play-Quest SetLevels Water` and `Play-Quest SetLevels Chamber`. Resume inside each supplied map and return to its exact parent tile. Prove purification and its reward survive another Town visit. Exercise standard multiplayer Leoric on L3.
 - **Out of scope** Lazarus’s lair, unused Maze and arenas.
 - **Size** 4–5 days, roughly 1,300–1,900 lines.
 

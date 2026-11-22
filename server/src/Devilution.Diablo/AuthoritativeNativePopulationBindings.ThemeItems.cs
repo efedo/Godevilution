@@ -3,15 +3,17 @@ namespace Devilution.Diablo;
 internal sealed partial class AuthoritativeNativePopulationBindings
 {
     internal bool IsSupportedNativeThemeItem(AuthoritativeCathedralPopulationObjectState raw)
-        => IsSupportedNativeThemeItem(raw, InitialState.MonsterSlots);
+        => IsSupportedNativeThemeItem(raw, InitialState.MonsterSlots,
+            ownedZhar: Depth == 8 && CatacombsQuests is { NoZharLibrary: false });
 
     internal static bool IsSupportedNativeThemeItem(AuthoritativeCathedralPopulationObjectState raw,
-        IReadOnlyList<AuthoritativeCathedralPopulationMonsterState> monsters)
+        IReadOnlyList<AuthoritativeCathedralPopulationMonsterState> monsters, bool ownedZhar = false)
         => AuthoritativeNativeThemeItemLootGenerator.Supports(raw.Type) && raw.SelectionRegion != 0
             && raw.AnimFrame is >= 1 and <= 253 && !raw.TrapFlag
             && (raw.Type is not (62 or 63) || raw.AnimFrame >= 3
-                // Native objects.cpp OperateBookcase consults Monsters[MAX_PLRS], unique type Zhar = 2.
-                && monsters[4].UniqueType != 2);
+                // OperateBookcase may provoke Zhar only where the campaign owns the encounter.
+                && (monsters[4].UniqueType != AuthoritativeCatacombsQuestAssets.ZharUnique
+                    || ownedZhar && monsters[4].Type == AuthoritativeCatacombsQuestAssets.Counselor));
 
     internal bool CanOperateNativeThemeItem(AuthoritativeWorldObject value)
     {

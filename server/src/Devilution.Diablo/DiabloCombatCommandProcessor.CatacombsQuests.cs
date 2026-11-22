@@ -4,6 +4,18 @@ namespace Devilution.Diablo;
 
 public sealed partial class DiabloCombatCommandProcessor
 {
+    // CheckQuestKill completes Zhar even if the player attacked after a bookcase provocation.
+    private void CompleteNativeZharQuest(AuthoritativeCombatTarget target, AuthoritativePlayerState player)
+    {
+        if (!world.IsNativeCatacombsZhar(target) || !world.Quests.TryGetValue(Zhar, out var quest) || quest.Completed)
+            return;
+        quest.Active = false;
+        quest.Completed = true;
+        quest.Progress = quest.RequiredProgress;
+        world.NativeAudio?.ScheduleLocal(DiabloNativeAudioCatalog.Hero(player.CharacterClassId,
+            "ImSorryDidIBreakYourConcentration"), player, 30);
+    }
+
     private bool AdvanceCatacombsZharDialogue(AuthoritativeCombatTarget target,
         IReadOnlyList<AuthoritativePlayerState> players)
     {

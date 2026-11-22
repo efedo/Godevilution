@@ -548,11 +548,13 @@ public sealed partial class DiabloWorldCommandProcessor
         var entry = world.PrepareNativeProgressionEntry(player, warp.TargetLevelId, participants,
             items!, spells!, warp.FirstEntry, verifyAtCommit: false);
         var destinationWorld = entry?.Admission.Floor ?? world;
+        var setLevel = world.NativeSetLevel(warp.TargetLevelId);
+        var exactSetLevelRoute = setLevel is not null || world.NativeSetLevel(warp.SourceLevelId) is not null;
         var destination = DeterministicGridCrawl.FindClosestValidPosition(
             warp.TargetX,
             warp.TargetY,
             0,
-            searchRadius,
+            exactSetLevelRoute ? 0 : searchRadius,
             (candidateX, candidateY) =>
                 destinationWorld.IsWalkable(warp.TargetLevelId, candidateX, candidateY)
                 && !destinationWorld.IsMissileBlocked(warp.TargetLevelId, candidateX, candidateY)
@@ -584,6 +586,10 @@ public sealed partial class DiabloWorldCommandProcessor
         player.MarkLevelVisited(player.LevelId);
         player.PositionX = destination.Value.X;
         player.PositionY = destination.Value.Y;
+        if (firstVisit && setLevel is not null) {
+            world.BeginNativeSetLevel(setLevel);
+            random.Restore(setLevel.FinalRandomState);
+        }
         if (firstVisit)
             ScheduleNativeLevelNarration(player);
         EnsureLevelEntryState(player.LevelId, player.EntityId, emitDialogue: true);

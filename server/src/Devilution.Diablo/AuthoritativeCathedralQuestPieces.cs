@@ -61,10 +61,12 @@ public sealed class AuthoritativeCathedralQuestPieces
         => new(
             Butcher: depth == 2 && campaign.IsSelected(AuthoritativeNativeCampaign.Butcher) ? butcher : null,
             Water: depth == 2 && campaign.IsSelected(AuthoritativeNativeCampaign.PoisonedWater),
-            Leoric: depth == 3 && campaign.Mode != NativeQuestMode.Multiplayer && campaign.IsSelected(3001) ? leoric : null,
+            Leoric: depth == 3 && campaign.Mode != NativeQuestMode.Multiplayer && campaign.IsSelected(campaign.LeoricQuestId) ? leoric : null,
             Sign: depth == 4 && campaign.IsSelected(3008) ? banner : null,
             SignReplacement: depth == 4 && campaign.IsSelected(3008) ? replacement : null,
-            Gharbad: depth == 4 && campaign.IsSelected(3003), gharbadSpeechTicks, snotspillSpeechTicks);
+            Gharbad: depth == 4 && campaign.IsSelected(3003), gharbadSpeechTicks, snotspillSpeechTicks) {
+                MultiplayerKing = depth == 3 && campaign.SetLevelsEnabled && campaign.Mode == NativeQuestMode.Multiplayer,
+            };
 
     // monstdat.cpp MonstConvTbl: the banner1 monster layer uses RFALLSD and UNSEEN.
     internal static int BannerMonsterType(ushort id) => id switch {
@@ -93,6 +95,7 @@ internal sealed record AuthoritativeCathedralQuestFloor(
     AuthoritativeDunMapAsset? Sign, AuthoritativeDunMapAsset? SignReplacement, bool Gharbad,
     int GharbadSpeechTicks, int SnotspillSpeechTicks)
 {
+    internal bool MultiplayerKing { get; init; }
     internal const uint SignId = 3008;
     internal const int SignChest = 97; // OBJ_SIGNCHEST
     internal const uint GharbadId = 3003;

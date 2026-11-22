@@ -43,7 +43,7 @@ public partial class WorldPresentation
     {
         var catalog = nativeItemAssets.Catalog;
         var hash = nativeItemAssets.Hash;
-        var level = currentLevel.Id;
+        var level = NativeArtDepth;
         if (!ShowsNativeLootOutline(item) || snapshot is null || catalog is null
             || !nativeItemPresentation.TryFloor(catalog, item, hash, level, nativePlayerPresentationTick ?? snapshot.Tick, out var selection)
             || !catalog.TryGetClip("drop-outline", selection.Clip.Id, hash, level, out var outline)

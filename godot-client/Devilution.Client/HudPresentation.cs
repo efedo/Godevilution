@@ -464,7 +464,8 @@ public partial class HudPresentation : CanvasLayer
             SetStatus(connectionTask.Exception?.GetBaseException().Message ?? "Connection failed");
 
         var player = model.Snapshot?.Players.FirstOrDefault();
-        BindNativeItemIcons(client?.ServerIdentity?.ContentManifestHash, player?.LevelId ?? 0);
+        var level = player is null ? null : model.Snapshot!.LevelGeometry.FirstOrDefault(row => row.LevelId == player.LevelId);
+        BindNativeItemIcons(client?.ServerIdentity?.ContentManifestHash, level?.NativeSetLevel?.RenderDepth ?? player?.LevelId ?? 0);
         ReconcileItemSelections(player, model.Snapshot?.ActiveStore);
         if (player is null || selectedInventoryIndex >= player.Inventory.Count)
             selectedInventoryIndex = -1;

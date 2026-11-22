@@ -124,7 +124,8 @@ public partial class WorldPresentation
 
     private void RefreshNativePalette(ShaderMaterial material, uint level, ulong completedTick, bool nativeScene)
     {
-        if (!nativeScene || level == 0 || level > 16) {
+        var artDepth = currentLevel.NativeRenderDepth ?? level;
+        if (!nativeScene || artDepth == 0 || artDepth > 16) {
             if (!ReferenceEquals(nativePaletteMaterial, material) || nativePaletteActive)
                 material.SetShaderParameter(IndexedPaletteParameter, false);
             SetPaletteShader(material, indexed: false);
@@ -132,7 +133,7 @@ public partial class WorldPresentation
             nativePaletteActive = false;
             return;
         }
-        var location = (NativeSceneLocation)((level - 1) / 4 + 1);
+        var location = (NativeSceneLocation)((artDepth - 1) / 4 + 1);
         var roll = currentLevel.NativePaletteVariant;
         if (nativePaletteLevel != level || nativePaletteRoll != roll) {
             nativePaletteLevel = level;
@@ -142,8 +143,10 @@ public partial class WorldPresentation
             nativePaletteBlend?.Dispose();
             nativePaletteLookup = nativePaletteBlend = null;
             var catalog = (nativePaletteAssets ??= new()).Catalog;
-            var variant = roll ?? NativeWorldPalette.SelectVariant(level, currentLevel.NativeMegaTileLayer);
-            nativePalettePath = NativeWorldPalette.Path(location, variant);
+            var variant = roll ?? NativeWorldPalette.SelectVariant(artDepth, currentLevel.NativeMegaTileLayer);
+            nativePalettePath = level == Devilution.Protocol.NativeSetLevelPresentation.PoisonedWaterLevelId
+                ? variant == 2 ? "levels/l3data/l3pwater.pal" : "levels/l3data/l3pfoul.pal"
+                : NativeWorldPalette.Path(location, variant);
             if (catalog is not null && catalog.Palette(nativePalettePath) is { IsEmpty: false } palette
                 && catalog.Translation(NativeWorldPalette.InfraTranslation) is { Length: 256 } infra) {
                 var pixels = NativeWorldPalette.BuildLookup(location, palette.Span, infra.Span);

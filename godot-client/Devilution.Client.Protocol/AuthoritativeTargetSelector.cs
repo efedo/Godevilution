@@ -89,7 +89,7 @@ public static class AuthoritativeTargetSelector
                     localPlayer.PositionX,
                     localPlayer.PositionY,
                     lightRadius)
-                && !candidate.Activated
+                && (!candidate.Activated || candidate.NativeSetLevelInteractable)
                 && !candidate.Destroyed
                 && AuthoritativeObjectSelector.HasAuthoritativeInteraction(candidate)
                 && candidate.PositionX == targetX

@@ -181,15 +181,23 @@ public sealed class NativeTownLauncherContractTests
                 }, $true)
                 if ($questBlock.Count -ne 1) { throw 'Quest stage dispatch block is missing or ambiguous.' }
                 $runStage = [scriptblock]::Create($questBlock[0].Extent.Text)
+                $options = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+                    $node.Name -eq 'Resolve-NativeQuestJourneyOptions' }, $true)
+                . ([scriptblock]::Create($options.Extent.Text))
+                $custom = Resolve-NativeQuestJourneyOptions 'Catacombs' 'full' 17 $true $true ''
+                if ($custom.Mode -ne 'full' -or $custom.Seed -ne 17) { throw 'Explicit Catacombs options were lost.' }
+                $rejected = $false
+                try { Resolve-NativeQuestJourneyOptions 'Catacombs' 'pooled' 0 $true $false '' } catch { $rejected = $true }
+                if (!$rejected) { throw 'An explicit pooled Catacombs campaign was accepted.' }
                 $repositoryRoot = {{QuotePowerShell(FindRepositoryRoot())}}
                 $profileRoot = {{QuotePowerShell(profile.FullName)}}
                 $setupState = [pscustomobject]@{ schemaVersion = {{schema}}; profileDirectory = $profileRoot }
-                $QuestStage = {{QuotePowerShell(stage)}}; $QuestSeed = 0; $QuestMode = 'pooled'; $QuitAfterSeconds = 100
+                $QuestStage = {{QuotePowerShell(stage)}}; $QuestSeed = 0; $QuestMode = 'pooled'; $QuitAfterSeconds = 100; $QuestSetLevel = ''
                 $launcher = {
-                    param($AcceptancePhase, $SessionDirectory, $QuestStage, $QuestMode, $QuestSeed, $QuitAfterSeconds, $TestParticipantPath)
+                    param($AcceptancePhase, $SessionDirectory, $QuestStage, $QuestMode, $QuestSeed, $QuitAfterSeconds, $TestParticipantPath, $QuestSetLevel)
                     $case.Calls++
                     $journey = $AcceptancePhase -eq 'NativeQuestJourney'
-                    if ($journey -and $QuestStage -in @('Cathedral', 'Catacombs', 'Caves')) {
+                    if ($journey -and $QuestStage -in @('Cathedral', 'Catacombs', 'Caves', 'SetLevels')) {
                         $expectedHero = if ($QuestStage -eq 'Caves') { 'warrior-l12.json' } else { 'warrior-l8.json' }
                         if ([IO.Path]::GetFileName($TestParticipantPath) -ne $expectedHero) { throw 'The quest stage lost its combat hero.' }
                     } elseif ($TestParticipantPath) { throw 'Unexpected combat hero argument.' }
@@ -209,6 +217,9 @@ public sealed class NativeTownLauncherContractTests
                             throw 'The Catacombs quest launcher tried to replace the resumed hero or campaign.'
                         }
                     }
+                    if ($QuestStage -eq 'SetLevels' -and ($QuestSetLevel -ne 'Leoric' -or $journey -and ($QuestMode -ne 'full' -or $QuestSeed -ne 10))) {
+                        throw 'The private Leoric stage or its campaign was lost.'
+                    }
                     $phase = $AcceptancePhase.ToLowerInvariant()
                     $passed = if ($journey) { $case.JourneyPassed } else { $case.ResumePassed }
                     @{ Passed = $passed; Killed = $true; Reward = 'quest reward' } | ConvertTo-Json |
@@ -227,7 +238,10 @@ public sealed class NativeTownLauncherContractTests
                     @{ Name = 'Caves with Catacombs-only setup schema'; Caves = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 0; Pass = $false; Calls = 0 },
                     @{ Name = 'Catacombs setup and saved participant'; Catacombs = $true; Maps = 'test-maps'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 2; Pass = $true; Calls = 0 },
                     @{ Name = 'Catacombs with Cathedral-only setup schema'; Catacombs = $true; Schema = 20; Maps = 'test-maps'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 0; Pass = $false; Calls = 0 },
-                    @{ Name = 'Catacombs with missing quest maps'; Catacombs = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 0; Pass = $false; Calls = 0 }
+                    @{ Name = 'Catacombs with missing quest maps'; Catacombs = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 0; Pass = $false; Calls = 0 },
+                    @{ Name = 'Set-level setup and cold resume'; SetLevels = $true; Schema = 23; Maps = 'maps'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 2; Pass = $true; Calls = 0 },
+                    @{ Name = 'Set levels on schema 22'; SetLevels = $true; Schema = 22; Maps = 'maps'; ExpectedCalls = 0; Pass = $false; Calls = 0 },
+                    @{ Name = 'Set levels with no maps'; SetLevels = $true; Schema = 23; ExpectedCalls = 0; Pass = $false; Calls = 0 }
                 )) {
                     $sessionDirectory = Join-Path $profileRoot ('sessions/quest-test-' + [guid]::NewGuid().ToString('N'))
                     if ($case.Caves) {
@@ -235,11 +249,20 @@ public sealed class NativeTownLauncherContractTests
                         $setupState = [pscustomobject]@{ schemaVersion = 21; profileDirectory = $profileRoot }
                     }
                     if ($case.Catacombs) {
-                        $QuestStage = 'Catacombs'; $QuestSeed = 10; $QuestMode = 'full'
+                        $QuestStage = 'Catacombs'
+                        $selected = Resolve-NativeQuestJourneyOptions $QuestStage 'pooled' 0 $false $false ''
+                        $QuestSeed = $selected.Seed; $QuestMode = $selected.Mode
                         $catacombsSchema = if ($case.Schema) { $case.Schema } else { 21 }
                         $setupState = [pscustomobject]@{ schemaVersion = $catacombsSchema; profileDirectory = $profileRoot
                             catacombsQuestFingerprint = $case.Maps; objectPack = 'test-objects'; monsterPack = 'test-monsters'
                             itemPack = 'test-items'; missilePack = 'test-missiles' }
+                    }
+                    if ($case.SetLevels) {
+                        $QuestStage = 'SetLevels'; $QuestSetLevel = 'Leoric'
+                        $selected = Resolve-NativeQuestJourneyOptions $QuestStage 'pooled' 0 $false $false $QuestSetLevel
+                        $QuestSeed = $selected.Seed; $QuestMode = $selected.Mode
+                        $setupState = [pscustomobject]@{ schemaVersion = $case.Schema; profileDirectory = $profileRoot
+                            setLevelFingerprint = $case.Maps }
                     }
                     if ($case.ExpectedCalls -gt 0) { [IO.Directory]::CreateDirectory($sessionDirectory) | Out-Null }
                     $arguments = @{ SessionDirectory = $sessionDirectory }

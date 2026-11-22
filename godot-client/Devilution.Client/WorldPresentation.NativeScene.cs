@@ -72,6 +72,8 @@ public partial class WorldPresentation
         validatedNativeSceneLayout = null;
     }
 
+    private uint NativeArtDepth => currentLevel.NativeRenderDepth ?? currentLevel.Id;
+
     private void ResolveNativeScene(PlayerSnapshot? localPlayer)
     {
         nativeSceneViewport = null;
@@ -91,7 +93,7 @@ public partial class WorldPresentation
             nativeSceneDiagnostic = null;
             if (nativeSceneAssets.TryResolveFamily(
                 nativeSceneContentManifestHash,
-                localPlayer.LevelId,
+                NativeArtDepth,
                 currentLevel,
                 out var family,
                 out nativeSceneDiagnostic))

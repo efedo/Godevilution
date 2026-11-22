@@ -26,7 +26,7 @@ public partial class WorldPresentation
     }
     private bool TryDrawNativeItem(WorldItemSnapshot item, Vector2 anchor)
     {
-        var resolved = nativeItemPresentation.TryFloor(nativeItemAssets.Catalog, item, nativeItemAssets.Hash, currentLevel.Id,
+        var resolved = nativeItemPresentation.TryFloor(nativeItemAssets.Catalog, item, nativeItemAssets.Hash, NativeArtDepth,
             nativePlayerPresentationTick ?? snapshot!.Tick, out var selection);
         var native = resolved && nativeItemAssets.TryTexture(selection.Region.AtlasId, out _);
         if (native && nativeItemAssets.TryTexture(selection.Region.AtlasId, out var texture)) {

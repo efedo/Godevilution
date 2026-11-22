@@ -1300,10 +1300,15 @@ public partial class AuthoritativeCathedralItemRuntime
     private AuthoritativeCathedralItemContentBinding GetBinding(int nativeItemIndex)
     {
         if (profile.ItemBindings.TryGetValue(nativeItemIndex, out var binding)) return binding;
+        if (contentItems?.NativeQuestRewardAliases.TryGetValue(nativeItemIndex, out binding) == true)
+            return binding;
         // Admit a hero's quest reward in a new quest-disabled game without changing the floor's fingerprint.
         if (nativeItemIndex == AuthoritativeCathedralQuestItems.Cleaver && contentItems is not null
             && AuthoritativeCathedralQuestItems.CarriedCleaver(contentItems) is { } cleaver)
             return cleaver;
+        if (nativeItemIndex == AuthoritativeCathedralQuestItems.Crown && contentItems is not null
+            && AuthoritativeCathedralQuestItems.CarriedCrown(contentItems) is { } crown)
+            return crown;
         // Older floor-scoped profiles omit higher-level vendor rows and the three
         // non-dropping Witch rows. Resolve through the same validated native content,
         // retaining IDidx for the fixed aliases rather than changing saved item identity.

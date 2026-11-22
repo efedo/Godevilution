@@ -25,6 +25,13 @@ public static partial class AuthoritativeCathedralPopulationGenerator
         return new Population(parameters, familyContext).Generate();
     }
 
+    internal static AuthoritativeCathedralPopulationResult ReserveSetLevelGolems(AuthoritativeCathedralPopulationParameters input)
+        => new Population(input, input.FamilyContext).GenerateSetLevel(null);
+
+    internal static AuthoritativeCathedralPopulationResult LoadSetLevelObjects(
+        AuthoritativeCathedralPopulationParameters input, NativeSetLevelDungeon dungeon, uint state)
+        => new Population(input, input.FamilyContext, state).GenerateSetLevel(dungeon);
+
     private sealed partial class Population
     {
         private const int Width = 112, Capacity = 127;
@@ -51,14 +58,15 @@ public static partial class AuthoritativeCathedralPopulationGenerator
         private readonly byte[] special;
         private readonly byte[] transparency;
         private int objectCount;
+        private bool setLevel;
 
         public Population(
             AuthoritativeCathedralPopulationParameters input,
-            AuthoritativeNativeDungeonFamilyContext familyContext)
+            AuthoritativeNativeDungeonFamilyContext familyContext, uint? state = null)
         {
             this.input = input;
             this.familyContext = familyContext;
-            random = new(input.PopulationSeed);
+            random = new(state ?? input.PopulationSeed);
             pieces = input.Geometry.Pieces.ToArray();
             special = input.Geometry.Special.ToArray();
             transparency = input.Geometry.Transparency.ToArray();
@@ -105,6 +113,28 @@ public static partial class AuthoritativeCathedralPopulationGenerator
             }
             return new(objects, objectCount, active, available, objectRefs, monsters.ToArray(),
                 pieces, special, transparency, afterGolems, random.State);
+        }
+
+        // LoadDungeonBase reserves golems before SetMapMonsters. SetMapObjects then runs
+        // before FillFloor and the native L1/L2/L3 piece-bound object scan.
+        internal AuthoritativeCathedralPopulationResult GenerateSetLevel(NativeSetLevelDungeon? dungeon)
+        {
+            setLevel = true;
+            if (dungeon is null) {
+                for (var slot = 0; slot < 4; slot++) AddMonster(0, new(1, 0));
+            } else {
+                foreach (var (type, tile) in dungeon.Objects) AddObject(type, tile);
+                dungeon.FillFloor(random);
+                for (var cell = 0; cell < pieces.Length; cell++) {
+                    pieces[cell] = dungeon.Geometry.NativePieceLayer[cell];
+                    special[cell] = (byte)dungeon.Geometry.NativeSpecialLayer[cell];
+                }
+                if (familyContext.IsCaves) AddCavesDoors();
+                else if (familyContext.IsCatacombs) AddCatacombsDoors();
+                else AddCathedralObjects();
+            }
+            return new(objects, objectCount, active, available, objectRefs, monsters.ToArray(),
+                pieces, special, transparency, random.State, random.State);
         }
 
         private static int Index(Point position)
@@ -341,7 +371,8 @@ public static partial class AuthoritativeCathedralPopulationGenerator
             case Chest2:
             case Chest3:
                 if (random.FlipCoin(2)) item = item with { AnimFrame = unchecked(item.AnimFrame + 3) };
-                item = item with { RndSeed = random.AdvanceSeed(), Var1 = random.GenerateRnd(type - Chest1 + 2), Var2 = random.GenerateRnd(8) };
+                item = item with { RndSeed = random.AdvanceSeed(),
+                    Var1 = setLevel ? type - Chest1 + 1 : random.GenerateRnd(type - Chest1 + 2), Var2 = random.GenerateRnd(8) };
                 break;
             case Sarcophagus:
                 objectRefs[Index(new(position.X, position.Y - 1))] = -(slot + 1);

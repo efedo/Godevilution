@@ -16,6 +16,9 @@ public sealed class NativeThemeItemObjectCapabilityTests
         Assert.True(AuthoritativeNativePopulationBindings.IsSupportedNativeThemeItem(raw, monsters));
         monsters[4] = monsters[4] with {UniqueType = 2};
         Assert.False(AuthoritativeNativePopulationBindings.IsSupportedNativeThemeItem(raw, monsters));
+        Assert.False(AuthoritativeNativePopulationBindings.IsSupportedNativeThemeItem(raw, monsters, ownedZhar: true));
+        monsters[4] = monsters[4] with { Type = AuthoritativeCatacombsQuestAssets.Counselor };
+        Assert.True(AuthoritativeNativePopulationBindings.IsSupportedNativeThemeItem(raw, monsters, ownedZhar: true));
         Assert.True(AuthoritativeNativePopulationBindings.IsSupportedNativeThemeItem(raw with {Type = 61, AnimFrame = 4}, monsters));
     }
 

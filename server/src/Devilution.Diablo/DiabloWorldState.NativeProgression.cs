@@ -44,7 +44,7 @@ public sealed partial class DiabloWorldState
         AuthoritativeItemCatalog items, AuthoritativeSpellCatalog spells, AuthoritativeCatacombsEntry? firstEntry = null,
         bool verifyAtCommit = true)
     {
-        if (OwnsNativePopulationLevel(levelId) || levelId == 0 || nativeProgression is null)
+        if (AllowsNativePopulationLevel(levelId) || nativeProgression is null)
             return null;
         if (nativeProgression.IsDungeonFamily(levelId)) {
             var catacombs = nativeProgression.PrepareDungeon(levelId, player, cathedralItems!.UniqueItemFlags, firstEntry);
@@ -154,6 +154,8 @@ public sealed partial class DiabloWorldState
         nativePopulationLifecycleConfigured = true;
         // Item restoration follows this method; configure the run after that boundary.
         nativeProgression = definition;
+        foreach (var set in definition.SetLevels)
+            RefreshSetLevel(set.Dungeon.Rule.LevelId);
         foreach (var entry in state.NativeProgression!.Entries)
             Bind(ref LevelStateFor(entry.LevelId).FloorEntry, CopyFloorEntry(entry));
     }

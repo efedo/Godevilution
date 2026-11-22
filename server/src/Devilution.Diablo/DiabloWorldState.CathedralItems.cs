@@ -76,7 +76,8 @@ public sealed partial class DiabloWorldState
         foreach (var binding in profile.ItemBindings.Values) {
             var definition = contentItems.Definitions.SingleOrDefault(value => value.ItemId == binding.StableItemId);
             if (definition is null || !(hasCatacombsQuestItems
-                    && AuthoritativeCatacombsQuestItemBindings.Matches(binding, definition))
+                    && AuthoritativeCatacombsQuestItemBindings.Matches(binding, definition)
+                    || contentItems.NativeQuestRewardAliases.TryGetValue(binding.NativeItemIndex, out var alias) && alias == binding)
                 && (definition.NativeItemIndex != binding.NativeItemIndex
                     || definition.InventoryWidth != binding.InventoryWidth || definition.InventoryHeight != binding.InventoryHeight
                     || !MatchesStableItemSymbol(contentItems, definition, binding.StableSymbol)
@@ -260,7 +261,8 @@ public sealed partial class DiabloWorldState
             BuildCathedralItemOccupancy(cathedralItems.Profile, target.LevelId, participants),
             target.IsUnique, target.IsPlayerMinion && !target.IsBerserked, unique,
             lootPlayer ?? new(true, false, player.BaseManaMaximum, player.BaseLifeMaximum)) {
-            CampaignMode = CathedralQuestSites(target.LevelId) is null ? null : NativeCampaign?.Mode,
+            CampaignMode = CathedralQuestSites(target.LevelId) is not null || IsNativeCatacombsZhar(target)
+                ? NativeCampaign?.Mode : null,
             GharbadGift = gharbadGift, ReplacesLootWithBrain = replacesLootWithBrain,
         });
     }

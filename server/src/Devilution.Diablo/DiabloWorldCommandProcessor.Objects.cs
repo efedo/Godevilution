@@ -17,8 +17,16 @@ public sealed partial class DiabloWorldCommandProcessor
             participants = participants.Append(player).ToArray();
         if (!world.Objects.TryGetValue(objectEntityId, out var @object))
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
+        var setLevel = world.NativeSetLevel(@object.LevelId);
         var nativeOperation = world.OwnsNativePopulationLevel(@object.LevelId)
-            && world.CanOperateNativeObject(@object);
+            && world.CanOperateNativeObject(@object)
+            || setLevel is not null && Devilution.Domain.NativeSetLevelPresentation.CanOperate(@object.NativeObjectId, @object.Activated);
+        if (setLevel is not null && Devilution.Domain.NativeSetLevelPresentation.IsDoor(@object.NativeObjectId)) {
+            if (@object.LevelId != player.LevelId || requireAdjacent
+                && DeterministicGridMetrics.ChebyshevDistance(@object.PositionX, @object.PositionY, player.PositionX, player.PositionY) > 1)
+                return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
+            return OperateSetLevelDoor(@object, participants, applyEffects);
+        }
         if (@object.Activated
             || !@object.HasAuthoritativeInteraction && !nativeOperation
             || @object.LevelId != player.LevelId
@@ -37,6 +45,8 @@ public sealed partial class DiabloWorldCommandProcessor
         }
         if (!world.CanOperateNativeObject(@object))
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
+        if (setLevel is not null && @object.NativeObjectId is 5 or 6 or 7)
+            return OperateSetLevelChest(setLevel, @object, player, participants, applyEffects);
         if (TryOperateNativeObject(player, @object, participants, applyEffects, appliedTick, out var nativeResult)) {
             if (applyEffects && nativeResult.Succeeded) world.StartNativeObjectOperationAnimation(@object, appliedTick);
             return nativeResult;
@@ -91,6 +101,11 @@ public sealed partial class DiabloWorldCommandProcessor
         }
         @object.Activated = true;
         @object.AnimationFrame = @object.ActivatedAnimationFrame;
+        if (setLevel is not null) {
+            world.RefreshSetLevel(@object.LevelId);
+            if (@object.NativeObjectId == 25 && setLevel.Dungeon.Rule.Id == 2)
+                world.PlayNativeEffect("QuestDone", @object);
+        }
         if (@object.QuestId != 0 && world.Quests.TryGetValue(@object.QuestId, out var quest)
             && @object.QuestTransitionKind == AuthoritativeObjectQuestTransitionKind.None
             && !quest.Unavailable

@@ -707,6 +707,14 @@ message LevelGeometrySnapshot {
 	optional uint32 native_palette_variant = 15;
 	// Generated 40x40 dungeon IDs used by the automap when the backing layer contains only d-pieces.
 	repeated uint32 native_automap_tiles = 16;
+	// Set maps use a dungeon family's art while keeping their own world identity.
+	NativeSetLevelView native_set_level = 17;
+}
+
+message NativeSetLevelView {
+	uint32 render_depth = 1;
+	uint32 palette_variant = 2;
+	repeated uint32 automap_tiles = 3;
 }
 
 message WarpTriggerSnapshot {
@@ -1271,6 +1279,8 @@ message ObjectSnapshot {
 	// Presentation-only native animation cursor (_oAnimFrame/_oAnimCnt); absent from older hosts.
 	// Excluded from canonical hashes, state identity and save bytes.
 	ObjectAnimationSnapshot native_animation = 51;
+	// Native set-map doors, levers and chests do not use ordinary floor capabilities.
+	bool native_set_level_interactable = 52;
 }
 
 // Native object animation state for one presentation tick, as native ProcessObjects holds it.

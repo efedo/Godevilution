@@ -158,7 +158,7 @@ Passing a scoped test or adding a schema version does not close a milestone.
 - Legacy native profiles admit canonical Rogue; class-bound profiles admit
   Warrior/Sorcerer in single-player Normal. Remaining classes, modes,
   difficulties and full campaigns stay open. See item 1.
-- Quest/set-level campaign integration remains open. See inventory areas 5 and 7.
+- Native quest campaigns support the Cathedral, Catacombs, Caves and the three Q4 set levels. Hell quests and the set-level journeys remain open. See inventory areas 5 and 7.
 - Catacombs generation, population, actors, doors, items and native missiles are active in the
   default profile (2.1–2.6). Since 2.2a the server run
   descends to L8 and saves it (format 12, written as compact format 13). The headless

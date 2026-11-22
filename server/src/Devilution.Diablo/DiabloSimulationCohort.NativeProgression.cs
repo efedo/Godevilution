@@ -29,9 +29,11 @@ public sealed partial class DiabloSimulation
                     options = previous;
                     break;
                 }
-                if (run.BeforeCatacombsQuests?.Invoke().TrustedOptions is { } oldCampaign
-                    && oldCampaign.NativeProgression?.Fingerprint == saved.RunFingerprint) {
-                    options = oldCampaign;
+                // Command-log replay restores a checkpoint through this same factory.
+                var restored = EarlierCampaigns(run)
+                    .FirstOrDefault(candidate => candidate.NativeProgression?.Fingerprint == saved.RunFingerprint);
+                if (restored is not null) {
+                    options = restored;
                     break;
                 }
                 if (run.LegacyActivation is not { } legacy)
@@ -78,5 +80,16 @@ public sealed partial class DiabloSimulation
         trusted.NativeTownRestore = state.NativeTown;
         trusted.NativeProgressionRestore = fresh.Simulation.WorldState.CaptureNativeProgressionOwners(catacombs);
         return trusted;
+    }
+
+    private static IEnumerable<DiabloSimulationOptions> EarlierCampaigns(AuthoritativeCathedralNativeProgression run)
+    {
+        if (run.BeforeSetLevels is { } withoutSetLevels) yield return withoutSetLevels().TrustedOptions!;
+        if (run.BeforeLeoricQuestSplit is { } withoutSplit) yield return withoutSplit().TrustedOptions!;
+        if (run.BeforeCatacombsQuests is not { } withoutCatacombs) yield break;
+        var earlier = withoutCatacombs().TrustedOptions!;
+        yield return earlier;
+        if (earlier.NativeProgression?.BeforeLeoricQuestSplit is { } originalQ2)
+            yield return originalQ2().TrustedOptions!;
     }
 }

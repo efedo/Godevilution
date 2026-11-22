@@ -83,7 +83,7 @@ public partial class HudPresentation
             nativeWorldSnapshot = snapshot;
             var player = snapshot?.Players.FirstOrDefault();
             var geometry = player is not null ? snapshot!.LevelGeometry.FirstOrDefault(row => row.LevelId == player.LevelId) : null;
-            var changed = nativeMap.Observe(geometry, player is null ? null : catalog.Automap(player.LevelId),
+            var changed = nativeMap.Observe(geometry, player is null ? null : catalog.Automap(geometry?.NativeSetLevel?.RenderDepth ?? player.LevelId),
                 player, snapshot?.Players ?? []);
             if (nativeMap.Open && (changed || !SameMarker(nativeMapPlayer, player)
                 || snapshot?.Players.Count > 1)) nativeMapCanvas!.QueueRedraw();

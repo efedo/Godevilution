@@ -303,6 +303,8 @@ public sealed partial class AuthoritativeClientModel
             foreach (var @object in message.Snapshot.Objects) {
                 ValidateEntityId(entityIds, @object.EntityId);
                 ValidateObject(@object, questIds);
+                if (!Devilution.Protocol.NativeSetLevelPresentation.IsValid(@object, message.Snapshot.LevelGeometry))
+                    throw new InvalidDataException("Invalid set-level object ownership.");
             }
             AuthoritativeNativeTrapFiringState.Validate(message.Snapshot.Objects, message.Snapshot.Tick);
             foreach (var projectile in message.Snapshot.Projectiles) {
@@ -1486,6 +1488,7 @@ public sealed partial class AuthoritativeClientModel
                 || level.NativeTransparency.Any(value => value > byte.MaxValue)
                 || level.NativeObjectLayer.Any(value => value > NativeMaximumDunObjectLayerId)
                 || level.NativeMegaTileLayer.Any(value => value > byte.MaxValue)
+                || !Devilution.Protocol.NativeSetLevelPresentation.IsValid(level)
                 || level.NativeAutomapTiles.Count != 0 && (level.LevelId is < 1 or > 16
                     || level.Width != 112 || level.Height != 112
                     || level.NativeAutomapTiles.Count != 1600 || level.NativeAutomapTiles.Any(value => value > byte.MaxValue))

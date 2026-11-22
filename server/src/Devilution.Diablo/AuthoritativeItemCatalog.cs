@@ -302,6 +302,16 @@ public sealed class AuthoritativeItemCatalog
     internal AuthoritativeNativeGoldStackMetadata? NativeGoldStackMetadata { get; private set; }
     internal bool HasNativeCathedralQuestBindings { get; private set; }
     internal bool HasNativeCavesQuestBindings { get; private set; }
+    internal IReadOnlyDictionary<int, AuthoritativeCathedralItemContentBinding> NativeQuestRewardAliases { get; private set; }
+        = new Dictionary<int, AuthoritativeCathedralItemContentBinding>();
+
+    internal AuthoritativeItemCatalog WithNativeQuestRewardAliases(
+        IReadOnlyDictionary<int, AuthoritativeCathedralItemContentBinding> aliases)
+    {
+        var view = (AuthoritativeItemCatalog)MemberwiseClone();
+        view.NativeQuestRewardAliases = aliases;
+        return view;
+    }
 
     public AuthoritativeItemCatalog(
         IEnumerable<AuthoritativeItemDefinition> definitions,

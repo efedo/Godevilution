@@ -165,7 +165,7 @@ public sealed record AuthoritativeCathedralRawMonsterDefinition
 		return Array.AsReadOnly(values.ToArray());
 	}
 
-	private static bool IsSkeletonType(int nativeMonsterId)
+	internal static bool IsSkeletonType(int nativeMonsterId)
 		=> nativeMonsterId is 8 or 9 or 10 or 11 or 20 or 21 or 22 or 23 or 24 or 25 or 26 or 27;
 }
 
@@ -339,6 +339,12 @@ public static class AuthoritativeCathedralBestiaryGenerator
 			if (quests.Floor.Butcher is not null) AddQuestType(51, PlaceSpecial);
 			if (quests.Floor.Gharbad) AddQuestType(34, PlaceUnique);
 			if (quests.Floor.Sign is not null) AddQuestType(7, PlaceUnique);
+			if (quests.Floor.MultiplayerKing) {
+				AddQuestType(50, PlaceUnique);
+				var skeletons = parameters.Catalog.Where(value => value.IsSkeleton
+					&& IsMonsterAvailable(value, parameters.Depth)).ToArray();
+				AddQuestType(skeletons[random.GenerateRnd(skeletons.Length)].NativeMonsterId, PlaceScatter);
+			}
 		}
 		var candidates = parameters.Catalog
 			.Where(value => IsMonsterAvailable(value, parameters.Depth))

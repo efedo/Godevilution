@@ -90,6 +90,28 @@ public sealed class AuthoritativeObjectSelectorTests
         Assert.Null(AuthoritativeObjectSelector.SelectAt(snapshot, 3, 4));
     }
 
+    [Theory]
+    [InlineData(1U, false, true)]
+    [InlineData(1U, true, true)]
+    [InlineData(28U, false, true)]
+    [InlineData(28U, true, false)]
+    [InlineData(8U, false, false)]
+    public void SelectsOnlyDeclaredSetLevelInteractions(uint nativeType, bool operated, bool selectable)
+    {
+        const uint tomb = 0x8000_0003;
+        var target = new ObjectSnapshot {
+            EntityId = 21, LevelId = tomb, NativeObjectId = nativeType, Activated = operated,
+            PositionX = 40, PositionY = 42, NativeSetLevelInteractable = true, KeepVisibleAfterActivation = true,
+        };
+        var snapshot = new Snapshot {
+            Players = { new PlayerSnapshot { EntityId = 1, LevelId = tomb, PositionX = 40, PositionY = 41 } },
+            Objects = { target },
+        };
+        Assert.Equal(selectable ? 21U : null, AuthoritativeObjectSelector.SelectAt(snapshot, 40, 42)?.EntityId);
+        target.NativeSetLevelInteractable = false;
+        Assert.Null(AuthoritativeObjectSelector.SelectAt(snapshot, 40, 42));
+    }
+
     [Fact]
     public void SelectsNativeChestOnlyWhenServerCapabilityIsPresent()
     {

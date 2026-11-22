@@ -11,7 +11,7 @@ namespace Godevilution.Tools.Setup;
  */
 public static class NativeSetupFingerprint
 {
-    public const int SchemaVersion = 22; // Includes both Catacombs quest maps and the Caves quest DUN.
+    public const int SchemaVersion = 23; // Adds the three private quest set maps and their palettes.
 
     /** Repository-relative inputs; directories are hashed recursively without bin/obj. */
     public static IReadOnlyList<string> InputPaths { get; } = [

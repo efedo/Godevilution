@@ -58,6 +58,27 @@ public sealed class NativeAutomapViewTests
     }
 
     [Fact]
+    public void SetLevelReadsItsOwnAutomapWithTheCorrectRenderFamily()
+    {
+        const uint chamber = 0x8000_0005;
+        var geometry = new LevelGeometrySnapshot {
+            LevelId = chamber, Width = 112, Height = 112,
+            NativeSetLevel = new NativeSetLevelView { RenderDepth = 5, PaletteVariant = 2 },
+        };
+        geometry.NativePieceLayer.Add(Enumerable.Repeat(1U, 112 * 112));
+        geometry.NativeSetLevel.AutomapTiles.Add(Enumerable.Repeat(1U, 40 * 40));
+        Assert.True(Devilution.Protocol.NativeSetLevelPresentation.IsValid(geometry));
+        var hero = Player(chamber, 24, 24);
+        var view = new NativeAutomapView();
+        Assert.True(view.Observe(geometry, Tables(2), hero, [hero]));
+        Assert.Equal(chamber, view.Level);
+        Assert.Equal(NativeMapType.Diamond, view.VisibleTile(4, 4).Type);
+
+        geometry.NativeSetLevel.RenderDepth = 9;
+        Assert.False(Devilution.Protocol.NativeSetLevelPresentation.IsValid(geometry));
+    }
+
+    [Fact]
     public void DiscoveryFollowsNativeVisionAndRetainsWhatWasSeenOnRevisit()
     {
         var geometry = Geometry(1);

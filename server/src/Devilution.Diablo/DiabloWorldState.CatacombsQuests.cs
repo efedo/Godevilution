@@ -76,6 +76,15 @@ public sealed partial class DiabloWorldState
             quest.Unavailable = true;
     }
 
+    internal bool IsNativeCatacombsZhar(AuthoritativeCombatTarget target)
+        => target.LevelId == 8
+            && target.UniqueIdentity == ZharIdentity
+            && target.NativeInitialization?.Binding is {
+                NativeSlot: 4, NativeTypeId: Counselor, NativeUniqueId: ZharUnique,
+            }
+            && NativePopulationForLevel(8)?.CatacombsQuests is { NoZharLibrary: false }
+            && NativeCampaign?.IsSelected(Zhar) == true;
+
     internal void SpawnCatacombsZharBook(AuthoritativePlayerState player, AuthoritativeCombatTarget target,
         IReadOnlyList<AuthoritativePlayerState> participants, Func<uint> allocateEntityId, DeterministicLegacyRandom random)
     {
@@ -90,7 +99,8 @@ public sealed partial class DiabloWorldState
 
     internal void SpawnCatacombsQuestItem(AuthoritativePlayerState player,
         IReadOnlyList<AuthoritativePlayerState> participants, uint levelId, int x, int y,
-        int nativeItemIndex, int uniqueIndex, Func<uint> allocateEntityId, DeterministicLegacyRandom random)
+        int nativeItemIndex, int uniqueIndex, Func<uint> allocateEntityId, DeterministicLegacyRandom random,
+        int generationDepth = 0)
     {
         var runtime = cathedralItems ?? throw new InvalidOperationException("Catacombs quests require native item owners.");
         ValidateCathedralItemProjection();
@@ -125,7 +135,7 @@ public sealed partial class DiabloWorldState
             var placement = AuthoritativeCathedralThemeItemWorldGenerator.PlaceCatacombsQuestUnique(state, x, y, 0, random, exact: false);
             if (placement.Succeeded) {
                 var item = runtime.ProjectCatacombsQuestItem(0, allocateEntityId(), placement.X, placement.Y,
-                    nativeItemIndex, uniqueIndex, 0, player, random);
+                    nativeItemIndex, uniqueIndex, generationDepth, player, random);
                 AddWorldItem(ToWorldItem(levelId, item));
             }
         }

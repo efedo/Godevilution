@@ -56,6 +56,7 @@ internal sealed class AuthoritativeCatacombsNativeDepths
 
     internal IReadOnlyList<AuthoritativeLevel> Levels { get; }
     internal string Fingerprint { get; }
+    internal AuthoritativeCathedralPoint? ChamberEntrance { get; private init; }
     internal AuthoritativeCathedralLevel1RoutePoints LastRoutes => routes[(uint)LastDepth];
     internal static bool Owns(uint levelId) => NativeDungeonFamilies.Catacombs.Contains(levelId);
 
@@ -79,9 +80,11 @@ internal sealed class AuthoritativeCatacombsNativeDepths
         var levels = new List<AuthoritativeLevel>();
         var routes = new Dictionary<uint, AuthoritativeCathedralLevel1RoutePoints>();
         (AuthoritativeCathedralPoint Trigger, AuthoritativeCathedralPoint Entry)? townWarp = null;
+        AuthoritativeCathedralPoint? chamberEntrance = null;
         for (var depth = FirstDepth; depth <= LastDepth; depth++) {
             var generation = AuthoritativeCatacombsGenerator.Generate(depth, campaign?.SeedForDepth(depth) ?? dungeonSeed,
                 AuthoritativeCatacombsEntry.Main, null, questAssets?.ForDepth(depth, campaign!));
+            chamberEntrance ??= generation.ChamberEntrance;
             var materialized = AuthoritativeCatacombsGeometryMaterializer.Materialize((uint)depth, generation,
                 metadata.Geometry.Pieces, metadata.EffectivePieceProperties, Symbol(depth));
             var level = materialized.Level;
@@ -109,7 +112,9 @@ internal sealed class AuthoritativeCatacombsNativeDepths
             routes.Add((uint)depth, points);
         }
         return new(metadata, automap, storySeed, dungeonSeed, levels, routes,
-            townWarp ?? throw new InvalidDataException("Native L5 requires its Town warp stair."), campaign, questAssets);
+            townWarp ?? throw new InvalidDataException("Native L5 requires its Town warp stair."), campaign, questAssets) {
+                ChamberEntrance = chamberEntrance,
+            };
     }
 
     /**

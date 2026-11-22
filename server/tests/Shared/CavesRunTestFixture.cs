@@ -54,7 +54,7 @@ internal static class CavesRunTestFixture
     }
 
     internal static ContentPack Catacombs(AuthoritativeCathedralPopulationMetadata cathedral,
-        IEnumerable<AuthoritativeCatacombsGenerationResult>? questFloors = null)
+        IEnumerable<AuthoritativeCatacombsGenerationResult>? questFloors = null, bool libraryTrapWalls = false)
     {
         var til = new byte[160 * 8];
         var definitions = new List<AuthoritativeDunPieceDefinition>();
@@ -73,9 +73,8 @@ internal static class CavesRunTestFixture
             definitions.Add(new((uint)(id - 1), (uint)piece, walkable ? 10U : 9U, walkable ? 10U : 9U, walkable ? 10U : 9U));
             for (var q = 0; q < 4; q++) BinaryPrimitives.WriteUInt16LittleEndian(til.AsSpan((id - 1) * 8 + q * 2), (ushort)(q == 0 ? piece : walkable ? 10 : 9));
         }
-        var properties = new AuthoritativeDunTilePropertyCatalog(Enumerable.Range(0, 1379)
-            .Select(i => new AuthoritativeDunTileProperty((uint)i, i == 9 ? (AuthoritativeDunTileFlags)7 : AuthoritativeDunTileFlags.None)));
-        var sol = new byte[1379]; sol[9] = 7;
+        var sol = new byte[1379]; sol[9] = libraryTrapWalls ? (byte)135 : (byte)7;
+        var properties = AuthoritativeDunTilePropertyCatalog.LoadSol("synthetic-l2.sol", sol);
         var tables = AuthoritativeCatacombsPopulationMetadata.CreateTables(new(new(definitions), properties), sol,
             Hash(til), Hash(sol.Take(AuthoritativeCatacombsPopulationMetadata.NativeSolSourceByteCount).ToArray()), cathedral.Population.Monsters, cathedral.Population.Objects, cathedral.UniqueMonsters.Definitions,
             cathedral.Items.Catalog, Enumerable.Range(5, 4).Select(d => new AuthoritativeCatacombsPopulationDepthRule(d, 30, 150, d < 7 ? 20 : 25, 190)).ToArray(),

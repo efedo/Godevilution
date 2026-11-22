@@ -9,9 +9,9 @@ public static class NativeObjectPresentation
     /** Ambient sprites use native metadata and the presentation clock; operation poses are never interpolated. */
     public static bool TryResolve(NativeObjectCatalog? catalog, ObjectSnapshot? state, string? contentManifestHash,
         uint currentLevelId, ulong snapshotTick, double presentationTick, NativeObjectAnimationClock animation,
-        out NativeObjectFrame? frame, out string diagnostic)
+        out NativeObjectFrame? frame, out string diagnostic, uint? setLevelRenderDepth = null)
     {
-        if (!TryResolve(catalog, state, contentManifestHash, currentLevelId, out frame, out diagnostic)) return false;
+        if (!TryResolve(catalog, state, contentManifestHash, currentLevelId, out frame, out diagnostic, setLevelRenderDepth)) return false;
         if (!Devilution.Protocol.AuthoritativeObjectAnimationState.IsValid(state!.NativeAnimation)) {
             diagnostic = "Native object animation cursor is outside its frame/counter bounds."; return false;
         }
@@ -30,14 +30,18 @@ public static class NativeObjectPresentation
         string? contentManifestHash,
         uint currentLevelId,
         out NativeObjectFrame? frame,
-        out string diagnostic)
+        out string diagnostic,
+        uint? setLevelRenderDepth = null)
     {
         frame = null;
         if (catalog is null || state is null) {
             diagnostic = "Native object art is unavailable for this snapshot.";
             return false;
         }
-        if (state.LevelId != currentLevelId || !catalog.SupportsBinding(contentManifestHash, currentLevelId)) {
+        var isSetLevel = setLevelRenderDepth is { } depth
+            && Devilution.Protocol.NativeSetLevelPresentation.Matches(currentLevelId, depth);
+        if (state.LevelId != currentLevelId || setLevelRenderDepth.HasValue && !isSetLevel
+            || !catalog.SupportsBinding(contentManifestHash, setLevelRenderDepth ?? currentLevelId)) {
             diagnostic = "Native object art is not bound to this content profile and level.";
             return false;
         }
@@ -45,7 +49,12 @@ public static class NativeObjectPresentation
             diagnostic = $"Native object ID {state.NativeObjectId} is not in the supported {catalog.Location} art family.";
             return false;
         }
-        if (state.NativeObjectId is 1 or 2) {
+        if (isSetLevel && Devilution.Protocol.NativeSetLevelPresentation.IsDoor(state.NativeObjectId)) {
+            if (state.CathedralDoor is not null || !state.NativeSetLevelInteractable) {
+                diagnostic = "Native set-level door art requires an authoritative set-level door.";
+                return false;
+            }
+        } else if (state.NativeObjectId is 1 or 2) {
             var door = state.CathedralDoor;
             if (door is null
                 || door.EntityId != state.EntityId

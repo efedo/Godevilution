@@ -776,6 +776,8 @@ public static class AuthoritativeSnapshotValidator
             .ToHashSet();
         foreach (var @object in snapshot.Objects) {
             AuthoritativeObjectAnimationState.Validate(@object.NativeAnimation);
+            if (!Devilution.Protocol.NativeSetLevelPresentation.IsValid(@object, snapshot.LevelGeometry))
+                throw new InvalidDataException("Invalid set-level object ownership.");
             var transitionKind = @object.QuestTransitionKind;
             var rewardKind = @object.RewardKind;
             var followUpKind = @object.QuestSequenceFollowUpKind;
@@ -898,6 +900,7 @@ public static class AuthoritativeSnapshotValidator
                 || level.NativeTransparency.Any(value => value > byte.MaxValue)
                 || level.NativeObjectLayer.Any(value => value > NativeMaximumDunObjectLayerId)
                 || level.NativeMegaTileLayer.Any(value => value > byte.MaxValue)
+                || !Devilution.Protocol.NativeSetLevelPresentation.IsValid(level)
                 || level.NativeAutomapTiles.Count != 0 && (level.LevelId is < 1 or > 16
                     || level.Width != 112 || level.Height != 112
                     || level.NativeAutomapTiles.Count != 1600 || level.NativeAutomapTiles.Any(value => value > byte.MaxValue))

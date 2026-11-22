@@ -263,7 +263,7 @@ public static class AuthoritativeCathedralDoors
             410 or 411 => 395, _ => piece,
         };
 
-    private static ushort InitialSpecial(ushort piece) => piece switch {
+    internal static ushort InitialSpecial(ushort piece) => piece switch {
         11 or 70 or 320 or 210 or 340 or 417 => 1,
         10 or 248 or 324 or 343 or 330 or 420 => 2,
         252 => 3, 254 => 4, 258 => 5, 266 => 6, _ => 0,
@@ -283,7 +283,7 @@ public static class AuthoritativeCathedralDoors
         IEnumerable<int>? nativeBlocked = null, IEnumerable<int>? nativeMissile = null,
         IEnumerable<int>? vision = null, IEnumerable<int>? staticObjectBlocked = null,
         IEnumerable<ushort>? transparency = null, uint? paletteVariant = null,
-        IReadOnlyList<ushort>? automapTiles = null)
+        IReadOnlyList<ushort>? automapTiles = null, uint? renderDepth = null)
         => new(source.LevelId, source.Width, source.Height,
             blocked ?? source.BlockedCells, missile ?? source.MissileBlockedCells,
             source.IsDefaultStart, source.SuppressMultiplayerDeathDrops,
@@ -297,5 +297,6 @@ public static class AuthoritativeCathedralDoors
             staticObjectBlocked ?? source.StaticObjectBlockedCells) {
             StableSymbol = source.StableSymbol, NativePaletteVariant = paletteVariant ?? source.NativePaletteVariant,
             NativeAutomapTiles = automapTiles ?? source.NativeAutomapTiles,
+            NativeRenderDepth = renderDepth ?? source.NativeRenderDepth,
         };
 }

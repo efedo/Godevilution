@@ -36,6 +36,7 @@ public sealed record AuthoritativeCathedralMonsterLootRequest(
     internal Devilution.Domain.NativeQuestMode? CampaignMode { get; init; }
     internal bool GharbadGift { get; init; }
     internal bool ReplacesLootWithBrain { get; init; }
+    internal bool SetLevelKing { get; init; }
 }
 
 /** Detached result of one bounded ordinary Cathedral death-time loot branch. */
@@ -149,14 +150,17 @@ public static class AuthoritativeCathedralMonsterLootGenerator
         }
 
         if (request.MonsterCatalog.HasUniqueTreasure(request.MonsterId)) {
-            if (request.MonsterId != 51 || request.CampaignMode is null)
+            var king = request.MonsterId == 50 && (request.SetLevelKing
+                || request.Policy.Depth == 3 && request.CampaignMode == NativeQuestMode.Multiplayer);
+            if (!king && (request.MonsterId != 51 || request.CampaignMode is null))
                 throw new NotSupportedException("Unsupported native special-treasure monster.");
             if (request.CampaignMode != NativeQuestMode.Multiplayer) {
-                var cleaver = AuthoritativeCathedralThemeItemWorldGenerator.CreateQuestItem(new(
+                var fixedReward = AuthoritativeCathedralThemeItemWorldGenerator.CreateQuestItem(new(
                     request.WorldState, request.Catalog, request.Policy, random.State,
                     request.PositionX, request.PositionY, OnlyGood: true, PreGenerate: false, Player: request.Player),
-                    AuthoritativeCathedralQuestItems.Cleaver, uniqueId: 0);
-                return FromWorld(cleaver, initialRandomState, rawDataLevel, effectiveMonsterLevel);
+                    king ? AuthoritativeCathedralQuestItems.Crown : AuthoritativeCathedralQuestItems.Cleaver,
+                    uniqueId: king ? 1 : 0);
+                return FromWorld(fixedReward, initialRandomState, rawDataLevel, effectiveMonsterLevel);
             }
         }
 
@@ -367,9 +371,14 @@ public static class AuthoritativeCathedralMonsterLootGenerator
         var cathedralQuestLoot = request.CampaignMode is not null && request.Policy.Depth == 4
             && request.Unique?.NativeUniqueId is AuthoritativeCathedralQuestFloor.GharbadUnique
                 or AuthoritativeCathedralQuestFloor.SnotspillUnique;
+        var zharLoot = request.CampaignMode is NativeQuestMode.Full or NativeQuestMode.Pooled
+            && request.Policy.Depth == 8 && request.MonsterId == AuthoritativeCatacombsQuestAssets.Counselor
+            && request.Unique?.NativeUniqueId == AuthoritativeCatacombsQuestAssets.ZharUnique;
         if (request.Unique is not null
             && (request.Unique.NativeUniqueId is < 0 or >= 100
-                || request.Unique.QuestOnly && !cathedralQuestLoot
+                || request.Unique.QuestOnly && !cathedralQuestLoot && !zharLoot
+                    && !(request.MonsterId == 50 && request.Unique.NativeUniqueId == 1
+                        && (request.SetLevelKing || request.Policy.Depth == 3 && request.CampaignMode == NativeQuestMode.Multiplayer))
                 || request.Unique.NativeUniqueId is HorkDemonUniqueId or DefilerUniqueId or NaKrulUniqueId
                 || request.Unique.MonsterType != monster.NativeMonsterId))
             throw new InvalidDataException(

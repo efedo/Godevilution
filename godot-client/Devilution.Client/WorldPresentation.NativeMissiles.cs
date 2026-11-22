@@ -44,7 +44,7 @@ public partial class WorldPresentation
     {
         var tick = nativePlayerPresentationTick ?? snapshot!.Tick;
         var resolved = NativeMissilePresentation.TryResolve(nativeMissileAssets.Catalog, projectile, nativeMissileAssets.Hash,
-            currentLevel.Id, snapshot!.Tick, tick, out var selection,
+            NativeArtDepth, snapshot!.Tick, tick, out var selection,
             nativeMissileUniqueSources.TryGetValue(projectile.SourceEntityId, out var unique) ? unique : null);
         var position = NativeMissilePresentation.Position(projectile, snapshot.Tick, tick, snapshot);
         var anchor = ToScreen(position.X, position.Y);

@@ -121,7 +121,7 @@ public sealed partial class DiabloWorldCommandProcessor
                 // AutoGetItem can still use a free hand or belt slot when the backpack is full.
                 if (TryAutoPlaceOutsideInventory(player, item, itemState)) {
                     world.RemoveWorldItem(itemEntityId, itemState);
-                    ApplyItemQuestEffects(itemState);
+                    ApplyItemQuestEffects(player, itemState);
                     PickUpNativeCavesQuestItem(player, itemState);
                     ApplyItemCombinations(player, appliedTick);
                     return DiabloWorldIntentResult.Accepted;
@@ -137,6 +137,7 @@ public sealed partial class DiabloWorldCommandProcessor
                 appliedTick,
                 itemState);
             world.RemoveWorldItem(itemEntityId, itemState);
+            ApplyCatacombsQuestPickup(player, itemState);
             return DiabloWorldIntentResult.Accepted;
         }
 
@@ -157,7 +158,7 @@ public sealed partial class DiabloWorldCommandProcessor
         // Native AutoGetItem plays GrabItem for a successful auto-placement.
         world.PlayNativeEffect("GrabItem", item.LevelId, item.PositionX, item.PositionY, itemEntityId, player.EntityId);
         world.RemoveWorldItem(itemEntityId, itemState);
-        ApplyItemQuestEffects(itemState);
+        ApplyItemQuestEffects(player, itemState);
         PickUpNativeCavesQuestItem(player, itemState);
         ApplyItemCombinations(player, appliedTick);
         return DiabloWorldIntentResult.Accepted;
@@ -328,16 +329,16 @@ public sealed partial class DiabloWorldCommandProcessor
             || quest.Unavailable
             || (warp.RequiredQuestCompleted
                 ? !quest.Completed
-                : !quest.Active)) {
+                : !quest.Active && world.NativeSetLevel(warp.TargetLevelId)?.Dungeon.Rule.QuestId != warp.RequiredQuestId)) {
             return false;
         }
         return true;
     }
 
     /** Applies deterministic content-owned quest transitions after pickup. */
-    private void ApplyItemQuestEffects(AuthoritativeItemState itemState)
+    private void ApplyItemQuestEffects(AuthoritativePlayerState player, AuthoritativeItemState itemState)
     {
-        ApplyCatacombsQuestPickup(itemState);
+        ApplyCatacombsQuestPickup(player, itemState);
         if (items is null || itemQuestEffects is null)
             return;
 

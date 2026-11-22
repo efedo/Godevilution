@@ -21,6 +21,8 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
     private readonly bool enableCaves;
     private readonly bool enableHell;
     private bool enableCatacombsQuests = true;
+    private bool enableSetLevels = true;
+    internal bool LegacyLeoricQuest { get; init; }
     private readonly uint cavesSeed;
     private readonly IDiabloSimulationFactory simulationFactory;
     private readonly AuthoritativeQuestPoolSelectionOrder questPoolSelectionOrder;
@@ -273,10 +275,15 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
                 Entry: AuthoritativeTownEntry.Main, TownWarpFrom: 0,
                 WaterQuestState: AuthoritativeTownWaterQuestState.NotAvailable })
             throw new NotSupportedException("The explicit Town profile requires its original single-player quest-disabled initial context.");
-        var campaign = questMode is { } mode ? new AuthoritativeNativeCampaign(randomSeed, mode, gameMode) : null;
+        var campaign = questMode is { } mode
+            ? new AuthoritativeNativeCampaign(randomSeed, mode, gameMode) { LegacyLeoricQuest = LegacyLeoricQuest } : null;
         if (campaign is not null)
             nativeTownCatalog = nativeTownCatalog!.ForCampaign(campaign);
         var nativePopulationSidecars = nativePopulation ? LoadNativePopulationSidecars(content) : null;
+        var setLevelPack = enableSetLevels && !LegacyLeoricQuest && nativeTown && nativeClassId is not null
+            ? AuthoritativeSetLevelAssets.LoadProfile(content.Manifest) : null;
+        var setLevelAssets = campaign is not null ? setLevelPack : null;
+        if (campaign is not null) campaign.SetLevelsEnabled = setLevelAssets is not null;
         // Batches 2.2a/2.2b: an all-class Town profile with the 1.1.0 Catacombs pack continues to L8.
         var catacombsQuestAssets = enableCatacombsQuests && campaign is not null && gameMode == DiabloGameMode.SinglePlayer
             ? AuthoritativeCatacombsQuestAssets.LoadProfile(content.Manifest) : null;
@@ -462,9 +469,12 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
             campaign.CathedralQuestsEnabled = AuthoritativeCathedralQuestPieces.IsSupplied(content);
         if (nativePopulationSidecars is not null)
             itemCatalog = AuthoritativeCathedralQuestItems.Bind(itemCatalog, nativePopulationSidecars.Population.Items.Catalog,
-                nativePopulationSidecars.Items, campaign?.CathedralQuestsEnabled == true);
+                nativePopulationSidecars.Items, campaign?.CathedralQuestsEnabled == true, setLevelPack is not null);
         if (campaign?.CavesQuests is not null && nativePopulationSidecars is not null)
             itemCatalog = AuthoritativeCavesQuestItems.Bind(itemCatalog, nativePopulationSidecars.Population.Items.Catalog, nativePopulationSidecars.Items);
+        if (nativePopulationSidecars is { } rewardSidecars)
+            itemCatalog = itemCatalog.WithNativeQuestRewardAliases(AuthoritativeCatacombsQuestItemBindings.Register(
+                rewardSidecars.Population.Items.Catalog, itemCatalog, rewardSidecars.Items.Footprints));
         stableIds.ValidateReferences("item", itemId => itemCatalog.TryGet(itemId, out _));
         var spellBooksTable = GetRequiredExternalTable(content, "spell_books.tsv");
         if (content.Manifest.Schema == DiabloContentSchema.Current)
@@ -1580,6 +1590,21 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
                     depthRunFingerprint = AuthoritativeCathedralNativeProgression.ComputeFingerprint(new {
                         LegacyRun = depthRunFingerprint, Seed = randomSeed, QuestMode = campaign.Mode,
                     });
+                if (campaign is { CathedralQuestsEnabled: true, LegacyLeoricQuest: false })
+                    depthRunFingerprint = AuthoritativeCathedralNativeProgression.ComputeFingerprint(new {
+                        LegacyRun = depthRunFingerprint, LeoricQuest = campaign.LeoricQuestId,
+                    });
+                var setLevels = new List<NativeSetLevelBuild>();
+                if (setLevelAssets is not null) {
+                    if (gameMode == DiabloGameMode.SinglePlayer)
+                        setLevels.AddRange(InstallSetLevels(world!, campaign!, setLevelAssets, depthCandidates, catacombsDepths,
+                            sidecars, monsterTypes, nativePopulationBuild.MonsterMetadataFingerprint));
+                    depthRunFingerprint = AuthoritativeCathedralNativeProgression.ComputeFingerprint(new {
+                        LegacyRun = depthRunFingerprint, QuestSetLevels = setLevelAssets.Fingerprint,
+                    });
+                    objects = (objects ?? []).Concat(setLevels.SelectMany(level => level.Objects)).ToArray();
+                    combatTargets = (combatTargets ?? []).Concat(setLevels.SelectMany(level => level.Monsters)).ToArray();
+                }
                 nativeProgressionDefinition = new AuthoritativeCathedralNativeProgression(
                     depthRunFingerprint, playerAnimations, entry => {
                         if (!candidatesByLevel.TryGetValue(entry.LevelId, out var candidate))
@@ -1612,32 +1637,49 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
                         : nativeTown ? DiabloCohortState.NativeTownProgressionFormatVersion
                         : DiabloCohortState.NativeDepthProgressionFormatVersion, depthDoors, dungeonFamilies: dungeonFamilies) {
                         Campaign = campaign,
+                        SetLevels = setLevels,
+                        BeforeSetLevels = setLevelAssets is not null
+                            ? () => new DiabloContentBootstrap(DiabloSimulationFactory.Instance,
+                                questPoolSelectionOrder, enableCaves, cavesSeed, enableHell) {
+                                    enableCatacombsQuests = enableCatacombsQuests, enableSetLevels = false,
+                                }.ActivateNativeTownClass(content, nativeClassId!.Value, randomSeed, gameMode, questMode)
+                            : null,
+                        BeforeLeoricQuestSplit = campaign is { CathedralQuestsEnabled: true, LegacyLeoricQuest: false }
+                            ? () => new DiabloContentBootstrap(DiabloSimulationFactory.Instance,
+                                questPoolSelectionOrder, enableCaves, cavesSeed, enableHell) {
+                                    enableCatacombsQuests = enableCatacombsQuests, enableSetLevels = false, LegacyLeoricQuest = true,
+                                }.ActivateNativeTownClass(content, nativeClassId!.Value, randomSeed, gameMode, questMode)
+                            : null,
                         CampaignActivation = nativeTown && nativeClassId is { } campaignClass
                             ? selectedMode => new DiabloContentBootstrap(DiabloSimulationFactory.Instance,
                                 questPoolSelectionOrder, enableCaves, cavesSeed, enableHell) {
-                                    enableCatacombsQuests = enableCatacombsQuests,
+                                    enableCatacombsQuests = enableCatacombsQuests, enableSetLevels = enableSetLevels,
+                                    LegacyLeoricQuest = LegacyLeoricQuest,
                                 }.ActivateNativeTownClass(content, campaignClass, randomSeed, gameMode, selectedMode)
                             : null,
                         BeforeCatacombsQuests = catacombsQuestAssets is not null
                             ? () => new DiabloContentBootstrap(DiabloSimulationFactory.Instance,
                                 questPoolSelectionOrder, enableCaves, cavesSeed, enableHell) {
-                                    enableCatacombsQuests = false,
+                                    enableCatacombsQuests = false, enableSetLevels = false, LegacyLeoricQuest = LegacyLeoricQuest,
                                 }.ActivateNativeTownClass(content, nativeClassId!.Value, randomSeed, gameMode, questMode)
                             : null,
                         LegacyActivation = hellDepths is not null
                             ? () => new DiabloContentBootstrap(DiabloSimulationFactory.Instance, questPoolSelectionOrder,
                                 enableCaves, cavesSeed, enableHell: false) {
-                                    enableCatacombsQuests = enableCatacombsQuests,
+                                    enableCatacombsQuests = enableCatacombsQuests, enableSetLevels = enableSetLevels,
+                                    LegacyLeoricQuest = LegacyLeoricQuest,
                                 }.ActivateNativeTownClass(content, nativeClassId!.Value, randomSeed, gameMode, questMode)
                             : cavesDepths is null ? null : () => new DiabloContentBootstrap(
                                 DiabloSimulationFactory.Instance, questPoolSelectionOrder, enableCaves: false) {
-                                    enableCatacombsQuests = enableCatacombsQuests,
+                                    enableCatacombsQuests = enableCatacombsQuests, enableSetLevels = enableSetLevels,
+                                    LegacyLeoricQuest = LegacyLeoricQuest,
                                 }.ActivateNativeTownClass(content, nativeClassId!.Value, randomSeed, gameMode, questMode),
                         DungeonMissiles = buildCatacombs is null ? null : monsterMissiles,
                         FreshActivation = () => nativeTown
                             ? nativeClassId is { } freshClassId
                                 ? new DiabloContentBootstrap(DiabloSimulationFactory.Instance, questPoolSelectionOrder, enableCaves, cavesSeed, enableHell) {
-                                    enableCatacombsQuests = enableCatacombsQuests,
+                                    enableCatacombsQuests = enableCatacombsQuests, enableSetLevels = enableSetLevels,
+                                    LegacyLeoricQuest = LegacyLeoricQuest,
                                 }.ActivateNativeTownClass(content, freshClassId, randomSeed, gameMode, questMode)
                                 : new DiabloContentBootstrap(DiabloSimulationFactory.Instance).ActivateNativeTownProgression(content, randomSeed)
                             : nativeClassId is { } depthClassId

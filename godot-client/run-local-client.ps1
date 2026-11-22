@@ -36,14 +36,18 @@ param(
     [ValidateSet('Debug', 'Release')] [string]$ClientBuildConfiguration = 'Debug',
     [switch]$TownCaptureSmoke,
     [switch]$NativeCampaignProfile,
-    [ValidateSet('Town', 'Cathedral', 'Catacombs', 'Caves')] [string]$QuestStage,
+    [ValidateSet('Town', 'Cathedral', 'Catacombs', 'Caves', 'SetLevels')] [string]$QuestStage,
     [ValidateSet('pooled', 'full')] [string]$QuestMode,
-    [uint32]$QuestSeed
+    [uint32]$QuestSeed,
+    [ValidateSet('Leoric', 'Water', 'Chamber')] [string]$QuestSetLevel
 )
 
 $ErrorActionPreference = 'Stop'
 
 $questJourney = $AcceptancePhase -in @('NativeQuestJourney', 'NativeQuestResume')
+if (($QuestStage -eq 'SetLevels') -ne [bool]$QuestSetLevel) {
+    throw '-QuestSetLevel is required for the SetLevels stage only.'
+}
 if ($questJourney -ne [bool]$QuestStage -or ($questJourney -and
     (!$Headless -or !$Automated -or $PersistenceMode -ne 'cohort' -or
         !$CathedralNativeTownProfileDirectory -or $Multiplayer))) {
@@ -1597,6 +1601,7 @@ try {
             $clientEnvironment['GODEVILUTION_ACCEPTANCE_PHASE'] = $AcceptancePhase
             if ($questJourney) {
                 $clientEnvironment['GODEVILUTION_ACCEPTANCE_QUEST_STAGE'] = $QuestStage
+                if ($QuestSetLevel) { $clientEnvironment['GODEVILUTION_ACCEPTANCE_QUEST_SET_LEVEL'] = $QuestSetLevel }
                 if ($AcceptancePhase -eq 'NativeQuestJourney') {
                     $clientEnvironment['GODEVILUTION_ACCEPTANCE_QUEST_SEED'] = $QuestSeed.ToString([Globalization.CultureInfo]::InvariantCulture)
                 }
