@@ -14,6 +14,17 @@ internal sealed class NativeRetreatRoute
         => origin > 0 && (destination > origin && NativeHellTravelPolicy.Applies(origin)
             || destination < origin && (escaping || wholePathRejected && origin <= 8));
 
+    // Native OperateBookLever opens the Warlord set piece, including the enclosed L13 down stairs.
+    internal static ObjectSnapshot? ClosedHellArmoryTome(Snapshot snapshot, uint destination)
+    {
+        const uint warlord = 3012;
+        if (snapshot.Players.Single().LevelId != 13 || destination != 14
+            || !snapshot.Quests.Any(quest => quest.QuestId == warlord && !quest.Unavailable && !quest.Completed && quest.Variable1 == 0))
+            return null;
+        return snapshot.Objects.SingleOrDefault(item => item.LevelId == 13 && item.NativeObjectId == 88 && item.QuestId == warlord)
+            ?? throw new InvalidOperationException("The closed L13 armory has no native Steel Tome.");
+    }
+
     internal sealed record Plan(WarpTriggerSnapshot Exit, IReadOnlyList<(int X, int Y)> Path, long ThreatCost, long Cost,
         bool ReachesExit = true);
 

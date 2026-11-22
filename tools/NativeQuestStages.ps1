@@ -3,7 +3,7 @@ $nativeQuestStages = [ordered]@{
     Town = @{ Schema = 19; Timeout = 180 }
     Cathedral = @{ Schema = 20; Mode = 'full'; Hero = 'warrior-l8.json'; Timeout = 720 }
     Catacombs = @{ Schema = 21; Mode = 'full'; Seed = 10; Hero = 'warrior-l8.json'; Missiles = $true; CatacombsOnly = $true; Fingerprint = 'catacombsQuestFingerprint' }
-    Caves = @{ Schema = 22; Mode = 'full'; Hero = 'warrior-l12.json'; Timeout = 720 }
+    Caves = @{ Schema = 22; Mode = 'full'; Hero = 'warrior-l12.json'; Missiles = $true; Timeout = 720 }
     SetLevels = @{ Schema = 23; Mode = 'full'; Seed = 10; Hero = 'warrior-l8.json'; Missiles = $true; SetLevel = 'Leoric'; Fingerprint = 'setLevelFingerprint' }
     Hell = @{ Schema = 24; Hero = 'warrior-l16.json'; Missiles = $true; Timeout = 720 }
     Betrayer = @{ Schema = 25; Mode = 'full'; Hero = 'warrior-l16.json'; Missiles = $true; Timeout = 720; Fingerprint = 'setLevelFingerprint' }

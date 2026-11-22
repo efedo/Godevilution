@@ -10,6 +10,7 @@ contracts stay in their existing guides.
 
 ## 2026-11-22
 
+- The Caves quest journey stages native missile art. The Betrayer and Diablo journeys open the Warlord's armory before descending, and Hell floor admission preserves native overlapping object anchors.
 - Quest campaigns bind Town residents to the published art pack using the compiled Town fingerprint.
 - The Diablo quest journey clears inherited multiplayer settings when starting its solo Save Game host, including on PowerShell 7.
 
