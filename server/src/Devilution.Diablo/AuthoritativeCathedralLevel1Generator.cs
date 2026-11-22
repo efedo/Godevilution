@@ -248,7 +248,8 @@ public static class AuthoritativeCathedralLevel1Generator
         int depth,
         uint dungeonSeed,
         AuthoritativeCathedralEntry entry,
-        AuthoritativeCathedralDepthGenerationPolicy policy)
+        AuthoritativeCathedralDepthGenerationPolicy policy,
+        AuthoritativeCathedralQuestFloor? quests = null)
     {
         _ = AuthoritativeCathedralDepthGenerator.MinimumAreaForDepth(depth);
         if (entry is not AuthoritativeCathedralEntry.Main and not AuthoritativeCathedralEntry.Previous)
@@ -270,6 +271,8 @@ public static class AuthoritativeCathedralLevel1Generator
         var attemptSeed = random.State;
         AuthoritativeCathedralPoint stairsUp = default;
         AuthoritativeCathedralPoint stairsDown = default;
+        AuthoritativeCathedralPoint? room = null;
+        AuthoritativeCathedralPoint? entrance = null;
 
         while (true) {
             Array.Clear(transparency);
@@ -285,6 +288,7 @@ public static class AuthoritativeCathedralLevel1Generator
             Array.Clear(chamber);
             MakeDmt();
             FillChambers();
+            if (quests?.Room is { } piece) InitSetPiece(piece);
             FixTilesPatterns();
             AddWall();
             FloodTransparencyValues();
@@ -303,6 +307,13 @@ public static class AuthoritativeCathedralLevel1Generator
         for (var index = 0; index < lampCount; index++)
             PlaceMiniSet(new MiniSet(2, 2, new byte[,] { { Floor, 0 }, { Floor, Floor } }, new byte[,] { { 129, 0 }, { 130, 128 } }), 1600, true, out _);
         FillFloor();
+        // quests.cpp DRLG_CheckQuests: update the Butcher's transparency and Leoric's entry.
+        if (room is { } origin) {
+            if (quests?.Butcher is not null)
+                RectTransparency(origin.X * 2 + 19, origin.Y * 2 + 19, 7, 7, nextTransparencyValue++);
+            if (quests?.Leoric is not null)
+                entrance = new(origin.X * 2 + 28, origin.Y * 2 + 23);
+        }
 
         var entryPosition = entry == AuthoritativeCathedralEntry.Main
             ? new AuthoritativeCathedralPoint(stairsUp.X * 2 + 19, stairsUp.Y * 2 + 20)
@@ -319,7 +330,35 @@ public static class AuthoritativeCathedralLevel1Generator
             stairsDown,
             entryPosition) {
             NextTransparencyValue = nextTransparencyValue,
+            QuestSites = quests is null ? null : new(quests, room, entrance),
         };
+
+        // level_l1.cpp InitSetPiece and SelectChamber, then dungeon_common.cpp PlaceDunTiles.
+        void InitSetPiece(AuthoritativeDunMapAsset piece)
+        {
+            var selected = hasChamber1 && hasChamber2 && hasChamber3 ? random.GenerateRnd(3) + 1
+                : hasChamber1 && hasChamber2 ? 2 - random.GenerateRnd(2)
+                : hasChamber1 && hasChamber3 ? 3 - 2 * random.GenerateRnd(2)
+                : hasChamber2 && hasChamber3 ? 2 + random.GenerateRnd(2) : 2;
+            var position = new AuthoritativeCathedralPoint(selected == 1 ? 2 : selected == 3 ? 30 : 16, 16);
+            if (verticalLayout) position = Swap(position);
+            room = position;
+            for (var y = 0; y < piece.MegaHeight; y++) {
+                for (var x = 0; x < piece.MegaWidth; x++) {
+                    var tile = piece.TileLayer[y * piece.MegaWidth + x];
+                    var cell = At(position.X + x, position.Y + y);
+                    map[cell] = tile == 0 ? Floor : (byte)tile;
+                    if (tile != 0) protectedTiles[cell] = true;
+                }
+            }
+        }
+
+        void RectTransparency(int x, int y, int dx, int dy, int value)
+        {
+            for (var yy = y; yy <= y + dy; yy++)
+                for (var xx = x; xx <= x + dx; xx++)
+                    transparency[yy * WorldWidth + xx] = checked((byte)value);
+        }
 
         void FirstRoom()
         {
@@ -697,17 +736,38 @@ public static class AuthoritativeCathedralLevel1Generator
 
         bool PlaceStairs(out AuthoritativeCathedralPoint up, out AuthoritativeCathedralPoint down)
         {
-            // Original Cathedral uses the native L5 stair miniset. The
-            // ordinary STAIRSUP variant is reserved for non-original worlds.
+            // level_l1.cpp PlaceCathedralStairs: PWATERIN precedes the two stair searches.
+            var waterPlaced = true;
+            if (quests?.Water == true) {
+                var waterSet = new MiniSet(6, 6, new byte[,] {
+                    { 13, 13, 13, 13, 13, 13 }, { 13, 13, 13, 13, 13, 13 }, { 13, 13, 13, 13, 13, 13 },
+                    { 13, 13, 13, 13, 13, 13 }, { 13, 13, 13, 13, 13, 13 }, { 13, 13, 13, 13, 13, 13 },
+                }, new byte[,] {
+                    { 0, 0, 0, 0, 0, 0 }, { 0, 202, 200, 200, 84, 0 }, { 0, 199, 203, 203, 83, 0 },
+                    { 0, 85, 206, 80, 81, 0 }, { 0, 0, 134, 135, 0, 0 }, { 0, 0, 0, 0, 0, 0 },
+                });
+                waterPlaced = PlaceMiniSet(waterSet, 1600, true, out var water);
+                if (waterPlaced) {
+                    RectTransparency(water.X * 2 + 17, water.Y * 2 + 21, 9, 3, 0);
+                    entrance = new(water.X * 2 + 21, water.Y * 2 + 22);
+                }
+            }
             var upSet = new MiniSet(4, 4,
                 new byte[,] { { 22, 22, 22, 22 }, { 2, 2, 2, 2 }, { 13, 13, 13, 13 }, { 13, 13, 13, 13 } },
                 new byte[,] { { 0, 66, 23, 0 }, { 63, 64, 65, 0 }, { 0, 67, 68, 0 }, { 0, 0, 0, 0 } });
             var downSet = new MiniSet(4, 3,
                 new byte[,] { { 13, 13, 13, 13 }, { 13, 13, 13, 13 }, { 13, 13, 13, 13 } },
                 new byte[,] { { 62, 57, 58, 0 }, { 61, 59, 60, 0 }, { 0, 0, 0, 0 } });
+            if (quests?.Sign is not null)
+                upSet = new MiniSet(4, 4,
+                    new byte[,] { { 13, 13, 13, 13 }, { 2, 2, 2, 2 }, { 13, 13, 13, 13 }, { 13, 13, 13, 13 } },
+                    new byte[,] { { 0, 66, 6, 0 }, { 63, 64, 65, 0 }, { 0, 67, 68, 0 }, { 0, 0, 0, 0 } });
             if (!PlaceMiniSet(upSet, 1600, true, out up)) { down = default; return false; }
-            if (!PlaceMiniSet(downSet, 1600, true, out down)) return false;
-            return true;
+            if (quests?.Sign is not null) {
+                down = room!.Value with { Y = room.Value.Y + 4 };
+                return waterPlaced;
+            }
+            return PlaceMiniSet(downSet, 1600, true, out down) && waterPlaced;
         }
 
         bool PlaceMiniSet(MiniSet miniset, int tries, bool drlg1Quirk, out AuthoritativeCathedralPoint position)

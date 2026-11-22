@@ -30,7 +30,8 @@ public sealed partial class DiabloWorldCommandProcessor
     /** Validates and emits one general towner greeting without mutating quest state. */
     private DiabloWorldIntentResult TalkToTowner(
         AuthoritativePlayerState player,
-        int townerId)
+        int townerId,
+        IReadOnlyList<AuthoritativePlayerState> participants)
     {
         if (townerGreetings is null
             || !townerGreetings.TryGet(townerId, out var greeting)
@@ -46,6 +47,9 @@ public sealed partial class DiabloWorldCommandProcessor
 
         if (townerId == AuthoritativeNativeCampaign.WoundedTowner && world.NativeCampaign is not null)
             return TalkToDeadguy(player, greeting);
+
+        if (townerId == 3 && TalkToOgden(player, greeting, participants) is { } ogden)
+            return ogden;
 
         if (townerId == HealerTownerId && player.Life > 0)
             player.Life = player.LifeMaximum;
@@ -118,6 +122,10 @@ public sealed partial class DiabloWorldCommandProcessor
                 player.PositionY) > 1) {
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
         }
+
+        if (questId is AuthoritativeCathedralQuestFloor.SignId or AuthoritativeCathedralQuestFloor.GharbadId
+            && world.CathedralQuestSites(target.LevelId) is { } sites)
+            return TalkToCathedralQuestMonster(player, target, quest, sites, participants);
 
         if (questDialogueStages?.ContainsQuest(questId) == true) {
             bool MatchesStageItemRequirement(AuthoritativeQuestDialogueStage candidate)

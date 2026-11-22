@@ -87,6 +87,7 @@ public static partial class AuthoritativeCathedralPopulationGenerator
                     AddCatacombsChestTraps();
                 } else {
                     if (input.Depth == 4) AddStoryBooks();
+                    if (input.QuestSites is { } quests) AddCathedralQuestObjects(quests);
                     AddRandomObjects(10, 15, Sarcophagus, -1, 1, -2, 1);
                     AddCathedralObjects();
                     AddBarrelGroups();

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Devilution.Client.PresentationAssets;
+using Devilution.Diablo;
 using Devilution.Tools.NativeMonsterArt;
 using Xunit;
 
@@ -7,6 +8,31 @@ namespace Devilution.Client.Protocol.Tests;
 
 public sealed class NativeMonsterArtImporterTests
 {
+    [Fact]
+    public void QuestArtIncludesTheForcedCathedralTypesAndUniqueTranslations()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AGENTS.md")))
+            directory = directory.Parent;
+        var metadata = Path.Combine(directory!.FullName, "test", "fixtures", "native-open-metadata");
+        string Read(string name) => File.ReadAllText(Path.Combine(metadata, name));
+        var pool = AuthoritativeCathedralPopulationCatalog.LoadTsv(
+            Read(AuthoritativeCathedralPopulationCatalog.MonsterTableName),
+            Read(AuthoritativeCathedralPopulationCatalog.ObjectTableName));
+        var uniques = AuthoritativeCathedralUniqueMonsterCatalog.Load(Read(AuthoritativeCathedralUniqueMonsterCatalog.TableName));
+        NativeMonsterProfileBinding[] floors = [
+            new(NativeMonsterArtFixture.Hash, 2, "cathedral"), new(NativeMonsterArtFixture.Hash, 4, "cathedral"),
+        ];
+        var ordinary = NativeMonsterArtProfiles.SelectPopulation(pool, uniques, floors);
+        var campaign = NativeMonsterArtProfiles.SelectPopulation(pool, uniques, floors, cathedralQuests: true);
+        foreach (var (unique, type) in new[] { (9, 51), (3, 7), (0, 34) }) {
+            var variant = new NativeMonsterUniqueBinding(unique, type, "cathedral");
+            Assert.DoesNotContain(variant, ordinary.UniqueTypes);
+            Assert.Contains(variant, campaign.UniqueTypes);
+        }
+        Assert.Contains(new NativeMonsterTypeBinding(31, "cathedral"), campaign.Types); // banner1.dun Unseen
+    }
+
     [Fact]
     public void ImportsSixGraphicsEightDirectionsBothPalettesAndUniqueVariantsWithNativeTrnComposition()
     {

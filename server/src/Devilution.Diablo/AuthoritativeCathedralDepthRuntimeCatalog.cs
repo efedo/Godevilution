@@ -163,7 +163,8 @@ public sealed class AuthoritativeCathedralDepthRuntimeCatalogDefinition
 		=> Prepare(world, geometry, null);
 
 	internal AuthoritativeCathedralDepthGenerationPlan Prepare(
-		AuthoritativeWorld world, AuthoritativeNativeDunGeometryCatalog geometry, AuthoritativeNativeCampaign? campaign)
+		AuthoritativeWorld world, AuthoritativeNativeDunGeometryCatalog geometry, AuthoritativeNativeCampaign? campaign,
+		AuthoritativeCathedralQuestPieces? questPieces = null)
 	{
 		ArgumentNullException.ThrowIfNull(world);
 		ArgumentNullException.ThrowIfNull(geometry);
@@ -188,11 +189,9 @@ public sealed class AuthoritativeCathedralDepthRuntimeCatalogDefinition
 					$"Native Cathedral row level {definition.LevelId} has stable symbol '{definition.LevelSymbol}', but the world has '{original.StableSymbol}'.");
 
 			var seed = campaign?.SeedForDepth(definition.Depth) ?? definition.DungeonSeed;
-			var selected = AuthoritativeCathedralDepthGenerator.Generate(
-				definition.Depth,
-				seed,
-				definition.Entry,
-				definition.Policy);
+			var selected = AuthoritativeCathedralLevel1Generator.GenerateDepth(
+				definition.Depth, seed, definition.Entry, definition.Policy,
+				campaign is null ? null : questPieces?.ForDepth(campaign, definition.Depth));
 			var mainEntry = new AuthoritativeCathedralPoint(
 				selected.StairsUp.X * 2 + 19,
 				selected.StairsUp.Y * 2 + 20);

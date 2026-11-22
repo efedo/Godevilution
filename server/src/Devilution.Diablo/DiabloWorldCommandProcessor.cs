@@ -209,7 +209,7 @@ public sealed partial class DiabloWorldCommandProcessor
                 turnIn.QuestId,
                 turnIn.TownerId,
                 players.ToArray()),
-            DiabloTalkToTownerIntent talk => TalkToTowner(player, talk.TownerId),
+            DiabloTalkToTownerIntent talk => TalkToTowner(player, talk.TownerId, players.ToArray()),
             DiabloSetFriendlyModeIntent mode => SetFriendlyMode(player, mode.FriendlyMode),
             DiabloAllocateAttributeIntent allocation => AllocateAttribute(player, allocation),
             _ => DiabloWorldIntentResult.Rejected(DiabloRuleFailure.Malformed),

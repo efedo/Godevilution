@@ -230,7 +230,8 @@ public sealed partial class DiabloWorldState
     internal AuthoritativeCathedralItemDeathTransaction? PrepareCathedralDeathLoot(
         AuthoritativeCombatTarget target, AuthoritativePlayerState player,
         IReadOnlyList<AuthoritativePlayerState> players,
-        AuthoritativeCathedralThemeItemPlayerContext? lootPlayer = null)
+        AuthoritativeCathedralThemeItemPlayerContext? lootPlayer = null,
+        bool gharbadGift = false)
     {
         if (!HasNativeItemLevel(target.LevelId))
             return null;
@@ -242,11 +243,22 @@ public sealed partial class DiabloWorldState
         if (target.IsUnique && unique is null)
             throw new InvalidDataException("Native item death requires its exact unique definition.");
         var participants = players.Count == 0 ? new[] { player } : players;
+        var seed = target.MonsterItemSeed;
+        var offset = gharbadGift ? 1 : 0;
+        if (gharbadGift) {
+            // monsters.cpp TalktoMonster discards ten draws from rndItemSeed before the first gift.
+            var giftRandom = new AuthoritativeLegacyRandom(seed);
+            giftRandom.Discard(10);
+            seed = giftRandom.State;
+        }
         return cathedralItems!.PrepareDeath(new(target.LevelId, native.Binding.NativeTypeId,
-            target.MonsterItemSeed, target.PositionX, target.PositionY,
+            seed, target.PositionX + offset, target.PositionY + offset,
             BuildCathedralItemOccupancy(cathedralItems.Profile, target.LevelId, participants),
             target.IsUnique, target.IsPlayerMinion && !target.IsBerserked, unique,
-            lootPlayer ?? new(true, false, player.BaseManaMaximum, player.BaseLifeMaximum)));
+            lootPlayer ?? new(true, false, player.BaseManaMaximum, player.BaseLifeMaximum)) {
+            CampaignMode = CathedralQuestSites(target.LevelId) is null ? null : NativeCampaign?.Mode,
+            GharbadGift = gharbadGift,
+        });
     }
 
     internal uint CommitCathedralDeathLoot(AuthoritativeCathedralItemDeathTransaction transaction,

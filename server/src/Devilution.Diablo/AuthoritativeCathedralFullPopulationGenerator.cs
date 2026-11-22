@@ -341,7 +341,7 @@ public static class AuthoritativeCathedralFullPopulationGenerator
         var initial = AuthoritativeCathedralInitialPopulationGenerator.Generate(request.InitialPopulation);
         var output = GenerateAfterInitial(
             AuthoritativeNativeFullPopulationInputView.FromCathedral(request),
-            AuthoritativeNativeInitialPopulationView.FromCathedral(request.InitialPopulation, initial));
+            AuthoritativeNativeInitialPopulationView.FromCathedral(request.InitialPopulation, initial), request.InitialPopulation);
         return new(initial, output.ClearedMonsterPool, output.Encounters,
             output.InitialItems, output.BeforeThemeRooms, output.ThemeRooms);
     }
@@ -349,7 +349,8 @@ public static class AuthoritativeCathedralFullPopulationGenerator
     /** Shared composition after family-specific bestiary/theme/object initialization. */
     internal static AuthoritativeNativeFullPopulationOutput GenerateAfterInitial(
         AuthoritativeNativeFullPopulationInputView request,
-        AuthoritativeNativeInitialPopulationView initial)
+        AuthoritativeNativeInitialPopulationView initial,
+        AuthoritativeCathedralInitialPopulationParameters? cathedral = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(initial);
@@ -371,11 +372,26 @@ public static class AuthoritativeCathedralFullPopulationGenerator
             initial.Themes.HeldPopulatedCells,
             initial.Geometry.PlayerOccupied,
             initial.Geometry.MonsterOccupied);
+        var questSites = cathedral?.QuestSites;
+        var encounterBestiary = bestiary;
+        // SetMapMonsters loads any missing banner types after InitObjects, without
+        // affecting the GetLevelMTypes image budget or the earlier theme selection.
+        if (questSites?.Floor.SignReplacement is { } banner) {
+            var bannerTypes = banner.MonsterLayer.Where(id => id != 0)
+                .Select(AuthoritativeCathedralQuestPieces.BannerMonsterType).ToHashSet();
+            var entries = bestiary.Entries.Select(entry => bannerTypes.Remove(entry.NativeType)
+                ? entry with { PlaceFlags = entry.PlaceFlags | AuthoritativeCathedralBestiaryGenerator.PlaceSpecial }
+                : entry).ToList();
+            foreach (var type in bannerTypes)
+                entries.Add(new(entries.Count, cathedral!.BestiaryParameters.Catalog[type],
+                    AuthoritativeCathedralBestiaryGenerator.PlaceSpecial));
+            encounterBestiary = new(entries, bestiary.FinalRandomState, bestiary.ImageCost);
+        }
         var encounterPopulation = new AuthoritativeCathedralPopulationParameters(
             initial.Depth, initial.PopulationSeed, initial.StorySeed,
-            heldGeometry, initial.Objects, bestiary.PopulationDefinitions,
+            heldGeometry, initial.Objects, encounterBestiary.PopulationDefinitions,
             initial.Player, initial.TrapPercent, initial.StoryMessages,
-            initial.MaximumPlacementAttempts, request.FamilyContext);
+            initial.MaximumPlacementAttempts, request.FamilyContext) { QuestSites = questSites };
 
         var clearedMonsterPool = AuthoritativeCathedralMonsterPoolInitializer.CreateFresh(
             request.MonsterClearRandomState);
@@ -420,7 +436,7 @@ public static class AuthoritativeCathedralFullPopulationGenerator
                 initial.Population.Monsters.Count,
                 initialLit,
                 initialTileFlags,
-                bestiary) {
+                encounterBestiary) {
                 Multiplayer = request.ItemPolicy.GameMode == DiabloGameMode.Multiplayer,
                 HellLayout = initial.HellLayout,
             });

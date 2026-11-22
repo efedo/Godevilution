@@ -110,11 +110,12 @@ internal static class Program
         var menuSave = menuHost?.Restore(cohortStore!);
         if (menuHost is { Load: true } && menuSave is not null)
             options = options with { Difficulty = menuSave.Difficulty };
+        AuthoritativeCohortDocument? existingCohort = null;
         if (cohortStore is not null) {
             // Inspect the existing canonical and original seed before creating
             // any first-publication metadata. Missing-seed/corrupt-root
             // refusals must remain mutation-free.
-            var existingCohort = cohortStore.Load();
+            existingCohort = cohortStore.Load();
             if (existingCohort is not null
                 && !File.Exists(Path.Combine(cohortStore.RootDirectory, AuthoritativeWorldSeedStore.FileName)))
                 throw new InvalidDataException("The cohort root is missing its original world seed. Preserve the complete root; no seed is regenerated.");
@@ -145,7 +146,22 @@ internal static class Program
                 contentPacks);
         }
 
-        var contentManifest = LoadContentManifest();
+        var ordinaryContent = LoadContentManifest();
+        ContentManifest? questContent = null;
+        var savedContentHash = existingCohort?.Identity.ContentManifestHash
+            ?? menuSave?.Document.Identity.ContentManifestHash;
+        if (options.CathedralQuestContentRoot is { } questRoot
+            && (options.QuestMode is not null || savedContentHash is not null && savedContentHash != ordinaryContent.Sha256)) {
+            var questPack = ContentPackLoader.LoadManifestDirectory(questRoot);
+            if (questPack.Id != "devilution.native.cathedral.quests"
+                || questPack.Tables.Any(table => table.SourcePath != "cathedral_quests/speech.tsv"))
+                throw new InvalidDataException("The Cathedral quest content must be the private setup pack.");
+            questContent = new ContentManifest(ordinaryContent.Id, ordinaryContent.Version, [.. ordinaryContent.Packs, questPack]);
+        }
+        var contentManifest = questContent is not null
+            && (existingCohort is null && options.QuestMode is not null
+                || existingCohort?.Identity.ContentManifestHash == questContent.Sha256)
+            ? questContent : ordinaryContent;
         var saveStore = options.UseCohortPersistence ? null : new AuthoritativeSaveStore(options.SaveRoot);
         var worldSeedStore = cohortStore is null
             ? new AuthoritativeWorldSeedStore(options.SaveRoot)
@@ -225,8 +241,12 @@ internal static class Program
         var ruleset = activeRuleset.Identity;
         AuthoritativeMenuHero? menuHero = null;
         if (menuHost is { Load: false } && menuSave is { Document: var savedHero }) {
-            if (savedHero.Identity.ContentManifestHash != contentManifest.Sha256
-                || savedHero.Identity.RulesetIdentityHash != ruleset.CombinedSha256)
+            // These two manifests differ only by private Cathedral quest inputs.
+            // New Game may reuse a hero between the two. Checkpoint Load still requires the exact manifest.
+            var heroContent = savedHero.Identity.ContentManifestHash == ordinaryContent.Sha256 ? ordinaryContent
+                : savedHero.Identity.ContentManifestHash == questContent?.Sha256 ? questContent : null;
+            if (heroContent is null || savedHero.Identity.RulesetIdentityHash
+                != (heroContent == contentManifest ? ruleset.CombinedSha256 : new GameplayRulesetIdentity(heroContent, ruleset.Modules).CombinedSha256))
                 throw new InvalidDataException("The saved hero requires the original content and gameplay ruleset.");
             menuHero = new(savedHero.Participants.Single().SessionId, savedHero.Identity.ModuleId, savedHero.SerializedModuleState);
         }

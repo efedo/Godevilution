@@ -444,6 +444,9 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
                 itemCatalog,
                 spells,
                 nativePopulationSidecars.Items);
+        var cathedralQuests = campaign is not null && AuthoritativeCathedralQuestPieces.IsSupplied(content);
+        if (cathedralQuests && nativePopulationSidecars is not null)
+            itemCatalog = AuthoritativeCathedralQuestItems.Bind(itemCatalog, nativePopulationSidecars.Population.Items.Catalog, nativePopulationSidecars.Items);
         stableIds.ValidateReferences("item", itemId => itemCatalog.TryGet(itemId, out _));
         var spellBooksTable = GetRequiredExternalTable(content, "spell_books.tsv");
         if (content.Manifest.Schema == DiabloContentSchema.Current)
@@ -608,7 +611,8 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
                 || world.Levels.Any(level => level.LevelId == definition.LevelId
                     && (level.NativePieceLayer.Count != 0 || level.NativeMegaTileLayer.Count != 0))))
                 throw new InvalidDataException("Native Cathedral depths cannot replace Town or another native map layer.");
-            depthGenerationPlan = catalog.Prepare(world, nativeDunGeometry, campaign);
+            depthGenerationPlan = catalog.Prepare(world, nativeDunGeometry, campaign,
+                campaign is null ? null : AuthoritativeCathedralQuestPieces.LoadOptional(content));
             depthGenerationPlan.Apply(world);
             generatedGeometry.AddRange(depthGenerationPlan.Candidates.Select(candidate => (candidate.Level, candidate.Identity.FineFingerprint)));
         }
@@ -1039,7 +1043,7 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
                     questStatesTable.SourcePath);
         }
         if (campaign is not null)
-            quests = campaign.CreateInitialQuests();
+            quests = campaign.CreateInitialQuests(cathedralQuests);
         if (world is not null && questTypes is not null && quests is not null)
             questTypes.ValidateWorldItemAnchors(quests, world);
 
@@ -1559,6 +1563,7 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
                             sidecars.Population, candidate.Identity.Depth, candidate.Identity.DungeonSeed,
                             0x13579BDF, candidate.Identity.Entry, entry.Hero,
                             entry.InitialUniqueItemFlags.ToHashSet(), candidate.Level.StableSymbol, gameMode: gameMode);
+                        request.QuestFloor = candidate.GenerationResult.QuestSites?.Floor;
                         return AuthoritativeCathedralNativePopulationBuilder.Build(sidecars.Population,
                             sidecars.Runtime, candidate, playerClasses, playerAnimations, playerLoadouts,
                             monsterTypes, itemCatalog, spells,

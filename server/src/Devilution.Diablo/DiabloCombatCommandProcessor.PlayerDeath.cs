@@ -907,6 +907,7 @@ public sealed partial class DiabloCombatCommandProcessor
         target.BeginDeathAnimation();
         TriggerFallenFear(target);
 
+        CompleteCathedralQuestOnDeath(target);
         AdvanceQuestForMonsterDefeat(player, target);
         if (target.IsDiablo) {
             world.VictoryTriggered = true;

@@ -36,7 +36,7 @@ param(
     [ValidateSet('Debug', 'Release')] [string]$ClientBuildConfiguration = 'Debug',
     [switch]$TownCaptureSmoke,
     [switch]$NativeCampaignProfile,
-    [ValidateSet('Town')] [string]$QuestStage,
+    [ValidateSet('Town', 'Cathedral')] [string]$QuestStage,
     [ValidateSet('pooled', 'full')] [string]$QuestMode,
     [uint32]$QuestSeed
 )
@@ -1397,6 +1397,9 @@ try {
         if ($cathedralNativeTownProfile.HellRoot) {
             $overlayArguments += ' --content-overlay "{0}"' -f $cathedralNativeTownProfile.HellRoot
         }
+        if ($cathedralNativeTownProfile.CathedralQuestRoot) {
+            $overlayArguments += ' --cathedral-quest-content "{0}"' -f $cathedralNativeTownProfile.CathedralQuestRoot
+        }
     }
     if ($QuestMode) {
         $acceptanceArguments = '--starting-level 0 --random-seed {0} --native-quests {1}' -f $QuestSeed, $QuestMode
@@ -1592,7 +1595,12 @@ try {
         $clientEvidence = $null
         if ($AcceptancePhase) {
             $clientEnvironment['GODEVILUTION_ACCEPTANCE_PHASE'] = $AcceptancePhase
-            if ($questJourney) { $clientEnvironment['GODEVILUTION_ACCEPTANCE_QUEST_STAGE'] = $QuestStage }
+            if ($questJourney) {
+                $clientEnvironment['GODEVILUTION_ACCEPTANCE_QUEST_STAGE'] = $QuestStage
+                if ($AcceptancePhase -eq 'NativeQuestJourney') {
+                    $clientEnvironment['GODEVILUTION_ACCEPTANCE_QUEST_SEED'] = $QuestSeed.ToString([Globalization.CultureInfo]::InvariantCulture)
+                }
+            }
             $clientEnvironment['GODEVILUTION_ACCEPTANCE_DIRECTORY'] = $clientDirectory
             if ($SessionMenuAcceptance) { $clientEnvironment['GODEVILUTION_ACCEPTANCE_SESSION_MENU'] = '1' }
             $godotArguments += ' --scene res://Acceptance/SessionAcceptance.tscn'

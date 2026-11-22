@@ -435,12 +435,19 @@ public static class AuthoritativeCathedralThemeItemWorldGenerator
             selectedNativeItemIndex, selectorRandomState), generationLevel, uniqueChance, familyContext);
     }
 
+    internal static AuthoritativeCathedralThemeItemWorldResult CreateQuestItem(
+        AuthoritativeCathedralThemeItemWorldRequest request, int itemIndex, int uniqueId = -1)
+        => CreateCore(request, new(itemIndex, request.RandomState), request.Policy.Depth, 0,
+            AuthoritativeNativeDungeonFamilyContext.Cathedral(request.Policy.Depth),
+            fixedQuestItem: true, uniqueId: uniqueId);
+
     private static AuthoritativeCathedralThemeItemWorldResult CreateCore(
         AuthoritativeCathedralThemeItemWorldRequest request,
         AuthoritativeCathedralThemeItemWorldSelectionResult selection,
         int generationLevel,
         int uniqueChance,
-        AuthoritativeNativeDungeonFamilyContext familyContext)
+        AuthoritativeNativeDungeonFamilyContext familyContext,
+        bool fixedQuestItem = false, int uniqueId = -1)
     {
         ValidateRequest(request, familyContext);
         if (request.State.ActiveItemCount >= ActiveCapacity) {
@@ -466,11 +473,22 @@ public static class AuthoritativeCathedralThemeItemWorldGenerator
         // would intentionally preserve. Placement then runs before item setup.
         items[slot] = new AuthoritativeCathedralInitialItemState();
         var random = new AuthoritativeLegacyRandom(selection.FinalRandomState);
-        var placement = PlaceItem(request.State, request.PositionX, request.PositionY,
-            slot, random, itemRefs);
+        AuthoritativeCathedralThemeItemPlacementResult placement;
+        if (fixedQuestItem && uniqueId < 0) {
+            // items.cpp GetSuperItemLoc, used by OperateInnSignChest before SpawnQuestItem.
+            var position = Devilution.Engine.DeterministicGridCrawl.FindClosestValidPosition(
+                request.PositionX, request.PositionY, 1, 50, (x, y) => ItemSpaceOk(request.State, x, y));
+            if (position is not { } found)
+                return new(request.State, selection.SelectedNativeItemIndex, -1, random.State, random.State,
+                    0, null, new(false, true, 0, 0));
+            placement = new(true, true, found.X, found.Y);
+            itemRefs[TileIndex(found.X, found.Y)] = slot + 1;
+        } else {
+            placement = PlaceItem(request.State, request.PositionX, request.PositionY, slot, random, itemRefs);
+        }
         items[slot] = items[slot] with { PositionX = placement.X, PositionY = placement.Y };
 
-        var itemSeed = unchecked((uint)random.AdvanceRndSeed());
+        var itemSeed = fixedQuestItem ? 0 : unchecked((uint)random.AdvanceRndSeed());
         var itemRequest = new AuthoritativeCathedralThemeItemRequest(
             itemSeed,
             selection.SelectedNativeItemIndex,
@@ -482,9 +500,21 @@ public static class AuthoritativeCathedralThemeItemWorldGenerator
             ResetBeforeGetItemAttrs: false,
             Player: request.Player,
             UniqueItemFlags: request.State.UniqueItemFlags);
-        var generated = AuthoritativeCathedralThemeItemGenerator.Generate(
-            itemRequest, request.Catalog, request.Policy, familyContext);
-        items[slot] = generated.Item;
+        uint finalRandom;
+        IReadOnlySet<int> uniqueFlags;
+        if (fixedQuestItem) {
+            items[slot] = AuthoritativeCathedralThemeItemGenerator.GenerateFixedQuestItem(items[slot],
+                selection.SelectedNativeItemIndex, uniqueId, generationLevel, random, request.Catalog, request.Policy, request.Player);
+            uniqueFlags = uniqueId < 0 ? request.State.UniqueItemFlags : request.State.UniqueItemFlags.Append(uniqueId).ToHashSet();
+            finalRandom = random.State;
+            itemSeed = items[slot].Seed;
+        } else {
+            var generated = AuthoritativeCathedralThemeItemGenerator.Generate(
+                itemRequest, request.Catalog, request.Policy, familyContext);
+            items[slot] = generated.Item;
+            uniqueFlags = generated.UniqueItemFlags;
+            finalRandom = generated.FinalRandomState;
+        }
         var nextState = new AuthoritativeCathedralThemeItemWorldState(
             items,
             activeItemIds,
@@ -497,15 +527,15 @@ public static class AuthoritativeCathedralThemeItemWorldGenerator
             request.State.SetPieceTiles,
             request.State.ObjectSolid,
             request.State.ObjectCanInteract,
-            generated.UniqueItemFlags);
+            uniqueFlags);
         return new AuthoritativeCathedralThemeItemWorldResult(
             nextState,
             selection.SelectedNativeItemIndex,
             slot,
             selection.FinalRandomState,
-            generated.FinalRandomState,
+            finalRandom,
             itemSeed,
-            generated.Item,
+            items[slot],
             placement);
     }
 

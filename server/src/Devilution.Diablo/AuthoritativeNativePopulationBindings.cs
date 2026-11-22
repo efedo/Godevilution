@@ -287,6 +287,9 @@ internal sealed partial class AuthoritativeNativePopulationBindings
             && current.AnimationFrame == ThemeItemOpenedFrame(raw)
             && current with { Activated = expected.Activated, AnimationFrame = expected.AnimationFrame } == expected)
             return;
+        if (raw.Type == AuthoritativeCathedralQuestFloor.SignChest && CathedralPolicy?.QuestSites?.Floor.Sign is not null
+            && current == expected with { Activated = true, AnimationFrame = expected.AnimationFrame + 2 })
+            return;
         if (IsSupportedNativeChest(raw)) {
             var opened = expected with {
                 Activated = true,
@@ -319,6 +322,7 @@ internal sealed partial class AuthoritativeNativePopulationBindings
         return raw.DoorFlag && (!raw.TrapFlag || supportedLinkedTrapDoor)
                 && ObjectPolicy.HasDoorProjection(value)
             || CanOperateNativeChest(value)
+            || raw.Type == AuthoritativeCathedralQuestFloor.SignChest && CathedralPolicy?.QuestSites?.Floor.Sign is not null && !value.Activated
             || CanOperateNativeSarcophagus(value)
             || CanOperateNativeThemeItem(value)
             || IsSupportedNativeShrine(raw) && !value.Activated

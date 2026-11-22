@@ -221,7 +221,7 @@ public partial class Main
         if (menuHostRecipe?.SupportsNativeCampaign != true) return null;
         var quests = view.AddChoices("Quest campaign");
         quests.AddItem("Off", 0);
-        quests.AddItem("Town preview", 1);
+        quests.AddItem("Quest preview", 1);
         quests.Select(0);
         return quests;
     }

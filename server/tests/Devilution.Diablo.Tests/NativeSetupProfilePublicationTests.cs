@@ -80,6 +80,7 @@ public sealed class NativeSetupProfilePublicationTests : IDisposable
         }
         CavesMetadataTestFixture.WriteSidecar(profile);
         HellMetadataTestFixture.WriteSidecar(profile);
+        NativeCampaignCathedralTests.WriteQuestPack(profile);
         return profile;
     }
 

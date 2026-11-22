@@ -12,6 +12,9 @@ public sealed partial class DiabloWorldCommandProcessor
         if (!world.OwnsNativePopulationLevel(value.LevelId))
             return false;
         switch (value.NativeObjectId) {
+        case AuthoritativeCathedralQuestFloor.SignChest:
+            result = OperateInnSignChest(player, value, participants, applyEffects);
+            return true;
         case 61: case 62: case 63: case 64: case 67: case 77: case 89: case 90: case 92:
             if (!world.CanOperateNativeThemeItem(value)) return true;
             if (!applyEffects) { result = DiabloWorldIntentResult.Accepted; return true; }

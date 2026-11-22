@@ -1,4 +1,5 @@
 using Devilution.Engine;
+using Devilution.Shared;
 
 namespace Devilution.Diablo;
 
@@ -78,7 +79,8 @@ public static class AuthoritativeEquipmentStatRules
         uint itemSeed,
         AuthoritativeItemCatalog? items)
     {
-        if (state.ArmorClass > 0 || items is null)
+        if (state.ArmorClass > 0 || items is null
+            || NativeCompatibilityLimits.IsHarlequinCrestArmor(state.ArmorClass, state.StableItemId, state.ItemIndex, state.Magical, state.UniqueId))
             return state.ArmorClass;
         if (items.TryGetByState(state, out var definition)) {
             if (definition.MinArmorClass >= 0) {

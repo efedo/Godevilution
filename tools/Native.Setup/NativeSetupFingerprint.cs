@@ -11,7 +11,7 @@ namespace Godevilution.Tools.Setup;
  */
 public static class NativeSetupFingerprint
 {
-    public const int SchemaVersion = 19; // Includes the quest-enabled Town resident atlas.
+    public const int SchemaVersion = 20; // Adds the opt-in Cathedral quest DUNs.
 
     /** Repository-relative inputs; directories are hashed recursively without bin/obj. */
     public static IReadOnlyList<string> InputPaths { get; } = [

@@ -23,6 +23,8 @@ public sealed record AuthoritativeCathedralDepthResult(
 	/** Exact native TransVal_ after dungeon transparency flooding. */
 	public int NextTransparencyValue { get; init; } = 1;
 
+	internal AuthoritativeCathedralQuestSites? QuestSites { get; init; }
+
 	public const int MegaWidth = 40;
 	public const int MegaHeight = 40;
 	public const int TransparencyWidth = 80;
