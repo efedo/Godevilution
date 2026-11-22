@@ -45,6 +45,9 @@ public sealed partial class DiabloWorldCommandProcessor
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
         }
 
+        if (townerId == 0 && TalkToCatacombsBlacksmith(player, greeting) is { } rock)
+            return rock;
+
         if (townerId == AuthoritativeNativeCampaign.WoundedTowner && world.NativeCampaign is not null)
             return TalkToDeadguy(player, greeting);
 
@@ -126,6 +129,9 @@ public sealed partial class DiabloWorldCommandProcessor
         if (questId is AuthoritativeCathedralQuestFloor.SignId or AuthoritativeCathedralQuestFloor.GharbadId
             && world.CathedralQuestSites(target.LevelId) is { } sites)
             return TalkToCathedralQuestMonster(player, target, quest, sites, participants);
+
+        if (questId == AuthoritativeCatacombsQuestAssets.Zhar && world.NativeCampaign?.CatacombsQuestsEnabled == true)
+            return TalkToCatacombsZhar(player, target, quest, participants);
 
         if (questDialogueStages?.ContainsQuest(questId) == true) {
             bool MatchesStageItemRequirement(AuthoritativeQuestDialogueStage candidate)

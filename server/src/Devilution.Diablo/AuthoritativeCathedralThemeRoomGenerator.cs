@@ -362,7 +362,11 @@ public sealed record AuthoritativeCathedralThemeRoomRequest(
     int InitialThemeVar1 = 0,
     int MaximumPlacementAttempts = 1_000_000,
     AuthoritativeCathedralPopulationPoint InitialThemeOrigin = default,
-    IReadOnlyList<AuthoritativeCathedralPopulationPlayer>? PlayerContexts = null);
+    IReadOnlyList<AuthoritativeCathedralPopulationPlayer>? PlayerContexts = null)
+{
+    internal int? ZharLibraryRegion { get; init; }
+    internal IReadOnlyList<(int Type, AuthoritativeCathedralPopulationPoint Tile)>? CatacombsLateObjects { get; init; }
+}
 
 /** Detached CreateThemeRooms output. */
 public sealed class AuthoritativeCathedralThemeRoomResult
@@ -627,6 +631,11 @@ public static class AuthoritativeCathedralThemeRoomGenerator
                 vars.Add(themeVar1);
                 noFlippy.Add(itemNoFlippySlot);
             }
+            // Reserve pool identity for Blood2's nonblocking lamps. Their markers do not
+            // affect collision and the lamps draw their animation RNG on the third stone.
+            if (input.CatacombsLateObjects is { } lateObjects)
+                foreach (var (type, tile) in lateObjects)
+                    AddObject(type, tile, deferred: true);
             // themes.cpp UpdateL4Trans runs only after a nonempty Hell theme pass.
             if (familyContext.IsHell && input.Themes.Count > 0)
                 for (var i = 0; i < transparency.Length; i++) if (transparency[i] != 0) transparency[i] = 1;
@@ -774,7 +783,8 @@ public static class AuthoritativeCathedralThemeRoomGenerator
                 if (!random.FlipCoin(checked((uint)(2 * chance))) && slot >= 0)
                     objects[slot] = objects[slot] with { SelectionRegion = 0, AnimFrame = objects[slot].AnimFrame + 2 };
             }
-            PlaceThemeMonsters(region, MonsterFrequency(5));
+            if (input.ZharLibraryRegion != region)
+                PlaceThemeMonsters(region, MonsterFrequency(5));
         }
 
         private void ThemeTorture(sbyte region)
@@ -1087,7 +1097,7 @@ public static class AuthoritativeCathedralThemeRoomGenerator
                 solid, tileFlags.Select(value => (value & TilePopulated) != 0).ToArray(), objectSolid, interaction, uniqueFlags);
         }
 
-        private int AddObject(int type, Point position)
+        private int AddObject(int type, Point position, bool deferred = false)
         {
             if (activeObjectCount >= ObjectCapacity) return -1;
             if (!Contains(position))
@@ -1100,8 +1110,9 @@ public static class AuthoritativeCathedralThemeRoomGenerator
             var animated = (data.Flags & Animated) != 0;
             var obj = objects[slot] with {
                 Slot = slot, Type = type, Position = position, AnimFlag = animated ? 1U : 0U,
-                AnimDelay = animated ? data.AnimDelay : 1000, AnimCount = animated ? random.GenerateRnd(data.AnimDelay) : 0,
-                AnimLength = data.AnimLength, AnimFrame = animated ? unchecked((uint)(random.GenerateRnd(data.AnimLength - 1) + 1)) : data.AnimDelay,
+                AnimDelay = animated ? data.AnimDelay : 1000, AnimCount = animated && !deferred ? random.GenerateRnd(data.AnimDelay) : 0,
+                AnimLength = data.AnimLength,
+                AnimFrame = animated ? deferred ? 1 : unchecked((uint)(random.GenerateRnd(data.AnimLength - 1) + 1)) : data.AnimDelay,
                 AnimWidth = data.AnimWidth, SolidFlag = (data.Flags & Solid) != 0, MissilePassable = (data.Flags & MissilePassable) != 0,
                 ApplyLighting = (data.Flags & ApplyLighting) != 0, DeleteFlag = false, BreakFlag = (data.Flags & Breakable) != 0 ? 1 : 0,
                 SelectionRegion = data.SelectionRegion, PreFlag = false, TrapFlag = false, DoorFlag = false,

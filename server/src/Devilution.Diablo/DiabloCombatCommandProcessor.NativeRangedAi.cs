@@ -29,6 +29,7 @@ public sealed partial class DiabloCombatCommandProcessor
             && (target.NativeAi is "SkeletonRanged" or "GoatRanged" or "Acid" or "Magma"
                 or "Storm" or "Succubus" or "LazarusSuccubus" or "Mega" or "Snake" or "Counselor" or "Gargoyle" || IsNativeFamiliar(target)
                 // Replay versions 0 through 2 recorded this unique on the compatibility controller.
+                || target.UniqueIdentity == AuthoritativeCatacombsQuestAssets.ZharIdentity && target.DialogueMessageId == 0
                 || target.NativeAi == "AcidUnique" && SoundRandomReplayVersion is not < 3
                 || target.NativeAi == "SkeletonMelee" && target.NativeInitialization!.DungeonDepth >= 13);
 
@@ -171,11 +172,13 @@ public sealed partial class DiabloCombatCommandProcessor
         AuthoritativePlayerState enemy,
         IReadOnlyList<AuthoritativePlayerState> players)
     {
-        var sameRegion = world.World?.Levels.FirstOrDefault(level => level.LevelId == target.LevelId)
-            ?.IsSameTransparencyRegion(target.PositionX, target.PositionY, enemy.FuturePositionX, enemy.FuturePositionY)
-            ?? true;
+        var geometry = world.NativePopulationForLevel(target.LevelId)?.CatacombsQuests is not null
+            ? world.FindLevelGeometry(target.LevelId)
+            : world.World?.Levels.FirstOrDefault(level => level.LevelId == target.LevelId);
+        var sameRegion = geometry?.IsSameTransparencyRegion(target.PositionX, target.PositionY,
+            enemy.FuturePositionX, enemy.FuturePositionY) ?? true;
         var vars = target.NativeAiVars ?? InitialNativeAiVars;
-        if (target.NativeAi == "Counselor") vars = NativeCounselorVars(target);
+        if (target.NativeAi is "Counselor" or "Zhar") vars = NativeCounselorVars(target);
         var context = new NativeRangedAiContext(target, enemy, players, vars) { SameTransparencyRegion = sameRegion };
         switch (target.NativeAi) {
         case "Gargoyle":
@@ -193,6 +196,7 @@ public sealed partial class DiabloCombatCommandProcessor
         case "SkeletonMelee":
             NativeSkeletonAi(context);
             break;
+        case "Zhar":
         case "Counselor":
             NativeCounselorAi(context);
             break;

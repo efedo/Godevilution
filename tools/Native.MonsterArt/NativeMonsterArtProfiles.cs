@@ -33,7 +33,9 @@ public static partial class NativeMonsterArtProfiles
             IncludePack(Path.Combine(directory, populationDirectory), bindings.Where(b => b.LevelId is >= 1 and <= 4).Select(b => b.LevelId));
             var catacombsPath = Path.Combine(directory, AuthoritativeCatacombsPopulationMetadata.ProfileSidecarDirectory);
             if (Directory.Exists(catacombsPath)) {
-                IncludePack(catacombsPath, bindings.Where(b => b.LevelId is >= 5 and <= 8).Select(b => b.LevelId));
+                var questPath = Path.Combine(directory, AuthoritativeCatacombsQuestAssets.DirectoryName);
+                IncludePack(catacombsPath, bindings.Where(b => b.LevelId is >= 5 and <= 8).Select(b => b.LevelId),
+                    Directory.Exists(questPath) ? AuthoritativeCatacombsQuestAssets.LoadDirectory(questPath) : null);
             }
             var cavesPath = Path.Combine(directory, AuthoritativeCavesPopulationMetadata.ProfileSidecarDirectory);
             if (Directory.Exists(cavesPath))
@@ -48,7 +50,7 @@ public static partial class NativeMonsterArtProfiles
         return new(bindings, types.OrderBy(b => b.Type).ThenBy(b => b.Location, StringComparer.Ordinal).ToArray(),
             uniques.OrderBy(b => b.UniqueType).ThenBy(b => b.Location, StringComparer.Ordinal).ToArray()) { Definitions = definitions };
 
-        void IncludePack(string directory, IEnumerable<uint> levels)
+        void IncludePack(string directory, IEnumerable<uint> levels, AuthoritativeCatacombsQuestAssets? catacombsQuests = null)
         {
             var tables = ContentPackLoader.LoadManifestDirectory(directory).Tables;
             TsvTable Table(string name)
@@ -67,15 +69,15 @@ public static partial class NativeMonsterArtProfiles
                     throw new InvalidDataException("Native profile families disagree on monster animation metadata.");
                 definitions[row.NativeMonsterId] = row;
             }
-            Include(pool, uniques, levels);
+            Include(pool, uniques, levels, catacombsQuests);
         }
 
         void Include(AuthoritativeCathedralPopulationCatalog pool, AuthoritativeCathedralUniqueMonsterCatalog uniquePool,
-            IEnumerable<uint> levelIds)
+            IEnumerable<uint> levelIds, AuthoritativeCatacombsQuestAssets? catacombsQuests)
         {
             var selected = SelectPopulation(pool, uniquePool, levelIds.Distinct()
                 .Select(level => new NativeMonsterProfileBinding("", level, Devilution.Domain.NativeDungeonFamilies.Location(level))).ToArray(),
-                verified.IncludesCathedralQuests);
+                verified.IncludesCathedralQuests, catacombsQuests);
             types.UnionWith(selected.Types);
             uniques.UnionWith(selected.UniqueTypes);
         }

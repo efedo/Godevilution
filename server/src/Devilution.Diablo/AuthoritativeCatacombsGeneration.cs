@@ -12,6 +12,7 @@ public enum AuthoritativeCatacombsEntry
 public enum AuthoritativeCatacombsGenerationPolicy
 {
     QuestDisabledOriginalDiabloStairs,
+    QuestCampaignOriginalDiabloStairs,
 }
 
 /** Native coarse rectangle; empty set pieces retain their zero coordinates. */
@@ -49,6 +50,10 @@ public sealed record AuthoritativeCatacombsGenerationResult(
     AuthoritativeCatacombsRectangle SetPiece,
     int NextTransparencyValue)
 {
+    /** Quests::DrawSChamber marks this cell for a set-level transition, never for ordinary up stairs. */
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public AuthoritativeCathedralPoint? ChamberEntrance { get; init; }
+
     public const int MegaWidth = 40;
     public const int MegaHeight = 40;
     public const int FineWidth = 112;
@@ -72,7 +77,7 @@ public sealed record AuthoritativeCatacombsGenerationResult(
 
     internal void Validate()
     {
-        if (!NativeDungeonFamilies.Catacombs.Contains(Depth) || Policy != AuthoritativeCatacombsGenerationPolicy.QuestDisabledOriginalDiabloStairs
+        if (!NativeDungeonFamilies.Catacombs.Contains(Depth) || !Enum.IsDefined(Policy)
             || !Enum.IsDefined(Entry) || (Entry == AuthoritativeCatacombsEntry.TownWarpDown && Depth != 5))
             throw new InvalidDataException("Catacombs generation requires its explicit L5-L8 policy and supported entry.");
         if (MegaTiles is null || MegaTiles.Count != MegaWidth * MegaHeight
@@ -87,7 +92,12 @@ public sealed record AuthoritativeCatacombsGenerationResult(
             throw new InvalidDataException("Quest-disabled Catacombs generation requires full fine transparency and empty pre-population tile flags.");
         if (MinimumBounds != new AuthoritativeCathedralPoint(16, 16)
             || MaximumBounds != new AuthoritativeCathedralPoint(96, 96)
-            || SetPieceRoom != default || SetPiece != default
+            || Policy == AuthoritativeCatacombsGenerationPolicy.QuestDisabledOriginalDiabloStairs
+                && (SetPieceRoom != default || SetPiece != default)
+            || !ValidRectangle(SetPieceRoom) || !ValidRectangle(SetPiece)
+            || (SetPiece == default) != (SetPieceRoom == default)
+            || ChamberEntrance is { } entrance && (Depth != 6 || Policy != AuthoritativeCatacombsGenerationPolicy.QuestCampaignOriginalDiabloStairs
+                || SetPiece == default || entrance != new AuthoritativeCathedralPoint(16 + SetPiece.X * 2 + 6, 16 + SetPiece.Y * 2 + 7))
             || NextTransparencyValue is < sbyte.MinValue or > sbyte.MaxValue)
             throw new InvalidDataException("Catacombs generation has invalid native bounds, set pieces or signed transparency counter.");
         ValidateAnchor(StairsUp);
@@ -113,6 +123,10 @@ public sealed record AuthoritativeCatacombsGenerationResult(
                 || theme.Transparency is < sbyte.MinValue or > sbyte.MaxValue))
             throw new InvalidDataException("Catacombs generation has an invalid ordered native theme room.");
     }
+
+    private static bool ValidRectangle(AuthoritativeCatacombsRectangle rectangle)
+        => rectangle == default || rectangle is { X: >= 0, Y: >= 0, Width: > 0, Height: > 0 }
+            && rectangle.Width <= MegaWidth - rectangle.X && rectangle.Height <= MegaHeight - rectangle.Y;
 
     private static void ValidateAnchor(AuthoritativeCathedralPoint point)
     {

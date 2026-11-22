@@ -11,7 +11,7 @@ namespace Godevilution.Tools.Setup;
  */
 public static class NativeSetupFingerprint
 {
-    public const int SchemaVersion = 20; // Adds the opt-in Cathedral quest DUNs.
+    public const int SchemaVersion = 21; // Adds the Catacombs quest maps to the Cathedral quest setup.
 
     /** Repository-relative inputs; directories are hashed recursively without bin/obj. */
     public static IReadOnlyList<string> InputPaths { get; } = [

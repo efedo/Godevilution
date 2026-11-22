@@ -173,7 +173,7 @@ public sealed partial class NativeCampaignCathedralTests
             .ActivateNativeTownClass(content, 0, seed, DiabloGameMode.SinglePlayer, mode);
     }
 
-    private static ContentPack AddTestQuestFootprints(ContentPack pack)
+    internal static ContentPack AddTestQuestFootprints(ContentPack pack)
     {
         var footprints = pack.Tables.SingleOrDefault(table => table.SourcePath.EndsWith("native-rogue-l1-inventory.tsv", StringComparison.Ordinal));
         if (footprints is null) return pack;

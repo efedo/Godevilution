@@ -90,6 +90,8 @@ public sealed partial class DiabloCombatCommandProcessor
             ApplyNativeMonsterRegeneration(target, rules.MonsterRegenerationLevelDivisor);
             if (target.NativeAi == "Rhino" && target.NativeAiVars is { Charging: true })
                 continue; // ProcessRhino owns motion and collision while Charge is active.
+            if (AdvanceCatacombsZharDialogue(target, players))
+                continue;
             if (target.IsPetrified && !OwnsNativeMonsterTiming(target))
                 continue; // Keep the authored compatibility controller frozen.
             if (world.World is not null

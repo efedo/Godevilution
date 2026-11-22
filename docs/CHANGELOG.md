@@ -11,6 +11,8 @@ contracts stay in their existing guides.
 ## 2026-11-21
 
 - Opt-in Cathedral campaigns generate native quest rooms, support the Butcher, both sign hand-ins and Gharbad, and retain quest changes on resume. Setup schema 20 supplies the private room data.
+- Opt-in Catacombs campaigns use native Magic Rock, Blind, Valor and Zhar rules and generate the Chamber of Bone entrance.
+  Setup schema 21 publishes the private maps. Valor resumes from the saved pedestal frame and native item pool.
 - The opt-in Town quest preview selects native quest pools before generation. Setup schema 19 supplies the Wounded Townsman, and the Butcher journal survives host restore.
 - Hellfire is out of scope; the work plan, status and inventory no longer list it as open work.
 - Native streams replace seeded hit and item-power rolls in command-log v7 and replay fixture v2. Quote-capable peers must bind purchases. Authored replay stock and drops use the recorded rules from activation. V7 rolls authored arrows at contact, rolls eligible melee shields even on misses, applies drop affixes in native order, and completes signed-steal deaths on authored floors.

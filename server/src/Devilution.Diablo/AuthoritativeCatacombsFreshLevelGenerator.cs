@@ -194,12 +194,15 @@ public static class AuthoritativeCatacombsFreshLevelGenerator
 			maximumPlacementAttempts, maximumItemPlacementAttempts, maximumThemeSelectionAttempts, gameMode);
 
 	public static AuthoritativeCatacombsFreshLevelResult Generate(AuthoritativeCatacombsFreshLevelRequest request)
+		=> Generate(request, null);
+
+	internal static AuthoritativeCatacombsFreshLevelResult Generate(AuthoritativeCatacombsFreshLevelRequest request,
+		AuthoritativeCatacombsQuestLayout? quests)
 	{
 		ArgumentNullException.ThrowIfNull(request);
 		var clearedMonsterPool = AuthoritativeCathedralMonsterPoolInitializer.CreateFresh(request.DungeonSeed);
 		var generation = AuthoritativeCatacombsGenerator.Generate(request.Depth, request.DungeonSeed,
-			request.Entry, request.RetainedLevelSeed,
-			AuthoritativeCatacombsGenerationPolicy.QuestDisabledOriginalDiabloStairs);
+			request.Entry, request.RetainedLevelSeed, quests);
 		var geometry = AuthoritativeCatacombsGeometryMaterializer.Materialize(
 			checked((uint)request.Depth), generation, request.Metadata.Geometry.Pieces,
 			request.Metadata.EffectivePieceProperties, request.StableLevelSymbol);
@@ -213,7 +216,7 @@ public static class AuthoritativeCatacombsFreshLevelGenerator
 			request.Metadata.Population.Objects, player,
 			request.Metadata.RuleForDepth(request.Depth).TrapPercent,
 			request.Metadata.StoryMessages, request.MaximumPlacementAttempts,
-			request.MaximumThemeSelectionAttempts) { Multiplayer = request.GameMode == DiabloGameMode.Multiplayer };
+			request.MaximumThemeSelectionAttempts) { Multiplayer = request.GameMode == DiabloGameMode.Multiplayer, Quests = quests };
 		var initialResult = AuthoritativeCatacombsInitialPopulationGenerator.Generate(initialPopulation);
 		// InitPlayer's cursor stream is derived from the theme boundary before the
 		// independent population stream is consumed by the full suffix.
@@ -325,6 +328,12 @@ public static class AuthoritativeCatacombsFreshLevelGenerator
 				}
 			}
 		}
+		// CreateDungeon calls Make_SetPC after Pass3. InitObjects, InitMonsters and
+		// InitItems all see this reservation, even while the quest rooms are closed.
+		var area = geometry.GenerationResult.SetPiece;
+		for (var y = 16 + area.Y * 2; y < 16 + (area.Y + area.Height) * 2; y++)
+			for (var x = 16 + area.X * 2; x < 16 + (area.X + area.Width) * 2; x++)
+				populated[y * AuthoritativeCathedralPopulationGeometry.Width + x] = true;
 		var flags = populated.Select(value => value ? TilePopulated : (byte)0).ToArray();
 		var populationGeometry = new AuthoritativeCathedralPopulationGeometry(
 			pieces, special, transparency, metadata.EffectivePieceProperties,
@@ -337,12 +346,14 @@ public static class AuthoritativeCatacombsFreshLevelGenerator
 		=> Array.AsReadOnly(metadata.Items.Catalog.Items
 			.Where(row => row.NativeItemIndex is AuthoritativeCathedralInitialItemGenerator.NativeHealingPotionId
 				or AuthoritativeCathedralInitialItemGenerator.NativeManaPotionId)
-			.Select(row => new AuthoritativeCathedralInitialItemDefinition(row.NativeItemIndex,
-				row.ItemType, row.CursorGraphic, row.Name, row.Name, row.EquipLocation, row.ItemClass,
-				row.MinimumDamage, row.MaximumDamage, row.MinimumArmorClass, row.MaximumArmorClass,
-				row.Flags, row.MiscId, row.SpellId, row.Value, row.Durability,
-				row.MinimumStrength, row.MinimumMagic, row.MinimumDexterity,
-				row.AnimationFrameCount, row.AnimationTicksPerFrame)).ToArray());
+			.Select(InitialItemDefinition).ToArray());
+
+	internal static AuthoritativeCathedralInitialItemDefinition InitialItemDefinition(AuthoritativeCathedralNativeItemDefinition row)
+		=> new(row.NativeItemIndex, row.ItemType, row.CursorGraphic, row.Name, row.Name,
+			row.EquipLocation, row.ItemClass, row.MinimumDamage, row.MaximumDamage,
+			row.MinimumArmorClass, row.MaximumArmorClass, row.Flags, row.MiscId,
+			row.SpellId, row.Value, row.Durability, row.MinimumStrength, row.MinimumMagic,
+			row.MinimumDexterity, row.AnimationFrameCount, row.AnimationTicksPerFrame);
 
 	private static AuthoritativeCathedralEncounterLightAllocator CreatePlayerLightAllocator(
 		AuthoritativeCathedralPopulationPoint entryPosition,

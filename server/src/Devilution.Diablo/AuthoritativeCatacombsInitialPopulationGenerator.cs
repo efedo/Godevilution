@@ -7,6 +7,7 @@ public sealed class AuthoritativeCatacombsInitialPopulationParameters
 	internal AuthoritativeCathedralThemeParameters ThemeTemplate { get; }
 	internal AuthoritativeCathedralPopulationParameters ObjectTemplate { get; }
 	internal AuthoritativeCatacombsGenerationResult Generation { get; }
+	internal AuthoritativeCatacombsQuestLayout? Quests { get; init; }
 	internal AuthoritativeNativeDungeonFamilyContext FamilyContext { get; }
 
 	public AuthoritativeCatacombsInitialPopulationParameters(
@@ -92,13 +93,14 @@ public static class AuthoritativeCatacombsInitialPopulationGenerator
 		if (parameters.FamilyContext != familyContext)
 			throw new InvalidDataException("Catacombs population parameters have an invalid family context.");
 
-		var bestiary = AuthoritativeCathedralBestiaryGenerator.Generate(parameters.BestiaryParameters, familyContext);
+		var bestiary = AuthoritativeCathedralBestiaryGenerator.Generate(parameters.BestiaryParameters,
+			familyContext, zhar: parameters.Quests?.Zhar == true);
 		var (themes, selectedThemes) = AuthoritativeCathedralThemeGenerator.GenerateCatacombs(
 			parameters.ThemeTemplate,
 			familyContext,
 			parameters.Generation.Themes,
 			bestiary.SelectedNativeTypes,
-			bestiary.FinalRandomState);
+			bestiary.FinalRandomState, zhar: parameters.Quests?.Zhar == true);
 
 		var initial = parameters.PreThemeGeometry;
 		var heldGeometry = new AuthoritativeCathedralPopulationGeometry(
@@ -121,7 +123,11 @@ public static class AuthoritativeCatacombsInitialPopulationGenerator
 			objectTemplate.TrapPercent,
 			objectTemplate.StoryMessages,
 			objectTemplate.MaximumPlacementAttempts,
-			familyContext) { Multiplayer = parameters.Multiplayer };
+			familyContext) {
+				Multiplayer = parameters.Multiplayer,
+				CatacombsQuests = parameters.Quests,
+				CatacombsSetPiece = parameters.Generation.SetPiece,
+			};
 		var population = AuthoritativeCathedralPopulationGenerator.Generate(objectInput, familyContext);
 		return new(bestiary, themes, selectedThemes, population);
 	}

@@ -25,7 +25,7 @@ param(
     # Development runs: server simulation rate for both phases; acceptance evidence uses the default 20 Hz.
     [ValidateRange(1, 200)] [int]$TickRateHz = 20,
     [switch]$TownSmoke,
-    [ValidateSet('Town', 'Cathedral')] [string]$QuestStage,
+    [ValidateSet('Town', 'Cathedral', 'Catacombs')] [string]$QuestStage,
     [ValidateSet('pooled', 'full')] [string]$QuestMode = 'pooled',
     [uint32]$QuestSeed = 0
 )
@@ -40,6 +40,9 @@ if ($QuestStage -and (!$allClass -or $TownSmoke -or $Visible -or $TestParticipan
     $PSBoundParameters.ContainsKey('CatacombsSeed') -or $RequireTrappedDoor -or
     $RequireTrappedSarcophagus -or $RequireShrine -or $RequireThemeObject)) {
     throw '-QuestStage needs an all-class native profile and a fresh headless campaign.'
+}
+if ($QuestStage -eq 'Catacombs' -and $QuestMode -ne 'full') {
+    throw '-QuestStage Catacombs needs -QuestMode full to exercise all five quest owners.'
 }
 if (!$QuestStage -and ($PSBoundParameters.ContainsKey('QuestMode') -or $PSBoundParameters.ContainsKey('QuestSeed'))) {
     throw '-QuestMode and -QuestSeed require -QuestStage.'
@@ -195,7 +198,8 @@ $setupState = if ($null -ne $setup) { $setup.State } else { $null }
 $contentManifestHash = [string]$profileMetadata.contentManifestHash
 if ($QuestStage) {
     $cathedralQuestStage = $QuestStage -eq 'Cathedral'
-    $minimumSchema = if ($cathedralQuestStage) { 20 } else { 19 }
+    $catacombsQuestStage = $QuestStage -eq 'Catacombs'
+    $minimumSchema = if ($catacombsQuestStage) { 21 } elseif ($cathedralQuestStage) { 20 } else { 19 }
     if ($null -eq $setupState -or $setupState.schemaVersion -lt $minimumSchema -or
         (Resolve-Path -LiteralPath $setupState.profileDirectory).ProviderPath -ne $profileRoot) {
         throw "Quest stage $QuestStage needs the current SetupOnly profile (schema $minimumSchema or newer)."
@@ -207,10 +211,16 @@ if ($QuestStage) {
         GODEVILUTION_NATIVE_UI_PACK = 'uiPack'
         GODEVILUTION_NATIVE_AUDIO_PACK = 'audioPack'
     }
-    if ($cathedralQuestStage) {
+    if ($cathedralQuestStage -or $catacombsQuestStage) {
         $stagePacks['GODEVILUTION_NATIVE_MONSTER_PACK'] = 'monsterPack'
         $stagePacks['GODEVILUTION_NATIVE_ITEM_PACK'] = 'itemPack'
         $stagePacks['GODEVILUTION_NATIVE_OBJECT_PACK'] = 'objectPack'
+    }
+    if ($catacombsQuestStage) {
+        if ([string]::IsNullOrWhiteSpace($setupState.catacombsQuestFingerprint)) {
+            throw 'The Catacombs quest stage needs the private quest maps from SetupOnly.'
+        }
+        $stagePacks['GODEVILUTION_NATIVE_MISSILE_PACK'] = 'missilePack'
     }
     $previousStagePacks = @{}
     $stageResume = Join-Path $profileRoot ('sessions/quest-resume-' + [guid]::NewGuid().ToString('N'))
@@ -219,15 +229,17 @@ if ($QuestStage) {
             $previousStagePacks[$variable] = [Environment]::GetEnvironmentVariable($variable)
             [Environment]::SetEnvironmentVariable($variable, [string]$setupState.($stagePacks[$variable]))
         }
-        $env:GODEVILUTION_NATIVE_DEPTH_CAVES = '1'
+        $env:GODEVILUTION_NATIVE_DEPTH_CAVES = if ($catacombsQuestStage) { $null } else { '1' }
         $env:GODEVILUTION_NATIVE_CATACOMBS_SEED = $null
-        $stageTimeout = if ($cathedralQuestStage) { 720 } else { 180 }
-        $arguments.QuitAfterSeconds = [Math]::Min($QuitAfterSeconds, $stageTimeout)
+        if (-not $catacombsQuestStage) {
+            $stageTimeout = if ($cathedralQuestStage) { 720 } else { 180 }
+            $arguments.QuitAfterSeconds = [Math]::Min($QuitAfterSeconds, $stageTimeout)
+        }
         $arguments.QuestStage = $QuestStage
         if ($GodotExecutable) { $arguments.GodotExecutable = $GodotExecutable }
         if ($CommandTimingTrace) { $arguments.CommandTimingTrace = $true }
         $startArguments = @{}
-        if ($cathedralQuestStage) {
+        if ($cathedralQuestStage -or $catacombsQuestStage) {
             $startArguments.TestParticipantPath = Join-Path $repositoryRoot 'tools/native-test-heroes/warrior-l8.json'
         }
         & $launcher @arguments @startArguments -AcceptancePhase NativeQuestJourney -QuestSeed $QuestSeed -QuestMode $QuestMode

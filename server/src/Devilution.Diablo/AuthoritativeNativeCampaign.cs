@@ -44,6 +44,7 @@ internal sealed class AuthoritativeNativeCampaign
     internal bool IsSelected(uint questId) => QuestTypes.TryGet(questId, out _) && !unavailable.Contains(questId);
     internal uint SeedForDepth(int depth) => dungeonSeeds[depth];
     internal int MessageFor(uint questId) => Metadata.Value.Messages[questId];
+    internal bool CatacombsQuestsEnabled { get; set; }
 
     // InitQuests initializes metadata even for unavailable quests. Managed level zero
     // represents native's unset multiplayer depth (-1) until the campaign gives it an encounter.
@@ -59,11 +60,12 @@ internal sealed class AuthoritativeNativeCampaign
             },
             variable2: row.QuestId is 3001 or 3013 && !IsSelected(row.QuestId) ? 2 : 0,
             messageId: MessageFor(row.QuestId), activateOnRoute: false,
-            completionUniqueIdentity: cathedralQuestContent ? row.QuestId switch {
-                AuthoritativeCathedralQuestFloor.GharbadId => "native-cathedral-unique-000",
-                AuthoritativeCathedralQuestFloor.SignId => "native-cathedral-unique-003",
+            completionUniqueIdentity: row.QuestId switch {
+                AuthoritativeCathedralQuestFloor.GharbadId when cathedralQuestContent => "native-cathedral-unique-000",
+                AuthoritativeCathedralQuestFloor.SignId when cathedralQuestContent => "native-cathedral-unique-003",
+                AuthoritativeCatacombsQuestAssets.Zhar when CatacombsQuestsEnabled => AuthoritativeCatacombsQuestAssets.ZharIdentity,
                 _ => "",
-            } : "")).ToArray();
+            })).ToArray();
 
     private static QuestData LoadMetadata()
     {

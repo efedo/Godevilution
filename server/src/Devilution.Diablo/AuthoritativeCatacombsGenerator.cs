@@ -80,10 +80,16 @@ public static partial class AuthoritativeCatacombsGenerator
 		uint? retainedLevelSeed = null,
 		AuthoritativeCatacombsGenerationPolicy policy = AuthoritativeCatacombsGenerationPolicy.QuestDisabledOriginalDiabloStairs)
 	{
+		if (policy != AuthoritativeCatacombsGenerationPolicy.QuestDisabledOriginalDiabloStairs)
+			throw new ArgumentOutOfRangeException(nameof(policy), policy, "Campaign generation requires its quest inputs.");
+		return Generate(depth, dungeonSeed, entry, retainedLevelSeed, null);
+	}
+
+	internal static AuthoritativeCatacombsGenerationResult Generate(int depth, uint dungeonSeed,
+		AuthoritativeCatacombsEntry entry, uint? retainedLevelSeed, AuthoritativeCatacombsQuestLayout? quests)
+	{
 		if (!NativeDungeonFamilies.Catacombs.Contains(depth))
 			throw new ArgumentOutOfRangeException(nameof(depth), depth, "Catacombs depth must be between 5 and 8.");
-		if (policy != AuthoritativeCatacombsGenerationPolicy.QuestDisabledOriginalDiabloStairs)
-			throw new ArgumentOutOfRangeException(nameof(policy), policy, "Unsupported Catacombs generation policy.");
 		if (entry is not AuthoritativeCatacombsEntry.Main
 		    and not AuthoritativeCatacombsEntry.Previous
 		    and not AuthoritativeCatacombsEntry.TownWarpDown)
@@ -91,10 +97,10 @@ public static partial class AuthoritativeCatacombsGenerator
 		if (entry == AuthoritativeCatacombsEntry.TownWarpDown && depth != 5)
 			throw new ArgumentOutOfRangeException(nameof(entry), entry, "Town warp entry is only available on Catacombs level 5.");
 
-		return new GenerationState(depth, dungeonSeed, entry, retainedLevelSeed, policy).Run();
+		return new GenerationState(depth, dungeonSeed, entry, retainedLevelSeed, quests).Run();
 	}
 
-	private sealed class GenerationState
+	private sealed partial class GenerationState
 	{
 		private const int RoomLimit = 80;
 		private const int FineCellCount = FineWidth * FineHeight;
@@ -103,7 +109,7 @@ public static partial class AuthoritativeCatacombsGenerator
 		private readonly uint inputSeed;
 		private readonly uint? initialLevelSeed;
 		private readonly AuthoritativeCatacombsEntry entry;
-		private readonly AuthoritativeCatacombsGenerationPolicy policy;
+		private readonly AuthoritativeCatacombsQuestLayout? quests;
 		private readonly AuthoritativeLegacyRandom random;
 		private readonly byte[] megaTiles = new byte[MegaCellCount];
 		private readonly byte[] replacementMegaTiles = new byte[MegaCellCount];
@@ -129,13 +135,13 @@ public static partial class AuthoritativeCatacombsGenerator
 			uint inputSeed,
 			AuthoritativeCatacombsEntry entry,
 			uint? initialLevelSeed,
-			AuthoritativeCatacombsGenerationPolicy policy)
+			AuthoritativeCatacombsQuestLayout? quests)
 		{
 			this.depth = depth;
 			this.inputSeed = inputSeed;
 			this.entry = entry;
 			this.initialLevelSeed = initialLevelSeed;
-			this.policy = policy;
+			this.quests = quests;
 			random = new AuthoritativeLegacyRandom(initialLevelSeed ?? inputSeed);
 			Array.Fill(megaTiles, Empty);
 			Array.Fill(replacementMegaTiles, Empty);
@@ -158,7 +164,7 @@ public static partial class AuthoritativeCatacombsGenerator
 				if (!CreateDungeon())
 					continue;
 				FixTilesPatterns();
-				// The selected quest-disabled policy never selects an L2 set-piece.
+				InitSetPiece();
 				FloodTransparencyValues(FloorMega);
 				FixTransparency();
 				if (!PlaceStairs())
@@ -174,6 +180,7 @@ public static partial class AuthoritativeCatacombsGenerator
 			Substitution();
 			ApplyShadowsPatterns();
 			Array.Copy(megaTiles, replacementMegaTiles, MegaCellCount);
+			CheckQuests();
 
 			var resultMegaTiles = megaTiles.Select(value => (ushort)value).ToArray();
 			var resultReplacementMegaTiles = replacementMegaTiles.Select(value => (ushort)value).ToArray();
@@ -182,7 +189,8 @@ public static partial class AuthoritativeCatacombsGenerator
 			var entryPosition = new AuthoritativeCathedralPoint(viewPosition.X, viewPosition.Y);
 			var result = new AuthoritativeCatacombsGenerationResult(
 				depth,
-				policy,
+				quests is null ? AuthoritativeCatacombsGenerationPolicy.QuestDisabledOriginalDiabloStairs
+					: AuthoritativeCatacombsGenerationPolicy.QuestCampaignOriginalDiabloStairs,
 				entry,
 				inputSeed,
 				initialLevelSeed,
@@ -202,14 +210,17 @@ public static partial class AuthoritativeCatacombsGenerator
 				new(NativeMaximumBound, NativeMaximumBound),
 				ToResultRectangle(setPieceRoom),
 				ToResultRectangle(setPiece),
-				nextTransparencyValue);
+				nextTransparencyValue) {
+					ChamberEntrance = quests?.SetPieceQuest == AuthoritativeCatacombsQuestAssets.Chamber
+						? new(FineOffset + setPiece.X * 2 + 6, FineOffset + setPiece.Y * 2 + 7) : null,
+				};
 			result.Validate();
 			return result.CopyOwned();
 		}
 
 		private bool CreateDungeon()
 		{
-			CreateRoom(new(2, 2), new(MegaWidth - 1, MegaHeight - 1), 0, HallDirection.None, null);
+			CreateRoom(new(2, 2), new(MegaWidth - 1, MegaHeight - 1), 0, HallDirection.None, QuestRoomSize());
 			while (hallList.Count != 0) {
 				var node = hallList[0];
 				hallList.RemoveAt(0);

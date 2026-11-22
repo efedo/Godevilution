@@ -547,7 +547,7 @@ public sealed partial class DiabloWorldState
                     projection = AuthoritativeCathedralDoors.CopyLevel(source, staticObjectBlocked: staticObjectCells,
                         paletteVariant: nativePopulationPolicy.NativePaletteVariant,
                         automapTiles: nativePopulationPolicy.CathedralPolicy?.BannerAutomap(nativePopulationPolicy.AutomapTiles, NativeBannerPhase)
-                            ?? nativePopulationPolicy.AutomapTiles);
+                            ?? (source.NativeAutomapTiles.Count != 0 ? source.NativeAutomapTiles : nativePopulationPolicy.AutomapTiles));
             } else if (hasCathedralDoors) {
                 var lights = source.NativePieceLayer.Select((piece, cell) => (piece, cell))
                     .Where(value => value.piece == 269).Select(value => value.cell).ToArray();

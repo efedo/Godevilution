@@ -7,7 +7,7 @@ public static partial class NativeMonsterArtProfiles
     /** GetLevelMTypes/PlaceUniques: all possible pool entries, eligible uniques, and the reserved Golem. */
     internal static NativeMonsterProfileSelection SelectPopulation(AuthoritativeCathedralPopulationCatalog pool,
         AuthoritativeCathedralUniqueMonsterCatalog uniques, IReadOnlyList<Devilution.Client.PresentationAssets.NativeMonsterProfileBinding> bindings,
-        bool cathedralQuests = false)
+        bool cathedralQuests = false, AuthoritativeCatacombsQuestAssets? catacombsQuests = null)
     {
         var types = new HashSet<NativeMonsterTypeBinding>();
         var uniqueTypes = new HashSet<NativeMonsterUniqueBinding>();
@@ -30,6 +30,14 @@ public static partial class NativeMonsterArtProfiles
                 if (level == 4) {
                     types.Add(new(12, location)); // banner1.dun, MT_RFALLSD
                     types.Add(new(31, location)); // banner1.dun, MT_UNSEEN
+                }
+            }
+            if (catacombsQuests is not null && level is >= 5 and <= 8) {
+                foreach (var type in catacombsQuests.MapMonsterTypes((int)level)) types.Add(new(type, location));
+                if (level == 8) {
+                    var zhar = uniques.Definitions.Single(row => row.NativeUniqueId == AuthoritativeCatacombsQuestAssets.ZharUnique);
+                    types.Add(new(zhar.MonsterType, location));
+                    uniqueTypes.Add(new(zhar.NativeUniqueId, zhar.MonsterType, location));
                 }
             }
             // PlaceUniqueMonsters skips a row unless GetLevelMTypes could include its base type.

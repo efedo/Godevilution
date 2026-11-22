@@ -59,6 +59,17 @@ public static class AuthoritativeCathedralInitialItemGenerator
         // no set levels or quests, single-player Normal, and legacy item
         // generation enabled. InitItems consumes this discard before drops.
         random.Discard(1);
+        if (parameters.CatacombsRock is { } rock) {
+            var (tile, definition) = rock;
+            var slot = activeItemIds[activeItemCount++];
+            tileRefs[TileIndex(tile.X, tile.Y)] = slot + 1;
+            var raw = GetInitialItemAttributes(new() { PositionX = tile.X, PositionY = tile.Y },
+                definition, CreateInfoPregen, random);
+            items[slot] = raw with {
+                PostDraw = true, AnimFlag = true, SelectionRegion = 2,
+                Animation = raw.Animation with { CurrentFrame = 10 },
+            };
+        }
         // items.cpp InitItems: L16 still consumes the discard but never calls AddInitItems.
         var itemCount = parameters.Depth < 16 ? GenerateRnd(random, 3, "AddInitItems count") + 3 : 0;
         for (var index = 0; index < itemCount; index++) {
@@ -96,47 +107,7 @@ public static class AuthoritativeCathedralInitialItemGenerator
                 ? definitions[NativeManaPotionId]
                 : definitions[NativeHealingPotionId];
 
-            // GetItemAttrs always performs the AC draw, including the
-            // maxAC-minAC+1 == 1 potion case. Keep this draw even though it
-            // cannot change the value.
-            var armorClass = checked(definition.MinArmorClass +
-                GenerateRnd(random, checked(definition.MaxArmorClass - definition.MinArmorClass + 1),
-                    "GetItemAttrs AC"));
-            var createInfo = checked((ushort)(parameters.Depth | CreateInfoPregen));
-            items[slot] = items[slot] with {
-                CreateInfo = createInfo,
-                ItemType = definition.ItemType,
-                CursorGraphic = definition.CursorGraphic,
-                BaseName = CopyNativeName(definition.Name),
-                IdentifiedName = CopyNativeName(definition.Name),
-                EquipLocation = definition.EquipLocation,
-                ItemClass = definition.ItemClass,
-                MinDamage = definition.MinDamage,
-                MaxDamage = definition.MaxDamage,
-                ArmorClass = armorClass,
-                Flags = definition.Flags,
-                MiscId = definition.MiscId,
-                SpellId = definition.SpellId,
-                Magical = 0,
-                Value = definition.Value,
-                IdentifiedValue = definition.Value,
-                Durability = definition.Durability,
-                MaxDurability = definition.Durability,
-                MinimumStrength = unchecked((sbyte)definition.MinimumStrength),
-                MinimumMagic = definition.MinimumMagic,
-                MinimumDexterity = unchecked((sbyte)definition.MinimumDexterity),
-                ItemIndex = definition.NativeItemId,
-                Buff = 0,
-                PrefixPower = -1,
-                SuffixPower = -1,
-                Animation = NewGroundAnimation(definition.AnimationFrameCount,
-                    definition.AnimationTicksPerFrame),
-                AnimFlag = false,
-                SelectionRegion = SelectionBottom,
-                Identified = false,
-                PostDraw = false,
-                Request = false,
-            };
+            items[slot] = GetInitialItemAttributes(items[slot], definition, createInfo: checked((ushort)(parameters.Depth | CreateInfoPregen)), random);
         }
 
         var detachedItems = new ReadOnlyCollection<AuthoritativeCathedralInitialItemState>(
@@ -147,6 +118,49 @@ public static class AuthoritativeCathedralInitialItemGenerator
             Enumerable.Repeat(new AuthoritativeCathedralInitialItemGetRecord(), ActiveCapacity).ToArray());
         return new(detachedItems, detachedActiveIds, activeItemCount, detachedTileRefs,
             random.State, false, 0, records);
+    }
+
+    private static AuthoritativeCathedralInitialItemState GetInitialItemAttributes(
+        AuthoritativeCathedralInitialItemState item, AuthoritativeCathedralInitialItemDefinition definition,
+        ushort createInfo, AuthoritativeLegacyRandom random)
+    {
+        // Native GetItemAttrs includes the AC draw even when min == max.
+        var armorClass = checked(definition.MinArmorClass +
+            GenerateRnd(random, checked(definition.MaxArmorClass - definition.MinArmorClass + 1), "GetItemAttrs AC"));
+        return item with {
+            CreateInfo = createInfo,
+            ItemType = definition.ItemType,
+            CursorGraphic = definition.CursorGraphic,
+            BaseName = CopyNativeName(definition.Name),
+            IdentifiedName = CopyNativeName(definition.Name),
+            EquipLocation = definition.EquipLocation,
+            ItemClass = definition.ItemClass,
+            MinDamage = definition.MinDamage,
+            MaxDamage = definition.MaxDamage,
+            ArmorClass = armorClass,
+            Flags = definition.Flags,
+            MiscId = definition.MiscId,
+            SpellId = definition.SpellId,
+            Magical = 0,
+            Value = definition.Value,
+            IdentifiedValue = definition.Value,
+            Durability = definition.Durability,
+            MaxDurability = definition.Durability,
+            MinimumStrength = unchecked((sbyte)definition.MinimumStrength),
+            MinimumMagic = definition.MinimumMagic,
+            MinimumDexterity = unchecked((sbyte)definition.MinimumDexterity),
+            ItemIndex = definition.NativeItemId,
+            Buff = 0,
+            PrefixPower = -1,
+            SuffixPower = -1,
+            Animation = NewGroundAnimation(definition.AnimationFrameCount,
+                definition.AnimationTicksPerFrame),
+            AnimFlag = false,
+            SelectionRegion = SelectionBottom,
+            Identified = false,
+            PostDraw = false,
+            Request = false,
+        };
     }
 
     private static AuthoritativeCathedralInitialItemAnimation NewGroundAnimation(
@@ -408,6 +422,8 @@ public sealed class AuthoritativeCathedralInitialItemParameters
         FamilyContext = familyContext;
         AuthoritativeCathedralInitialItemGenerator.ValidateParameters(this, familyContext);
     }
+
+    internal (AuthoritativeCathedralPopulationPoint Tile, AuthoritativeCathedralInitialItemDefinition Definition)? CatacombsRock { get; init; }
 
     public int Depth { get; }
     public uint RandomState { get; }

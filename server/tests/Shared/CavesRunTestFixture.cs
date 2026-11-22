@@ -53,13 +53,15 @@ internal static class CavesRunTestFixture
         } finally { Directory.Delete(root, true); }
     }
 
-    private static ContentPack Catacombs(AuthoritativeCathedralPopulationMetadata cathedral)
+    internal static ContentPack Catacombs(AuthoritativeCathedralPopulationMetadata cathedral,
+        IEnumerable<AuthoritativeCatacombsGenerationResult>? questFloors = null)
     {
         var til = new byte[160 * 8];
         var definitions = new List<AuthoritativeDunPieceDefinition>();
         var arrivalTiles = new HashSet<int> { 3, 13, 17, 18, 72, 76, 77, 48, 50, 71, 78, 158, 159, 160 };
-        for (var depth = 5; depth <= 8; depth++) {
-            var g = AuthoritativeCatacombsGenerator.Generate(depth, 2588, AuthoritativeCatacombsEntry.Main);
+        var floors = Enumerable.Range(5, 4).Select(depth =>
+            AuthoritativeCatacombsGenerator.Generate(depth, 2588, AuthoritativeCatacombsEntry.Main));
+        foreach (var g in floors.Concat(questFloors ?? [])) {
             var arrivals = new List<AuthoritativeCathedralPoint> { g.EntryPosition,
                 new(16 + 2 * g.StairsDown.X + 4, 16 + 2 * g.StairsDown.Y + 6) };
             if (g.TownWarpStairs is { } warp) arrivals.Add(new(16 + 2 * warp.X + 5, 16 + 2 * warp.Y + 4));

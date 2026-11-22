@@ -37,7 +37,7 @@ public sealed partial class DiabloWorldCommandProcessor
         }
         if (!world.CanOperateNativeObject(@object))
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
-        if (TryOperateNativeObject(player, @object, participants, applyEffects, out var nativeResult)) {
+        if (TryOperateNativeObject(player, @object, participants, applyEffects, appliedTick, out var nativeResult)) {
             if (applyEffects && nativeResult.Succeeded) world.StartNativeObjectOperationAnimation(@object, appliedTick);
             return nativeResult;
         }

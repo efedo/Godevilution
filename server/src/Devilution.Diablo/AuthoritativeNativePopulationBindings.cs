@@ -277,6 +277,8 @@ internal sealed partial class AuthoritativeNativePopulationBindings
         }
         if (current == expected)
             return;
+        if (IsCatacombsQuestObjectProjection(current, expected, raw))
+            return;
         if (IsNativeThemeEffectProjection(current, expected, raw))
             return;
         if (IsSupportedNativeShrine(raw) && current.Activated
@@ -326,7 +328,8 @@ internal sealed partial class AuthoritativeNativePopulationBindings
             || CanOperateNativeSarcophagus(value)
             || CanOperateNativeThemeItem(value)
             || IsSupportedNativeShrine(raw) && !value.Activated
-            || IsSupportedNativeThemeEffect(raw) && !value.Activated;
+            || IsSupportedNativeThemeEffect(raw) && !value.Activated
+            || CatacombsQuests is not null && value.QuestId != 0 && !value.Activated;
     }
 
     internal bool CanOperateNativeChest(AuthoritativeWorldObject value)

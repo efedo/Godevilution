@@ -948,6 +948,7 @@ public sealed partial class DiabloSimulation
                     ResolveWorldItemState(item)))
                 .ToArray(),
             WorldState.Objects.Values
+                .Where(WorldState.ProjectsCatacombsQuestObject)
                 .OrderBy(@object => @object.EntityId)
                 .Select(@object => new DiabloObjectState(
                     @object.EntityId,

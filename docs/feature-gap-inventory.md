@@ -309,22 +309,22 @@ Cathedral progression profile is quest-disabled.
 | 7.5 | Towner interaction and turn-in | Partial | Roster-bound proximity/item admission, authored turn-ins and reward paths exist. | Integration/acceptance: all NPC/quest combinations and correct native item/reward placement. |
 | 7.6 | Town roster and nonvendor interactions | Partial | Native Town exposes eight humans, three cows, resident collision, greeting speech and per-resident gossip. The windowed capture exercised Cain’s topic text and speech. | Native parity/integration: exact NPC initialization RNG and animation phase, plus quest-specific actors and conditions. |
 | 7.7 | Town service entry and exit lifecycle | Partial | Native role/range/held-item gates, healing and cross-level cleanup exist; both new class pairs open/close Smith and Pepin on native Town geometry. | Native parity/acceptance: full stock refresh, service dialogue and supported campaign transitions; economy is area 4. |
-| 7.8 | Quest-enabled native profile | Partial | Opt-in native campaigns select quests before generation and support Town and Cathedral quest encounters. | Q3-Q8 remain. Quests stay off by default. |
-| 7.9 | The Magic Rock | Partial | Authored route/turn-in data includes the rock and Empyrean Band reward. | Integration/acceptance: native quest selection/placement, acquisition, Griswold turn-in and retained reward. |
+| 7.8 | Quest-enabled native profile | Partial | Opt-in native campaigns select quests before generation and support Town, Cathedral and Catacombs quest encounters. | Q4-Q8 remain. Quests stay off by default. |
+| 7.9 | The Magic Rock | Implemented | Native L5 stand and Rock, Griswold introduction and Empyrean Band turn-in (Q3). | Catacombs milestone journey pending. |
 | 7.10 | Black Mushroom | Partial | Authored quest/turn-in data includes the brain and Spectral Elixir, with supporting dialogue metadata. | Integration/parity: the complete native multi-stage item/NPC chain and reward consequences. |
 | 7.11 | Gharbad the Weak | Implemented | Native L4 sight transitions, gift, betrayal and combat use the quest campaign. | Seeded journey pending. |
-| 7.12 | Zhar the Mad | Partial | Quest type/state and encounter/dialogue support exist. | Integration/parity: native placement, conversation/gift, provocation, combat and completion. |
+| 7.12 | Zhar the Mad | Implemented | Native L8 library selection, missing-library rule, book, provocation and Counselor combat (Q3). | Catacombs milestone journey pending. |
 | 7.13 | Lachdanan | Partial | Quest metadata/state and item/reward systems exist. | Integration/acceptance: Golden Elixir acquisition/turn-in, native dialogue and retained reward/completion. |
 | 7.14 | Diablo | Partial | Boss behavior and kill/quest/DiabloKillLevel progression logic exist. | Integration/acceptance: native L16 encounter, final-level mutations and complete ending/victory consequences. |
 | 7.15 | The Butcher | Implemented | The selected quest generates its L2 room, boss and Cleaver reward. | Seeded journey pending. |
 | 7.16 | Ogden's Sign | Implemented | Both native hand-ins consume the sign and retain the revealed room. Ogden gives the Harlequin Crest. | Both seeded journeys pending. |
-| 7.17 | Halls of the Blind | Partial | Authored quest row and object/world-mutation foundations exist. | Integration/parity: native book, geometry reveal, room population/reward and retained completion. |
-| 7.18 | Arkaine's Valor | Partial | Authored quest row, item gates and object effects exist. | Integration/parity: native blood-stone/pedestal sequence, room changes and unique reward. |
+| 7.17 | Halls of the Blind | Implemented | Native L7 hall closure, book reveal, map monsters and Optic Amulet (Q3). | Catacombs milestone journey pending. |
+| 7.18 | Arkaine's Valor | Implemented | Native L5 book, three Blood Stones, pedestal geometry and one unique reward across fresh-host resume (Q3). | Catacombs milestone journey pending. |
 | 7.19 | Anvil of Fury | Partial | Authored anvil turn-in and Griswold's Edge reward data exist. | Integration/acceptance: native generated island/placement, acquisition, turn-in and retained reward. |
 | 7.20 | Warlord of Blood | Partial | Quest type/state, encounter and linked-object prerequisites exist. | Integration/parity: native book/room gates, boss encounter, armory loot and completion. |
 | 7.21 | The Curse of King Leoric | Partial | The selected quest generates its L3 entrance. | Q4 owns set-level entry, encounter and return. |
 | 7.22 | Poisoned Water Supply | Partial | The selected quest generates its L2 entrance and candles. | Q4 owns set-level entry, purification and return. |
-| 7.23 | The Chamber of Bone | Partial | Authored quest row and supplied Bone Chamber map/object data exist. | Integration/parity: native quest activation, chamber/lever/book behavior, rewards and return. |
+| 7.23 | The Chamber of Bone | Partial | Native ordinary L6 entrance and Mythical Book (Q3). | Set-level traversal, interior, reward and return (Q4). |
 | 7.24 | Archbishop Lazarus / Vile Betrayer | Partial | Quest and book metadata exist. Automatic movie playback is gated. | Needs Lair geometry, portal and quest actors, a movie and greeting completion boundary, and a return route. |
 | 7.25 | Quest items and repeat-safe rewards | Partial | Item-effect/combination catalogs and authored reward/turn-in mutations exist. | Native parity/acceptance: acquisition/drop/turn-in order, capacity refusal, duplicate prevention and recovery. |
 | 7.26 | Quest-selected set pieces and map replacement | Partial | Origins, fragments, mutations and set-level placement can be described. | Integration/parity: actual native generator selection, placement and irreversible world changes. |

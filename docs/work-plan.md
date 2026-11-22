@@ -201,7 +201,7 @@ Batch contracts are in [the quest campaign plan](ai/quest-campaign-plan.md). Q1 
 - D1. Implemented native hit/item rolls with replay compatibility (2.8), store quote admission (4.19, 12.9) and Crown `INT_MIN` life publication (2.10). Milestone journey pending.
 - Q1. Opt-in Town quest preview implemented. Town journey milestone pending.
 - Q2. Cathedral quests implemented in the opt-in campaign. The two seeded sign-branch journeys and fresh-host checks are pending.
-- Q3. Catacombs quests: Magic Rock, Halls of the Blind, Valor, Zhar; Chamber of Bone entrance.
+- Q3. Native Magic Rock, Halls of the Blind, Valor, Zhar and the Chamber of Bone entrance implemented. Catacombs milestone journey pending.
 - Q4. Set levels: Leoric's tomb, Poisoned Water, Chamber of Bone, with exact returns.
 - Q5. Caves quests: Anvil of Fury, Black Mushroom.
 - Q6. Hell side quests: Warlord of Blood, Lachdanan.

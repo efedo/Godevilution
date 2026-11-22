@@ -335,6 +335,7 @@ public sealed partial class DiabloWorldCommandProcessor
     /** Applies deterministic content-owned quest transitions after pickup. */
     private void ApplyItemQuestEffects(AuthoritativeItemState itemState)
     {
+        ApplyCatacombsQuestPickup(itemState);
         if (items is null || itemQuestEffects is null)
             return;
 

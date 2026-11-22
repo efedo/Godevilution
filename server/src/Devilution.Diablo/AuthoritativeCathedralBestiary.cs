@@ -308,7 +308,7 @@ public static class AuthoritativeCathedralBestiaryGenerator
 	internal static AuthoritativeCathedralBestiaryResult Generate(
 		AuthoritativeCathedralBestiaryParameters parameters,
 		AuthoritativeNativeDungeonFamilyContext familyContext,
-		AuthoritativeCathedralQuestSites? quests = null)
+		AuthoritativeCathedralQuestSites? quests = null, bool zhar = false)
 	{
 		ArgumentNullException.ThrowIfNull(parameters);
 		familyContext.RequireMatch(parameters.Depth);
@@ -320,6 +320,11 @@ public static class AuthoritativeCathedralBestiaryGenerator
 		var golem = parameters.Catalog[GolemNativeType];
 		var imageCost = golem.Image;
 		AddMonsterType(golem, PlaceSpecial, selected, byNativeType);
+		if (zhar) {
+			var counselor = parameters.Catalog[AuthoritativeCatacombsQuestAssets.Counselor];
+			AddMonsterType(counselor, PlaceUnique, selected, byNativeType);
+			imageCost += counselor.Image;
+		}
 
 		// monsters.cpp GetLevelMTypes: L16 is fixed and consumes no selection RNG.
 		if (familyContext.IsHell && parameters.Depth == 16) {
@@ -367,6 +372,21 @@ public static class AuthoritativeCathedralBestiaryGenerator
 			var raw = parameters.Catalog[type];
 			if (AddMonsterType(raw, flags, selected, byNativeType)) imageCost += raw.Image;
 		}
+	}
+
+	// SetMapMonsters appends types after InitObjects and InitThemes, without an RNG draw.
+	internal static AuthoritativeCathedralBestiaryResult AddCatacombsMapTypes(
+		AuthoritativeCathedralBestiaryResult bestiary, AuthoritativeCathedralBestiaryParameters input,
+		IEnumerable<int> mapTypes)
+	{
+		var entries = bestiary.Entries.ToList();
+		var byNativeType = entries.ToDictionary(entry => entry.NativeType, entry => entry.Index);
+		var imageCost = bestiary.ImageCost;
+		foreach (var type in mapTypes) {
+			var row = input.Catalog[type];
+			if (AddMonsterType(row, PlaceSpecial, entries, byNativeType)) imageCost += row.Image;
+		}
+		return new(entries, bestiary.FinalRandomState, imageCost);
 	}
 
 	private static bool IsMonsterAvailable(AuthoritativeCathedralRawMonsterDefinition monster, int depth)
