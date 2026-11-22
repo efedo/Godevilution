@@ -71,6 +71,7 @@ public sealed class LiveAuthoritativeProcessLifetimeTests : LiveAuthoritativeTes
                 deleteSaveRootOnDispose: true, performanceOutput: existingOutput, useProcess: true));
             Assert.Equal("preserve", await File.ReadAllTextAsync(marker, TestContext.Current.CancellationToken));
             Assert.Equal("preserve-output", await File.ReadAllTextAsync(existingOutput, TestContext.Current.CancellationToken));
+            Assert.Contains("startup failed", failure.Message, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("startup failed", Assert.IsType<string>(failure.Data["LiveServerDiagnostics"]), StringComparison.OrdinalIgnoreCase);
             Assert.Empty(cleanupFailures);
         } finally {

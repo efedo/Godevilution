@@ -9,6 +9,12 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-11-22 — Base-game quest campaign
+
+Master `9be3b36a1`. Unit suites: client 3,738, Diablo 4,813 and server 2,427. The load-sensitive tests passed in isolation; two client restart tests failed deterministically and were fixed separately.
+`tools/test-quest-startup.ps1` passed all eight stages (Town to Diablo). The Town smoke check and the Town quest journey passed at 200 Hz.
+The other eleven quest journeys stopped early after three fix passes; the causes are listed in [quest journey limitations](work-plan.md#quest-journey-limitations).
+
 ### 2026-11-20 — Art, audio and menu milestone
 
 Master `37dbf26b7`. Unit suites passed (client 3,836, Diablo 6,053, server about 2,804, with known load-sensitive tests passing in isolation).

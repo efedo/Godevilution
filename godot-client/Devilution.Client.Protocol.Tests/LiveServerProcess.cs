@@ -29,8 +29,8 @@ internal sealed class LiveServerProcess : IAsyncDisposable
         this.process = process;
         id = process.Id;
         this.outputReader = outputReader;
-        outputPump = PumpOutputAsync();
         errorPump = PumpErrorAsync();
+        outputPump = PumpOutputAsync();
         // A caller-canceled startup can leave the underlying identity task pending.
         _ = identity.Task.ContinueWith(task => { _ = task.Exception; },
             CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
@@ -214,7 +214,12 @@ internal sealed class LiveServerProcess : IAsyncDisposable
                 if (line is "Performance recording started." or "Performance recording unavailable or already started.")
                     Volatile.Read(ref performanceResponse)?.TrySetResult(line);
             }
-            identity.TrySetException(new InvalidOperationException("The authoritative server closed output before publishing its identity. OUT: " + string.Join(" | ", output) + " ERR: " + string.Join(" | ", error)));
+            if (!identity.Task.IsCompleted) {
+                // Both pipes close on process exit, but the error pump can still be draining.
+                await Task.WhenAny(errorPump, Task.Delay(TimeSpan.FromSeconds(2), drainLifetime.Token));
+                identity.TrySetException(new InvalidOperationException(
+                    $"The authoritative server closed output before publishing its identity.{Environment.NewLine}{Diagnostics}"));
+            }
             Volatile.Read(ref performanceResponse)?.TrySetException(new EndOfStreamException("Server exited before starting performance recording."));
         } catch (Exception failure) {
             identity.TrySetException(failure);

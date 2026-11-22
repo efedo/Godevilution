@@ -27,10 +27,20 @@ public sealed class LiveAuthoritativePortalLifetimeRestartTests : LiveAuthoritat
         var repositoryRoot = FindRepositoryRoot();
         var townLoopPreviewRoot = Path.Combine(repositoryRoot, "server", "content", "town-loop-preview");
         var townPortalPreviewRoot = Path.Combine(repositoryRoot, "server", "content", "town-portal-preview");
-        var saveRoot = Path.Combine(
+        var fixtureRoot = Path.Combine(
             Path.GetTempPath(),
             "Godevilution-Town-Portal-Lifetime-" + Guid.NewGuid().ToString("N"));
-        var saveRootLease = LiveTestSaveRoot.Register(saveRoot);
+        var saveRoot = Path.Combine(fixtureRoot, "save");
+        var fixtureLease = LiveTestSaveRoot.Register(fixtureRoot);
+        // The preview monster can put the Warrior in hit recovery or block between
+        // a standing snapshot and portal admission. Keep this lifetime test out of combat.
+        Task<StartedServer> StartPortalHostAsync(int? port = null) => StartedServer.StartAsync(
+            cancellationToken, contentOverlayRoot: townLoopPreviewRoot,
+            additionalContentOverlayRoot: townPortalPreviewRoot, randomSeed: 1,
+            startingLevelOverride: 0, portOverride: port, saveRootOverride: saveRoot,
+            deleteSaveRootOnDispose: false, useProcess: true,
+            passiveMonsters: true, passiveMonsterFixtureRoot: fixtureRoot);
+
         StartedServer? firstServer = null;
         StartedServer? restartedServer = null;
         StartedServer? returnRestartedServer = null;
@@ -55,14 +65,7 @@ public sealed class LiveAuthoritativePortalLifetimeRestartTests : LiveAuthoritat
             Snapshot checkpointSnapshot;
             PortalSnapshot checkpointPortal;
 
-            firstServer = await StartedServer.StartAsync(
-                cancellationToken,
-                contentOverlayRoot: townLoopPreviewRoot,
-                additionalContentOverlayRoot: townPortalPreviewRoot,
-                randomSeed: 1,
-                startingLevelOverride: 0,
-                saveRootOverride: saveRoot,
-                deleteSaveRootOnDispose: false, useProcess: true);
+            firstServer = await StartPortalHostAsync();
             var firstProcessId = firstServer.ProcessId;
             var firstPort = firstServer.Port;
             contentHash = firstServer.ContentHash;
@@ -295,15 +298,7 @@ public sealed class LiveAuthoritativePortalLifetimeRestartTests : LiveAuthoritat
                 baselineTick,
                 baselineRemaining);
 
-            restartedServer = await StartedServer.StartAsync(
-                cancellationToken,
-                contentOverlayRoot: townLoopPreviewRoot,
-                additionalContentOverlayRoot: townPortalPreviewRoot,
-                randomSeed: 1,
-                startingLevelOverride: 0,
-                portOverride: firstPort,
-                saveRootOverride: saveRoot,
-                deleteSaveRootOnDispose: false, useProcess: true);
+            restartedServer = await StartPortalHostAsync(firstPort);
             Assert.NotEqual(firstProcessId, restartedServer.ProcessId);
             Assert.True(firstServer.HasExited);
             Assert.Equal(contentHash, restartedServer.ContentHash);
@@ -329,6 +324,8 @@ public sealed class LiveAuthoritativePortalLifetimeRestartTests : LiveAuthoritat
             Assert.Equal(characterName, restoredPlayer.CharacterName);
             Assert.Equal(0U, restoredPlayer.CharacterClassId);
             Assert.Equal(sourceLevelId, restoredPlayer.LevelId);
+            Assert.Equal(PlayerCombatMode.Stand, restoredPlayer.CombatMode);
+            Assert.Null(restoredPlayer.CurrentAction);
             Assert.Equal((baselinePortal.SourcePositionX, baselinePortal.SourcePositionY),
                 (restoredPlayer.PositionX, restoredPlayer.PositionY));
             _ = AssertTownPortalAtTick(
@@ -424,15 +421,7 @@ public sealed class LiveAuthoritativePortalLifetimeRestartTests : LiveAuthoritat
                 .Max(receipt => receipt.ClientSequence);
             Assert.Equal(ownerReturnSequence, lastOwnerReturnSequence);
 
-            returnRestartedServer = await StartedServer.StartAsync(
-                cancellationToken,
-                contentOverlayRoot: townLoopPreviewRoot,
-                additionalContentOverlayRoot: townPortalPreviewRoot,
-                randomSeed: 1,
-                startingLevelOverride: 0,
-                portOverride: firstPort,
-                saveRootOverride: saveRoot,
-                deleteSaveRootOnDispose: false, useProcess: true);
+            returnRestartedServer = await StartPortalHostAsync(firstPort);
             Assert.NotEqual(restartedServer.ProcessId, returnRestartedServer.ProcessId);
             Assert.True(restartedServer.HasExited);
             Assert.Equal(contentHash, returnRestartedServer.ContentHash);
@@ -529,7 +518,7 @@ public sealed class LiveAuthoritativePortalLifetimeRestartTests : LiveAuthoritat
             firstServer?.Dispose();
             // Preserve a root only when an owned server might still be using it.
             if (!hostStartupOrShutdownFailed && cleanupFailures.Count == failuresBeforeServerDisposal)
-                CleanupLocalRoot(saveRootLease);
+                CleanupLocalRoot(fixtureLease);
         }
     }
 
