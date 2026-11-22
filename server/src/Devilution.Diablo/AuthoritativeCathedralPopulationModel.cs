@@ -81,6 +81,8 @@ public sealed class AuthoritativeCathedralPopulationParameters
     /** Native gbIsMultiplayer: pre-spawned skeletons keep full life. */
     public bool Multiplayer { get; init; }
     internal AuthoritativeHellPopulationLayout? HellLayout { get; init; }
+    internal AuthoritativeCatacombsQuestLayout? CatacombsQuests { get; init; }
+    internal AuthoritativeCatacombsRectangle CatacombsSetPiece { get; init; }
     private static readonly int[] SkeletonTypes = [8, 9, 10, 11, 20, 21, 22, 23, 24, 25, 26, 27];
 
     public AuthoritativeCathedralPopulationParameters(

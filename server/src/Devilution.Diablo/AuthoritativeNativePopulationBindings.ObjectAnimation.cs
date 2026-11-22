@@ -34,6 +34,9 @@ public sealed partial class DiabloWorldState
             return DiabloObjectAnimationState.FromLive(barrel.AnimationFlag, barrel.AnimationFrame, barrel.AnimationCount, barrel.AnimationDelay, barrel.InitialAnimationLength);
         if (value.Activated && value.NativeObjectId == 80) return null; // Native OperateCauldron disables its ambient animation.
         if (value.Activated && value.NativeOperationAnimation is { } operation) return operation.At(tick);
+        if (owner.CatacombsQuests?.IsDeferredObject(value.NativeObjectId, value.PositionX, value.PositionY) == true)
+            return ProjectsCatacombsQuestObject(value)
+                ? DiabloObjectAnimationState.FromLive(1, (uint)value.AnimationFrame, 0, 1, 9)?.Advance(tick) : null;
         return value.Destroyed ? null : owner.CaptureObjectAnimation(value.EntityId, tick);
     }
 }

@@ -140,6 +140,7 @@ public sealed class NativeSetupTests : IDisposable
         CavesMetadataTestFixture.WriteSidecar(profile);
         HellMetadataTestFixture.WriteSidecar(profile);
         NativeCampaignCathedralTests.WriteQuestPack(profile);
+        var catacombsQuests = NativeCampaignCatacombsTests.WriteSyntheticMaps(profile);
         var packs = NativeSetupWorldArtFixture.Folders.Select((folder, i) => {
             var directory = Path.Combine(NativeSetupBuilder.ClientAssetsDirectory(repository), folder, "setup-0123456789abcdef");
             NativeSetupWorldArtFixture.Write(directory, i);
@@ -150,7 +151,7 @@ public sealed class NativeSetupTests : IDisposable
         var audioFixture = NativeSetupAudioFixture.Write(repository);
         var movieFixture = NativeSetupMovieFixture.Write(repository);
         var state = new NativeSetupState(NativeSetupFingerprint.SchemaVersion, fingerprint, "DIABDAT.MPQ",
-            profile, new string('b', 64), packs[0], packs[1], packs[2], packs[3], packs[4], packs[5], packs[6], CavesMetadataTestFixture.Metadata.Fingerprint, HellMetadataTestFixture.Metadata.Fingerprint, NativeSetupUiFixture.Write(repository), audioFixture.Resource, audioFixture.PackId, movieFixture.Resource, movieFixture.PackId);
+            profile, new string('b', 64), packs[0], packs[1], packs[2], packs[3], packs[4], packs[5], packs[6], CavesMetadataTestFixture.Metadata.Fingerprint, HellMetadataTestFixture.Metadata.Fingerprint, NativeSetupUiFixture.Write(repository), audioFixture.Resource, audioFixture.PackId, movieFixture.Resource, movieFixture.PackId, catacombsQuests);
         var statePath = Path.Combine(setup, NativeSetupBuilder.StateFileName);
 
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
@@ -160,6 +161,11 @@ public sealed class NativeSetupTests : IDisposable
         File.Delete(Path.Combine(questRoot, Devilution.Diablo.AuthoritativeCathedralQuestPieces.SpeechTable));
         Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         NativeCampaignCathedralTests.WriteQuestPack(profile);
+        Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        var questMap = Path.Combine(profile, AuthoritativeCatacombsQuestAssets.DirectoryName, "blind1.dun");
+        File.Delete(questMap);
+        Assert.Null(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
+        NativeCampaignCatacombsTests.WriteSyntheticMaps(profile);
         Assert.NotNull(NativeSetupBuilder.TryReuse(setup, repository, fingerprint));
         var town = Path.GetDirectoryName(NativeSetupBuilder.ResourceToFile(repository, state.TownerPack))!;
         NativeSetupWorldArtFixture.WriteTownCatalog(town, "catalog.json", includeWounded: false);

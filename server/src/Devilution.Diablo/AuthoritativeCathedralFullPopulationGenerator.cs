@@ -358,7 +358,12 @@ public static class AuthoritativeCathedralFullPopulationGenerator
         if (request.FamilyContext != initial.FamilyContext || initial.Depth != request.ItemPolicy.Depth)
             throw new InvalidDataException("Full population family inputs do not describe the same admitted dungeon.");
 
-        var bestiary = initial.Bestiary;
+        var questPopulation = initial.CatacombsQuests;
+        var mapActors = questPopulation?.Quests?.Monsters(questPopulation.Generation.SetPiece).ToArray();
+        var bestiary = mapActors is { Length: > 0 } && questPopulation is not null
+            ? AuthoritativeCathedralBestiaryGenerator.AddCatacombsMapTypes(initial.Bestiary,
+                questPopulation.BestiaryParameters, mapActors.Select(actor => actor.Type))
+            : initial.Bestiary;
         var derivedScatter = bestiary.Entries
             .Where(entry => (entry.PlaceFlags & AuthoritativeCathedralBestiaryGenerator.PlaceScatter) != 0)
             .Select(entry => entry.Index)
@@ -439,6 +444,8 @@ public static class AuthoritativeCathedralFullPopulationGenerator
                 encounterBestiary) {
                 Multiplayer = request.ItemPolicy.GameMode == DiabloGameMode.Multiplayer,
                 HellLayout = initial.HellLayout,
+                CatacombsMapActors = mapActors,
+                ZharLibrary = initial.ZharLibrary,
             });
 
         var itemTiles = request.InitialItemTiles
@@ -466,7 +473,14 @@ public static class AuthoritativeCathedralFullPopulationGenerator
                 request.InitialActiveItemCount,
                 request.PotionDefinitions,
                 request.MaximumItemPlacementAttempts,
-                request.FamilyContext),
+                request.FamilyContext) {
+                CatacombsRock = initial.Population.Objects.FirstOrDefault(obj =>
+                    obj.Type == AuthoritativeCatacombsQuestAssets.RockStand) is { } stand
+                    && questPopulation?.Quests?.Rock == true
+                        ? (stand.Position, AuthoritativeCatacombsFreshLevelGenerator.InitialItemDefinition(
+                            request.ItemCatalog.Items.Single(row => row.NativeItemIndex == AuthoritativeCatacombsQuestAssets.NativeRock)))
+                        : null,
+            },
             request.FamilyContext);
 
         var roomCatalog = new AuthoritativeCathedralThemeRoomCatalog(
@@ -529,7 +543,11 @@ public static class AuthoritativeCathedralFullPopulationGenerator
                 false,
                 initial.Themes.PlacementVariant,
                 request.MaximumPlacementAttempts,
-                initial.Themes.PlacementOrigin),
+                initial.Themes.PlacementOrigin) {
+                ZharLibraryRegion = initial.ZharLibrary?.Transparency,
+                CatacombsLateObjects = questPopulation?.Quests is { SetPieceQuest: AuthoritativeCatacombsQuestAssets.Valor } valor
+                    ? valor.Objects(questPopulation.Generation.SetPiece).ToArray() : null,
+            },
             request.FamilyContext);
 
         return new(clearedMonsterPool, encounters, initialItems, roomState, themeRooms);

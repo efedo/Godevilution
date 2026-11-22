@@ -24,10 +24,19 @@ public sealed partial class DiabloSimulation
         if (state.NativeProgression is { } saved) {
             var previous = options;
             for (var i = 0; i < Devilution.Domain.NativeDungeonFamilies.All.Count
-                && previous.NativeProgression is { LegacyActivation: { } legacy } run
-                && saved.RunFingerprint != run.Fingerprint; i++) {
+                && previous.NativeProgression is { } run; i++) {
+                if (run.Fingerprint == saved.RunFingerprint) {
+                    options = previous;
+                    break;
+                }
+                if (run.BeforeCatacombsQuests?.Invoke().TrustedOptions is { } oldCampaign
+                    && oldCampaign.NativeProgression?.Fingerprint == saved.RunFingerprint) {
+                    options = oldCampaign;
+                    break;
+                }
+                if (run.LegacyActivation is not { } legacy)
+                    break;
                 previous = legacy().TrustedOptions!;
-                if (previous.NativeProgression?.Fingerprint == saved.RunFingerprint) { options = previous; break; }
             }
         }
         if (options.NativeProgression?.FreshActivation is not { } activate

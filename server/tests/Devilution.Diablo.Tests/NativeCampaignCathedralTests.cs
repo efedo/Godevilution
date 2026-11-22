@@ -10,7 +10,7 @@ public sealed partial class NativeCampaignCathedralTests
         EnumerableParents(new DirectoryInfo(AppContext.BaseDirectory))
             .First(directory => File.Exists(Path.Combine(directory.FullName, "AGENTS.md"))).FullName,
         "test", "fixtures");
-    private static readonly ContentPack QuestPack = AuthoritativeCathedralQuestPieces.CreatePack(ReadQuestAsset, Speech);
+    internal static readonly ContentPack QuestPack = AuthoritativeCathedralQuestPieces.CreatePack(ReadQuestAsset, Speech);
     private static TsvTable Speech => TsvTable.Parse(AuthoritativeCathedralQuestPieces.SpeechTable,
         "gharbad_ticks\tsnotspill_ticks\n3\t4\n");
 

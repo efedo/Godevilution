@@ -145,6 +145,10 @@ public sealed record ContentPack
 
     public IReadOnlyList<ContentAsset> Assets { get; }
 
+    /** Local directory for optional profile sidecars. It is outside the content identity. */
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? SourceDirectory { get; internal init; }
+
     public IReadOnlyList<string> Dependencies { get; }
 
     public IReadOnlyList<ContentTableOverlay> Overlays { get; }

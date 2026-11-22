@@ -71,13 +71,16 @@ public sealed partial class DiabloWorldState
         // replace a generated floor's ordinary item/death-drop owner.
         if (Quests.Count != 0 && NativeCampaign is null)
             throw new InvalidDataException("Native Cathedral death loot requires native-owned quests.");
+        var hasCatacombsQuestItems = NativePopulationOwners.Any(owner => owner.CatacombsQuests is not null);
         var bindingMismatches = new List<string>();
         foreach (var binding in profile.ItemBindings.Values) {
             var definition = contentItems.Definitions.SingleOrDefault(value => value.ItemId == binding.StableItemId);
-            if (definition is null || definition.NativeItemIndex != binding.NativeItemIndex
-                || definition.InventoryWidth != binding.InventoryWidth || definition.InventoryHeight != binding.InventoryHeight
-                || !MatchesStableItemSymbol(contentItems, definition, binding.StableSymbol)
-                || !MatchesItemBindingSemantics(contentItems, spells, definition, binding))
+            if (definition is null || !(hasCatacombsQuestItems
+                    && AuthoritativeCatacombsQuestItemBindings.Matches(binding, definition))
+                && (definition.NativeItemIndex != binding.NativeItemIndex
+                    || definition.InventoryWidth != binding.InventoryWidth || definition.InventoryHeight != binding.InventoryHeight
+                    || !MatchesStableItemSymbol(contentItems, definition, binding.StableSymbol)
+                    || !MatchesItemBindingSemantics(contentItems, spells, definition, binding)))
                 bindingMismatches.Add($"{binding.NativeItemIndex}/{binding.StableItemId}/{binding.StableSymbol} "
                     + $"binding={binding.InventoryWidth}x{binding.InventoryHeight}/{binding.SpellSourceKind}/{binding.ItemActionKind} "
                     + $"catalog={definition?.StableSymbol}/{definition?.InventoryWidth}x{definition?.InventoryHeight}/"

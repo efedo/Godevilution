@@ -98,7 +98,12 @@ internal sealed class AuthoritativeCatacombsNativePopulationPolicy
             cathedralPolicy: null,
             catacombsDoorCatalogFingerprint: DoorCatalogFingerprint,
             postGenerationRandomState: fresh.Geometry.GenerationResult.FinalRandomState,
-            automapTiles: fresh.Geometry.GenerationResult.MegaTiles);
+            automapTiles: fresh.Geometry.GenerationResult.MegaTiles) {
+            CatacombsQuests = fresh.InitialPopulation.Quests is { } layout
+                ? new(fresh.Geometry.GenerationResult, metadata.Geometry.Pieces, layout,
+                    fresh.Population.InitialPopulation.SelectedThemes.Any(theme => theme.ZharLibrary))
+                : null,
+        };
 
         var rawIdentity = JsonSerializer.SerializeToNode(InitialState)!.AsObject();
         rawIdentity["UniqueItemFlags"] = JsonSerializer.SerializeToNode(InitialState.UniqueItemFlags.Order().ToArray());

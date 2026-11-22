@@ -134,7 +134,7 @@ public static class ContentPackLoader
             overlays,
             schema,
             constraints,
-            loaded.Assets);
+            loaded.Assets) { SourceDirectory = root };
     }
 
     private sealed record ContentPackDocument(

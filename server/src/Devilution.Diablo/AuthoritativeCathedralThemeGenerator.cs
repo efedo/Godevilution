@@ -215,7 +215,7 @@ public static class AuthoritativeCathedralThemeGenerator
             AuthoritativeNativeDungeonFamilyContext familyContext,
             IReadOnlyList<AuthoritativeCatacombsThemeRoom> generatedRooms,
             IReadOnlyList<int> selectedBestiaryNativeIds,
-            uint startingRandomState)
+            uint startingRandomState, bool zhar = false)
     {
         ArgumentNullException.ThrowIfNull(parameters);
         ArgumentNullException.ThrowIfNull(generatedRooms);
@@ -223,7 +223,7 @@ public static class AuthoritativeCathedralThemeGenerator
         familyContext.RequireMatch(parameters.Depth);
         if (!familyContext.IsExtended || parameters.FamilyContext != familyContext)
             throw new InvalidDataException("Generated L2 themes require explicit Catacombs parameters.");
-        return new ThemePhase(parameters, familyContext, generatedRooms, selectedBestiaryNativeIds, startingRandomState).GenerateCatacombs();
+        return new ThemePhase(parameters, familyContext, generatedRooms, selectedBestiaryNativeIds, startingRandomState).GenerateCatacombs(zhar);
     }
 
     private sealed class ThemePhase
@@ -286,19 +286,30 @@ public static class AuthoritativeCathedralThemeGenerator
         }
 
         public (AuthoritativeCathedralThemeResult Themes, IReadOnlyList<AuthoritativeCatacombsSelectedTheme> Selections)
-            GenerateCatacombs()
+            GenerateCatacombs(bool zhar)
         {
             if (!familyContext.IsExtended || generatedRooms is null)
                 throw new InvalidOperationException("Catacombs theme selection requires the explicit generated-room list.");
             if (generatedRooms.Count > AuthoritativeCathedralThemeParameters.MaxThemes)
                 throw new InvalidDataException("Catacombs generated theme rooms exceed the native theme limit.");
+            // Native InitThemes reserves the first fitting library for Zhar before
+            // choosing any random rooms, even when ordinary libraries also fit.
+            var zharRoom = -1;
+            if (zhar)
+                for (var i = 0; i < generatedRooms.Count; i++) {
+                    if (!SpecialThemeFit(generatedRooms[i].Transparency, ThemeLibrary))
+                        continue;
+                    zharRoom = i;
+                    break;
+                }
             // InitThemes/HoldThemeRooms return immediately on the Diablo floor.
             foreach (var room in input.Depth == 16 ? [] : generatedRooms) {
                 if (room is null || room.Transparency is < sbyte.MinValue or > sbyte.MaxValue)
 					throw new InvalidDataException("Catacombs theme rooms require signed native transparency IDs.");
-                var themeType = SelectThemeType(themes.Count, room.Transparency);
+                var zharLibrary = themes.Count == zharRoom;
+                var themeType = zharLibrary ? ThemeLibrary : SelectThemeType(themes.Count, room.Transparency);
                 themes.Add(new AuthoritativeCathedralThemeEntry(themeType, room.Transparency));
-                catacombsSelections.Add(new(themeType, room with { }, scratch.X, scratch.Y, scratch.Variant));
+                catacombsSelections.Add(new(themeType, room with { }, scratch.X, scratch.Y, scratch.Variant) { ZharLibrary = zharLibrary });
                 for (var y = room.Y; y < room.Y + room.Height - 1; y++) {
                     for (var x = room.X; x < room.X + room.Width - 1; x++) {
                         var fineX = 16 + 2 * x;

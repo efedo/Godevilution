@@ -307,6 +307,8 @@ public sealed class AuthoritativeCathedralEncounterParameters
 	/** Native gbIsMultiplayer: full monster life and the per-depth scatter multiplier. */
 	public bool Multiplayer { get; init; }
 	internal AuthoritativeHellPopulationLayout? HellLayout { get; init; }
+	internal IReadOnlyList<(int Type, AuthoritativeCathedralPopulationPoint Tile)>? CatacombsMapActors { get; init; }
+	internal AuthoritativeCatacombsThemeRoom? ZharLibrary { get; init; }
 	/** level_generation.tsv mpMonsterMultiplierPercent for Cathedral depths 1-4 (checked by the native export). */
 	public const int NativeMultiplayerMonsterMultiplierPercent = 150;
 	public int MultiplayerMonsterMultiplierPercent { get; init; } = NativeMultiplayerMonsterMultiplierPercent;
@@ -489,6 +491,11 @@ public static class AuthoritativeCathedralEncounterGenerator
 				}
 			ApplyTriggerVision();
 			if (input.Population.QuestSites is { } sites) PlaceQuestMonsters(sites);
+			if (input.CatacombsMapActors is { } actors)
+				foreach (var (type, tile) in actors) {
+					PlaceMonster(FindBestiaryType(type), tile);
+					activeMonsterCount++;
+				}
 			PlaceUniqueMonsters();
 			PlaceScatterMonsters();
 			RemoveTriggerVision();
@@ -552,9 +559,12 @@ public static class AuthoritativeCathedralEncounterGenerator
 		{
 			foreach (var definition in input.OrderedUniqueDefinitions) {
 				var quests = input.Population.QuestSites;
+				var zharLibrary = definition.NativeUniqueId == AuthoritativeCatacombsQuestAssets.ZharUnique
+					? input.ZharLibrary : null;
 				var questSelected = definition.NativeUniqueId switch {
 					AuthoritativeCathedralQuestFloor.SnotspillUnique => quests?.Floor.Sign is not null,
 					AuthoritativeCathedralQuestFloor.GharbadUnique => quests?.Floor.Gharbad == true,
+					AuthoritativeCatacombsQuestAssets.ZharUnique => zharLibrary is not null,
 					_ => false,
 				};
 				if (definition.DungeonLevel != input.Population.Depth
@@ -564,7 +574,9 @@ public static class AuthoritativeCathedralEncounterGenerator
 				if (levelType < 0)
 					continue;
 				var position = definition.NativeUniqueId == AuthoritativeCathedralQuestFloor.SnotspillUnique
-					? quests!.RoomWorld(8, 12) : GetUniqueMonsterPosition();
+					? quests!.RoomWorld(8, 12)
+					: zharLibrary is { } room ? new AuthoritativeCathedralPopulationPoint(20 + room.X * 2, 20 + room.Y * 2)
+					: GetUniqueMonsterPosition();
 				PlaceUnique(definition, levelType, position);
 			}
 		}

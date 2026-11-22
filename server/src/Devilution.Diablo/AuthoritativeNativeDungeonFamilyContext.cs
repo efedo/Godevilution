@@ -81,4 +81,7 @@ public sealed record AuthoritativeCatacombsSelectedTheme(
 	AuthoritativeCatacombsThemeRoom Room,
 	int PlacementX,
 	int PlacementY,
-	int PlacementVariant);
+	int PlacementVariant)
+{
+    internal bool ZharLibrary { get; init; }
+}

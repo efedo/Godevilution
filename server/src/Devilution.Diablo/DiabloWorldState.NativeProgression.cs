@@ -103,6 +103,7 @@ public sealed partial class DiabloWorldState
         else
             CommitNativeDungeonFloorAdmission(admission.Dungeon!);
         Bind(ref LevelStateFor(entry.LevelId).FloorEntry, CopyFloorEntry(entry));
+        MarkCatacombsZharUnavailableIfNoLibrary(entry.LevelId);
     }
 
     internal void CommitNativeProgressionEntry(NativeFloorAdmission admission, DiabloNativeFloorEntry entry)

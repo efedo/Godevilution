@@ -539,6 +539,20 @@ public static class AuthoritativeCathedralThemeItemWorldGenerator
             placement);
     }
 
+    internal static AuthoritativeCathedralThemeItemPlacementResult PlaceCatacombsQuestUnique(
+        AuthoritativeCathedralThemeItemWorldState state, int x, int y, int slot,
+        Devilution.Engine.DeterministicLegacyRandom rng, bool exact)
+    {
+        var random = new AuthoritativeLegacyRandom(rng.State);
+        var index = TileIndex(x, y);
+        var result = exact && !state.SolidTiles[index] && state.ItemRefs[index] == 0
+            && !IsItemBlockingObjectAtPosition(state, x, y)
+            ? new AuthoritativeCathedralThemeItemPlacementResult(true, false, x, y)
+            : PlaceItem(state, x, y, slot, random, state.ItemRefs.ToArray());
+        rng.Restore(random.State);
+        return result;
+    }
+
     private static AuthoritativeCathedralThemeItemPlacementResult PlaceItem(
         AuthoritativeCathedralThemeItemWorldState state,
         int positionX,

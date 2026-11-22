@@ -110,7 +110,8 @@ public static class AuthoritativeCatacombsGeometryMaterializer
             if ((properties & AuthoritativeDunTileFlags.BlockMissile) != 0) missiles.Add(cell);
             if ((properties & AuthoritativeDunTileFlags.BlockLight) != 0) light.Add(cell);
             var kind = fine[cell] switch {
-                266 => AuthoritativeCatacombsTriggerKind.PreviousLevel,
+                266 when owned.ChamberEntrance != new AuthoritativeCathedralPoint(cell % NativeWidth, cell / NativeWidth)
+                    => AuthoritativeCatacombsTriggerKind.PreviousLevel,
                 558 => AuthoritativeCatacombsTriggerKind.TownWarpUp,
                 270 => AuthoritativeCatacombsTriggerKind.NextLevel,
                 _ => (AuthoritativeCatacombsTriggerKind?)null,

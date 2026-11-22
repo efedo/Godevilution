@@ -3,7 +3,8 @@ namespace Devilution.Diablo;
 public sealed partial class DiabloWorldState
 {
     internal bool CanOperateNativeThemeItem(AuthoritativeWorldObject value)
-        => cathedralItems is not null && Quests.Count == 0
+        => cathedralItems is not null && (Quests.Count == 0
+                || NativePopulationForLevel(value.LevelId)?.CatacombsQuests is not null)
             && NativePopulationForLevel(value.LevelId)?.CanOperateNativeThemeItem(value) == true;
 
     internal IReadOnlySet<uint> CaptureNativeThemeObjectInteractableEntityIds()

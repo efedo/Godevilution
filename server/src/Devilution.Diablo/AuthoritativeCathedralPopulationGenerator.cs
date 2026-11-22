@@ -77,7 +77,12 @@ public static partial class AuthoritativeCathedralPopulationGenerator
                     if (familyContext.IsHell) { AddBarrelGroups(); AddL4Goodies(); }
                     else {
                         if (familyContext.IsCaves) AddCavesDoors();
-                        else { AddCatacombsDoors(); AddCatacombsTorches(); }
+                        else {
+                            AddCatacombsQuestObjectsBeforeDoors();
+                            AddCatacombsDoors();
+                            AddCatacombsTorches();
+                            AddCatacombsQuestObjectsAfterTorches();
+                        }
                         AddBarrelGroups();
                     }
                     AddRandomObjects(5, 10, Chest1, -1, 1, -1, 1);

@@ -6,7 +6,7 @@ public sealed partial class DiabloWorldCommandProcessor
 {
     /** Native objects.cpp OperateObject: direct family handlers; add each later operation here and in the owner's capability check. */
     private bool TryOperateNativeObject(AuthoritativePlayerState player, AuthoritativeWorldObject value,
-        IReadOnlyList<AuthoritativePlayerState> participants, bool applyEffects, out DiabloWorldIntentResult result)
+        IReadOnlyList<AuthoritativePlayerState> participants, bool applyEffects, ulong appliedTick, out DiabloWorldIntentResult result)
     {
         result = DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         if (!world.OwnsNativePopulationLevel(value.LevelId))
@@ -25,9 +25,13 @@ public sealed partial class DiabloWorldCommandProcessor
                 // Native OperateBookStand/OperateBookcase play ItemScroll; the other item objects are silent.
                 if (value.NativeObjectId is 61 or 62 or 63 or 64)
                     world.PlayNativeEffect("ItemScroll", value);
-                result = DiabloWorldIntentResult.Accepted;
+                result = value.NativeObjectId is 62 or 63
+                    ? ProvokeCatacombsZhar(player) ?? DiabloWorldIntentResult.Accepted
+                    : DiabloWorldIntentResult.Accepted;
             }
             return true;
+        case 41: case 71: case 72: case 73:
+            return TryOperateCatacombsQuestObject(player, value, participants, applyEffects, appliedTick, out result);
         case 66: case 76: case 81: case 82:
             result = applyEffects ? OperateFountains(player, value, participants) : DiabloWorldIntentResult.Accepted;
             return true;

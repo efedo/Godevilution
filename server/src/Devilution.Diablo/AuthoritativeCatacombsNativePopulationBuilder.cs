@@ -140,6 +140,8 @@ internal static class AuthoritativeCatacombsNativePopulationBuilder
             metadata.Items.Catalog, contentItems, spells, state, supportedLootLevels,
             carriedItems, storeItems, itemSidecars, hasUniqueLoot, includeCompleteAllowlist: true,
             familyContext: AuthoritativeNativeDungeonFamilyContext.Catacombs(depth));
+        if (fresh.InitialPopulation.Quests is not null)
+            itemBindings = AuthoritativeCatacombsQuestItemBindings.Add(itemBindings, metadata.Items.Catalog, contentItems, itemSidecars.Footprints);
         var spellBindings = AuthoritativeCathedralNativePopulationBuilder.BuildSpellBindings(spells);
         var itemCheckpoint = AuthoritativeCathedralNativePopulationBuilder.BuildItemCheckpoint(
             state, stableLevelId, depth, ComputeGeometryFingerprint(fresh, stableLevelId),
@@ -222,6 +224,13 @@ internal static class AuthoritativeCatacombsNativePopulationBuilder
                 breakable: false,
                 trapArmed: raw.TrapFlag,
                 nativeObjectId: checked((uint)raw.Type),
+                questId: raw.Type switch {
+                    AuthoritativeCatacombsQuestAssets.ChamberBook when depth == 6 => AuthoritativeCatacombsQuestAssets.Chamber,
+                    AuthoritativeCatacombsQuestAssets.BlindBook when depth == 7 => AuthoritativeCatacombsQuestAssets.Blind,
+                    AuthoritativeCatacombsQuestAssets.BloodBook or AuthoritativeCatacombsQuestAssets.Pedestal when depth == 5
+                        => AuthoritativeCatacombsQuestAssets.Valor,
+                    _ => 0,
+                },
                 hideWhenActivated: false,
                 animationFrame: checked((int)raw.AnimFrame)));
         }

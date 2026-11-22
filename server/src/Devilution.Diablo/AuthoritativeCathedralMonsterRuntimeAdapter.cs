@@ -659,7 +659,11 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 			&& unique.NativeUniqueId == state.UniqueType && unique.MonsterType == state.Type
 			&& unique.Ai == state.Ai && unique.TalkMessage == state.TalkMessage && state.TalkMessage > 0
 			&& !string.IsNullOrWhiteSpace(uniqueIdentity);
-		if ((state.Goal != 1 && !supportedCathedralDialogue) || state.GoalVar1 != 0 || state.GoalVar2 != 0 || state.GoalVar3 != 0)
+		var catacombsZhar = admissionPolicy == AdmissionPolicy.Dungeon
+			&& state.UniqueType == AuthoritativeCatacombsQuestAssets.ZharUnique
+			&& state.Goal == 6 && uniqueIdentity == AuthoritativeCatacombsQuestAssets.ZharIdentity;
+		if ((state.Goal != 1 && !supportedCathedralDialogue && !catacombsZhar)
+			|| state.GoalVar1 != 0 || state.GoalVar2 != 0 || state.GoalVar3 != 0)
 			return AuthoritativeCathedralMonsterRuntimeUnsupportedReason.UnsupportedGoalState;
 		if (!TryGetNativeAi(state.Ai, out _))
 			return AuthoritativeCathedralMonsterRuntimeUnsupportedReason.InvalidNativeAi;
@@ -756,8 +760,9 @@ public static class AuthoritativeCathedralMonsterRuntimeAdapter
 			unique: unique is not null,
 			uniqueIdentity: uniqueIdentity,
 			dialogueMessageId: state.UniqueType == byte.MaxValue || state.TalkMessage < 0 ? 0 : state.TalkMessage,
-			dialogueState: state.TalkMessage >= 0 && state.UniqueType is AuthoritativeCathedralQuestFloor.GharbadUnique
-				or AuthoritativeCathedralQuestFloor.SnotspillUnique
+			dialogueState: (state.TalkMessage >= 0 && state.UniqueType is AuthoritativeCathedralQuestFloor.GharbadUnique
+				or AuthoritativeCathedralQuestFloor.SnotspillUnique)
+				|| (uniqueIdentity == AuthoritativeCatacombsQuestAssets.ZharIdentity && state.Goal == 6)
 				? AuthoritativeMonsterDialogueState.Inquiring : AuthoritativeMonsterDialogueState.Unspecified,
 			stoneCurseImmune: typeDefinition?.StoneCurseImmune ?? false,
 			undead: definition.MonsterClass == 0,

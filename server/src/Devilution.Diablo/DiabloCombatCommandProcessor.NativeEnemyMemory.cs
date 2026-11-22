@@ -29,7 +29,7 @@ public sealed partial class DiabloCombatCommandProcessor
         // pursues the live enemy. Fear already supplies an explicit retreat direction.
         => (monster.NativeAi == "Fallen" && monster.FallenRallyTicks == 0 && !monster.FallenRallyAttackPending
             || monster.NativeAi is "SkeletonMelee" or "Scavenger" or "GoatMelee" or "Gharbad" or "Gargoyle"
-            or "Rhino" or "SkeletonKing" or "Butcher" or "HorkDemon" or "Bat" or "Counselor"
+            or "Rhino" or "SkeletonKing" or "Butcher" or "HorkDemon" or "Bat" or "Counselor" or "Zhar"
             or "GoatRanged" or "Acid" or "AcidUnique" or "Magma" or "Storm" or "Mega"
             or "Snake" or "Succubus" or "LazarusSuccubus" or "Diablo")
                 ? NativeRememberedEnemyDirection(monster, player)

@@ -55,6 +55,8 @@ internal sealed class AuthoritativeNativeInitialPopulationView
 	public AuthoritativeCathedralThemeResult Themes { get; }
 	public AuthoritativeCathedralPopulationResult Population { get; }
 	internal AuthoritativeHellPopulationLayout? HellLayout { get; init; }
+	internal AuthoritativeCatacombsInitialPopulationParameters? CatacombsQuests { get; init; }
+	internal AuthoritativeCatacombsThemeRoom? ZharLibrary { get; init; }
 
 	public static AuthoritativeNativeInitialPopulationView FromCathedral(
 		AuthoritativeCathedralInitialPopulationParameters parameters,
@@ -79,7 +81,10 @@ internal sealed class AuthoritativeNativeInitialPopulationView
 		return new(parameters.FamilyContext, template.Depth, template.PopulationSeed, template.StorySeed,
 			template.Geometry, template.Objects, template.Player, template.TrapPercent,
 			template.StoryMessages, template.MaximumPlacementAttempts,
-			result.Bestiary, result.Themes, result.Population);
+			result.Bestiary, result.Themes, result.Population) {
+			CatacombsQuests = parameters.Quests is null ? null : parameters,
+			ZharLibrary = result.SelectedThemes.SingleOrDefault(theme => theme.ZharLibrary)?.Room,
+		};
 	}
 }
 

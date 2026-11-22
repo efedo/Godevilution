@@ -117,13 +117,13 @@ public sealed partial class DiabloWorldState
         }
 
         // Publish only after every raw row, entity and geometry binding has passed.
-        projectedLevels[owner.LevelId] = currentLevel;
         var level = LevelStateFor(owner.LevelId);
         (level.DungeonDoorOwner, level.DungeonDoorLevel) = (owner, currentLevel);
         foreach (var (entityId, state) in prepared)
             nativeCatacombsDoorsByEntityId.Add(entityId,
                 new(owner.LevelId, owner.Depth, state));
         level.DungeonDoorCatalog = catalog;
+        RefreshCatacombsQuestGeometry(owner.LevelId);
     }
 
     /** Applies one native OperateL2LDoor/OperateL2RDoor transition to its bound entity. */
@@ -145,7 +145,7 @@ public sealed partial class DiabloWorldState
             entry.State, IsNativeCatacombsDoorOccupied(entry.LevelId, entry.State, participants));
         nativeCatacombsDoorsByEntityId[entityId] = entry with { State = transition.Door };
         levelStates[entry.LevelId].DungeonDoorLevel = transition.Level;
-        projectedLevels[entry.LevelId] = transition.Level;
+        RefreshCatacombsQuestGeometry(entry.LevelId);
         ApplyNativeCatacombsDoorFields(Objects[entityId], transition.Door);
         return true;
     }
@@ -173,7 +173,7 @@ public sealed partial class DiabloWorldState
         foreach (var (levelId, retained) in LevelValues(state => state.DungeonDoorLevel)) {
             if (World is null || !World.ContainsLevel(levelId))
                 throw new InvalidDataException("A retained Catacombs door lost its world level.");
-            projectedLevels[levelId] = retained;
+            projectedLevels[levelId] = levelStates[levelId].CatacombsQuestLevel ?? retained;
         }
         foreach (var (entityId, entry) in nativeCatacombsDoorsByEntityId) {
             if (!Objects.TryGetValue(entityId, out var value))
@@ -257,6 +257,7 @@ public sealed partial class DiabloWorldState
         var catalog = RequireNativeCatacombsDoorCatalog(levelId);
         var fingerprint = catalog.Fingerprint;
         var projected = projectedLevels.GetValueOrDefault(levelId);
+        var effectiveLevel = bound?.CatacombsQuestLevel ?? level;
         var entries = nativeCatacombsDoorsByEntityId.Where(pair => pair.Value.LevelId == levelId).ToArray();
         var doorIds = entries.Select(pair => pair.Value.State.EntityId).ToHashSet();
         var objects = Objects.Values.Where(value => value.LevelId == levelId
@@ -308,7 +309,7 @@ public sealed partial class DiabloWorldState
                 || entries.Length != owner.InitialDoorCount || rawDoors.Length != entries.Length
                 || objects.Values.Count(value => catalog.IsDoor(value.State.NativeObjectId)) != entries.Length
                 || catalog.ForDepth(checked((uint)owner.Depth)).Depth != owner.Depth
-                || !ReferenceEquals(projected, level))
+                || !ReferenceEquals(projected, effectiveLevel))
                 throw new InvalidDataException("Retained Catacombs door coverage or level projection changed.");
         };
     }
@@ -359,7 +360,7 @@ public sealed partial class DiabloWorldState
             || Objects.Values.Count(value => value.LevelId == levelId
                 && (catalog.IsDoor(value.NativeObjectId))) != entries.Length
             || catalog.ForDepth(checked((uint)owner.Depth)).Depth != owner.Depth
-            || !ReferenceEquals(projectedLevels.GetValueOrDefault(levelId), level)
+            || !ReferenceEquals(projectedLevels.GetValueOrDefault(levelId), levelStates[levelId].CatacombsQuestLevel ?? level)
             || World is null || !World.ContainsLevel(levelId))
             throw new InvalidDataException("Retained Catacombs door coverage or level projection changed.");
     }
