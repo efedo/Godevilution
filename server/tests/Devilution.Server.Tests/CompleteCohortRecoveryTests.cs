@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Devilution.Client.Acceptance;
 using Devilution.Data;
 using Devilution.Diablo;
 using Devilution.Engine;
@@ -42,6 +43,8 @@ public sealed partial class CompleteCohortRecoveryTests
         var tokenB = string.Empty;
         uint entityA;
         uint entityB;
+        ulong checkpointSequence;
+        (int X, int Y, uint Level) checkpointPosition;
         try {
             var store = new AuthoritativeCohortStore(root);
             await using (var server = CreateServer(CreateExecutor(), clock, store, clockGated)) {
@@ -99,6 +102,8 @@ public sealed partial class CompleteCohortRecoveryTests
                 var pickupResult = Assert.Single(pickupAck.CommandAck.Results);
                 Assert.Equal(CommandStatus.Accepted, pickupResult.Status);
                 Assert.Equal(1UL, pickupResult.ServerReceiptSequence);
+                checkpointSequence = pickupResult.ClientSequence;
+                Assert.Equal(1UL, checkpointSequence);
                 var pickupAudio = await ReadRequiredEnvelopeAsync(streamA, TestContext.Current.CancellationToken);
                 Assert.Equal(Envelope.PayloadOneofCase.EventBatch, pickupAudio.PayloadCase);
                 var cue = Assert.Single(pickupAudio.EventBatch.AudioEvents);
@@ -109,6 +114,8 @@ public sealed partial class CompleteCohortRecoveryTests
                     streamA,
                     TestContext.Current.CancellationToken);
                 Assert.DoesNotContain(pickedUpSnapshot.WorldItems, IsClaimedItem);
+                var savedHero = pickedUpSnapshot.Players.Single(player => player.EntityId == entityA);
+                checkpointPosition = (savedHero.PositionX, savedHero.PositionY, savedHero.LevelId);
                 Assert.Contains(
                     pickedUpSnapshot.Players.Single(player => player.CharacterName == "A").Inventory,
                     item => item.State.StableItemId == ClaimedItemStableId
@@ -172,6 +179,13 @@ public sealed partial class CompleteCohortRecoveryTests
                 Assert.Equal(entityB, second.Snapshot.Players.Single(
                     player => player.CharacterName == "B").EntityId);
                 Assert.DoesNotContain(second.Snapshot.WorldItems, IsClaimedItem);
+
+                var resumedA = resumeAFirst ? first : second;
+                var restoredHero = resumedA.Snapshot.Players.Single(player => player.EntityId == entityA);
+                Assert.Equal(checkpointPosition, (restoredHero.PositionX, restoredHero.PositionY, restoredHero.LevelId));
+                Assert.Equal(checkpointSequence, resumedA.LastClientSequence);
+                var coldClient = new AcceptanceCommandBoundary.Observation(resumedA.Snapshot, null, 0, 0);
+                Assert.True(AcceptanceCommandBoundary.MatchesColdResume(coldClient, resumedA.LastClientSequence, checkpointSequence));
 
                 var aStream = resumeAFirst ? firstStream : second.Stream;
                 await EnvelopeCodec.WriteAsync(
@@ -600,7 +614,7 @@ public sealed partial class CompleteCohortRecoveryTests
         };
     }
 
-    private static async Task<(string Token, NetworkStream Stream, Snapshot Snapshot)> ConnectAsync(
+    private static async Task<(string Token, NetworkStream Stream, Snapshot Snapshot, ulong LastClientSequence)> ConnectAsync(
         TcpClient client,
         int port,
         string resumeToken,
@@ -625,7 +639,7 @@ public sealed partial class CompleteCohortRecoveryTests
         var hello = await ReadRequiredEnvelopeAsync(stream, cancellationToken);
         Assert.Equal(Envelope.PayloadOneofCase.ServerHello, hello.PayloadCase);
         var snapshot = await ReadSnapshotAsync(stream, cancellationToken);
-        return (hello.ServerHello.SessionToken, stream, snapshot);
+        return (hello.ServerHello.SessionToken, stream, snapshot, hello.ServerHello.LastClientSequence);
     }
 
     private static ClientHello CreateClientHello(
