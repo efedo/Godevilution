@@ -27,6 +27,7 @@ public sealed partial class Snapshot
         corpses_ = cloneBody ? (other.corpses_.Clone()) : other.corpses_;
         levelGeometry_ = geometry;
         victoryTriggered_ = other.victoryTriggered_;
+        nativeDiabloEndingTick_ = other.nativeDiabloEndingTick_;
         difficulty_ = other.difficulty_;
         questTownerInteractions_ = cloneBody ? (other.questTownerInteractions_.Clone()) : other.questTownerInteractions_;
         activeWorldMutationIds_ = cloneBody ? (other.activeWorldMutationIds_.Clone()) : other.activeWorldMutationIds_;

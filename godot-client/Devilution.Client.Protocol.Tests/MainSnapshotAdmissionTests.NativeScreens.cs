@@ -42,7 +42,7 @@ public sealed partial class MainSnapshotAdmissionTests
 
             screens.CompleteMovie();
             scene.ObserveNativeFrame();
-            var exit = Assert.IsAssignableFrom<Task>(scene.ScreenMenuExit);
+            var exit = Assert.IsAssignableFrom<Task>(scene.ScreenMenuOperation);
             await host.Closing.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
             Assert.False(exit.IsCompleted);
             Assert.Throws<IOException>(() => roster.Delete(hero));
@@ -79,7 +79,7 @@ public sealed partial class MainSnapshotAdmissionTests
         scene.ObserveNativeFrame();
         Assert.Empty(screens.Program);
         Assert.False(scene.LegacyVictoryHidden);
-        Assert.Null(scene.ScreenMenuExit);
+        Assert.Null(scene.ScreenMenuOperation);
     }
 
     [Theory]
@@ -120,7 +120,13 @@ public sealed partial class MainSnapshotAdmissionTests
         var playsEnding = observedLiveVictory || !restoredVictory;
         Assert.Equal(playsEnding, screens.IsPlayingMovie);
         Assert.Equal(playsEnding, scene.LegacyVictoryHidden);
-        Assert.Null(scene.ScreenMenuExit);
+        if (playsEnding)
+            await Assert.IsAssignableFrom<Task>(scene.ScreenMenuOperation);
+        else
+            Assert.Null(scene.ScreenMenuOperation);
+        Assert.Null(scene.AdmissionReturnTask);
+        Assert.True(client.IsConnected);
+        Assert.False(scene.AdmissionMenuVisible);
 
         void ObserveLiveWin()
         {

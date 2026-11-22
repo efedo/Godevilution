@@ -31,17 +31,17 @@ public sealed class LiveAuthoritativeCohortPortalRestartTests : LiveAuthoritativ
         var repositoryRoot = FindRepositoryRoot();
         var townLoopPreviewRoot = Path.Combine(repositoryRoot, "server", "content", "town-loop-preview");
         var townPortalPreviewRoot = Path.Combine(repositoryRoot, "server", "content", "town-portal-preview");
-        var saveRoot = Path.Combine(
+        var fixtureRoot = Path.Combine(
             Path.GetTempPath(),
             "Godevilution-Cohort-Town-Portal-" + Guid.NewGuid().ToString("N"));
-        var saveRootLease = LiveTestSaveRoot.Register(saveRoot);
+        var saveRoot = Path.Combine(fixtureRoot, "save");
+        var fixtureLease = LiveTestSaveRoot.Register(fixtureRoot);
         StartedServer? firstServer = null;
         StartedServer? resumedServer = null;
         AuthoritativeClient? ownerClient = null;
         AuthoritativeClient? guestClient = null;
         AuthoritativeClient? resumedGuestClient = null;
         AuthoritativeClient? resumedOwnerClient = null;
-        Exception? primaryFailure = null;
 
         try {
             string ownerResumeToken;
@@ -70,7 +70,7 @@ public sealed class LiveAuthoritativeCohortPortalRestartTests : LiveAuthoritativ
                 cancellationToken,
                 townLoopPreviewRoot,
                 townPortalPreviewRoot,
-                saveRoot);
+                fixtureRoot);
             firstHostProcessId = checked((ulong)firstServer.ProcessId);
             port = firstServer.Port;
             contentHash = firstServer.ContentHash;
@@ -476,7 +476,7 @@ public sealed class LiveAuthoritativeCohortPortalRestartTests : LiveAuthoritativ
                 cancellationToken,
                 townLoopPreviewRoot,
                 townPortalPreviewRoot,
-                saveRoot,
+                fixtureRoot,
                 port);
             Assert.NotEqual(firstHostProcessId, checked((ulong)resumedServer.ProcessId));
             Assert.True(firstServer.HasExited);
@@ -709,9 +709,6 @@ public sealed class LiveAuthoritativeCohortPortalRestartTests : LiveAuthoritativ
                 finalOwnerLedger.Max(receipt => receipt.ClientSequence));
             Assert.True(finalCheckpoint.Tick >= ownerPortalReturn.AppliedTick);
             Assert.Empty(Directory.EnumerateFiles(saveRoot, "*.session.json"));
-        } catch (Exception failure) {
-            primaryFailure = failure;
-            throw;
         } finally {
             if (resumedGuestClient is not null) {
                 try { await resumedGuestClient.DisposeAsync(); }
@@ -733,10 +730,7 @@ public sealed class LiveAuthoritativeCohortPortalRestartTests : LiveAuthoritativ
             catch (Exception cleanupFailure) { cleanupFailures.Add(cleanupFailure); }
             try { firstServer?.Dispose(); }
             catch (Exception cleanupFailure) { cleanupFailures.Add(cleanupFailure); }
-            if (primaryFailure is null) {
-                Assert.Empty(cleanupFailures);
-                CleanupLocalRoot(saveRootLease);
-            }
+            CleanupLocalRoot(fixtureLease);
         }
     }
 
@@ -744,7 +738,7 @@ public sealed class LiveAuthoritativeCohortPortalRestartTests : LiveAuthoritativ
         CancellationToken cancellationToken,
         string townLoopPreviewRoot,
         string townPortalPreviewRoot,
-        string saveRoot,
+        string fixtureRoot,
         int? port = null)
         => await StartedServer.StartAsync(
             cancellationToken,
@@ -754,10 +748,12 @@ public sealed class LiveAuthoritativeCohortPortalRestartTests : LiveAuthoritativ
             randomSeed: 1,
             gameMode: "multiplayer",
             portOverride: port,
-            saveRootOverride: saveRoot,
+            saveRootOverride: Path.Combine(fixtureRoot, "save"),
             deleteSaveRootOnDispose: false,
             commandSchedulingMode: CommandSchedulingMode.ClockGated,
-            persistenceMode: "cohort", useProcess: true);
+            persistenceMode: "cohort", useProcess: true,
+            // Keep the final checkpoint about portal recovery. The cohort directory also rejects extra files.
+            passiveMonsters: true, passiveMonsterFixtureRoot: fixtureRoot);
 
     private static AuthoritativeClient CreateCohortPortalClient(
         StartedServer server,

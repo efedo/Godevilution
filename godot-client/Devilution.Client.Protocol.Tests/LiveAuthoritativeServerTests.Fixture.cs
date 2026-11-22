@@ -102,7 +102,8 @@ public abstract class LiveAuthoritativeTestBase : IAsyncLifetime
             bool productionStartup = false,
             bool controlledClock = false,
             uint? gameSpeed = null,
-            TimeProvider? clockTime = null)
+            TimeProvider? clockTime = null,
+            string? passiveMonsterFixtureRoot = null)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (useProcess && (controlledClock || clockTime is not null))
@@ -217,7 +218,7 @@ public abstract class LiveAuthoritativeTestBase : IAsyncLifetime
                 arguments.Add(gameAdapterId);
             }
             if (passiveMonsters) {
-                var quiet = CreatePassiveMonsterOverlay(repositoryRoot, saveRoot,
+                var quiet = CreatePassiveMonsterOverlay(repositoryRoot, passiveMonsterFixtureRoot ?? saveRoot,
                     new[] { contentOverlayRoot, additionalContentOverlayRoot }.OfType<string>());
                 arguments.Add("--content-overlay");
                 arguments.Add(quiet);
