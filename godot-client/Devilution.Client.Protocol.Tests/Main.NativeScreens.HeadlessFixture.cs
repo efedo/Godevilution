@@ -58,7 +58,7 @@ namespace Devilution.Client
         private LocalHeroRoster? heroRoster = null;
         private IAsyncDisposable? ownedMenuHost;
         private IDisposable? heroLease;
-        internal Task? ScreenMenuExit { get; private set; }
+        internal Task? ScreenMenuOperation { get; private set; }
         internal Func<Task>? RestartConfirmation { get; private set; }
         internal Command? ScreenCommand { get; private set; }
         internal bool LegacyVictoryHidden => hud.VictoryHidden;
@@ -83,7 +83,7 @@ namespace Devilution.Client
         private void SetNativeMovieAudioActive(bool active) { }
         private void SetClientOptions(ClientOptions value) => options = value;
         private static void AddChild(NativeScreenPresentation view) { }
-        private void RunMenuOperation(Func<Task> operation) => ScreenMenuExit = operation();
+        private void RunMenuOperation(Func<Task> operation) => ScreenMenuOperation = operation();
         private static Task ApplyMenuOperationAsync(SessionMenuOperation operation) => Task.CompletedTask;
         private void ConfirmMenuAction(SessionMenuConfirmation action, string title, string message, Func<Task> execute)
             => RestartConfirmation = execute;

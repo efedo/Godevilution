@@ -83,6 +83,41 @@ public sealed class SnapshotReferenceTests(ITestOutputHelper output)
         Assert.NotEqual(owned.Players[0].Life, source.Players[0].Life);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DiabloEndingBoundaryRepublishesTheBodyAndSurvivesIdleReferences(bool levelScoped)
+    {
+        var source = TownSnapshot();
+        source.Players[0].LevelId = source.LevelGeometry[0].LevelId = NativeDiabloPresentation.Level;
+        source.VictoryTriggered = true;
+        var cache = new AuthoritativeSnapshotGeometryCache(levelScopedIdleReferences: levelScoped, levelScopedSnapshots: levelScoped);
+        var model = new AuthoritativeClientModel();
+        Snapshot Publish()
+        {
+            var wire = RoundTrip(cache.Project(source));
+            model.Apply(new(Snapshot: wire) { LevelScopedIdleReferences = levelScoped, LevelScopedSnapshots = levelScoped });
+            return wire;
+        }
+
+        var first = Publish();
+        source.Tick++;
+        source.NativeDiabloEndingTick = source.Tick + AuthoritativeNativeDiabloVictoryState.DeathUpdates - 1;
+        var changed = Publish();
+        Assert.True(changed.GeometryUnchanged);
+        Assert.False(changed.StateUnchanged);
+        Assert.True(changed.StateRevision > first.StateRevision);
+        Assert.Equal(source.NativeDiabloEndingTick, changed.NativeDiabloEndingTick);
+        Assert.Equal(source.NativeDiabloEndingTick, model.Snapshot!.NativeDiabloEndingTick);
+
+        source.Tick++;
+        var idle = Publish();
+        Assert.True(idle.StateUnchanged);
+        Assert.Equal(changed.StateRevision, idle.StateRevision);
+        Assert.Equal(source.Tick, model.Snapshot!.Tick);
+        Assert.Equal(source.NativeDiabloEndingTick, model.Snapshot.NativeDiabloEndingTick);
+    }
+
     [Fact]
     public void AudioBaselineSurvivesLevelProjectionAndDoesNotBecomePartOfAnIdleReference()
     {
