@@ -23,8 +23,8 @@ embedded Lua nor the C++/SDL runtime.
 Execute this goal through the milestone dependencies and acceptance gates in
 this plan, with accepted verification summarized in `test-history.md`. Claude
 Opus 5.5 plans and orchestrates, and owns final verification, documentation,
-and cohesive commits. Use a fixed pool of two Sol 6.2 implementation workers and
-one separate, independent Sol 6.2 reviewer, all at `max` reasoning effort. Reuse
+and cohesive commits. Use a fixed pool of two Opus 5.5 implementation workers and
+one separate, independent Opus 5.5 reviewer, all at `medium` reasoning effort. Reuse
 these same workers for successive bounded packages until completion,
 following the [worker delegation policy](#worker-delegation). Use focused tests
 per commit and broader integration/application acceptance at the relevant gates.
@@ -942,22 +942,25 @@ universal product gates.
     refinement, plan revisions, the worker pool, assignments, sequencing; it
     routes review findings, integrates, runs final verification, updates
     documentation, commits, and hands back.
-  - **Workers, Sol 6.2 at `max` reasoning effort:** two implementation workers
-    and one separate, independent reviewer.
+  - **Workers, Claude Opus 5.5 at `medium` reasoning effort:** two
+    implementation workers and one separate, independent reviewer.
   - **The user:** approves plans and accepts finished work.
 
   This supersedes all earlier worker models, supervisors, effort settings, and
-  pool sizes. Do not silently substitute another model or effort setting; report
-  unavailability and obtain direction.
-- Run Sol through the Codex CLI as background processes, using the newest
-  `%LOCALAPPDATA%\OpenAI\Codex\bin\*\codex.exe`. Start with
-  `codex exec -m gpt-6.1-sol -c model_reasoning_effort=max -s <sandbox> -C <repo> --json -o <file> "<assignment>"`
-  and record the `thread_id` from the first JSON line in the ignored
-  `.local/sol-pool.json`. Continue with
-  `codex exec resume <thread_id> -m gpt-6.1-sol -c model_reasoning_effort=max -c sandbox_mode=<sandbox> --json -o <file> "<assignment>"`;
-  `resume` has no `-s`, and its settings are passed each time. The reviewer uses
-  `read-only`, implementers `workspace-write`. Never bypass approvals or the
-  sandbox; anything it refuses comes back as a report.
+  pool sizes. Do not use ChatGPT, Sol or Codex CLI workers until the user
+  reinstates them. Do not silently substitute another model or effort setting;
+  report unavailability and obtain direction.
+- Run workers as Claude Code subagents (the Agent tool) from the project
+  definitions [`godev-implementer`](../.claude/agents/godev-implementer.md) and
+  [`godev-reviewer`](../.claude/agents/godev-reviewer.md), which pin
+  `model: opus` and `effort: medium`. Start each worker once per orchestrator
+  session in the background and continue it with SendMessage to its agent id;
+  a new orchestrator session starts a new pool. The reviewer has no edit tools.
+  Each implementer works in its own worktree under `.local/wt/` with MSBuild node
+  reuse off, commits nothing, and hands back a task-only patch at
+  `.local/<batch>.patch` with its handoff; the orchestrator applies, verifies and
+  commits it. Never bypass the session's permission mode; anything it refuses
+  comes back as a report.
 - If implementation shows the batch contract or plan is wrong or incomplete,
   the orchestrator stops that part of the work, revises the plan within what the
   user approved, and takes anything beyond that back to the user.
@@ -978,7 +981,7 @@ universal product gates.
   references, and acceptance criteria. Require a handoff before reassigning a
   worker. Assign disjoint files/contracts; serialize shared simulation, protocol,
   fixture-hash, and status edits.
-- Have the same independent Sol 6.2 reviewer at `max` reasoning effort critically
+- Have the same independent Opus 5.5 reviewer at `medium` reasoning effort critically
   review each substantial package. The reviewer inspects the actual diff, native
   behavior, test evidence, compatibility, and plan acceptance criteria, and identifies
   missing branches or regressions instead of relying on the implementer's

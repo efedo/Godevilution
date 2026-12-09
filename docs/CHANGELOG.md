@@ -5,6 +5,11 @@ acceptance gates are tracked in [working status](migration-status.md); verificat
 is summarized in [test history](test-history.md). Protocol and architecture
 contracts stay in their existing guides.
 
+## 2026-12-09
+
+- Worker policy: implementers and reviewer move from Sol 6.2 (`max`, Codex CLI) to Claude Opus 5.5 at
+  `medium` effort, run as Claude Code subagents from `.claude/agents/`; no ChatGPT workers for now.
+
 - Agent rules add a tiered test schedule (focused checks per batch, full suites per merge, live Godot runs only at milestones) and disk hygiene: temporary and staging data must be deleted after every run.
 - Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
 

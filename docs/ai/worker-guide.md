@@ -10,9 +10,10 @@ document) end to end; search them for the specific contract you need.
 
 Claude Opus 5.5 is the orchestrator: it selects batches, writes and acknowledges
 batch contracts, revises the plan, assigns the worker pool, routes review
-findings, runs final verification, documents and commits. Two Sol 6.2
-implementers and one independent Sol 6.2 reviewer, all at `max` reasoning, do
-the assignments they are given and never spawn helpers.
+findings, runs final verification, documents and commits. Two Claude Opus 5.5
+implementers and one independent Opus 5.5 reviewer, all at `medium` reasoning,
+do the assignments they are given and never spawn helpers. Implementers commit
+nothing: they hand back a task-only patch and the handoff below.
 The full policy is the [worker delegation](../completion-plan.md#worker-delegation)
 section of the completion plan.
 
@@ -159,8 +160,8 @@ summaries. Update guides only when a command or contract changes.
 ## Commits and CI
 
 - `master` CI must stay green. If CI is red, fixing it is the next task.
-- Commit each batch as one or a few coherent commits containing code, tests and
-  the documentation above. Run the focused checks above before committing.
+- The orchestrator commits each batch as one or a few coherent commits
+  containing code, tests and the documentation above, after the focused checks.
 - Do not leave uncommitted work at the end of a batch. If a batch must stop
   early, commit finished parts and move the rest to a `wip/` branch, noted in
   the handoff.
