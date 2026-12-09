@@ -285,9 +285,9 @@ correction. Do not broaden them to ordinary gameplay work. If a conflict arises,
 identify the exact human instruction rather than creating a new restriction.
 
 The [worker policy](completion-plan.md#worker-delegation) has Claude Opus 5.5 plan and
-orchestrate two Sol 6.2/max implementers and one separate Sol 6.2/max independent
-reviewer, run through the Codex CLI. Create the pool once and reuse it through the
-thread ids in `.local/sol-pool.json`. No model substitution, replacement per package or
+orchestrate two Opus 5.5/medium implementers and one separate Opus 5.5/medium independent
+reviewer, run as Claude Code subagents; no ChatGPT/Codex workers. Create the pool once per
+orchestrator session and reuse it. No model substitution, replacement per package or
 nested delegation. The orchestrator owns final verification and selective cohesive
 commits.
 
