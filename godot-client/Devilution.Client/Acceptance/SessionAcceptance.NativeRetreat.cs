@@ -150,6 +150,8 @@ public partial class SessionAcceptance
                 var (_, used) = await AttackNativeWarriorTargetAsync(main, player.LevelId, target, attacks, adjacentOnly: true);
                 return used;
             })) choice = route.Choose(main.ObservedSnapshot!, minimumLevel: NativeWarriorFirstFloor);
+            // Visible actors may still seal every exit; choose the exit whose terrain route is closest and let transit close in.
+            choice ??= route.Choose(main.ObservedSnapshot!, minimumLevel: NativeWarriorFirstFloor, approachBlockedStair: true);
             Require(choice is not null, $"Native Town retreat has no reachable warp or up stairs on L{player.LevelId}.");
             GD.Print($"Native Town retreat L{player.LevelId}->L{choice!.Exit.TargetLevelId}: "
                 + $"{choice.Path.Count} walk steps, known-pack cost {choice.ThreatCost}.");

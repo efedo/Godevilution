@@ -6,7 +6,20 @@ namespace Devilution.Client.Acceptance;
 
 public partial class SessionAcceptance
 {
+    // Quest objective approaches fight back and heal during their single-tile walks (see MoveAdjacentToNativePosition).
+    private bool nativeQuestTactics;
+
     private async Task RunNativeQuestStageAsync(Main main, string directory, string phase, Evidence? previous)
+    {
+        nativeQuestTactics = true;
+        try {
+            await RunNativeQuestStageCoreAsync(main, directory, phase, previous);
+        } finally {
+            nativeQuestTactics = false;
+        }
+    }
+
+    private async Task RunNativeQuestStageCoreAsync(Main main, string directory, string phase, Evidence? previous)
     {
         var stage = System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_QUEST_STAGE");
         switch (stage?.ToLowerInvariant()) {

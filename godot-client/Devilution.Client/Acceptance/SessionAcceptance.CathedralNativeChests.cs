@@ -372,10 +372,14 @@ public partial class SessionAcceptance
         Func<bool, Task<bool>>? resolveObstruction = null)
         => await MoveAdjacentToNativePosition(main, snapshot => FindNativeChest(snapshot, entityId), resolveObstruction);
 
+    // Consecutive fight-backs before one quest approach step; a monster that cannot be hurt must not hold the walk.
+    private const int NativeQuestApproachFights = 4;
+
     private async Task MoveAdjacentToNativePosition(Main main, Func<Snapshot, ObjectSnapshot> destination,
         Func<bool, Task<bool>>? resolveObstruction = null, bool pickup = false, bool preferCover = false, bool requireVisiblePickup = false)
     {
         var interruptions = 0;
+        var questFights = 0;
         for (var attempt = 0; attempt < 256; attempt++) {
             await PrepareNativeObjectAsync(main, "Native object approach before planning a walk");
             var snapshot = main.ObservedSnapshot!;
@@ -412,6 +416,16 @@ public partial class SessionAcceptance
                     attackLimit: preferCover ? 1 : NativeWarriorAttacksPerFloor);
                 continue;
             }
+            // Quest chambers are full of attackers. Strike back from the current tile while hurt instead of
+            // walking on through hit recovery; each fight still consumes one of this loop's bounded attempts.
+            if (nativeQuestTactics && nativeWarriorTiming is null && !nativeCavesCombatRecovery.IsEscaping
+                && questFights < NativeQuestApproachFights && NativeObjectApproachPath.QuestFightTarget(snapshot, player) is { } attacker) {
+                questFights++;
+                GD.Print($"Native L{player.LevelId} quest approach: fighting back at ({player.PositionX},{player.PositionY}) before stepping.");
+                // Strike the selector's hostile neighbour, never an adjacent quest talker.
+                await ClearNativeWarriorThreatsAsync(main, player.LevelId, preferredThreat: attacker, adjacentOnly: true, killLimit: 1);
+                continue;
+            }
             var dx = step.X - player.PositionX;
             var dy = step.Y - player.PositionY;
             Require(Math.Abs(dx) + Math.Abs(dy) == 1,
@@ -438,6 +452,11 @@ public partial class SessionAcceptance
             CommandResult receipt;
             if (nativeWarriorTiming is not null || NativeCavesCombatRecovery.SupportsLevel(player.LevelId))
                 receipt = (await WaitForNativeDeepCombatAsync(main, "The cardinal native chest approach command", sequence))!;
+            else if (nativeQuestTactics && player.LevelId != 0)
+                // Heal during the walk, and stop at its end even in hit recovery: a pack's strikes can
+                // keep Stand from ever being published, and the checks below classify the interruption.
+                receipt = (await WaitForNativeDeepCombatAsync(main, "The cardinal native quest approach command", sequence,
+                    reached: current => NativeObjectApproachPath.QuestStepEnded(current.Players.Single()), returnOnRejection: true))!;
             else {
                 await Until(() => AcceptanceCommandBoundary.CommandSettled(ObserveNativeCommandBoundary(main), sequence,
                         "The cardinal native chest approach command"),
@@ -474,6 +493,7 @@ public partial class SessionAcceptance
                 $"The ordinary native chest approach did not reach its requested adjacent path cell: "
                     + $"expected ({step.X},{step.Y}), actual ({after.PositionX},{after.PositionY}), tick {afterSnapshot.Tick}.");
             interruptions = 0;
+            questFights = 0;
         }
         throw new InvalidOperationException("The native target approach exceeded 256 input attempts without arriving.");
     }
@@ -498,8 +518,9 @@ public partial class SessionAcceptance
     {
         // This boundary has no particular action receipt to validate; callers plan from its latest snapshot.
         // Potion preparation passes false, so it cannot recursively request another heal.
+        // Quest approaches also heal while waiting out hit recovery on any dungeon floor.
         if (settlePlayer && main.ObservedSnapshot?.Players.SingleOrDefault() is { } player
-            && NativeCavesCombatRecovery.SupportsLevel(player.LevelId))
+            && (NativeCavesCombatRecovery.SupportsLevel(player.LevelId) || nativeQuestTactics && player.LevelId != 0))
             return WaitForNativeDeepCombatAsync(main, context);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var startTick = main.ObservedSnapshot?.Tick;

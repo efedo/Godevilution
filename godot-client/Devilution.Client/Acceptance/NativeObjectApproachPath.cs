@@ -160,22 +160,59 @@ internal static class NativeObjectApproachPath
                 && IsSupportedClosedDoor(value)
                 && value.PositionX == cell.X && value.PositionY == cell.Y)).FirstOrDefault(value => value is not null);
 
+    /** Native Object::isDoor: Cathedral, Catacombs (42/43) and Caves (74/75) doors; open ones pass missiles. */
     private static bool IsSupportedClosedDoor(ObjectSnapshot value)
-        => !value.MissilePassable && (value.CathedralDoor is not null || value.NativeObjectId is 42 or 43);
+        => !value.MissilePassable && (value.CathedralDoor is not null || value.NativeObjectId is 42 or 43 or 74 or 75);
 
     internal static ObjectSnapshot? CathedralStairDoor(Snapshot snapshot, LevelGeometrySnapshot geometry, WarpTriggerSnapshot stair)
         => CathedralApproachDoor(snapshot, geometry,
             new ObjectSnapshot { LevelId = geometry.LevelId, PositionX = stair.TriggerX, PositionY = stair.TriggerY });
 
-    /** Open a Cathedral door only when the objective is cut off by closed doors in the terrain. */
+    /** Open a Cathedral (L1-L4) door only when the objective is cut off by closed doors in the terrain. */
     internal static ObjectSnapshot? CathedralApproachDoor(Snapshot snapshot, LevelGeometrySnapshot geometry,
         ObjectSnapshot target, bool pickup = false)
+        => geometry.LevelId is 0 or > 4 ? null : ApproachDoor(snapshot, geometry, target, pickup);
+
+    /**
+     * The first closed door on the actor-free route, only when closed doors alone cut the objective off.
+     * A monster in the way or an interrupted step is not a reason to open an unrelated nearby door.
+     */
+    internal static ObjectSnapshot? ApproachDoor(Snapshot snapshot, LevelGeometrySnapshot geometry,
+        ObjectSnapshot target, bool pickup = false)
     {
-        if (geometry.LevelId is 0 or > 4 || Find(snapshot, geometry, target, pickup, ignoreActors: true) is not null)
+        if (geometry.LevelId == 0 || Find(snapshot, geometry, target, pickup, ignoreActors: true) is not null)
             return null;
         var path = Find(snapshot, geometry, target, pickup, allowClosedDoors: true, ignoreActors: true);
         return path is null ? null : FirstClosedDoorOnRoute(snapshot, geometry.LevelId, path);
     }
+
+    /**
+     * A quest approach fights back before its next step while it is being hurt by a selectable
+     * neighbour, rather than walking on through hit recovery without healing or striking.
+     */
+    internal static bool FightBeforeQuestStep(Snapshot snapshot, PlayerSnapshot player)
+        => QuestFightTarget(snapshot, player) is not null;
+
+    /** The attacked neighbour. A quest talker (DialogueMessageId != 0) speaks on click, so it is never chosen. */
+    internal static uint? QuestFightTarget(Snapshot snapshot, PlayerSnapshot player)
+    {
+        if (player.LevelId == 0 || player.Life <= 0 || player.Life >= player.LifeMaximum) return null;
+        if (snapshot.Monsters.All(monster => monster.DialogueMessageId == 0))
+            return NativeCavesExitDefense.Target(snapshot, player, routeBlocked: true);
+        var hostile = snapshot.Clone();
+        var talkers = hostile.Monsters.Where(monster => monster.DialogueMessageId != 0).ToArray();
+        foreach (var talker in talkers) hostile.Monsters.Remove(talker);
+        return NativeCavesExitDefense.Target(hostile, hostile.Players.Single(), routeBlocked: true);
+    }
+
+    /** A quest walk step ends when its single-tile walk stops, including hit recovery after a strike. */
+    internal static bool QuestStepEnded(PlayerSnapshot player)
+        => player.CurrentAction?.Kind != PlayerActionKind.Move && !player.NativeWalkPathPending;
+
+    /** Approach a unique monster again only when the last combat attempt could not swing at it. */
+    internal static bool NeedsUniqueApproach(PlayerSnapshot player, MonsterSnapshot? unique, int attacks)
+        => attacks == 0 && unique is { Alive: true } && unique.LevelId == player.LevelId
+            && Math.Max(Math.Abs((long)unique.PositionX - player.PositionX), Math.Abs((long)unique.PositionY - player.PositionY)) > 1;
 
     /** Native players.cpp Player::positionIsAvailable refuses occupied and negative future-cell monster refs. */
     internal static bool IsActorOccupied(Snapshot snapshot, uint levelId, int x, int y)

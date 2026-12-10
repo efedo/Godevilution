@@ -172,7 +172,7 @@ public partial class SessionAcceptance
         {
             if ((Hero().PositionX, Hero().PositionY) == (x, y) && phaseDestination is null) return;
             var spot = Spot(x, y);
-            await MoveAdjacentToNativePosition(main, _ => spot, ResolveObstruction(main, spot), pickup: true);
+            await MoveAdjacentToNativePosition(main, _ => spot, ResolveObstruction(main, spot, pickup: true), pickup: true);
             await ClickWorld(main, x, y);
             await Until(() => Hero().Life > 0 && (Hero().PositionX, Hero().PositionY) == (phaseDestination ?? (x, y)),
                 $"The Warrior did not walk to the Betrayer circle at ({x},{y}).");

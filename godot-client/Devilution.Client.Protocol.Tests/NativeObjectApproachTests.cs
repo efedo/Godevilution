@@ -538,6 +538,119 @@ public sealed class NativeObjectApproachTests
         Assert.False(NativeObjectApproachPath.WasCombatInterruptedMove(before, after, 84, 72));
     }
 
+    [Fact]
+    public void AQuestApproachOpensOnlyAClosedDoorOnItsActorFreeRoute()
+    {
+        // qm4 Caves: an interrupted Mushroom Patch step detoured to the nearest closed door (41,50),
+        // which was not on the patch route, and then had no walk path to it.
+        var scene = new Snapshot { Players = { new PlayerSnapshot { EntityId = 1, LevelId = 9, PositionX = 2, PositionY = 5, Life = 100, LifeMaximum = 100 } } };
+        var floor = new LevelGeometrySnapshot { LevelId = 9, Width = 20, Height = 20 };
+        scene.LevelGeometry.Add(floor);
+        for (var y = 0; y < 20; y++)
+            if (y != 5) floor.BlockedCells.Add(y * 20 + 10);
+        var door = new ObjectSnapshot { EntityId = 30, LevelId = 9, NativeObjectId = 74, PositionX = 10, PositionY = 5 };
+        var unrelated = new ObjectSnapshot { EntityId = 31, LevelId = 9, NativeObjectId = 75, PositionX = 14, PositionY = 9 };
+        scene.Objects.Add(door);
+        scene.Objects.Add(unrelated);
+        var patch = new ObjectSnapshot { LevelId = 9, PositionX = 15, PositionY = 5 };
+
+        Assert.Null(NativeObjectApproachPath.Find(scene, floor, patch));
+        Assert.Equal(30U, NativeObjectApproachPath.ApproachDoor(scene, floor, patch)!.EntityId);
+        door.MissilePassable = true;
+        Assert.Null(NativeObjectApproachPath.ApproachDoor(scene, floor, patch));
+
+        // A monster in an open gap does not make any closed door an approach door.
+        door.MissilePassable = false;
+        floor.BlockedCells.Remove(12 * 20 + 10);
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 40, LevelId = 9, Alive = true, PositionX = 10, PositionY = 12 });
+        Assert.Null(NativeObjectApproachPath.ApproachDoor(scene, floor, patch));
+        Assert.Null(NativeObjectApproachPath.ApproachDoor(scene, new LevelGeometrySnapshot { LevelId = 0, Width = 20, Height = 20 }, patch));
+    }
+
+    [Fact]
+    public void CathedralApproachDoorKeepsItsCathedralOnlyScope()
+    {
+        var scene = new Snapshot { Players = { new PlayerSnapshot { EntityId = 1, LevelId = 9, PositionX = 2, PositionY = 5 } } };
+        var floor = new LevelGeometrySnapshot { LevelId = 9, Width = 20, Height = 20 };
+        for (var y = 0; y < 20; y++)
+            if (y != 5) floor.BlockedCells.Add(y * 20 + 10);
+        scene.Objects.Add(new ObjectSnapshot { EntityId = 30, LevelId = 9, NativeObjectId = 74, PositionX = 10, PositionY = 5 });
+        var target = new ObjectSnapshot { LevelId = 9, PositionX = 15, PositionY = 5 };
+        Assert.Null(NativeObjectApproachPath.CathedralApproachDoor(scene, floor, target));
+        Assert.NotNull(NativeObjectApproachPath.ApproachDoor(scene, floor, target));
+    }
+
+    [Theory]
+    [InlineData("hurt", true)]
+    [InlineData("full", false)]
+    [InlineData("town", false)]
+    [InlineData("distant", false)]
+    [InlineData("minion", false)]
+    [InlineData("dead", false)]
+    public void AHurtQuestApproachFightsBackOnlyAgainstASelectableNeighbour(string scenario, bool fight)
+    {
+        // qa5 Chamber of Bone: the L4 sign-chamber walk kept stepping while struck and died without a swing or a heal.
+        var player = new PlayerSnapshot { EntityId = 1, LevelId = 4, PositionX = 46, PositionY = 79, Life = 6000, LifeMaximum = 11776 };
+        var monster = new MonsterSnapshot { EntityId = 151199900, LevelId = 4, Alive = true, PositionX = 47, PositionY = 79, HitPoints = 10 };
+        var scene = new Snapshot { Players = { player }, Monsters = { monster } };
+        switch (scenario) {
+        case "full": player.Life = player.LifeMaximum; break;
+        case "town": player.LevelId = monster.LevelId = 0; break;
+        case "distant": monster.PositionX = 49; break;
+        case "minion": monster.IsPlayerMinion = true; break;
+        case "dead": player.Life = 0; break;
+        }
+        Assert.Equal(fight, NativeObjectApproachPath.FightBeforeQuestStep(scene, player));
+    }
+
+    [Fact]
+    public void AQuestFightBackNeverTargetsAnAdjacentTalker()
+    {
+        // Snotspill, Gharbad, Zhar, the Warlord and Lazarus speak on click; striking one would desync their speech waits.
+        var player = new PlayerSnapshot { EntityId = 1, LevelId = 4, PositionX = 46, PositionY = 79, Life = 6000, LifeMaximum = 11776 };
+        var talker = new MonsterSnapshot { EntityId = 151199800, LevelId = 4, Alive = true, PositionX = 45, PositionY = 79,
+            HitPoints = 1, DialogueMessageId = 20 };
+        var scene = new Snapshot { Players = { player }, Monsters = { talker } };
+        Assert.Null(NativeObjectApproachPath.QuestFightTarget(scene, player));
+        Assert.False(NativeObjectApproachPath.FightBeforeQuestStep(scene, player));
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 151199900, LevelId = 4, Alive = true, PositionX = 47, PositionY = 79, HitPoints = 10 });
+        Assert.Equal(151199900U, NativeObjectApproachPath.QuestFightTarget(scene, player));
+        talker.DialogueMessageId = 0;
+        Assert.Equal(151199800U, NativeObjectApproachPath.QuestFightTarget(scene, player)); // Hostile again: weakest first.
+    }
+
+    [Fact]
+    public void AQuestStepEndsWhenItsWalkStopsEvenInHitRecovery()
+    {
+        var player = new PlayerSnapshot { CombatMode = PlayerCombatMode.WalkSideways,
+            CurrentAction = new PlayerActionSnapshot { Kind = PlayerActionKind.Move } };
+        Assert.False(NativeObjectApproachPath.QuestStepEnded(player));
+        player.CurrentAction = null;
+        player.NativeWalkPathPending = true;
+        Assert.False(NativeObjectApproachPath.QuestStepEnded(player));
+        player.NativeWalkPathPending = false;
+        player.CombatMode = PlayerCombatMode.GotHit;
+        Assert.True(NativeObjectApproachPath.QuestStepEnded(player));
+        Assert.False(AuthoritativePlayerSettlement.IsSettled(player, 0)); // Stand would still be required.
+    }
+
+    [Theory]
+    [InlineData(0, 5, true)]
+    [InlineData(0, 1, false)]
+    [InlineData(3, 5, false)]
+    public void AUniqueIsApproachedOnlyAfterAnAttemptWithoutASwing(int attacks, int distance, bool approach)
+    {
+        // qa5 Cathedral seed 0 (Butcher) and Hell seed 0 (Warlord): five attempts ended without a swing.
+        var player = new PlayerSnapshot { LevelId = 2, PositionX = 10, PositionY = 10 };
+        var unique = new MonsterSnapshot { LevelId = 2, Alive = true, PositionX = 10 + distance, PositionY = 10 };
+        Assert.Equal(approach, NativeObjectApproachPath.NeedsUniqueApproach(player, unique, attacks));
+        Assert.False(NativeObjectApproachPath.NeedsUniqueApproach(player, null, 0));
+        unique.Alive = false;
+        Assert.False(NativeObjectApproachPath.NeedsUniqueApproach(player, unique, 0));
+        unique.Alive = true; unique.LevelId = 3;
+        Assert.False(NativeObjectApproachPath.NeedsUniqueApproach(player, unique, 0));
+    }
+
     private static Snapshot DoorShot()
         => new() { Tick = 300,
             Objects = {

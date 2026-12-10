@@ -915,8 +915,9 @@ public partial class SessionAcceptance
             // Fighting can step onto stairs; the caller's travel loop takes the Warrior back.
             if (player.LevelId != levelId)
                 return;
+            // A click on a quest talker speaks instead of attacking; never choose one as a threat.
             var threat = snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && monster.LevelId == levelId
-                    && !skipped.Contains(monster.EntityId)
+                    && monster.DialogueMessageId == 0 && !skipped.Contains(monster.EntityId)
                     && !NativeMeleePursuit.IsOpenGroundCaster(monster, player, DepthGeometryFromSnapshot(snapshot, player.LevelId))
                     && (NativeDistance(player.PositionX, player.PositionY, monster.PositionX, monster.PositionY) <= (adjacentOnly ? 1 : 4)
                         || !adjacentOnly && monster.EntityId == preferredThreat
@@ -1081,6 +1082,7 @@ public partial class SessionAcceptance
                     approached = await FindNativeClassTargetAsync(main, ranged: false, levelId, requiredTarget: targetId, meleePursuit: pursuit);
                 } catch (InvalidOperationException failure) when (failure is not NativeWarriorRetreatException
                     && main.ObservedSnapshot!.Players.Single().Life > 0) {
+                    GD.Print($"Native L{levelId} target {targetId} pursuit ended after {attacks} attacks: {failure.Message}");
                     return (null, attacks); // Not reachable from here (for example behind a wall).
                 }
                 targetId = approached.EntityId;

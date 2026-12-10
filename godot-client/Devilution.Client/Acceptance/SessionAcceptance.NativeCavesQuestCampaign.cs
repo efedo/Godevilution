@@ -107,7 +107,7 @@ public partial class SessionAcceptance
                 $"L{level} did not place quest item {stableId}.", 5);
             var drop = item!;
             var spot = new ObjectSnapshot { LevelId = level, PositionX = drop.PositionX, PositionY = drop.PositionY };
-            await MoveAdjacentToNativePosition(main, _ => spot, level == 0 ? null : ResolveObstruction(main, spot), pickup: true);
+            await MoveAdjacentToNativePosition(main, _ => spot, level == 0 ? null : ResolveObstruction(main, spot, pickup: true), pickup: true);
             var sequence = main.ObservedLastQueuedSequence;
             await ClickWorld(main, spot.PositionX, spot.PositionY);
             await AcceptedAndSettled(main, sequence, $"Pick up quest item {stableId}");

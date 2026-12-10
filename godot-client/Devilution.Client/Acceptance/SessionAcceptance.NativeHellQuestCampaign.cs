@@ -169,7 +169,7 @@ public partial class SessionAcceptance
             var drop = item!;
             var spot = new ObjectSnapshot { LevelId = level, PositionX = drop.PositionX, PositionY = drop.PositionY };
             await WithNativeObjectRecoveryAsync(main, directory, () => MoveAdjacentToNativePosition(main, _ => spot,
-                ResolveObstruction(main, spot), pickup: true, requireVisiblePickup: true));
+                ResolveObstruction(main, spot, pickup: true), pickup: true, requireVisiblePickup: true));
             await ClickNativeQuestItemLabelAsync(main, drop.EntityId, $"Pick up Hell quest item {stableId}");
             Require(Hero().Inventory.Count(value => value.State.StableItemId == stableId && value.ItemSeed == drop.ItemSeed) == 1
                 && !NativePickedUpItemIdentity.IsOnFloor(Snapshot(), drop.ItemSeed, stableId),

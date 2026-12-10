@@ -74,6 +74,17 @@ internal static class NativeRouteHealingPolicy
         // command lead. Quiet/closing packs retain the ordinary 2/3 threshold.
         var meleePressure = player.LevelId is > 0 and <= 8 && player.Life > 0 && activeSwing && adjacentThreats >= 3
             && (long)player.Life * 4 <= (long)player.LifeMaximum * 3;
-        return acidPressure || meleePressure || ThresholdReached(player, progressionCombatFloor, adjacentThreats != 0);
+        return acidPressure || meleePressure || HellPackPressure(player, adjacentThreats)
+            || ThresholdReached(player, progressionCombatFloor, adjacentThreats != 0);
     }
+
+    /**
+     * Two or more Hell melee attackers can take most of the Warrior's life inside one potion command
+     * lead (Betrayer L14: 61% to dead; Diablo L14: five adjacent attackers, full to 0.4%). A potion applied
+     * after death is refused, as natively, so the margin grows with the number of attackers in reach.
+     */
+    internal static bool HellPackPressure(PlayerSnapshot player, int adjacentThreats)
+        => NativeHellTravelPolicy.Applies(player.LevelId) && player.Life > 0 && player.LifeMaximum > 0
+            && adjacentThreats >= 2
+            && (long)player.Life * 100 <= (long)player.LifeMaximum * (adjacentThreats >= 3 ? 85 : 75);
 }

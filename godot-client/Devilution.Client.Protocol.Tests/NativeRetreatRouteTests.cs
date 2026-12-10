@@ -771,6 +771,91 @@ public sealed class NativeRetreatRouteTests
         Assert.Null(new NativeRetreatRoute().Choose(scene, minimumLevel: start));
     }
 
+    [Fact]
+    public async Task AnEscapeSealedByAVisibleBlockerClosesInAndFightsInsteadOfStopping()
+    {
+        // qm4 Leoric L3->L2 and Hell seed 1 L12->L11: visible actors sealed every stair route,
+        // nobody was adjacent, and transit stopped with "no reachable route".
+        var scene = Scene(3);
+        Exit(scene, 1, 2, 12, 8);
+        var player = scene.Players.Single();
+        var geometry = scene.LevelGeometry.Single();
+        for (var y = 1; y < 19; y++) {
+            if (y == 8) continue;
+            for (var x = 1; x < 29; x++) geometry.BlockedCells.Add(y * 30 + x);
+        }
+        var monster = new MonsterSnapshot { EntityId = 10, LevelId = 3, Alive = true, HitPoints = 2, PositionX = 7, PositionY = 8 };
+        scene.Monsters.Add(monster);
+        var route = new NativeRetreatRoute();
+        Assert.Null(route.Choose(scene, 2));
+        var fights = 0;
+        Task<bool> ClearAdjacent()
+        {
+            if (NativeCavesExitDefense.Target(scene, player, true) != monster.EntityId) return Task.FromResult(false);
+            fights++;
+            monster.Alive = false;
+            return Task.FromResult(true);
+        }
+        var arrived = await route.WalkAsync(() => scene, () => Task.CompletedTask, cell => {
+            Assert.True(monster.Alive || cell.X > 6);
+            (player.PositionX, player.PositionY) = cell;
+            if (cell == (12, 8)) player.LevelId = 2;
+            return Task.CompletedTask;
+        }, ClearAdjacent, 2, waitForPassage: _ => Task.CompletedTask);
+        Assert.Equal(2U, arrived);
+        Assert.Equal(1, fights);
+    }
+
+    [Fact]
+    public async Task ASealedEscapeFightsItsAdjacentAttackerBeforeClosingIn()
+    {
+        var scene = Scene(11);
+        Exit(scene, 1, 10, 12, 8);
+        var player = scene.Players.Single();
+        (player.PositionX, player.PositionY) = (5, 8);
+        var geometry = scene.LevelGeometry.Single();
+        for (var y = 1; y < 19; y++) {
+            if (y == 8) continue;
+            for (var x = 1; x < 29; x++) geometry.BlockedCells.Add(y * 30 + x);
+        }
+        var pursuer = new MonsterSnapshot { EntityId = 10, LevelId = 11, Alive = true, HitPoints = 2, PositionX = 4, PositionY = 8 };
+        var sealer = new MonsterSnapshot { EntityId = 11, LevelId = 11, Alive = true, HitPoints = 2, PositionX = 9, PositionY = 8 };
+        scene.Monsters.Add(pursuer);
+        scene.Monsters.Add(sealer);
+        var route = new NativeRetreatRoute();
+        Assert.Null(route.Choose(scene, 10));
+        Assert.NotEmpty(route.Choose(scene, 10, approachBlockedStair: true)!.Path);
+        var fights = new List<uint>();
+        Task<bool> ClearAdjacent()
+        {
+            if (NativeCavesExitDefense.Target(scene, player, true) is not { } target) return Task.FromResult(false);
+            fights.Add(target);
+            scene.Monsters.Single(monster => monster.EntityId == target).Alive = false;
+            return Task.FromResult(true);
+        }
+        var arrived = await route.WalkAsync(() => scene, () => Task.CompletedTask, cell => {
+            Assert.False(pursuer.Alive); // The adjacent attacker is fought before any closing step.
+            (player.PositionX, player.PositionY) = cell;
+            if (cell == (12, 8)) player.LevelId = 10;
+            return Task.CompletedTask;
+        }, ClearAdjacent, 10, waitForPassage: _ => Task.CompletedTask);
+        Assert.Equal(10U, arrived);
+        Assert.Equal(new uint[] { 10, 11 }, fights);
+    }
+
+    [Fact]
+    public async Task AnEscapeWhoseStairIsWalledOffStillReportsNoReachableRoute()
+    {
+        var scene = Scene(3);
+        Exit(scene, 1, 2, 12, 8);
+        var geometry = scene.LevelGeometry.Single();
+        for (var y = 1; y < 19; y++) geometry.BlockedCells.Add(y * 30 + 10);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => new NativeRetreatRoute().WalkAsync(() => scene,
+            () => Task.CompletedTask, _ => throw new InvalidOperationException("No walk through a wall"),
+            () => Task.FromResult(false), 2));
+        Assert.Contains("Native transit has no reachable route on L3 to L2", error.Message);
+    }
+
     private static Snapshot Scene(uint level)
     {
         var scene = new Snapshot();

@@ -129,7 +129,35 @@ public partial class SessionAcceptance
                 }
             }
             combatAttempts++;
-            await AttackNativeWarriorTargetAsync(main, depth, target.EntityId, NativeWarriorAttacksPerFloor);
+            var (_, attacks) = await AttackNativeWarriorTargetAsync(main, depth, target.EntityId, NativeWarriorAttacksPerFloor);
+            var after = main.ObservedSnapshot!;
+            var boss = after.Monsters.FirstOrDefault(monster => monster.LevelId == depth && monster.Alive
+                && monster.HasNativeUniqueType && monster.NativeUniqueType == unique);
+            if (!NativeObjectApproachPath.NeedsUniqueApproach(after.Players.Single(), boss, attacks)) continue;
+            // Melee pursuit only follows visible actors over its own blocked-cell map. Walk the ordinary
+            // object route to the unique's current tile, clearing route blockers and opening route doors.
+            GD.Print($"Native L{depth} unique {unique} drew no swing on attempt {combatAttempts}; approaching it at "
+                + $"({boss!.PositionX},{boss.PositionY}) by ordinary walk.");
+            await ApproachNativeCampaignUniqueAsync(main, depth, unique);
+        }
+    }
+
+    private async Task ApproachNativeCampaignUniqueAsync(Main main, uint depth, uint unique)
+    {
+        ObjectSnapshot Spot(Snapshot snapshot)
+        {
+            var player = snapshot.Players.Single();
+            // A unique that died or left reach during the walk ends it at the hero's own tile.
+            return snapshot.Monsters.FirstOrDefault(monster => monster.LevelId == depth && monster.Alive
+                    && monster.HasNativeUniqueType && monster.NativeUniqueType == unique) is { } target
+                ? new ObjectSnapshot { LevelId = depth, PositionX = target.PositionX, PositionY = target.PositionY }
+                : new ObjectSnapshot { LevelId = player.LevelId, PositionX = player.PositionX, PositionY = player.PositionY };
+        }
+        var spot = Spot(main.ObservedSnapshot!);
+        try {
+            await MoveAdjacentToNativePosition(main, Spot, ResolveObstruction(main, spot, pickup: true), pickup: true);
+        } catch (NativeObjectApproachUnavailableException unavailable) {
+            GD.Print($"Native L{depth} unique {unique} approach unavailable: {unavailable.Message}");
         }
     }
 
@@ -140,10 +168,10 @@ public partial class SessionAcceptance
         if (!Door().MissilePassable) {
             var sequence = main.ObservedLastQueuedSequence;
             await ClickWorld(main, door.PositionX, door.PositionY);
-            await AcceptedObjectOperationAndSettled(main, sequence, door.EntityId, "Open the Cathedral approach door");
+            await AcceptedObjectOperationAndSettled(main, sequence, door.EntityId, "Open the native approach door");
         }
-        Require(Door().MissilePassable, $"The native Cathedral approach door {door.EntityId} did not open.");
-        GD.Print($"Native Warrior opened Cathedral door {door.EntityId} at ({door.PositionX},{door.PositionY}) toward {objective}.");
+        Require(Door().MissilePassable, $"The native L{door.LevelId} approach door {door.EntityId} did not open.");
+        GD.Print($"Native Warrior opened L{door.LevelId} door {door.EntityId} at ({door.PositionX},{door.PositionY}) toward {objective}.");
     }
 
     private async Task CompleteBannerForCatacombsDescentAsync(Main main)
@@ -224,19 +252,13 @@ public partial class SessionAcceptance
             $"Unique {unique} never offered speech {nextSpeech} after the Warrior left its sight.", 10);
     }
 
-    private Func<bool, Task<bool>> ResolveObstruction(Main main, ObjectSnapshot spot, bool openDoors = true) => async blocked => {
+    private Func<bool, Task<bool>> ResolveObstruction(Main main, ObjectSnapshot spot, bool openDoors = true, bool pickup = false) => async blocked => {
         if (!blocked) return false;
         var snapshot = main.ObservedSnapshot!;
         var geometry = DepthGeometry(main, spot.LevelId);
-        var door = openDoors ? snapshot.Objects.Where(item => item.LevelId == spot.LevelId
-            && (item.CathedralDoor is not null || item.NativeObjectId is 74 or 75) && !item.MissilePassable
-            && NativeObjectApproachPath.Find(snapshot, geometry, item) is not null)
-            .OrderBy(item => NativeDistance(item.PositionX, item.PositionY, spot.PositionX, spot.PositionY)).FirstOrDefault() : null;
-        if (door is not null) {
-            await MoveAdjacentToNativePosition(main, _ => door);
-            var sequence = main.ObservedLastQueuedSequence;
-            await ClickWorld(main, door.PositionX, door.PositionY);
-            await AcceptedObjectOperationAndSettled(main, sequence, door.EntityId, "Open the door on the quest approach");
+        // Open only a closed door on the route; an interrupted step must not detour to the nearest unrelated door.
+        if (openDoors && NativeObjectApproachPath.ApproachDoor(snapshot, geometry, spot, pickup) is { } door) {
+            await OpenNativeCathedralApproachDoorAsync(main, door, "the quest approach");
             return true;
         }
         if (NativeObjectApproachPath.FirstRouteBlocker(snapshot, geometry, spot.PositionX, spot.PositionY) is not { DialogueMessageId: 0 } monster)

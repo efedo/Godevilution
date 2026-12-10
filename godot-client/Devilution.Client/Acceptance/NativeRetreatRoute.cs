@@ -250,6 +250,20 @@ internal sealed class NativeRetreatRoute
             var position = (player.PositionX, player.PositionY);
             if (failedFrom != position) failedFirstSteps.Clear();
             var plan = Choose(snapshot, destination, approachBlockedStair: approachBlockedStair, failedFirstSteps: failedFirstSteps);
+            // Visible actors can seal every route to the stair. Fight an adjacent blocker first; if that makes
+            // no progress, close in on the occupied corridor through the terrain so its blockers become adjacent.
+            // A caller that owns its own stair approach (allowStairApproach) still receives null.
+            var approaching = approachBlockedStair;
+            if (plan is null && !approachBlockedStair && !allowStairApproach) {
+                if (NativeCavesExitDefense.Target(snapshot, player, true) is not null && await clearBlocker()) {
+                    failedFirstSteps.Clear();
+                    continue;
+                }
+                if (Choose(snapshot, destination, approachBlockedStair: true, failedFirstSteps: failedFirstSteps) is { } approach) {
+                    plan = approach;
+                    approaching = true;
+                }
+            }
             if (visited.Add(position) || plan is { ReachesExit: true } && plan.Path.Count < shortest) stalled = 0;
             else stalled++;
             if (plan is { ReachesExit: true }) shortest = Math.Min(shortest, plan.Path.Count);
@@ -285,7 +299,7 @@ internal sealed class NativeRetreatRoute
             var after = observe(); var current = after.Players.Single();
             // An accepted path can still be interrupted before taking its first step.
             if (current.LevelId == origin && (current.PositionX, current.PositionY) == position) {
-                if (approachBlockedStair) {
+                if (approaching) {
                     failedFrom = position;
                     failedFirstSteps.Add(plan.Path[0]);
                 } else if (NativeCavesExitDefense.Target(after, current, true) is not null) {

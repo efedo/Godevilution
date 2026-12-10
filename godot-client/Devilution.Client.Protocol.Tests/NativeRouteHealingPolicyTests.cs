@@ -149,6 +149,24 @@ public sealed class NativeRouteHealingPolicyTests
         Assert.False(NativeRouteHealingPolicy.ThresholdReachedInSnapshot(snapshot, false));
     }
 
+    [Theory]
+    [InlineData(14U, 1, 11000, false)]
+    [InlineData(14U, 2, 11616, true)]
+    [InlineData(14U, 2, 11617, false)]
+    [InlineData(14U, 3, 13164, true)]
+    [InlineData(14U, 5, 13165, false)]
+    [InlineData(8U, 3, 11000, false)]
+    public void HellPacksInReachRaiseTheHealingMarginBeforeThePotionLead(uint level, int attackers, int life, bool due)
+    {
+        // qm4 Betrayer and Diablo: L14 packs killed the Warrior before a potion queued at 25% or 0.4% applied.
+        var snapshot = new Snapshot();
+        snapshot.Players.Add(new PlayerSnapshot { LevelId = level, PositionX = 20, PositionY = 20, Life = life, LifeMaximum = 15488 });
+        foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1) }.Take(attackers))
+            snapshot.Monsters.Add(new MonsterSnapshot { LevelId = level, Alive = true, PositionX = 20 + dx, PositionY = 20 + dy });
+        Assert.Equal(due, NativeRouteHealingPolicy.HellPackPressure(snapshot.Players[0], attackers));
+        Assert.Equal(due, NativeRouteHealingPolicy.ThresholdReachedInSnapshot(snapshot, false));
+    }
+
     private static PlayerSnapshot Player(uint level, int life)
         => new() { LevelId = level, Life = life, LifeMaximum = 14464 };
 }

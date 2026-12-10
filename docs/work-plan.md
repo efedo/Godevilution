@@ -207,9 +207,8 @@ D1 and Q1–Q8 are merged and reviewed. Native New Game enables all 16 base ques
 
 The Town quest journey passes. After three fix passes the other quest journeys still stop before completion. These are recorded, not looped on:
 
-- Bot routing: no walk path in Caves (41,50); no transit route from L12 to L11 (Hell seed 1) or L3 to L2 (Leoric).
-- Bot combat: an L2 unique (Cathedral seed 0) and an L13 unique (Hell seed 0) survive five attempts; cardinal chest approaches do not settle (Cathedral seed 1, Catacombs) or end in death (Chamber of Bone).
-- Bot survival: refused healing at low life on the Betrayer and Diablo routes. The Betrayer run also ended in a Godot access violation, as Cathedral seed 0 did earlier, with no native stack.
+- Bot fixes awaiting the quest rerun (batch q-bot): Caves (41,50) was a detour to an unrelated door, now only route doors open; actor-sealed L3->L2 and L12->L11 transits close in and fight; uniques that drew no swing (Butcher, Warlord) are re-approached by ordinary walk; L4 sign-chamber approaches fight back and heal while walking instead of waiting for Stand.
+- Bot survival: the Betrayer and Diablo potions were refused because the Warrior was already dead when they applied (native behaviour), after L14 packs took the Warrior from above its healing threshold to death within about one 200 Hz command lead. Hell packs now raise the healing margin (75%/85% with two/three or more attackers in reach); deaths may remain, and the Hell section journey must be watched for earlier potion-budget retreats. The Betrayer run also ended in a Godot access violation, as Cathedral seed 0 did earlier, with no native stack.
 - Hell seed 0: the cold-resume check now uses the restored command cursor; the live rerun stops earlier, at the L13 unique.
 - Poisoned Water: Catacombs quest 3014 did not show message 41 because campaign quest lines carried no text. Fixed (q-crash); awaits the journey rerun.
 - The Godot access violations (2026-11-22 06:14, 07:24, 09:32) share one faulting address in the Godot executable; the logs and code do not identify the call. A minidump is needed.
