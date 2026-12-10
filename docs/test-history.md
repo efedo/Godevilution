@@ -9,6 +9,10 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-09 — Quest bot and campaign dialogue
+
+Master `00ddfd795`. Unit suites (default tier): client 3,719, Diablo 4,581, server 2,193, no failures.
+The Town smoke and the Town quest journey passed at 200 Hz; the other eleven quest journeys stopped early, as listed in [quest journey limitations](work-plan.md#quest-journey-limitations). No Godot crash occurred.
 ### 2026-11-22 — Quest New Game seeds and art follow-up
 
 Master `5a366db49`, setup schema 26. Unit suites: client 3,741, Diablo 4,826 and server 2,427, with load-sensitive tests passing in isolation; a Barbarian Rage fixture race (ambient combat before the cast) was fixed and passed 10 fresh-process runs.

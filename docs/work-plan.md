@@ -205,14 +205,14 @@ D1 and Q1–Q8 are merged and reviewed. Native New Game enables all 16 base ques
 
 ### Quest journey limitations
 
-The Town quest journey passes. After three fix passes the other quest journeys still stop before completion. These are recorded, not looped on:
+The Town quest journey passes. The 2026-12-09 rerun on `00ddfd795` (bot batch q-bot and campaign dialogue q-crash merged) still stopped the other eleven; these are recorded, not looped on:
 
-- Bot fixes awaiting the quest rerun (batch q-bot): Caves (41,50) was a detour to an unrelated door, now only route doors open; actor-sealed L3->L2 and L12->L11 transits close in and fight; uniques that drew no swing (Butcher, Warlord) are re-approached by ordinary walk; L4 sign-chamber approaches fight back and heal while walking instead of waiting for Stand.
-- Bot survival: the Betrayer and Diablo potions were refused because the Warrior was already dead when they applied (native behaviour), after L14 packs took the Warrior from above its healing threshold to death within about one 200 Hz command lead. Hell packs now raise the healing margin (75%/85% with two/three or more attackers in reach); deaths may remain, and the Hell section journey must be watched for earlier potion-budget retreats. The Betrayer run also ended in a Godot access violation, as Cathedral seed 0 did earlier, with no native stack.
-- Hell seed 0: the cold-resume check now uses the restored command cursor; the live rerun stops earlier, at the L13 unique.
-- Poisoned Water: Catacombs quest 3014 did not show message 41 because campaign quest lines carried no text. Fixed (q-crash); awaits the journey rerun.
-- The Godot access violations (2026-11-22 06:14, 07:24, 09:32) share one faulting address in the Godot executable; the logs and code do not identify the call. A minidump is needed.
-
+- Speech: Cathedral seed 0 (Gharbad line 145) and Catacombs (Snotspill line 22) no longer settle their speak command. Campaign quest lines gained native text and speech in q-crash, so check the speak/close flow first.
+- Routing: no ordinary walk path to Caves (40,33); the Leoric stair approach queued an unrelated action; Cathedral seed 1 could not reach L4 in 16 attempts.
+- Combat: Poisoned Water melee pursuit exceeded 80 chase commands; Hell seeds 0 and 1 and the Betrayer route still die on L13.
+- Healing: the Chamber of Bone route-healing step did not finish; the Diablo journey healed (7974 to 15488) but its exact potion was not consumed (1 to 1).
+- Hell packs raise the healing margin (75%/85% with two/three or more attackers); watch the Hell section journey for earlier potion-budget retreats.
+- The Godot access violations (2026-11-22 06:14, 07:24, 09:32) share one faulting address in the Godot executable. Quest journeys now set the .NET minidump variables; the rerun did not crash.
 ### Open items
 
 - Quest journey limitations above, starting with bot combat and chest approaches.
