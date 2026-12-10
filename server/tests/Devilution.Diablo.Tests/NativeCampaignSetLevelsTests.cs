@@ -165,8 +165,14 @@ public sealed class NativeCampaignSetLevelsTests
         player.CurrentAction = null;
         player.CombatMode = DiabloPlayerCombatMode.Stand;
         player.CombatModeEndTick = 0;
-        Assert.Contains(sim.Execute(player, new DiabloTalkToTownerIntent(1), tick, [player]).Events,
-            value => value.MessageId == 41 && value.QuestId == AuthoritativeNativeCampaign.PoisonedWater);
+        var reward = sim.Execute(player, new DiabloTalkToTownerIntent(1), tick, [player]).Events;
+        Assert.Contains(reward, value => value.MessageId == 41 && value.QuestId == AuthoritativeNativeCampaign.PoisonedWater);
+        // towners.cpp TalkToHealer: InitQTextMsg(TEXT_POISON5) shows the native line, not a numeric placeholder.
+        var published = Assert.Single(DiabloProtocolMapper.ToProtocolEventBatch(reward, player.EntityId, tick,
+            sim.DialogueMessages)!.Events, value => value.Dialogue?.MessageId == 41).Dialogue;
+        Assert.True(sim.DialogueMessages!.TryGet(41, out var poison));
+        Assert.Equal("TEXT_POISON5", poison.Symbol);
+        Assert.StartsWith("What's that you say - the mere presence of the demons", published.Text, StringComparison.Ordinal);
         Assert.Single(world.WorldItems.Values, value => value.LevelId == 0 && value.State.ItemIndex == 11);
         _ = sim.Execute(player, new DiabloTalkToTownerIntent(1), tick, [player]);
         Assert.Single(world.WorldItems.Values, value => value.LevelId == 0 && value.State.ItemIndex == 11);

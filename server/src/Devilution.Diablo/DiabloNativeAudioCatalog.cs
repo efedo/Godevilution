@@ -48,16 +48,41 @@ internal static partial class DiabloNativeAudioCatalog
     // Fill the runtime message catalog from the ordered native table so the same row owns text and speech.
     internal static AuthoritativeDialogueMessageCatalog? IncludeTownGreetings(
         AuthoritativeDialogueMessageCatalog? authored, AuthoritativeTownerGreetingCatalog? greetings)
-    {
-        if (greetings is null) return authored;
+        => greetings is null ? authored : IncludeNativeRows(authored, greetings.Definitions
+            .Where(greeting => greeting.LevelId == AuthoritativeNativeTownCatalog.TownLevelId)
+            .Select(greeting => greeting.MessageId).Distinct());
 
+    // A native campaign's towner, object and monster quest lines all go through InitQTextMsg,
+    // which takes text and speech from this table (for example TEXT_POISON5 when Pepin gives the ring).
+    // Campaign events carry native _speech_id values, so the native row wins wherever an authored
+    // row uses a different symbol at that id (the base pack numbers some Banner and book lines differently).
+    internal static AuthoritativeDialogueMessageCatalog IncludeNativeQuestDialogue(AuthoritativeDialogueMessageCatalog? authored)
+    {
+        var rows = DialogueTable.Value.Rows;
+        var native = new Dictionary<int, AuthoritativeDialogueMessage>();
+        for (var id = 1; id < rows.Count; id++) {
+            var text = Optional(rows[id], "txtstr");
+            if (!string.IsNullOrWhiteSpace(text))
+                native.Add(id, new(id, rows[id].Required("txtstrid"), text.Replace("\\n", "\n", StringComparison.Ordinal)));
+        }
+        var nativeSymbols = native.Values.ToDictionary(row => row.Symbol, row => row.MessageId, StringComparer.Ordinal);
+        var kept = (authored?.Definitions ?? []).Where(row => native.TryGetValue(row.MessageId, out var line)
+            ? line.Symbol == row.Symbol
+            : !nativeSymbols.ContainsKey(row.Symbol)).ToArray();
+        var keptIds = kept.Select(row => row.MessageId).ToHashSet();
+        return new(kept.Concat(native.Values.Where(row => !keptIds.Contains(row.MessageId))));
+    }
+
+    // Authored rows win; native rows without text or with an already-authored symbol are skipped.
+    private static AuthoritativeDialogueMessageCatalog? IncludeNativeRows(
+        AuthoritativeDialogueMessageCatalog? authored, IEnumerable<int> ids)
+    {
         var rows = DialogueTable.Value.Rows;
         var definitions = authored?.Definitions ?? [];
         var symbols = definitions.Select(message => message.Symbol).ToHashSet(StringComparer.Ordinal);
         var missing = new List<AuthoritativeDialogueMessage>();
-        foreach (var id in greetings.Definitions.Where(greeting => greeting.LevelId == AuthoritativeNativeTownCatalog.TownLevelId)
-            .Select(greeting => greeting.MessageId).Distinct()) {
-            if (id >= rows.Count || authored?.TryGet(id, out _) == true)
+        foreach (var id in ids) {
+            if (id <= 0 || id >= rows.Count || authored?.TryGet(id, out _) == true)
                 continue;
 
             var symbol = rows[id].Required("txtstrid");

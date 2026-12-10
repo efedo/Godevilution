@@ -146,6 +146,25 @@ public sealed class NativeGameplayAudioTests
         Assert.Empty(audible.World.DrainNativeAudio(hero.EntityId));
     }
 
+    [Fact]
+    public void CampaignShrineMessagesStayUnvoiced()
+    {
+        // objects.cpp OperateShrine uses InitDiabloMsg (EMSG numbering, no speech), even when the
+        // campaign catalog holds a textdat line with the same number (Eerie 25 is TEXT_VILE3).
+        var fixture = new NativeShrineTestFixture(5, 13);
+        var catalog = DiabloNativeAudioCatalog.IncludeNativeQuestDialogue(null);
+        Assert.True(catalog.TryGet(25, out _));
+        typeof(DiabloSimulation).GetField("<DialogueMessages>k__BackingField",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(fixture.Simulation, catalog);
+        var hero = Player(fixture, 5, 1);
+        fixture.World.EnableNativeAudio();
+        var result = fixture.Simulation.Execute(hero, new DiabloOperateObjectIntent(NativeShrineTestFixture.ShrineEntityId), 1, [hero]);
+        Assert.True(result.Succeeded);
+        Assert.Contains(result.Events, value => value.Kind == DiabloGameplayEventKind.Dialogue && value.MessageId == 25 && value.Text.Length > 0);
+        var cue = Assert.Single(fixture.World.DrainNativeAudio(hero.EntityId));
+        Assert.StartsWith("sfx/OperateShrine", cue.SoundId, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("Firebolt", "SpellFirebolt", "SpellFireHit")]
     [InlineData("Fireball", "SpellFirebolt", "SpellFireHit")]

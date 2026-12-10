@@ -12,6 +12,7 @@ contracts stay in their existing guides.
 
 - Agent rules add a tiered test schedule (focused checks per batch, full suites per merge, live Godot runs only at milestones) and disk hygiene: temporary and staging data must be deleted after every run.
 - Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
+- Native quest campaigns publish InitQTextMsg text and speech for every quest line from the native text table, so Pepin's Ring of Truth reward shows TEXT_POISON5 instead of a numeric placeholder.
 
 ## 2026-11-22
 

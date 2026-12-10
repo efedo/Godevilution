@@ -41,7 +41,8 @@ public sealed partial class DiabloSimulation
             return;
         var recipient = player.EntityId;
         foreach (var dialogue in events) {
-            if (dialogue.Kind != DiabloGameplayEventKind.Dialogue
+            // Events with their own text (shrines, objects.cpp InitDiabloMsg) use EMSG numbering and have no speech.
+            if (dialogue.Kind != DiabloGameplayEventKind.Dialogue || !string.IsNullOrEmpty(dialogue.Text)
                 || !DialogueMessages.TryGet(dialogue.MessageId, out var message))
                 continue;
 

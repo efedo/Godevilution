@@ -211,7 +211,8 @@ The Town quest journey passes. After three fix passes the other quest journeys s
 - Bot combat: an L2 unique (Cathedral seed 0) and an L13 unique (Hell seed 0) survive five attempts; cardinal chest approaches do not settle (Cathedral seed 1, Catacombs) or end in death (Chamber of Bone).
 - Bot survival: refused healing at low life on the Betrayer and Diablo routes. The Betrayer run also ended in a Godot access violation, as Cathedral seed 0 did earlier, with no native stack.
 - Hell seed 0: the cold-resume check now uses the restored command cursor; the live rerun stops earlier, at the L13 unique.
-- Poisoned Water: Catacombs quest 3014 did not show message 41.
+- Poisoned Water: Catacombs quest 3014 did not show message 41 because campaign quest lines carried no text. Fixed (q-crash); awaits the journey rerun.
+- The Godot access violations (2026-11-22 06:14, 07:24, 09:32) share one faulting address in the Godot executable; the logs and code do not identify the call. A minidump is needed.
 
 ### Open items
 

@@ -1140,6 +1140,8 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
             (itemCatalog?.Definitions ?? [])
                 .Select(item => item.ItemActionMessageId));
 
+        if (campaign is not null)
+            dialogueMessages = DiabloNativeAudioCatalog.IncludeNativeQuestDialogue(dialogueMessages);
         if (campaign?.UsesBetrayer == true)
             dialogueMessages = DiabloNativeAudioCatalog.WithBetrayerDialogue(dialogueMessages);
 
