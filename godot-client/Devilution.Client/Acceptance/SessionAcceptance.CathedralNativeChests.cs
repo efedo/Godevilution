@@ -419,7 +419,7 @@ public partial class SessionAcceptance
             // Quest chambers are full of attackers. Strike back from the current tile while hurt instead of
             // walking on through hit recovery; each fight still consumes one of this loop's bounded attempts.
             if (nativeQuestTactics && nativeWarriorTiming is null && !nativeCavesCombatRecovery.IsEscaping
-                && questFights < NativeQuestApproachFights && NativeObjectApproachPath.QuestFightTarget(snapshot, player) is { } attacker) {
+                && questFights < NativeQuestApproachFights && NativeQuestFightBack.Target(snapshot, player) is { } attacker) {
                 questFights++;
                 GD.Print($"Native L{player.LevelId} quest approach: fighting back at ({player.PositionX},{player.PositionY}) before stepping.");
                 // Strike the selector's hostile neighbour, never an adjacent quest talker.

@@ -600,7 +600,7 @@ public sealed class NativeObjectApproachTests
         case "minion": monster.IsPlayerMinion = true; break;
         case "dead": player.Life = 0; break;
         }
-        Assert.Equal(fight, NativeObjectApproachPath.FightBeforeQuestStep(scene, player));
+        Assert.Equal(fight, NativeQuestFightBack.BeforeStep(scene, player));
     }
 
     [Fact]
@@ -611,12 +611,12 @@ public sealed class NativeObjectApproachTests
         var talker = new MonsterSnapshot { EntityId = 151199800, LevelId = 4, Alive = true, PositionX = 45, PositionY = 79,
             HitPoints = 1, DialogueMessageId = 20 };
         var scene = new Snapshot { Players = { player }, Monsters = { talker } };
-        Assert.Null(NativeObjectApproachPath.QuestFightTarget(scene, player));
-        Assert.False(NativeObjectApproachPath.FightBeforeQuestStep(scene, player));
+        Assert.Null(NativeQuestFightBack.Target(scene, player));
+        Assert.False(NativeQuestFightBack.BeforeStep(scene, player));
         scene.Monsters.Add(new MonsterSnapshot { EntityId = 151199900, LevelId = 4, Alive = true, PositionX = 47, PositionY = 79, HitPoints = 10 });
-        Assert.Equal(151199900U, NativeObjectApproachPath.QuestFightTarget(scene, player));
+        Assert.Equal(151199900U, NativeQuestFightBack.Target(scene, player));
         talker.DialogueMessageId = 0;
-        Assert.Equal(151199800U, NativeObjectApproachPath.QuestFightTarget(scene, player)); // Hostile again: weakest first.
+        Assert.Equal(151199800U, NativeQuestFightBack.Target(scene, player)); // Hostile again: weakest first.
     }
 
     [Fact]

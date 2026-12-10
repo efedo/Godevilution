@@ -186,25 +186,6 @@ internal static class NativeObjectApproachPath
         return path is null ? null : FirstClosedDoorOnRoute(snapshot, geometry.LevelId, path);
     }
 
-    /**
-     * A quest approach fights back before its next step while it is being hurt by a selectable
-     * neighbour, rather than walking on through hit recovery without healing or striking.
-     */
-    internal static bool FightBeforeQuestStep(Snapshot snapshot, PlayerSnapshot player)
-        => QuestFightTarget(snapshot, player) is not null;
-
-    /** The attacked neighbour. A quest talker (DialogueMessageId != 0) speaks on click, so it is never chosen. */
-    internal static uint? QuestFightTarget(Snapshot snapshot, PlayerSnapshot player)
-    {
-        if (player.LevelId == 0 || player.Life <= 0 || player.Life >= player.LifeMaximum) return null;
-        if (snapshot.Monsters.All(monster => monster.DialogueMessageId == 0))
-            return NativeCavesExitDefense.Target(snapshot, player, routeBlocked: true);
-        var hostile = snapshot.Clone();
-        var talkers = hostile.Monsters.Where(monster => monster.DialogueMessageId != 0).ToArray();
-        foreach (var talker in talkers) hostile.Monsters.Remove(talker);
-        return NativeCavesExitDefense.Target(hostile, hostile.Players.Single(), routeBlocked: true);
-    }
-
     /** A quest walk step ends when its single-tile walk stops, including hit recovery after a strike. */
     internal static bool QuestStepEnded(PlayerSnapshot player)
         => player.CurrentAction?.Kind != PlayerActionKind.Move && !player.NativeWalkPathPending;

@@ -267,6 +267,29 @@ internal sealed record NativeCavesPackEncounter(uint Level, uint[] Entities, (in
         => Math.Max(Math.Abs((long)x - targetX), Math.Abs((long)y - targetY));
 }
 
+/** Quest approaches fight back against a hurting neighbour before their next step. */
+internal static class NativeQuestFightBack
+{
+    /**
+     * A quest approach fights back before its next step while it is being hurt by a selectable
+     * neighbour, rather than walking on through hit recovery without healing or striking.
+     */
+    internal static bool BeforeStep(Snapshot snapshot, PlayerSnapshot player)
+        => Target(snapshot, player) is not null;
+
+    /** The attacked neighbour. A quest talker (DialogueMessageId != 0) speaks on click, so it is never chosen. */
+    internal static uint? Target(Snapshot snapshot, PlayerSnapshot player)
+    {
+        if (player.LevelId == 0 || player.Life <= 0 || player.Life >= player.LifeMaximum) return null;
+        if (snapshot.Monsters.All(monster => monster.DialogueMessageId == 0))
+            return NativeCavesExitDefense.Target(snapshot, player, routeBlocked: true);
+        var hostile = snapshot.Clone();
+        var talkers = hostile.Monsters.Where(monster => monster.DialogueMessageId != 0).ToArray();
+        foreach (var talker in talkers) hostile.Monsters.Remove(talker);
+        return NativeCavesExitDefense.Target(hostile, hostile.Players.Single(), routeBlocked: true);
+    }
+}
+
 /** A blocked exit needs a hole in its adjacent pack, not another identical stair click. No chasing while fleeing. */
 internal static class NativeCavesExitDefense
 {
