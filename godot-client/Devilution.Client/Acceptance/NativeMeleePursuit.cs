@@ -466,6 +466,17 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         => monster.Alive && !monster.IsPlayerMinion && monster.LevelId == player.LevelId && IsAttackInRange(player, monster)
             && AuthoritativeTargetSelector.SelectMonsterTarget(snapshot, player.EntityId, monster.PositionX, monster.PositionY) == monster.EntityId;
 
+    // Native Fallen and Goat packs scatter and regroup. After a spent chase, hold this long for them to come back.
+    internal const double RegroupHoldSeconds = 3;
+
+    /** A regroup hold ends on any strikeable attacker, or after the hold in game ticks. */
+    internal static bool RegroupHoldEnded(Snapshot snapshot, ulong startTick)
+    {
+        var player = snapshot.Players.Single();
+        return player.Life <= 0 || snapshot.Tick >= startTick + AcceptanceTickBudget.Ticks(RegroupHoldSeconds)
+            || snapshot.Monsters.Any(monster => CanClickAttack(snapshot, player, monster));
+    }
+
     /** Input preparation can span render frames. Aim at the same actor's fresh, selectable tile. */
     internal static MonsterSnapshot? RefreshAttackAim(Snapshot snapshot, PlayerSnapshot player, uint target)
         => snapshot.Monsters.FirstOrDefault(monster => monster.EntityId == target && CanClickAttack(snapshot, player, monster));
@@ -522,3 +533,34 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
 }
 
 internal sealed class NativeMeleeChaseBudgetException(string message) : InvalidOperationException(message);
+
+/** Regroup holds after spent chases need a kill in between; an unreachable monster must not cycle hold and chase. */
+internal sealed class NativeRegroupBudget
+{
+    internal const int MaximumIdleRegroups = 3;
+    private readonly uint level;
+    private readonly HashSet<uint> dead;
+    private int alive;
+    internal int Idle { get; private set; }
+
+    internal NativeRegroupBudget(Snapshot initial, uint level)
+    {
+        this.level = level;
+        dead = NativeCavesCombatBudget.Dead(initial, level).ToHashSet();
+        alive = Alive(initial);
+    }
+
+    /** Records one spent chase; false once more than the limit follow each other without a kill. */
+    internal bool Allow(Snapshot snapshot)
+    {
+        var killed = false;
+        foreach (var entity in NativeCavesCombatBudget.Dead(snapshot, level)) killed |= dead.Add(entity);
+        var now = Alive(snapshot);
+        killed |= now < alive;
+        alive = now;
+        Idle = killed ? 1 : Idle + 1;
+        return Idle <= MaximumIdleRegroups;
+    }
+
+    private int Alive(Snapshot snapshot) => snapshot.Monsters.Count(monster => monster.LevelId == level && monster.Alive && !monster.IsPlayerMinion);
+}

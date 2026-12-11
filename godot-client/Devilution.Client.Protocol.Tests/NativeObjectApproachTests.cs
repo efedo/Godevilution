@@ -268,7 +268,8 @@ public sealed class NativeObjectApproachTests
         var geometry = new LevelGeometrySnapshot { LevelId = 5, Width = 7, Height = 7,
             StaticObjectBlockedCells = { 2 * 7 + 3, 4 * 7 + 3, 3 * 7 + 2, 3 * 7 + 4 } };
         var drop = new ObjectSnapshot { LevelId = 5, PositionX = 3, PositionY = 3 };
-        Assert.Null(NativeObjectApproachPath.Find(snapshot, geometry, drop));
+        // Native IsPlayerAdjacentToObject also accepts this diagonal once terrain seals every cardinal side.
+        Assert.Equal((2, 2), NativeObjectApproachPath.Find(snapshot, geometry, drop)![^1]);
         var path = NativeObjectApproachPath.Find(snapshot, geometry, drop, pickup: true);
         Assert.NotNull(path);
         Assert.Equal((2, 2), path![^1]);
@@ -649,6 +650,32 @@ public sealed class NativeObjectApproachTests
         Assert.False(NativeObjectApproachPath.NeedsUniqueApproach(player, unique, 0));
         unique.Alive = true; unique.LevelId = 3;
         Assert.False(NativeObjectApproachPath.NeedsUniqueApproach(player, unique, 0));
+    }
+
+    [Fact]
+    public void AnObjectWalledOnEveryCardinalSideIsOperatedFromADiagonal()
+    {
+        // qb1 Caves seed 0: the L9 Mushroom Patch at (40,33) fills (39..40,32..33); Caves walls closed its east and south sides.
+        var player = new PlayerSnapshot { EntityId = 1, LevelId = 9, PositionX = 44, PositionY = 37 };
+        var floor = new LevelGeometrySnapshot { LevelId = 9, Width = 112, Height = 112 };
+        var scene = new Snapshot { Players = { player }, LevelGeometry = { floor } };
+        var patch = new ObjectSnapshot { LevelId = 9, NativeObjectId = 94, PositionX = 40, PositionY = 33 };
+        floor.BlockedCells.Add(new[] { (39, 32), (40, 32), (39, 33), (40, 33), (41, 33), (40, 34) }
+            .Select(cell => cell.Item2 * floor.Width + cell.Item1));
+
+        var path = NativeObjectApproachPath.Find(scene, floor, patch)!;
+        var stop = path[^1];
+        Assert.Equal(1, Math.Abs(stop.X - 40));
+        Assert.Equal(1, Math.Abs(stop.Y - 33));
+        Assert.True(NativeObjectApproachPath.CanInteractFrom(player, floor, patch, stop.X, stop.Y, pickup: false, requireVisiblePickup: false));
+        Assert.True(NativeObjectApproachPath.CanInteractFrom(player, floor, patch, 41, 34, pickup: false, requireVisiblePickup: false));
+
+        // One open cardinal side keeps the ordinary cardinal approach.
+        floor.BlockedCells.Remove(33 * floor.Width + 41);
+        Assert.Equal((41, 33), NativeObjectApproachPath.Find(scene, floor, patch)![^1]);
+        Assert.False(NativeObjectApproachPath.CanInteractFrom(player, floor, patch, 41, 34, pickup: false, requireVisiblePickup: false));
+        // Pickups were already Chebyshev-adjacent, their own tile included.
+        Assert.True(NativeObjectApproachPath.CanInteractFrom(player, floor, patch, 40, 33, pickup: true, requireVisiblePickup: false));
     }
 
     private static Snapshot DoorShot()

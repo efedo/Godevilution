@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Devilution.Protocol.V1;
+using Godot;
 
 namespace Devilution.Client.Acceptance;
 
@@ -41,12 +42,25 @@ public partial class SessionAcceptance
                     && item.State.ItemIndex == 7 && item.State.UniqueId == 1), "Leoric did not drop the Undead Crown.");
             } else if (number == 4) {
                 var pursuit = new NativeMeleePursuit(identity.TickRateHz);
+                var regroups = new NativeRegroupBudget(main.ObservedSnapshot!, level);
                 for (var attempt = 0; attempt < 160 && !Quest().Completed; attempt++) {
                     if (!main.ObservedSnapshot!.Monsters.Any(value => value.LevelId == level && value.Alive && !value.IsPlayerMinion)) {
                         await Until(() => Quest().Completed, "The Poisoned Water cave did not purify after its last enemy died.");
                         break;
                     }
-                    var monster = await FindNativeMeleeTargetAsync(main, level, 80, preferredTarget: null, pursuit);
+                    MonsterSnapshot monster;
+                    try {
+                        monster = await FindNativeMeleeTargetAsync(main, level, 80, preferredTarget: null, pursuit);
+                    } catch (NativeMeleeChaseBudgetException chase) when (regroups.Allow(main.ObservedSnapshot!)) {
+                        // Fleeing Fallen spend every per-target chase; let the pack regroup, then chase afresh.
+                        GD.Print($"Poisoned Water: {chase.Message} Regroup {regroups.Idle}/{NativeRegroupBudget.MaximumIdleRegroups} since the last kill; holding at ({Player().PositionX},{Player().PositionY}) for the pack.");
+                        var hold = main.ObservedSnapshot!.Tick;
+                        await WaitForNativeDeepCombatAsync(main, "Poisoned Water regroup hold",
+                            reached: snapshot => NativeMeleePursuit.RegroupHoldEnded(snapshot, hold),
+                            seconds: NativeMeleePursuit.RegroupHoldSeconds + 10);
+                        pursuit = new NativeMeleePursuit(identity.TickRateHz);
+                        continue;
+                    }
                     await AttackNativeWarriorTargetAsync(main, level, monster.EntityId, NativeWarriorAttacksPerFloor);
                 }
                 Require(Geometry(level).NativeSetLevel?.PaletteVariant == 2, "Poisoned Water did not switch to its purified palette.");

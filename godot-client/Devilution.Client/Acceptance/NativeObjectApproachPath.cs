@@ -15,7 +15,27 @@ internal static class NativeObjectApproachPath
 
     internal static bool CanInteractFrom(PlayerSnapshot player, LevelGeometrySnapshot geometry,
         ObjectSnapshot target, int x, int y, bool pickup, bool requireVisiblePickup)
-        => IsInRange(x, y, target.PositionX, target.PositionY, pickup)
+        => CanInteractFrom(player, geometry, target, x, y, pickup, requireVisiblePickup,
+            !pickup && CardinalSidesSealed(geometry, target, TerrainBlocked(geometry)));
+
+    private static HashSet<int> TerrainBlocked(LevelGeometrySnapshot geometry)
+        => geometry.BlockedCells.Concat(geometry.StaticObjectBlockedCells).ToHashSet();
+
+    /**
+     * Native IsPlayerAdjacentToObject and the host accept any neighbouring tile. Cardinal sides stay preferred;
+     * a diagonal one is used only when terrain seals every cardinal side, as walls around a Caves Mushroom Patch can.
+     */
+    internal static bool CardinalSidesSealed(LevelGeometrySnapshot geometry, ObjectSnapshot target, HashSet<int> terrain)
+        => Offsets.All(offset => {
+            var x = target.PositionX + offset.X;
+            var y = target.PositionY + offset.Y;
+            return (uint)x >= geometry.Width || (uint)y >= geometry.Height || terrain.Contains(y * geometry.Width + x);
+        });
+
+    private static bool CanInteractFrom(PlayerSnapshot player, LevelGeometrySnapshot geometry,
+        ObjectSnapshot target, int x, int y, bool pickup, bool requireVisiblePickup, bool diagonal)
+        => IsInRange(x, y, target.PositionX, target.PositionY, pickup || diagonal)
+            && (pickup || x != target.PositionX || y != target.PositionY)
             && (!requireVisiblePickup || AuthoritativeNativeVisionVisibility.IsVisible(target.LevelId,
                 target.PositionX, target.PositionY, player.LevelId, geometry, x, y, player.LightRadius));
 
@@ -26,7 +46,8 @@ internal static class NativeObjectApproachPath
         bool preferCover = false, bool requireVisiblePickup = false)
     {
         var player = snapshot.Players.Single();
-        var blocked = geometry.BlockedCells.Concat(geometry.StaticObjectBlockedCells).ToHashSet();
+        var blocked = TerrainBlocked(geometry);
+        var diagonal = !pickup && CardinalSidesSealed(geometry, chest, blocked);
         foreach (var trigger in geometry.WarpTriggers)
             blocked.Add(trigger.TriggerY * geometry.Width + trigger.TriggerX);
         foreach (var door in snapshot.Objects.Where(value => value.LevelId == player.LevelId && IsSupportedClosedDoor(value))) {
@@ -54,7 +75,7 @@ internal static class NativeObjectApproachPath
             if (priority.Cost != distances[cell]) continue;
             var x = cell % geometry.Width;
             var y = cell / geometry.Width;
-            if (CanInteractFrom(player, geometry, chest, x, y, pickup, requireVisiblePickup)) {
+            if (CanInteractFrom(player, geometry, chest, x, y, pickup, requireVisiblePickup, diagonal)) {
                 var path = new List<(int X, int Y)>();
                 for (var cursor = cell; cursor != origin; cursor = parents[cursor])
                     path.Add((cursor % geometry.Width, cursor / geometry.Width));

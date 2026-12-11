@@ -107,12 +107,53 @@ internal sealed class NativeCavesCombatBudget(Snapshot initial, int supply, Acti
     private static long Life(MonsterSnapshot monster)
         => monster.HitPointsQ6 > 0 ? monster.HitPointsQ6 : (long)monster.HitPoints * 64;
 
-    private static IEnumerable<uint> Dead(Snapshot snapshot, uint level)
+    internal static IEnumerable<uint> Dead(Snapshot snapshot, uint level)
     {
         foreach (var corpse in snapshot.Corpses)
             if (corpse.LevelId == level) yield return corpse.EntityId;
         foreach (var monster in snapshot.Monsters)
             if (monster.LevelId == level && !monster.Alive && !monster.IsPlayerMinion) yield return monster.EntityId;
+    }
+}
+
+/**
+ * Stair travel attempts on a crowded floor: each one may clear a single blocker before the route is retried.
+ * An attempt that follows a kill on the floor or a new closest approach to the stairs is not counted as stalled.
+ */
+internal sealed class NativeTravelAttemptBudget(int stalledLimit, int totalLimit)
+{
+    private readonly HashSet<uint> dead = [];
+    private uint? level;
+    private long closest = long.MaxValue;
+    internal int Stalled { get; private set; }
+    internal int Total { get; private set; }
+    /** Completed attempts that made no progress, excluding the final check that ended the loop. */
+    internal int StalledAttempts => Stalled - (lastStalled ? 1 : 0);
+    private bool lastStalled;
+
+    internal bool Next(Snapshot snapshot, uint destination)
+    {
+        Total++;
+        var player = snapshot.Players.Single();
+        var progress = false;
+        if (level != player.LevelId) {
+            level = player.LevelId;
+            dead.Clear();
+            closest = long.MaxValue;
+            dead.UnionWith(NativeCavesCombatBudget.Dead(snapshot, player.LevelId));
+        } else {
+            foreach (var entity in NativeCavesCombatBudget.Dead(snapshot, player.LevelId)) progress |= dead.Add(entity);
+        }
+        var stair = snapshot.LevelGeometry.FirstOrDefault(value => value.LevelId == player.LevelId)?.WarpTriggers
+            .FirstOrDefault(value => value.Available && value.TargetLevelId == destination);
+        if (stair is not null) {
+            var distance = Math.Max(Math.Abs((long)player.PositionX - stair.TriggerX), Math.Abs((long)player.PositionY - stair.TriggerY));
+            progress |= closest != long.MaxValue && distance < closest;
+            closest = Math.Min(closest, distance);
+        }
+        lastStalled = !progress;
+        if (!progress) Stalled++;
+        return Stalled <= stalledLimit && Total <= totalLimit;
     }
 }
 

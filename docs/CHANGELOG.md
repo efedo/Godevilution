@@ -10,6 +10,7 @@ contracts stay in their existing guides.
 
 ## 2026-12-11
 
+- Quest journey bot: objects walled on every cardinal side (the L9 Mushroom Patch) are operated from a diagonal, as native allows; stair reveal walks track their own move; kills and closer approaches refund stair-travel attempts (cap 48); Poisoned Water holds for a regrouping pack after a spent chase (at most three holds without a kill); the Hell quest stage restocks potions and Town Portal scrolls first.
 - Quest journeys: the Cathedral, Catacombs and set-level runs get 360 s instead of 130 s, since fighting approaches used the whole budget. A run-deadline timeout now names the deadline instead of only the waiting step.
 - Quest-chamber healing waits for the applied potion, not for Stand. The potion check accepts an identical potion when a scroll's cast-frame consumption compacted the inventory under the click.
 

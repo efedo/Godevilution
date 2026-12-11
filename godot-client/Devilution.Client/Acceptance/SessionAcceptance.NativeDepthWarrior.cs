@@ -27,6 +27,8 @@ public partial class SessionAcceptance
     private static uint NativeWarriorFoughtFloor => NativeWarriorDeepestFloor;
     private const uint NativeWarriorTownWarpDepth = 5;
     private const int NativeWarriorTravelAttempts = 16;
+    // Kills and closer approaches refund attempts on crowded floors; this caps the whole stair walk.
+    private const int NativeWarriorTravelAttemptLimit = 48;
     private int nativeWarriorRouteCount;
     private readonly NativeCavesCombatRecovery nativeCavesCombatRecovery = new();
     // One-time evidence run: clear floors as a player would and record the Warrior entering each one.
@@ -453,7 +455,8 @@ public partial class SessionAcceptance
         NativeCavesPackEncounter? cavesEncounter = null;
         var routeBlocked = false;
         var wholePathRejected = false;
-        for (var attempt = 0; attempt < NativeWarriorTravelAttempts; attempt++) {
+        var attempts = new NativeTravelAttemptBudget(NativeWarriorTravelAttempts, NativeWarriorTravelAttemptLimit);
+        for (var attempt = 0; attempts.Next(main.ObservedSnapshot!, destination); attempt++) {
             try {
                 await CheckNativeJourneySafetyAsync(main, destination: destination);
                 // An interrupted walk can still finish on the trigger; let a pending transition land first.
@@ -594,7 +597,8 @@ public partial class SessionAcceptance
                     () => RetreatNativeWarriorToTownAsync(main, directory), () => RestockViaNativeTownPortalAsync(main));
             }
         }
-        throw new InvalidOperationException($"The Warrior could not reach level {destination} within {NativeWarriorTravelAttempts} attempts.");
+        throw new InvalidOperationException($"The Warrior could not reach level {destination} within {attempts.Total - 1} attempts "
+            + $"({attempts.StalledAttempts} without a kill or a closer approach).");
     }
 
     /** Already-stopped travel is stopped; reveal and hover can also finish a prior cancellation. */
@@ -625,9 +629,14 @@ public partial class SessionAcceptance
         var sequence = main.ObservedLastQueuedSequence;
         await ClickNativePlayfieldAsync(main, waypoint.X, waypoint.Y, walk: true);
         await Until(() => main.ObservedLastQueuedSequence > sequence, "Native stair approach did not queue its ordinary walk.", 5);
-        Require(main.ObservedQueuedCommandMatchesIntent(sequence + 1) && main.ObservedLastQueuedIntent == Command.IntentOneofCase.MoveRequested,
-            "Native stair approach queued an unrelated action.");
-        var receipt = await WaitForNativeDeepCombatAsync(main, "Native rejected-route approach", sequence + 1);
+        // A late generated-route step or a held-walk repeat can take sequence + 1; the click's own walk is the last one.
+        var walk = main.ObservedLastQueuedSequence;
+        if (main.ObservedLastQueuedIntent != Command.IntentOneofCase.MoveRequested) {
+            GD.Print($"Native L{player.LevelId} stair approach: the reveal click queued {main.ObservedLastQueuedIntent} at {walk}; retrying travel.");
+            await WaitForNativeDeepCombatAsync(main, "Native rejected-route approach", walk);
+            return;
+        }
+        var receipt = await WaitForNativeDeepCombatAsync(main, "Native rejected-route approach", walk);
         Require(receipt is not null && (Devilution.Client.Protocol.AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt)
             || receipt.Status == CommandStatus.Rejected && receipt.RejectReason is CommandRejectReason.NotAllowed or CommandRejectReason.InvalidTarget or CommandRejectReason.TooLate),
             $"Native stair approach failed: {receipt?.Status}/{receipt?.RejectReason}.");

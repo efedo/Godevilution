@@ -25,6 +25,8 @@ public partial class SessionAcceptance
         Require(hasWarlord || hasLachdanan, "The campaign did not select a Hell side quest.");
         if (previous is null) {
             Require(hero.LevelId == 0, "The Hell quest journey must start in Town.");
+            // Like the Betrayer stage: a full belt and Town Portal scrolls, so an L13 escape need not walk through packs.
+            await VisitNativeWarriorTownAsync(main);
             await Travel(13);
             var evidence = new HellQuestEvidence(0, 0, 0, 0);
             if (hasWarlord) {
