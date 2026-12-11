@@ -205,14 +205,15 @@ D1 and Q1–Q8 are merged and reviewed. Native New Game enables all 16 base ques
 
 ### Quest journey limitations
 
-The Town quest journey passes. The 2026-12-09 rerun on `00ddfd795` (bot batch q-bot and campaign dialogue q-crash merged) still stopped the other eleven; these are recorded, not looped on:
+The Town and Poisoned Water quest journeys pass. The 2026-12-11 rerun on `dbbb92efb` (batches q-speech and q-route) stopped the other ten; these are recorded, not looped on:
 
-- Run budget (fixed 2026-12-11, pending rerun): the Cathedral seed 0 (Gharbad line 145), Catacombs (Snotspill line 22) and Chamber of Bone (route healing) failures were the 130 s whole-run deadline, not those steps. The client ran 139–159 s and the Chamber server stopped 110 ticks after the last step. These runs now get 360 s, and a deadline timeout names itself.
-- Routing (q-route, pending rerun): the walled Caves Mushroom Patch is now operated diagonally; the stair reveal walk accepts a late route step; kills and closer approaches refund stair attempts.
-- Combat (q-route, pending rerun): Poisoned Water holds for its regrouping pack after a spent chase (three holds without a kill rethrow the chase failure). The L13 deaths all followed an escape begun at the four-potion Hell reserve that spent exactly four potions: Hell seeds 0/1 had no Town Portal scroll and walked 47–60 steps through packs (the stage now restocks in Town first); the Betrayer cast its portal but packs held the portal tile while it fought. A larger Hell escape reserve or portal-entry tactics remain open.
-- Healing (fixed 2026-12-11, pending rerun): quest-chamber potions no longer wait for Stand. In the Diablo run, a Town Portal scroll consumed at its cast frame compacted the inventory, so the stale slot drank an identical potion (stable id 2181). The check now accepts one identical potion.
+- Speech: Cathedral seed 0 now hit the 360 s run deadline while `Speak quest line 20` was still waiting (539 s client run). Diagnose whether the step itself stalls before raising the budget again.
+- Routing: Caves still reports no ordinary walk path to the Mushroom Patch at 40,33, so the inferred east/south walls were wrong; reproduce the L9 layout. Leoric now reaches the fight and fails with the unique surviving five combat attempts.
+- Combat: the Warrior died on L4 in Cathedral seed 1 (74,75), the Catacombs and the Chamber of Bone (both at 57,89, during pack withdrawal or melee), and on L13 in Hell seed 1 (63,31). Hell seed 0 failed in the bot with `Sequence contains no matching element`. The Betrayer's retreat made no route progress over 24 steps at L13 (40,40). A larger Hell escape reserve or portal-entry tactics remain open.
+- Healing: in the Diablo run a route-healing potion (sequence 757) was rejected as NotAllowed while the Warrior attacked at 9,627/15,488 life, and life then fell to 1,322.
+- Fixed this batch: deadline timeouts name themselves (the Cathedral, Catacombs and SetLevels runs get 360 s); quest-chamber heals no longer wait for Stand; the heal check accepts one identical potion after scroll compaction; walled objects may be operated diagonally; stair walks tolerate a displaced queue slot; kills and closer approaches refund stair attempts; Poisoned Water regroups (bounded) and passes; the Hell stage restocks in Town first.
 - Hell packs raise the healing margin (75%/85% with two/three or more attackers); watch the Hell section journey for earlier potion-budget retreats.
-- The Godot access violations (2026-11-22 06:14, 07:24, 09:32) share one faulting address in the Godot executable. Quest journeys now set the .NET minidump variables; the rerun did not crash.
+- The Godot access violations (2026-11-22 06:14, 07:24, 09:32) share one faulting address in the Godot executable. Quest journeys now set the .NET minidump variables; the 2026-12-11 rerun had no native crash (its one managed dump was the Catacombs acceptance failure).
 ### Open items
 
 - Quest journey limitations above, starting with bot combat and chest approaches.

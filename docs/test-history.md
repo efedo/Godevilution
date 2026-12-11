@@ -9,6 +9,10 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-11 — Quest run budget, healing and routing
+
+Master `dbbb92efb`. Unit suites (default tier): client 3,729, Diablo 4,581, server 2,193, no failures.
+At 200 Hz the Poisoned Water quest journey passed for the first time; the other ten rerun quest journeys stopped early, as listed in [quest journey limitations](work-plan.md#quest-journey-limitations). No native Godot crash occurred.
 ### 2026-12-09 — Quest bot and campaign dialogue
 
 Master `00ddfd795`. Unit suites (default tier): client 3,719, Diablo 4,581, server 2,193, no failures.
