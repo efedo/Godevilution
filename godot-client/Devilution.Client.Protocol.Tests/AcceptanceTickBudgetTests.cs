@@ -122,12 +122,17 @@ public sealed class AcceptanceTickBudgetTests
     [InlineData("Betrayer", 660)]
     [InlineData("betrayer", 660)]
     [InlineData("Diablo", 1740)]
-    [InlineData("Cathedral", 130)]
-    [InlineData("Catacombs", 130)]
-    [InlineData("SetLevels", 130)]
+    [InlineData("Cathedral", 360)]
+    [InlineData("Catacombs", 360)]
+    [InlineData("SetLevels", 360)]
     [InlineData("Town", 40)]
     public void QuestRunDeadlineCoversTheSelectedStage(string stage, int expected)
         => Assert.Equal(expected, AcceptanceTickBudget.QuestRunWallSeconds(stage));
+
+    [Fact]
+    public void RunDeadlineFailureNamesTheDeadlineAndTheWaitingStep()
+        => Assert.Equal("The NativeQuestJourney run passed its 360 s wall deadline while waiting: Speak quest line 145 did not finish.",
+            AcceptanceTickBudget.RunDeadlineFailure("NativeQuestJourney", 360, "Speak quest line 145 did not finish."));
 
     [Fact]
     public void ReactionSummaryReportsOrderStatistics()

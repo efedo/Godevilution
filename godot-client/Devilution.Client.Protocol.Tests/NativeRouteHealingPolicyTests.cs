@@ -167,6 +167,53 @@ public sealed class NativeRouteHealingPolicyTests
         Assert.Equal(due, NativeRouteHealingPolicy.ThresholdReachedInSnapshot(snapshot, false));
     }
 
+    [Fact]
+    public void ExactPotionConsumptionIsAccepted()
+    {
+        var before = Carrying((2181, 10), (2181, 11));
+        Assert.True(NativeRouteHealingPolicy.ConsumedHealingItem(before, Carrying((2181, 11)), 2181, 10));
+    }
+
+    [Fact]
+    public void ScrollCompactionMayConsumeAnIdenticalPotionInstead()
+    {
+        // Diablo L14 2026-12-09: a Town Portal scroll left at its cast frame, the clicked full potion
+        // (seed 337418324) stayed and the next one at the stale slot was drunk.
+        var before = Carrying((2181, 851829746), (2181, 337418324), (2181, 478155495));
+        Assert.True(NativeRouteHealingPolicy.ConsumedHealingItem(before,
+            Carrying((2181, 851829746), (2181, 337418324)), 2181, 337418324));
+    }
+
+    [Fact]
+    public void UnconsumedOrOverConsumedPotionsAreRejected()
+    {
+        var before = Carrying((2181, 10), (2181, 11), (2181, 13), (2179, 12));
+        Assert.False(NativeRouteHealingPolicy.ConsumedHealingItem(before, before, 2181, 10));
+        // Another potion type does not stand in for the clicked one.
+        Assert.False(NativeRouteHealingPolicy.ConsumedHealingItem(before, Carrying((2181, 10), (2181, 11), (2181, 13)), 2181, 10));
+        // Two identical potions gone for one click is not one consumption.
+        Assert.False(NativeRouteHealingPolicy.ConsumedHealingItem(before, Carrying((2181, 10), (2179, 12)), 2181, 10));
+    }
+
+    [Fact]
+    public void BeltPotionsCountTowardsConsumption()
+    {
+        var before = Carrying((2181, 10));
+        before.Belt.Add(new BeltItemSnapshot { Slot = 0, ItemSeed = 20, State = new ItemStateSnapshot { StableItemId = 2181 } });
+        Assert.Equal(2, NativeRouteHealingPolicy.HealingItemsOfType(before, 2181));
+        var after = before.Clone();
+        after.Belt.Clear();
+        Assert.True(NativeRouteHealingPolicy.ConsumedHealingItem(before, after, 2181, 20));
+    }
+
+    private static PlayerSnapshot Carrying(params (uint StableId, uint Seed)[] items)
+    {
+        var player = Player(14, 7974);
+        foreach (var (stable, seed) in items)
+            player.Inventory.Add(new ItemSnapshot { ItemSeed = seed, State = new ItemStateSnapshot { StableItemId = stable } });
+        return player;
+    }
+
     private static PlayerSnapshot Player(uint level, int life)
         => new() { LevelId = level, Life = life, LifeMaximum = 14464 };
 }

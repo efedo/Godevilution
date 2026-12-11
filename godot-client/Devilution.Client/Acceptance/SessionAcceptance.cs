@@ -582,7 +582,7 @@ public partial class SessionAcceptance : Node
             };
             if (sessionMenuPhase)
                 seconds = 170;
-            Require(deadline.Elapsed < TimeSpan.FromSeconds(seconds), failure);
+            Require(deadline.Elapsed < TimeSpan.FromSeconds(seconds), AcceptanceTickBudget.RunDeadlineFailure(phase, seconds, failure));
             Require(stageSeconds is null || !AcceptanceTickBudget.StageExpired(stageSeconds.Value, stage.Elapsed.TotalSeconds,
                 timingObservedMain?.ObservedIdentity?.TickRateHz, stageTick, timingObservedMain?.ObservedSnapshot?.Tick), failure);
             await Frame();

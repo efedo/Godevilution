@@ -207,10 +207,10 @@ D1 and Q1–Q8 are merged and reviewed. Native New Game enables all 16 base ques
 
 The Town quest journey passes. The 2026-12-09 rerun on `00ddfd795` (bot batch q-bot and campaign dialogue q-crash merged) still stopped the other eleven; these are recorded, not looped on:
 
-- Speech: Cathedral seed 0 (Gharbad line 145) and Catacombs (Snotspill line 22) no longer settle their speak command. Campaign quest lines gained native text and speech in q-crash, so check the speak/close flow first.
+- Run budget (fixed 2026-12-11, pending rerun): the Cathedral seed 0 (Gharbad line 145), Catacombs (Snotspill line 22) and Chamber of Bone (route healing) failures were the 130 s whole-run deadline, not those steps. The client ran 139–159 s and the Chamber server stopped 110 ticks after the last step. These runs now get 360 s, and a deadline timeout names itself.
 - Routing: no ordinary walk path to Caves (40,33); the Leoric stair approach queued an unrelated action; Cathedral seed 1 could not reach L4 in 16 attempts.
 - Combat: Poisoned Water melee pursuit exceeded 80 chase commands; Hell seeds 0 and 1 and the Betrayer route still die on L13.
-- Healing: the Chamber of Bone route-healing step did not finish; the Diablo journey healed (7974 to 15488) but its exact potion was not consumed (1 to 1).
+- Healing (fixed 2026-12-11, pending rerun): quest-chamber potions no longer wait for Stand. In the Diablo run, a Town Portal scroll consumed at its cast frame compacted the inventory, so the stale slot drank an identical potion (stable id 2181). The check now accepts one identical potion.
 - Hell packs raise the healing margin (75%/85% with two/three or more attackers); watch the Hell section journey for earlier potion-budget retreats.
 - The Godot access violations (2026-11-22 06:14, 07:24, 09:32) share one faulting address in the Godot executable. Quest journeys now set the .NET minidump variables; the rerun did not crash.
 ### Open items

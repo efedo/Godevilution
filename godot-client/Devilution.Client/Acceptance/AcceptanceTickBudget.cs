@@ -24,11 +24,16 @@ internal static class AcceptanceTickBudget
         if (string.Equals(stage, "Caves", StringComparison.OrdinalIgnoreCase)) return CavesQuestStageSeconds + 60;
         if (string.Equals(stage, "Hell", StringComparison.OrdinalIgnoreCase)
             || string.Equals(stage, "Betrayer", StringComparison.OrdinalIgnoreCase)) return HellQuestStageSeconds + 60;
-        // These stages include several floors and bounded door and sign approaches.
+        // These stages include several floors and bounded door and sign approaches. Quest approaches
+        // fight back while walking, so the 2026-12-09 runs used the whole 130 s before Gharbad's second line.
         return string.Equals(stage, "Cathedral", StringComparison.OrdinalIgnoreCase)
             || string.Equals(stage, "Catacombs", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(stage, "SetLevels", StringComparison.OrdinalIgnoreCase) ? 130 : 40;
+            || string.Equals(stage, "SetLevels", StringComparison.OrdinalIgnoreCase) ? 360 : 40;
     }
+
+    /** Names the run deadline, so a whole-run timeout is not mistaken for the step that was waiting. */
+    internal static string RunDeadlineFailure(string? phase, int seconds, string failure)
+        => $"The {phase ?? "acceptance"} run passed its {seconds} s wall deadline while waiting: {failure}";
 
     /** Setup rounds private speech up to one native tick. Allow an extra five game seconds for admission and departure. */
     internal static double NativeSpeechCompletionSeconds(double duration)

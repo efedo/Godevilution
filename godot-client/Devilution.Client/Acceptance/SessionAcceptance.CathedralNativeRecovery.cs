@@ -211,8 +211,11 @@ public partial class SessionAcceptance
                 + $"suggestedTick={main.ObservedSuggestedCommandTick}, roundTripMs={main.ObservedRoundTripMilliseconds:0}.");
         try {
             // Quick-use does not wait for Stand: hit recovery and repeated missiles can
-            // otherwise hide the next threshold for hundreds of accelerated ticks.
-            if (preserveActiveNativeWalk || nativeWarriorTiming is not null || NativeCavesCombatRecovery.SupportsLevel(player.LevelId))
+            // otherwise hide the next threshold for hundreds of accelerated ticks. Quest chambers hold the
+            // Warrior in Block or hit recovery the same way.
+            var questCombat = nativeQuestTactics && player.LevelId != 0;
+            if (preserveActiveNativeWalk || nativeWarriorTiming is not null || NativeCavesCombatRecovery.SupportsLevel(player.LevelId)
+                || questCombat)
                 await WaitForNativeCommandAppliedAsync(main, sequence, "Use native-route healing consumable");
             else
                 await AcceptedAndSettled(main, sequence, "Use native-route healing consumable");
@@ -237,8 +240,8 @@ public partial class SessionAcceptance
         // The depth journeys (Rogue to L4, Warrior to L8) fight while drinking.
         var depthProgressionCombat = NativeDungeonFamilies.IsAvailable(player.LevelId)
             && (IsNativeDepthProgressionPhase(phase) || phase is "NativeDepthJourney" or "NativeDepthResume");
-        var concurrentCombat = progressionCombat || depthProgressionCombat;
-        var exactPotionConsumed = CountNativeHealingItemOccurrences(after, potionStableId, potionSeed) == beforeCount - 1;
+        var concurrentCombat = progressionCombat || depthProgressionCombat || nativeQuestTactics && player.LevelId != 0;
+        var exactPotionConsumed = NativeRouteHealingPolicy.ConsumedHealingItem(player, after, potionStableId, potionSeed);
         // Damage can arrive between the accepted potion and the settled snapshot.
         // Combat requires exact accepted consumption and survival, not net life gain.
         var lifeOutcomeValid = concurrentCombat
@@ -251,6 +254,8 @@ public partial class SessionAcceptance
             $"The ordinary consumable command did not produce its required accepted exact-item healing result; "
             + $"expected sequence={expectedSequence}, result={result?.ClientSequence}/{result?.Status}/{result?.RejectReason}, "
             + $"matchingItems={beforeCount}->{CountNativeHealingItemOccurrences(after, potionStableId, potionSeed)}, "
+            + $"sameTypeItems={NativeRouteHealingPolicy.HealingItemsOfType(player, potionStableId)}->"
+            + $"{NativeRouteHealingPolicy.HealingItemsOfType(after, potionStableId)}, "
             + $"life={beforeLife}->{after.Life}, "
             + $"seed={potionSeed}, stableId={potionStableId}; {DescribeNativeHealingState(main)}.");
         if (concurrentCombat)

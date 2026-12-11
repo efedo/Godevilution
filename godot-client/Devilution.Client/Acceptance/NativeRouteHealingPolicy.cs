@@ -87,4 +87,25 @@ internal static class NativeRouteHealingPolicy
         => NativeHellTravelPolicy.Applies(player.LevelId) && player.Life > 0 && player.LifeMaximum > 0
             && adjacentThreats >= 2
             && (long)player.Life * 100 <= (long)player.LifeMaximum * (adjacentThreats >= 3 ? 85 : 75);
+
+    /**
+     * Whether a quick-use consumed the clicked potion, or an identical one. A scroll is consumed at its
+     * effect frame (inventory.cpp ConsumeScroll), so a Town Portal cast can compact the inventory between
+     * the click and admission; the stale slot's stable-id guard then admits the next identical potion.
+     */
+    internal static bool ConsumedHealingItem(PlayerSnapshot before, PlayerSnapshot after, uint stableItemId, uint itemSeed)
+    {
+        var exactBefore = ExactItems(before, stableItemId, itemSeed);
+        var exactAfter = ExactItems(after, stableItemId, itemSeed);
+        if (exactAfter == exactBefore - 1) return true;
+        return exactAfter == exactBefore && HealingItemsOfType(after, stableItemId) == HealingItemsOfType(before, stableItemId) - 1;
+    }
+
+    internal static int HealingItemsOfType(PlayerSnapshot player, uint stableItemId)
+        => player.Inventory.Count(item => item.State.StableItemId == stableItemId)
+            + player.Belt.Count(item => item.State.StableItemId == stableItemId);
+
+    private static int ExactItems(PlayerSnapshot player, uint stableItemId, uint itemSeed)
+        => player.Inventory.Count(item => item.State.StableItemId == stableItemId && item.ItemSeed == itemSeed)
+            + player.Belt.Count(item => item.State.StableItemId == stableItemId && item.ItemSeed == itemSeed);
 }

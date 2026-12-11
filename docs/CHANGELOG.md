@@ -8,6 +8,11 @@ contracts stay in their existing guides.
 - Agent rules add a tiered test schedule (focused checks per batch, full suites per merge, live Godot runs only at milestones) and disk hygiene: temporary and staging data must be deleted after every run.
 - Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
 
+## 2026-12-11
+
+- Quest journeys: the Cathedral, Catacombs and set-level runs get 360 s instead of 130 s, since fighting approaches used the whole budget. A run-deadline timeout now names the deadline instead of only the waiting step.
+- Quest-chamber healing waits for the applied potion, not for Stand. The potion check accepts an identical potion when a scroll's cast-frame consumption compacted the inventory under the click.
+
 ## 2026-12-09
 
 - Worker policy: implementers and reviewer move from Sol 6.2 (`max`, Codex CLI) to Claude Opus 5.5 at
