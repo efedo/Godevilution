@@ -7,6 +7,15 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed class NativeJourneySafetyTests
 {
     [Theory]
+    [InlineData("receipt=9/100/Rejected/NotAllowed", CommandStatus.Accepted, CommandRejectReason.Unspecified, true)]
+    [InlineData("Server-controlled approach and interaction failed for towner:1.", CommandStatus.Rejected, CommandRejectReason.NotAllowed, true)]
+    [InlineData("Server-controlled approach and interaction failed for towner:1.", CommandStatus.Rejected, CommandRejectReason.InvalidTarget, false)]
+    [InlineData("Server-controlled approach and interaction failed for towner:1.", CommandStatus.Accepted, CommandRejectReason.Unspecified, false)]
+    public void OnlyARefusedTownTalkIsRepeated(string message, CommandStatus status, CommandRejectReason reason, bool refused)
+        => Assert.Equal(refused, NativeJourneySafety.TownTalkRefused(new InvalidOperationException(message),
+            new CommandResult { Status = status, RejectReason = reason }));
+
+    [Theory]
     [InlineData(0)] [InlineData(1)] [InlineData(3)] [InlineData(4)]
     public void RecordedL12ArrivalRestocksBeforeEnteringHellAtFullLifeWithAnInsufficientEscapeReserve(int supply)
     {

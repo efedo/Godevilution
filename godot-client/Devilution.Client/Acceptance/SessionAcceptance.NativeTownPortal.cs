@@ -128,6 +128,8 @@ public partial class SessionAcceptance
                     preferred: current => NativeTownPortalRetreat.PortalBlocker(current, portal));
             }
         }
+        // The last allowed approach can be the one that reaches Town.
+        if (main.ObservedSnapshot!.Players.Single().LevelId == 0) { await WaitForNativeDeepCombatAsync(main, "Native Town Portal Town arrival"); return; }
         throw new InvalidOperationException($"Native Town Portal {portal.PortalId} could not be entered after {entries.StalledAttempts} checked approaches without a kill ({entries.Total - 1} in all).");
     }
 

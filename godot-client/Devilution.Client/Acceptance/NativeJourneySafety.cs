@@ -44,6 +44,11 @@ internal sealed class NativeJourneySafety
     internal static bool IsWarriorJourney(bool sectionJourney, bool shallowQuest, uint level)
         => sectionJourney || shallowQuest && level is > 0 and <= 8;
 
+    /** A refused talk changes nothing. The Town approach reports it as a timeout, so its receipt must be read too. */
+    internal static bool TownTalkRefused(InvalidOperationException failure, CommandResult? receipt)
+        => failure.Message.Contains("NotAllowed", StringComparison.Ordinal)
+            || receipt is { Status: CommandStatus.Rejected, RejectReason: CommandRejectReason.NotAllowed };
+
     private bool attackChecked;
     private int shallowObjectives;
 

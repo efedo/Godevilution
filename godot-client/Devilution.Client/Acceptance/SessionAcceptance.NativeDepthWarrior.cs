@@ -349,16 +349,16 @@ public partial class SessionAcceptance
     private async Task HealNativeWarriorInTownAsync(Main main)
     {
         using var timed = NativeWarriorStep("town", "healer");
-        // Native Pepin first gives the Poisoned Water speech to a hero who has seen the dungeon, and does not heal on that visit.
-        if (nativeShallowQuest && main.ObservedSnapshot!.Quests.Any(quest => quest is { QuestId: 3014, Unavailable: false, Logged: false, Completed: false })) {
-            await ApproachDeclaredDestination(main, "towner:1", distanceBoundedApproachDeadline: true);
-            await DismissNativeDialogueForInputAsync(main);
-        }
         for (var attempt = 1; ; attempt++) {
             try {
+                // Native Pepin first gives the Poisoned Water speech to a hero who has seen the dungeon, and does not heal on that visit.
+                if (nativeShallowQuest && main.ObservedSnapshot!.Quests.Any(quest => quest is { QuestId: 3014, Unavailable: false, Logged: false, Completed: false })) {
+                    await ApproachDeclaredDestination(main, "towner:1", distanceBoundedApproachDeadline: true);
+                    await DismissNativeDialogueForInputAsync(main);
+                }
                 await UseNativeTownHealer(main);
                 return;
-            } catch (InvalidOperationException failure) when (attempt < 4 && failure.Message.Contains("NotAllowed", StringComparison.Ordinal)) {
+            } catch (InvalidOperationException failure) when (attempt < 4 && NativeJourneySafety.TownTalkRefused(failure, main.ObservedCommandResult)) {
                 var player = main.ObservedSnapshot!.Players.Single();
                 GD.Print($"Native Warrior healer refused (attempt {attempt}): mode={player.CombatMode}; action={player.CurrentAction}; "
                     + $"at=({player.PositionX},{player.PositionY}); held={player.HeldItem is not null}; store={main.ObservedSnapshot.ActiveStore?.StoreId}");
