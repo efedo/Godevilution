@@ -9,10 +9,16 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-12 — Quest restocking, routing and Godot crash dumps
+
+Master `b643440af`. Unit suites (default tier): client 3,755 and Diablo 4,581, no failures; server 2,193 with one load-sensitive failure that passed five isolated class runs.
+At 200 Hz the Poisoned Water quest journey passed again; the other ten stopped, as listed in [quest journey limitations](work-plan.md#quest-journey-limitations). Godot crashed in both Hell runs with one shared fault address.
+
 ### 2026-12-11 — Quest run budget, healing and routing
 
 Master `dbbb92efb`. Unit suites (default tier): client 3,729, Diablo 4,581, server 2,193, no failures.
-At 200 Hz the Poisoned Water quest journey passed for the first time; the other ten rerun quest journeys stopped early, as listed in [quest journey limitations](work-plan.md#quest-journey-limitations). No native Godot crash occurred.
+At 200 Hz the Poisoned Water quest journey passed for the first time; the other ten rerun quest journeys stopped early, as listed in [quest journey limitations](work-plan.md#quest-journey-limitations). Correction (2026-12-12): the Catacombs run also ended in a native Godot access violation (exit 0xC0000005); its dump was deleted unread.
+
 ### 2026-12-09 — Quest bot and campaign dialogue
 
 Master `00ddfd795`. Unit suites (default tier): client 3,719, Diablo 4,581, server 2,193, no failures.
