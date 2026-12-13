@@ -35,11 +35,11 @@ public partial class SessionAcceptance
             }
             if (hasLachdanan) {
                 await Travel(14);
-                await Speak(lachdanan, 81, Tile(Monster(lachdananUnique)));
+                await Speak(lachdanan, 81, Tile(Monster(lachdananUnique, lachdanan)));
                 await Travel(15);
                 await PickUp(elixir);
                 await Travel(14);
-                await Speak(lachdanan, 83, Tile(Monster(lachdananUnique)));
+                await Speak(lachdanan, 83, Tile(Monster(lachdananUnique, lachdanan)));
                 await Until(() => Quest(lachdanan).Completed && Gone(lachdananUnique),
                     "Lachdanan did not depart after his native thanks.", SpeechCompletionSeconds(83));
                 evidence = evidence with { RewardSeed = await PickUp(veil) };
@@ -86,8 +86,7 @@ public partial class SessionAcceptance
         Snapshot Snapshot() => main.ObservedSnapshot!;
         QuestSnapshot Quest(uint id) => Snapshot().Quests.Single(value => value.QuestId == id);
         PlayerSnapshot Hero() => Snapshot().Players.Single();
-        MonsterSnapshot Monster(uint unique) => Snapshot().Monsters.Single(value =>
-            value.LevelId == Hero().LevelId && value.HasNativeUniqueType && value.NativeUniqueType == unique);
+        MonsterSnapshot Monster(uint unique, uint quest) => NativeQuestUniqueState.Require(Snapshot(), Hero().LevelId, unique, quest);
         bool Gone(uint unique) => Snapshot().Monsters.All(value =>
             value.LevelId != Hero().LevelId || !value.HasNativeUniqueType || value.NativeUniqueType != unique || value.HitPoints == 0);
         static ObjectSnapshot Tile(MonsterSnapshot target) => new() {
@@ -133,15 +132,23 @@ public partial class SessionAcceptance
             await AcceptedObjectOperationAndSettled(main, sequence, rack.EntityId, "Loot the Warlord's armory");
             Require(Snapshot().WorldItems.Any(value => value.LevelId == 13 && !before.Contains(value.EntityId)),
                 "The armory rack did not produce native loot.");
-            var boss = Monster(warlordUnique);
+            // The tome frees the Warlord. Once his taunt ends he can reach the hero during the rack approach,
+            // and that walk's fight-back may already have killed him.
+            if (WarlordDefeated()) return Finished();
+            var boss = Monster(warlordUnique, warlord);
             if (boss.DialogueMessageId != 0) {
                 await Approach(Tile(boss));
-                await Until(() => Quest(warlord).Variable1 == 3 && Monster(warlordUnique).DialogueMessageId == 0,
+                await Until(() => WarlordDefeated()
+                        || Quest(warlord).Variable1 == 3 && Monster(warlordUnique, warlord).DialogueMessageId == 0,
                     "The Warlord did not finish his native taunt and become hostile.", SpeechCompletionSeconds(110));
             }
             // An ordinary combat attempt can kill a surrounding attacker before the Warlord.
-            await WithNativeObjectRecoveryAsync(main, directory, () => DefeatNativeCampaignUnique(main, 13, warlordUnique));
-            return new(opened.EntityId, opened.AnimationFrame, rack.EntityId, 0);
+            if (!WarlordDefeated())
+                await WithNativeObjectRecoveryAsync(main, directory, () => DefeatNativeCampaignUnique(main, 13, warlordUnique));
+            return Finished();
+
+            bool WarlordDefeated() => NativeQuestUniqueState.Defeated(Snapshot(), 13, warlordUnique, warlord);
+            HellQuestEvidence Finished() => new(opened.EntityId, opened.AnimationFrame, rack.EntityId, 0);
         }
 
         void VerifyArmory(HellQuestEvidence evidence)

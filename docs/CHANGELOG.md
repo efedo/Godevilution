@@ -11,6 +11,7 @@ contracts stay in their existing guides.
 ## 2026-12-12
 
 - Quest journey bot: the Cathedral, Catacombs and set-level quests visit Town first and, on L1–L8, return by Town Portal at the section journeys' six-potion reserve instead of fighting on with an empty belt. Deep portal escapes fight the monster on the portal tile and step in as soon as it opens. Kills refund the stalled-walk guard and unique-fight attempts, within hard caps.
+- Quest journey bot: Gharbad's walks stop once he offers his next line instead of crossing L4 to the farthest stair; object approaches walk towards a distant monster in a one-tile corridor instead of reporting no path (the L9 Mushroom Patch is open on real seed 0 data); the Hell stage accepts a Warlord killed during the armory rack approach and describes a missing unique; a refused potion reports whether the hero had died.
 
 ## 2026-12-11
 

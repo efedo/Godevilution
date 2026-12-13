@@ -220,11 +220,16 @@ public partial class SessionAcceptance
             else
                 await AcceptedAndSettled(main, sequence, "Use native-route healing consumable");
         } catch (InvalidOperationException exception) {
+            var failureReceipt = main.ObservedCommandResult;
+            // A receipt can precede its tick's snapshot. Read that tick, so a refusal after lethal damage shows it.
+            for (var frame = 0; frame < 120 && failureReceipt is not null
+                && main.ObservedSnapshot is { } stale && stale.Tick < failureReceipt.AppliedTick; frame++)
+                await Frame();
             var afterSnapshot = main.ObservedSnapshot;
             var afterPlayer = afterSnapshot?.Players.SingleOrDefault();
-            var failureReceipt = main.ObservedCommandResult;
+            var died = afterPlayer is { Life: <= 0 } ? $" The hero was dead at tick {afterSnapshot!.Tick}." : "";
             throw new InvalidOperationException(
-                $"{exception.Message} Native healing context: selection[tick={selectionTick},life={selectionLife}/{player.LifeMaximum}]; "
+                $"{exception.Message}{died} Native healing context: selection[tick={selectionTick},life={selectionLife}/{player.LifeMaximum}]; "
                 + $"before[tick={beforeTick},life={beforeLife}/{player.LifeMaximum},"
                 + $"mode={beforeMode},action={beforeAction}]; after[tick={afterSnapshot?.Tick},"
                 + $"life={afterPlayer?.Life}/{afterPlayer?.LifeMaximum},mode={afterPlayer?.CombatMode},"

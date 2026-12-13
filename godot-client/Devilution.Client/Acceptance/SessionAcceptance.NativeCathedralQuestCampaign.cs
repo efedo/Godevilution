@@ -246,12 +246,17 @@ public partial class SessionAcceptance
         var player = snapshot.Players.Single();
         var target = CathedralQuestMonster(snapshot, 4, unique);
         var geometry = DepthGeometry(main, 4);
-        // Moving toward an ordinary stair approach leaves the actor's sight without changing floors.
+        // Walk toward the farthest stair, which leaves the actor's sight without changing floors. Stop as soon as
+        // the actor offers its next line: on seed 0 the whole way is 82 tiles each way, three times over.
         var escape = geometry.WarpTriggers.Where(warp => warp.Available)
             .OrderByDescending(warp => NativeDistance(target.PositionX, target.PositionY, warp.TriggerX, warp.TriggerY))
             .First();
         var spot = new ObjectSnapshot { LevelId = player.LevelId, PositionX = escape.TriggerX, PositionY = escape.TriggerY };
-        await MoveAdjacentToNativePosition(main, _ => spot, ResolveObstruction(main, spot));
+        await MoveAdjacentToNativePosition(main, current => NativeObjectApproachPath.UntilReached(current, spot,
+            CathedralQuestMonster(current, 4, unique).DialogueMessageId == nextSpeech),
+            ResolveObstruction(main, spot, pickup: true), pickup: true);
+        GD.Print($"Native L4 unique {unique}: left its sight for speech {nextSpeech} at tick {main.ObservedSnapshot!.Tick}, "
+            + $"hero ({main.ObservedSnapshot.Players.Single().PositionX},{main.ObservedSnapshot.Players.Single().PositionY}).");
         await Until(() => CathedralQuestMonster(main.ObservedSnapshot!, 4, unique).DialogueMessageId == nextSpeech,
             $"Unique {unique} never offered speech {nextSpeech} after the Warrior left its sight.", 10);
     }

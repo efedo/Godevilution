@@ -655,7 +655,7 @@ public sealed class NativeObjectApproachTests
     [Fact]
     public void AnObjectWalledOnEveryCardinalSideIsOperatedFromADiagonal()
     {
-        // qb1 Caves seed 0: the L9 Mushroom Patch at (40,33) fills (39..40,32..33); Caves walls closed its east and south sides.
+        // A synthetic 2x2 object anchored at (40,33) with walls on its open east and south sides.
         var player = new PlayerSnapshot { EntityId = 1, LevelId = 9, PositionX = 44, PositionY = 37 };
         var floor = new LevelGeometrySnapshot { LevelId = 9, Width = 112, Height = 112 };
         var scene = new Snapshot { Players = { player }, LevelGeometry = { floor } };
@@ -676,6 +676,45 @@ public sealed class NativeObjectApproachTests
         Assert.False(NativeObjectApproachPath.CanInteractFrom(player, floor, patch, 41, 34, pickup: false, requireVisiblePickup: false));
         // Pickups were already Chebyshev-adjacent, their own tile included.
         Assert.True(NativeObjectApproachPath.CanInteractFrom(player, floor, patch, 40, 33, pickup: true, requireVisiblePickup: false));
+    }
+
+    [Theory]
+    [InlineData(16, 10, true)]
+    [InlineData(14, 15, true)] // lit, but beyond the ten-tile blocker range
+    [InlineData(4, 10, false)]
+    public void OnlyDistantActorsInACorridorAreWalkedTowards(int monsterX, int lightRadius, bool walks)
+    {
+        // qb2 Caves seed 0: one tile of corridor separates the Town arrival from the Mushroom Patch.
+        var player = new PlayerSnapshot { EntityId = 1, LevelId = 9, PositionX = 1, PositionY = 1, LightRadius = lightRadius };
+        var floor = new LevelGeometrySnapshot { LevelId = 9, Width = 24, Height = 3 };
+        floor.BlockedCells.Add(Enumerable.Range(0, 24).Concat(Enumerable.Range(48, 24)));
+        floor.NativeVisionBlockedCells.Add(floor.BlockedCells);
+        var monster = new MonsterSnapshot { EntityId = 2, LevelId = 9, Alive = true, HitPoints = 10, PositionX = monsterX, PositionY = 1 };
+        var scene = new Snapshot { Players = { player }, LevelGeometry = { floor }, Monsters = { monster } };
+        var patch = new ObjectSnapshot { LevelId = 9, NativeObjectId = 94, PositionX = 22, PositionY = 1 };
+
+        Assert.Null(NativeObjectApproachPath.Find(scene, floor, patch));
+        var path = NativeObjectApproachPath.FindPastUnseenActors(scene, floor, patch);
+        Assert.Equal(walks, path is not null);
+        if (walks) Assert.Equal((2, 1), path![0]);
+        // A blocker in view is cleared by the route resolver instead.
+        Assert.Equal(!walks, NativeObjectApproachPath.FirstRouteBlocker(scene, floor, 22, 1) is not null);
+
+        floor.BlockedCells.Add(24 + 20);
+        Assert.Null(NativeObjectApproachPath.FindPastUnseenActors(scene, floor, patch));
+    }
+
+    [Fact]
+    public void AWalkStopsAtTheHeroOnceItsPurposeIsMet()
+    {
+        var player = new PlayerSnapshot { LevelId = 4, PositionX = 7, PositionY = 3 };
+        var scene = new Snapshot { Players = { player } };
+        var floor = new LevelGeometrySnapshot { LevelId = 4, Width = 20, Height = 20 };
+        var stair = new ObjectSnapshot { LevelId = 4, PositionX = 15, PositionY = 15 };
+        Assert.Same(stair, NativeObjectApproachPath.UntilReached(scene, stair, false));
+        var stop = NativeObjectApproachPath.UntilReached(scene, stair, true);
+        Assert.Equal((4U, 7, 3), (stop.LevelId, stop.PositionX, stop.PositionY));
+        Assert.True(NativeObjectApproachPath.CanInteractFrom(player, floor, stop, 7, 3, pickup: true, requireVisiblePickup: false));
     }
 
     private static Snapshot DoorShot()

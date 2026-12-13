@@ -411,6 +411,7 @@ public partial class SessionAcceptance
                 path = NativeObjectApproachPath.Find(snapshot, geometry, chest, pickup, preferCover: preferCover,
                     requireVisiblePickup: requireVisiblePickup);
             }
+            path ??= NativeObjectApproachPath.FindPastUnseenActors(snapshot, geometry, chest, pickup, preferCover, requireVisiblePickup);
             if (path is not { Count: > 0 })
                 throw new NativeObjectApproachUnavailableException($"No ordinary walk path reaches native target {chest.PositionX},{chest.PositionY}.");
             var step = path![0];

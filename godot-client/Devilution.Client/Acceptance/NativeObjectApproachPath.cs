@@ -23,7 +23,7 @@ internal static class NativeObjectApproachPath
 
     /**
      * Native IsPlayerAdjacentToObject and the host accept any neighbouring tile. Cardinal sides stay preferred;
-     * a diagonal one is used only when terrain seals every cardinal side, as walls around a Caves Mushroom Patch can.
+     * a diagonal one is used only when terrain seals every cardinal side.
      */
     internal static bool CardinalSidesSealed(LevelGeometrySnapshot geometry, ObjectSnapshot target, HashSet<int> terrain)
         => Offsets.All(offset => {
@@ -97,6 +97,27 @@ internal static class NativeObjectApproachPath
             }
         }
         return null;
+    }
+
+    /**
+     * Plan around every actor, or, when one seals the only way, walk on past the actors the hero cannot see.
+     * Snapshots carry the whole floor's monsters, so one idling in a distant one-tile corridor is not a wall;
+     * it is cleared as a route blocker once it comes into view. A lit actor beyond the ten-tile blocker range
+     * is approached the same way.
+     */
+    internal static List<(int X, int Y)>? FindPastUnseenActors(Snapshot snapshot, LevelGeometrySnapshot geometry,
+        ObjectSnapshot target, bool pickup = false, bool preferCover = false, bool requireVisiblePickup = false)
+        => Find(snapshot, geometry, target, pickup, preferCover: preferCover, requireVisiblePickup: requireVisiblePickup)
+            ?? Find(snapshot, geometry, target, pickup, visibleActorsOnly: true, preferCover: preferCover,
+                requireVisiblePickup: requireVisiblePickup)
+            ?? (Find(snapshot, geometry, target, pickup, ignoreActors: true, preferCover: preferCover,
+                requireVisiblePickup: requireVisiblePickup) is { } route && FirstActorIsBeyondBlockerRange(snapshot, route) ? route : null);
+
+    private static bool FirstActorIsBeyondBlockerRange(Snapshot snapshot, List<(int X, int Y)> route)
+    {
+        var player = snapshot.Players.Single();
+        return route.FirstOrDefault(cell => IsActorOccupied(snapshot, player.LevelId, cell.X, cell.Y)) is var cell && cell != default
+            && Math.Max(Math.Abs((long)cell.X - player.PositionX), Math.Abs((long)cell.Y - player.PositionY)) > 10;
     }
 
     /** Keep a longer sheltered approach available while the direct route crosses a visible pack. */
@@ -205,6 +226,14 @@ internal static class NativeObjectApproachPath
             return null;
         var path = Find(snapshot, geometry, target, pickup, allowClosedDoors: true, ignoreActors: true);
         return path is null ? null : FirstClosedDoorOnRoute(snapshot, geometry.LevelId, path);
+    }
+
+    /** End a pickup-range walk early by naming the hero's own tile as its destination. */
+    internal static ObjectSnapshot UntilReached(Snapshot snapshot, ObjectSnapshot spot, bool reached)
+    {
+        if (!reached) return spot;
+        var player = snapshot.Players.Single();
+        return new() { LevelId = player.LevelId, PositionX = player.PositionX, PositionY = player.PositionY };
     }
 
     /** A quest walk step ends when its single-tile walk stops, including hit recovery after a strike. */
