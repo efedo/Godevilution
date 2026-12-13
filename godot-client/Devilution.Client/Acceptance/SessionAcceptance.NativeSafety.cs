@@ -12,7 +12,8 @@ public partial class SessionAcceptance
         snapshot ??= main.ObservedSnapshot!;
         var level = snapshot.Players.Single().LevelId;
         return nativeJourneySafety.Observe(snapshot, IsNativeProgressionCombatFloor(level),
-            nativeCavesCombatRecovery.IsEscaping, reserve, destination, adjacentOnly, warriorJourney: nativeWarriorTiming is not null);
+            nativeCavesCombatRecovery.IsEscaping, reserve, destination, adjacentOnly,
+            warriorJourney: NativeJourneySafety.IsWarriorJourney(nativeWarriorTiming is not null, nativeShallowQuest, level));
     }
 
     private void RequireNativeJourneyReserve(Main main, NativeJourneySafety.Decision decision)

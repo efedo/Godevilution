@@ -718,6 +718,25 @@ public sealed class NativeRetreatRouteTests
     }
 
     [Fact]
+    public async Task KillsAtABoxedExitRefundTheStallGuardButTheFightStaysBounded()
+    {
+        // qb2 Betrayer: the Warrior cut through one L13 blocker after another at (40,40) without leaving its tile.
+        var scene = Scene(13); Exit(scene, 1, 12, 26, 8);
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 100, LevelId = 13, Alive = true, NativeMonsterType = 94, PositionX = 3, PositionY = 8 });
+        foreach (var y in new[] { 7, 9 }) scene.LevelGeometry[0].BlockedCells.Add(y * 30 + 2);
+        scene.LevelGeometry[0].BlockedCells.Add(8 * 30 + 1);
+        var fights = 0;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => new NativeRetreatRoute().WalkAsync(() => scene,
+            () => Task.CompletedTask, _ => throw new Exception("The only way out is occupied"), () => {
+                // Forty blockers die and are replaced at once; the forty-first cannot be killed.
+                if (++fights <= 40) scene.Corpses.Add(new CorpseSnapshot { EntityId = 1000U + (uint)fights, LevelId = 13 });
+                return Task.FromResult(true);
+            }, 12, approachBlockedStair: true));
+        Assert.Contains("Native retreat made no route progress over 24 settled steps on L13", error.Message);
+        Assert.InRange(fights, 63, 66);
+    }
+
+    [Fact]
     public async Task DeathOrAReserveEscapeFailureIsNeverConvertedIntoAnotherWalk()
     {
         var scene = Scene(13); Exit(scene, 1, 12, 26, 8); scene.Players[0].Life = 0;

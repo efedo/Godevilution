@@ -237,6 +237,7 @@ internal sealed class NativeRetreatRoute
         (int X, int Y)? failedFrom = null;
         var shortest = int.MaxValue;
         var stalled = 0;
+        var dead = NativeCavesCombatBudget.Dead(observe(), origin).ToHashSet();
         for (var attempts = 0; attempts < 1024; attempts++) {
             await settle();
             var snapshot = observe(); var player = snapshot.Players.Single();
@@ -247,6 +248,9 @@ internal sealed class NativeRetreatRoute
                     throw new InvalidOperationException($"Native retreat reached unexpected L{player.LevelId}; expected L{destination}.");
                 return player.LevelId;
             }
+            // Cutting a blocker out of the way is progress, as it is for ordinary stair travel.
+            var killed = false;
+            foreach (var entity in NativeCavesCombatBudget.Dead(snapshot, origin)) killed |= dead.Add(entity);
             var position = (player.PositionX, player.PositionY);
             if (failedFrom != position) failedFirstSteps.Clear();
             var plan = Choose(snapshot, destination, approachBlockedStair: approachBlockedStair, failedFirstSteps: failedFirstSteps);
@@ -264,7 +268,7 @@ internal sealed class NativeRetreatRoute
                     approaching = true;
                 }
             }
-            if (visited.Add(position) || plan is { ReachesExit: true } && plan.Path.Count < shortest) stalled = 0;
+            if (visited.Add(position) || killed || plan is { ReachesExit: true } && plan.Path.Count < shortest) stalled = 0;
             else stalled++;
             if (plan is { ReachesExit: true }) shortest = Math.Min(shortest, plan.Path.Count);
             if (stalled >= 24)

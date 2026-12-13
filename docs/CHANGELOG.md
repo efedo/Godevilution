@@ -8,6 +8,10 @@ contracts stay in their existing guides.
 - Agent rules add a tiered test schedule (focused checks per batch, full suites per merge, live Godot runs only at milestones) and disk hygiene: temporary and staging data must be deleted after every run.
 - Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
 
+## 2026-12-12
+
+- Quest journey bot: the Cathedral, Catacombs and set-level quests visit Town first and, on L1–L8, return by Town Portal at the section journeys' six-potion reserve instead of fighting on with an empty belt. Deep portal escapes fight the monster on the portal tile and step in as soon as it opens. Kills refund the stalled-walk guard and unique-fight attempts, within hard caps.
+
 ## 2026-12-11
 
 - Quest journey bot: objects walled on every cardinal side (the L9 Mushroom Patch) are operated from a diagonal, as native allows; stair reveal walks track their own move; kills and closer approaches refund stair-travel attempts (cap 48); Poisoned Water holds for a regrouping pack after a spent chase (at most three holds without a kill); the Hell quest stage restocks potions and Town Portal scrolls first.

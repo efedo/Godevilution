@@ -375,8 +375,13 @@ public partial class SessionAcceptance
     // Consecutive fight-backs before one quest approach step; a monster that cannot be hurt must not hold the walk.
     private const int NativeQuestApproachFights = 4;
 
-    private async Task MoveAdjacentToNativePosition(Main main, Func<Snapshot, ObjectSnapshot> destination,
+    private Task MoveAdjacentToNativePosition(Main main, Func<Snapshot, ObjectSnapshot> destination,
         Func<bool, Task<bool>>? resolveObstruction = null, bool pickup = false, bool preferCover = false, bool requireVisiblePickup = false)
+        => WithShallowQuestRecoveryAsync(main, () => ApproachNativePositionAsync(main, destination, resolveObstruction, pickup,
+            preferCover, requireVisiblePickup));
+
+    private async Task ApproachNativePositionAsync(Main main, Func<Snapshot, ObjectSnapshot> destination,
+        Func<bool, Task<bool>>? resolveObstruction, bool pickup, bool preferCover, bool requireVisiblePickup)
     {
         var interruptions = 0;
         var questFights = 0;

@@ -24,15 +24,18 @@ public partial class SessionAcceptance
     private async Task ReturnNativeWarriorSectionToTownAsync(Main main, string directory, Action? retained = null, bool flee = false)
     {
         var level = main.ObservedSnapshot!.Players.Single().LevelId;
-        for (var transitions = 0; level != 0 && transitions < 5; transitions++) {
-            Require(level >= NativeWarriorFirstFloor && level <= NativeWarriorFirstFloor + 3,
+        // A shallow quest walks from the Cathedral into the Catacombs without a Town entrance between them.
+        var lastFloor = nativeShallowQuest ? 8 : NativeWarriorFirstFloor + 3;
+        var limit = lastFloor - NativeWarriorFirstFloor + 2;
+        for (var transitions = 0; level != 0 && transitions < limit; transitions++) {
+            Require(level >= NativeWarriorFirstFloor && level <= lastFloor,
                 $"The section return left its own floors: L{level}.");
             var destination = level == NativeWarriorFirstFloor ? 0 : level - 1;
             await TravelNativeWarriorAsync(main, directory, destination, flee);
             retained?.Invoke();
             level = main.ObservedSnapshot!.Players.Single().LevelId;
         }
-        Require(level == 0, "The section return did not reach Town within five transitions.");
+        Require(level == 0, "The section return did not reach Town within its floor transitions.");
     }
 
     private async Task ReturnNativeWarriorToSectionFloorAsync(Main main, string directory, uint destination, bool flee = false)
@@ -51,6 +54,13 @@ public partial class SessionAcceptance
         await VisitNativeWarriorTownAsync(main, depth);
         await ReturnNativeWarriorToSectionFloorAsync(main, directory, depth, flee: true);
     }
+
+    /** One rule for L1-L8 quest approaches and unique fights: restock in Town at the reserve, then try again. */
+    private Task WithShallowQuestRecoveryAsync(Main main, Func<Task> objective)
+        => nativeShallowQuest && !nativeCavesCombatRecovery.IsEscaping
+            && main.ObservedSnapshot!.Players.Single().LevelId is > 0 and <= 8
+            ? WithNativeObjectRecoveryAsync(main, System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_DIRECTORY")!, objective)
+            : objective();
 
     private async Task WithNativeObjectRecoveryAsync(Main main, string directory, Func<Task> approach)
     {

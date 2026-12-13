@@ -8,7 +8,7 @@ public partial class SessionAcceptance
 {
     private async Task BuyNativeTownPortalScrollsAsync(Main main, uint refillBudget)
     {
-        var target = NativeTownPortalRetreat.DesiredScrolls(NativeWarriorDeepestFloor);
+        var target = NativeTownPortalRetreat.DesiredScrolls(NativeWarriorRestockDepth);
         if (NativeTownPortalRetreat.Scrolls(main.ObservedSnapshot!.Players.Single()) >= target) return;
         var sections = (TabContainer)main.FindChild("HudSections", true, false);
         await OpenNativeJourneyShopAsync(main, sections, 6, AuthoritativeWitchStore.StoreId, "OpenAdria");
@@ -101,7 +101,9 @@ public partial class SessionAcceptance
             await WaitForNativeDeepCombatAsync(main, "Native Town Portal return arrival");
             return;
         }
-        for (var attempt = 0; attempt < 12; attempt++) {
+        // A kill beside the portal refunds one of the twelve approaches; the total stays bounded.
+        var entries = new NativeTravelAttemptBudget(stalledLimit: 12, totalLimit: 48);
+        for (var attempt = 0; entries.Next(main.ObservedSnapshot!, destination); attempt++) {
             await CheckNativeJourneySafetyAsync(main);
             var player = main.ObservedSnapshot!.Players.Single();
             if (player.LevelId == 0) { await WaitForNativeDeepCombatAsync(main, "Native Town Portal Town arrival"); return; }
@@ -118,15 +120,15 @@ public partial class SessionAcceptance
             var receipt = await WaitForNativeDeepCombatAsync(main, "Step into native escape portal", sequence + 1,
                 reached: snapshot => snapshot.Players.Single().LevelId == 0 || Settled(main));
             if (main.ObservedSnapshot!.Players.Single().LevelId == 0) continue;
-            var shallow = player.LevelId is > 0 and <= 8;
             if (receipt is { Status: CommandStatus.Rejected } || attempt > 0) {
                 await NativeCavesExitDefense.ClearAsync(() => main.ObservedSnapshot!, true, true,
                     () => CheckNativeJourneySafetyAsync(main, adjacentOnly: true), async (target, attacks) => {
                         var (_, used) = await AttackNativeWarriorTargetAsync(main, player.LevelId, target, attacks, adjacentOnly: true); return used;
-                    }, canWalk: shallow ? current => NativeTownPortalRetreat.CanEnterAdjacentPortal(current, portal) : null);
+                    }, canWalk: current => NativeTownPortalRetreat.CanEnterAdjacentPortal(current, portal),
+                    preferred: current => NativeTownPortalRetreat.PortalBlocker(current, portal));
             }
         }
-        throw new InvalidOperationException($"Native Town Portal {portal.PortalId} could not be entered after 12 checked approaches.");
+        throw new InvalidOperationException($"Native Town Portal {portal.PortalId} could not be entered after {entries.StalledAttempts} checked approaches without a kill ({entries.Total - 1} in all).");
     }
 
     private async Task<bool> RestockViaNativeTownPortalAsync(Main main, uint? regroupDepth = null)

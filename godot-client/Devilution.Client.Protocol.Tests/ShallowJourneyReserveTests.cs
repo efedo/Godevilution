@@ -24,6 +24,23 @@ public sealed class ShallowJourneyReserveTests
     }
 
     [Theory]
+    [InlineData("Cathedral", 4U, true)] [InlineData("Catacombs", 8U, true)] [InlineData("SetLevels", 4U, true)]
+    [InlineData("SetLevels", 0x8000_0003U, false)] // No Town Portal leaves a set level.
+    [InlineData("SetLevels", 0U, false)] [InlineData("Caves", 4U, false)] [InlineData("Hell", 4U, false)] [InlineData(null, 4U, false)]
+    public void ShallowQuestObjectivesRestockAtTheSectionReserve(string? stage, uint level, bool restocks)
+    {
+        // qb2: the Cathedral, Catacombs and Chamber quests drank all eight potions on L3-L4 and died without a Town visit.
+        var scene = Scene(level, supply: 6, life: 6354); var safety = new NativeJourneySafety();
+        var warrior = NativeJourneySafety.IsWarriorJourney(sectionJourney: false, NativeJourneySafety.IsShallowQuestStage(stage), level);
+        Assert.Equal(restocks, warrior);
+        using (safety.ProtectShallowReserve()) {
+            Assert.Equal(restocks, safety.Observe(scene, false, false, warriorJourney: warrior) == NativeJourneySafety.Decision.Restock);
+            // The return trip itself may spend the reserve.
+            Assert.NotEqual(NativeJourneySafety.Decision.Restock, safety.Observe(scene, false, escaping: true, warriorJourney: warrior));
+        }
+    }
+
+    [Theory]
     [InlineData(1U)] [InlineData(2U)] [InlineData(3U)] [InlineData(4U)]
     [InlineData(5U)] [InlineData(6U)] [InlineData(7U)] [InlineData(8U)]
     public void EveryWarriorL8FloorKeepsItsShallowHealingThresholdAndContinuesAboveItsReserve(uint level)

@@ -51,6 +51,31 @@ public sealed class NativeTravelAttemptBudgetTests
     }
 
     [Fact]
+    public void AUniqueFightCountsOnlyAttemptsWithoutAKillOrNewDamageAndKeepsATotalCap()
+    {
+        // qb2 Leoric: each attempt ends with the first kill, so his skeletons could use up five fixed attempts.
+        const uint tomb = 0x8000_0003;
+        var boss = new MonsterSnapshot { EntityId = 9, LevelId = tomb, Alive = true, NativeUniqueType = 1, HitPointsQ6 = 9000 };
+        var scene = new Snapshot { Monsters = { boss }, Corpses = { new CorpseSnapshot { EntityId = 5, LevelId = tomb } } };
+        var fight = new NativeUniqueFightBudget(tomb, 1);
+        for (var skeleton = 0U; skeleton < 8; skeleton++) {
+            Assert.True(fight.Next(scene));
+            Assert.Equal(1, fight.Idle);
+            scene.Corpses.Add(new CorpseSnapshot { EntityId = 100 + skeleton, LevelId = tomb });
+        }
+        boss.HitPointsQ6 = 8000;
+        Assert.True(fight.Next(scene));
+        boss.HitPointsQ6 = 8500; // Healing back is not progress.
+        for (var attempt = 0; attempt < 4; attempt++) Assert.True(fight.Next(scene));
+        Assert.False(fight.Next(scene));
+        Assert.Equal((5, 13), (fight.Idle, fight.Total));
+
+        var capped = new NativeUniqueFightBudget(tomb, 1, idleLimit: 5, totalLimit: 3);
+        for (var attempt = 0; attempt < 3; attempt++) { Assert.True(capped.Next(scene)); boss.HitPointsQ6 -= 100; }
+        Assert.False(capped.Next(scene));
+    }
+
+    [Fact]
     public void PoisonedWaterRegroupsStopAfterThreeWithoutAKill()
     {
         const uint water = 0x8000_0009;

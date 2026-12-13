@@ -104,7 +104,7 @@ internal sealed class NativeCavesCombatBudget(Snapshot initial, int supply, Acti
         if (supply is { } count) previousSupply = count;
     }
 
-    private static long Life(MonsterSnapshot monster)
+    internal static long Life(MonsterSnapshot monster)
         => monster.HitPointsQ6 > 0 ? monster.HitPointsQ6 : (long)monster.HitPoints * 64;
 
     internal static IEnumerable<uint> Dead(Snapshot snapshot, uint level)
@@ -154,6 +154,37 @@ internal sealed class NativeTravelAttemptBudget(int stalledLimit, int totalLimit
         lastStalled = !progress;
         if (!progress) Stalled++;
         return Stalled <= stalledLimit && Total <= totalLimit;
+    }
+}
+
+/**
+ * Combat attempts against one unique. An attempt ends with the first kill, so a raised or guarding pack can end many
+ * attempts; only those without a kill or new damage to the unique count toward the idle limit.
+ */
+internal sealed class NativeUniqueFightBudget(uint level, uint unique, int idleLimit = 5, int totalLimit = 40)
+{
+    private HashSet<uint>? dead;
+    private long lowest = long.MaxValue;
+    internal int Idle { get; private set; }
+    internal int Total { get; private set; }
+
+    /** Call before each attempt; false means the fight is over its limits. */
+    internal bool Next(Snapshot snapshot)
+    {
+        var progress = false;
+        if (dead is null) dead = NativeCavesCombatBudget.Dead(snapshot, level).ToHashSet();
+        else foreach (var entity in NativeCavesCombatBudget.Dead(snapshot, level)) progress |= dead.Add(entity);
+        if (snapshot.Monsters.FirstOrDefault(monster => monster.LevelId == level && monster.Alive
+                && monster.HasNativeUniqueType && monster.NativeUniqueType == unique) is { } boss) {
+            var life = NativeCavesCombatBudget.Life(boss);
+            progress |= lowest != long.MaxValue && life < lowest;
+            lowest = Math.Min(lowest, life);
+        }
+        if (progress) Idle = 0;
+        if (Idle >= idleLimit || Total >= totalLimit) return false;
+        Idle++;
+        Total++;
+        return true;
     }
 }
 
@@ -369,7 +400,8 @@ internal static class NativeCavesExitDefense
 
     /** Keep a deep blocker focused. In a shallow escape, check the route after each swing. */
     internal static async Task<bool> ClearAsync(Func<Snapshot> observe, bool routeBlocked, bool fleeing,
-        Func<Task> safety, Func<uint, int, Task<int>> fight, Func<Snapshot, bool>? canWalk = null)
+        Func<Task> safety, Func<uint, int, Task<int>> fight, Func<Snapshot, bool>? canWalk = null,
+        Func<Snapshot, uint?>? preferred = null)
     {
         await safety();
         var initial = observe();
@@ -378,6 +410,7 @@ internal static class NativeCavesExitDefense
         if (Target(initial, player, routeBlocked, fleeing) is not { } target) return false;
         if (NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) {
             if (canWalk?.Invoke(initial) == true) return false;
+            target = preferred?.Invoke(initial) ?? target;
             var lowest = Life(FocusedTarget(initial, player, target)!);
             var missed = 0;
             for (var total = 0; total < 128;) {

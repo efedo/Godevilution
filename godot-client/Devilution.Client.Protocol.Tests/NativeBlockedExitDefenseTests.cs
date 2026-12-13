@@ -164,6 +164,31 @@ public sealed class NativeBlockedExitDefenseTests
             (_, _) => throw reserve)));
     }
 
+    [Theory]
+    [InlineData(13U)]
+    public async Task ADeepPortalEscapeFightsTheMonsterOnThePortalAndStepsInAsSoonAsItOpens(uint level)
+    {
+        // qb2 Hell seed 1: beside its portal the Warrior spent nine potions on a neighbour that did not block it.
+        var scene = Scene(level); var portal = new PortalSnapshot { SourceLevelId = level, SourcePositionX = 64, SourcePositionY = 45 };
+        Assert.Equal(150999096U, NativeCavesExitDefense.Target(scene, scene.Players[0], true));
+        Assert.Equal(150999097U, NativeTownPortalRetreat.PortalBlocker(scene, portal));
+        var attacked = new List<uint>();
+        Task<bool> Clear() => NativeCavesExitDefense.ClearAsync(() => scene, true, true, () => Task.CompletedTask, (target, _) => {
+            attacked.Add(target);
+            // Knocked back rather than killed: the gap is open while the target is still alive.
+            if (attacked.Count == 2) scene.Monsters.Single(monster => monster.EntityId == target).PositionX = 60;
+            else scene.Monsters.Single(monster => monster.EntityId == target).HitPointsQ6 -= 10;
+            return Task.FromResult(1);
+        }, current => NativeTownPortalRetreat.CanEnterAdjacentPortal(current, portal), current => NativeTownPortalRetreat.PortalBlocker(current, portal));
+        Assert.True(await Clear());
+        Assert.Equal([150999097U, 150999097U], attacked);
+        Assert.Null(NativeTownPortalRetreat.PortalBlocker(scene, portal));
+        Assert.False(await Clear()); // The portal is open: give ground instead of fighting the remaining neighbours.
+        Assert.Equal(2, attacked.Count);
+        portal.SourceLevelId = 12;
+        Assert.Null(NativeTownPortalRetreat.PortalBlocker(scene, portal));
+    }
+
     [Fact]
     public async Task MissesAndNewTargetsCannotRefundTheEightSwingBound()
     {

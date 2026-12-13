@@ -110,14 +110,12 @@ public partial class SessionAcceptance
 
     private async Task DefeatNativeCampaignUnique(Main main, uint depth, uint unique)
     {
-        var combatAttempts = 0;
+        var fight = new NativeUniqueFightBudget(depth, unique);
         var doorAttempts = 0;
         while (true) {
             var snapshot = main.ObservedSnapshot!;
             if (snapshot.Corpses.Any(corpse => corpse.LevelId == depth && corpse.HasNativeUniqueType && corpse.NativeUniqueType == unique))
                 return;
-            if (combatAttempts == 5)
-                throw new InvalidOperationException($"The native L{depth} unique {unique} survived five combat attempts.");
             var target = CathedralQuestMonster(snapshot, depth, unique);
             if (depth is > 0 and <= 4) {
                 var goal = new ObjectSnapshot { LevelId = depth, PositionX = target.PositionX, PositionY = target.PositionY };
@@ -128,15 +126,21 @@ public partial class SessionAcceptance
                     continue;
                 }
             }
-            combatAttempts++;
-            var (_, attacks) = await AttackNativeWarriorTargetAsync(main, depth, target.EntityId, NativeWarriorAttacksPerFloor);
+            if (!fight.Next(snapshot))
+                throw new InvalidOperationException($"The native L{depth} unique {unique} survived {fight.Idle} combat attempts "
+                    + $"without damage or a kill ({fight.Total} in all).");
+            var attacks = 0;
+            await WithShallowQuestRecoveryAsync(main, async () => {
+                if (main.ObservedSnapshot!.Monsters.Any(monster => monster.EntityId == target.EntityId && monster.Alive))
+                    (_, attacks) = await AttackNativeWarriorTargetAsync(main, depth, target.EntityId, NativeWarriorAttacksPerFloor);
+            });
             var after = main.ObservedSnapshot!;
             var boss = after.Monsters.FirstOrDefault(monster => monster.LevelId == depth && monster.Alive
                 && monster.HasNativeUniqueType && monster.NativeUniqueType == unique);
             if (!NativeObjectApproachPath.NeedsUniqueApproach(after.Players.Single(), boss, attacks)) continue;
             // Melee pursuit only follows visible actors over its own blocked-cell map. Walk the ordinary
             // object route to the unique's current tile, clearing route blockers and opening route doors.
-            GD.Print($"Native L{depth} unique {unique} drew no swing on attempt {combatAttempts}; approaching it at "
+            GD.Print($"Native L{depth} unique {unique} drew no swing on attempt {fight.Total}; approaching it at "
                 + $"({boss!.PositionX},{boss.PositionY}) by ordinary walk.");
             await ApproachNativeCampaignUniqueAsync(main, depth, unique);
         }

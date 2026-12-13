@@ -349,6 +349,11 @@ public partial class SessionAcceptance
     private async Task HealNativeWarriorInTownAsync(Main main)
     {
         using var timed = NativeWarriorStep("town", "healer");
+        // Native Pepin first gives the Poisoned Water speech to a hero who has seen the dungeon, and does not heal on that visit.
+        if (nativeShallowQuest && main.ObservedSnapshot!.Quests.Any(quest => quest is { QuestId: 3014, Unavailable: false, Logged: false, Completed: false })) {
+            await ApproachDeclaredDestination(main, "towner:1", distanceBoundedApproachDeadline: true);
+            await DismissNativeDialogueForInputAsync(main);
+        }
         for (var attempt = 1; ; attempt++) {
             try {
                 await UseNativeTownHealer(main);
@@ -387,7 +392,7 @@ public partial class SessionAcceptance
         for (var purchases = 0; purchases < 2 * NativeWarriorPotionSupply; purchases++) {
             var player = main.ObservedSnapshot!.Players.Single();
             var rows = main.ObservedSnapshot!.ActiveStore!.Items.OrderBy(item => item.StoreSlot).ToArray();
-            var index = NativeCavesHealingStock.Select(rows, player.Gold, NativeWarriorDeepestFloor >= 9);
+            var index = NativeCavesHealingStock.Select(rows, player.Gold, NativeWarriorRestockDepth >= 9);
             var supply = NativeHealingSupply(player);
             if (supply >= NativeWarriorPotionSupply || index < 0 || player.Gold < rows[index].Price)
                 break;
@@ -406,7 +411,7 @@ public partial class SessionAcceptance
             await Until(() => NativeHealingSupply(main.ObservedSnapshot!.Players.Single()) == supply + 1,
                 "Pepin's healing potion purchase did not add a potion.", 5);
         }
-        var refillBudget = NativeCavesHealingStock.ShallowRefillBudget(regroupDepth ?? NativeWarriorDeepestFloor,
+        var refillBudget = NativeCavesHealingStock.ShallowRefillBudget(regroupDepth ?? NativeWarriorRestockDepth,
             main.ObservedSnapshot!.ActiveStore!.Items);
         var closeSequence = main.ObservedCommandResult?.ClientSequence ?? 0;
         await CloseNativeJourneyShopAsync(main, sections);
@@ -416,8 +421,8 @@ public partial class SessionAcceptance
         GD.Print($"Native Warrior restocked in Town: potions={supplyAfter}; gold={restocked.Gold}");
         if (regroupDepth is { } depth)
             NativeCavesHealingStock.RequireDepartureSupply(supplyAfter, restocked.Gold, depth, regroupingShallow: true);
-        else if (NativeWarriorDeepestFloor >= 9)
-            NativeCavesHealingStock.RequireDepartureSupply(supplyAfter, restocked.Gold, NativeWarriorDeepestFloor);
+        else if (NativeWarriorRestockDepth >= 9)
+            NativeCavesHealingStock.RequireDepartureSupply(supplyAfter, restocked.Gold, NativeWarriorRestockDepth);
         nativeCavesCombatRecovery.Restocked(supplyAfter);
         await BuyNativeTownPortalScrollsAsync(main, refillBudget);
     }
@@ -943,7 +948,7 @@ public partial class SessionAcceptance
             } catch (InvalidOperationException) when (main.ObservedSnapshot!.Players.Single() is { Life: > 0 } alive
                 && alive.LevelId != levelId) {
                 return;
-            } catch (NativeWarriorRetreatException) when (cavesBudget is null && nativeWarriorTiming is null) {
+            } catch (NativeWarriorRetreatException) when (cavesBudget is null && nativeWarriorTiming is null && !nativeShallowQuest) {
                 // The older class journey uses its own recovery. Section journeys regroup before spending their reserve.
                 if (NativeHealingSupply(main.ObservedSnapshot!.Players.Single()) == 0)
                     return;

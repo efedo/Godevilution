@@ -8,14 +8,24 @@ public partial class SessionAcceptance
 {
     // Quest objective approaches fight back and heal during their single-tile walks (see MoveAdjacentToNativePosition).
     private bool nativeQuestTactics;
+    // Cathedral, Catacombs and set-level quests restock in Town before spending the last healing potions.
+    private bool nativeShallowQuest;
+    /** Shallow quests buy ordinary potions and a spare scroll, whatever floors their setup profile allows. */
+    private uint NativeWarriorRestockDepth => nativeShallowQuest ? 8U : NativeWarriorDeepestFloor;
 
     private async Task RunNativeQuestStageAsync(Main main, string directory, string phase, Evidence? previous)
     {
         nativeQuestTactics = true;
+        nativeShallowQuest = NativeJourneySafety.IsShallowQuestStage(System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_QUEST_STAGE"));
         try {
+            if (nativeShallowQuest && previous is null) {
+                Require(main.ObservedSnapshot!.Players.Single().LevelId == 0, "A shallow quest stage must start in Town.");
+                await VisitNativeWarriorTownAsync(main);
+            }
             await RunNativeQuestStageCoreAsync(main, directory, phase, previous);
         } finally {
             nativeQuestTactics = false;
+            nativeShallowQuest = false;
         }
     }
 

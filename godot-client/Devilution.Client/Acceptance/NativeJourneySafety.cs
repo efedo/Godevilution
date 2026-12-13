@@ -37,6 +37,13 @@ internal sealed class NativeJourneySafety
         }
     }
 
+    /** These quest stages start in Town and walk through L1-L8, like the Cathedral and Catacombs section journeys. */
+    internal static bool IsShallowQuestStage(string? stage) => stage?.ToLowerInvariant() is "cathedral" or "catacombs" or "setlevels";
+
+    /** A shallow quest keeps the section Warrior's reserve on L1-L8. A set level has no Town Portal return, so it keeps none. */
+    internal static bool IsWarriorJourney(bool sectionJourney, bool shallowQuest, uint level)
+        => sectionJourney || shallowQuest && level is > 0 and <= 8;
+
     private bool attackChecked;
     private int shallowObjectives;
 

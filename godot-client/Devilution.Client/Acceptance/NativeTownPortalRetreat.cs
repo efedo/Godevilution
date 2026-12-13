@@ -71,6 +71,15 @@ internal static class NativeTownPortalRetreat
             && !NativeObjectApproachPath.IsActorOccupied(scene, player.LevelId, portal.SourcePositionX, portal.SourcePositionY);
     }
 
+    /** The adjacent monster standing on the portal is the only one whose death opens it. */
+    internal static uint? PortalBlocker(Snapshot scene, PortalSnapshot portal)
+    {
+        var player = scene.Players.Single();
+        if (player.LevelId != portal.SourceLevelId) return null;
+        return scene.Monsters.FirstOrDefault(monster => monster.PositionX == portal.SourcePositionX && monster.PositionY == portal.SourcePositionY
+            && NativeCavesExitDefense.FocusedTarget(scene, player, monster.EntityId) is not null)?.EntityId;
+    }
+
     /** Drive an entry step through real controls; portal identity comes from the declared destination. */
     internal static async Task RequestEntryAsync(Snapshot scene, PortalSnapshot portal,
         Func<int, int, bool, Task> clickWorld, Func<string, Task> chooseDestination)
