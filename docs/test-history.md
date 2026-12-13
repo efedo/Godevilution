@@ -9,6 +9,10 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-13 — Stopped quest journeys at 50 Hz
+
+Master `b9c571ffb`, nine quest journeys at 50 Hz. Hell seed 1 passed with its resume; the other eight stopped, as listed in [quest journey limitations](work-plan.md#quest-journey-limitations). No hero died and no client crashed. Unit suites were not rerun; no code changed.
+
 ### 2026-12-13 — Audio crash fix and bot pace at 50 Hz
 
 Master `1aacc9856`. Unit suites (default tier): client 3,778, Diablo 4,581, server 2,193, no failures.
