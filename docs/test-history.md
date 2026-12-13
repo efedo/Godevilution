@@ -9,6 +9,11 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-13 — Audio crash fix and bot pace at 50 Hz
+
+Master `1aacc9856`. Unit suites (default tier): client 3,778, Diablo 4,581, server 2,193, no failures.
+The Hell seed 0 quest journey and its resume passed at 200 Hz. The Catacombs stopped on L7 at 50 Hz and at 200 Hz, and Hell seed 1 stopped on L14; see [quest journey limitations](work-plan.md#quest-journey-limitations). No Godot crash occurred.
+
 ### 2026-12-12 — Quest restocking, routing and Godot crash dumps
 
 Master `b643440af`. Unit suites (default tier): client 3,755 and Diablo 4,581, no failures; server 2,193 with one load-sensitive failure that passed five isolated class runs.
