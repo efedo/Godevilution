@@ -5,7 +5,7 @@ param(
     [ValidateRange(-1, 4294967295)] [long]$CharacterClassId = -1,
     [string]$CharacterName,
     [switch]$Headless,
-    [ValidateRange(1, 3600)] [int]$QuitAfterSeconds = 120,
+    [ValidateRange(1, 7200)] [int]$QuitAfterSeconds = 120,
     [string]$SessionDirectory,
     [ValidateSet('legacy', 'cohort')] [string]$PersistenceMode = 'legacy',
     [switch]$PreviewContent,

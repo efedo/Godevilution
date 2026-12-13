@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory)] [string]$ProfileDirectory,
     [string]$GodotExecutable,
-    [ValidateRange(1, 3600)] [int]$QuitAfterSeconds = 3600,
+    [ValidateRange(1, 7200)] [int]$QuitAfterSeconds = 3600,
     [ValidateSet('Debug', 'Release')] [string]$ServerBuildConfiguration = 'Debug',
     [switch]$CommandTimingTrace,
     [ValidateSet('Cathedral', 'Catacombs', 'Caves', 'Hell')] [string]$Section,
@@ -231,9 +231,8 @@ if ($QuestStage) {
         }
         $env:GODEVILUTION_NATIVE_DEPTH_CAVES = if ($stageDefinition.CatacombsOnly) { $null } else { '1' }
         $env:GODEVILUTION_NATIVE_CATACOMBS_SEED = $null
-        if ($stageDefinition.Timeout) {
-            $arguments.QuitAfterSeconds = [Math]::Min($QuitAfterSeconds, $stageDefinition.Timeout)
-        }
+        $arguments.QuitAfterSeconds = Get-NativeQuestTimeout $stageDefinition $TickRateHz $QuitAfterSeconds (
+            $PSBoundParameters.ContainsKey('QuitAfterSeconds'))
         $arguments.QuestStage = $QuestStage
         if ($GodotExecutable) { $arguments.GodotExecutable = $GodotExecutable }
         if ($CommandTimingTrace) { $arguments.CommandTimingTrace = $true }

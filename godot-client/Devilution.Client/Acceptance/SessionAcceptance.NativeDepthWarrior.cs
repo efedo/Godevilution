@@ -63,6 +63,7 @@ public partial class SessionAcceptance
     private async Task VerifyNativeWarriorDepthsAsync(Main main, string directory, string phase, Evidence? previous)
     {
         nativeWarriorTiming = new(main);
+        nativeCombatPace = new();
         var passed = false;
         try {
             await RunNativeWarriorDepthsAsync(main, directory, phase, previous);
@@ -1050,8 +1051,17 @@ public partial class SessionAcceptance
         var attacked = new HashSet<uint>();
         var refusedAims = new NativeMeleePursuit.AttackRefusals();
         var swings = new List<string>();
+        // True while the hero still swings but another swing may already be clicked; anything else waits for Stand.
+        var swingReady = false;
+        ulong NextCommandTick() => main.ObservedSuggestedCommandTick ?? main.ObservedSnapshot!.Tick;
+        async Task FinishSwingAsync()
+        {
+            swingReady = false;
+            await WaitForNativeDeepCombatAsync(main, "Native Warrior swing recovery", seconds: 30, reserve: reserve, adjacentOnly: adjacentOnly);
+        }
         // Approaches are bounded so a fading, retreating or unreachable monster cannot hold the loop.
         while (attacks < budget && approaches < NativeWarriorTargetApproaches) {
+            if (swingReady && !NativeMeleePursuit.CanRepeatSwing(main.ObservedSnapshot!, attacked, NextCommandTick())) await FinishSwingAsync();
             var checkedSequence = main.ObservedLastQueuedSequence;
             await CheckNativeJourneySafetyAsync(main, reserve, adjacentOnly: adjacentOnly);
             if (main.ObservedLastQueuedSequence != checkedSequence) continue;
@@ -1065,8 +1075,10 @@ public partial class SessionAcceptance
             if (cavesBudget?.Exhausted(snapshot, NativeHealingSupply(player)) == true)
                 throw new NativeWarriorRetreatException($"no deep-floor damage or kill after spending {cavesBudget.Spent} potions; "
                     + DescribeNativeWarriorSurroundings(main));
-            if (snapshot.Corpses.FirstOrDefault(corpse => attacked.Contains(corpse.EntityId)) is { } corpse)
+            if (snapshot.Corpses.FirstOrDefault(corpse => attacked.Contains(corpse.EntityId)) is { } corpse) {
+                await FinishSwingAsync(); // The caller loots or walks next, so the hero must stand.
                 return (corpse.EntityId, attacks);
+            }
             var adjacentMonsters = snapshot.Monsters.Where(monster =>
                 NativeMeleePursuit.CanClickAttack(snapshot, player, monster));
             // Focus the weakest attacker so a pack loses members before its regeneration catches up.
@@ -1084,6 +1096,10 @@ public partial class SessionAcceptance
                     .OrderBy(monster => adjacentOnly && monster.Moving).ThenBy(monster => monster.HitPointsQ6)
                     .ThenBy(monster => monster.EntityId == targetId ? 0 : 1).ThenBy(monster => monster.EntityId).FirstOrDefault();
             if (adjacent is not null && !refusedAims.CanRetry(player, adjacent)) adjacent = null;
+            if (adjacent is null && swingReady) {
+                await FinishSwingAsync();
+                continue;
+            }
             if (adjacent is null) {
                 if (adjacentOnly) return (null, attacks);
                 var target = snapshot.Monsters.SingleOrDefault(monster => monster.EntityId == targetId && monster.Alive);
@@ -1135,7 +1151,10 @@ public partial class SessionAcceptance
             var clickClock = System.Diagnostics.Stopwatch.StartNew();
             CommandResult? attackReceipt = null;
             try {
-                attackReceipt = await WaitForNativeDeepCombatAsync(main, receiptFailure, sequence + 1, seconds: 30, reserve: reserve, adjacentOnly: adjacentOnly,
+                // Once a snapshot shows the hit, click as soon as that command would apply at the server's repeat
+                // boundary (ReadyTick), instead of waiting for a later snapshot to show Stand.
+                attackReceipt = await WaitForNativeDeepCombatAsync(main, receiptFailure, sequence + 1,
+                    reached: current => NativeMeleePursuit.SwingComplete(current, attacked, NextCommandTick()), seconds: 30, reserve: reserve, adjacentOnly: adjacentOnly,
                     returnOnRejection: true, afterHealing: () => {
                         if (cavesBudget?.Exhausted(main.ObservedSnapshot!, NativeHealingSupply(main.ObservedSnapshot!.Players.Single())) == true)
                             throw new NativeWarriorRetreatException($"no deep-floor damage or kill after spending {cavesBudget.Spent} potions; "
@@ -1150,6 +1169,7 @@ public partial class SessionAcceptance
             }
             var receipt = attackReceipt ?? main.ObservedCommandResult!;
             var after = main.ObservedSnapshot!;
+            swingReady = NativeMeleePursuit.SwingReady(after.Players.Single(), NextCommandTick());
             swings.Add($"{aimed.EntityId}:hp{aimed.HitPoints}->{after.Monsters.SingleOrDefault(monster => monster.EntityId == aimed.EntityId)?.HitPoints}"
                 + $":{receipt.Status}/{receipt.RejectReason}:life{after.Players.Single().Life}");
             // A live monster can move or recover before the clocked attack applies; re-observe and retry.
@@ -1167,6 +1187,7 @@ public partial class SessionAcceptance
                 if (receipt.RejectReason == CommandRejectReason.InvalidTarget) refusedAims.Record(attacker, aimed);
             }
         }
+        if (swingReady) await FinishSwingAsync();
         return (null, attacks);
     }
 

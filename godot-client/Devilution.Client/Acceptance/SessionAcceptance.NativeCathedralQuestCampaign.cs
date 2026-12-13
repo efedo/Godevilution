@@ -15,7 +15,8 @@ public partial class SessionAcceptance
         var initial = main.ObservedSnapshot!;
         var identity = main.ObservedIdentity!;
         var hero = initial.Players.Single();
-        using var stage = NativeObjectStage(new AcceptanceStageBudget("Cathedral quests", previous is null ? 600 : 60));
+        using var stage = NativeObjectStage(new AcceptanceStageBudget("Cathedral quests",
+            AcceptanceTickBudget.QuestWallSeconds(previous is null ? 600 : 60, main.ObservedIdentity?.TickRateHz)));
         CathedralQuestEvidence evidence;
         if (previous is null) {
             var seed = uint.Parse(System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_QUEST_SEED")!,
@@ -182,7 +183,8 @@ public partial class SessionAcceptance
     {
         var quest = main.ObservedSnapshot!.Quests.SingleOrDefault(value => value.QuestId == 3008);
         if (quest is null || quest.Unavailable || quest.Completed) return;
-        using var stage = NativeObjectStage(new AcceptanceStageBudget("Tavern Sign before the Catacombs descent", 200));
+        using var stage = NativeObjectStage(new AcceptanceStageBudget("Tavern Sign before the Catacombs descent",
+            AcceptanceTickBudget.QuestWallSeconds(200, main.ObservedIdentity?.TickRateHz)));
         await PickUpNativeBannerSignAsync(main);
         await HandNativeBannerSignToSnotspillAsync(main);
     }

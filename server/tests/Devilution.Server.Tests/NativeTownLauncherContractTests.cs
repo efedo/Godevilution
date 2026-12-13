@@ -322,6 +322,48 @@ public sealed class NativeTownLauncherContractTests
     }
 
     [Fact(SkipUnless = nameof(IsWindows), Skip = "Uses the Windows PowerShell launcher runtime.")]
+    public void QuestLaunchLimitsKeepTheir200HzValuesAndScaleForSlowerServers()
+    {
+        var script = $$"""
+            $ErrorActionPreference = 'Stop'
+            . {{QuotePowerShell(Path.Combine(FindRepositoryRoot(), "tools/NativeQuestStages.ps1"))}}
+            foreach ($case in @(
+                @('Town', 200, 3600, $false, 180), @('Cathedral', 200, 3600, $false, 720), @('Diablo', 200, 3600, $false, 1800),
+                @('Catacombs', 200, 3600, $false, 3600), @('Catacombs', 50, 3600, $false, 3600),
+                @('Cathedral', 100, 3600, $false, 1440), @('Hell', 150, 3600, $false, 960),
+                @('Hell', 80, 3600, $false, 1800), @('Hell', 60, 3600, $false, 2400), @('Hell', 50, 3600, $false, 2880), @('Hell', 20, 3600, $false, 2880),
+                @('Diablo', 50, 3600, $false, 7200), @('Diablo', 1, 3600, $false, 7200), @('Diablo', 50, 900, $true, 900)
+            )) {
+                $actual = Get-NativeQuestTimeout (Get-NativeQuestStage $case[0]) $case[1] $case[2] $case[3]
+                if ($actual -ne $case[4]) { throw "$($case[0]) at $($case[1]) Hz: $actual, expected $($case[4])." }
+            }
+            Write-Output 'PASS'
+            """;
+        Assert.Contains("PASS", RunPowerShell(script), StringComparison.Ordinal);
+    }
+
+    [Fact(SkipUnless = nameof(IsWindows), Skip = "Uses the Windows PowerShell launcher runtime.")]
+    public void QuestLaunchLimitsOutlastTheClientDeadlineAtEveryRate()
+    {
+        var output = RunPowerShell($$"""
+            $ErrorActionPreference = 'Stop'
+            . {{QuotePowerShell(Path.Combine(FindRepositoryRoot(), "tools/NativeQuestStages.ps1"))}}
+            foreach ($rate in 200, 150, 100, 80, 60, 50, 20) {
+                foreach ($stage in $nativeQuestStages.Keys) {
+                    "LIMIT $stage $rate $(Get-NativeQuestTimeout (Get-NativeQuestStage $stage) $rate 3600 $false)"
+                }
+            }
+            """);
+        var limits = output.Split('\n').Where(line => line.StartsWith("LIMIT ", StringComparison.Ordinal))
+            .Select(line => line.Trim().Split(' ')).ToArray();
+        Assert.Equal(7 * 8, limits.Length);
+        Assert.All(limits, limit => {
+            var client = Devilution.Client.Acceptance.AcceptanceTickBudget.QuestRunWallSeconds(limit[1], uint.Parse(limit[2]));
+            Assert.True(int.Parse(limit[3]) > client, $"{limit[1]} at {limit[2]} Hz: launcher {limit[3]} s, client {client} s.");
+        });
+    }
+
+    [Fact(SkipUnless = nameof(IsWindows), Skip = "Uses the Windows PowerShell launcher runtime.")]
     public void TownHostIdentityPinsCurrentCampaignForNewGameAndRetainedCampaignForResume()
     {
         var helperPath = Path.Combine(FindRepositoryRoot(), "godot-client/LocalClient.Server.ps1");

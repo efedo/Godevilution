@@ -10,6 +10,19 @@ $nativeQuestStages = [ordered]@{
     Diablo = @{ Schema = 25; Mode = 'full'; Hero = 'warrior-l16.json'; Timeout = 1800; Fingerprint = 'setLevelFingerprint' }
 }
 
+$nativeQuestMaximumTimeout = 7200
+
+# Seconds one launch may take. The limits above hold at 200 Hz; a slower server needs more wall time for the
+# same game ticks, capped at four times (AcceptanceTickBudget.QuestWallSeconds) and at two hours.
+function Get-NativeQuestTimeout($Definition, [int]$TickRateHz, [int]$QuitAfterSeconds, [bool]$ExplicitQuitAfter) {
+    if (!$Definition.Timeout) { return $QuitAfterSeconds }
+    # Doubles throughout: an integer argument picks the integer overload and rounds the factor.
+    [double]$factor = if ($TickRateHz -gt 0) { [Math]::Min(4.0, [Math]::Max(1.0, 200.0 / $TickRateHz)) } else { 1.0 }
+    $timeout = [Math]::Min($nativeQuestMaximumTimeout, [int][Math]::Ceiling($Definition.Timeout * $factor))
+    if ($ExplicitQuitAfter) { return [Math]::Min($QuitAfterSeconds, $timeout) }
+    return $timeout
+}
+
 function Get-NativeQuestStage([string]$Stage) {
     $definition = $nativeQuestStages[$Stage]
     if ($null -eq $definition) {

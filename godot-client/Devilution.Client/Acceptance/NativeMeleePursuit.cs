@@ -466,6 +466,24 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         => monster.Alive && !monster.IsPlayerMinion && monster.LevelId == player.LevelId && IsAttackInRange(player, monster)
             && AuthoritativeTargetSelector.SelectMonsterTarget(snapshot, player.EntityId, monster.PositionX, monster.PositionY) == monster.EntityId;
 
+    /**
+     * A command applied at `tick` may repeat the swing, as the server and held attacks allow. The hit must
+     * already show in the snapshot: until then the bot cannot know whether the swing killed its target.
+     */
+    internal static bool SwingReady(PlayerSnapshot player, ulong tick)
+        => player is { Life: > 0, CombatMode: PlayerCombatMode.Attack,
+                CurrentAction: { Kind: PlayerActionKind.Attack, EffectApplied: true } action }
+            && tick >= action.ReadyTick;
+
+    /** Another swing can follow at once: an attacker is in reach and no earlier target has just died. */
+    internal static bool CanRepeatSwing(Snapshot snapshot, IReadOnlySet<uint> attacked, ulong commandTick)
+        => snapshot.Players.Single() is var player && SwingReady(player, commandTick)
+            && !snapshot.Corpses.Any(corpse => attacked.Contains(corpse.EntityId))
+            && snapshot.Monsters.Any(monster => CanClickAttack(snapshot, player, monster));
+
+    internal static bool SwingComplete(Snapshot snapshot, IReadOnlySet<uint> attacked, ulong commandTick)
+        => AuthoritativePlayerSettlement.IsSettled(snapshot.Players.Single(), 0) || CanRepeatSwing(snapshot, attacked, commandTick);
+
     // Native Fallen and Goat packs scatter and regroup. After a spent chase, hold this long for them to come back.
     internal const double RegroupHoldSeconds = 3;
 

@@ -65,6 +65,21 @@ public partial class SessionAcceptance
     }
 
     private NativeWarriorTiming? nativeWarriorTiming;
+    private NativeCombatPace? nativeCombatPace;
+    private (ulong Snapshot, ulong Queued, ulong? Receipt) nativeCombatPaceState;
+
+    /** Samples before a wait frame, where a just-queued command shows, and after it, where admissions show. */
+    private void ObserveNativeCombatPace(bool frame)
+    {
+        if (nativeCombatPace is not { } pace || timingObservedMain is not { } main) return;
+        if (frame) pace.CountFrame();
+        var receipt = main.ObservedCommandResult;
+        var state = (main.ObservedSnapshotRevision, main.ObservedLastQueuedSequence, receipt?.ClientSequence);
+        // Each read copies the floor, so sample only a new snapshot, command or receipt.
+        if (state == nativeCombatPaceState || main.ObservedSnapshot is not { } snapshot) return;
+        nativeCombatPaceState = state;
+        pace.Observe(snapshot, state.ObservedLastQueuedSequence, receipt, main.ObservedCommandWasApplied, deadline.Elapsed.TotalMilliseconds);
+    }
 
     private IDisposable? NativeWarriorStep(string kind, string label) => nativeWarriorTiming?.Step(kind, label);
 

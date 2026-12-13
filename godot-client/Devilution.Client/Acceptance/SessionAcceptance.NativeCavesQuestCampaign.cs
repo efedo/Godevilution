@@ -14,7 +14,8 @@ public partial class SessionAcceptance
         const uint mushroom = 3002, anvil = 3011;
         const uint tome = 2141, fungus = 2139, brain = 2140, elixir = 2142, edge = 119;
         var identity = main.ObservedIdentity!;
-        using var stage = NativeObjectStage(new AcceptanceStageBudget("Caves quests", AcceptanceTickBudget.CavesQuestStageSeconds));
+        using var stage = NativeObjectStage(new AcceptanceStageBudget("Caves quests",
+            AcceptanceTickBudget.QuestWallSeconds(AcceptanceTickBudget.CavesQuestStageSeconds, main.ObservedIdentity?.TickRateHz)));
         var hero = Hero();
         Require(hero.LevelId == 0 && !Quest(mushroom).Unavailable && !Quest(anvil).Unavailable,
             "The Caves stage needs Town and a campaign with Black Mushroom and Anvil of Fury selected.");

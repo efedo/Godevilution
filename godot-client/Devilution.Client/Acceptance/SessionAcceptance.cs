@@ -36,6 +36,13 @@ public partial class SessionAcceptance : Node
         }
         if (primaryFailure is not null)
             GD.PushError($"Godot session acceptance failed: {primaryFailure}");
+        // Diagnostic only: it may neither hide the failure above nor stop the quit below.
+        try {
+            if (nativeCombatPace?.Describe(timingObservedMain?.ObservedIdentity?.TickRateHz) is { } pace)
+                GD.Print(pace);
+        } catch (Exception paceFailure) {
+            GD.PrintErr($"Native combat pace was not written: {paceFailure.Message}");
+        }
         GetTree().Quit(primaryFailure is null ? 0 : 1);
     }
 
@@ -571,7 +578,7 @@ public partial class SessionAcceptance : Node
             "NativeDepthJourney" or "NativeDepthResume" => 3540,
             "TownSmoke" => 120,
             "NativeQuestJourney" or "NativeQuestResume" => AcceptanceTickBudget.QuestRunWallSeconds(
-                Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_QUEST_STAGE")),
+                Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_QUEST_STAGE"), timingObservedMain?.ObservedIdentity?.TickRateHz),
             "NativeMultiplayerCreate" or "NativeMultiplayerResume" => 885, "NativeMultiplayerJourney" => 1785,
                 "NativeWarriorJourney" or "NativeSorcererJourney" or "NativeRogueJourney" => 885,
             "NativeWarriorResume" or "NativeSorcererResume" or "NativeRogueResume" => 180,
@@ -642,10 +649,12 @@ public partial class SessionAcceptance : Node
     {
         CheckNativeMonsterArtDraws();
         nativeObjectStageBudget?.Check();
+        ObserveNativeCombatPace(frame: false);
         if (townCaptureCancellation.CanBeCanceled)
             await CaptureFrameSignal().WaitAsync(townCaptureCancellation);
         else
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        ObserveNativeCombatPace(frame: true);
         CheckNativeMonsterArtDraws();
         nativeObjectStageBudget?.Check();
     }

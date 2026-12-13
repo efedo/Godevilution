@@ -15,7 +15,8 @@ public partial class SessionAcceptance
         const uint lair = NativeSetLevelPresentation.BetrayerLevelId;
         const uint enter = NativeSetLevelPresentation.BetrayerEntrance;
         const uint exit = NativeSetLevelPresentation.BetrayerReturn;
-        using var budget = NativeObjectStage(new AcceptanceStageBudget("The Betrayer", AcceptanceTickBudget.HellQuestStageSeconds));
+        using var budget = NativeObjectStage(new AcceptanceStageBudget("The Betrayer",
+            AcceptanceTickBudget.QuestWallSeconds(AcceptanceTickBudget.HellQuestStageSeconds, main.ObservedIdentity?.TickRateHz)));
         var identity = main.ObservedIdentity!;
         string step;
         ulong? movieCueTick = null, greetingTick = null;

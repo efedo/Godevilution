@@ -51,6 +51,7 @@
     <Compile Include="../Shared/NativeShrineTestFixture.cs" Link="NativeShrineTestFixture.cs" />
     <Compile Include="../Shared/NativeMonsterAnimationFixture.cs" Link="NativeMonsterAnimationFixture.cs" />
     <Compile Include="../../../godot-client/Devilution.Client/Acceptance/AcceptanceCommandBoundary.cs" Link="AcceptanceCommandBoundary.cs" />
+    <Compile Include="../../../godot-client/Devilution.Client/Acceptance/AcceptanceTickBudget.cs" Link="AcceptanceTickBudget.cs" />
     <Compile Include="../../../godot-client/Devilution.Client/Acceptance/NativeObjectApproachPath.cs" Link="NativeObjectApproachPath.cs" />
     <Compile Include="../../../godot-client/Devilution.Client/Acceptance/NativePickedUpItemIdentity.cs" Link="NativePickedUpItemIdentity.cs" />
     <Compile Include="../../../godot-client/Devilution.Client/Acceptance/NativeThemeObjectJourneyEvidence.cs" Link="NativeThemeObjectJourneyEvidence.cs" />

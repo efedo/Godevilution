@@ -18,6 +18,21 @@ internal static class AcceptanceTickBudget
 
     internal const int DiabloQuestFloorSeconds = 420;
 
+    /** The quest wall limits below were measured at this rate and hold unchanged there. */
+    internal const uint QuestLimitTickRateHz = 200;
+    internal const double MaximumQuestWallFactor = 4;
+
+    /**
+     * A slower server needs proportionally more wall time for the same game ticks. The factor is
+     * capped, so a 20 Hz run stays bounded; an unknown rate (before the handshake) keeps the base limit.
+     */
+    internal static double QuestWallSeconds(double seconds, uint? tickRateHz)
+        => tickRateHz is null or 0 ? seconds
+            : seconds * Math.Clamp((double)QuestLimitTickRateHz / tickRateHz.Value, 1, MaximumQuestWallFactor);
+
+    internal static int QuestRunWallSeconds(string? stage, uint? tickRateHz)
+        => (int)Math.Ceiling(QuestWallSeconds(QuestRunWallSeconds(stage), tickRateHz));
+
     internal static int QuestRunWallSeconds(string? stage)
     {
         if (string.Equals(stage, "Diablo", StringComparison.OrdinalIgnoreCase)) return 1740;

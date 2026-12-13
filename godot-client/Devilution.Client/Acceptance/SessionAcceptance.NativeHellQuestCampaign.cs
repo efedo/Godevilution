@@ -14,7 +14,8 @@ public partial class SessionAcceptance
         const uint warlord = 3012, lachdanan = 3005, elixir = 2137, veil = 117;
         const uint warlordUnique = 8, lachdananUnique = 7;
         const string stateFile = "hell-quests.json";
-        using var stage = NativeObjectStage(new AcceptanceStageBudget("Hell quests", AcceptanceTickBudget.HellQuestStageSeconds));
+        using var stage = NativeObjectStage(new AcceptanceStageBudget("Hell quests",
+            AcceptanceTickBudget.QuestWallSeconds(AcceptanceTickBudget.HellQuestStageSeconds, main.ObservedIdentity?.TickRateHz)));
         var identity = main.ObservedIdentity!;
         var restoredSequence = main.ObservedInitialConnection is {
             AdmissionCompleted: true, ServerHello: { ResumedSessionMatched: true } hello,

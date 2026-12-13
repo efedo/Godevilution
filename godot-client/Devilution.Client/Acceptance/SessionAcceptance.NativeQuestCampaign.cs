@@ -16,6 +16,7 @@ public partial class SessionAcceptance
     private async Task RunNativeQuestStageAsync(Main main, string directory, string phase, Evidence? previous)
     {
         nativeQuestTactics = true;
+        nativeCombatPace = new();
         nativeShallowQuest = NativeJourneySafety.IsShallowQuestStage(System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_QUEST_STAGE"));
         try {
             if (nativeShallowQuest && previous is null) {

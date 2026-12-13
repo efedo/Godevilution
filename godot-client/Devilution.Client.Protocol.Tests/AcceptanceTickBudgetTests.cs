@@ -127,7 +127,36 @@ public sealed class AcceptanceTickBudgetTests
     [InlineData("SetLevels", 360)]
     [InlineData("Town", 40)]
     public void QuestRunDeadlineCoversTheSelectedStage(string stage, int expected)
-        => Assert.Equal(expected, AcceptanceTickBudget.QuestRunWallSeconds(stage));
+    {
+        Assert.Equal(expected, AcceptanceTickBudget.QuestRunWallSeconds(stage));
+        Assert.Equal(expected, AcceptanceTickBudget.QuestRunWallSeconds(stage, 200));
+        // Before the handshake reports a rate, the base limit holds.
+        Assert.Equal(expected, AcceptanceTickBudget.QuestRunWallSeconds(stage, null));
+        Assert.Equal(expected * 4, AcceptanceTickBudget.QuestRunWallSeconds(stage, 50));
+    }
+
+    [Theory]
+    [InlineData(0U, 200)]
+    [InlineData(400U, 200)]
+    [InlineData(200U, 200)]
+    [InlineData(100U, 400)]
+    [InlineData(50U, 800)]
+    [InlineData(20U, 800)]
+    [InlineData(1U, 800)]
+    public void QuestWallLimitsScaleWithTheTickRateUpToFourTimes(uint rate, double expected)
+        => Assert.Equal(expected, AcceptanceTickBudget.QuestWallSeconds(200, rate));
+
+    [Fact]
+    public void AStageBudgetAtFiftyHertzAllowsTheSameGameTicks()
+    {
+        var now = 0.0;
+        var budget = new AcceptanceStageBudget("Tavern Sign", AcceptanceTickBudget.QuestWallSeconds(200, 50), () => now);
+        using var scope = budget.Enter();
+        now = 799;
+        budget.Check();
+        now = 800;
+        Assert.Throws<TimeoutException>(budget.Check);
+    }
 
     [Fact]
     public void RunDeadlineFailureNamesTheDeadlineAndTheWaitingStep()

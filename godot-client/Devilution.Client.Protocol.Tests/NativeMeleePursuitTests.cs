@@ -392,6 +392,74 @@ public sealed class NativeMeleePursuitTests
             LevelId = 13, Life = life, LifeMaximum = 15488,
         }, supply, ranged, adjacentAttack));
 
+    private static Snapshot Swinging(ulong tick, bool hit, params MonsterSnapshot[] monsters)
+    {
+        var scene = Scene(monsters); scene.Tick = tick;
+        scene.Players[0].CombatMode = PlayerCombatMode.Attack;
+        scene.Players[0].CurrentAction = new() { Kind = PlayerActionKind.Attack, StartedAtTick = 100, EffectTick = 108,
+            ReadyTick = 109, EndTick = 115, EffectApplied = hit };
+        return scene;
+    }
+
+    [Theory]
+    [InlineData(107UL, false, false)] [InlineData(108UL, true, false)] [InlineData(109UL, true, true)] [InlineData(112UL, true, true)]
+    public void TheNextSwingMayApplyOnlyFromTheRepeatBoundaryOfAHeldAttack(ulong tick, bool hit, bool ready)
+    {
+        var scene = Swinging(tick, hit, Monster(10, 6, 5));
+        Assert.Equal(ready, NativeMeleePursuit.SwingReady(scene.Players[0], tick));
+        Assert.Equal(ready, NativeMeleePursuit.SwingComplete(scene, new HashSet<uint> { 10 }, tick));
+        // The client's own held attack uses the same boundary.
+        var held = new HeldEntityAttackController();
+        var before = new HeldEntityAttackObservation(1, 1, true, true, true, 0, 1, 100, 5, 99, PlayerCombatMode.Stand, false, default, false, 0, 0, 0);
+        Assert.True(held.Begin(1, 1, 5, 10, before));
+        held.ObserveResult(new() { ClientSequence = 5, AppliedTick = 100, Status = CommandStatus.Accepted });
+        Assert.Equal(ready, held.TryPrepareFollowUp(before with { Tick = tick, CombatMode = PlayerCombatMode.Attack, HasCurrentAction = true,
+            CurrentActionKind = PlayerActionKind.Attack, ActionEffectApplied = hit, ActionStartedAtTick = 100, ActionReadyTick = 109,
+            ActionTargetEntityId = 10 }, 10, out _));
+    }
+
+    [Fact]
+    public void TheNextSwingWaitsForTheHitButNotForStand()
+    {
+        var attacked = new HashSet<uint> { 10 };
+        // Swing applied at 100. Its outcome is unknown until the hit, however late the next command would apply.
+        Assert.False(NativeMeleePursuit.SwingComplete(Swinging(100, false, Monster(10, 6, 5)), attacked, commandTick: 140));
+        var hit = Swinging(108, true, Monster(10, 6, 5));
+        Assert.False(NativeMeleePursuit.SwingComplete(hit, attacked, commandTick: 108));
+        Assert.True(NativeMeleePursuit.SwingComplete(hit, attacked, commandTick: 109));
+        hit.Players[0].Life = 0;
+        Assert.False(NativeMeleePursuit.SwingComplete(hit, attacked, commandTick: 140));
+    }
+
+    [Fact]
+    public void AfterAPendingSwingKillsItsTargetTheNextClickGoesToALiveOne()
+    {
+        var attacked = new HashSet<uint> { 10 };
+        var pending = Swinging(104, false, Monster(10, 6, 5), Monster(11, 5, 6));
+        Assert.False(NativeMeleePursuit.SwingComplete(pending, attacked, commandTick: 144));
+        var dead = Monster(10, 6, 5); dead.Alive = false; dead.HitPoints = 0;
+        var killed = Swinging(108, true, dead, Monster(11, 5, 6));
+        Assert.Null(NativeMeleePursuit.RefreshAttackAim(killed, killed.Players[0], 10));
+        Assert.Equal(11U, NativeMeleePursuit.RefreshAttackAim(killed, killed.Players[0], 11)!.EntityId);
+        Assert.Equal(11U, Choose(new(), killed)!.Target.EntityId);
+        // Only the live attacker may be repeated on; a lone dead target leaves nothing to click.
+        Assert.True(NativeMeleePursuit.SwingComplete(killed, attacked, commandTick: 148));
+        Assert.False(NativeMeleePursuit.SwingComplete(Swinging(108, true, dead.Clone()), attacked, commandTick: 148));
+    }
+
+    [Fact]
+    public void AKillAnEmptyReachOrAnotherActionStillWaitsForStand()
+    {
+        var attacked = new HashSet<uint> { 10 };
+        var killed = Swinging(110, true, Monster(11, 6, 5)); killed.Corpses.Add(new CorpseSnapshot { EntityId = 10, LevelId = 5 });
+        Assert.False(NativeMeleePursuit.SwingComplete(killed, attacked, 110));
+        Assert.False(NativeMeleePursuit.SwingComplete(Swinging(110, true, Monster(10, 9, 5)), attacked, 110));
+        var recovering = Swinging(110, true, Monster(10, 6, 5)); recovering.Players[0].CombatMode = PlayerCombatMode.GotHit;
+        Assert.False(NativeMeleePursuit.SwingComplete(recovering, attacked, 110));
+        var standing = Scene(Monster(10, 9, 5)); standing.Players[0].CombatMode = PlayerCombatMode.Stand;
+        Assert.True(NativeMeleePursuit.SwingComplete(standing, attacked, 110));
+    }
+
     private static Snapshot Scene(params MonsterSnapshot[] monsters)
     {
         var result = new Snapshot { Tick = 1 }; result.Players.Add(new PlayerSnapshot { EntityId = 1, LevelId = 5, PositionX = 5, PositionY = 5, Life = 100 });

@@ -19,7 +19,8 @@ public partial class SessionAcceptance
             await VerifyNativeBetrayerAsync(main, directory, phase, previous: null, continueToL16: true);
             Require(Hero().LevelId == floor, "The Betrayer pentagram did not admit the Diablo journey to L16.");
 
-            using var stage = NativeObjectStage(new AcceptanceStageBudget("Diablo seals and fight", AcceptanceTickBudget.DiabloQuestFloorSeconds));
+            using var stage = NativeObjectStage(new AcceptanceStageBudget("Diablo seals and fight",
+                AcceptanceTickBudget.QuestWallSeconds(AcceptanceTickBudget.DiabloQuestFloorSeconds, main.ObservedIdentity?.TickRateHz)));
             var pending = Seals().Where(value => !value.Activated).ToDictionary(value => value.EntityId);
             Require(pending.Count == nativeSealCount, "L16 did not start with all four native seals.");
             while (pending.Count > 0) {

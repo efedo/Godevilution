@@ -8,6 +8,10 @@ contracts stay in their existing guides.
 - Agent rules add a tiered test schedule (focused checks per batch, full suites per merge, live Godot runs only at milestones) and disk hygiene: temporary and staging data must be deleted after every run.
 - Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
 
+## 2026-12-13
+
+- Quest journey bot: repeats a melee swing once a snapshot shows the hit and the click would apply at the server's `ReadyTick`, instead of waiting for a later snapshot to show Stand. Quest and depth journey logs end with a bounded per-level combat pace record, also after a failure or death. Quest wall limits keep their 200 Hz values and scale up to four times on slower servers; `-QuitAfterSeconds` accepts 7200.
+
 ## 2026-12-12
 
 - Quest journey bot: the Cathedral, Catacombs and set-level quests visit Town first and, on L1–L8, return by Town Portal at the section journeys' six-potion reserve instead of fighting on with an empty belt. Deep portal escapes fight the monster on the portal tile and step in as soon as it opens. Kills refund the stalled-walk guard and unique-fight attempts, within hard caps.
