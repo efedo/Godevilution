@@ -28,8 +28,8 @@ greeting in the quest text box and an ordinary L1 encounter for the death screen
 A passing summary has `Passed = true` and advancing playback counts for all four
 mixer outputs. These counters describe the mixer, separate from hardware output.
 
-For the 20 FPS and render-stall effects probe, set `GODEVILUTION_GODOT_MONO_EXE`
-to the Godot Mono executable, build the client in Debug, then run the explicit test.
+For the 20 FPS, render-stall and generator-lifetime audio probes, set `GODEVILUTION_GODOT_MONO_EXE`
+to the Godot Mono executable, build the client in Debug, then run the explicit tests.
 
 ```powershell
 $env:GODEVILUTION_GODOT_MONO_EXE = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine.Mono_*" -Recurse -File -Filter "Godot*_console.exe" | Sort-Object Name -Descending | Select-Object -First 1).FullName
@@ -37,8 +37,8 @@ dotnet build .\godot-client\Devilution.Client\Devilution.Client.csproj -c Debug 
 dotnet run -c Debug --project .\godot-client\Devilution.Client.Protocol.Tests -- --filter-class '*.NativeAudioGodotPlaybackTests' --explicit only --fail-skips on
 ```
 
-Pass is one succeeded test and zero skips or failures. The test requires Godot's
-`Native audio playback probe passed.` marker and a successful exit.
+Pass is two succeeded tests and zero skips or failures. Each test requires its
+probe's `passed.` marker from Godot and a successful exit.
 
 ## First-run native setup (normal launch)
 

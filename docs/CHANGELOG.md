@@ -11,6 +11,7 @@ contracts stay in their existing guides.
 ## 2026-12-13
 
 - Quest journey bot: repeats a melee swing once a snapshot shows the hit and the click would apply at the server's `ReadyTick`, instead of waiting for a later snapshot to show Stand. Quest and depth journey logs end with a bounded per-level combat pace record, also after a failure or death. Quest wall limits keep their 200 Hz values and scale up to four times on slower servers; `-QuitAfterSeconds` accepts 7200.
+- Fixed a Godot access violation when the client quits, or changes a stream's sample rate, while audio plays: each generator playback now keeps its generator alive through the audio thread's fade-out.
 
 ## 2026-12-12
 

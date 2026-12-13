@@ -38,6 +38,8 @@ public class AudioStreamGeneratorPlayback : IDisposable
     public bool TrackBuffer { get; init; }
     public int BufferedFrames { get; private set; }
     public int Skips { get; private set; }
+    public Dictionary<string, object> Metadata { get; } = [];
+    public void SetMeta(string name, object value) => Metadata[name] = value;
     public List<Vector2> Submitted { get; } = [];
     public Vector2? FirstPushed { get; private set; }
     public int GetFramesAvailable() => Capacity - BufferedFrames;

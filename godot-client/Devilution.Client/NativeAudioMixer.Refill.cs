@@ -146,7 +146,7 @@ internal sealed partial class NativeAudioMixer
             Plan = plan;
             Id = id;
             if (player.Stream is not AudioStreamGenerator generator || generator.MixRate != plan.SampleRate) {
-                player.Stream = new AudioStreamGenerator {
+                player.Stream = generator = new AudioStreamGenerator {
                     MixRateMode = AudioStreamGenerator.AudioStreamGeneratorMixRate.Custom,
                     MixRate = plan.SampleRate, BufferLength = plan.BufferLength,
                 };
@@ -157,6 +157,9 @@ internal sealed partial class NativeAudioMixer
             try {
                 player.Play();
                 playback = player.GetStreamPlayback() as AudioStreamGeneratorPlayback;
+                // A stopped playback fades out on the audio thread, even while Godot quits, and reads its generator
+                // through a raw pointer. The metadata reference keeps the generator alive for as long as the playback.
+                playback?.SetMeta("generator", generator);
                 capacity = playback?.GetFramesAvailable() ?? 0;
                 if (capacity >= initial.Length && playback!.PushBuffer(initial)) {
                     trailingSilence = initial.Length - audio;

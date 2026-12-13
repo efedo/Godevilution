@@ -9,7 +9,16 @@ public sealed class NativeAudioGodotPlaybackTests
 {
     [Fact(Explicit = true)]
     [Trait("Category", "Slow")]
-    public async Task GodotMixerSustainsLowFrameRateAndStopsAtMinimumVolume()
+    public Task GodotMixerSustainsLowFrameRateAndStopsAtMinimumVolume()
+        => RunProbe("NativeAudioPlaybackProbe", "Native audio playback probe passed.");
+
+    /** Checks generator lifetime, not the crash itself: a stale read faults only once the heap page is gone. */
+    [Fact(Explicit = true)]
+    [Trait("Category", "Slow")]
+    public Task GodotMixerKeepsGeneratorsAliveUntilTheirPlaybacksEnd()
+        => RunProbe("NativeAudioShutdownProbe", "Native audio shutdown probe passed.");
+
+    private static async Task RunProbe(string scene, string passed)
     {
         var engine = Environment.GetEnvironmentVariable("GODEVILUTION_GODOT_MONO_EXE");
         if (string.IsNullOrWhiteSpace(engine)) Assert.Skip("Set GODEVILUTION_GODOT_MONO_EXE to the local Godot Mono executable.");
@@ -20,7 +29,7 @@ public sealed class NativeAudioGodotPlaybackTests
         Assert.True(File.Exists(Path.Combine(binaries, "Devilution.Client.dll")), "Build the Debug Godot client before running this test.");
         var stage = Directory.CreateTempSubdirectory("native-audio-godot-").FullName;
         try {
-            StageProject(project, binaries, stage);
+            StageProject(project, binaries, stage, scene);
             var start = new ProcessStartInfo(engine!) {
                 WorkingDirectory = stage, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardOutput = true, RedirectStandardError = true,
@@ -44,21 +53,21 @@ public sealed class NativeAudioGodotPlaybackTests
             }
             var logFile = Path.Combine(stage, "probe.log");
             var log = (File.Exists(logFile) ? File.ReadAllText(logFile) : "") + "\n" + await stdout + "\n" + await stderr;
-            Assert.True(process.ExitCode == 0, log);
-            Assert.Contains("Native audio playback probe passed.", log, StringComparison.Ordinal);
+            Assert.True(process.ExitCode == 0, $"Exit code {process.ExitCode}.\n{log}");
+            Assert.Contains(passed, log, StringComparison.Ordinal);
         } finally {
             Directory.Delete(stage, recursive: true);
         }
     }
 
-    private static void StageProject(string project, string binaries, string stage)
+    private static void StageProject(string project, string binaries, string stage, string scene)
     {
-        File.WriteAllText(Path.Combine(stage, "project.godot"), """
+        File.WriteAllText(Path.Combine(stage, "project.godot"), $"""
             config_version=5
 
             [application]
-            config/name="NativeAudioPlaybackProbe"
-            run/main_scene="res://Tests/NativeAudioPlaybackProbe.tscn"
+            config/name="{scene}"
+            run/main_scene="res://Tests/{scene}.tscn"
 
             [dotnet]
             project/assembly_name="Devilution.Client"
@@ -67,7 +76,7 @@ public sealed class NativeAudioGodotPlaybackTests
             renderer/rendering_method="gl_compatibility"
             """);
         var tests = Directory.CreateDirectory(Path.Combine(stage, "Tests")).FullName;
-        foreach (var name in new[] { "NativeAudioPlaybackProbe.cs", "NativeAudioPlaybackProbe.tscn" })
+        foreach (var name in new[] { $"{scene}.cs", $"{scene}.tscn" })
             File.Copy(Path.Combine(project, "Tests", name), Path.Combine(tests, name));
         foreach (var source in Directory.EnumerateFiles(binaries, "*", SearchOption.AllDirectories)) {
             var target = Path.Combine(stage, ".godot", "mono", "temp", "bin", "Debug", Path.GetRelativePath(binaries, source));
@@ -81,10 +90,14 @@ public sealed class NativeAudioGodotPlaybackTests
         var file = NativeAudioTestWave.Pcm(pcm);
         var sha = NativeAudioCatalogFormat.Sha256(file);
         File.WriteAllBytes(Path.Combine(audio, NativeAudioCatalogFormat.WaveFile(sha)), file);
+        var low = NativeAudioTestWave.Pcm(pcm, 11025);
+        var lowSha = NativeAudioCatalogFormat.Sha256(low);
+        File.WriteAllBytes(Path.Combine(audio, NativeAudioCatalogFormat.WaveFile(lowSha)), low);
         var data = new NativeAudioCatalogData(NativeAudioCatalogFormat.SchemaVersion, "",
-            [new(sha, file.Length, new(22050, 1, 8, pcm.Length))],
+            [new(sha, file.Length, new(22050, 1, 8, pcm.Length)), new(lowSha, low.Length, new(11025, 1, 8, pcm.Length))],
             [new("sfx/Probe", NativeSoundFlags.Misc, sha), new("sfx/ProbeSpeech", NativeSoundFlags.Stream, sha),
-                new("music/town", NativeSoundFlags.Stream, sha)], [new("TEXT_PROBE", "sfx/ProbeSpeech")]);
+                new("sfx/ProbeSpeechLow", NativeSoundFlags.Stream, lowSha), new("music/town", NativeSoundFlags.Stream, sha)],
+            [new("TEXT_PROBE", "sfx/ProbeSpeech"), new("TEXT_PROBE_LOW", "sfx/ProbeSpeechLow")]);
         data = data with { PackId = NativeAudioCatalogFormat.PackId(data) };
         File.WriteAllBytes(Path.Combine(audio, NativeAudioCatalogFormat.FileName),
             JsonSerializer.SerializeToUtf8Bytes(data, NativeAudioCatalogFormat.Json));

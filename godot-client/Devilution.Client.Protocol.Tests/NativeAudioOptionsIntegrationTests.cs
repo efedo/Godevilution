@@ -50,6 +50,18 @@ public sealed class NativeAudioOptionsIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void EachPlaybackReferencesItsGeneratorSoTheFadeOutCannotOutliveIt()
+    {
+        InstallPack();
+        foreach (var level in new[] { 1, 5 }) {
+            mixer.SetScene(Scene(level));
+            Tick();
+            Assert.Same(Music.Stream, Music.Playback!.Metadata["generator"]);
+        }
+        Assert.Equal(2, Music.Starts);
+    }
+
+    [Fact]
     public void CrossFamilyAdmissionStopsTheOutgoingTrackImmediately()
     {
         InstallPack();
