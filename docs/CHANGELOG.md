@@ -11,6 +11,7 @@ contracts stay in their existing guides.
 ## 2026-12-14
 
 - Quest journey bot: a fresh-host resume compares the saved command cursor with the server's, not with the new client's empty queue, and names every value that changed, saved and restored (Caves, Cathedral, Betrayer, Diablo and Hell). Ogden's first line is expected under King Leoric's quest. The Leoric journey opens the tomb's south door and its gate lever before seeking him. A potion click no longer fails when its command is acknowledged before the receipt reaches the main thread.
+- Quest journey bot: leaving Gharbad uses the farthest reachable stair, since the Tavern Sign room seals the L4 down stair; walks to Zhar open the doors on the way; a retreat whose fight is declined retries its refused step instead of spending the no-progress guard on one tick, and that guard now reports why it ended.
 
 ## 2026-12-13
 

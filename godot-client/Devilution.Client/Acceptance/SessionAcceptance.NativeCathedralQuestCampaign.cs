@@ -253,11 +253,10 @@ public partial class SessionAcceptance
         var player = snapshot.Players.Single();
         var target = CathedralQuestMonster(snapshot, 4, unique);
         var geometry = DepthGeometry(main, 4);
-        // Walk toward the farthest stair, which leaves the actor's sight without changing floors. Stop as soon as
+        // Walk toward the farthest reachable stair, which leaves the actor's sight without changing floors. Stop as soon as
         // the actor offers its next line: on seed 0 the whole way is 82 tiles each way, three times over.
-        var escape = geometry.WarpTriggers.Where(warp => warp.Available)
-            .OrderByDescending(warp => NativeDistance(target.PositionX, target.PositionY, warp.TriggerX, warp.TriggerY))
-            .First();
+        var escape = NativeObjectApproachPath.FarthestReachableStair(snapshot, geometry, target.PositionX, target.PositionY)
+            ?? throw new NativeObjectApproachUnavailableException($"No L4 stair is reachable to leave the sight of unique {unique}.");
         var spot = new ObjectSnapshot { LevelId = player.LevelId, PositionX = escape.TriggerX, PositionY = escape.TriggerY };
         await MoveAdjacentToNativePosition(main, current => NativeObjectApproachPath.UntilReached(current, spot,
             CathedralQuestMonster(current, 4, unique).DialogueMessageId == nextSpeech),

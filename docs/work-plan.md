@@ -214,9 +214,9 @@ The Town, Poisoned Water and both Hell quest journeys pass. The 2026-12-13 rerun
   - Cathedral seed 0: Ogden owes TEXT_KING2 first, and the server says it under Leoric's quest 3013. The bot expected 3001.
   - Leoric: stock `sklkng2.dun` seals the entrance hall. The lever at (64,59), behind the south door at (65,54), opens the gate; the bot used neither. The server opens both with the real map.
   - Chamber of Bone potion: the click was queued, but its receipt had not yet reached the main thread when the bot required it.
-- Cathedral seed 1, same stop at 50 and 200 Hz: no ordinary walk path to (79,58) on L4, leaving Gharbad's sight.
-- Catacombs: passed its earlier L7 stop, then found no ordinary walk path to (28,28) after leaving L7 for L8.
-- Betrayer (L13 at (39,41)) and Diablo (L14 at (42,69)): the retreat made no route progress over 24 settled steps.
+  - Cathedral seed 1: (79,58) is the L4 down stair, which the Tavern Sign room walls in until Snotspill takes the sign, as in native. Leaving Gharbad now uses the farthest stair the hero can reach.
+  - Catacombs: (28,28) is Zhar on L8, behind the closed doors at (46,36) and (32,32). The walk to him now opens doors and clears blockers like the other quest walks.
+  - Betrayer (L13) and Diablo (L14): after a cancelled walk, the route asked for a fight and the fight declined because the way was open. Both repeated on one tick until the 24-step guard ended the run. The refused step is now retried. A headless run of the bot's route on the real L14 against the live simulation stopped the same way before the fix and reached L15 after it. L13 stopped with the same message but was not reproduced, so its cause is inferred. The stop message now gives its start tick, path, refused steps and adjacent monsters.
 - Confirmed fixed: the Cathedral seed 0 deadline, the Caves Mushroom Patch approach and L10 pickup, and both Hell seeds with their fresh-host resume.
 - Hell packs raise the healing margin (75%/85% with two/three or more attackers); watch the Hell section journey for earlier potion-budget retreats.
 ### Open items

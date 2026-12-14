@@ -51,7 +51,7 @@ public partial class SessionAcceptance
             var zhar = main.ObservedSnapshot!.Monsters.SingleOrDefault(target => target.UniqueIdentity == "native-catacombs-unique-002");
             Require(zhar is not null, "The selected Catacombs seed did not generate Zhar's library.");
             var zharTile = new ObjectSnapshot { EntityId = zhar!.EntityId, LevelId = 8, PositionX = zhar.PositionX, PositionY = zhar.PositionY };
-            await MoveAdjacentToNativePosition(main, _ => zharTile);
+            await MoveAdjacentToNativePosition(main, _ => zharTile, NativeObjectObstruction(main, zharTile));
             var sequence = main.ObservedLastQueuedSequence;
             await ClickWorld(main, zharTile.PositionX, zharTile.PositionY);
             await AcceptedAndSettled(main, sequence, "Talk to Zhar");
@@ -64,7 +64,7 @@ public partial class SessionAcceptance
             // ZharAi sets the second line after losing sight, then turns hostile after saying it.
             await TravelNativeWarriorAsync(main, directory, 7);
             await TravelNativeWarriorAsync(main, directory, 8);
-            await MoveAdjacentToNativePosition(main, _ => zharTile);
+            await MoveAdjacentToNativePosition(main, _ => zharTile, NativeObjectObstruction(main, zharTile));
             sequence = main.ObservedLastQueuedSequence;
             await ClickWorld(main, zharTile.PositionX, zharTile.PositionY);
             await AcceptedAndSettled(main, sequence, "Provoke Zhar after returning to his library");

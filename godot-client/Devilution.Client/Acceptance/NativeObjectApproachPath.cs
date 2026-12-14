@@ -228,6 +228,17 @@ internal static class NativeObjectApproachPath
         return path is null ? null : FirstClosedDoorOnRoute(snapshot, geometry.LevelId, path);
     }
 
+    /**
+     * The stair farthest from a point that ordinary walking can reach, opening doors on the way. The Tavern Sign
+     * piece walls in the L4 down stair until Snotspill takes the sign, so the farthest stair alone can be unreachable.
+     */
+    internal static WarpTriggerSnapshot? FarthestReachableStair(Snapshot snapshot, LevelGeometrySnapshot geometry, int x, int y)
+        => geometry.WarpTriggers.Where(warp => warp.Available)
+            .OrderByDescending(warp => Math.Max(Math.Abs((long)warp.TriggerX - x), Math.Abs((long)warp.TriggerY - y)))
+            .FirstOrDefault(warp => Find(snapshot, geometry, new ObjectSnapshot {
+                LevelId = geometry.LevelId, PositionX = warp.TriggerX, PositionY = warp.TriggerY,
+            }, pickup: true, allowClosedDoors: true, ignoreActors: true) is not null);
+
     /** End a pickup-range walk early by naming the hero's own tile as its destination. */
     internal static ObjectSnapshot UntilReached(Snapshot snapshot, ObjectSnapshot spot, bool reached)
     {

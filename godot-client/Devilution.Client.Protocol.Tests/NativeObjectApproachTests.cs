@@ -717,6 +717,30 @@ public sealed class NativeObjectApproachTests
         Assert.True(NativeObjectApproachPath.CanInteractFrom(player, floor, stop, 7, 3, pickup: true, requireVisiblePickup: false));
     }
 
+    /** Seed 1's L4: the Tavern Sign piece walls in the down stair, so leaving Gharbad must use the up stair. */
+    [Fact]
+    public void LeavingAQuestTalkerSkipsTheFarthestStairWhileItsRoomIsSealed()
+    {
+        var player = new PlayerSnapshot { EntityId = 1, LevelId = 4, PositionX = 2, PositionY = 5 };
+        var scene = new Snapshot { Players = { player } };
+        var floor = new LevelGeometrySnapshot { LevelId = 4, Width = 30, Height = 10 };
+        foreach (var x in new[] { 8, 20 })
+            for (var y = 0; y < 10; y++) floor.BlockedCells.Add(y * 30 + x);
+        scene.Objects.Add(new ObjectSnapshot { EntityId = 30, LevelId = 4, PositionX = 8, PositionY = 5, CathedralDoor = new() });
+        scene.Monsters.Add(new MonsterSnapshot { EntityId = 40, LevelId = 4, Alive = true, PositionX = 10, PositionY = 5 });
+        floor.WarpTriggers.Add(new WarpTriggerSnapshot { WarpId = 1, Available = true, TargetLevelId = 5, TriggerX = 25, TriggerY = 5 });
+        Assert.Null(NativeObjectApproachPath.FarthestReachableStair(scene, floor, 2, 4));
+        var up = new WarpTriggerSnapshot { WarpId = 2, Available = true, TargetLevelId = 3, TriggerX = 15, TriggerY = 5 };
+        floor.WarpTriggers.Add(up);
+
+        // A door and a monster can be dealt with on the way; a wall cannot.
+        Assert.Same(up, NativeObjectApproachPath.FarthestReachableStair(scene, floor, 2, 4));
+        floor.BlockedCells.Remove(5 * 30 + 20);
+        Assert.Equal(1U, NativeObjectApproachPath.FarthestReachableStair(scene, floor, 2, 4)!.WarpId);
+        up.Available = floor.WarpTriggers[0].Available = false;
+        Assert.Null(NativeObjectApproachPath.FarthestReachableStair(scene, floor, 2, 4));
+    }
+
     private static Snapshot DoorShot()
         => new() { Tick = 300,
             Objects = {

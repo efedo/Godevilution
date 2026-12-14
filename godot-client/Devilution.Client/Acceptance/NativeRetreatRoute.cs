@@ -237,6 +237,7 @@ internal sealed class NativeRetreatRoute
         (int X, int Y)? failedFrom = null;
         var shortest = int.MaxValue;
         var stalled = 0;
+        var stalledTick = 0UL;
         var dead = NativeCavesCombatBudget.Dead(observe(), origin).ToHashSet();
         for (var attempts = 0; attempts < 1024; attempts++) {
             await settle();
@@ -269,18 +270,28 @@ internal sealed class NativeRetreatRoute
                 }
             }
             if (visited.Add(position) || killed || plan is { ReachesExit: true } && plan.Path.Count < shortest) stalled = 0;
-            else stalled++;
+            else if (stalled++ == 0) stalledTick = snapshot.Tick;
             if (plan is { ReachesExit: true }) shortest = Math.Min(shortest, plan.Path.Count);
             if (stalled >= 24)
                 throw new InvalidOperationException($"Native retreat made no route progress over 24 settled steps on L{origin}; "
-                    + $"at ({player.PositionX},{player.PositionY}), target=L{destination}, tick={snapshot.Tick}.");
+                    + $"at ({player.PositionX},{player.PositionY}), target=L{destination}, tick={snapshot.Tick}; stalled since tick {stalledTick}, "
+                    + $"path={plan?.Path.Count}/{(shortest == int.MaxValue ? null : shortest)}, reaches={plan?.ReachesExit}, "
+                    + $"refused steps={failedFirstSteps.Count}, adjacent=[{string.Join(", ", snapshot.Monsters
+                        .Where(monster => monster.Alive && !monster.IsPlayerMinion && monster.LevelId == origin
+                            && Math.Max(Math.Abs(monster.PositionX - player.PositionX), Math.Abs(monster.PositionY - player.PositionY)) <= 1)
+                        .Take(8).Select(monster => $"{monster.EntityId}:hp{monster.HitPoints}"))}].");
             var blockedAtOrigin = plan is { ReachesExit: false, Path.Count: 0 };
             if (plan is null || blockedAtOrigin || NeedsDefense(snapshot, plan)) {
                 if (await clearBlocker()) {
                     failedFirstSteps.Clear();
                     continue;
                 }
-                if (plan is not null && !blockedAtOrigin) continue; // Re-observe after cancellation.
+                if (plan is not null && !blockedAtOrigin) {
+                    // The fighter judges the whole route and can decline because only our refused first steps made it
+                    // look blocked. Retry those steps; repeating both answers on one tick would spend the stall guard.
+                    failedFirstSteps.Clear();
+                    continue; // Re-observe after cancellation.
+                }
                 if (failedFirstSteps.Count != 0) {
                     // No alternate first step exists. Recheck transient occupancy within the existing stall bound.
                     failedFirstSteps.Clear();

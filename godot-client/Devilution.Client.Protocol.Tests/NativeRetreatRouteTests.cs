@@ -704,6 +704,36 @@ public sealed class NativeRetreatRouteTests
         }, () => throw new Exception("The escape route is open and leads away from the pack"), 12);
     }
 
+    /**
+     * L13 and L14 quest stops: the bot's own withdrawal left the hero on the same tile, so the first step counted
+     * as refused and forced a detour that asked for a fight. The fighter judged the whole route, saw it open and
+     * declined. Both answers repeated on one tick until the progress guard ended the journey.
+     */
+    [Fact]
+    public async Task ADeclinedFightRetriesTheStepThatACancelledWalkLeftBehind()
+    {
+        var scene = Scene(13); var player = scene.Players[0]; player.PositionX = 8;
+        Exit(scene, 1, 14, 26, 8); Pack(scene, 7, 8);
+        scene.Monsters[1].PositionX = 7; scene.Monsters[1].PositionY = 7;
+        var route = new NativeRetreatRoute();
+        var walks = new List<(int X, int Y)>(); var declined = 0;
+        var arrived = await route.WalkAsync(() => scene, () => Task.CompletedTask, cell => {
+            walks.Add(cell);
+            if (walks.Count == 1) return Task.CompletedTask; // Withdrawn to the same tile before the first step.
+            (player.PositionX, player.PositionY) = cell;
+            if (cell == (26, 8)) player.LevelId = 14;
+            return Task.CompletedTask;
+        }, () => {
+            Assert.False(route.NeedsDefense(scene, 14)); // The live fighter's canWalk check.
+            declined++;
+            return Task.FromResult(false);
+        }, 14, approachBlockedStair: true);
+
+        Assert.Equal(14U, arrived);
+        Assert.Equal(1, declined);
+        Assert.Equal(walks[0], walks[1]);
+    }
+
     [Fact]
     public async Task RejectedOrOscillatingStepsHaveANamedCumulativeNoProgressGuard()
     {
@@ -714,6 +744,7 @@ public sealed class NativeRetreatRouteTests
                 calls++; scene.Players[0].PositionX = calls % 2 == 0 ? 2 : 3; return Task.CompletedTask;
             }, () => Task.FromResult(false), 12));
         Assert.Contains("Native retreat made no route progress over 24 settled steps", error.Message);
+        Assert.Contains("stalled since tick 0, path=23/23, reaches=True, refused steps=0, adjacent=[]", error.Message);
         Assert.InRange(calls, 24, 27);
     }
 
