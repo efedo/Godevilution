@@ -253,9 +253,45 @@ public sealed class NativeCampaignSetLevelsTests
             Stair(run.Simulation, run.Player, rule.LevelId);
             Assert.Equal((rule.Entry.X, rule.Entry.Y), (run.Player.PositionX, run.Player.PositionY));
             NativeCampaignCathedralTests.ValidatePublication(run.Simulation, run.Player, run.Runtime.LastAdvancedTick);
+            if (rule.Id == 1) VerifyLeoricGate(run.Simulation, run.Player, run.Runtime.LastAdvancedTick);
             Stair(run.Simulation, run.Player, rule.ParentDepth);
             Assert.Equal((route.TriggerX + rule.ReturnOffset.X, route.TriggerY + rule.ReturnOffset.Y),
                 (run.Player.PositionX, run.Player.PositionY));
+        }
+    }
+
+    /** Stock sklkng2.dun seals the entrance hall: only the lever behind its south door opens the way to Leoric. */
+    private static void VerifyLeoricGate(DiabloSimulation sim, AuthoritativePlayerState hero, ulong tick)
+    {
+        var world = sim.WorldState;
+        var level = hero.LevelId;
+        var king = Assert.Single(world.CombatTargets.Values, value => value.LevelId == level
+            && value.NativeInitialization?.Binding.NativeUniqueId == 1);
+        Assert.Equal((35, 47), (king.PositionX, king.PositionY));
+        var door = At(65, 54);
+        var lever = At(64, 59);
+        Assert.False(Reaches(door.PositionX, door.PositionY + 1));
+        Assert.False(Reaches(king.PositionX, king.PositionY));
+        Operate(sim, hero, door, tick);
+        Assert.True(door is { Activated: true, MissilePassable: true });
+        Assert.True(Reaches(lever.PositionX + 1, lever.PositionY));
+        Assert.False(Reaches(king.PositionX, king.PositionY));
+        Operate(sim, hero, lever, tick);
+        Assert.True(Reaches(king.PositionX, king.PositionY));
+
+        AuthoritativeWorldObject At(int x, int y) => Assert.Single(world.Objects.Values,
+            value => value.LevelId == level && (value.PositionX, value.PositionY) == (x, y));
+        bool Reaches(int x, int y)
+        {
+            var entry = NativeSetLevelRule.Rules.Single(rule => rule.LevelId == level).Entry;
+            var seen = new HashSet<(int X, int Y)> { (entry.X, entry.Y) };
+            var open = new Queue<(int X, int Y)>(seen);
+            while (open.TryDequeue(out var cell)) {
+                if (cell == (x, y)) return true;
+                foreach (var next in new (int X, int Y)[] { (cell.X - 1, cell.Y), (cell.X + 1, cell.Y), (cell.X, cell.Y - 1), (cell.X, cell.Y + 1) })
+                    if (world.IsWalkable(level, next.X, next.Y) && seen.Add(next)) open.Enqueue(next);
+            }
+            return false;
         }
     }
 

@@ -8,6 +8,10 @@ contracts stay in their existing guides.
 - Agent rules add a tiered test schedule (focused checks per batch, full suites per merge, live Godot runs only at milestones) and disk hygiene: temporary and staging data must be deleted after every run.
 - Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
 
+## 2026-12-14
+
+- Quest journey bot: a fresh-host resume compares the saved command cursor with the server's, not with the new client's empty queue, and names every value that changed, saved and restored (Caves, Cathedral, Betrayer, Diablo and Hell). Ogden's first line is expected under King Leoric's quest. The Leoric journey opens the tomb's south door and its gate lever before seeking him. A potion click no longer fails when its command is acknowledged before the receipt reaches the main thread.
+
 ## 2026-12-13
 
 - Quest journey bot: repeats a melee swing once a snapshot shows the hit and the click would apply at the server's `ReadyTick`, instead of waiting for a later snapshot to show Stand. Quest and depth journey logs end with a bounded per-level combat pace record, also after a failure or death. Quest wall limits keep their 200 Hz values and scale up to four times on slower servers; `-QuitAfterSeconds` accepts 7200.

@@ -57,10 +57,7 @@ public partial class SessionAcceptance
             await Until(() => Snapshot().Tick >= Snapshot().NativeDiabloEndingTick && Hero().CombatMode == PlayerCombatMode.Quit,
                 "The host did not finish the native Diablo death sequence.", 15);
         } else {
-            Require(identity.ContentManifestHash == previous.ContentHash && identity.RulesetIdentityHash == previous.RulesetHash
-                && warrior.EntityId == previous.EntityId && warrior.LevelId == previous.LevelId
-                && warrior.PositionX == previous.X && warrior.PositionY == previous.Y && main.ObservedLastQueuedSequence == previous.Sequence,
-                "The fresh host changed the Diablo checkpoint before input.");
+            RequireNativeQuestResume(main, "Diablo", previous);
         }
 
         if (previous is null) {
@@ -83,7 +80,8 @@ public partial class SessionAcceptance
         if (previous is not null)
             Require(archiveHash == previous.DiabloArchiveSha256, "The fresh host changed the solo victory archive.");
 
-        warrior = Hero();
+        // The victorious hero stays in Quit mode, so only the command cursor can settle.
+        (warrior, var checkpoint) = await SettleNativeQuestCheckpointAsync(main, "Diablo", settlePlayer: false);
         Require(warrior.LevelId == floor && warrior.DiabloKillLevel >= 1
             && Snapshot().NativeDiabloEndingTick > 0 && Snapshot().Tick >= Snapshot().NativeDiabloEndingTick
             && Snapshot().Quests.Single(value => value.QuestId == questId).Completed
@@ -92,7 +90,7 @@ public partial class SessionAcceptance
         WriteEvidence(directory, phase.ToLowerInvariant() + ".json", new {
             Passed = true, Mode = identity.GameMode.ToString(), ContentHash = identity.ContentManifestHash,
             RulesetHash = identity.RulesetIdentityHash, EntityId = warrior.EntityId, ClassId = warrior.CharacterClassId,
-            warrior.LevelId, X = warrior.PositionX, Y = warrior.PositionY, Sequence = main.ObservedLastQueuedSequence,
+            warrior.LevelId, X = warrior.PositionX, Y = warrior.PositionY, Sequence = checkpoint,
             warrior.DiabloKillLevel, Snapshot().NativeDiabloEndingTick, DiabloArchiveSha256 = archiveHash,
             EndingProgram = main.ObservedHeadlessDiabloEnding?.Select(step => step.Id.ToString()).ToArray(),
             WindowedPlaybackVerified = false,

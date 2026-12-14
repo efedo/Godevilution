@@ -222,8 +222,12 @@ public sealed class NativeCampaignCavesTests
         Assert.Equal(5, Mushroom().Variable1);
         Assert.Contains(sim.CaptureCohortState(runtime).Projectiles, missile =>
             missile.LevelId is 9 or 10 && !missile.AuthoredArrowDistance.HasValue);
+        // The quest journey's Caves checkpoint: Adria's Brain request and the claimed Anvil, in Town.
+        var checkpoint = (player.EntityId, player.LevelId, player.PositionX, player.PositionY);
         Resume();
         Assert.Equal(5, Mushroom().Variable1);
+        Assert.True(world.Quests[3011].Completed);
+        Assert.Equal(checkpoint, (player.EntityId, player.LevelId, player.PositionX, player.PositionY));
         Assert.True(world.Objects[patch.EntityId].Activated);
         Assert.Equal(edge.State, world.WorldItems[edge.EntityId].State);
 

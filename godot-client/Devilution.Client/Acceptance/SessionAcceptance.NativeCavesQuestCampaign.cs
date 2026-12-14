@@ -48,10 +48,8 @@ public partial class SessionAcceptance
             evidence = new(patch.EntityId, reward.ItemSeed);
             WriteEvidence(directory, "caves-quests.json", evidence);
         } else {
-            Require(identity.ContentManifestHash == previous.ContentHash && identity.RulesetIdentityHash == previous.RulesetHash
-                && hero.EntityId == previous.EntityId && hero.PositionX == previous.X && hero.PositionY == previous.Y
-                && main.ObservedLastQueuedSequence == previous.Sequence && Quest(mushroom).Variable1 == 5
-                && Quest(anvil).Completed, "The fresh host changed the Caves checkpoint before input.");
+            RequireNativeQuestResume(main, "Caves", previous, new("Black Mushroom step", 5, Quest(mushroom).Variable1),
+                new("Anvil of Fury completed", true, Quest(anvil).Completed));
             evidence = JsonSerializer.Deserialize<CavesQuestEvidence>(System.IO.File.ReadAllText(
                 System.IO.Path.Combine(directory, "caves-quests.json")))!;
             Require(OwnsEdge(evidence), "The fresh host lost or duplicated Griswold's Edge.");
@@ -75,12 +73,12 @@ public partial class SessionAcceptance
                 && main.ObservedSnapshot!.WorldItems.All(item => item.State.StableItemId != elixir || item.LevelId != 0),
                 "The Spectral Elixir was not consumed exactly once.");
         }
-        hero = Hero();
+        (hero, var checkpoint) = await SettleNativeQuestCheckpointAsync(main, "Caves");
         Require(OwnsEdge(evidence), "The Caves quest sequence lost or duplicated Griswold's Edge.");
         WriteEvidence(directory, phase.ToLowerInvariant() + ".json", new {
             Passed = true, Mode = identity.GameMode.ToString(), ContentHash = identity.ContentManifestHash,
             RulesetHash = identity.RulesetIdentityHash, EntityId = hero.EntityId, ClassId = hero.CharacterClassId,
-            hero.LevelId, X = hero.PositionX, Y = hero.PositionY, Sequence = main.ObservedLastQueuedSequence,
+            hero.LevelId, X = hero.PositionX, Y = hero.PositionY, Sequence = checkpoint,
             MushroomPhase = Quest(mushroom).Variable1, MushroomComplete = Quest(mushroom).Completed, AnvilComplete = Quest(anvil).Completed,
         });
 

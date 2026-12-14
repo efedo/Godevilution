@@ -209,16 +209,19 @@ The Town, Poisoned Water and both Hell quest journeys pass. The 2026-12-13 rerun
 
 - **Bot pace is the main cause of pack losses.** The same Catacombs stage reached L7 at both rates in about the same wall time. At 50 Hz the bot drank 4 potions in 15,700 ticks with no restock trip; at 200 Hz it drank 56 in 67,400 ticks. The median gap between commands in melee was 17–22 ticks against 63–73, because the 5–8 ms frames, command lead and snapshot age are wall time. Run quest journeys at 50 Hz; add tactics only for stops that remain there. Every quest log ends with a `Native combat pace` record. Wall limits scale below 200 Hz, capped at 4x, so a 20 Hz run can still be cut off.
 - **Godot crash (fixed 2026-12-13).** A stopped `AudioStreamGeneratorPlayback` reads its generator through a raw pointer on the audio thread, and the mixer let Godot free that generator first. Each playback now references it. Both dumps faulted while the client was quitting. A headless stress run crashed at the same address before the fix and passed after it, and no client crashed in the 2026-12-13 rerun, including three exits after a bot failure. The fault was never reproduced through quitting itself.
-- Caves: the journey phase finished, then the fresh-host resume failed `The fresh host changed the Caves checkpoint before input`. That check covers position, identity, command sequence and quest state together, so the changed part is unknown. Find it first: it may be a checkpoint defect, not a bot one.
-- Same stop at 50 and 200 Hz: Cathedral seed 0 (`Quest 3001 omitted native speech 1` in Town after L4), Cathedral seed 1 (no ordinary walk path to (79,58) on L4, leaving Gharbad's sight) and Leoric (no path to him at (35,47); five attempts without damage, 17 in all).
+- Fixed in the bot on 2026-12-14, awaiting the next 50 Hz run; no game, save or server fault found:
+  - Caves resume: the check compared the saved command sequence with the fresh client's own queue, which is always empty. Cathedral, Betrayer and Diablo had the same check. It now reads the server's restored cursor, as Hell did, and names each changed value. The server restores this checkpoint byte for byte in `NativeCampaignCavesTests`; the fresh-host position in Town is unproven until the rerun.
+  - Cathedral seed 0: Ogden owes TEXT_KING2 first, and the server says it under Leoric's quest 3013. The bot expected 3001.
+  - Leoric: stock `sklkng2.dun` seals the entrance hall. The lever at (64,59), behind the south door at (65,54), opens the gate; the bot used neither. The server opens both with the real map.
+  - Chamber of Bone potion: the click was queued, but its receipt had not yet reached the main thread when the bot required it.
+- Cathedral seed 1, same stop at 50 and 200 Hz: no ordinary walk path to (79,58) on L4, leaving Gharbad's sight.
 - Catacombs: passed its earlier L7 stop, then found no ordinary walk path to (28,28) after leaving L7 for L8.
-- Chamber of Bone: cleared its way into the chamber, then a potion click did not queue the exact item (expected sequence 639, result 638).
 - Betrayer (L13 at (39,41)) and Diablo (L14 at (42,69)): the retreat made no route progress over 24 settled steps.
 - Confirmed fixed: the Cathedral seed 0 deadline, the Caves Mushroom Patch approach and L10 pickup, and both Hell seeds with their fresh-host resume.
 - Hell packs raise the healing margin (75%/85% with two/three or more attackers); watch the Hell section journey for earlier potion-budget retreats.
 ### Open items
 
-- Quest journey limitations above, starting with the Caves resume.
+- Quest journey limitations above; rerun the Caves resume, Cathedral seed 0, Leoric and Chamber of Bone first.
 - `MenuHeroContinuityTests.CreateGameRecoversTheOriginalCohortsInterruptedArchive(committed: False)` failed once under full-suite load (no `.pending` file) and passed five isolated class runs; a routine save may take the injected fault first. Unconfirmed.
 - Journey-bot fixes await a milestone rerun. L4 sarcophagus uses a lower-exposure approach and a Town refill budget, L7 shrine combat re-aims after a refused attack, L6 theme pursuit avoids incoming acid, and Hell descent searches toward its exact stair in short steps.
 - User checks remain open for Caves, Hell and Adria's shop.

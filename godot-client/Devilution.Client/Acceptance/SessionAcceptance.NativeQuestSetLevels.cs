@@ -37,6 +37,7 @@ public partial class SessionAcceptance
             Require(Player().PositionX == entryX && Player().PositionY == entryY && Geometry(level).NativeSetLevel?.RenderDepth == artDepth,
                 "The set-level entry did not use the native spawn and render family.");
             if (number == 1) {
+                await OpenLeoricGateAsync();
                 await DefeatNativeCampaignUnique(main, level, 1);
                 Require(main.ObservedSnapshot!.WorldItems.Any(item => item.LevelId == level
                     && item.State.ItemIndex == 7 && item.State.UniqueId == 1), "Leoric did not drop the Undead Crown.");
@@ -122,6 +123,30 @@ public partial class SessionAcceptance
             RulesetHash = identity.RulesetIdentityHash, hero.EntityId, ClassId = hero.CharacterClassId,
             hero.LevelId, X = hero.PositionX, Y = hero.PositionY, Sequence = main.ObservedLastQueuedSequence,
         });
+
+        // sklkng2.dun seals the entrance hall. setmaps.cpp AddSKingObjs links the gate towards Leoric to the lever at
+        // (64,59), behind the hall's south door. A monster can open that door first, even
+        // under the click, which then closes it: check the result and operate it once more.
+        async Task OpenLeoricGateAsync()
+        {
+            foreach (var (x, y, name) in new[] { (65, 54, "south door"), (64, 59, "gate lever") }) {
+                ObjectSnapshot Current() => main.ObservedSnapshot!.Objects.Single(value => value.LevelId == level
+                    && value.PositionX == x && value.PositionY == y);
+                var part = Current();
+                for (var attempt = 0; attempt < 2 && !Current().Activated; attempt++) {
+                    await MoveAdjacentToNativePosition(main, _ => Current(), NativeObjectObstruction(main, part));
+                    if (Current().Activated) break;
+                    var prior = GeometryDigest(main.ObservedSnapshot!, level);
+                    var sequence = main.ObservedLastQueuedSequence;
+                    await ClickWorld(main, x, y);
+                    await AcceptedObjectOperationAndSettled(main, sequence, part.EntityId, $"Operate the tomb's {name}");
+                    Require(!Current().Activated || GeometryDigest(main.ObservedSnapshot!, level) != prior,
+                        $"The tomb's {name} at ({x},{y}) did not change its linked region.");
+                }
+                Require(Current().Activated, $"The tomb's {name} at ({x},{y}) did not stay open after two operations.");
+                GD.Print($"Native quest Leoric: {name} at ({x},{y}) open at tick {main.ObservedSnapshot!.Tick}.");
+            }
+        }
 
         PlayerSnapshot Player() => main.ObservedSnapshot!.Players.Single();
         QuestSnapshot Quest() => main.ObservedSnapshot!.Quests.Single(value => value.QuestId == questId);

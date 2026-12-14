@@ -198,13 +198,13 @@ public partial class SessionAcceptance
             if (main.ObservedLastQueuedSequence == sequence && useButton.Visible && !useButton.Disabled)
                 await Click(() => useButton.GetGlobalRect().GetCenter(), button: button);
         }
+        // The network thread drains the pending ledger before the main thread admits the receipt, so neither can be
+        // required here; the waits below require this exact command's receipt.
         Require(main.ObservedLastQueuedIntent == Command.IntentOneofCase.UseConsumableRequested
-            && main.ObservedQueuedCommandMatchesIntent(expectedSequence)
-            && (main.ObservedPendingCommandCount > 0
-                || main.ObservedReceiptMatchesIntent(main.ObservedCommandResult, expectedSequence)),
+            && main.ObservedQueuedCommandMatchesIntent(expectedSequence),
             $"The ordinary consumable control did not queue the exact healing item; expected sequence={expectedSequence}, "
-            + $"queued={main.ObservedLastQueuedSequence}, pending={main.ObservedPendingCommandCount}, "
-            + $"result={main.ObservedCommandResult?.ClientSequence}.");
+            + $"queued={main.ObservedLastQueuedSequence}/{main.ObservedLastQueuedIntent}, intent={main.ObservedLastQueuedIntentSequence}, "
+            + $"pending={main.ObservedPendingCommandCount}, result={main.ObservedCommandResult?.ClientSequence}.");
         if (NativeCavesCombatRecovery.SupportsLevel(player.LevelId))
             GD.Print($"Native L{player.LevelId} healing queued: sequence={expectedSequence}, selectionTick={selectionTick}, "
                 + $"preparedTick={beforeTick}, queuedSnapshotTick={main.ObservedSnapshot!.Tick}, "

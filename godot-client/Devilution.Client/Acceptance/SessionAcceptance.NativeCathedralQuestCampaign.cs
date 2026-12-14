@@ -57,7 +57,9 @@ public partial class SessionAcceptance
                 await MoveAdjacentToNativePosition(main, _ => new ObjectSnapshot {
                     LevelId = 0, PositionX = ogden.PositionX, PositionY = ogden.PositionY,
                 });
-                await HearNativeQuestSpeech(main, 3001, 1, () => CaptureResidentPoint(main, ogden.PositionX, ogden.PositionY));
+                // towners.cpp TalkToBarOwner: King Leoric's curse precedes the sign lines while that quest is selected.
+                if (!Quest(3013).Unavailable)
+                    await HearNativeQuestSpeech(main, 3013, 1, () => CaptureResidentPoint(main, ogden.PositionX, ogden.PositionY));
                 await HearNativeQuestSpeech(main, signQuest, 12, () => CaptureResidentPoint(main, ogden.PositionX, ogden.PositionY));
                 await HearNativeQuestSpeech(main, signQuest, 13, () => CaptureResidentPoint(main, ogden.PositionX, ogden.PositionY));
                 var crest = main.ObservedSnapshot!.WorldItems.Single(item => item.LevelId == 0 && item.State.StableItemId == 116);
@@ -75,19 +77,16 @@ public partial class SessionAcceptance
             evidence = new(snotspill, chest.EntityId, HashProto(opened), reward);
             WriteEvidence(directory, "cathedral-quests.json", evidence);
         } else {
-            Require(identity.ContentManifestHash == previous.ContentHash && identity.RulesetIdentityHash == previous.RulesetHash
-                && hero.EntityId == previous.EntityId && hero.LevelId == 4 && hero.PositionX == previous.X && hero.PositionY == previous.Y,
-                "The fresh host changed the Cathedral campaign or hero position.");
+            RequireNativeQuestResume(main, "Cathedral", previous);
             evidence = JsonSerializer.Deserialize<CathedralQuestEvidence>(System.IO.File.ReadAllText(
                 System.IO.Path.Combine(directory, "cathedral-quests.json")))!;
             Require(HashProto(DepthGeometry(main, 4)) == evidence.GeometryHash, "The fresh host changed the opened sign room.");
-            Require(main.ObservedLastQueuedSequence == previous.Sequence, "The fresh host moved the Cathedral command cursor.");
         }
 
         Require(Quest(butcher).Completed && Quest(gharbad).Completed && Quest(signQuest) is { Completed: true, Variable1: 3 },
             "The Cathedral journal lost a completed quest.");
+        (hero, var checkpoint) = await SettleNativeQuestCheckpointAsync(main, "Cathedral");
         var final = main.ObservedSnapshot!;
-        hero = final.Players.Single();
         Require(final.Objects.Single(item => item.EntityId == evidence.Chest).Activated
             && !final.WorldItems.Any(item => item.LevelId == 4 && item.State.StableItemId == 2136)
             && !hero.Inventory.Any(item => item.State.StableItemId == 2136), "The spent sign or its chest came back.");
@@ -98,7 +97,7 @@ public partial class SessionAcceptance
         WriteEvidence(directory, phase.ToLowerInvariant() + ".json", new {
             Passed = true, Mode = identity.GameMode.ToString(), ContentHash = identity.ContentManifestHash,
             RulesetHash = identity.RulesetIdentityHash, EntityId = hero.EntityId, ClassId = hero.CharacterClassId,
-            hero.LevelId, X = hero.PositionX, Y = hero.PositionY, Sequence = main.ObservedLastQueuedSequence,
+            hero.LevelId, X = hero.PositionX, Y = hero.PositionY, Sequence = checkpoint,
         });
         GD.Print($"Native Cathedral quests: Butcher, Gharbad and {(evidence.Snotspill ? "Snotspill" : "Ogden")} sign branch verified in {phase}.");
 
@@ -236,9 +235,15 @@ public partial class SessionAcceptance
     private async Task FinishNativeQuestSpeech(Main main, uint quest, int message, ulong start, ulong previous)
     {
         await AcceptedAndSettled(main, previous, $"Speak quest line {message}");
-        await Until(() => main.ObservedRecentEventSequenceEnd > start
-            && main.ObservedRecentEvents.Any(item => item.Dialogue is { } speech && speech.QuestId == quest && speech.MessageId == message),
-            $"Quest {quest} omitted native speech {message}.", 10);
+        try {
+            await Until(() => main.ObservedRecentEventSequenceEnd > start
+                && main.ObservedRecentEvents.Any(item => item.Dialogue is { } speech && speech.QuestId == quest && speech.MessageId == message),
+                $"Quest {quest} omitted native speech {message}.", 10);
+        } catch (InvalidOperationException exception) {
+            var heard = string.Join(", ", main.ObservedRecentEvents.Where(item => item.Dialogue is not null)
+                .Select(item => $"{item.Dialogue.QuestId}/{item.Dialogue.MessageId}"));
+            throw new InvalidOperationException($"{exception.Message} Recent quest/line pairs: {(heard.Length == 0 ? "none" : heard)}.", exception);
+        }
         await ClickPresentationControl(main, "CloseNativeDialogue");
     }
 

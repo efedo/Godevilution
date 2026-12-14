@@ -63,6 +63,40 @@ public partial class SessionAcceptance
         }
     }
 
+    /** The command cursor a resumed session received in its admitted ServerHello; null for a new session. */
+    private static ulong? RestoredNativeQuestSequence(Main main)
+        => main.ObservedInitialConnection is {
+            AdmissionCompleted: true, ServerHello: { ResumedSessionMatched: true } hello,
+        } ? hello.LastClientSequence : null;
+
+    private static void RequireNativeQuestResume(Main main, string stage, Evidence saved, params NativeQuestResume.Value[] progress)
+    {
+        var identity = main.ObservedIdentity!;
+        var hero = main.ObservedSnapshot!.Players.Single();
+        var changed = NativeQuestResume.Differences(ObserveNativeCommandBoundary(main), RestoredNativeQuestSequence(main), saved.Sequence, [
+            new("content", saved.ContentHash, identity.ContentManifestHash),
+            new("ruleset", saved.RulesetHash, identity.RulesetIdentityHash),
+            new("hero", saved.EntityId, hero.EntityId),
+            new("level", saved.LevelId, hero.LevelId),
+            new("position", (saved.X, saved.Y), (hero.PositionX, hero.PositionY)),
+            .. progress,
+        ]);
+        Require(changed is null, $"The fresh host changed the {stage} checkpoint before input: {changed}.");
+    }
+
+    /** Save evidence only from a settled boundary: later receipts or steps would move the cursor or the hero. */
+    private async Task<(PlayerSnapshot Hero, ulong Sequence)> SettleNativeQuestCheckpointAsync(Main main, string stage,
+        bool settlePlayer = true)
+    {
+        AcceptanceCommandBoundary.Observation checkpoint = default;
+        await Until(() => {
+            checkpoint = ObserveNativeCommandBoundary(main);
+            AcceptanceCommandBoundary.RequireAlive(checkpoint, $"The {stage} checkpoint");
+            return checkpoint.CommandsAdmitted && (!settlePlayer || checkpoint.PlayerSettled);
+        }, $"The {stage} stage did not reach a settled checkpoint.", stageSeconds: 10);
+        return (checkpoint.Player!, checkpoint.Receipt?.ClientSequence ?? RestoredNativeQuestSequence(main) ?? 0);
+    }
+
     private async Task VerifyNativeCampaignTownAsync(Main main, string directory, string phase, Evidence? previous)
     {
         const uint butcherId = 3007;

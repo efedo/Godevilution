@@ -73,10 +73,7 @@ public partial class SessionAcceptance
             }
             step = "before-greeting";
         } else {
-            Require(identity.ContentManifestHash == previous.ContentHash && identity.RulesetIdentityHash == previous.RulesetHash
-                && (Hero().EntityId, Hero().LevelId, Hero().PositionX, Hero().PositionY, main.ObservedLastQueuedSequence)
-                    == (previous.EntityId, previous.LevelId, previous.X, previous.Y, previous.Sequence),
-                "The fresh host changed the Betrayer checkpoint before input.");
+            RequireNativeQuestResume(main, "Betrayer", previous);
             if (!Quest().Completed) {
                 VerifyPeacefulLair();
                 Require(View().Objects.Count(value => value.LevelId == lair && value.NativeObjectId == 25 && value.Activated) == 2,
@@ -88,12 +85,12 @@ public partial class SessionAcceptance
                 step = "pentagram";
             }
         }
-        var hero = Hero();
+        var (hero, checkpoint) = await SettleNativeQuestCheckpointAsync(main, "Betrayer");
         WriteEvidence(directory, phase.ToLowerInvariant() + ".json", new {
             Passed = true, Step = step, Mode = identity.GameMode.ToString(), ContentHash = identity.ContentManifestHash,
             RulesetHash = identity.RulesetIdentityHash, hero.EntityId, ClassId = hero.CharacterClassId,
             MovieCueTick = movieCueTick, GreetingTick = greetingTick,
-            hero.LevelId, X = hero.PositionX, Y = hero.PositionY, Sequence = main.ObservedLastQueuedSequence,
+            hero.LevelId, X = hero.PositionX, Y = hero.PositionY, Sequence = checkpoint,
         });
         GD.Print("Native Betrayer checkpoint: " + step);
 

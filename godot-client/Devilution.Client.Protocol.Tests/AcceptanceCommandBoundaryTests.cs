@@ -468,6 +468,20 @@ public sealed class AcceptanceCommandBoundaryTests
         Assert.True(state.Player.NativeWalkPathPending);
     }
 
+    /** Chamber of Bone at 50 Hz: the network thread had drained command 125 while receipt 124 was still the newest admitted. */
+    [Fact]
+    public void ADrainedLedgerWithThePreviousReceiptIsStillWaitingNotAFailedClick()
+    {
+        var drained = ReadyNativeBoundary() with { LastQueuedSequence = 125, PendingCount = 0 };
+        Assert.True(AcceptanceCommandBoundary.QueuedCommandMatchesIntent(125, 125, 125));
+        Assert.False(drained.CommandsAdmitted);
+        Assert.False(AcceptanceCommandBoundary.CommandApplied(drained, 125, 125, commandWasApplied: false, "Potion"));
+        var admitted = drained with {
+            Receipt = new CommandResult { ClientSequence = 125, AppliedTick = 6769, Status = CommandStatus.Accepted },
+        };
+        Assert.True(AcceptanceCommandBoundary.CommandApplied(admitted, 125, 125, commandWasApplied: true, "Potion"));
+    }
+
     private static AcceptanceCommandBoundary.Observation ReadyNativeBoundary()
     {
         var snapshot = new Snapshot { Tick = 6769 };
