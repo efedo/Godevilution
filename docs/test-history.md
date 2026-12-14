@@ -9,9 +9,13 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-14 — Quest journey fixes at 50 Hz
+
+Master `08a3df2ba`. Diablo 4,266 and Server 2,165 tests passed with 0 failed (315 and 28 skipped). Client: 3,761 passed, 22 skipped and 1 failed; that allocation test passed when run alone, and the suite was not repeated. Of eight quest journeys at 50 Hz, Cathedral seeds 0 and 1, Caves and Leoric passed with their fresh-host resume. Catacombs, Chamber of Bone, Betrayer and Diablo stopped, as listed in [quest journey limitations](work-plan.md#quest-journey-limitations). No client crashed.
+
 ### 2026-12-13 — Stopped quest journeys at 50 Hz
 
-Master `b9c571ffb`, nine quest journeys at 50 Hz. Hell seed 1 passed with its resume; the other eight stopped, as listed in [quest journey limitations](work-plan.md#quest-journey-limitations). No hero died and no client crashed. Unit suites were not rerun; no code changed.
+Master `b9c571ffb`, nine quest journeys at 50 Hz. Hell seed 1 passed with its resume; the other eight stopped. No hero died and no client crashed. Unit suites were not rerun; no code changed.
 
 ### 2026-12-13 — Audio crash fix and bot pace at 50 Hz
 
