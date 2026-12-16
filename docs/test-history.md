@@ -9,9 +9,13 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-16 — Remaining quest journeys at 50 Hz, second rerun
+
+Master `b7e9dc058`. Client 3,782, Diablo 4,266 and Server 2,165 tests passed with 0 failed (22, 315 and 28 skipped). Catacombs, Chamber of Bone, Betrayer and Diablo ran at 50 Hz and stopped again, as listed in [quest journey limitations](work-plan.md#quest-journey-limitations). Betrayer reached Lazarus's lair and the Warrior died there. No client crashed.
+
 ### 2026-12-15 — Remaining quest journeys at 50 Hz
 
-Master `c552d33ac`. Client 3,769, Diablo 4,266 and Server 2,165 tests passed with 0 failed (22, 315 and 28 skipped). Catacombs, Chamber of Bone, Betrayer and Diablo ran at 50 Hz. All four got further than on 2026-12-14 and stopped at new points, as listed in [quest journey limitations](work-plan.md#quest-journey-limitations). Betrayer and Diablo cleared L14. No client crashed.
+Master `c552d33ac`. Client 3,769, Diablo 4,266 and Server 2,165 tests passed with 0 failed (22, 315 and 28 skipped). Catacombs, Chamber of Bone, Betrayer and Diablo ran at 50 Hz. All four got further than on 2026-12-14 and stopped at new points. Betrayer and Diablo cleared L14. No client crashed.
 
 ### 2026-12-14 — Quest journey fixes at 50 Hz
 
