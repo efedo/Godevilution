@@ -202,9 +202,12 @@ internal static class NativeObjectApproachPath
                 && IsSupportedClosedDoor(value)
                 && value.PositionX == cell.X && value.PositionY == cell.Y)).FirstOrDefault(value => value is not null);
 
-    /** Native Object::isDoor: Cathedral, Catacombs (42/43) and Caves (74/75) doors; open ones pass missiles. */
+    /**
+     * Native Object::isDoor: Cathedral (1/2), Catacombs (42/43) and Caves (74/75) doors; open ones pass missiles.
+     * Set-level L1 doors, such as the lair's, carry no Cathedral door state but are the same native doors.
+     */
     private static bool IsSupportedClosedDoor(ObjectSnapshot value)
-        => !value.MissilePassable && (value.CathedralDoor is not null || value.NativeObjectId is 42 or 43 or 74 or 75);
+        => !value.MissilePassable && (value.CathedralDoor is not null || value.NativeObjectId is 1 or 2 or 42 or 43 or 74 or 75);
 
     internal static ObjectSnapshot? CathedralStairDoor(Snapshot snapshot, LevelGeometrySnapshot geometry, WarpTriggerSnapshot stair)
         => CathedralApproachDoor(snapshot, geometry,

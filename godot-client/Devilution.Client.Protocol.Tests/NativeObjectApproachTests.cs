@@ -610,6 +610,71 @@ public sealed class NativeObjectApproachTests
         Assert.Null(NativeObjectApproachPath.ApproachDoor(scene, new LevelGeometrySnapshot { LevelId = 0, Width = 20, Height = 20 }, patch));
     }
 
+    [Theory]
+    [InlineData(1U)]
+    [InlineData(2U)]
+    public void ALairL1DoorWithoutCathedralStateIsOpenedWhenItAloneSealsTheWalk(uint nativeObjectId)
+    {
+        // qb7 Diablo: the lair entry room's only exit is the closed L1 door at (34,26); a set-level door has no
+        // Cathedral door state, so the walk to the first Book of Vileness circle found no route and no door to open.
+        const uint lair = Devilution.Protocol.NativeSetLevelPresentation.BetrayerLevelId;
+        var scene = new Snapshot { Players = { new PlayerSnapshot { EntityId = 1, LevelId = lair, PositionX = 2, PositionY = 5 } } };
+        var floor = new LevelGeometrySnapshot { LevelId = lair, Width = 20, Height = 20 };
+        for (var y = 0; y < 20; y++)
+            floor.BlockedCells.Add(y * 20 + 10); // A closed door's piece is solid until it opens.
+        var door = new ObjectSnapshot { EntityId = 30, LevelId = lair, NativeObjectId = nativeObjectId, PositionX = 10, PositionY = 5 };
+        scene.Objects.Add(door);
+        var circle = new ObjectSnapshot { LevelId = lair, PositionX = 15, PositionY = 5 };
+
+        Assert.Null(NativeObjectApproachPath.Find(scene, floor, circle, pickup: true));
+        Assert.Equal(30U, NativeObjectApproachPath.ApproachDoor(scene, floor, circle, pickup: true)!.EntityId);
+        door.MissilePassable = true; // Opened: no longer a door to operate.
+        Assert.Null(NativeObjectApproachPath.ApproachDoor(scene, floor, circle, pickup: true));
+        door.MissilePassable = false;
+        door.NativeObjectId = 3; // Not a native door type.
+        Assert.Null(NativeObjectApproachPath.ApproachDoor(scene, floor, circle, pickup: true));
+    }
+
+    [Theory]
+    [InlineData("sealed", 151851001U)]
+    [InlineData("terrain", null)]
+    [InlineData("gap", null)]
+    [InlineData("talker", 151851002U)]
+    [InlineData("other-level", null)]
+    public void AFullLifeQuestApproachFightsThePackThatSealsAnOpenRoute(string scenario, uint? expected)
+    {
+        // qb7 Betrayer: after a potion refilled life, a pack around the hero near Lazarus's stand (45,60) sealed every
+        // step; the hurt-only fight-back stopped and the approach threw "No ordinary walk path reaches native target".
+        var player = new PlayerSnapshot { EntityId = 1, LevelId = 15, PositionX = 10, PositionY = 5, Life = 15488, LifeMaximum = 15488,
+            LightRadius = 10 };
+        var scene = new Snapshot { Players = { player } };
+        var floor = new LevelGeometrySnapshot { LevelId = 15, Width = 20, Height = 20 };
+        var hp = 50;
+        foreach (var (x, y) in new[] { (9, 5), (11, 5), (10, 4), (10, 6) })
+            scene.Monsters.Add(new MonsterSnapshot { EntityId = 151851000U + (uint)(hp / 50), LevelId = 15, Alive = true,
+                PositionX = x, PositionY = y, HitPoints = hp += 50 });
+        var stand = new ObjectSnapshot { LevelId = 15, PositionX = 16, PositionY = 5 };
+        switch (scenario) {
+        case "terrain":
+            for (var y = 0; y < 20; y++) floor.BlockedCells.Add(y * 20 + 13);
+            break;
+        case "gap":
+            scene.Monsters.RemoveAt(1); // (11,5) is free again: walk, don't fight.
+            break;
+        case "talker":
+            scene.Monsters[0].DialogueMessageId = 35; // A quest talker is never struck; the next weakest is.
+            break;
+        case "other-level":
+            stand.LevelId = 14;
+            break;
+        }
+
+        Assert.Null(NativeQuestFightBack.Target(scene, player)); // Full life: the hurt-only fight-back is off.
+        if (scenario is "sealed" or "terrain" or "talker")
+            Assert.Null(NativeObjectApproachPath.FindPastUnseenActors(scene, floor, stand, pickup: true));
+        Assert.Equal(expected, NativeQuestFightBack.SealedTarget(scene, floor, stand, pickup: true));
+    }
+
     [Fact]
     public void CathedralApproachDoorKeepsItsCathedralOnlyScope()
     {

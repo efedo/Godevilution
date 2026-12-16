@@ -374,6 +374,8 @@ public partial class SessionAcceptance
 
     // Consecutive fight-backs before one quest approach step; a monster that cannot be hurt must not hold the walk.
     private const int NativeQuestApproachFights = 4;
+    // Strikes per walk step against a pack that seals the only open route; the 256-attempt bound still applies.
+    private const int NativeQuestSealedApproachFights = 8;
 
     private Task MoveAdjacentToNativePosition(Main main, Func<Snapshot, ObjectSnapshot> destination,
         Func<bool, Task<bool>>? resolveObstruction = null, bool pickup = false, bool preferCover = false, bool requireVisiblePickup = false)
@@ -385,6 +387,7 @@ public partial class SessionAcceptance
     {
         var interruptions = 0;
         var questFights = 0;
+        var sealedFights = 0;
         for (var attempt = 0; attempt < 256; attempt++) {
             await PrepareNativeObjectAsync(main, "Native object approach before planning a walk");
             var snapshot = main.ObservedSnapshot!;
@@ -412,8 +415,18 @@ public partial class SessionAcceptance
                     requireVisiblePickup: requireVisiblePickup);
             }
             path ??= NativeObjectApproachPath.FindPastUnseenActors(snapshot, geometry, chest, pickup, preferCover, requireVisiblePickup);
-            if (path is not { Count: > 0 })
+            if (path is not { Count: > 0 }) {
+                if (nativeQuestTactics && nativeWarriorTiming is null && !nativeCavesCombatRecovery.IsEscaping
+                    && sealedFights < NativeQuestSealedApproachFights
+                    && NativeQuestFightBack.SealedTarget(snapshot, geometry, chest, pickup, requireVisiblePickup) is { } sealer) {
+                    sealedFights++;
+                    GD.Print($"Native L{player.LevelId} quest approach: actors seal the route to ({chest.PositionX},{chest.PositionY}); "
+                        + $"fighting at ({player.PositionX},{player.PositionY}), {sealedFights}/{NativeQuestSealedApproachFights}.");
+                    await ClearNativeWarriorThreatsAsync(main, player.LevelId, preferredThreat: sealer, adjacentOnly: true, killLimit: 1);
+                    continue;
+                }
                 throw new NativeObjectApproachUnavailableException($"No ordinary walk path reaches native target {chest.PositionX},{chest.PositionY}.");
+            }
             var step = path![0];
             if (nativeWarriorTiming is not null && !nativeCavesCombatRecovery.IsEscaping
                 && NativeCavesExitDefense.FightBeforeShallowApproach(snapshot, player, path, preferCover)) {
@@ -508,6 +521,7 @@ public partial class SessionAcceptance
                     + $"life {player.Life}->{after.Life}, target {chest.EntityId}@({chest.PositionX},{chest.PositionY}), tick {afterSnapshot.Tick}.");
             interruptions = 0;
             questFights = 0;
+            sealedFights = 0;
         }
         throw new InvalidOperationException("The native target approach exceeded 256 input attempts without arriving.");
     }

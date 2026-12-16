@@ -205,11 +205,11 @@ D1 and Q1–Q8 are merged and reviewed. Native New Game enables all 16 base ques
 
 ### Quest journey limitations
 
-The Town, Cathedral (both seeds), Caves, Leoric, Poisoned Water and both Hell quest journeys pass. The 2026-12-15 rerun on `c552d33ac` ran the four remaining stages at 50 Hz. All four got further than before and stopped at new points, without a client crash. The causes are not yet diagnosed:
+The Town, Cathedral (both seeds), Caves, Leoric, Poisoned Water and both Hell quest journeys pass. The 2026-12-15 rerun on `c552d33ac` ran the four remaining stages at 50 Hz. All four got further than before and stopped at new points, without a client crash. Each stop has a bot fix from 2026-12-15, awaiting the next 50 Hz run:
 
-- Catacombs: the Warrior reached L8, regrouped by Town Portal and then could not re-enter the portal ("could not be entered after 12 checked approaches without a kill"). Zhar was not reached, so the 2026-12-15 Zhar fade fix is unexercised.
-- Chamber of Bone: the first lever approach succeeded with the start-tile retry. The next approach, to target 1359089780 at (37,46) from step (50,45), was rejected as `InvalidTarget` at tick 12545.
-- Betrayer and Diablo: both cleared L14 with the committed Hell stair search and reached L15. Betrayer then stopped with "No ordinary walk path reaches native target 45,60"; Diablo stopped with the same message for (26,46) after a Town Portal restock.
+- Catacombs: the Warrior reached L8, regrouped by Town Portal and then could not re-enter the portal ("could not be entered after 12 checked approaches without a kill"). Zhar was not reached, so the Zhar fade fix is unexercised. Inferred: the portal was cast diagonally past a walled corner, which native CanStep refuses, while a monster held the only cardinal route. The bot now casts only one native step away and fights for a route when the portal cannot be entered.
+- Chamber of Bone: the first lever approach succeeded with the start-tile retry. The next approach, to target 1359089780 at (37,46) from step (50,45), was rejected as `InvalidTarget` at tick 12545. Inferred: a hit (likely a Rhino) knocked the hero one tile before the direction step applied. Such a step is now replanned.
+- Betrayer and Diablo: both cleared L14 with the committed Hell stair search and reached L15. Betrayer then stopped with "No ordinary walk path reaches native target 45,60"; Diablo stopped with the same message for (26,46), the first book circle in Lazarus's lair. Shown from the stock lair data: the entry room's only exit is a closed set-level L1 door, which the bot did not treat as a door; it now does. Betrayer's cause is inferred: at full life the bot stopped fighting back, so a pack sealing the open route to the staff stand ended the walk. Quest approaches now fight the weakest hostile neighbour, up to eight times per step.
 
 Earlier findings, recorded rather than looped on:
 
@@ -219,7 +219,7 @@ Earlier findings, recorded rather than looped on:
 - Hell packs raise the healing margin (75%/85% with two/three or more attackers); watch the Hell section journey for earlier potion-budget retreats.
 ### Open items
 
-- Quest journey limitations above; the L15 walk stop affects both Betrayer and Diablo.
+- Quest journey limitations above; rerun Catacombs, Chamber of Bone, Betrayer and Diablo at 50 Hz.
 - `NativeMissileArtTests.ThirtyNativeMissileSelectionsAllocateNothingPerFrame` failed once in the 2026-12-14 client suite and passed alone. Cause unknown.
 - `MenuHeroContinuityTests.CreateGameRecoversTheOriginalCohortsInterruptedArchive(committed: False)` failed once under full-suite load (no `.pending` file) and passed five isolated class runs; a routine save may take the injected fault first. Unconfirmed.
 - Journey-bot fixes await a milestone rerun. L4 sarcophagus uses a lower-exposure approach and a Town refill budget, L7 shrine combat re-aims after a refused attack, L6 theme pursuit avoids incoming acid, and Hell descent searches toward its exact stair in short steps.

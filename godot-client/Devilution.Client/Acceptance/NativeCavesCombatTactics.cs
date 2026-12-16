@@ -351,8 +351,29 @@ internal static class NativeQuestFightBack
 
     /** The attacked neighbour. A quest talker (DialogueMessageId != 0) speaks on click, so it is never chosen. */
     internal static uint? Target(Snapshot snapshot, PlayerSnapshot player)
+        => player.Life >= player.LifeMaximum ? null : HostileNeighbour(snapshot, player);
+
+    /**
+     * The hostile neighbour to strike when visible actors alone seal a route the terrain leaves open, at any life.
+     * qb7 Betrayer: a pack around Lazarus's stand sealed the walk right after a potion refilled life, which ended
+     * the hurt-only fight-back, and the approach gave up instead of fighting its way through.
+     */
+    internal static uint? SealedTarget(Snapshot snapshot, LevelGeometrySnapshot geometry, ObjectSnapshot target,
+        bool pickup = false, bool requireVisiblePickup = false)
     {
-        if (player.LevelId == 0 || player.Life <= 0 || player.Life >= player.LifeMaximum) return null;
+        var player = snapshot.Players.Single();
+        if (player.LevelId != target.LevelId
+            || NativeObjectApproachPath.Find(snapshot, geometry, target, pickup, ignoreActors: true,
+                requireVisiblePickup: requireVisiblePickup) is not { Count: > 0 }
+            || NativeObjectApproachPath.FindPastUnseenActors(snapshot, geometry, target, pickup,
+                requireVisiblePickup: requireVisiblePickup) is not null)
+            return null;
+        return HostileNeighbour(snapshot, player);
+    }
+
+    private static uint? HostileNeighbour(Snapshot snapshot, PlayerSnapshot player)
+    {
+        if (player.LevelId == 0 || player.Life <= 0) return null;
         if (snapshot.Monsters.All(monster => monster.DialogueMessageId == 0))
             return NativeCavesExitDefense.Target(snapshot, player, routeBlocked: true);
         var hostile = snapshot.Clone();
