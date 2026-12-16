@@ -9,9 +9,13 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-15 — Remaining quest journeys at 50 Hz
+
+Master `c552d33ac`. Client 3,769, Diablo 4,266 and Server 2,165 tests passed with 0 failed (22, 315 and 28 skipped). Catacombs, Chamber of Bone, Betrayer and Diablo ran at 50 Hz. All four got further than on 2026-12-14 and stopped at new points, as listed in [quest journey limitations](work-plan.md#quest-journey-limitations). Betrayer and Diablo cleared L14. No client crashed.
+
 ### 2026-12-14 — Quest journey fixes at 50 Hz
 
-Master `08a3df2ba`. Diablo 4,266 and Server 2,165 tests passed with 0 failed (315 and 28 skipped). Client: 3,761 passed, 22 skipped and 1 failed; that allocation test passed when run alone, and the suite was not repeated. Of eight quest journeys at 50 Hz, Cathedral seeds 0 and 1, Caves and Leoric passed with their fresh-host resume. Catacombs, Chamber of Bone, Betrayer and Diablo stopped, as listed in [quest journey limitations](work-plan.md#quest-journey-limitations). No client crashed.
+Master `08a3df2ba`. Diablo 4,266 and Server 2,165 tests passed with 0 failed (315 and 28 skipped). Client: 3,761 passed, 22 skipped and 1 failed; that allocation test passed when run alone, and the suite was not repeated. Of eight quest journeys at 50 Hz, Cathedral seeds 0 and 1, Caves and Leoric passed with their fresh-host resume. Catacombs, Chamber of Bone, Betrayer and Diablo stopped. No client crashed.
 
 ### 2026-12-13 — Stopped quest journeys at 50 Hz
 
