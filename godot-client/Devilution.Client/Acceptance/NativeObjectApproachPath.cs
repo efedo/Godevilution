@@ -279,6 +279,25 @@ internal static class NativeObjectApproachPath
         return StaticClear(before) && StaticClear(after); // The caller still bounds retries and requires an accepted move.
     }
 
+    /** An accepted step left the living hero on its start tile without a visible life loss. */
+    internal static bool NeverLeftStartTile(Snapshot before, Snapshot after)
+    {
+        var oldPlayer = before.Players.Single();
+        var player = after.Players.Single();
+        return player.Life > 0 && player.LevelId == oldPlayer.LevelId && player.Life >= oldPlayer.Life
+            && player.PositionX == oldPlayer.PositionX && player.PositionY == oldPlayer.PositionY;
+    }
+
+    /**
+     * Retries exhausted on accepted steps that never left their start tile. This stays fatal, not
+     * NativeObjectApproachUnavailableException, so a host that accepts moves it never walks cannot pass
+     * as an unreachable object that a caller skips.
+     */
+    internal static InvalidOperationException UnwalkedStepsExhausted(uint target, int targetX, int targetY,
+        int fromX, int fromY, int stepX, int stepY, ulong tick, int retries)
+        => new($"Native target {target}@({targetX},{targetY}) approach: an accepted step never left its start tile "
+            + $"({fromX},{fromY}) toward ({stepX},{stepY}) after {retries} retries, tick {tick}.");
+
     /** Native MissToMonst/MonsterAttackPlayer can cancel a walk or knock its completed position one tile away. */
     internal static bool WasCombatInterruptedMove(Snapshot before, Snapshot after, int requestedX, int requestedY)
     {
@@ -289,6 +308,10 @@ internal static class NativeObjectApproachPath
             || Math.Max(Math.Abs((long)player.PositionX - requestedX), Math.Abs((long)player.PositionY - requestedY)) > 1)
             return false;
         if (player.Life < oldPlayer.Life || oldPlayer.ManaShieldActive && player.Mana < oldPlayer.Mana)
+            return true;
+        // Player::startHit's fixLocation returns a walking hero to its start tile. A potion drunk while the
+        // step's wait heals can hide that hit's life loss, so an accepted step that never left is retried too.
+        if (NeverLeftStartTile(before, after))
             return true;
         // A blocked Rhino hit can still displace the player. Require the exact
         // one-tile direction away from a native knockback source beside the requested cell.

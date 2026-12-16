@@ -489,15 +489,23 @@ public partial class SessionAcceptance
             var after = afterSnapshot.Players.Single();
             if (NativeObjectApproachPath.WasCombatInterruptedMove(snapshot, afterSnapshot, step.X, step.Y)) {
                 if (++interruptions > 8)
-                    throw new NativeObjectApproachUnavailableException($"Native target {chest.EntityId} approach stayed interrupted by combat after 8 retries.");
+                    throw NativeObjectApproachPath.NeverLeftStartTile(snapshot, afterSnapshot)
+                        ? NativeObjectApproachPath.UnwalkedStepsExhausted(chest.EntityId, chest.PositionX, chest.PositionY,
+                            player.PositionX, player.PositionY, step.X, step.Y, afterSnapshot.Tick, 8)
+                        : new NativeObjectApproachUnavailableException($"Native target {chest.EntityId} approach stayed interrupted by combat after 8 retries.");
                 GD.Print($"Native target {chest.EntityId} walk to ({step.X},{step.Y}) interrupted by combat at "
                     + $"({after.PositionX},{after.PositionY}), tick {afterSnapshot.Tick}; retry {interruptions}.");
                 if (resolveObstruction is not null) await resolveObstruction(true);
                 continue;
             }
+            // Native operation needs only an adjacent tile, not the planned one.
+            if (after.Life > 0 && after.LevelId == chest.LevelId && (after.PositionX != step.X || after.PositionY != step.Y)
+                && NativeObjectApproachPath.CanInteractFrom(after, geometry, chest, after.PositionX, after.PositionY, pickup, requireVisiblePickup))
+                return;
             Require(after.LevelId == player.LevelId && after.PositionX == step.X && after.PositionY == step.Y,
                 $"The ordinary native chest approach did not reach its requested adjacent path cell: "
-                    + $"expected ({step.X},{step.Y}), actual ({after.PositionX},{after.PositionY}), tick {afterSnapshot.Tick}.");
+                    + $"expected ({step.X},{step.Y}), actual ({after.PositionX},{after.PositionY}) from ({player.PositionX},{player.PositionY}), "
+                    + $"life {player.Life}->{after.Life}, target {chest.EntityId}@({chest.PositionX},{chest.PositionY}), tick {afterSnapshot.Tick}.");
             interruptions = 0;
             questFights = 0;
         }

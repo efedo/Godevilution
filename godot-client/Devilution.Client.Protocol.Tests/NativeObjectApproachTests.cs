@@ -522,6 +522,29 @@ public sealed class NativeObjectApproachTests
         Assert.False(NativeObjectApproachPath.WasCombatInterruptedMove(before, after, 84, 72));
     }
 
+    [Fact]
+    public void AnAcceptedStepCancelledOnItsStartTileIsRetriedEvenWhenAPotionHidTheHit()
+    {
+        // qb6 Chamber of Bone: the step (43,30)->(43,29) was accepted, a hit returned the hero to (43,30)
+        // and the step's wait drank a potion (6853->11077), so no life loss showed and the approach stopped.
+        var before = new Snapshot { Players = { new PlayerSnapshot { EntityId = 1, LevelId = 2147483653,
+            PositionX = 43, PositionY = 30, Life = 9000 } } };
+        var after = before.Clone(); after.Players[0].Life = 11077;
+        Assert.True(NativeObjectApproachPath.WasCombatInterruptedMove(before, after, 43, 29));
+        Assert.True(NativeObjectApproachPath.NeverLeftStartTile(before, after));
+        // Exhausted retries on such steps stop the run; callers skip only NativeObjectApproachUnavailableException.
+        var exhausted = NativeObjectApproachPath.UnwalkedStepsExhausted(1359089789, 37, 30, 43, 30, 43, 29, 13333, 8);
+        Assert.IsNotType<NativeObjectApproachUnavailableException>(exhausted);
+        Assert.Contains("accepted step never left its start tile (43,30) toward (43,29)", exhausted.Message);
+        Assert.Contains("tick 13333", exhausted.Message);
+        Assert.Contains("1359089789@(37,30)", exhausted.Message);
+        after.Players[0].Life = 8000; // A visible hit is ordinary combat, still retried and skippable when exhausted.
+        Assert.True(NativeObjectApproachPath.WasCombatInterruptedMove(before, after, 43, 29));
+        Assert.False(NativeObjectApproachPath.NeverLeftStartTile(before, after));
+        after.Players[0].PositionY = 29;
+        Assert.False(NativeObjectApproachPath.WasCombatInterruptedMove(before, after, 43, 29));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

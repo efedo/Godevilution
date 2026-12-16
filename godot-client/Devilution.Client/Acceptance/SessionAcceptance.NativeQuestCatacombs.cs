@@ -70,14 +70,21 @@ public partial class SessionAcceptance
             await AcceptedAndSettled(main, sequence, "Provoke Zhar after returning to his library");
             await VerifyCatacombsQuestTextAsync(main, 3004, 149);
             await Until(() => Quest(3004).Variable1 == 3, "Zhar did not become hostile after his second line.", 15);
-            var remainingAttacks = (int)NativeWarriorAttacksPerFloor;
-            while (!Quest(3004).Completed && remainingAttacks > 0) {
-                var (killed, attacks) = await AttackNativeWarriorTargetAsync(main, 8, zhar.EntityId, remainingAttacks);
-                if (killed is null || attacks == 0) break;
-                remainingAttacks -= attacks;
+            // CounselorAi fades Zhar out and away below half life; wait for him instead of ending the fight.
+            var fight = new NativeZharEncounter(zhar.EntityId, (int)NativeWarriorAttacksPerFloor, main.ObservedIdentity?.TickRateHz ?? 20);
+            for (var step = fight.Next(main.ObservedSnapshot!); step != NativeZharEncounter.Step.Completed;
+                step = fight.Next(main.ObservedSnapshot!)) {
+                Require(step != NativeZharEncounter.Step.Failed, fight.Failure!);
+                if (step == NativeZharEncounter.Step.Wait) {
+                    GD.Print($"Native L8 Zhar encounter: waiting for Zhar; {fight.State}.");
+                    await WaitForNativeDeepCombatAsync(main, "Native L8 wait for Zhar to fade in or his quest to complete",
+                        reached: current => fight.Next(current) != NativeZharEncounter.Step.Wait,
+                        seconds: NativeZharEncounter.HiddenSeconds + 10);
+                    continue;
+                }
+                var (_, attacks) = await AttackNativeWarriorTargetAsync(main, 8, zhar.EntityId, fight.RemainingAttacks);
+                fight.Record(attacks);
             }
-            Require(Quest(3004).Completed && main.ObservedSnapshot!.Players.Single().Life > 0,
-                "The Warrior did not survive and complete the Zhar encounter.");
 
             for (uint depth = 7; depth >= 5; depth--)
                 await TravelNativeWarriorAsync(main, directory, depth);

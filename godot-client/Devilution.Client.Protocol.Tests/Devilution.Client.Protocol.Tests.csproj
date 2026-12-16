@@ -97,6 +97,7 @@
              Link="Acceptance/NativeThemeObjectJourneyEvidence.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeMeleePursuit.cs" Link="Acceptance/NativeMeleePursuit.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeRetreatRoute.cs" Link="Acceptance/NativeRetreatRoute.cs" />
+    <Compile Include="../Devilution.Client/Acceptance/NativeZharEncounter.cs" Link="Acceptance/NativeZharEncounter.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeCavesCombatTactics.cs" Link="Acceptance/NativeCavesCombatTactics.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeTownWarpJourney.cs" Link="Acceptance/NativeTownWarpJourney.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativePackWithdrawal.cs" Link="Acceptance/NativePackWithdrawal.cs" />

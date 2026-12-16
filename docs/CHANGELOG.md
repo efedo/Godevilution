@@ -11,6 +11,7 @@ contracts stay in their existing guides.
 ## 2026-12-15
 
 - Quest journey bot: a Hell stair search that makes no progress for eight settled steps stops steering around threats and takes the shortest route to its stair for the rest of the floor. The stall report lists nearby monsters and each stalled step's tile, path length and first step.
+- Quest journey bot: Zhar's fight waits while CounselorAi fades him out and engages again, and a failed fight names the condition that ended it (death, leaving L8, swing budget, out of reach, a fade that never ends, or a kill without quest completion). A quest walk step that a hit sends back to its start tile is retried even when a potion hid the life loss, and an approach that ends on any cell from which the target can be operated is accepted.
 
 ## 2026-12-14
 
