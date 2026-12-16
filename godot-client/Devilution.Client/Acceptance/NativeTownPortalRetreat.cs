@@ -41,6 +41,7 @@ internal static class NativeTownPortalRetreat
         foreach (var step in new[] { (0, -1), (-1, 0), (1, 0), (0, 1), (-1, -1), (1, -1), (1, 1), (-1, 1) }) {
             var x = player.PositionX + step.Item1; var y = player.PositionY + step.Item2;
             if (x < 0 || y < 0 || x >= geometry.Width || y >= geometry.Height
+                || !CanStep(geometry, player.PositionX, player.PositionY, x, y)
                 || geometry.BlockedCells.Contains(y * geometry.Width + x) || geometry.MissileBlockedCells.Contains(y * geometry.Width + x)
                 || scene.Projectiles.Any(missile => NativeMeleePursuit.IsAcidHazard(missile, player.LevelId)
                     && missile.PositionX == x && missile.PositionY == y)
@@ -63,11 +64,24 @@ internal static class NativeTownPortalRetreat
         return target;
     }
 
+    /**
+     * Native tile_properties.cpp CanStep (IsTileNotSolid), as the host's player path applies it with the level's
+     * blocked cells: a diagonal step needs both cardinal corner tiles open. Static objects and actors do not block a corner.
+     */
+    internal static bool CanStep(LevelGeometrySnapshot geometry, int fromX, int fromY, int toX, int toY)
+    {
+        bool Walkable(int x, int y) => (uint)x < geometry.Width && (uint)y < geometry.Height
+            && !geometry.BlockedCells.Contains(y * geometry.Width + x);
+        return fromX == toX || fromY == toY || Walkable(toX, fromY) && Walkable(fromX, toY);
+    }
+
     internal static bool CanEnterAdjacentPortal(Snapshot scene, PortalSnapshot portal)
     {
         var player = scene.Players.Single();
         return player.LevelId == portal.SourceLevelId
             && Math.Max(Math.Abs(player.PositionX - portal.SourcePositionX), Math.Abs(player.PositionY - portal.SourcePositionY)) <= 1
+            && scene.LevelGeometry.FirstOrDefault(value => value.LevelId == player.LevelId) is { } geometry
+            && CanStep(geometry, player.PositionX, player.PositionY, portal.SourcePositionX, portal.SourcePositionY)
             && !NativeObjectApproachPath.IsActorOccupied(scene, player.LevelId, portal.SourcePositionX, portal.SourcePositionY);
     }
 

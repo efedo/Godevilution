@@ -267,9 +267,17 @@ internal static class NativeObjectApproachPath
     {
         var old = before.Players.Single(); var player = after.Players.Single();
         if (receipt.Status != CommandStatus.Rejected || player.Life <= 0 || player.LevelId != old.LevelId
-            || player.PositionX != old.PositionX || player.PositionY != old.PositionY
             || receipt.AppliedTick < before.Tick || receipt.AppliedTick > after.Tick
             || Math.Abs((long)x - old.PositionX) + Math.Abs((long)y - old.PositionY) != 1) return false;
+        if (player.PositionX != old.PositionX || player.PositionY != old.PositionY)
+            // The key names a direction, not a cell: a hit that knocked the hero one tile before the step applied
+            // aims it from the new tile, where the host refuses a wall or an actor. Replan from there.
+            return receipt.RejectReason is CommandRejectReason.NotAllowed or CommandRejectReason.InvalidTarget
+                && Math.Max(Math.Abs((long)player.PositionX - old.PositionX), Math.Abs((long)player.PositionY - old.PositionY)) == 1
+                && (player.Life < old.Life || old.ManaShieldActive && player.Mana < old.Mana
+                    || after.Monsters.Any(monster => monster.Alive && monster.LevelId == player.LevelId
+                        && (monster.HasKnockback || monster.NativeAi == "Rhino")
+                        && Math.Max(Math.Abs((long)monster.PositionX - old.PositionX), Math.Abs((long)monster.PositionY - old.PositionY)) <= 1));
         if (receipt.RejectReason == CommandRejectReason.NotAllowed) return true;
         if (receipt.RejectReason != CommandRejectReason.InvalidTarget) return false;
         if (IsActorOccupied(after, old.LevelId, x, y)) return true;

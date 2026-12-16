@@ -54,6 +54,25 @@ public sealed class NativeObjectApproachTests
     }
 
     [Theory]
+    [InlineData(true, false)] [InlineData(false, true)] [InlineData(false, false)] [InlineData(true, true)]
+    public void ARejectedStepReplansAfterAHitKnocksTheHeroOneTileBeforeTheStepApplies(bool losesLife, bool rhino)
+    {
+        // qb7 Chamber of Bone: west from (51,45) toward the (37,46) lever was planned at 12532; a Rhino north at
+        // (51,44) knocked the hero to (51,46) (10480->9246), so the west key applied there at 12545 and was refused.
+        var before = new Snapshot { Tick = 12532, Players = { new PlayerSnapshot { EntityId = 1, LevelId = 2147483653,
+            PositionX = 51, PositionY = 45, Life = 10480 } } };
+        var after = before.Clone(); after.Tick = 12545;
+        after.Players[0].PositionY = 46;
+        if (losesLife) after.Players[0].Life = 9246;
+        if (rhino) after.Monsters.Add(new MonsterSnapshot { EntityId = 1359085579, LevelId = 2147483653, Alive = true,
+            PositionX = 51, PositionY = 44, NativeAi = "Rhino" });
+        var refused = new CommandResult { AppliedTick = 12545, Status = CommandStatus.Rejected, RejectReason = CommandRejectReason.InvalidTarget };
+        Assert.Equal(losesLife || rhino, NativeObjectApproachPath.RetryRejectedStep(before, after, refused, 50, 45));
+        after.Players[0].PositionY = 47; // Two tiles is no single knockback.
+        Assert.False(NativeObjectApproachPath.RetryRejectedStep(before, after, refused, 50, 45));
+    }
+
+    [Theory]
     [InlineData("accepted")] [InlineData("other-reason")] [InlineData("dead")] [InlineData("moved")]
     [InlineData("other-level")] [InlineData("static-before")] [InlineData("static-after")]
     [InlineData("old-receipt")] [InlineData("unpublished")] [InlineData("non-cardinal")]

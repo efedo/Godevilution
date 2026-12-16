@@ -391,6 +391,46 @@ public sealed class NativeTownPortalRetreatTests
         Assert.Equal(new uint[] { 13, 0, 13, 14 }, visits); Assert.Equal(1, shop);
     }
 
+    private static Snapshot WalledCatacombsRegroup()
+    {
+        // qb7 Catacombs L8 regroup at (46,36): walls at (45,36) and (47,36), a pack north and one Gargoyle south.
+        var scene = Scene(); var player = scene.Players[0]; player.LevelId = 8; player.PositionX = 46; player.PositionY = 36;
+        scene.LevelGeometry.Add(new LevelGeometrySnapshot { LevelId = 8, Width = 112, Height = 112 });
+        scene.LevelGeometry[0].BlockedCells.Add(new[] { 36 * 112 + 45, 36 * 112 + 47, 37 * 112 + 45 });
+        foreach (var (x, y) in new[] { (46, 35), (47, 35), (45, 35), (46, 37) })
+            scene.Monsters.Add(new MonsterSnapshot { EntityId = (uint)(151457000 + x * 100 + y), LevelId = 8, Alive = true, PositionX = x, PositionY = y });
+        return scene;
+    }
+
+    [Fact]
+    public void TheCastTileMustBeOneNativeStepAwayNotACornerPastAWall()
+    {
+        // qb7: the scroll opened the portal at diagonal (47,37). Native CanStep refuses that diagonal past the
+        // (47,36) wall and the Gargoyle held (46,37), so twelve entries were refused without a fight.
+        var scene = WalledCatacombsRegroup();
+        Assert.Equal((46, 36), NativeTownPortalRetreat.CastTarget(scene));
+        scene.LevelGeometry[0].BlockedCells.Remove(36 * 112 + 47);
+        Assert.Equal((47, 36), NativeTownPortalRetreat.CastTarget(scene));
+    }
+
+    [Fact]
+    public void ADiagonalPortalPastAWallIsNotEnterableSoTheBotFightsForACardinalRoute()
+    {
+        var scene = WalledCatacombsRegroup();
+        var portal = Portal(); portal.SourceLevelId = 8; portal.SourcePositionX = 47; portal.SourcePositionY = 37;
+        scene.Portals.Add(portal);
+        Assert.False(NativeTownPortalRetreat.CanEnterAdjacentPortal(scene, portal));
+        Assert.False(NativeTownPortalRetreat.CanStep(scene.LevelGeometry[0], 46, 36, 47, 37));
+        Assert.True(NativeTownPortalRetreat.CanStep(scene.LevelGeometry[0], 46, 36, 46, 37)); // A Gargoyle is no corner.
+        scene.LevelGeometry[0].BlockedCells.Remove(36 * 112 + 47);
+        Assert.True(NativeTownPortalRetreat.CanEnterAdjacentPortal(scene, portal));
+        // Native IsTileNotSolid and the host's IsWalkable ignore objects: a static object on one corner
+        // with open floor on the other still leaves the diagonal enterable.
+        scene.LevelGeometry[0].StaticObjectBlockedCells.Add(36 * 112 + 47);
+        Assert.True(NativeTownPortalRetreat.CanStep(scene.LevelGeometry[0], 46, 36, 47, 37));
+        Assert.True(NativeTownPortalRetreat.CanEnterAdjacentPortal(scene, portal));
+    }
+
     private static ItemStateSnapshot Scroll() => new() { StableItemId = 2127, ItemIndex = 27, SpellId = 39,
         SpellSourceKind = ItemSpellSourceKind.ConsumableItem, InventoryWidth = 1, InventoryHeight = 1 };
     private static Snapshot Scene() => new() { Tick = 23000, Players = { new PlayerSnapshot { EntityId = 1, LevelId = 14,
