@@ -111,7 +111,7 @@ public partial class SessionAcceptance
                 && main.ObservedLastQueuedIntent == Command.IntentOneofCase.MoveRequested,
                 "Native retreat click queued a non-movement command.");
             var receipt = await WaitForNativeDeepCombatAsync(main, "Native retreat walk step", sequence + 1,
-                reached: snapshot => Settled(main) || NativeRetreatRoute.NeedsReplan(snapshot, step, before), afterHealing: CheckBudget,
+                reached: snapshot => Settled(main) || !route.Committed && NativeRetreatRoute.NeedsReplan(snapshot, step, before), afterHealing: CheckBudget,
                 interrupt: Interrupt, returnOnRejection: searchStairs);
             Require(receipt is not null, "Native retreat walk has no admitted receipt.");
             await Resupply();
@@ -123,7 +123,7 @@ public partial class SessionAcceptance
                 if (!searchStairs) await ClearBlocker();
             } else if (NeedsCombat(main.ObservedSnapshot!)) {
                 await ClearBlocker();
-            } else if (NativeRetreatRoute.NeedsReplan(main.ObservedSnapshot!, step, before)) {
+            } else if (!route.Committed && NativeRetreatRoute.NeedsReplan(main.ObservedSnapshot!, step, before)) {
                 await CancelNativeCavesRouteAsync(main, guard: null, stopShallowWalk: true);
                 CheckBudget();
             }

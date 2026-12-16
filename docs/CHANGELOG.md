@@ -8,6 +8,10 @@ contracts stay in their existing guides.
 - Agent rules add a tiered test schedule (focused checks per batch, full suites per merge, live Godot runs only at milestones) and disk hygiene: temporary and staging data must be deleted after every run.
 - Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
 
+## 2026-12-15
+
+- Quest journey bot: a Hell stair search that makes no progress for eight settled steps stops steering around threats and takes the shortest route to its stair for the rest of the floor. The stall report lists nearby monsters and each stalled step's tile, path length and first step.
+
 ## 2026-12-14
 
 - Quest journey bot: a fresh-host resume compares the saved command cursor with the server's, not with the new client's empty queue, and names every value that changed, saved and restored (Caves, Cathedral, Betrayer, Diablo and Hell). Ogden's first line is expected under King Leoric's quest. The Leoric journey opens the tomb's south door and its gate lever before seeking him. A potion click no longer fails when its command is acknowledged before the receipt reaches the main thread.

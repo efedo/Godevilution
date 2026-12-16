@@ -209,7 +209,7 @@ The Town, Cathedral (both seeds), Caves, Leoric, Poisoned Water and both Hell qu
 
 - Catacombs: the bot now opens the way to Zhar on L8, but the stage ended with "The Warrior did not survive and complete the Zhar encounter". That one message covers both a death and an unfinished fight.
 - Chamber of Bone: the potion check passed, but a chest approach expected (43,29) and the hero stood at (43,30), tick 13333.
-- Betrayer and Diablo: the retreat guard still stops the bot on L14, at (53,67) and (50,57). Both had an open path, no refused steps and no adjacent monster, so the 2026-12-14 retry does not cover this case. Betrayer did get past L13.
+- Betrayer and Diablo: the retreat guard still stops the bot on L14, at (53,67) and (50,57). Both had an open path, no refused steps and no adjacent monster, so the 2026-12-14 retry does not cover this case. Betrayer did get past L13. Inferred cause (no step trail was logged): threat avoidance turned the hero back and forth over walked tiles. Since 2026-12-15 a stalled Hell stair search takes the shortest route after eight steps, and the stall report logs each step; awaiting the next 50 Hz run.
 
 Earlier findings, recorded rather than looped on:
 
@@ -219,7 +219,7 @@ Earlier findings, recorded rather than looped on:
 - Hell packs raise the healing margin (75%/85% with two/three or more attackers); watch the Hell section journey for earlier potion-budget retreats.
 ### Open items
 
-- Quest journey limitations above; diagnose the L14 retreat stall first, since it stops both Betrayer and Diablo.
+- Quest journey limitations above; rerun Betrayer and Diablo first to check the L14 retreat fix.
 - `NativeMissileArtTests.ThirtyNativeMissileSelectionsAllocateNothingPerFrame` failed once in the 2026-12-14 client suite and passed alone. Cause unknown.
 - `MenuHeroContinuityTests.CreateGameRecoversTheOriginalCohortsInterruptedArchive(committed: False)` failed once under full-suite load (no `.pending` file) and passed five isolated class runs; a routine save may take the injected fault first. Unconfirmed.
 - Journey-bot fixes await a milestone rerun. L4 sarcophagus uses a lower-exposure approach and a Town refill budget, L7 shrine combat re-aims after a refused attack, L6 theme pursuit avoids incoming acid, and Hell descent searches toward its exact stair in short steps.

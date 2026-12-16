@@ -228,6 +228,57 @@ public sealed class NativeRetreatRouteTests
         }
     }
 
+    /**
+     * The 2026-12-14 L14 stops: no adjacent monster, a reachable stair, yet no new tile in 24 steps. A threat that
+     * reappears beside the hero's chosen arm turns it back and forth; after eight such steps it takes the shortest arm.
+     */
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AThreatShadowingEachArmOfALoopCannotTurnTheHellDescentBackAndForth(bool stairSearch)
+    {
+        var scene = Scene(14);
+        var player = scene.Players.Single();
+        var floor = scene.LevelGeometry.Single();
+        Exit(scene, 1, 15, 12, 8);
+        // Ring: the direct rows 8-9 (10 steps) or up column 2, along rows 2-3 and down column 12 (20 steps).
+        var open = new HashSet<(int X, int Y)>();
+        for (var x = 2; x <= 12; x++) foreach (var y in new[] { 2, 3, 8, 9 }) open.Add((x, y));
+        for (var y = 3; y <= 8; y++) { open.Add((2, y)); open.Add((12, y)); }
+        for (var y = 1; y < floor.Height - 1; y++)
+            for (var x = 1; x < floor.Width - 1; x++)
+                if (!open.Contains((x, y))) floor.BlockedCells.Add(y * floor.Width + x);
+        var shadow = new MonsterSnapshot { EntityId = 151851050, LevelId = 14, Alive = true, HitPoints = 120,
+            NativeMonsterType = 94, NativeAi = "SkeletonMelee", PositionX = 7, PositionY = 9 };
+        scene.Monsters.Add(shadow);
+        var route = new NativeRetreatRoute();
+        Assert.Equal((2, 7), route.Choose(scene, 15)!.Path[0]);
+        var steps = 0;
+
+        Task<uint?> Walk() => route.WalkAsync(() => scene, () => Task.CompletedTask, waypoint => {
+            steps++;
+            scene.Tick += 30;
+            player.PositionX += Math.Sign(waypoint.X - player.PositionX);
+            player.PositionY += Math.Sign(waypoint.Y - player.PositionY);
+            if ((player.PositionX, player.PositionY) == (12, 8)) player.LevelId = 15;
+            // The monster reappears beside whichever arm the hero now stands on.
+            (shadow.PositionX, shadow.PositionY) = player.PositionY == 8 ? (7, 9) : (7, 2);
+            return Task.CompletedTask;
+        }, () => Task.FromResult(false), 15, approachBlockedStair: stairSearch);
+
+        if (!stairSearch) {
+            // Other transit (escapes, shallow returns) never commits past remembered threats; its stall guard still stops it.
+            var stall = await Assert.ThrowsAsync<InvalidOperationException>(Walk);
+            Assert.Contains("no route progress over 24 settled steps", stall.Message);
+            Assert.False(route.Committed);
+            return;
+        }
+        Assert.Equal(15U, await Walk());
+        Assert.True(route.Committed);
+        // Up the new column, eight steps back over walked tiles, then straight to the stair (30 in all), not 24 stalled.
+        Assert.InRange(steps, NativeRetreatRoute.CommitAfterStalledSteps + 10, 32);
+    }
+
     [Fact]
     public void L13DescentRequiresTheSteelTomeWhileTheSelectedWarlordArmoryHidesTheStairs()
     {
@@ -744,7 +795,9 @@ public sealed class NativeRetreatRouteTests
                 calls++; scene.Players[0].PositionX = calls % 2 == 0 ? 2 : 3; return Task.CompletedTask;
             }, () => Task.FromResult(false), 12));
         Assert.Contains("Native retreat made no route progress over 24 settled steps", error.Message);
-        Assert.Contains("stalled since tick 0, path=23/23, reaches=True, refused steps=0, adjacent=[]", error.Message);
+        // Only a Hell stair search commits to the shortest route; this L13 escape keeps avoiding threats.
+        Assert.Contains("stalled since tick 0, path=23/23, reaches=True, committed=False, refused steps=0, near=[]", error.Message);
+        Assert.Contains("steps since the stall", error.Message);
         Assert.InRange(calls, 24, 27);
     }
 

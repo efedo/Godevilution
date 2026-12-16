@@ -41,6 +41,16 @@ internal sealed class NativeRetreatRoute
     private readonly Dictionary<uint, Threat> known = [];
     private uint? level;
     private int bestRemaining = int.MaxValue;
+    /** Settled steps without progress before a stalled Hell stair search stops steering around threats. */
+    internal const int CommitAfterStalledSteps = 8;
+
+    /**
+     * A stalled Hell stair search follows the shortest terrain route and ignores threat exposure until it leaves the level.
+     * Avoiding a threat that moves between the routes, or one remembered out of sight, can otherwise turn the hero
+     * back and forth over walked tiles; switching back after progress would only restart that. Escapes and shallow
+     * returns keep steering around remembered packs.
+     */
+    internal bool Committed { get; private set; }
 
     /** Find the least exposed path to the requested trigger. A Town escape only considers upward routes. */
     internal Plan? Choose(Snapshot snapshot, uint? destination = null, uint minimumLevel = 1, bool approachBlockedStair = false,
@@ -65,7 +75,7 @@ internal sealed class NativeRetreatRoute
         if (exits.Length == 0) return null;
         var size = checked(geometry.Width * geometry.Height);
         var danger = new long[size];
-        foreach (var threat in known.Values) {
+        foreach (var threat in Committed ? Enumerable.Empty<Threat>() : known.Values) {
             var radius = threat.Ranged ? 8 : 5;
             for (var y = Math.Max(0, threat.Y - radius); y <= Math.Min(geometry.Height - 1, threat.Y + radius); y++)
                 for (var x = Math.Max(0, threat.X - radius); x <= Math.Min(geometry.Width - 1, threat.X + radius); x++) {
@@ -236,8 +246,11 @@ internal sealed class NativeRetreatRoute
         var failedFirstSteps = new HashSet<(int X, int Y)>();
         (int X, int Y)? failedFrom = null;
         var shortest = int.MaxValue;
+        var committedShortest = int.MaxValue;
         var stalled = 0;
         var stalledTick = 0UL;
+        var trail = new Queue<string>();
+        Committed = false;
         var dead = NativeCavesCombatBudget.Dead(observe(), origin).ToHashSet();
         for (var attempts = 0; attempts < 1024; attempts++) {
             await settle();
@@ -269,17 +282,33 @@ internal sealed class NativeRetreatRoute
                     approaching = true;
                 }
             }
-            if (visited.Add(position) || killed || plan is { ReachesExit: true } && plan.Path.Count < shortest) stalled = 0;
+            var reaches = plan is { ReachesExit: true };
+            if (visited.Add(position) || killed || reaches && plan!.Path.Count < shortest
+                || Committed && reaches && plan!.Path.Count < committedShortest) stalled = 0;
             else if (stalled++ == 0) stalledTick = snapshot.Tick;
-            if (plan is { ReachesExit: true }) shortest = Math.Min(shortest, plan.Path.Count);
+            if (reaches) {
+                shortest = Math.Min(shortest, plan!.Path.Count);
+                if (Committed) committedShortest = Math.Min(committedShortest, plan.Path.Count);
+            }
+            if (stalled == 0) trail.Clear();
+            else {
+                trail.Enqueue($"{snapshot.Tick}@({player.PositionX},{player.PositionY}):{plan?.Path.Count}{(plan?.Path.Count > 0 ? $">{plan.Path[0]}" : "")}");
+                if (trail.Count > 24) trail.Dequeue();
+            }
             if (stalled >= 24)
                 throw new InvalidOperationException($"Native retreat made no route progress over 24 settled steps on L{origin}; "
                     + $"at ({player.PositionX},{player.PositionY}), target=L{destination}, tick={snapshot.Tick}; stalled since tick {stalledTick}, "
                     + $"path={plan?.Path.Count}/{(shortest == int.MaxValue ? null : shortest)}, reaches={plan?.ReachesExit}, "
-                    + $"refused steps={failedFirstSteps.Count}, adjacent=[{string.Join(", ", snapshot.Monsters
+                    + $"committed={Committed}, refused steps={failedFirstSteps.Count}, near=[{string.Join(", ", snapshot.Monsters
                         .Where(monster => monster.Alive && !monster.IsPlayerMinion && monster.LevelId == origin
-                            && Math.Max(Math.Abs(monster.PositionX - player.PositionX), Math.Abs(monster.PositionY - player.PositionY)) <= 1)
-                        .Take(8).Select(monster => $"{monster.EntityId}:hp{monster.HitPoints}"))}].");
+                            && Math.Max(Math.Abs(monster.PositionX - player.PositionX), Math.Abs(monster.PositionY - player.PositionY)) <= 3)
+                        .Take(8).Select(monster => $"{monster.EntityId}:{monster.NativeAi}:hp{monster.HitPoints}@({monster.PositionX},{monster.PositionY})"))}], "
+                    + $"known threats={known.Count}; steps since the stall (tick@tile:path>first step): {string.Join(" ", trail)}.");
+            if (approachBlockedStair && !Committed && stalled >= CommitAfterStalledSteps && reaches) {
+                Committed = true;
+                plan = Choose(snapshot, destination, approachBlockedStair: approachBlockedStair, failedFirstSteps: failedFirstSteps) ?? plan;
+                committedShortest = plan.ReachesExit ? plan.Path.Count : int.MaxValue;
+            }
             var blockedAtOrigin = plan is { ReachesExit: false, Path.Count: 0 };
             if (plan is null || blockedAtOrigin || NeedsDefense(snapshot, plan)) {
                 if (await clearBlocker()) {
