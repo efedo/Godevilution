@@ -8,6 +8,10 @@ contracts stay in their existing guides.
 - Agent rules add a tiered test schedule (focused checks per batch, full suites per merge, live Godot runs only at milestones) and disk hygiene: temporary and staging data must be deleted after every run.
 - Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
 
+## 2026-12-17
+
+- Classic multiplayer front end (C7): native connection list, multiplayer hero screens, selgame (create, join, difficulty, game name, password, address) and the connecting progress dialog. Classic death follows the original 1.09: no death text, and the game menu opens in place of the restart. Save Game stays enabled while an item is held.
+
 ## 2026-12-16
 
 - Classic interface (C5b): the original in-game menus (Save Game, Options, New Game, Load Game and Quit Diablo; in multiplayer Options, New Game, Restart In Town and Quit Diablo) with Music, Sound, Gamma, Color Cycling and an added Speed slider; a native settings menu from the main menu; Classic quits without a confirmation.

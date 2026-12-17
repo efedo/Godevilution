@@ -31,7 +31,6 @@ public partial class Main
                 Living = () => CurrentSessionMenuAvailability().Living,
                 // deathflag, once the server accepts CMD_RETOWN: the item never offers a refused restart.
                 Dead = () => LocalPlayerIsDead && CanRequestTownRestart(),
-                EmptyCursor = () => CurrentSessionMenuAvailability().EmptyCursor,
                 SoundAvailable = () => Audio is not null,
                 Options = () => options,
                 SetOptions = SetClientOptions,
@@ -72,6 +71,7 @@ public partial class Main
     private void SaveFromClassicGameMenu()
     {
         var policy = CurrentSessionMenuAvailability();
+        // gamemenu_save_game: pcurs != CURSOR_HAND ignores the click and leaves the menu open.
         if (!policy.EmptyCursor) return;
         classicGameMenus!.Off();
         if (!policy.Living) return;

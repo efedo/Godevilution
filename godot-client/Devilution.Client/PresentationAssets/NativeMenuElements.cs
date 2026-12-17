@@ -40,6 +40,8 @@ internal sealed class NativeMenuImage(string sheet, NativeUiRect rect, NativeUiF
     public int Frames { get; } = frames;
     public int Frame { get; set; } = frame;
     public string? Palette { get; } = palette;
+    /** The right edge the sprite is cut at, as a subregion (the progress bar fill). */
+    public int ClipRight { get; set; } = int.MaxValue;
     public bool Centered => NativeUiFonts.Has(Flags, NativeUiFlags.AlignCenter);
 
     public int CurrentFrame(ulong ticks) => Frames > 1 ? NativeMenuAnimation.Frame(ticks, Frames) : Frame;

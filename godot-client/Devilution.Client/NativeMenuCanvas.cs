@@ -108,7 +108,7 @@ internal sealed partial class NativeMenuCanvas : Control
         case NativeMenuImage image: {
             var frame = image.CurrentFrame(ticks);
             var (width, _) = painter.FrameSize(image.Sheet, frame);
-            painter.DrawSprite(this, image.Sheet, frame, image.X(width), image.Rect.Y);
+            painter.DrawSprite(this, image.Sheet, frame, image.X(width), image.Rect.Y, clipRight: image.ClipRight);
             break;
         }
         case NativeMenuArtText text:

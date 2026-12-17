@@ -9,7 +9,7 @@ public sealed class NativeGameMenusTests
 {
     private sealed class Session
     {
-        public bool Multiplayer, ValidSave = true, Living = true, Dead, EmptyCursor = true, Sound = true, SpeedEditable = true;
+        public bool Multiplayer, ValidSave = true, Living = true, Dead, Sound = true, SpeedEditable = true;
         public uint Speed = GameSpeedLimits.Minimum;
         public ClientOptions Options = new();
         public readonly List<string> Events = [];
@@ -20,7 +20,7 @@ public sealed class NativeGameMenusTests
             menu.OptionsSaved = () => Saves++;
             return new(menu, new NativeGameMenuHost {
                 Multiplayer = () => Multiplayer, ValidSave = () => ValidSave, Living = () => Living, Dead = () => Dead,
-                EmptyCursor = () => EmptyCursor, SoundAvailable = () => Sound,
+                SoundAvailable = () => Sound,
                 Options = () => Options, SetOptions = value => Options = value.Normalize(),
                 Speed = () => (SpeedEditable, Speed), SetSpeed = value => { Speed = value; Events.Add($"speed {value}"); },
                 Save = () => Events.Add("save"), Load = () => Events.Add("load"),
@@ -55,9 +55,8 @@ public sealed class NativeGameMenusTests
         Assert.All(menu.Items.Where(item => item.Text != "Save Game"), item => Assert.True(item.Enabled));
 
         session.Living = true;
-        session.EmptyCursor = false; // an item on the cursor
         menu.Refresh();
-        Assert.False(menu.Items[0].Enabled);
+        Assert.True(menu.Items[0].Enabled); // only death greys Save Game; with a held item its handler ignores the click
 
         menu.PressKey(NativeGameMenuKey.Down);
         menu.PressKey(NativeGameMenuKey.Down);

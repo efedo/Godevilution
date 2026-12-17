@@ -300,7 +300,7 @@ public sealed partial class MainSnapshotAdmissionTests
     }
 
     [Fact]
-    public async Task ClassicEscapeRestartsInTownWithoutAConfirmation()
+    public async Task ClassicDeathOpensTheGameMenuInsteadOfRestarting()
     {
         await using var peer = new RecoveryPeer(rejectRecovery: false);
         peer.Start();
@@ -322,9 +322,15 @@ public sealed partial class MainSnapshotAdmissionTests
 
         Assert.True(screens.Classic);
         Assert.True(screens.RestartReady);
+        // Single player: the menu opens once when the death delay ends.
+        Assert.Equal(1, scene.GameMenuOpens);
+        scene.ObserveNativeFrame();
+        Assert.Equal(1, scene.GameMenuOpens);
+        // Esc opens the menu again; it never restarts directly.
         Assert.True(scene.AttemptDeathEscape());
+        Assert.Equal(2, scene.GameMenuOpens);
         Assert.Null(scene.RestartConfirmation);
-        Assert.NotNull(scene.ScreenCommand?.RestartTownRequested);
+        Assert.Null(scene.ScreenCommand);
     }
 
     [Theory]

@@ -13,8 +13,6 @@ internal sealed class NativeGameMenuHost
     public Func<bool> Living { get; init; } = () => true;
     /** deathflag: Restart In Town is enabled only while the hero is dead. */
     public Func<bool> Dead { get; init; } = () => false;
-    /** pcurs == CURSOR_HAND: nothing is held. */
-    public Func<bool> EmptyCursor { get; init; } = () => true;
     /** gbSndInited. */
     public Func<bool> SoundAvailable { get; init; } = () => true;
     public Func<ClientOptions> Options { get; init; } = () => new();
@@ -91,11 +89,11 @@ internal sealed class NativeGameMenus
         else On();
     }
 
-    /** gamemenu_update_single: Load Game needs a save; Save Game needs a living hero and an empty cursor. */
+    /** gamemenu_update_single: Load Game needs a save; Save Game needs a living hero (a held item only ignores the click). */
     public void UpdateSingle()
     {
         single[3].Enabled = host.ValidSave();
-        single[0].Enabled = host.Living() && host.EmptyCursor();
+        single[0].Enabled = host.Living();
     }
 
     /** gamemenu_update_multi: Restart In Town only while the hero is dead. */

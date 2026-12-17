@@ -66,6 +66,9 @@ namespace Devilution.Client
         internal bool LegacyRestartHidden => hud.RestartHidden;
         internal bool HasOwnedHero => activeMenuHero is not null;
         internal bool ClassicInterface { get; set; }
+        private readonly SessionMenuFlow menuFlow = new();
+        internal int GameMenuOpens { get; private set; }
+        private void OpenGameMenu(bool optionsFirst = false) => GameMenuOpens++;
 
         internal NativeScreenPresentation AttachNativeScreens(ClientOptions? preferences = null)
         {

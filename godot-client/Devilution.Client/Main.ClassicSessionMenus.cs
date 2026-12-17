@@ -6,9 +6,9 @@ using Godot;
 namespace Devilution.Client;
 
 /**
- * The Classic front end on the native menu toolkit: the main menu (mainmenu.cpp), the single-player hero screens
- * (hero_selection.cpp) and the difficulty and quest campaign steps (game_selection.cpp). Every choice ends in the
- * same session actions as the Debug panel; Multi Player keeps the Debug pages until the multiplayer screens land.
+ * The Classic front end on the native menu toolkit: the main menu (mainmenu.cpp), the hero screens
+ * (hero_selection.cpp) and the single-player difficulty and quest campaign steps (game_selection.cpp); the
+ * multiplayer screens are in Main.ClassicMultiplayer.cs. Every choice ends in the same session actions as the Debug panel.
  */
 public partial class Main
 {
@@ -29,22 +29,28 @@ public partial class Main
             classicSettings = null;
             return false;
         }
-        // A resumable direct session is offered by the Debug panel until the multiplayer screens land.
-        if (menuFlow.Page == SessionMenuPage.Main && menuFlow.DirectConnection?.ResumeToken.Length > 0) return false;
-        var singlePlayer = menuFlow.Mode == GameMode.SinglePlayer;
-        if (menuFlow.Page != SessionMenuPage.Main
-            && !(singlePlayer && menuFlow.Page is SessionMenuPage.Heroes or SessionMenuPage.CreateHero or SessionMenuPage.SinglePlayerGame))
-            return false;
         var canvas = view.ShowNative();
         canvas.InterfaceCue = PlayInterfaceCue;
+        // A multiplayer connection that ended before the game returns to its selgame step.
+        if (menuFlow.Page == SessionMenuPage.Main && classicMulti.Step == NativeMultiplayerStep.Connecting) {
+            RestoreClassicMultiplayer(message);
+            return true;
+        }
         try {
             switch (menuFlow.Page) {
+            // A create, join or Resume Session waits in the progress dialog whatever page chose it.
+            case var page when classicMulti.ShowsProgress(page):
+                OpenClassicProgress(canvas);
+                break;
             case SessionMenuPage.Main when classicSettings is not null:
                 // The settings menu is not the main menu: no attract timeout.
                 view.AtMain = false;
                 OpenClassicSettingsScreen(canvas);
                 break;
             case SessionMenuPage.Main: OpenClassicMainMenu(canvas); break;
+            case SessionMenuPage.Heroes when ClassicMultiplayer && classicMulti.Step == NativeMultiplayerStep.Connection:
+                OpenClassicConnection(canvas);
+                break;
             case SessionMenuPage.Heroes: OpenClassicHeroList(canvas, roster); break;
             case SessionMenuPage.CreateHero:
                 if (classicStep == ClassicHeroStep.Name) OpenClassicName(canvas, roster);
@@ -56,6 +62,14 @@ public partial class Main
                 case ClassicHeroStep.Campaign: OpenClassicCampaign(canvas); break;
                 default: OpenClassicDifficulty(canvas); break;
                 }
+                break;
+            case SessionMenuPage.MultiplayerGame:
+                OpenClassicGameSelection(canvas, roster);
+                break;
+            default:
+                // CreateGame and JoinGame are the Debug panel's pages; Classic never opens them.
+                menuFlow.OpenMain();
+                OpenClassicMainMenu(canvas);
                 break;
             }
         } catch (InvalidOperationException error) {
@@ -96,7 +110,11 @@ public partial class Main
             classicStep = ClassicHeroStep.List;
             ChooseMenuMode(GameMode.SinglePlayer);
             break;
-        case NativeMainMenuChoice.MultiPlayer: ChooseMenuMode(GameMode.Multiplayer); break;
+        case NativeMainMenuChoice.MultiPlayer:
+            classicStep = ClassicHeroStep.List;
+            classicMulti.Start();
+            ChooseMenuMode(GameMode.Multiplayer);
+            break;
         case NativeMainMenuChoice.Settings: OpenClassicSettings(); break;
         case NativeMainMenuChoice.ReplayIntro:
             var intro = NativeMoviePrograms.Attract;
@@ -128,9 +146,14 @@ public partial class Main
             NativeHeroSelection.PortraitFrame(classId, canvas.Painter.FrameCount(NativeHeroSelection.Portraits)));
     }
 
-    // The roster keeps no attributes; a hero that has never been saved is still at its class's level-1 values.
-    private static NativeHeroStats? ClassicHeroStats(LocalHeroRoster roster, LocalMenuHero hero)
-        => roster.HasSave(hero) ? null : NativeHeroSelection.DefaultStats(hero.ClassId);
+    private bool ClassicMultiplayer => menuFlow.Mode == GameMode.Multiplayer;
+
+    // The roster keeps no attributes; a hero that has never been saved or levelled is still at its class's level-1 values.
+    private NativeHeroStats? ClassicHeroStats(LocalHeroRoster roster, LocalMenuHero hero)
+        => roster.HasSave(hero) || ClassicHeroLevel(hero) > 1 ? null : NativeHeroSelection.DefaultStats(hero.ClassId);
+
+    private uint ClassicHeroLevel(LocalMenuHero hero)
+        => hero.Mode == GameMode.Multiplayer ? menuHostRecipe?.GetHeroLevel(hero) ?? 1 : 1;
 
     private static List<NativeMenuElement> Combine(NativeHeroDialog dialog, NativeHeroScreen screen)
         => [.. dialog.Elements, .. screen.Elements];
@@ -138,14 +161,14 @@ public partial class Main
     /** selhero_List_Init; with no heroes SelheroListSelect goes straight to the class choice. */
     private void OpenClassicHeroList(NativeMenuCanvas canvas, LocalHeroRoster roster)
     {
-        var heroes = roster.ListNewestFirst(GameMode.SinglePlayer);
+        var heroes = roster.ListNewestFirst(menuFlow.Mode);
         if (heroes.Count == 0) {
             classicStep = ClassicHeroStep.Class;
             menuFlow.CreateHero();
             OpenClassicClasses(canvas, roster);
             return;
         }
-        var dialog = ClassicHeroDialog(canvas, NativeHeroSelection.ListTitle(false), null, null);
+        var dialog = ClassicHeroDialog(canvas, NativeHeroSelection.ListTitle(ClassicMultiplayer), null, null);
         NativeMenuNavigation? navigation = null;
         var screen = NativeHeroSelection.List(heroes.Select(hero => hero.Name).ToArray(), () => navigation!.Select(),
             () => navigation!.YesNo(), () => navigation!.Escape());
@@ -162,13 +185,12 @@ public partial class Main
             } else {
                 selectedHero = heroes[index];
                 menuFlow.ChooseHero();
-                classicStep = roster.HasSave(heroes[index]) ? ClassicHeroStep.Load : ClassicHeroStep.Difficulty;
+                // Multiplayer heroes have no Save File Exists step: the hero dialog ends into selgame.
+                if (ClassicMultiplayer) classicMulti.ChooseHero();
+                else classicStep = roster.HasSave(heroes[index]) ? ClassicHeroStep.Load : ClassicHeroStep.Difficulty;
             }
             RenderSessionMenu();
-        }, () => {
-            menuFlow.OpenMain();
-            RenderSessionMenu();
-        }, yesNo: () => {
+        }, LeaveClassicHeroScreens, yesNo: () => {
             if (navigation!.SelectedItem >= heroes.Count) return false;
             ConfirmClassicDelete(canvas, heroes[navigation.SelectedItem]);
             return true;
@@ -178,7 +200,7 @@ public partial class Main
     /** UiSelHeroYesNoDialog over a black background; Yes deletes through the Debug panel's action. */
     private void ConfirmClassicDelete(NativeMenuCanvas canvas, LocalMenuHero hero)
     {
-        var (title, text) = NativeHeroSelection.DeleteQuestion(false, hero.Name);
+        var (title, text) = NativeHeroSelection.DeleteQuestion(ClassicMultiplayer, hero.Name);
         var dialog = NativeMenuDialogs.SelYesNo(title, NativeMenuDialogs.WrapBody(text, canvas.Painter.Metrics(24)));
         var list = dialog.Elements.OfType<NativeMenuList>().Single();
         void Finish(bool yes)
@@ -204,7 +226,7 @@ public partial class Main
     private void OpenClassicClasses(NativeMenuCanvas canvas, LocalHeroRoster roster)
     {
         var classes = AvailableHeroClasses();
-        var dialog = ClassicHeroDialog(canvas, NativeHeroSelection.NewHeroTitle(false), null, null);
+        var dialog = ClassicHeroDialog(canvas, NativeHeroSelection.NewHeroTitle(ClassicMultiplayer), null, null);
         NativeMenuNavigation? navigation = null;
         var screen = NativeHeroSelection.Classes(classes.Select(choice => (choice.Name, choice.Id)).ToArray(),
             () => navigation!.Select(), () => navigation!.Escape());
@@ -219,31 +241,50 @@ public partial class Main
         }, () => {
             // SelheroClassSelectorEsc: back to the list, or out of the hero screens when there are no heroes.
             classicStep = ClassicHeroStep.List;
-            if (roster.List(GameMode.SinglePlayer).Count > 0) menuFlow.ShowHeroes();
-            else menuFlow.OpenMain();
-            RenderSessionMenu();
+            if (roster.List(menuFlow.Mode).Count > 0) {
+                menuFlow.ShowHeroes();
+                RenderSessionMenu();
+            } else {
+                LeaveClassicHeroScreens();
+            }
         }, itemsWraps: true);
+    }
+
+    /** SelheroListEsc: single player returns to the main menu, multiplayer to the connection list. */
+    private void LeaveClassicHeroScreens()
+    {
+        classicStep = ClassicHeroStep.List;
+        if (ClassicMultiplayer) {
+            menuFlow.ShowHeroes();
+            classicMulti.HeroesEscape();
+        } else {
+            menuFlow.OpenMain();
+        }
+        RenderSessionMenu();
     }
 
     /** SelheroClassSelectorSelect: the name edit; OK creates the hero through the roster, as the Debug panel does. */
     private void OpenClassicName(NativeMenuCanvas canvas, LocalHeroRoster roster)
     {
-        var dialog = ClassicHeroDialog(canvas, NativeHeroSelection.NewHeroTitle(false), classicClass,
+        var multiplayer = ClassicMultiplayer;
+        var dialog = ClassicHeroDialog(canvas, NativeHeroSelection.NewHeroTitle(multiplayer), classicClass,
             NativeHeroSelection.DefaultStats(classicClass));
         NativeMenuNavigation? navigation = null;
         // ShouldPrefillHeroName: keyboard and mouse start empty.
         var screen = NativeHeroSelection.Name("", () => navigation!.Select(), () => navigation!.Escape());
         navigation = OpenClassic(canvas, Combine(dialog, screen), NativeHeroSelection.Background + ".pcx", null, _ => {
             var name = screen.Edit!.Applied ?? "";
-            if (NativeHeroSelection.NameError(name, multiplayer: false) is { } error) {
-                ShowClassicMenuError(error);
+            if (NativeHeroSelection.NameError(name, multiplayer) is { } error) {
+                // SelheroNameSelect: UiSelOkDialog over black, then the name screen again, emptied.
+                ShowClassicSelOk(NativeHeroSelection.NewHeroTitle(multiplayer), error, () => RenderSessionMenu());
                 return;
             }
             RunMenuOperation(() => {
-                var hero = roster.Create(name, classicClass, GameMode.SinglePlayer);
+                var hero = roster.Create(name, classicClass, menuFlow.Mode);
                 selectedHero = hero;
                 menuFlow.ChooseHero();
-                classicStep = ClassicHeroStep.Difficulty;
+                if (multiplayer) classicMulti.ChooseHero();
+                else classicStep = ClassicHeroStep.Difficulty;
                 RenderSessionMenu();
                 return Task.CompletedTask;
             });

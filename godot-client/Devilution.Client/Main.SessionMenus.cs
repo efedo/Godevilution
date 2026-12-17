@@ -303,7 +303,7 @@ public partial class Main
         => RunMenuOperation(() => LaunchRosterGameAsync(selectedHero!, start, difficulty, name, password, enableNativeCampaign));
 
     private async Task LaunchRosterGameAsync(LocalMenuHero hero, LocalGameStart start, GameDifficulty difficulty,
-        string name = "", string password = "", bool enableNativeCampaign = false)
+        string name = "", string password = "", bool enableNativeCampaign = false, CancellationToken? cancellation = null)
     {
         var recipe = menuHostRecipe ?? throw new InvalidOperationException("Start from the normal launcher to host a local game.");
         var roster = heroRoster!;
@@ -313,7 +313,7 @@ public partial class Main
             sessionMenus!.SetStatus(start == LocalGameStart.Load ? "Loading game..." : "Starting game...");
             replacement = await LocalMenuHost.StartAsync(recipe, connectionOptions!, hero,
                 hero.Mode == GameMode.SinglePlayer ? roster.SavePath(hero) : null, start, difficulty, name, password,
-                LocalDiscoveryDirectory, enableNativeCampaign, lifetime.Token);
+                LocalDiscoveryDirectory, enableNativeCampaign, cancellation ?? lifetime.Token);
             if (client is not null) {
                 await BeginTrackedSessionReturn();
                 if (client is not null || cleanupClient is not null)
@@ -328,6 +328,11 @@ public partial class Main
                 lease = null;
             }
             activeMenuHero = hero;
+            // A Cancel while the old session closed must not be lost: the new host closes before any connection.
+            if (cancellation is { IsCancellationRequested: true } cancelled) {
+                await CloseOwnedMenuHostAsync();
+                cancelled.ThrowIfCancellationRequested();
+            }
             StartConnection(ownedMenuHost.Connection);
         } finally {
             lease?.Dispose();
@@ -447,7 +452,8 @@ public partial class Main
 
     private bool ReturnAfterMenuConnectFailure(string detail)
     {
-        if (activeMenuHero is null || model.Snapshot is not null || menuBusy) return false;
+        // A Classic resume has no roster hero but returns to its connection list too.
+        if (activeMenuHero is null && !ClassicMultiplayerConnecting || model.Snapshot is not null || menuBusy) return false;
         RunMenuOperation(async () => {
             await BeginTrackedSessionReturn(detail);
             await CloseOwnedMenuHostAsync();
@@ -517,13 +523,17 @@ public partial class Main
         });
     }
 
-    private async void RunMenuOperation(Func<Task> operation)
+    /** failed, when given, takes a menu error in place of the status and error popup. */
+    private async void RunMenuOperation(Func<Task> operation, Action<Exception>? failed = null)
     {
         if (menuBusy) return;
         menuBusy = true;
         try {
             await operation();
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception error) when (IsMenuError(error) && failed is not null) {
+            menuBusy = false;
+            failed(error);
         } catch (Exception error) when (IsMenuError(error)) {
             var message = error is OperationCanceledException ? "The session menu operation timed out." : error.Message;
             sessionMenus?.SetStatus(message);

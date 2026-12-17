@@ -161,6 +161,7 @@ public partial class Main
     {
         UpdateNativeTitle();
         ObserveClassicGameMenu();
+        ObserveClassicMultiplayer();
         UpdateClassicSettingsTimer();
         if (persistentOptions) {
             UpdateWindowInput();

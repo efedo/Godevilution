@@ -93,8 +93,14 @@ public partial class Main
         // PressKey in native diablo.cpp consumes Escape during death instead
         // of opening the pausing game menu before the restart prompt is ready.
         if (!CanRequestTownRestart()) return LocalPlayerIsDead;
-        // Classic: the prompt names Esc as the restart key, with no confirmation box.
-        if (sessionMenus is null || ClassicInterface) return RequestTownRestart();
+        // Classic follows the original: Esc opens the game menu, whose Restart In Town (multiplayer) or Load Game and
+        // New Game (single player) recover the hero.
+        if (ClassicInterface) {
+            if (sessionMenus is null) return RequestTownRestart();
+            OpenGameMenu();
+            return true;
+        }
+        if (sessionMenus is null) return RequestTownRestart();
         ConfirmMenuAction(SessionMenuConfirmation.RestartTown, "Restart in Town", "Return this hero to Town?", () => {
             RequestTownRestart();
             return Task.CompletedTask;

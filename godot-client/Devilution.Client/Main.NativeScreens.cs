@@ -118,6 +118,7 @@ public partial class Main
     // diablo_pause_game: PauseMode 0 or 2. Opening the game menu clears it (gmenu_set_items).
     private bool nativePauseMode;
 
+    private bool classicDeathMenuOpened;
     private bool LocalPlayerIsDead => model.Snapshot?.Players.FirstOrDefault() is { Life: 0 };
 
     private bool CanRequestTownRestart()
@@ -143,6 +144,7 @@ public partial class Main
                 red ? screens.DeathTranslation : default) == true;
             screens.ShowDeath(cues.Death, CanRequestTownRestart(), cues.Death ? worldFrame.GetGlobalRect() : default, tinted);
             hud?.HideLegacyRestartPrompt();
+            OpenClassicDeathMenu(cues.Death);
 
             if (!screens.HasMovies) return;
             if (client?.IsConnected == true && !screens.IsPlayingMovie && betrayerMovieCue.TryTake())
@@ -178,6 +180,20 @@ public partial class Main
             endingMovies = null;
             RunMenuOperation(ExitCurrentGameAsync);
         }
+    }
+
+    /** The original opens the single player game menu once the death delay ends; Save Game is greyed there. */
+    private void OpenClassicDeathMenu(bool dead)
+    {
+        if (!dead) {
+            classicDeathMenuOpened = false;
+            return;
+        }
+        if (classicDeathMenuOpened || !ClassicInterface || client?.ServerGameMode != GameMode.SinglePlayer
+            || !CanRequestTownRestart() || menuBusy || menuFlow.InGameMenu)
+            return;
+        classicDeathMenuOpened = true;
+        OpenGameMenu();
     }
 
     private void StartNativeEnding(NativeScreenPresentation screens, NativeMovieStep[] program)

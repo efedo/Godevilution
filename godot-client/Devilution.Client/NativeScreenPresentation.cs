@@ -20,7 +20,6 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
     private TextureRect wide = null!, backdrop = null!, picture = null!;
     private Label deathText = null!;
     private Button restart = null!;
-    private Label restartPrompt = null!;
     private NativeCutscene? boundCutscene;
     private NativeMovieReader? reader;
     private byte[] rgb = [];
@@ -45,8 +44,8 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
     internal NativeMovie? ObservedMovie => moviePhase == MoviePhase.Playing ? program[nextMovie - 1].Id : null;
     internal bool ObservedMovieHasPicture => ObservedMovie is not null && rgb.AsSpan().ContainsAnyExcept((byte)0);
     internal bool LoadingArtVisible => cutscene.Visible && backdrop.Texture is not null && !cover.Visible;
-    internal bool DeathRestartVisible => restart.Visible || restartPrompt.Visible;
-    /** Classic draws DrawDeathText's prompt as plain text; Esc restarts, as the key it names. */
+    internal bool DeathRestartVisible => restart.Visible;
+    /** Classic draws no death text: DrawDeathText is DevilutionX's; the original shows only the red screen and the menu. */
     public bool Classic { get; set; }
     public bool BlocksGameplay => IsPlayingMovie || loading.Phase != NativeLoadPhase.Idle;
 
@@ -76,11 +75,8 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
             MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
         restart = new Button { Text = "Press ESC to restart in town.", Flat = true, Visible = false,
             FocusMode = Control.FocusModeEnum.None };
-        restartPrompt = new Label { Text = restart.Text, HorizontalAlignment = HorizontalAlignment.Center,
-            MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
         AddChild(deathText);
         AddChild(restart);
-        AddChild(restartPrompt);
         restart.Pressed += restartTown;
     }
 
@@ -305,12 +301,12 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
 
     private void RenderDeath(Vector2 size)
     {
-        deathText.Visible = death && !BlocksGameplay;
-        restartPrompt.Visible = deathText.Visible && restartReady && Classic;
-        restart.Visible = deathText.Visible && restartReady && !Classic;
+        var dead = death && !BlocksGameplay;
+        deathText.Visible = dead && !Classic;
+        restart.Visible = deathText.Visible && restartReady;
         restart.Disabled = !restart.Visible;
-        deathTint.Visible = deathText.Visible && fallbackRed;
-        if (!deathText.Visible) return;
+        deathTint.Visible = dead && fallbackRed;
+        if (!dead) return;
         if (!deathFontsSet) {
             SetDeathFonts();
             deathFontsSet = true;
@@ -324,8 +320,6 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
         deathText.Size = new(size.X, 42);
         restart.Position = new(Math.Max(0, (size.X - 580) / 2), center - 42);
         restart.Size = new(Math.Min(580, size.X), 42);
-        restartPrompt.Position = new(0, center - 42);
-        restartPrompt.Size = new(size.X, 42);
     }
 
     private void SetDeathFonts()
@@ -336,9 +330,6 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
         var prompt = ui.Font(30, palette, gold);
         if (title is not null) deathText.AddThemeFontOverride("font", title);
         if (prompt is not null) restart.AddThemeFontOverride("font", prompt);
-        if (prompt is not null) restartPrompt.AddThemeFontOverride("font", prompt);
-        restartPrompt.AddThemeFontSizeOverride("font_size", 30);
-        restartPrompt.AddThemeColorOverride("font_color", prompt is null ? new Color(0.95f, 0.79f, 0.45f) : Colors.White);
         deathText.AddThemeFontSizeOverride("font_size", 42);
         restart.AddThemeFontSizeOverride("font_size", 30);
         var fallback = new Color(0.95f, 0.79f, 0.45f);
