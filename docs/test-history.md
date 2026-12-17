@@ -9,9 +9,13 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-16 — Bot audit run at 50 Hz
+
+Master `6b88d59dc`. Client 3,819, Diablo 4,269 and Server 2,165 tests passed with 0 failed (22, 315 and 28 skipped). Catacombs, Chamber of Bone, Betrayer and Diablo ran once at 50 Hz and stopped further than before, as listed in [quest journey limitations](work-plan.md#quest-journey-limitations). The Warrior reached Zhar, passed both Chamber levers and made eight Town Portal restocks from Lazarus's lair; it died in the lair in Betrayer and Diablo. No client crashed.
+
 ### 2026-12-16 — Remaining quest journeys at 50 Hz, second rerun
 
-Master `b7e9dc058`. Client 3,782, Diablo 4,266 and Server 2,165 tests passed with 0 failed (22, 315 and 28 skipped). Catacombs, Chamber of Bone, Betrayer and Diablo ran at 50 Hz and stopped again, as listed in [quest journey limitations](work-plan.md#quest-journey-limitations). Betrayer reached Lazarus's lair and the Warrior died there. No client crashed.
+Master `b7e9dc058`. Client 3,782, Diablo 4,266 and Server 2,165 tests passed with 0 failed (22, 315 and 28 skipped). Catacombs, Chamber of Bone, Betrayer and Diablo ran at 50 Hz and stopped again. Betrayer reached Lazarus's lair and the Warrior died there. No client crashed.
 
 ### 2026-12-15 — Remaining quest journeys at 50 Hz
 

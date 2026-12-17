@@ -205,12 +205,11 @@ D1 and Q1–Q8 are merged and reviewed. Native New Game enables all 16 base ques
 
 ### Quest journey limitations
 
-The Town, Cathedral (both seeds), Caves, Leoric, Poisoned Water and both Hell quest journeys pass. The 2026-12-15 rerun on `b7e9dc058` ran the four remaining stages at 50 Hz. All four stopped again, without a client crash. Rather than fix each stop, the 2026-12-16 bot audit (below) addresses them as classes, awaiting one 50 Hz run of all four:
+The Town, Cathedral (both seeds), Caves, Leoric, Poisoned Water and both Hell quest journeys pass. The 2026-12-16 run on the audit (`6b88d59dc`, 50 Hz) stopped all four remaining stages again, each further than before, without a client crash:
 
-- Betrayer: the lair door fix worked. The Warrior opened the doors at (35,26) and (21,44) in Lazarus's lair, then died in melee at (39,51) after 30 potions there. This is the first hero death in the quest journeys at 50 Hz.
-- Diablo: after an L15 Town Portal restock, a generated route step was rejected with `InvalidTarget` at tick 19774, before the lair.
-- Chamber of Bone: the second lever approach to (37,46) expected (44,45) and ended at (44,44) from (45,45), tick 12835, while a potion raised life. Not covered by the 2026-12-15 knockback retry, which needs a refused step.
-- Catacombs: stopped earlier than before, on L7, with "The native target approach exceeded 256 input attempts without arriving". Zhar and the portal fix were not reached.
+- Betrayer: the lair escape works live. The Warrior made eight Town Portal restock trips from Lazarus's lair and drank 89 potions, then died at (34,44), tick 46098. Diablo's run died in the lair while casting its escape portal at the four-potion reserve (life 10913, tick 41570). Both stages use `warrior-l16.json`; the lair takes about 8,000 life per potion interval from that hero, so it is likely underpowered for the lair rather than mis-driven. Not yet decided: a stronger stage hero or further tactics.
+- Catacombs: reached and fought Zhar. "The Warrior did not kill Zhar in 40 attack rounds"; Zhar was visible at 83/180 hp with 88 of 160 swings left, so rounds end without swinging. Cause not diagnosed.
+- Chamber of Bone: passed both lever approaches, then stopped with "Opened native Catacombs door 1359089778 was not drawn with native art", a presentation check on a set-level door. Cause not diagnosed; possibly a client art gap rather than a bot fault.
 
 2026-12-16 audit, recorded in the [changelog](CHANGELOG.md):
 
@@ -227,7 +226,7 @@ Earlier findings, recorded rather than looped on:
 - Hell packs raise the healing margin (75%/85% with two/three or more attackers); watch the Hell section journey for earlier potion-budget retreats.
 ### Open items
 
-- Quest journey limitations above; run Catacombs, Chamber of Bone, Betrayer and Diablo once at 50 Hz on the audit.
+- Quest journey limitations above: decide the Betrayer/Diablo stage hero, diagnose the Zhar rounds and the Chamber door art.
 - `NativeMissileArtTests.ThirtyNativeMissileSelectionsAllocateNothingPerFrame` failed once in the 2026-12-14 client suite and passed alone. Cause unknown.
 - `MenuHeroContinuityTests.CreateGameRecoversTheOriginalCohortsInterruptedArchive(committed: False)` failed once under full-suite load (no `.pending` file) and passed five isolated class runs; a routine save may take the injected fault first. Unconfirmed.
 - Journey-bot fixes await a milestone rerun. L4 sarcophagus uses a lower-exposure approach and a Town refill budget, L7 shrine combat re-aims after a refused attack, L6 theme pursuit avoids incoming acid, and Hell descent searches toward its exact stair in short steps.
@@ -242,6 +241,20 @@ Earlier findings, recorded rather than looped on:
 - **Original menu options. Implemented.** The temporary interface supports the original Options, main, hero and game flows. Host-dependent settings follow their advertised capabilities.
 
 The full Town-to-Diablo playthrough, paired native/Godot rendering comparisons and final native menu styling remain open.
+
+#### Classic interface queue (started 2026-12-16)
+
+A selectable Classic interface replicates the original UI exactly; the current interface stays as Debug. Classic adds a DevilutionX-style settings menu for the client's extra options; the native five-item in-game Options menu is unchanged. Surveys: `docs/ai/classic-ui-survey-frontend.md` and `docs/ai/classic-ui-survey-ingame.md` (temporary).
+
+- C0. Interface switch and frame: `Interface` option (Classic default, Debug fallback when the UI pack is missing, launcher override), 640x480 logical render with upscaling, debug overlays hidden, native key defaults in Classic. Acceptance bots force Debug.
+- C1. Native menu toolkit: 640x480 menu canvas, art lists, pentagram spinners, bigtgold font, sliders, scrollbar, text edit, popups, menu sounds.
+- C2. Control panel behaviour: info box (`control_infobox.cpp`), level-up button, pause overlay, `diablo_msg` notifications, hover outlines for actors and objects.
+- C3. Speedbook (S, right-click) and F5–F8 assignment from it.
+- C4. Native cursor item model for inventory, belt (1–8) and stash.
+- C5. Front-end screens on the toolkit: main menu (with Replay Intro), hero select/create/load/delete, difficulty, Esc menu, native Options, settings menu with interface mode and key bindings.
+- C6. Native text panels: store rows and pentagram cursor, gold split prompt, quest log list, F1 help text, automap captions, font colours.
+- C7. Multiplayer front end within host support, connection progress, native system messages. Multiplayer chat needs a protocol message and is deferred.
+- C8. Paired native/Godot captures of every Classic screen.
 
 ## Working rules
 
