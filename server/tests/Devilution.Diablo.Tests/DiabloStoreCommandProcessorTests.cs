@@ -3381,6 +3381,262 @@ public sealed class DiabloStoreCommandProcessorTests
     }
 
     [Fact]
+    public void StashMoveFromInventorySwapsWithANonAnchorCellOfAWideItem()
+    {
+        var heldState = AuthoritativeItemState.Empty with {
+            StableItemId = 720,
+            ItemType = 1,
+            ItemIndex = 15,
+            InventoryWidth = 1,
+            InventoryHeight = 1,
+        };
+        var wideState = heldState with { StableItemId = 721, ItemIndex = 16, InventoryWidth = 2, InventoryHeight = 2 };
+        var player = CreatePlayer(
+            inventory: [new OwnedStoreItem(0, 0, 400, 1, 0, heldState)],
+            inventoryGrid: [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+            belt: [],
+            equipment: []);
+        player.Stash.Add(new StashStoreItem(0, 22, 0, 1, 401, 2, 0, wideState));
+        var processor = new DiabloStoreCommandProcessor(new StoreCatalog());
+        Assert.True(processor.Execute(player, new DiabloOpenStashIntent(), 0).Succeeded);
+
+        // Cell 33 is covered by the 2x2 item anchored at 22; native drops the held item at 33.
+        var result = processor.Execute(
+            player,
+            new DiabloMoveItemIntent(
+                new DiabloPlayerItemReference(DiabloPlayerItemLocation.Inventory, 0, 720),
+                new DiabloPlayerItemReference(DiabloPlayerItemLocation.Stash, 33, 720)),
+            1);
+
+        Assert.True(result.Succeeded, result.Failure?.ToString());
+        var lifted = Assert.Single(player.Inventory);
+        Assert.Equal(401U, lifted.ItemSeed);
+        Assert.Equal(0, player.InventoryGrid[0]);
+        Assert.Equal(0, player.InventoryGrid[11]);
+        var stashed = Assert.Single(player.Stash);
+        Assert.Equal(400U, stashed.ItemSeed);
+        Assert.Equal(33U, stashed.Cell);
+        Assert.Equal(0U, stashed.Page);
+    }
+
+    [Fact]
+    public void StashMoveWithinTheStashSwapsWithANonAnchorCell()
+    {
+        var heldState = AuthoritativeItemState.Empty with {
+            StableItemId = 722,
+            ItemType = 1,
+            ItemIndex = 15,
+            InventoryWidth = 1,
+            InventoryHeight = 1,
+        };
+        var wideState = heldState with { StableItemId = 723, ItemIndex = 16, InventoryWidth = 2, InventoryHeight = 2 };
+        var player = CreatePlayer(belt: [], equipment: []);
+        player.Stash.Add(new StashStoreItem(0, 0, 0, 1, 500, 1, 0, heldState));
+        player.Stash.Add(new StashStoreItem(0, 22, 0, 1, 501, 2, 0, wideState));
+        var processor = new DiabloStoreCommandProcessor(new StoreCatalog());
+        Assert.True(processor.Execute(player, new DiabloOpenStashIntent(), 0).Succeeded);
+
+        var result = processor.Execute(
+            player,
+            new DiabloMoveItemIntent(
+                new DiabloPlayerItemReference(DiabloPlayerItemLocation.Stash, 0, 722),
+                new DiabloPlayerItemReference(DiabloPlayerItemLocation.Stash, 23, 722)),
+            1);
+
+        Assert.True(result.Succeeded, result.Failure?.ToString());
+        Assert.Equal(2, player.Stash.Count);
+        Assert.Equal(23U, player.Stash.Single(item => item.ItemSeed == 500).Cell);
+        Assert.Equal(0U, player.Stash.Single(item => item.ItemSeed == 501).Cell);
+    }
+
+    [Fact]
+    public void StashMoveRejectsASwapWhoseDisplacedItemCannotTakeTheHeldItemsCellWithoutMutation()
+    {
+        var heldState = AuthoritativeItemState.Empty with {
+            StableItemId = 724,
+            ItemType = 1,
+            ItemIndex = 15,
+            InventoryWidth = 1,
+            InventoryHeight = 1,
+        };
+        var wideState = heldState with { StableItemId = 725, ItemIndex = 16, InventoryWidth = 2, InventoryHeight = 2 };
+        var blockerState = heldState with { StableItemId = 726, ItemIndex = 17 };
+        var player = CreatePlayer(belt: [], equipment: []);
+        player.Stash.Add(new StashStoreItem(0, 0, 0, 1, 600, 1, 0, heldState));
+        player.Stash.Add(new StashStoreItem(0, 1, 0, 1, 601, 1, 0, blockerState));
+        player.Stash.Add(new StashStoreItem(0, 22, 0, 1, 602, 2, 0, wideState));
+        var processor = new DiabloStoreCommandProcessor(new StoreCatalog());
+        Assert.True(processor.Execute(player, new DiabloOpenStashIntent(), 0).Succeeded);
+        var before = player.Stash.ToArray();
+
+        // The 2x2 item cannot take cell 0 next to the blocker at cell 1.
+        var result = processor.Execute(
+            player,
+            new DiabloMoveItemIntent(
+                new DiabloPlayerItemReference(DiabloPlayerItemLocation.Stash, 0, 724),
+                new DiabloPlayerItemReference(DiabloPlayerItemLocation.Stash, 33, 724)),
+            1);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(DiabloRuleFailure.NotAllowed, result.Failure);
+        Assert.Equal(before, player.Stash);
+    }
+
+    [Fact]
+    public void StashMoveOntoItsOwnCellsMovesTheItem()
+    {
+        var wideState = AuthoritativeItemState.Empty with {
+            StableItemId = 727,
+            ItemType = 1,
+            ItemIndex = 16,
+            InventoryWidth = 2,
+            InventoryHeight = 2,
+        };
+        var player = CreatePlayer(belt: [], equipment: []);
+        player.Stash.Add(new StashStoreItem(0, 22, 0, 1, 700, 2, 0, wideState));
+        var processor = new DiabloStoreCommandProcessor(new StoreCatalog());
+        Assert.True(processor.Execute(player, new DiabloOpenStashIntent(), 0).Succeeded);
+
+        var result = processor.Execute(
+            player,
+            new DiabloMoveItemIntent(
+                new DiabloPlayerItemReference(DiabloPlayerItemLocation.Stash, 22, 727),
+                new DiabloPlayerItemReference(DiabloPlayerItemLocation.Stash, 33, 727)),
+            1);
+
+        Assert.True(result.Succeeded, result.Failure?.ToString());
+        Assert.Equal(33U, Assert.Single(player.Stash).Cell);
+    }
+
+    [Fact]
+    public void StashMoveSwapsWithTheItemUnderTheFootprintWhenTheTargetCellIsEmpty()
+    {
+        var wideState = AuthoritativeItemState.Empty with {
+            StableItemId = 730,
+            ItemType = 1,
+            ItemIndex = 16,
+            InventoryWidth = 2,
+            InventoryHeight = 2,
+        };
+        var smallState = wideState with { StableItemId = 731, ItemIndex = 15, InventoryWidth = 1, InventoryHeight = 1 };
+        var grid = Enumerable.Repeat(-1, 40).ToArray();
+        grid[0] = grid[1] = grid[10] = grid[11] = 0;
+        var player = CreatePlayer(
+            inventory: [new OwnedStoreItem(0, 0, 900, 1, 0, wideState)],
+            inventoryGrid: grid,
+            belt: [],
+            equipment: []);
+        player.Stash.Add(new StashStoreItem(0, 11, 0, 1, 901, 1, 0, smallState));
+        var processor = new DiabloStoreCommandProcessor(new StoreCatalog());
+        Assert.True(processor.Execute(player, new DiabloOpenStashIntent(), 0).Succeeded);
+
+        // Cell 0 is empty; the 2x2 footprint covers the small item at cell 11 (CheckStashPaste).
+        var result = processor.Execute(
+            player,
+            new DiabloMoveItemIntent(
+                new DiabloPlayerItemReference(DiabloPlayerItemLocation.Inventory, 0, 730),
+                new DiabloPlayerItemReference(DiabloPlayerItemLocation.Stash, 0, 730)),
+            1);
+
+        Assert.True(result.Succeeded, result.Failure?.ToString());
+        Assert.Equal(901U, Assert.Single(player.Inventory).ItemSeed);
+        var stashed = Assert.Single(player.Stash);
+        Assert.Equal(900U, stashed.ItemSeed);
+        Assert.Equal(0U, stashed.Cell);
+    }
+
+    [Fact]
+    public void StashNudgeOverItsOwnCellsSwapsWithTheItemUnderTheNewFootprint()
+    {
+        var wideState = AuthoritativeItemState.Empty with {
+            StableItemId = 732,
+            ItemType = 1,
+            ItemIndex = 16,
+            InventoryWidth = 2,
+            InventoryHeight = 1,
+        };
+        var smallState = wideState with { StableItemId = 733, ItemIndex = 15, InventoryWidth = 1 };
+        var player = CreatePlayer(belt: [], equipment: []);
+        player.Stash.Add(new StashStoreItem(0, 0, 0, 1, 910, 1, 0, wideState));
+        player.Stash.Add(new StashStoreItem(0, 2, 0, 1, 911, 1, 0, smallState));
+        var processor = new DiabloStoreCommandProcessor(new StoreCatalog());
+        Assert.True(processor.Execute(player, new DiabloOpenStashIntent(), 0).Succeeded);
+
+        // The 2x1 item moves one cell right over its own cell 1 and onto the small item at cell 2.
+        var result = processor.Execute(
+            player,
+            new DiabloMoveItemIntent(
+                new DiabloPlayerItemReference(DiabloPlayerItemLocation.Stash, 0, 732),
+                new DiabloPlayerItemReference(DiabloPlayerItemLocation.Stash, 1, 732)),
+            1);
+
+        Assert.True(result.Succeeded, result.Failure?.ToString());
+        Assert.Equal(2, player.Stash.Count);
+        Assert.Equal(1U, player.Stash.Single(item => item.ItemSeed == 910).Cell);
+        Assert.Equal(0U, player.Stash.Single(item => item.ItemSeed == 911).Cell);
+    }
+
+    [Fact]
+    public void StashMoveRejectsAFootprintOverTwoItemsWithoutMutation()
+    {
+        var wideState = AuthoritativeItemState.Empty with {
+            StableItemId = 734,
+            ItemType = 1,
+            ItemIndex = 16,
+            InventoryWidth = 2,
+            InventoryHeight = 1,
+        };
+        var smallState = wideState with { StableItemId = 735, ItemIndex = 15, InventoryWidth = 1 };
+        var player = CreatePlayer(belt: [], equipment: []);
+        player.Stash.Add(new StashStoreItem(0, 20, 0, 1, 920, 1, 0, wideState));
+        player.Stash.Add(new StashStoreItem(0, 0, 0, 1, 921, 1, 0, smallState));
+        player.Stash.Add(new StashStoreItem(0, 1, 0, 1, 922, 1, 0, smallState with { StableItemId = 736 }));
+        var processor = new DiabloStoreCommandProcessor(new StoreCatalog());
+        Assert.True(processor.Execute(player, new DiabloOpenStashIntent(), 0).Succeeded);
+        var before = player.Stash.ToArray();
+
+        var result = processor.Execute(
+            player,
+            new DiabloMoveItemIntent(
+                new DiabloPlayerItemReference(DiabloPlayerItemLocation.Stash, 20, 734),
+                new DiabloPlayerItemReference(DiabloPlayerItemLocation.Stash, 0, 734)),
+            1);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(before, player.Stash);
+    }
+
+    [Fact]
+    public void BeltMoveRejectsAStashSwapWhoseDisplacedItemCannotGoOnTheBeltWithoutMutation()
+    {
+        var potionState = AuthoritativeItemState.Empty with {
+            StableItemId = 728,
+            ItemType = 0,
+            ItemIndex = 79,
+            InventoryWidth = 1,
+            InventoryHeight = 1,
+        };
+        var wideState = potionState with { StableItemId = 729, ItemType = 1, ItemIndex = 16, InventoryWidth = 2, InventoryHeight = 2 };
+        var player = CreatePlayer(belt: [new BeltStoreItem(0, 800, potionState)], equipment: []);
+        player.Stash.Add(new StashStoreItem(0, 22, 0, 1, 801, 2, 0, wideState));
+        var processor = new DiabloStoreCommandProcessor(new StoreCatalog());
+        Assert.True(processor.Execute(player, new DiabloOpenStashIntent(), 0).Succeeded);
+        var stash = player.Stash.ToArray();
+        var belt = player.Belt.ToArray();
+
+        var result = processor.Execute(
+            player,
+            new DiabloMoveItemIntent(
+                new DiabloPlayerItemReference(DiabloPlayerItemLocation.Belt, 0, 728),
+                new DiabloPlayerItemReference(DiabloPlayerItemLocation.Stash, 33, 728)),
+            1);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(stash, player.Stash);
+        Assert.Equal(belt, player.Belt);
+    }
+
+    [Fact]
     public void RepairAbilityCanTargetAnAuthoritativeStashItem()
     {
         const uint repairSpellId = 26;

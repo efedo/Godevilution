@@ -159,31 +159,33 @@ internal static class NativeCursorPaste
         var destination = new PlayerItemReference { Location = PlayerItemLocation.Stash, Page = page, Slot = (uint)target };
         if (overlapped < 0) {
             if (heldIndex >= 0 && held.Place.Anchor == target) return new(NativePasteOutcome.PutBack);
-            if (heldIndex >= 0 && layout.Occupants[target] == heldIndex)
-                return NativePastePlan.Gap("The host treats a stash item moved onto its own cells as a swap with itself.");
+            // A stash item dropped over its own cells simply moves there; the host does the same.
             return Send(Move(held, destination));
         }
-        // The host swaps with the item anchored at the target and places the held item at that anchor.
-        if (layout.Anchors[overlapped] != target)
-            return NativePastePlan.Gap("The host swaps only with the stash item anchored at the target cell.");
+        // The host swaps with the item covering the target cells and places the held item at the target, as native does.
         var entry = player.Stash[overlapped];
         var displaced = NativeItemCursor.Items(player).First(candidate => candidate.Place.Location == PlayerItemLocation.Stash
             && candidate.Place.Page == entry.Page && candidate.Place.Slot == entry.Cell);
-        if (!CanTakeSourcePlace(player, held, displaced, InventoryLayout.Build(player.Inventory, player.InventoryGrid)))
+        if (!CanTakeSourcePlace(player, held, displaced, InventoryLayout.Build(player.Inventory, player.InventoryGrid),
+                (page, target)))
             return NativePastePlan.Gap("The displaced item does not fit where the held item lies.");
         return Send(Move(held, destination), displaced.Identity);
     }
 
-    /** The host's swap puts the displaced item into the held item's slot without its own fit check outside the inventory. */
+    /**
+     * The host's swap puts the displaced item into the held item's old place and refuses the move when it does not
+     * fit there (native would put it on the cursor). stashTarget is where the held item lands in the stash.
+     */
     private static bool CanTakeSourcePlace(PlayerSnapshot player, NativeLocatedItem held, NativeLocatedItem displaced,
-        InventoryLayout inventory)
+        InventoryLayout inventory, (uint Page, int Cell)? stashTarget = null)
     {
         var item = displaced.State;
         int width = (int)Math.Max(1, item.InventoryWidth), height = (int)Math.Max(1, item.InventoryHeight);
         switch (held.Place.Location) {
         case PlayerItemLocation.Inventory:
             return held.Place.Anchor >= 0 && Fits(inventory.Occupants, NativeInvSlots.Columns, NativeInvSlots.Rows,
-                held.Place.Anchor, width, height, (int)held.Place.Slot, (int)displaced.Place.Slot);
+                held.Place.Anchor, width, height, (int)held.Place.Slot,
+                displaced.Place.Location == PlayerItemLocation.Inventory ? (int)displaced.Place.Slot : -1);
         case PlayerItemLocation.Belt:
             return NativeItemRules.CanBePlacedOnBelt(item);
         case PlayerItemLocation.Equipment:
@@ -193,7 +195,16 @@ internal static class NativeCursorPaste
             var page = StashLayout.Build(player.Stash, held.Place.Page);
             var ignoreDisplaced = displaced.Place.Location == PlayerItemLocation.Stash && displaced.Place.Page == held.Place.Page
                 ? StashIndex(player, displaced.Place) : -1;
-            return Fits(page.Occupants, NativeInvSlots.StashColumns, NativeInvSlots.StashRows, held.Place.Anchor, width, height,
+            var occupants = page.Occupants.ToArray();
+            if (stashTarget is { } landing && landing.Page == held.Place.Page) {
+                // The held item already lies at its target when the displaced item is placed.
+                int heldWidth = (int)Math.Max(1, held.State.InventoryWidth), heldHeight = (int)Math.Max(1, held.State.InventoryHeight);
+                for (var y = 0; y < heldHeight; y++)
+                    for (var x = 0; x < heldWidth; x++)
+                        occupants[(landing.Cell / NativeInvSlots.StashColumns + y) * NativeInvSlots.StashColumns
+                            + landing.Cell % NativeInvSlots.StashColumns + x] = int.MaxValue;
+            }
+            return Fits(occupants, NativeInvSlots.StashColumns, NativeInvSlots.StashRows, held.Place.Anchor, width, height,
                 StashIndex(player, held.Place), ignoreDisplaced);
         default:
             return false;

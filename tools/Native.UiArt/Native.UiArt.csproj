@@ -8,6 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../godot-client/Devilution.Client/PresentationAssets/NativeUi*.cs" Link="%(Filename)%(Extension)" />
+    <!-- NativeUiRect, used by the text layout, lives with the HUD geometry. -->
+    <Compile Include="../../godot-client/Devilution.Client/PresentationAssets/NativeHudGeometry.cs" Link="NativeHudGeometry.cs" />
     <ProjectReference Include="../Native.TownerArt/Native.TownerArt.csproj" />
   </ItemGroup>
   <ItemGroup>

@@ -223,8 +223,27 @@ public sealed class NativeItemCursorTests
         Assert.Null(place.Displaced);
         var swap = NativeCursorPaste.PlanStash(player, Find(player, 2), 0, 22);
         Assert.Equal(Find(player, 3).Identity, swap.Displaced);
-        Assert.Equal(NativePasteOutcome.Unsupported, NativeCursorPaste.PlanStash(player, Find(player, 2), 0, 33).Outcome);
+        // A non-anchor cell of the helm: the held item lands at 33 and the helm is lifted.
+        var nonAnchor = NativeCursorPaste.PlanStash(player, Find(player, 2), 0, 33);
+        Assert.Equal(33u, nonAnchor.Command!.MoveItemRequested.Destination.Slot);
+        Assert.Equal(Find(player, 3).Identity, nonAnchor.Displaced);
         Assert.Equal(NativePasteOutcome.PutBack, NativeCursorPaste.PlanStash(player, Find(player, 3), 0, 22).Outcome);
+    }
+
+    [Fact]
+    public void StashItemsMoveOverTheirOwnCellsAndSwapOnlyWhenTheDisplacedItemFits()
+    {
+        var player = Stash(Stash(Player(), Helm(1), 0, 22), PotionState(2), 0, 0);
+        // The helm dropped one cell lower, over its own cells: a plain move.
+        var nudge = NativeCursorPaste.PlanStash(player, Find(player, 1), 0, 32);
+        Assert.Equal(32u, nudge.Command!.MoveItemRequested.Destination.Slot);
+        Assert.Null(nudge.Displaced);
+        // The potion at cell 0 swapped onto a non-anchor helm cell: the helm takes cell 0.
+        var swap = NativeCursorPaste.PlanStash(player, Find(player, 2), 0, 33);
+        Assert.Equal(Find(player, 1).Identity, swap.Displaced);
+        // With a blocker at cell 1 the helm cannot take cell 0, so the host would refuse.
+        Stash(player, PotionState(3), 0, 1);
+        Assert.Equal(NativePasteOutcome.Unsupported, NativeCursorPaste.PlanStash(player, Find(player, 2), 0, 33).Outcome);
     }
 
     [Fact]

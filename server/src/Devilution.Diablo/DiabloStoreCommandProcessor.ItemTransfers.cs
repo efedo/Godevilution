@@ -58,11 +58,17 @@ public sealed partial class DiabloStoreCommandProcessor
         var destinationIndex = intent.Destination.Location == DiabloPlayerItemLocation.Inventory
             ? InventoryGridLayout.GetItemIndexAt(player.InventoryGrid, intent.Destination.Slot)
             : -1;
+        var stashMove = false;
         if (intent.Destination.Location == DiabloPlayerItemLocation.Stash) {
-            var stashDestination = GetStashItemAt(
-                player,
-                intent.Destination.Page,
-                intent.Destination.Slot);
+            // CheckStashPaste: the single item under the held item's footprint, the held item itself excluded.
+            if (!TryGetStashFootprintOccupant(
+                    player,
+                    intent.Destination,
+                    source.State,
+                    intent.Item,
+                    out var stashDestination))
+                return DiabloIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
+            stashMove = stashDestination is null;
             if (stashDestination is not null) {
                 var destinationReference = new DiabloPlayerItemReference(
                     DiabloPlayerItemLocation.Stash,
@@ -101,6 +107,7 @@ public sealed partial class DiabloStoreCommandProcessor
         }
 
         if (intent.Destination.Location != DiabloPlayerItemLocation.Inventory
+            && !stashMove
             && DestinationSlotOccupied(player, intent.Destination)) {
             if (!TryGetTransfer(player, intent.Destination, out var destination))
                 return DiabloIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
@@ -482,7 +489,12 @@ public sealed partial class DiabloStoreCommandProcessor
         return item is not null;
     }
 
-    private static DiabloIntentResult SwapTransfers(
+    /**
+     * Swaps the held item with the item under the destination. destinationReference is where the held item goes
+     * (the requested cell, as native drops it there); actualDestinationReference finds the displaced item, whose
+     * stash anchor may differ. Everything is validated before the first mutation.
+     */
+    private DiabloIntentResult SwapTransfers(
         AuthoritativePlayerState player,
         DiabloPlayerItemReference sourceReference,
         DiabloPlayerItemReference destinationReference,
@@ -538,12 +550,15 @@ public sealed partial class DiabloStoreCommandProcessor
 
         if (actualDestinationReference.Location == DiabloPlayerItemLocation.Inventory) {
             var destinationIndex = (int)actualDestinationReference.Slot;
-            if (!InventoryGridLayout.CanPlace(
+            if (destinationIndex >= player.Inventory.Count
+                || !InventoryGridLayout.CanPlace(
                     player.InventoryGrid,
                     destinationReference.Slot,
                     source.State.InventoryWidth,
                     source.State.InventoryHeight,
-                    destinationIndex))
+                    destinationIndex)
+                || !CanTakeSourcePlace(player, sourceReference, destination.State, actualDestinationReference, null, source.State)
+                || FindReplaceIndex(player, sourceReference) < 0)
                 return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
             var destinationAnchor = (int)destinationReference.Slot;
             InventoryGridLayout.Clear(player.InventoryGrid, destinationIndex);
@@ -554,7 +569,7 @@ public sealed partial class DiabloStoreCommandProcessor
                 destinationIndex,
                 source.State.InventoryWidth,
                 source.State.InventoryHeight);
-            ReplaceTransfer(player, sourceReference, destination);
+            ReplaceTransfer(player, sourceReference, sourceReference, destination);
             if (equipmentChanged)
                 player.RecalculateEquipmentResources();
             return DiabloIntentResult.Accepted;
@@ -568,7 +583,8 @@ public sealed partial class DiabloStoreCommandProcessor
                     (uint)sourceAnchor,
                     destination.State.InventoryWidth,
                     destination.State.InventoryHeight,
-                    sourceIndex))
+                    sourceIndex)
+                || FindReplaceIndex(player, actualDestinationReference) < 0)
                 return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
             InventoryGridLayout.Clear(player.InventoryGrid, sourceIndex);
             player.Inventory[sourceIndex] = ToOwnedItem(destination);
@@ -578,38 +594,111 @@ public sealed partial class DiabloStoreCommandProcessor
                 sourceIndex,
                 destination.State.InventoryWidth,
                 destination.State.InventoryHeight);
-            ReplaceTransfer(player, destinationReference, source);
+            ReplaceTransfer(player, actualDestinationReference, destinationReference, source);
             if (equipmentChanged)
                 player.RecalculateEquipmentResources();
             return DiabloIntentResult.Accepted;
         }
 
-        ReplaceTransfer(player, sourceReference, destination);
-        ReplaceTransfer(player, actualDestinationReference, source);
+        if (SameLocation(sourceReference, actualDestinationReference)) {
+            // A stash item dropped over its own cells: native lifts it first, so it simply moves.
+            if (FindReplaceIndex(player, sourceReference) < 0)
+                return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
+            ReplaceTransfer(player, sourceReference, destinationReference, source);
+            return DiabloIntentResult.Accepted;
+        }
+
+        if (FindReplaceIndex(player, sourceReference) < 0
+            || FindReplaceIndex(player, actualDestinationReference) < 0
+            || !CanTakeSourcePlace(player, sourceReference, destination.State, actualDestinationReference, destinationReference, source.State))
+            return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
+        ReplaceTransfer(player, sourceReference, sourceReference, destination);
+        ReplaceTransfer(player, actualDestinationReference, destinationReference, source);
         if (equipmentChanged)
             player.RecalculateEquipmentResources();
         return DiabloIntentResult.Accepted;
     }
 
+    /**
+     * Whether the displaced item may take the held item's old belt, equipment or stash place. Native puts the
+     * displaced item on the cursor instead, so a place it could not occupy is refused rather than overfilled.
+     */
+    private bool CanTakeSourcePlace(
+        AuthoritativePlayerState player,
+        DiabloPlayerItemReference source,
+        AuthoritativeItemState displaced,
+        DiabloPlayerItemReference occupant,
+        DiabloPlayerItemReference? heldPlacement,
+        AuthoritativeItemState held)
+    {
+        switch (source.Location) {
+        case DiabloPlayerItemLocation.Belt:
+            return source.Slot < 8 && CanBePlacedOnBelt(displaced);
+        case DiabloPlayerItemLocation.Equipment:
+            if (!IsValidEquipmentDestination(source.Slot, displaced))
+                return false;
+            // A two-handed weapon needs the other hand empty, as ChangeTwoHandItem does.
+            if (source.Slot is 4 or 5
+                && AuthoritativeItemClassification.GetEquipmentSlotKind(displaced, items) == DiabloEquipmentSlotKind.TwoHanded) {
+                var otherHand = source.Slot == 4 ? 5U : 4U;
+                if (player.Equipment.Any(item => item.Slot == otherHand
+                        && !(occupant.Location == DiabloPlayerItemLocation.Equipment && occupant.Slot == otherHand)))
+                    return false;
+            }
+            return true;
+        case DiabloPlayerItemLocation.Stash:
+            var grid = GetStashPageGrid(player, source.Page, source, occupant);
+            if (heldPlacement is { Location: DiabloPlayerItemLocation.Stash } placed && placed.Page == source.Page) {
+                if (!DiabloStashLayout.CanPlace(grid, placed.Slot, held.InventoryWidth, held.InventoryHeight))
+                    return false;
+                DiabloStashLayout.Fill(grid, placed.Slot, held.InventoryWidth, held.InventoryHeight);
+            }
+            return DiabloStashLayout.CanPlace(grid, source.Slot, displaced.InventoryWidth, displaced.InventoryHeight);
+        default:
+            return false;
+        }
+    }
+
+    /** inventory.cpp CanBePlacedOnBelt: a usable 1x1 item, not gold, whose requirements are met. */
+    private bool CanBePlacedOnBelt(AuthoritativeItemState item)
+        => item.InventoryWidth == 1 && item.InventoryHeight == 1 && item.StatFlag && item.ItemType != 11
+            && (items is null || !items.TryGetByState(item, out var definition) || definition.Usable != false);
+
+    /** The list index ReplaceTransfer writes, or -1 when a stale reference names no item. */
+    private static int FindReplaceIndex(
+        AuthoritativePlayerState player,
+        DiabloPlayerItemReference reference)
+    {
+        return reference.Location switch {
+            DiabloPlayerItemLocation.Inventory => reference.Slot < player.Inventory.Count ? (int)reference.Slot : -1,
+            DiabloPlayerItemLocation.Belt => player.Belt.FindIndex(candidate => candidate.Slot == reference.Slot),
+            DiabloPlayerItemLocation.Equipment => player.Equipment.FindIndex(candidate => candidate.Slot == reference.Slot),
+            DiabloPlayerItemLocation.Stash => player.Stash.FindIndex(candidate =>
+                candidate.Page == reference.Page && candidate.Cell == reference.Slot),
+            _ => -1,
+        };
+    }
+
+    /** Replaces the item found at lookup with item, placed at placement (a stash item may change cell). */
     private static void ReplaceTransfer(
         AuthoritativePlayerState player,
-        DiabloPlayerItemReference reference,
+        DiabloPlayerItemReference lookup,
+        DiabloPlayerItemReference placement,
         TransferItem item)
     {
-        if (reference.Location == DiabloPlayerItemLocation.Inventory) {
-            player.Inventory[(int)reference.Slot] = ToOwnedItem(item);
-        } else if (reference.Location == DiabloPlayerItemLocation.Belt) {
-            var index = player.Belt.FindIndex(candidate => candidate.Slot == reference.Slot);
-            player.Belt[index] = new BeltStoreItem(reference.Slot, item.ItemSeed, item.State);
-        } else if (reference.Location == DiabloPlayerItemLocation.Equipment) {
-            var index = player.Equipment.FindIndex(candidate => candidate.Slot == reference.Slot);
-            player.Equipment[index] = new EquippedStoreItem(reference.Slot, item.ItemSeed, item.State);
+        var index = FindReplaceIndex(player, lookup);
+        if (index < 0)
+            throw new InvalidOperationException("Item transfers must be validated before they are applied.");
+        if (lookup.Location == DiabloPlayerItemLocation.Inventory) {
+            player.Inventory[index] = ToOwnedItem(item);
+        } else if (lookup.Location == DiabloPlayerItemLocation.Belt) {
+            player.Belt[index] = new BeltStoreItem(lookup.Slot, item.ItemSeed, item.State);
+        } else if (lookup.Location == DiabloPlayerItemLocation.Equipment) {
+            player.Equipment[index] = new EquippedStoreItem(lookup.Slot, item.ItemSeed, item.State);
         } else {
-            var index = player.Stash.FindIndex(candidate =>
-                candidate.Page == reference.Page && candidate.Cell == reference.Slot);
             player.Stash[index] = new StashStoreItem(
-                reference.Page,
-                reference.Slot,
+                placement.Page,
+                placement.Slot,
                 item.StoreId,
                 item.StoreSlot,
                 item.ItemSeed,
@@ -701,6 +790,8 @@ public sealed partial class DiabloStoreCommandProcessor
                 reference.Slot,
                 state.InventoryWidth,
                 state.InventoryHeight),
+            // Only the size is checked here: CanBePlacedOnBelt would refuse existing explicit moves of items
+            // without a stat flag (StoreSimulationExecutorTests); swaps into the belt use the full rule.
             DiabloPlayerItemLocation.Belt => reference.Slot < 8
                 && state.InventoryWidth == 1
                 && state.InventoryHeight == 1,
@@ -723,17 +814,16 @@ public sealed partial class DiabloStoreCommandProcessor
         if (reference.Page >= DiabloStashLayout.PageCount
             || reference.Slot >= DiabloStashLayout.CellCount)
             return false;
-        var occupied = GetStashItemAt(player, reference.Page, reference.Slot);
-        var ignored = ignoredReference;
-        if (occupied is not null) {
-            ignored = new DiabloPlayerItemReference(
-                DiabloPlayerItemLocation.Stash,
-                occupied.Cell,
-                occupied.State.StableItemId,
-                occupied.Page);
-        }
+        if (!TryGetStashFootprintOccupant(player, reference, state, ignoredReference, out var occupied))
+            return false;
+        DiabloPlayerItemReference? occupant = occupied is null ? null : new DiabloPlayerItemReference(
+            DiabloPlayerItemLocation.Stash,
+            occupied.Cell,
+            occupied.State.StableItemId,
+            occupied.Page);
+        // Native lifts the held item first, so neither it nor the item it swaps with blocks the drop.
         return DiabloStashLayout.CanPlace(
-            GetStashPageGrid(player, reference.Page, ignored),
+            GetStashPageGrid(player, reference.Page, ignoredReference, occupant),
             reference.Slot,
             state.InventoryWidth,
             state.InventoryHeight);
@@ -777,15 +867,14 @@ public sealed partial class DiabloStoreCommandProcessor
     private static int[] GetStashPageGrid(
         AuthoritativePlayerState player,
         uint page,
-        DiabloPlayerItemReference? ignoredReference)
+        params DiabloPlayerItemReference?[] ignoredReferences)
     {
         var grid = DiabloStashLayout.CreateEmptyPage();
         foreach (var item in player.Stash.Where(item =>
                      item.Page == page
-                     && (ignoredReference is null
-                         || ignoredReference.Value.Location != DiabloPlayerItemLocation.Stash
-                         || ignoredReference.Value.Page != item.Page
-                         || ignoredReference.Value.Slot != item.Cell))) {
+                     && !ignoredReferences.Any(ignored => ignored is { Location: DiabloPlayerItemLocation.Stash } reference
+                         && reference.Page == item.Page
+                         && reference.Slot == item.Cell))) {
             if (DiabloStashLayout.CanPlace(
                     grid,
                     item.Cell,
@@ -801,18 +890,31 @@ public sealed partial class DiabloStoreCommandProcessor
         return grid;
     }
 
-    private static StashStoreItem? GetStashItemAt(
+    /**
+     * CheckStashPaste's footprint rule: the one stash item under the held item's cells at the requested cell,
+     * ignoring the held item. False when the footprint leaves the page or covers two or more items.
+     */
+    private static bool TryGetStashFootprintOccupant(
         AuthoritativePlayerState player,
-        uint page,
-        uint cell)
+        DiabloPlayerItemReference destination,
+        AuthoritativeItemState held,
+        DiabloPlayerItemReference? ignoredReference,
+        out StashStoreItem? occupant)
     {
-        if (page >= DiabloStashLayout.PageCount || cell >= DiabloStashLayout.CellCount)
-            return null;
-        var grid = DiabloStashLayout.CreateEmptyPage();
+        occupant = null;
+        if (destination.Page >= DiabloStashLayout.PageCount || destination.Slot >= DiabloStashLayout.CellCount)
+            return false;
+        int width = Math.Max(1, held.InventoryWidth), height = Math.Max(1, held.InventoryHeight);
+        int column = (int)destination.Slot % DiabloStashLayout.ColumnCount, row = (int)destination.Slot / DiabloStashLayout.ColumnCount;
+        if (column + width > DiabloStashLayout.ColumnCount || row + height > DiabloStashLayout.RowCount)
+            return false;
         var items = player.Stash
-            .Where(item => item.Page == page)
+            .Where(item => item.Page == destination.Page
+                && !(ignoredReference is { Location: DiabloPlayerItemLocation.Stash } ignored
+                    && ignored.Page == item.Page && ignored.Slot == item.Cell))
             .OrderBy(item => item.Cell)
             .ToArray();
+        var grid = DiabloStashLayout.CreateEmptyPage();
         for (var index = 0; index < items.Length; index++) {
             if (!DiabloStashLayout.CanPlace(
                     grid,
@@ -827,10 +929,19 @@ public sealed partial class DiabloStoreCommandProcessor
                 items[index].State.InventoryHeight,
                 index);
         }
-        var itemIndex = grid[(int)cell];
-        return itemIndex >= 0 && itemIndex < items.Length
-            ? items[itemIndex]
-            : items.FirstOrDefault(item => item.Cell == cell);
+        var found = -1;
+        for (var y = 0; y < height; y++) {
+            for (var x = 0; x < width; x++) {
+                var index = grid[(row + y) * DiabloStashLayout.ColumnCount + column + x];
+                if (index < 0 || index == found)
+                    continue;
+                if (found >= 0)
+                    return false;
+                found = index;
+            }
+        }
+        occupant = found >= 0 ? items[found] : null;
+        return true;
     }
 
     private static OwnedStoreItem ToOwnedItem(TransferItem item)
