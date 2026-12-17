@@ -18,7 +18,8 @@ public partial class Main
     {
         classicSettings = new NativeSettingsMenu(
             NativeSettingsCatalog.Build(AudioServer.GetOutputDeviceList(), CurrentNativeOptionAvailability().CanPauseOnFocusLoss,
-                () => interfaceChoice, ChooseInterfaceForNextStart),
+                () => interfaceChoice, ChooseInterfaceFromSettings,
+                options.Bindings.Get(Devilution.Client.Protocol.ClientInputDevice.Keyboard, Devilution.Client.Protocol.ClientAction.InterfaceToggle).ToString()),
             () => options, SetClientOptions);
         RenderSessionMenu();
     }

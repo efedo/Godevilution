@@ -22,6 +22,8 @@ internal sealed partial class SessionMenuPresentation : CanvasLayer
     internal bool AtMain { get; set; }
     /** The Classic canvas ignores input while this is true, so a movie above it receives its skip keys. */
     internal Func<bool>? NativeInputSuspended { get; set; }
+    /** Keys the Classic screens leave to the owner, such as the interface switch. */
+    internal Func<InputEvent, bool>? NativePassThrough { get; set; }
 
     public override void _Ready()
     {
@@ -65,6 +67,7 @@ internal sealed partial class SessionMenuPresentation : CanvasLayer
             nativeCanvas = new NativeMenuCanvas { Name = "NativeMenuCanvas" };
             nativeCanvas.Activity = idle.Reset;
             nativeCanvas.InputSuspended = () => NativeInputSuspended?.Invoke() == true;
+            nativeCanvas.PassThrough = input => NativePassThrough?.Invoke(input) == true;
             nativeHost.AddChild(nativeCanvas);
         }
         shade.Hide();

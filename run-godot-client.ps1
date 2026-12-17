@@ -8,7 +8,8 @@ param(
     [switch]$SetupOnly,
     [ValidateSet('Debug', 'Release')] [string]$ClientBuildConfiguration = 'Debug',
     # Interface for this run only: Classic (the original 640x480 UI) or Debug (developer panels).
-    # Omitted, the client uses the choice saved in settings.cfg, which defaults to Debug until the Classic menus land (C5).
+    # Omitted, the client uses the choice saved in settings.cfg, which defaults to Classic; Insert switches at runtime.
+    # With -Interface the run is forced: the Insert switch does nothing and the saved choice is kept.
     [ValidateSet('Classic', 'Debug')] [string]$Interface
 )
 

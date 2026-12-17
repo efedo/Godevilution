@@ -6,8 +6,8 @@ public enum ClientInterface { Classic, Debug }
 public static class ClientInterfaceSelection
 {
     public const string EnvironmentVariable = "GODEVILUTION_INTERFACE";
-    /** Used when settings.cfg has no valid mode. Debug until C5 replaces the Debug-styled menus; C5 flips it to Classic. */
-    public const ClientInterface DefaultInterface = ClientInterface.Debug;
+    /** Used when settings.cfg has no valid mode. */
+    public const ClientInterface DefaultInterface = ClientInterface.Classic;
 
     public static bool TryParse(string? text, out ClientInterface value)
     {
@@ -30,6 +30,13 @@ public static class ClientInterfaceSelection
         var chosen = TryParse(environmentOverride, out var forced) ? forced : saved;
         return chosen == ClientInterface.Classic && !nativeUiAvailable ? ClientInterface.Debug : chosen;
     }
+
+    /**
+     * True when this run's interface is decided outside the saved choice, so the runtime switch does nothing. The
+     * windowed Classic capture may switch: its user data is isolated and deleted after the run.
+     */
+    public static bool IsForced(string? environmentOverride, bool acceptance, bool headless, bool classicCapture = false)
+        => headless || !classicCapture && (acceptance || TryParse(environmentOverride, out _));
 
     /** Native panels have no tooltips; Debug keeps the text, which its acceptance bots also read. */
     public static string Tooltip(ClientInterface ui, string text) => ui == ClientInterface.Classic ? "" : text;

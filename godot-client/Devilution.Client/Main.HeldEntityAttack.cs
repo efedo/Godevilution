@@ -42,6 +42,10 @@ public partial class Main
         var inputAllocation = FrameCostAllocation();
         try {
             clientBindings.ObserveRelease(@event);
+            if (HandleInterfaceToggleInput(@event)) {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
             if (BlocksInputWhileNativePaused(@event)) {
                 GetViewport().SetInputAsHandled();
                 return;

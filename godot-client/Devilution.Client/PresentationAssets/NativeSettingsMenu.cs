@@ -41,14 +41,9 @@ internal static class NativeSettingsCatalog
 {
     internal static readonly int[] FrameLimits = [0, 30, 60, 90, 120, 144, 165, 240, 360];
 
-    internal const string RestartNote = "Takes effect when the game is next started.";
-
-    /**
-     * The interface choice is saved for the next start rather than switched live: the running HUD, tooltips, frame and
-     * key profile were all built for the interface it started with.
-     */
+    /** The Interface entry switches at once through the same path as the interface hotkey, which also saves it. */
     internal static IReadOnlyList<NativeSettingCategory> Build(IReadOnlyList<string> audioDevices, bool canPauseOnFocusLoss,
-        Func<ClientInterface> interfaceChoice, Action<ClientInterface> chooseInterface)
+        Func<ClientInterface> interfaceChoice, Action<ClientInterface> chooseInterface, string interfaceKey = "")
     {
         var languages = NativeClientLanguage.Choices.Where(locale => locale.Available).Select(locale => (locale.Name, locale.Code))
             .ToArray();
@@ -83,7 +78,8 @@ internal static class NativeSettingsCatalog
         return [
             new("Interface", "Godevilution interface settings.", [
                 NativeSettingEntry.List("Interface",
-                    "Classic draws the original game's screens; Debug shows the development panels. " + RestartNote,
+                    "Classic draws the original game's screens; Debug shows the development panels."
+                    + (interfaceKey.Length > 0 ? $" {interfaceKey} switches between them." : ""),
                     [("Classic", ClientInterface.Classic), ("Debug", ClientInterface.Debug)], _ => interfaceChoice(),
                     (o, v) => {
                         chooseInterface(v);

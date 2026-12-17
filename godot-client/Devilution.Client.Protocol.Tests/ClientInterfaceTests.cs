@@ -7,18 +7,18 @@ namespace Devilution.Client.Protocol.Tests;
 public sealed class ClientInterfaceTests
 {
     [Fact]
-    public void OlderSettingsOpenInDebugUntilC5AndEitherChoiceRoundTrips()
+    public void OlderSettingsOpenInClassicAndEitherChoiceRoundTrips()
     {
-        Assert.Equal(ClientInterface.Debug, ClientInterfaceSelection.DefaultInterface);
+        Assert.Equal(ClientInterface.Classic, ClientInterfaceSelection.DefaultInterface);
         var store = new ClientOptionsTests.MemorySettings();
         store.SetInt("graphics", "brightness", 65);
         var loaded = ClientOptions.Load(store);
-        Assert.Equal(ClientInterface.Debug, loaded.Interface);
-        Assert.Equal(ClientInterface.Debug, new ClientOptions().Interface);
-        Assert.Equal(ClientInterface.Debug, loaded.Bindings.Profile);
+        Assert.Equal(ClientInterface.Classic, loaded.Interface);
+        Assert.Equal(ClientInterface.Classic, new ClientOptions().Interface);
+        Assert.Equal(ClientInterface.Classic, loaded.Bindings.Profile);
 
         var previous = loaded;
-        foreach (var choice in new[] { ClientInterface.Classic, ClientInterface.Debug }) {
+        foreach (var choice in new[] { ClientInterface.Debug, ClientInterface.Classic }) {
             var chosen = (previous with { Interface = choice }).Normalize();
             Assert.True(chosen.Save(store, previous));
             Assert.Equal((int)choice, store.Values[("interface", "mode")]);
@@ -93,6 +93,39 @@ public sealed class ClientInterfaceTests
             ClientInterfaceSelection.Resolve(ClientInterface.Debug, null, false, false, true));
         Assert.Equal(ClientInterface.Classic,
             ClientInterfaceSelection.Resolve(ClientInterface.Classic, null, false, false, true));
+    }
+
+    /** The default resolution matrix: a settings file without a mode opens in Classic unless the run forces Debug. */
+    [Theory]
+    [InlineData(null, false, false, true, false, ClientInterface.Classic)]
+    [InlineData("Debug", false, false, true, false, ClientInterface.Debug)]
+    [InlineData("Classic", false, false, true, false, ClientInterface.Classic)]
+    [InlineData(null, false, false, false, false, ClientInterface.Debug)]
+    [InlineData(null, true, false, true, false, ClientInterface.Debug)]
+    [InlineData(null, false, true, true, false, ClientInterface.Debug)]
+    [InlineData(null, true, false, true, true, ClientInterface.Classic)]
+    [InlineData(null, true, true, true, true, ClientInterface.Debug)]
+    [InlineData(null, true, false, false, true, ClientInterface.Debug)]
+    public void AFreshSettingsFileResolvesToClassicUnlessTheRunForcesDebug(string? environment, bool acceptance, bool headless,
+        bool nativeUi, bool classicCapture, ClientInterface expected)
+    {
+        var saved = ClientOptions.Load(new ClientOptionsTests.MemorySettings()).Interface;
+        Assert.Equal(ClientInterface.Classic, saved);
+        Assert.Equal(expected, ClientInterfaceSelection.Resolve(saved, environment, acceptance, headless, nativeUi, classicCapture));
+        // Any of these forces the run, and the runtime switch then does nothing; the windowed Classic capture may switch.
+        Assert.Equal(headless || !classicCapture && (environment is not null || acceptance),
+            ClientInterfaceSelection.IsForced(environment, acceptance, headless, classicCapture));
+    }
+
+    [Fact]
+    public void AnInvalidOverrideDoesNotForceTheRun()
+    {
+        Assert.False(ClientInterfaceSelection.IsForced("Hellfire", false, false));
+        Assert.False(ClientInterfaceSelection.IsForced("", false, false));
+        Assert.True(ClientInterfaceSelection.IsForced(" debug ", false, false));
+        // The windowed capture is an acceptance run that may switch, even with an override; headless never may.
+        Assert.False(ClientInterfaceSelection.IsForced("Classic", acceptance: true, headless: false, classicCapture: true));
+        Assert.True(ClientInterfaceSelection.IsForced(null, acceptance: true, headless: true, classicCapture: true));
     }
 
     [Fact]
@@ -183,6 +216,27 @@ public sealed class ClientInterfaceTests
     public void ClassicFrameUpscalesCentredWithTheChosenStretch(ClientScaling scaling, int width, int height,
         float scale, float x, float y)
         => Assert.Equal((scale, x, y), ClientFrame.Resolve(ClientInterface.Classic, scaling).Place(width, height));
+
+    [Fact]
+    public void InsertSwitchesTheInterfaceInBothProfilesAndIsRebindable()
+    {
+        foreach (var profile in new[] { ClientBindings.Classic, ClientBindings.Default }) {
+            Assert.Equal(new("Insert"), profile.Get(ClientInputDevice.Keyboard, ClientAction.InterfaceToggle));
+            Assert.Equal(ClientAction.InterfaceToggle, profile.Find(ClientInputDevice.Keyboard, new("Insert")));
+            Assert.False(profile.Get(ClientInputDevice.Gamepad, ClientAction.InterfaceToggle).Bound);
+            var rebound = profile.Rebind(ClientInputDevice.Keyboard, ClientAction.InterfaceToggle, new("Home"));
+            Assert.Equal(new("Home"), rebound.Get(ClientInputDevice.Keyboard, ClientAction.InterfaceToggle));
+            Assert.Null(rebound.Find(ClientInputDevice.Keyboard, new("Insert")));
+            // The explicit change survives the switch it triggers.
+            Assert.Equal(new("Home"), rebound.WithProfile(NativeInterfaceSwitch.Other(profile.Profile))
+                .Get(ClientInputDevice.Keyboard, ClientAction.InterfaceToggle));
+        }
+        var input = new GodotClientBindings();
+        input.Apply(ClientBindings.Classic);
+        Assert.True(input.IsKeyboardAction(new InputEventKey { Pressed = true, Keycode = Key.Insert }, ClientAction.InterfaceToggle));
+        input.Apply(ClientBindings.Default);
+        Assert.True(input.IsKeyboardAction(new InputEventKey { Pressed = true, Keycode = Key.Insert }, ClientAction.InterfaceToggle));
+    }
 
     [Fact]
     public void ClassicKeyMapUsesTheNativeKeymapperDefaults()

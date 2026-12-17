@@ -1,3 +1,4 @@
+using Devilution.Client.PresentationAssets;
 using Devilution.Client.Protocol;
 using Godot;
 
@@ -23,12 +24,31 @@ public partial class HudPresentation
             if (sidePanel?.Visible == true && nativeService.Page is null) HideNativeSidePanel();
             sessionWarning.Visible = false;
             victory.Visible = false;
-            // Tooltips assigned while the HUD was built are cleared once; later ones go through Tip.
+            // Tooltips assigned while the HUD was built are kept aside; later ones go through Tip.
             StripTooltips(this);
         } else {
+            RestoreTooltips(this);
             sessionWarning.Visible = sessionWarning.Text.Length != 0;
         }
+        InvalidateTooltipGates();
         layoutDirty = true;
+    }
+
+    /** Controls retipped through Tip while the other interface was shown get their tooltips (or none) again. */
+    private void InvalidateTooltipGates()
+    {
+        hudChanges.Invalidate();
+        inventoryChanges.Invalidate();
+        beltChanges.Invalidate();
+        equipmentChanges.Invalidate();
+        storeChanges.Invalidate();
+        stashChanges.Invalidate();
+        spellChanges.Invalidate();
+        quickBeltChanges.Invalidate();
+        nativeGridChanges.Invalidate();
+        nativeEquipmentChanges.Invalidate();
+        spellFrameKey = null;
+        nativeStoreListKey = null;
     }
 
     private bool OpenClassicPanelButton(int index)
@@ -52,10 +72,83 @@ public partial class HudPresentation
     /** Every tooltip the HUD assigns after it is built passes through here. */
     private string Tip(string text) => ClientInterfaceSelection.Tooltip(Interface, text);
 
+    private const string DebugTooltipMeta = "godevilution_debug_tooltip";
+
+    /** Classic hides the Debug tooltips; each is kept on its control so a switch back to Debug restores it. */
     private static void StripTooltips(Node node)
     {
-        if (node is Control { TooltipText.Length: > 0 } control) control.TooltipText = "";
+        if (node is Control { TooltipText.Length: > 0 } control) {
+            control.SetMeta(DebugTooltipMeta, control.TooltipText);
+            control.TooltipText = "";
+        }
         var count = node.GetChildCount();
         for (var index = 0; index < count; index++) StripTooltips(node.GetChild(index));
+    }
+
+    /** A control that set a new tooltip while Classic was shown keeps that one. */
+    private static void RestoreTooltips(Node node)
+    {
+        if (node is Control control && control.HasMeta(DebugTooltipMeta)) {
+            if (control.TooltipText.Length == 0) control.TooltipText = control.GetMeta(DebugTooltipMeta).AsString();
+            control.RemoveMeta(DebugTooltipMeta);
+        }
+        var count = node.GetChildCount();
+        for (var index = 0; index < count; index++) RestoreTooltips(node.GetChild(index));
+    }
+
+    /** The HUD's part of NativeInterfaceSwitchState, read while the old interface is still shown. */
+    internal NativeInterfaceSwitchState InterfaceSwitchPanels(NativeInterfaceSwitchState state) => !HasNativeHud ? state : state with {
+        ClassicCursorHeld = ClassicCursorActive,
+        SpeedbookOpen = NativeSpeedbookOpen,
+        StoreOpen = classicStore.IsOpen || nativeTownStore?.Visible == true || currentPlayer?.ActiveStoreId > 0,
+        StashOpen = currentPlayer?.StashOpen == true || classicStashBoard?.Visible == true,
+        GoldPromptOpen = nativeGoldSplit?.Visible == true || classicGoldInput is not null,
+        QuestLogOpen = nativeQuestLog?.Visible == true,
+        HelpOpen = ClassicHelpOpen,
+        PanelsOpen = nativeRightPanel?.Visible == true || nativeLeftPanel?.Visible == true || sidePanel?.Visible == true
+            || nativeDialogue?.Visible == true || NativeOwnedItemTargeting,
+    };
+
+    /** Runs the switch's HUD steps before SetInterface, so the Classic-only closers still see Classic. */
+    internal void CloseForInterfaceSwitch(NativeInterfaceSwitchSteps steps)
+    {
+        if (!HasNativeHud) return;
+        bool Has(NativeInterfaceSwitchSteps step) => (steps & step) != 0;
+        if (Has(NativeInterfaceSwitchSteps.DropClassicCursor)) {
+            // The host never moved the lifted item: clearing the local cursor shows it back in its slot.
+            classicCursor.Clear();
+            RefreshClassicCursor();
+        }
+        if (Has(NativeInterfaceSwitchSteps.CloseSpeedbook)) CloseNativeSpeedbook();
+        if (Has(NativeInterfaceSwitchSteps.CloseGoldPrompt)) CloseNativeGoldSplit();
+        if (Has(NativeInterfaceSwitchSteps.CloseHelp)) CloseClassicHelp();
+        if (Has(NativeInterfaceSwitchSteps.CloseStash)) {
+            CloseClassicStash();
+            if (currentClientConnected && currentPlayer?.StashOpen == true && !classicStashClosing) CloseStashRequested?.Invoke();
+            if (classicStashBoard is not null) classicStashBoard.Visible = false;
+            classicWithdrawOpen = false;
+        }
+        if (Has(NativeInterfaceSwitchSteps.CloseStore)) {
+            classicStore.Close();
+            classicStorePending = NativeTalk.None;
+            if (currentClientConnected && currentPlayer?.ActiveStoreId > 0) CloseStoreRequested?.Invoke();
+            ResetNativeTownStore();
+        }
+        if (Has(NativeInterfaceSwitchSteps.CloseQuestLog)) nativeQuestLog?.Hide();
+        if (Has(NativeInterfaceSwitchSteps.ClosePanels)) {
+            if (NativeOwnedItemTargeting) ClearSelectedItem();
+            nativeDialogue?.Hide();
+            if (nativeRightPanel?.Visible == true) {
+                nativeRightPanel.Hide();
+                nativeInventoryDrag = null;
+            }
+            if (sidePanel?.Visible == true) HideNativeSidePanel();
+        }
+        if (Has(NativeInterfaceSwitchSteps.CloseQuestLog) || Has(NativeInterfaceSwitchSteps.ClosePanels)) {
+            nativeCharacterSheet?.Hide();
+            nativeLeftPanel?.Hide();
+        }
+        layoutDirty = true;
+        hudChanges.Invalidate();
     }
 }

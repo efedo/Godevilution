@@ -1,3 +1,4 @@
+using Devilution.Client.PresentationAssets;
 using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
 using Godot;
@@ -31,6 +32,74 @@ public partial class Main
         };
         presentation.NativeReadiedSpellCleared += ClearReadiedSpell;
         presentation.NativeSpeedbookHotkeyName = SpeedbookHotkeyName;
+    }
+
+    /** The interface hotkey: a plain key or pad button bound to InterfaceToggle, outside text entry and key capture. */
+    private bool HandleInterfaceToggleInput(InputEvent input)
+    {
+        if (!IsInterfaceToggleInput(input)) return false;
+        SwitchInterface(NativeInterfaceSwitch.Other(options.Interface));
+        return true;
+    }
+
+    /** The bound switch key or pad button, unless a text field or a key-capture screen owns the input. */
+    private bool IsInterfaceToggleInput(InputEvent input)
+        => (clientBindings.IsKeyboardAction(input, ClientAction.InterfaceToggle)
+                || clientBindings.IsPadButtonAction(input, ClientAction.InterfaceToggle))
+            && GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit) && !BindingsOpen
+            && classicSettings?.Shown is not (NativeSettingsShown.KeyInput or NativeSettingsShown.PadInput);
+
+    private NativeInterfaceSwitchState InterfaceSwitchState()
+    {
+        var state = new NativeInterfaceSwitchState(options.Interface, interfaceForced, hud?.HasNativeHud == true,
+            Busy: menuBusy || sessionTransition || ClassicMultiplayerConnecting || sessionMenus?.Confirming == true
+                || nativePauseMode || BindingsOpen || NativeScreensBlockGameplay || NativeMenuScreenOpen
+                || characterSetup?.Visible == true,
+            SessionMenuOpen: sessionMenus?.Visible == true || menuFlow.InGameMenu,
+            GameMenuOpen: menuFlow.InGameMenu,
+            OptionsPanelOpen: OptionsOpen,
+            ClassicSettingsOpen: classicSettings is not null);
+        return hud?.InterfaceSwitchPanels(state) ?? state;
+    }
+
+    /**
+     * The runtime Classic/Debug switch (the hotkey and the settings entry). Panels one interface owns close while it is
+     * still shown, then the options swap the interface, frame, key profile, tooltips and overlays together, and the open
+     * session menu is drawn again by the new interface on its current page. The choice is saved like the settings entry.
+     */
+    private bool SwitchInterface(ClientInterface target)
+    {
+        var plan = NativeInterfaceSwitch.Plan(InterfaceSwitchState(), target);
+        if (!plan.Switches) return false;
+        bool Has(NativeInterfaceSwitchSteps step) => (plan.Steps & step) != 0;
+        heldMouseWalk = false;
+        heldEntityAttack.Release();
+        if (routeTravel.Active || interactionTravel.Active) CancelTravel("Travel cancelled by the interface switch.");
+        hud?.CloseForInterfaceSwitch(plan.Steps);
+        if (Has(NativeInterfaceSwitchSteps.CloseClassicGameMenu)) CloseClassicGameMenu();
+        if (Has(NativeInterfaceSwitchSteps.CloseClassicSettings)) {
+            classicSettings = null;
+            classicSettingsList = null;
+        }
+        if (Has(NativeInterfaceSwitchSteps.CloseOptionsPanel)) optionsPanel?.Hide();
+        if (target == ClientInterface.Classic) ResetClassicFrontEndForSwitch();
+        interfaceChoice = target;
+        SetClientOptions((options with { Interface = target }).Normalize());
+        if (Has(NativeInterfaceSwitchSteps.RedrawSessionMenu)) RenderSessionMenu();
+        return true;
+    }
+
+    /** The Classic front end resumes at the first Classic screen of the page the Debug panel was on. */
+    private void ResetClassicFrontEndForSwitch()
+    {
+        if (menuFlow.InGameMenu) return;
+        if (menuFlow.Page == SessionMenuPage.Main) classicMulti.Connected();
+        else if (menuFlow.Mode == GameMode.Multiplayer && classicMulti.Step == NativeMultiplayerStep.None) classicMulti.Start();
+        classicStep = menuFlow.Page switch {
+            SessionMenuPage.CreateHero => ClassicHeroStep.Class,
+            SessionMenuPage.SinglePlayerGame => ClassicHeroStep.Difficulty,
+            _ => ClassicHeroStep.List,
+        };
     }
 
     private void ApplyInterface(ClientOptions? before)

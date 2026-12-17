@@ -16,7 +16,7 @@ public enum ClientAction
     HealthPotion, ManaPotion,
     Belt1, Belt2, Belt3, Belt4, Belt5, Belt6, Belt7, Belt8,
     Spell1, Spell2, Spell3, Spell4, Spell5, Spell6, Spell7, Spell8, Spell9, Spell10, Spell11, Spell12, Zoom,
-    Pause, PauseAlternate, AutomapType, BrightnessDown, QuickSave, QuickLoad,
+    Pause, PauseAlternate, AutomapType, BrightnessDown, QuickSave, QuickLoad, InterfaceToggle,
 }
 
 public readonly record struct ClientBinding(string? Key, string? Modifier = null)
@@ -80,15 +80,18 @@ public sealed class ClientBindings : IEquatable<ClientBindings>
     public ClientBinding Get(ClientInputDevice device, ClientAction action)
         => changes.TryGetValue((device, action), out var value) ? value : DefaultFor(device, action);
 
-    /** Keep the explicit changes over another profile's defaults; a change that now conflicts wins, as on load. */
+    /**
+     * Keep the explicit changes over another profile's defaults; a change that now conflicts wins, as on load. A change
+     * that equals the new profile's default stays recorded, so a round trip between profiles keeps every rebind.
+     */
     public ClientBindings WithProfile(ClientInterface profile)
     {
         if (profile == Profile) return this;
         var result = For(profile);
         foreach (var (key, value) in changes)
-            if (!value.Bound) result = result.Set(key.Device, key.Action, value);
+            if (!value.Bound) result = result.Set(key.Device, key.Action, value, keepDefault: true);
         foreach (var (key, value) in changes.OrderBy(entry => (entry.Key.Device, entry.Key.Action)))
-            if (value.Bound) result = result.Rebind(key.Device, key.Action, value);
+            if (value.Bound) result = result.Rebind(key.Device, key.Action, value, keepDefault: true);
         return result;
     }
 
@@ -103,14 +106,17 @@ public sealed class ClientBindings : IEquatable<ClientBindings>
     }
 
     public ClientBindings Rebind(ClientInputDevice device, ClientAction action, ClientBinding input)
+        => Rebind(device, action, input, keepDefault: false);
+
+    private ClientBindings Rebind(ClientInputDevice device, ClientAction action, ClientBinding input, bool keepDefault)
     {
         if (input.Bound && (!ValidKey(device, input.Key!)
             || input.Modifier is { } modifier && (device != ClientInputDevice.Gamepad || !ValidKey(device, modifier) || modifier == input.Key)))
             return this;
         var next = this;
         if (Find(device, input) is { } occupied && occupied != action)
-            next = next.Set(device, occupied, ClientBinding.None);
-        return next.Set(device, action, input);
+            next = next.Set(device, occupied, ClientBinding.None, keepDefault);
+        return next.Set(device, action, input, keepDefault);
     }
 
     public ClientBindings Reset(ClientInputDevice device, ClientAction action)
@@ -119,8 +125,9 @@ public sealed class ClientBindings : IEquatable<ClientBindings>
     public ClientBindings Reset(ClientInputDevice device)
         => new(Profile, changes.RemoveRange(changes.Keys.Where(entry => entry.Device == device)));
 
-    private ClientBindings Set(ClientInputDevice device, ClientAction action, ClientBinding value)
+    private ClientBindings Set(ClientInputDevice device, ClientAction action, ClientBinding value, bool keepDefault = false)
     {
+        if (keepDefault) return new(Profile, changes.SetItem((device, action), value));
         if (Get(device, action) == value) return this;
         return new(Profile, value == DefaultFor(device, action)
             ? changes.Remove((device, action)) : changes.SetItem((device, action), value));
@@ -189,11 +196,19 @@ public sealed class ClientBindings : IEquatable<ClientBindings>
         }
     }
 
-    public bool Equals(ClientBindings? other) => ReferenceEquals(this, other)
-        || other is not null && Profile == other.Profile && changes.Count == other.changes.Count
-        && changes.All(entry => other.changes.TryGetValue(entry.Key, out var value) && entry.Value == value);
+    /** Equal when the profile and every effective binding match; a recorded change equal to its default is not a difference. */
+    public bool Equals(ClientBindings? other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other is null || Profile != other.Profile) return false;
+        foreach (var (key, _) in changes.Concat(other.changes))
+            if (Get(key.Device, key.Action) != other.Get(key.Device, key.Action)) return false;
+        return true;
+    }
+
     public override bool Equals(object? obj) => obj is ClientBindings other && Equals(other);
-    public override int GetHashCode() => changes.Aggregate((int)Profile, (hash, entry) => hash ^ HashCode.Combine(entry.Key, entry.Value));
+    public override int GetHashCode() => changes.Where(entry => entry.Value != DefaultFor(entry.Key.Device, entry.Key.Action))
+        .Aggregate((int)Profile, (hash, entry) => hash ^ HashCode.Combine(entry.Key, entry.Value));
 
     public static int BeltSlot(ClientAction action) => action is >= ClientAction.Belt1 and <= ClientAction.Belt8
         ? action - ClientAction.Belt1 : -1;
@@ -255,5 +270,7 @@ public sealed class ClientBindings : IEquatable<ClientBindings>
         yield return Row(ClientAction.BrightnessDown, "Decrease brightness");
         yield return Row(ClientAction.QuickSave, "Quick save");
         yield return Row(ClientAction.QuickLoad, "Quick load");
+        // Godevilution's Classic/Debug switch: Insert has no native keymapper action and no Debug binding.
+        yield return Row(ClientAction.InterfaceToggle, "Switch interface", "Insert");
     }
 }

@@ -33,7 +33,7 @@ public sealed class NativeSpellHotkeysTests
     public void SeparateHeroesRestoreTheirHotkeysAlongsideExistingInputSettings()
     {
         var store = new ClientOptionsTests.MemorySettings();
-        var options = ClientOptions.Load(store) with { Bindings = ClientBindings.Default
+        var options = ClientOptions.Load(store) with { Bindings = ClientBindings.For(ClientInterfaceSelection.DefaultInterface)
             .Rebind(ClientInputDevice.Keyboard, ClientAction.Spell1, new("J")) };
         Assert.True(options.Save(store));
         var hero = Guid.NewGuid();

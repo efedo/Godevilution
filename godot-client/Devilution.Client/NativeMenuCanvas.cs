@@ -24,6 +24,8 @@ internal sealed partial class NativeMenuCanvas : Control
     public Func<InputEvent, bool>? EventHandler { get; set; }
     /** True while a screen drawn over the canvas (a startup or attract movie) owns the input. */
     public Func<bool>? InputSuspended { get; set; }
+    /** Input the owner handles above every screen (the interface switch); it passes unless a text field is active. */
+    public Func<InputEvent, bool>? PassThrough { get; set; }
     internal NativeMenuPainter Painter => painter;
 
     public override void _Ready()
@@ -213,6 +215,7 @@ internal sealed partial class NativeMenuCanvas : Control
         // A hidden CanvasLayer neither clears Visible nor stops _Input, so check the whole tree.
         if (layers.InputTarget(IsVisibleInTree()) is not { } navigation || InputSuspended?.Invoke() == true) return;
         Activity?.Invoke();
+        if (NativeInterfaceSwitch.PassesThroughMenu(navigation.TextInput is not null, PassThrough?.Invoke(input) == true)) return;
         if (EventHandler?.Invoke(input) == true || HandleInput(navigation, input))
             GetViewport().SetInputAsHandled();
     }

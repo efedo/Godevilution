@@ -39,7 +39,7 @@ public sealed class ClientBindingsTests
     {
         var store = new ClientOptionsTests.MemorySettings();
         store.SetInt("graphics", "brightness", 65);
-        Assert.Equal(ClientBindings.Default, ClientOptions.Load(store).Bindings);
+        Assert.Equal(ClientBindings.For(ClientInterfaceSelection.DefaultInterface), ClientOptions.Load(store).Bindings);
         var original = ClientOptions.Load(store);
         var bindings = original.Bindings
             .Rebind(ClientInputDevice.Keyboard, ClientAction.Belt1, ClientBinding.None)
@@ -95,7 +95,7 @@ public sealed class ClientBindingsTests
         store.SetString("keymapping", "Help", "Escape");
         store.SetString("keymapping", "Inventory", "F0");
         store.SetString("padmapping", "Attack", "X+X");
-        Assert.Equal(ClientBindings.Default, ClientOptions.Load(store).Bindings);
+        Assert.Equal(ClientBindings.For(ClientInterfaceSelection.DefaultInterface), ClientOptions.Load(store).Bindings);
     }
 
     [Fact]

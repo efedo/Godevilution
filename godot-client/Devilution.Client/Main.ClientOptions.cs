@@ -22,6 +22,8 @@ public partial class Main
     // The saved interface choice, which may differ from this run's (an override, acceptance or a missing UI pack).
     private ClientInterface interfaceChoice = ClientInterfaceSelection.DefaultInterface;
     private bool interfaceChoiceChanged;
+    // An override, an acceptance run or headless decides this run's interface; the runtime switch does nothing then.
+    private bool interfaceForced;
 
     private void LoadClientOptions()
     {
@@ -41,6 +43,8 @@ public partial class Main
         interfaceChoice = options.Interface;
         // An override, an acceptance run or a missing UI pack changes this run only, never the saved choice.
         var effective = ResolveInterface(!string.IsNullOrEmpty(acceptancePhase), classicCapture);
+        interfaceForced = ClientInterfaceSelection.IsForced(System.Environment.GetEnvironmentVariable(ClientInterfaceSelection.EnvironmentVariable),
+            !string.IsNullOrEmpty(acceptancePhase), DisplayServer.GetName() == "headless", classicCapture);
         if (effective != options.Interface) options = (options with { Interface = effective }).Normalize();
         savedOptions = options;
         ApplyLocalOptions(null);
@@ -321,13 +325,20 @@ public partial class Main
         });
     }
 
-    /** The settings menu's Interface entry: saved now, applied at the next start. */
-    private void ChooseInterfaceForNextStart(ClientInterface choice)
+    /**
+     * The settings menu's Interface entry: the same runtime switch as the hotkey, after the menu has finished its
+     * select. A forced run (an override) only saves the choice for the next start, as before.
+     */
+    private void ChooseInterfaceFromSettings(ClientInterface choice)
     {
-        if (choice == interfaceChoice) return;
-        interfaceChoice = choice;
-        interfaceChoiceChanged = true;
-        if (persistentOptions) optionsSaveDelay = 0.25;
+        if (interfaceForced) {
+            if (choice == interfaceChoice) return;
+            interfaceChoice = choice;
+            interfaceChoiceChanged = true;
+            if (persistentOptions) optionsSaveDelay = 0.25;
+            return;
+        }
+        Callable.From(() => SwitchInterface(choice)).CallDeferred();
     }
 
     private void ApplyBrightness(int brightness) => SetClientOptions(options with { Brightness = brightness });

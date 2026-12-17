@@ -9,8 +9,8 @@ public sealed class NativeSettingsMenuTests
     private ClientOptions options = new();
     private ClientInterface nextStart = ClientInterface.Classic;
 
-    private NativeSettingsMenu Menu(bool canPause = false)
-        => new(NativeSettingsCatalog.Build(["Default", "Speakers"], canPause, () => nextStart, choice => nextStart = choice),
+    private NativeSettingsMenu Menu(bool canPause = false, string interfaceKey = "Insert")
+        => new(NativeSettingsCatalog.Build(["Default", "Speakers"], canPause, () => nextStart, choice => nextStart = choice, interfaceKey),
             () => options, value => options = value.Normalize());
 
     private static int Width(string text) => text.Length * 15;
@@ -61,14 +61,24 @@ public sealed class NativeSettingsMenuTests
         menu.Back();
         var ui = Open(menu, "Interface");
         Assert.Equal("Interface: Classic", ui.Items[0].Text);
-        Assert.EndsWith(NativeSettingsCatalog.RestartNote, menu.Description(ui.Items[0]));
+        Assert.DoesNotContain("next started", menu.Description(ui.Items[0]));
+        Assert.EndsWith("Insert switches between them.", menu.Description(ui.Items[0]));
         var running = options.Interface;
         menu.Select(ui.Items[0]);
-        // Saved for the next start; this run keeps its interface, key profile and tooltips.
+        // The entry hands the choice to the runtime switch, which changes the options itself.
         Assert.Equal(ClientInterface.Debug, nextStart);
         Assert.Equal(running, options.Interface);
         Assert.False(menu.RecreateUi);
         Assert.Equal("Interface: Debug", menu.Build(540, Width).Items[0].Text);
+    }
+
+    [Fact]
+    public void TheInterfaceEntryNamesTheBoundSwitchKey()
+    {
+        var rebound = Menu(interfaceKey: "Home");
+        Assert.EndsWith("Home switches between them.", rebound.Description(Open(rebound, "Interface").Items[0]));
+        var unbound = Menu(interfaceKey: "");
+        Assert.EndsWith("development panels.", unbound.Description(Open(unbound, "Interface").Items[0]));
     }
 
     [Theory]
