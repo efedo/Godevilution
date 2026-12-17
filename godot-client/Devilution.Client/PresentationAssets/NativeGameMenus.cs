@@ -1,5 +1,6 @@
 using Devilution.Client.Protocol;
 using Devilution.Protocol;
+using Devilution.Protocol.V1;
 
 namespace Devilution.Client.PresentationAssets;
 
@@ -162,6 +163,31 @@ internal sealed class NativeGameMenus
         NativeGameMenu.SliderSetSteps(item, GameSpeedLimits.Steps.Count - 1);
         item.SliderStep = SpeedStep(applied);
     }
+
+    /** The QuickSave key (F2): !gbIsMultiplayer && CanPlayerTakeAction, outside any menu. */
+    internal static bool QuickSaveAllowed(bool multiplayer, bool living, bool menuOpen) => !multiplayer && living && !menuOpen;
+
+    /** The QuickLoad key (F3): !gbIsMultiplayer && gbValidSaveFile && !IsPlayerInStore() && IsGameRunning(). */
+    internal static bool QuickLoadAllowed(bool multiplayer, bool validSave, bool inStore, bool menuOpen)
+        => !multiplayer && validSave && !inStore && !menuOpen;
+
+    /**
+     * Quick save outside the menu: the host saves only a paused session it owns, so an unpaused session is paused
+     * for the save and resumed afterwards, even when the save fails. A session already paused (P) stays paused.
+     */
+    internal static async Task SaveOutsideMenuAsync(bool sessionPaused, Func<SessionMenuOperation, Task> apply)
+    {
+        var pausedHere = !sessionPaused;
+        if (pausedHere) await apply(SessionMenuOperation.Pause);
+        try {
+            await apply(SessionMenuOperation.SaveGame);
+        } finally {
+            if (pausedHere) await apply(SessionMenuOperation.Resume);
+        }
+    }
+
+    /** DecreaseBrightness and IncreaseBrightness use CanPlayerTakeAction in Classic: in a game and alive. */
+    internal static bool BrightnessKeysAllowed(bool classic, bool inGame, bool dead) => !classic || inGame && !dead;
 
     internal static int SpeedStep(uint applied)
     {

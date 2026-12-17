@@ -14,13 +14,13 @@ public partial class HudPresentation
     private NativeMenuPainter? classicPainter;
     private Control? classicOverlay;
     private Button? classicLevelButton, classicSpellButton;
-    private NativeInfoBoxText? classicInfo, externalInfoBoxHover;
+    private NativeInfoBoxText? classicInfo, externalInfoBoxHover, classicTriggerInfo;
     private NativeDiabloMessages? diabloMessages;
     private bool classicPaused;
     private NativeHoverTarget classicHover = NativeHoverTarget.None;
     private NativeUiRect classicLeftRect;
     private int classicScreenWidth = NativeHudGeometry.PanelWidth;
-    private readonly Dictionary<uint, (uint Level, bool Interactable)> classicShrines = [];
+    private readonly NativeShrineObserver classicShrines = new();
     private Snapshot? classicShrineSnapshot;
 
     /** True when the session is multiplayer; the talk and friendly-mode buttons only exist there. */
@@ -120,6 +120,7 @@ public partial class HudPresentation
         }
         ObserveClassicShrines(snapshot, player);
         var target = NativeHoverTarget.None;
+        classicTriggerInfo = null;
         if (ownsPointer && player is not null && snapshot is not null) {
             var tile = world.ScreenToTile(mouse);
             var town = player.LevelId == 0;
@@ -130,6 +131,8 @@ public partial class HudPresentation
                     NativeHoverTargets.SelectPlayer(snapshot.Players.Skip(1).Where(other => other.LevelId == player.LevelId)
                         .Select(other => (other.EntityId, other.PositionX, other.PositionY, other.Life > 0)), tile.X, tile.Y),
                     world.ObjectEntityIdAt(tile), hoverItem);
+            // DisplayTriggerInfo runs only when CheckCursorActions selected nothing.
+            if (target.Kind == NativeHoverKind.None) classicTriggerInfo = ClassicTriggerInfo(world, snapshot, player, tile);
         }
         classicHover = target;
         var slotIndex = target.Kind == NativeHoverKind.Player && snapshot is not null
@@ -196,8 +199,18 @@ public partial class HudPresentation
                 ? NativeInfoBox.Player(other.CharacterName, NativeInfoBox.ClassName(other.CharacterClassId),
                     other.CharacterLevel, other.Life, other.LifeMaximum) : null;
         default:
-            return null;
+            return classicTriggerInfo;
         }
+    }
+
+    private static NativeInfoBoxText? ClassicTriggerInfo(WorldPresentation world, Snapshot snapshot, PlayerSnapshot player, Vector2I tile)
+    {
+        var portals = new List<NativeTownPortalSite>();
+        foreach (var portal in snapshot.Portals)
+            if (AuthoritativePortalPresentation.Resolve(portal, player.LevelId) is { } endpoint
+                && snapshot.Players.FirstOrDefault(row => row.EntityId == portal.OwnerEntityId) is { } owner)
+                portals.Add(new(endpoint.X, endpoint.Y, owner.CharacterName));
+        return NativeTriggerHover.Resolve(world.CurrentLevelId, world.NativePieceAt, world.CurrentWarpTriggers, portals, tile.X, tile.Y);
     }
 
     /** CheckPanelInfo and CheckInvHLight for a hovered panel button, the spell button, a belt or inventory cell. */
@@ -258,7 +271,10 @@ public partial class HudPresentation
         nativePanel?.QueueRedraw();
     }
 
-    /** OperateShrine's message for the local player: a shrine that stops being usable was just operated. */
+    /** The local player asked to operate an object; only its own shrines show OperateShrine's message. */
+    internal void NoteLocalOperateRequest(uint objectEntityId) => classicShrines.Requested(objectEntityId);
+
+    /** OperateShrine's message for the local player: a shrine it operated stops being usable. */
     private void ObserveClassicShrines(Snapshot? snapshot, PlayerSnapshot? player)
     {
         if (ReferenceEquals(classicShrineSnapshot, snapshot)) return;
@@ -267,17 +283,9 @@ public partial class HudPresentation
             classicShrines.Clear();
             return;
         }
-        var seen = new HashSet<uint>();
-        foreach (var shrine in snapshot.Objects) {
-            if (shrine.NativeObjectId is not (59 or 60) || shrine.LevelId != player.LevelId) continue;
-            seen.Add(shrine.EntityId);
-            if (classicShrines.TryGetValue(shrine.EntityId, out var before) && before.Level == shrine.LevelId
-                && before.Interactable && !shrine.NativeShrineInteractable
-                && NativeDiabloMessages.ShrineMessage((int)shrine.NativeShrineType, DateTime.Now.Hour) is { } message)
+        foreach (var shrineType in classicShrines.Observe(player.LevelId, snapshot.Objects))
+            if (NativeDiabloMessages.ShrineMessage(shrineType, DateTime.Now.Hour) is { } message)
                 ShowDiabloMessage(message);
-            classicShrines[shrine.EntityId] = (shrine.LevelId, shrine.NativeShrineInteractable);
-        }
-        foreach (var gone in classicShrines.Keys.Where(id => !seen.Contains(id)).ToArray()) classicShrines.Remove(gone);
     }
 
     /** DrawInfoBox's PrintInfo and DrawLevelButton's text, on the control panel canvas. */

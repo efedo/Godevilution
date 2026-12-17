@@ -11,6 +11,7 @@ contracts stay in their existing guides.
 ## 2026-12-17
 
 - Classic multiplayer front end (C7): native connection list, multiplayer hero screens, selgame (create, join, difficulty, game name, password, address) and the connecting progress dialog. Classic death follows the original 1.09: no death text, and the game menu opens in place of the restart. Save Game stays enabled while an item is held.
+- Classic open items (cgaps): native F/G brightness and F2/F3 quick save and load keys; stair, warp, quest entrance and portal hover text in the info box; pad Start opens the game menu while paused; shrine messages only for the local player's shrines; a test keeps the info-box name tables equal to `assets/txtdata`.
 
 ## 2026-12-16
 

@@ -1,5 +1,6 @@
 using Devilution.Client.PresentationAssets;
 using Devilution.Protocol;
+using Devilution.Protocol.V1;
 using Xunit;
 
 namespace Devilution.Client.Protocol.Tests;
@@ -62,6 +63,59 @@ public sealed class NativeGameMenusTests
         menu.PressKey(NativeGameMenuKey.Down);
         menu.PressKey(NativeGameMenuKey.Return);
         Assert.Equal(["save", "new"], session.Events);
+    }
+
+    [Theory]
+    [InlineData(false, "Pause,SaveGame,Resume", false)]
+    [InlineData(true, "SaveGame", false)]
+    [InlineData(false, "Pause,SaveGame,Resume", true)]
+    [InlineData(true, "SaveGame", true)]
+    public async Task QuickSavePausesTheHostOnlyWhenItWasRunning(bool paused, string expected, bool saveFails)
+    {
+        var calls = new List<SessionMenuOperation>();
+        var save = NativeGameMenus.SaveOutsideMenuAsync(paused, operation => {
+            calls.Add(operation);
+            return saveFails && operation == SessionMenuOperation.SaveGame
+                ? Task.FromException(new InvalidOperationException("refused")) : Task.CompletedTask;
+        });
+        if (saveFails) await Assert.ThrowsAsync<InvalidOperationException>(() => save);
+        else await save;
+        Assert.Equal(expected, string.Join(',', calls));
+    }
+
+    [Fact]
+    public void QuickSaveStopsWhenThePauseIsRefused()
+    {
+        var calls = new List<SessionMenuOperation>();
+        var save = NativeGameMenus.SaveOutsideMenuAsync(false, operation => {
+            calls.Add(operation);
+            return Task.FromException(new InvalidOperationException("no pause"));
+        });
+        Assert.True(save.IsFaulted);
+        Assert.Equal([SessionMenuOperation.Pause], calls);
+    }
+
+    [Fact]
+    public void BrightnessKeysNeedALivingHeroInClassic()
+    {
+        Assert.True(NativeGameMenus.BrightnessKeysAllowed(classic: true, inGame: true, dead: false));
+        Assert.False(NativeGameMenus.BrightnessKeysAllowed(classic: true, inGame: false, dead: false));
+        Assert.False(NativeGameMenus.BrightnessKeysAllowed(classic: true, inGame: true, dead: true));
+        Assert.True(NativeGameMenus.BrightnessKeysAllowed(classic: false, inGame: false, dead: true));
+    }
+
+    [Fact]
+    public void QuickSaveAndLoadKeysFollowTheKeymapperConditions()
+    {
+        Assert.True(NativeGameMenus.QuickSaveAllowed(multiplayer: false, living: true, menuOpen: false));
+        Assert.False(NativeGameMenus.QuickSaveAllowed(multiplayer: true, living: true, menuOpen: false));
+        Assert.False(NativeGameMenus.QuickSaveAllowed(multiplayer: false, living: false, menuOpen: false));
+        Assert.False(NativeGameMenus.QuickSaveAllowed(multiplayer: false, living: true, menuOpen: true));
+        Assert.True(NativeGameMenus.QuickLoadAllowed(multiplayer: false, validSave: true, inStore: false, menuOpen: false));
+        Assert.False(NativeGameMenus.QuickLoadAllowed(multiplayer: true, validSave: true, inStore: false, menuOpen: false));
+        Assert.False(NativeGameMenus.QuickLoadAllowed(multiplayer: false, validSave: false, inStore: false, menuOpen: false));
+        Assert.False(NativeGameMenus.QuickLoadAllowed(multiplayer: false, validSave: true, inStore: true, menuOpen: false));
+        Assert.False(NativeGameMenus.QuickLoadAllowed(multiplayer: false, validSave: true, inStore: false, menuOpen: true));
     }
 
     [Fact]

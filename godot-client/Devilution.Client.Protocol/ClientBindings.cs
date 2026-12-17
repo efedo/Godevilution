@@ -16,7 +16,7 @@ public enum ClientAction
     HealthPotion, ManaPotion,
     Belt1, Belt2, Belt3, Belt4, Belt5, Belt6, Belt7, Belt8,
     Spell1, Spell2, Spell3, Spell4, Spell5, Spell6, Spell7, Spell8, Spell9, Spell10, Spell11, Spell12, Zoom,
-    Pause, PauseAlternate, AutomapType,
+    Pause, PauseAlternate, AutomapType, BrightnessDown, QuickSave, QuickLoad,
 }
 
 public readonly record struct ClientBinding(string? Key, string? Modifier = null)
@@ -55,6 +55,8 @@ public sealed class ClientBindings : IEquatable<ClientBindings>
         [ClientAction.DropHeld] = ClientBinding.None, [ClientAction.FriendlyMode] = ClientBinding.None,
         [ClientAction.PreviousSpell] = ClientBinding.None, [ClientAction.NextSpell] = ClientBinding.None,
         [ClientAction.Pause] = new("P"), [ClientAction.PauseAlternate] = new("Pause"), [ClientAction.AutomapType] = new("M"),
+        // DecreaseBrightness and IncreaseBrightness (G is the shared Gamma row), QuickSave and QuickLoad.
+        [ClientAction.BrightnessDown] = new("F"), [ClientAction.QuickSave] = new("F2"), [ClientAction.QuickLoad] = new("F3"),
     }.ToImmutableDictionary();
 
     public static ClientBindings Default { get; } = new(ClientInterface.Debug, ImmutableDictionary<(ClientInputDevice, ClientAction), ClientBinding>.Empty);
@@ -250,5 +252,8 @@ public sealed class ClientBindings : IEquatable<ClientBindings>
         yield return Row(ClientAction.Pause, "Pause game");
         yield return Row(ClientAction.PauseAlternate, "Pause game (alternate)");
         yield return Row(ClientAction.AutomapType, "Cycle automap type");
+        yield return Row(ClientAction.BrightnessDown, "Decrease brightness");
+        yield return Row(ClientAction.QuickSave, "Quick save");
+        yield return Row(ClientAction.QuickLoad, "Quick load");
     }
 }

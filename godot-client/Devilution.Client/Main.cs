@@ -1139,6 +1139,7 @@ public partial class Main : Node2D
         ObservedLastQueuedIntent = command.IntentCase;
         ObservedLastQueuedTargetEntityId = command.OperateObjectRequested?.ObjectEntityId
             ?? command.PickupWorldItemRequested?.ItemEntityId ?? 0;
+        if (command.OperateObjectRequested is { } operate) hud?.NoteLocalOperateRequest(operate.ObjectEntityId);
         if (command.MoveRequested is { } move) {
             var predictionStarted = FrameCostTimestamp();
             var predictionAllocation = FrameCostAllocation();

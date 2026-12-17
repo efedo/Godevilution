@@ -105,12 +105,16 @@ public partial class Main
             nativePauseMode = false;
     }
 
-    /** While paused (PauseMode 2) only the pause keys and the game menu reach the game; the rest is dropped. */
+    /**
+     * While paused (PauseMode 2) only the pause keys and the game menu reach the game; the rest is dropped.
+     * The pad's toggleGameMenu (Start) opens gmenu, whose gmenu_set_items ends the pause, as Esc does.
+     */
     private bool BlocksInputWhileNativePaused(InputEvent input)
     {
         if (!nativePauseMode || input is InputEventMouseMotion) return false;
         if (input is not (InputEventKey or InputEventMouseButton or InputEventJoypadButton)) return false;
         if (input is InputEventKey { Keycode: Key.Escape }) return false;
+        if (clientBindings.IsPadButtonAction(input, ClientAction.GameMenu)) return false;
         return !clientBindings.IsKeyboardAction(input, ClientAction.Pause)
             && !clientBindings.IsKeyboardAction(input, ClientAction.PauseAlternate)
             && !clientBindings.IsKeyboardAction(input, ClientAction.GameMenu);

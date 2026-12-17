@@ -30,6 +30,11 @@ internal sealed class GodotClientBindings
 
     public bool IsKeyboardAction(InputEvent input, ClientAction action) => KeyboardAction(input) == action;
 
+    /** A pad button press bound to the action without a modifier; the edge and modifier state are left alone. */
+    public bool IsPadButtonAction(InputEvent input, ClientAction action)
+        => input is InputEventJoypadButton { Pressed: true } button && pad[(int)action] is { Modifier.Present: false } binding
+            && binding.Button.Present && binding.Button == PadInput.For(button.ButtonIndex.ToString());
+
     private ClientAction? KeyboardAction(InputEvent input)
     {
         if (input is not InputEventKey { Pressed: true, Echo: false, CtrlPressed: false, MetaPressed: false } key)

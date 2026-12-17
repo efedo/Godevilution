@@ -1,3 +1,4 @@
+using Devilution.Client.PresentationAssets;
 using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
 using Godot;
@@ -27,10 +28,15 @@ public partial class Main
             return true;
         }
         var action = clientBindings.Press(input);
+        if (action is ClientAction.Gamma or ClientAction.BrightnessDown && !NativeGameMenus.BrightnessKeysAllowed(ClassicInterface,
+                client?.IsConnected == true && model.Snapshot is not null, LocalPlayerIsDead))
+            return false;
         switch (action) {
         case ClientAction.Diagnostics: hud?.ToggleDiagnostics(); return true;
         case ClientAction.HighContrast: hud?.ToggleHighContrast(); return true;
-        case ClientAction.Gamma: AdjustBrightness(key?.ShiftPressed == true ? -1 : 1); return true;
+        // Native G only brightens and F darkens; Debug keeps Shift+G.
+        case ClientAction.Gamma: AdjustBrightness(key?.ShiftPressed == true && !ClassicInterface ? -1 : 1); return true;
+        case ClientAction.BrightnessDown: AdjustBrightness(-1); return true;
         }
         if (client?.IsConnected != true) return false;
         if (TryDismissQuestText(input, action)) return true;
@@ -79,6 +85,8 @@ public partial class Main
         case ClientAction.NextSpell: CycleSpellSource(1); break;
         case ClientAction.HealthPotion: UseBoundPotion(health: true); break;
         case ClientAction.ManaPotion: UseBoundPotion(health: false); break;
+        case ClientAction.QuickSave: QuickSaveClassicGame(); break;
+        case ClientAction.QuickLoad: QuickLoadClassicGame(); break;
         case ClientAction.StandGround: break;
         default: return false;
         }

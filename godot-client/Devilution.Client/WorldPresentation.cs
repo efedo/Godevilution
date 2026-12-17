@@ -386,6 +386,19 @@ public partial class WorldPresentation : Node2D
             tile.Y);
     }
 
+    internal uint CurrentLevelId => currentLevel.Id;
+
+    /** The current level's d-piece at a tile, null outside it or without a piece layer (tileAt(...).piece()). */
+    internal uint? NativePieceAt(int x, int y)
+    {
+        var pieces = currentLevel.NativePieceLayer;
+        if (x < 0 || y < 0 || x >= currentLevel.Width || y >= currentLevel.Height || pieces.Count != currentLevel.Width * currentLevel.Height)
+            return null;
+        return pieces[y * currentLevel.Width + x];
+    }
+
+    internal IReadOnlyList<WarpTriggerSnapshot> CurrentWarpTriggers => levels.GetWarpTriggers(currentLevel.Id);
+
     /** Read-only tile projection shared with scene acceptance. */
     internal Vector2 ScreenPositionForTile(int x, int y)
     {

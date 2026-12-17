@@ -129,6 +129,24 @@ public sealed class ClientBindingsTests
     }
 
     [Fact]
+    public void PadStartIsTheGameMenuThatLeavesPause()
+    {
+        // While paused, BlocksInputWhileNativePaused lets this press through: toggleGameMenu opens gmenu, ending the pause.
+        foreach (var profile in new[] { ClientBindings.Default, ClientBindings.Classic }) {
+            var input = new GodotClientBindings();
+            input.Apply(profile);
+            Assert.True(input.IsPadButtonAction(new InputEventJoypadButton { ButtonIndex = JoyButton.Start, Pressed = true }, ClientAction.GameMenu));
+            Assert.False(input.IsPadButtonAction(new InputEventJoypadButton { ButtonIndex = JoyButton.Start, Pressed = false }, ClientAction.GameMenu));
+            Assert.False(input.IsPadButtonAction(new InputEventJoypadButton { ButtonIndex = JoyButton.A, Pressed = true }, ClientAction.GameMenu));
+            Assert.False(input.IsPadButtonAction(new InputEventKey { Pressed = true, Keycode = Key.Escape }, ClientAction.GameMenu));
+        }
+        // A chorded binding is not a plain button press.
+        var chorded = new GodotClientBindings();
+        chorded.Apply(ClientBindings.Default.Rebind(ClientInputDevice.Gamepad, ClientAction.GameMenu, new("Start", "Back")));
+        Assert.False(chorded.IsPadButtonAction(new InputEventJoypadButton { ButtonIndex = JoyButton.Start, Pressed = true }, ClientAction.GameMenu));
+    }
+
+    [Fact]
     public void GamepadChordWinsOverTheSimpleButtonAndTriggersOnlyOnPress()
     {
         var input = new GodotClientBindings();

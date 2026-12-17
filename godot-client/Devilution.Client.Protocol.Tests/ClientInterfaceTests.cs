@@ -188,6 +188,14 @@ public sealed class ClientInterfaceTests
         Assert.Equal(new("Z"), Key(ClientAction.Zoom));
         Assert.Equal(new("F1"), Key(ClientAction.Help));
         Assert.Equal(new("Alt"), Key(ClientAction.GroundLabels));
+        // DecreaseBrightness F, IncreaseBrightness G, QuickSave F2 and QuickLoad F3.
+        Assert.Equal(new("F"), Key(ClientAction.BrightnessDown));
+        Assert.Equal(new("G"), Key(ClientAction.Gamma));
+        Assert.Equal(new("F2"), Key(ClientAction.QuickSave));
+        Assert.Equal(new("F3"), Key(ClientAction.QuickLoad));
+        // Native E, V, Y and L are not spell cycling here: the wheel cycles spells, and the rest have no Classic action.
+        foreach (var free in new[] { "E", "V", "Y", "L" })
+            Assert.Null(classic.Find(ClientInputDevice.Keyboard, new(free)));
         for (var slot = 0; slot < 8; slot++)
             Assert.Equal(new((slot + 1).ToString()), Key(ClientAction.Belt1 + slot));
         for (var slot = 0; slot < 4; slot++)
@@ -217,6 +225,9 @@ public sealed class ClientInterfaceTests
         Assert.False(debug.Get(ClientInputDevice.Keyboard, ClientAction.Speedbook).Bound);
         Assert.False(debug.Get(ClientInputDevice.Keyboard, ClientAction.Pause).Bound);
         Assert.False(debug.Get(ClientInputDevice.Keyboard, ClientAction.AutomapType).Bound);
+        Assert.False(debug.Get(ClientInputDevice.Keyboard, ClientAction.BrightnessDown).Bound);
+        Assert.False(debug.Get(ClientInputDevice.Keyboard, ClientAction.QuickSave).Bound);
+        Assert.Equal(ClientAction.Diagnostics, debug.Find(ClientInputDevice.Keyboard, new("F3")));
         foreach (var profile in Enum.GetValues<ClientInterface>())
         foreach (var device in Enum.GetValues<ClientInputDevice>()) {
             var defaults = ClientBindings.Actions.Select(row => ClientBindings.DefaultFor(profile, device, row.Action))

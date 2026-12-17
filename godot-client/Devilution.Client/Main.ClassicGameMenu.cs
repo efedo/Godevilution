@@ -68,12 +68,34 @@ public partial class Main
     }
 
     /** gamemenu_save_game: nothing while the cursor holds something; a dead hero only closes the menu. */
-    private void SaveFromClassicGameMenu()
+    private void SaveFromClassicGameMenu() => SaveClassicGame(fromMenu: true);
+
+    /** The QuickSave key: gamemenu_save_game(false) with no menu open. */
+    private void QuickSaveClassicGame()
+    {
+        var policy = CurrentSessionMenuAvailability();
+        if (!NativeGameMenus.QuickSaveAllowed(policy.Mode == GameMode.Multiplayer, policy.Living, menuFlow.InGameMenu || menuBusy))
+            return;
+        SaveClassicGame(fromMenu: false);
+    }
+
+    /** The QuickLoad key: gamemenu_load_game(false), the same load as the menu's Load Game. */
+    private void QuickLoadClassicGame()
+    {
+        var policy = CurrentSessionMenuAvailability();
+        if (activeMenuHero is not { } hero || !NativeGameMenus.QuickLoadAllowed(policy.Mode == GameMode.Multiplayer,
+                policy.LoadEnabled, hud?.NativeTownStoreVisible == true, menuFlow.InGameMenu || menuBusy))
+            return;
+        hud?.ShowDiabloMessage("Loading...");
+        RunMenuOperation(() => LaunchRosterGameAsync(hero, LocalGameStart.Load, GameDifficulty.Normal));
+    }
+
+    private void SaveClassicGame(bool fromMenu)
     {
         var policy = CurrentSessionMenuAvailability();
         // gamemenu_save_game: pcurs != CURSOR_HAND ignores the click and leaves the menu open.
         if (!policy.EmptyCursor) return;
-        classicGameMenus!.Off();
+        if (fromMenu) classicGameMenus!.Off();
         if (!policy.Living) return;
         if (!policy.PauseAuthority || !policy.CanSave) {
             // A deliberate addition: the original always saves locally; a host without saves says why.
@@ -83,8 +105,12 @@ public partial class Main
         hud?.ShowDiabloMessage("Saving...");
         RunMenuOperation(async () => {
             hud?.FlushNativeMapForSave();
-            await ApplyMenuOperationAsync(SessionMenuOperation.SaveGame);
-            await CloseGameMenuAsync();
+            if (fromMenu) {
+                await ApplyMenuOperationAsync(SessionMenuOperation.SaveGame);
+                await CloseGameMenuAsync();
+            } else {
+                await NativeGameMenus.SaveOutsideMenuAsync(client?.SessionPaused == true, ApplyMenuOperationAsync);
+            }
             hud?.ShowDiabloMessage("Game saved");
         });
     }
