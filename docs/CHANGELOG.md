@@ -8,6 +8,10 @@ contracts stay in their existing guides.
 - Agent rules add a tiered test schedule (focused checks per batch, full suites per merge, live Godot runs only at milestones) and disk hygiene: temporary and staging data must be deleted after every run.
 - Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
 
+## 2026-12-16
+
+- Quest journey bot: object approaches replan when a step settles beside its plan or the host refuses it, and are bounded by progress (a shorter route, a kill or an opened door) with a report of the last steps, refusals and nearby monsters; the Betrayer walks to and from the lair use the Warrior's retrying travel, and a lair circle walk retries a stopped click.
+
 ## 2026-12-15
 
 - Quest journey bot: lair walks open the set level's closed L1 doors, which carry no Cathedral door state, and a quest approach at full life fights the pack that seals its only open route instead of giving up.

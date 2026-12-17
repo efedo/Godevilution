@@ -52,7 +52,9 @@ public partial class SessionAcceptance
                 await NativeTownPortalRetreat.ReturnAsync(returnPortal, View, () => CheckNativeJourneySafetyAsync(main),
                     portal => EnterNativeEscapePortalAsync(main, portal));
             Require(!Gate().Available && Warp(15, enter).Available, "Cain's turn-in opened the wrong L15 route.");
-            await TravelCathedralRoute(main, directory, enter, lair, stopEarly: false, minimumDistinctPositions: 1);
+            // qb8 Diablo: right after a Town Portal return the host refused the red portal walk (InvalidTarget) beside
+            // a pack. The Warrior's travel replans, fights and restocks under its progress budget; a raw route did not.
+            await Travel(lair);
             Require((Hero().PositionX, Hero().PositionY) == (35, 36) && Geometry(lair).NativeSetLevel?.RenderDepth == 1,
                 "The red portal did not enter the native lair.");
             Require(!Warp(lair, exit).Available, "The peaceful lair already offered a return portal.");
@@ -160,20 +162,37 @@ public partial class SessionAcceptance
                     || value.NativeUniqueType is not (4 or 5 or 6) || !value.Alive),
                 "The lair victory or its return portal was missing.");
             var route = Warp(lair, exit);
-            await TravelCathedralRoute(main, directory, exit, 15, stopEarly: false, minimumDistinctPositions: 1);
+            await Travel(15);
             Require((Hero().PositionX, Hero().PositionY) == (route.TargetX, route.TargetY) && Gate().Available,
                 "Lazarus's portal did not return to the native L15 tile or unlock the pentagram.");
-            await TravelCathedralRoute(main, directory, Gate().WarpId, 16, stopEarly: false, minimumDistinctPositions: 1);
+            await Travel(16);
         }
 
         async Task WalkTo(int x, int y, (int X, int Y)? phaseDestination = null)
         {
             if ((Hero().PositionX, Hero().PositionY) == (x, y) && phaseDestination is null) return;
             var spot = Spot(x, y);
-            await MoveAdjacentToNativePosition(main, _ => spot, ResolveObstruction(main, spot, pickup: true), pickup: true);
-            await ClickWorld(main, x, y);
-            await Until(() => Hero().Life > 0 && (Hero().PositionX, Hero().PositionY) == (phaseDestination ?? (x, y)),
-                $"The Warrior did not walk to the Betrayer circle at ({x},{y}).");
+            var goal = phaseDestination ?? (x, y);
+            // A refused or interrupted click must not wait out the run: retry the approach and click, then name the stop.
+            for (var attempt = 1; ; attempt++) {
+                await MoveAdjacentToNativePosition(main, _ => spot, ResolveObstruction(main, spot, pickup: true), pickup: true);
+                var sequence = main.ObservedLastQueuedSequence;
+                await ClickWorld(main, x, y);
+                await Until(() => Hero().Life <= 0 || (Hero().PositionX, Hero().PositionY) == goal
+                        || main.ObservedLastQueuedSequence > sequence && NativeWalkBoundarySettled(main) && Settled(main),
+                    $"The Warrior's walk to the Betrayer circle at ({x},{y}) did not settle.", 30);
+                Require(Hero().Life > 0, $"The Warrior died walking to the Betrayer circle at ({x},{y}).");
+                if (phaseDestination is not null && (Hero().PositionX, Hero().PositionY) == (x, y))
+                    // UpdateCircle phases the player on a later tick; standing on the circle is the walk's end.
+                    await Until(() => (Hero().PositionX, Hero().PositionY) == goal,
+                        $"The circle at ({x},{y}) did not phase the Warrior to ({goal.X},{goal.Y}).", 10);
+                if ((Hero().PositionX, Hero().PositionY) == goal) return;
+                Require(attempt < 3, $"The Warrior did not reach the Betrayer circle at ({x},{y}) in 3 walks: "
+                    + $"at ({Hero().PositionX},{Hero().PositionY}), receipt {main.ObservedCommandResult?.Status}/"
+                    + $"{main.ObservedCommandResult?.RejectReason}; {DescribeNativeWarriorSurroundings(main)}.");
+                GD.Print($"Betrayer circle ({x},{y}) walk {attempt} stopped at ({Hero().PositionX},{Hero().PositionY}) "
+                    + $"({main.ObservedCommandResult?.Status}/{main.ObservedCommandResult?.RejectReason}); retrying.");
+            }
         }
     }
 }

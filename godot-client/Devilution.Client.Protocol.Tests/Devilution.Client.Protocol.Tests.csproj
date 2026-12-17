@@ -89,6 +89,7 @@
     <Compile Include="../Devilution.Client/Acceptance/NativeMonsterFightCaptureEvidence.cs" Link="Acceptance/NativeMonsterFightCaptureEvidence.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeQuestResume.cs" Link="Acceptance/NativeQuestResume.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeQuestUniqueState.cs" Link="Acceptance/NativeQuestUniqueState.cs" />
+    <Compile Include="../Devilution.Client/Acceptance/NativeApproachStep.cs" Link="Acceptance/NativeApproachStep.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeObjectApproachPath.cs"
              Link="Acceptance/NativeObjectApproachPath.cs" />
     <Compile Include="../Devilution.Client/Acceptance/NativeTrappedSarcophagusJourneyEvidence.cs"

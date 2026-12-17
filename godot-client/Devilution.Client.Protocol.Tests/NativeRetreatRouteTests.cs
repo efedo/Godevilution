@@ -959,6 +959,26 @@ public sealed class NativeRetreatRouteTests
         Assert.Contains("Native transit has no reachable route on L3 to L2", error.Message);
     }
 
+    [Fact]
+    public void TheL15TransitWalksToTheRedPortalAndTheLairExitByTheirTargetLevels()
+    {
+        // qb8 Diablo: the Betrayer travels now use the Warrior's transit instead of a raw generated route,
+        // so the plan must pick the red portal on L15 and the return portal in the lair, not a stair.
+        const uint lair = Devilution.Protocol.NativeSetLevelPresentation.BetrayerLevelId;
+        var floor = Scene(15);
+        Exit(floor, 1113, 14, 3, 3);
+        Exit(floor, 1016, 16, 27, 17);
+        Exit(floor, 5, lair, 20, 8);
+        Assert.True(NativeRetreatRoute.UseForTransit(15, lair, escaping: false));
+        Assert.Equal(lair, new NativeRetreatRoute().Choose(floor, lair, approachBlockedStair: true)!.Exit.TargetLevelId);
+        Assert.Equal(16U, new NativeRetreatRoute().Choose(floor, 16, approachBlockedStair: true)!.Exit.TargetLevelId);
+
+        var chamber = Scene(lair);
+        Exit(chamber, 6, 15, 20, 8);
+        Assert.False(NativeRetreatRoute.UseForTransit(lair, 15, escaping: false)); // The ordinary route with retries.
+        Assert.Equal(15U, new NativeRetreatRoute().Choose(chamber, 15)!.Exit.TargetLevelId);
+    }
+
     private static Snapshot Scene(uint level)
     {
         var scene = new Snapshot();

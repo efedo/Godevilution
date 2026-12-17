@@ -374,7 +374,7 @@ public partial class SessionAcceptance
 
     // Consecutive fight-backs before one quest approach step; a monster that cannot be hurt must not hold the walk.
     private const int NativeQuestApproachFights = 4;
-    // Strikes per walk step against a pack that seals the only open route; the 256-attempt bound still applies.
+    // Strikes per walk step against a pack that seals the only open route; NativeApproachBudget still bounds the walk.
     private const int NativeQuestSealedApproachFights = 8;
 
     private Task MoveAdjacentToNativePosition(Main main, Func<Snapshot, ObjectSnapshot> destination,
@@ -388,7 +388,9 @@ public partial class SessionAcceptance
         var interruptions = 0;
         var questFights = 0;
         var sealedFights = 0;
-        for (var attempt = 0; attempt < 256; attempt++) {
+        // Bounded by progress: a fight that kills, an opened door or a shorter route renews it; idle input does not.
+        var budget = new NativeApproachBudget();
+        while (true) {
             await PrepareNativeObjectAsync(main, "Native object approach before planning a walk");
             var snapshot = main.ObservedSnapshot!;
             var player = snapshot.Players.Single();
@@ -397,11 +399,17 @@ public partial class SessionAcceptance
             if (player.LevelId == chest.LevelId && NativeObjectApproachPath.CanInteractFrom(player, geometry,
                     chest, player.PositionX, player.PositionY, pickup, requireVisiblePickup))
                 return;
+            var routeLength = player.LevelId != chest.LevelId ? null : NativeObjectApproachPath.Find(snapshot, geometry, chest, pickup,
+                allowClosedDoors: true, ignoreActors: true, requireVisiblePickup: requireVisiblePickup)?.Count;
+            if (!budget.Next(snapshot, routeLength))
+                throw new InvalidOperationException(budget.Describe(snapshot, chest));
             var path = NativeObjectApproachPath.Find(snapshot, geometry, chest, pickup, preferCover: preferCover,
                 requireVisiblePickup: requireVisiblePickup);
             if (resolveObstruction is not null) {
-                if (await resolveObstruction(path is null))
+                if (await resolveObstruction(path is null)) {
+                    budget.Note(snapshot.Tick, $"resolver at ({player.PositionX},{player.PositionY}) path={(path is null ? "sealed" : "open")}");
                     continue;
+                }
                 // A resolver can await combat and still return false (for example, no actor remains).
                 await WaitForNativeCommandBoundaryAsync(main, "Native object approach after resolving an obstruction");
                 snapshot = main.ObservedSnapshot!;
@@ -420,6 +428,7 @@ public partial class SessionAcceptance
                     && sealedFights < NativeQuestSealedApproachFights
                     && NativeQuestFightBack.SealedTarget(snapshot, geometry, chest, pickup, requireVisiblePickup) is { } sealer) {
                     sealedFights++;
+                    budget.Note(snapshot.Tick, $"sealed fight at ({player.PositionX},{player.PositionY})");
                     GD.Print($"Native L{player.LevelId} quest approach: actors seal the route to ({chest.PositionX},{chest.PositionY}); "
                         + $"fighting at ({player.PositionX},{player.PositionY}), {sealedFights}/{NativeQuestSealedApproachFights}.");
                     await ClearNativeWarriorThreatsAsync(main, player.LevelId, preferredThreat: sealer, adjacentOnly: true, killLimit: 1);
@@ -440,6 +449,7 @@ public partial class SessionAcceptance
             if (nativeQuestTactics && nativeWarriorTiming is null && !nativeCavesCombatRecovery.IsEscaping
                 && questFights < NativeQuestApproachFights && NativeQuestFightBack.Target(snapshot, player) is { } attacker) {
                 questFights++;
+                budget.Note(snapshot.Tick, $"fight back at ({player.PositionX},{player.PositionY})");
                 GD.Print($"Native L{player.LevelId} quest approach: fighting back at ({player.PositionX},{player.PositionY}) before stepping.");
                 // Strike the selector's hostile neighbour, never an adjacent quest talker.
                 await ClearNativeWarriorThreatsAsync(main, player.LevelId, preferredThreat: attacker, adjacentOnly: true, killLimit: 1);
@@ -487,10 +497,20 @@ public partial class SessionAcceptance
             if (NativeObjectApproachPath.RetryRejectedStep(snapshot, main.ObservedSnapshot!, receipt, step.X, step.Y)) {
                 if (++interruptions > 8)
                     throw new NativeObjectApproachUnavailableException($"Native target {chest.EntityId} approach stayed interrupted by combat after 8 retries.");
+                budget.Refused(receipt.AppliedTick, $"{receipt.RejectReason} toward ({step.X},{step.Y})");
                 GD.Print($"Native target {chest.EntityId} approach interrupted by {receipt.RejectReason} at ({step.X},{step.Y}), tick {receipt.AppliedTick}; retry {interruptions}.");
                 await WaitForNativeCommandBoundaryAsync(main, "Interrupted native target approach");
                 if (resolveObstruction is not null) await resolveObstruction(true);
                 continue; // Replan from the fresh snapshot, including the blocking actor's future cell.
+            }
+            if (NativeApproachStep.ReplannableRefusal(receipt, player, main.ObservedSnapshot!.Players.Single())) {
+                // Any other refusal of a step from the living hero on its floor: replan from the fresh snapshot.
+                var refused = main.ObservedSnapshot!.Players.Single();
+                budget.Refused(receipt.AppliedTick, $"{receipt.RejectReason} toward ({step.X},{step.Y}) from ({refused.PositionX},{refused.PositionY})");
+                GD.Print($"Native target {chest.EntityId} step to ({step.X},{step.Y}) refused: {receipt.RejectReason} at "
+                    + $"({refused.PositionX},{refused.PositionY}), tick {receipt.AppliedTick}; replanning ({budget.Refusals} refusals).");
+                await WaitForNativeCommandBoundaryAsync(main, "Refused native target approach step");
+                continue;
             }
             Require(AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt),
                 $"The cardinal native chest approach was rejected: {receipt.Status}/{receipt.RejectReason}; "
@@ -506,6 +526,7 @@ public partial class SessionAcceptance
                         ? NativeObjectApproachPath.UnwalkedStepsExhausted(chest.EntityId, chest.PositionX, chest.PositionY,
                             player.PositionX, player.PositionY, step.X, step.Y, afterSnapshot.Tick, 8)
                         : new NativeObjectApproachUnavailableException($"Native target {chest.EntityId} approach stayed interrupted by combat after 8 retries.");
+                budget.Note(afterSnapshot.Tick, $"hit toward ({step.X},{step.Y}), now ({after.PositionX},{after.PositionY})");
                 GD.Print($"Native target {chest.EntityId} walk to ({step.X},{step.Y}) interrupted by combat at "
                     + $"({after.PositionX},{after.PositionY}), tick {afterSnapshot.Tick}; retry {interruptions}.");
                 if (resolveObstruction is not null) await resolveObstruction(true);
@@ -515,15 +536,26 @@ public partial class SessionAcceptance
             if (after.Life > 0 && after.LevelId == chest.LevelId && (after.PositionX != step.X || after.PositionY != step.Y)
                 && NativeObjectApproachPath.CanInteractFrom(after, geometry, chest, after.PositionX, after.PositionY, pickup, requireVisiblePickup))
                 return;
-            Require(after.LevelId == player.LevelId && after.PositionX == step.X && after.PositionY == step.Y,
-                $"The ordinary native chest approach did not reach its requested adjacent path cell: "
-                    + $"expected ({step.X},{step.Y}), actual ({after.PositionX},{after.PositionY}) from ({player.PositionX},{player.PositionY}), "
-                    + $"life {player.Life}->{after.Life}, target {chest.EntityId}@({chest.PositionX},{chest.PositionY}), tick {afterSnapshot.Tick}.");
+            var outcome = NativeApproachStep.Classify(player, after, step.X, step.Y);
+            Require(outcome != NativeApproachStepOutcome.Fault,
+                $"The ordinary native chest approach left the hero where no native step or hit can: "
+                    + $"expected ({step.X},{step.Y}), actual L{after.LevelId} ({after.PositionX},{after.PositionY}) from L{player.LevelId} "
+                    + $"({player.PositionX},{player.PositionY}), life {player.Life}->{after.Life}, "
+                    + $"target {chest.EntityId}@({chest.PositionX},{chest.PositionY}), tick {afterSnapshot.Tick}.");
+            if (outcome == NativeApproachStepOutcome.Displaced) {
+                if (NativeApproachStep.EndedOnStartTile(player, after) && ++interruptions > 8)
+                    throw NativeObjectApproachPath.UnwalkedStepsExhausted(chest.EntityId, chest.PositionX, chest.PositionY,
+                        player.PositionX, player.PositionY, step.X, step.Y, afterSnapshot.Tick, 8);
+                // qb8 Chamber of Bone: a step west from (45,45) settled at (44,44) while a potion hid the hit. Replan.
+                budget.Note(afterSnapshot.Tick, $"displaced toward ({step.X},{step.Y}) to ({after.PositionX},{after.PositionY})");
+                GD.Print($"Native target {chest.EntityId} step to ({step.X},{step.Y}) settled at ({after.PositionX},{after.PositionY}) "
+                    + $"from ({player.PositionX},{player.PositionY}), tick {afterSnapshot.Tick}; replanning.");
+                continue;
+            }
             interruptions = 0;
             questFights = 0;
             sealedFights = 0;
         }
-        throw new InvalidOperationException("The native target approach exceeded 256 input attempts without arriving.");
     }
 
     /** Whether the client can queue a fresh walk: no command is pending and the last queued one has its receipt. */
