@@ -82,6 +82,8 @@ public partial class HudPresentation
         // CheckLevelButtonUp: releasing inside the button opens the character sheet.
         classicLevelButton.Pressed += OpenNativeCharacterSheet;
         nativePanel.AddChild(classicLevelButton);
+        BuildClassicStash();
+        InstallClassicCursor();
     }
 
     /** OpenCharPanel: shows the character sheet, replacing the quest log. */
@@ -106,11 +108,14 @@ public partial class HudPresentation
     private uint? UpdateClassicHover(WorldPresentation world, Snapshot? snapshot, bool ownsPointer, Vector2 mouse,
         uint? hoverItem, bool labelHover)
     {
+        var player = snapshot?.Players.FirstOrDefault();
+        UpdateClassicStash(player);
+        if (classicCursor.Active) ApplyNativeHeldItem(currentPlayer);
+        ApplyClassicCursorHiding();
         if (!ClassicInterface) {
             ClearClassicPanel(world);
             return hoverItem;
         }
-        var player = snapshot?.Players.FirstOrDefault();
         ObserveClassicShrines(snapshot, player);
         var target = NativeHoverTarget.None;
         if (ownsPointer && player is not null && snapshot is not null) {
@@ -163,9 +168,10 @@ public partial class HudPresentation
     {
         if (externalInfoBoxHover is { } external) return external;
         if (player is null) return null;
-        var panel = ClassicControlInfo(player, GetViewport().GuiGetHoveredControl());
+        var hovered = GetViewport().GuiGetHoveredControl();
+        var panel = ReferenceEquals(hovered, classicStashBoard) ? ClassicStashInfo(player) : ClassicControlInfo(player, hovered);
         // A held item replaces the panel text, as DrawInfoBox runs after CheckPanelInfo.
-        if (player.HeldItem?.State is { } held) return NativeInfoBox.HeldItem(held);
+        if ((player.HeldItem?.State ?? ClassicHeldItem?.State) is { } held) return NativeInfoBox.HeldItem(held);
         if (panel is not null) return panel;
         if (snapshot is null) return null;
         switch (target.Kind) {
@@ -277,6 +283,7 @@ public partial class HudPresentation
     {
         if (!ClassicInterface || classicPainter is null) return;
         classicPainter.Palette = nativePalette;
+        DrawClassicBeltKeys(canvas);
         if (classicLevelButton?.Visible == true)
             classicPainter.DrawText(canvas, NativeLevelButton.Text, NativeLevelButton.TextRect, NativeLevelButton.TextFlags,
                 NativeHudGeometry.PanelWidth, NativeHudGeometry.PanelHeight);

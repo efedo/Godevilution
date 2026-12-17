@@ -65,7 +65,9 @@ public partial class HudPresentation
                 StretchMode = TextureRect.StretchModeEnum.Keep };
             AddChild(heldNativeIcon);
         }
-        var item = NativeItemPresentation.HeldIconState(player, selectedItemReference);
+        // Classic carries its own cursor item; the server's cursor item (split gold) still wins.
+        var item = ClassicInterface ? player?.HeldItem?.State ?? ObserveClassicCursor(player)
+            : NativeItemPresentation.HeldIconState(player, selectedItemReference);
         if (heldNativeNeedsRefresh || !ReferenceEquals(heldNativeState, item)) {
             heldNativeNeedsRefresh = false; heldNativeState = item; heldNativeIcon.Texture = NativeIcon(item);
             if (heldNativeIcon.Texture is { } texture) heldNativeIcon.Size = texture.GetSize();

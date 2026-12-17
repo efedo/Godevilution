@@ -549,6 +549,7 @@ public partial class HudPresentation : CanvasLayer
 
         var connected = client?.IsConnected == true;
         ApplyCombatBeltQuickUse(player, connected);
+        ApplyClassicCursorHiding();
         restartTown.Visible = player?.Life == 0;
         restartTown.Disabled = !connected || !AuthoritativeDeathRecoveryRules.CanRequestTownRestart(player);
         ApplyRoutes(model.VisibleWarpTriggers, connected && player is { Life: > 0 });

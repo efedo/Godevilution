@@ -195,6 +195,7 @@ public partial class HudPresentation
         if (sidePanel!.Visible) HideNativeSidePanel();
         var inventory = ReferenceEquals(sheet, nativeInventorySheet);
         if (!inventory) {
+            CloseClassicStash();
             nativeInventoryDrag = null;
             CloseNativeGoldSplit();
         }
@@ -208,6 +209,8 @@ public partial class HudPresentation
 
     private void HideNativeRightPanel()
     {
+        // CloseInventory closes the stash too.
+        CloseClassicStash();
         if (nativeRightPanel?.Visible != true) return;
         nativeRightPanel.Hide();
         nativeInventoryDrag = null;
@@ -245,6 +248,7 @@ public partial class HudPresentation
 
     private void ToggleNativeLeftSheet(Control sheet)
     {
+        CloseClassicStash();
         var opening = nativeLeftPanel!.Visible == false || !sheet.Visible;
         nativeCharacterSheet!.Visible = ReferenceEquals(sheet, nativeCharacterSheet);
         nativeQuestLog!.Visible = ReferenceEquals(sheet, nativeQuestLog);
@@ -354,7 +358,7 @@ public partial class HudPresentation
         if (NativeTownStorePresentation.ShowAdmittedStore(nativeStoreReady, service.StoreId, nativeStoreId,
                 NativeTownStoreOpen, sidePanel!.Visible)) {
             ShowNativeStore(service.StoreId);
-        } else if (service != nativeService && service.Page is { } page
+        } else if (service != nativeService && service.Page is { } page && !(ClassicInterface && page == 3)
             && (page != 2 || sidePanel.Visible || currentClientConnected && player?.LevelId != 0)) {
             OpenNativeHudPage(page);
         }

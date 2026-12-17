@@ -55,7 +55,8 @@ public partial class HudPresentation
 
     private Variant BeginNativeInventoryDrag(Button button, PlayerItemLocation location, uint slot)
     {
-        if (!currentClientConnected || NativeInventoryToolActive || currentPlayer is not { } player) return default;
+        // Classic lifts items with a click instead (HudPresentation.ClassicCursor.cs).
+        if (!currentClientConnected || ClassicInterface || NativeInventoryToolActive || currentPlayer is not { } player) return default;
         var index = location == PlayerItemLocation.Inventory ? inventoryLayout.Occupants[(int)slot] : (int)slot;
         if (index < 0 || NativeInventoryDrag.Begin(player, location, (uint)index) is not { } drag) return default;
         var item = location == PlayerItemLocation.Inventory ? player.Inventory[index].State

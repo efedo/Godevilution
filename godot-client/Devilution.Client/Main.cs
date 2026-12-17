@@ -246,6 +246,7 @@ public partial class Main : Node2D
         hud = new HudPresentation();
         AddChild(hud);
         WireNativeHudCommands(hud);
+        WireClassicCursor(hud);
         AddChild(screenBrightness);
         LoadClientOptions();
         InstallNativeAudio();
@@ -666,6 +667,11 @@ public partial class Main : Node2D
     private void HandlePrimaryWorldClick(Vector2 pointer, Vector2I target, bool walkOnEmpty)
     {
         var player = model.Snapshot?.Players.FirstOrDefault();
+        // Classic: TryDropItem puts the cursor item next to the player, wherever the click landed.
+        if (ClassicInterface && (player?.HeldItem is not null ? DropClassicServerHeldItem(player) : hud?.TryClassicWorldDrop() == true)) {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (player?.HeldItem is not null) {
             Queue(new Command {
                 DropHeldItemRequested = new DropHeldItemRequested {

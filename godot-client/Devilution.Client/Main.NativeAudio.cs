@@ -142,6 +142,7 @@ public partial class Main
     partial void ObserveNativeAudioReceipt(CommandResult receipt, bool retryPending)
     {
         ResetNativeAudioForSession();
+        if (!retryPending) hud?.ObserveClassicItemReceipt(receipt);
         musicTravel.Complete(receipt, retryPending);
         screenTravel.Complete(receipt, retryPending);
         if (inventoryCues.Complete(receipt, options.ItemPickupSound) is { } cue) Audio.PlayInterface(cue.Id, cue.AutoEquip);
@@ -151,6 +152,7 @@ public partial class Main
     {
         ResetNativeAudioForSession();
         inventoryCues.Retry(previousSequence, nextSequence);
+        hud?.RetryClassicItemCommand(previousSequence, nextSequence);
         musicTravel.Retry(previousSequence, nextSequence);
         screenTravel.Retry(previousSequence, nextSequence);
     }

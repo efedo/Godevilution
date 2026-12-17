@@ -10,12 +10,10 @@ namespace Devilution.Client;
  */
 public partial class WorldPresentation
 {
-    private const int HoverMaskCacheLimit = 32, HoverAtlasCacheLimit = 4;
     private NativeHoverTarget nativeHoverOutline = NativeHoverTarget.None;
     private Color nativeHoverOutlineColor;
     private (Texture2D Texture, Rect2 Destination, Rect2 Source)? nativeHoverSprite;
-    private readonly Dictionary<(ulong Texture, Rect2 Source), ImageTexture> hoverMasks = [];
-    private readonly Dictionary<ulong, Image> hoverAtlases = [];
+    private readonly NativeHoverMaskCache<ImageTexture> hoverMasks = new();
 
     internal NativeHoverTarget NativeHoverOutline => nativeHoverOutline;
 
@@ -48,34 +46,43 @@ public partial class WorldPresentation
 
     private ImageTexture? HoverMask(Texture2D texture, Rect2 source)
     {
-        var diffuse = texture is CanvasTexture { DiffuseTexture: { } inner } ? inner : texture;
-        var key = (diffuse.GetRid().Id, source);
-        if (hoverMasks.TryGetValue(key, out var cached)) return cached;
-        if (!hoverAtlases.TryGetValue(key.Id, out var atlas)) {
-            if (hoverAtlases.Count >= HoverAtlasCacheLimit) hoverAtlases.Clear();
-            atlas = diffuse.GetImage();
-            if (atlas is null) return null;
-            if (atlas.IsCompressed()) atlas.Decompress();
-            atlas.Convert(Image.Format.Rgba8);
-            hoverAtlases[key.Id] = atlas;
-        }
+        var canvas = texture as CanvasTexture;
+        var diffuse = canvas is { DiffuseTexture: { } inner } ? inner : texture;
+        var id = diffuse.GetRid().Id;
         var region = new Rect2I((Vector2I)source.Position, (Vector2I)source.Size);
-        if (!new Rect2I(Vector2I.Zero, atlas.GetSize()).Encloses(region)) return null;
-        using var part = atlas.GetRegion(region);
-        var rgba = part.GetData();
-        var opacity = new byte[region.Size.X * region.Size.Y];
-        for (var i = 0; i < opacity.Length; i++) opacity[i] = rgba[i * 4 + 3];
-        var outline = NativeItemOutlineRaster.Mask(opacity, opacity, region.Size.X, region.Size.Y);
+        if (hoverMasks.TryGet(id, region.Position.X, region.Position.Y, region.Size.X, region.Size.Y, out var cached)) return cached;
+        if (!hoverMasks.HasAtlas(id) && !KeepHoverAtlas(id, diffuse, canvas?.SpecularTexture)) return null;
+        if (hoverMasks.Outline(id, region.Position.X, region.Position.Y, region.Size.X, region.Size.Y) is not { } outline) return null;
         var pixels = new byte[outline.Length * 4];
-        for (var i = 0; i < outline.Length; i++) {
-            if (outline[i] == 0) continue;
-            pixels[i * 4] = pixels[i * 4 + 1] = pixels[i * 4 + 2] = 255;
-            pixels[i * 4 + 3] = 255;
-        }
+        for (var i = 0; i < outline.Length; i++)
+            if (outline[i] != 0) pixels[i * 4] = pixels[i * 4 + 1] = pixels[i * 4 + 2] = pixels[i * 4 + 3] = 255;
         using var image = Image.CreateFromData(region.Size.X + 2, region.Size.Y + 2, false, Image.Format.Rgba8, pixels);
-        if (hoverMasks.Count >= HoverMaskCacheLimit) hoverMasks.Clear();
         var mask = ImageTexture.CreateFromImage(image);
-        hoverMasks[key] = mask;
+        hoverMasks.Add(id, region.Position.X, region.Position.Y, region.Size.X, region.Size.Y, mask);
         return mask;
+    }
+
+    /** Reads the atlas back once, keeps its visibility bytes and drops the images (index 0 is skipped when known). */
+    private bool KeepHoverAtlas(ulong id, Texture2D diffuse, Texture2D? indexTexture)
+    {
+        using var atlas = diffuse.GetImage();
+        if (atlas is null) return false;
+        if (atlas.IsCompressed()) atlas.Decompress();
+        atlas.Convert(Image.Format.Rgba8);
+        var size = atlas.GetSize();
+        var rgba = atlas.GetData();
+        var alpha = new byte[size.X * size.Y];
+        for (var i = 0; i < alpha.Length; i++) alpha[i] = rgba[i * 4 + 3];
+        byte[] indices = [];
+        if (indexTexture?.GetImage() is { } indexImage) {
+            using (indexImage) {
+                if (indexImage.GetSize() == size) {
+                    indexImage.Convert(Image.Format.R8);
+                    indices = indexImage.GetData();
+                }
+            }
+        }
+        hoverMasks.SetAtlas(id, size.X, size.Y, alpha, indices);
+        return true;
     }
 }

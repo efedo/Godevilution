@@ -52,6 +52,9 @@ namespace Devilution.Client
         private readonly Godot.Control nativePanel = new();
         private readonly Godot.Control nativeLootCanvas = new();
         private void AddChild(Godot.TextureRect child) { }
+        // The headless fixture models the Debug interface; the Classic cursor has its own tests.
+        private bool ClassicInterface => false;
+        private ItemStateSnapshot? ObserveClassicCursor(PlayerSnapshot? player) => null;
         internal void BindHeadlessNativeIcons(NativeSpriteCatalog? catalog, string? hash, uint level)
         {
             nativeItemIcons.Catalog = catalog;

@@ -40,7 +40,7 @@ public partial class HudPresentation
 
     private void HandleNativeInventoryPointer(Button control, int cell, InputEvent input)
     {
-        if (input is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right }
+        if (input is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } || ClassicCursorActive
             || !currentClientConnected || currentPlayer is not { Life: > 0, HeldItem: null } player
             || cell < 0 || cell >= inventoryLayout.Occupants.Count) return;
         var index = inventoryLayout.Occupants[cell];
@@ -52,7 +52,7 @@ public partial class HudPresentation
 
     private void HandleNativeBeltPointer(Button control, InputEvent input)
     {
-        if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right }
+        if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } && !ClassicCursorActive
             && UseNativeBeltSlot((uint)combatBeltQuickUseButtons.IndexOf(control))) control.AcceptEvent();
     }
 

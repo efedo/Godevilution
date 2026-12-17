@@ -40,6 +40,8 @@ public partial class HudPresentation
 
     private bool UseNativeBeltSlot(uint slot)
     {
+        // UseInvItem returns at once while the cursor carries an item.
+        if (ClassicCursorActive) return true;
         if (!CanInteractWithBelt(slot) || currentPlayer is not { HeldItem: null } player) return false;
         var entry = player.Belt.FirstOrDefault(item => item.Slot == slot);
         if (entry?.State is not { } item) return false;
