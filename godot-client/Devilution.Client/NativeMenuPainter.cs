@@ -105,10 +105,11 @@ internal sealed class NativeMenuPainter
         var run = runs.Layout(text, rect, flags, Metrics(size), surfaceWidth, surfaceHeight, spacing, lineHeight,
             cursorPosition, highlightBegin, highlightEnd, FrameSize(NativeMenuArt.PentSpn2, 0).Width);
         var translation = NativeUiFonts.Translation(flags, InGame);
+        var outlined = (flags & NativeUiFlags.Outlined) != 0;
         foreach (var highlight in run.Highlights)
             Fill(canvas, Clip(highlight, run), NativeMenuEdit.HighlightColor);
         foreach (var glyph in run.Glyphs)
-            DrawGlyph(canvas, size, glyph.Codepoint, glyph.X, glyph.Y, translation, run);
+            DrawGlyph(canvas, size, glyph.Codepoint, glyph.X, glyph.Y, translation, run, outlined);
         if (run.Caret is { } caret && NativeMenuAnimation.CaretVisible(ticks))
             DrawGlyph(canvas, size, '|', caret.X, caret.Y, translation, run);
         if (run.PentaCursor is { } pent) {
@@ -120,10 +121,29 @@ internal sealed class NativeMenuPainter
         return run;
     }
 
-    private void DrawGlyph(CanvasItem canvas, int size, int codepoint, int x, int y, string? translation, NativeUiTextRun run)
+    private void DrawGlyph(CanvasItem canvas, int size, int codepoint, int x, int y, string? translation, NativeUiTextRun run,
+        bool outlined = false)
     {
         if (glyphs.Glyph(size, codepoint) is not { } glyph || glyph.Size.Width == 0) return;
+        if (outlined) DrawOutline(canvas, glyph.Sheet, glyph.Frame, x, y, run.ClipRight, run.ClipBottom);
         DrawSprite(canvas, glyph.Sheet, glyph.Frame, x, y, translation, run.ClipRight, run.ClipBottom);
+    }
+
+    private static readonly (int X, int Y)[] OutlineOffsets = [(-1, 0), (1, 0), (0, -1), (0, 1)];
+
+    /** DrawFont's ClxDrawOutlineSkipColorZero: colour 0 on the four neighbours of every pixel not of index 0. */
+    private void DrawOutline(CanvasItem canvas, string sheet, int frame, int x, int y, int clipRight, int clipBottom)
+    {
+        if (!assets.TryGetFrame(sheet, frame, out var texture, out var region, Palette, null, skipIndexZero: true)) return;
+        var color = assets.PaletteColor(Palette, 0);
+        foreach (var (dx, dy) in OutlineOffsets) {
+            var width = Math.Min(region.Size.X, clipRight - (x + dx));
+            var height = Math.Min(region.Size.Y, clipBottom - (y + dy));
+            if (width <= 0 || height <= 0) continue;
+            // Modulating by the colour paints every opaque texel in it; palette entry 0 is black.
+            canvas.DrawTextureRectRegion(texture, new Rect2(x + dx, y + dy, width, height),
+                new Rect2(region.Position, new Vector2(width, height)), color);
+        }
     }
 
     private static NativeUiRect Clip(NativeUiRect rect, NativeUiTextRun run)

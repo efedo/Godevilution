@@ -631,7 +631,7 @@ public partial class Main : Node2D
                 GetViewport().SetInputAsHandled();
                 return;
             }
-            if (hud?.HandleNativeMapWheel(mouse) == true) {
+            if (hud?.HandleNativeMapWheel(mouse) == true || HandleNativeQuickSpellWheel(mouse)) {
                 GetViewport().SetInputAsHandled();
                 return;
             }

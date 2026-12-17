@@ -83,6 +83,11 @@ public partial class Main
 
     private bool HandleGameBack()
     {
+        // PressEscKey clears SpellSelectFlag and closes the panels in the same press.
+        if (hud?.CloseNativeSpeedbook() == true) {
+            hud.DismissNativeHud();
+            return true;
+        }
         if (routeTravel.Active || interactionTravel.Active) CancelTravel();
         else if (ConfirmTownRestart()) return true;
         else if (TryDisarmPointerSpell()) return true;
@@ -164,9 +169,9 @@ public partial class Main
         return distance < int.MaxValue;
     }
 
-    private void UseQuickSpell(int slot, bool controller)
+    private NativeSpellHotkeys CurrentQuickSpells(out string? key)
     {
-        var key = persistentOptions && client is { } active
+        key = persistentOptions && client is { } active
             ? NativeSpellHotkeys.SettingsKey(activeMenuHero?.Id, activeConnectionOptions?.Host,
                 activeConnectionOptions?.Port ?? 0, active.SessionToken)
             : null;
@@ -175,9 +180,23 @@ public partial class Main
             quickSpellSettingsKey = key;
             quickSpells = ReadSpellHotkeys(key);
         }
+        return quickSpells;
+    }
 
+    private void UseQuickSpell(int slot, bool controller)
+    {
+        CurrentQuickSpells(out var key);
         var sources = frameSpellSources.GetSources(model.Snapshot);
-        if (hud?.NativeSpellSelectionOpen == true) {
+        if (hud?.NativeSpeedbookOpen == true) {
+            // The QuickSpell action while SpellSelectFlag is set: SetSpeedSpell on the hovered icon only.
+            if (hud.NativeSpeedbookSelection is { } hovered) {
+                quickSpells.SetSpeedSpell(slot, hovered.SpellId, hovered.Kind);
+                if (key is not null) {
+                    changedSpellHotkeys[key] = quickSpells;
+                    optionsSaveDelay = 0.25;
+                }
+            }
+        } else if (hud?.NativeSpellSelectionOpen == true) {
             if (AuthoritativeSpellSourceSelector.Select(sources, selectedSpellSourceKey) is { } selected) {
                 if (quickSpells.Assign(slot, selected) && key is not null) {
                     changedSpellHotkeys[key] = quickSpells;

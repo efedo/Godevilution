@@ -23,7 +23,9 @@ public partial class Main
             if (sessionMenus is not null) OpenGameMenu();
             else OpenOptionsPanel();
         };
-        presentation.NativeSpeedbookRequested += ToggleNativeSpeedbook;
+        presentation.NativeSpeedbookRequested += () => ToggleNativeSpeedbook(closePanels: false);
+        presentation.NativeSpeedbookHotkeyName = SpeedbookHotkeyName;
+        presentation.NativeQuickSpellCycleRequested += CycleNativeQuickSpell;
     }
 
     private void ApplyInterface(ClientOptions? before)
@@ -60,9 +62,6 @@ public partial class Main
         default: return false;
         }
     }
-
-    // Placeholder: the speedbook (spell_list.cpp DoSpeedBook) is batch C3.
-    private void ToggleNativeSpeedbook() { }
 
     /**
      * P and Pause in Classic single player: the host's session pause freezes the world, as PauseMode stops the game

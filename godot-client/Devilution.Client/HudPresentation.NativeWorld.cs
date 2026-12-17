@@ -148,6 +148,7 @@ public partial class HudPresentation
     internal void ClosePanelsForHelp()
     {
         if (!HasNativeHud) return;
+        CloseNativeSpeedbook();
         TryDismissNativeDialogue();
         if (nativeTownStore?.Visible == true) DismissNativeTownStore();
         HideNativeRightPanel();
@@ -185,6 +186,7 @@ public partial class HudPresentation
         case ClientAction.Chat: ActivateNativePanelButton(6); return true;
         case ClientAction.GroundLabels: return TryToggleGroundLabels(shift);
         case ClientAction.HidePanels:
+            CloseNativeSpeedbook();
             if (nativeMap.Open) { nativeMap.Close(); nativeMapCanvas!.Hide(); }
             if (nativeTownStore?.Visible == true) DismissNativeTownStore();
             HideNativeRightPanel();

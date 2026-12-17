@@ -26,7 +26,7 @@ public partial class HudPresentation
     /** True when the session is multiplayer; the talk and friendly-mode buttons only exist there. */
     internal bool MultiplayerSession { get; set; }
     /** SpellSelectFlag: the speedbook is open. It hides the level-up button and the panel hover text. */
-    internal bool SpeedbookOpen { get; set; }
+    internal bool SpeedbookOpen => NativeSpeedbookOpen;
     internal NativeHoverTarget ClassicHoverTarget => classicHover;
     internal NativeInfoBoxText? ClassicInfoBox => classicInfo;
     internal bool ClassicPauseShown => classicPaused;

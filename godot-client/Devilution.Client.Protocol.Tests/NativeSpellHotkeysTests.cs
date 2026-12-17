@@ -78,4 +78,59 @@ public sealed class NativeSpellHotkeysTests
             _ => throw new InvalidOperationException());
         return result;
     }
+    [Fact]
+    public void SetSpeedSpellAssignsMovesAndUnsetsLikeTheSpeedbook()
+    {
+        var hotkeys = new NativeSpellHotkeys();
+        hotkeys.SetSpeedSpell(0, 2, CastSourceKind.MemorizedSpell);
+        Assert.Equal((2u, CastSourceKind.MemorizedSpell), hotkeys[0]);
+        Assert.Equal(0, hotkeys.SlotOf(2, CastSourceKind.MemorizedSpell));
+        Assert.Equal(-1, hotkeys.SlotOf(2, CastSourceKind.ConsumableItem));
+
+        // The same spell of another type is a separate hotkey; the same spell and type moves.
+        hotkeys.SetSpeedSpell(1, 2, CastSourceKind.ConsumableItem);
+        hotkeys.SetSpeedSpell(3, 2, CastSourceKind.MemorizedSpell);
+        Assert.Equal(0u, hotkeys[0].SpellId);
+        Assert.Equal(3, hotkeys.SlotOf(2, CastSourceKind.MemorizedSpell));
+        Assert.Equal(1, hotkeys.SlotOf(2, CastSourceKind.ConsumableItem));
+
+        // Assigning a slot its own spell again unsets it.
+        hotkeys.SetSpeedSpell(3, 2, CastSourceKind.MemorizedSpell);
+        Assert.Equal(-1, hotkeys.SlotOf(2, CastSourceKind.MemorizedSpell));
+        Assert.Equal(0u, hotkeys[3].SpellId);
+
+        // Replacing a slot drops its previous spell.
+        hotkeys.SetSpeedSpell(1, 7, CastSourceKind.ConsumableItem);
+        Assert.Equal(-1, hotkeys.SlotOf(2, CastSourceKind.ConsumableItem));
+        Assert.Equal(-1, hotkeys.SlotOf(0, CastSourceKind.Unspecified));
+    }
+
+    [Theory]
+    [InlineData(true, 1u, 5)]   // the readied spell's slot advances to the next valid one
+    [InlineData(false, 1u, 9)]  // and goes back, wrapping
+    [InlineData(true, 2u, 1)]   // the last valid slot wraps to the first
+    [InlineData(false, 2u, 5)]
+    [InlineData(true, 4u, 1)]   // not on a hotkey: the first valid slot
+    [InlineData(false, 4u, 9)]  // or the last
+    public void CycleSkipsInvalidSlotsAndWrapsLikeCycleSpellHotkeys(bool next, uint readied, int expected)
+    {
+        var hotkeys = new NativeSpellHotkeys();
+        hotkeys.SetSpeedSpell(9, 2, CastSourceKind.MemorizedSpell);
+        hotkeys.SetSpeedSpell(5, 3, CastSourceKind.MemorizedSpell);
+        hotkeys.SetSpeedSpell(1, 1, CastSourceKind.MemorizedSpell);
+        hotkeys.SetSpeedSpell(7, 6, CastSourceKind.MemorizedSpell); // no longer known
+
+        var slot = hotkeys.Cycle(next, (spell, _) => spell != 6, readied, CastSourceKind.MemorizedSpell);
+
+        Assert.Equal(expected, slot);
+    }
+
+    [Fact]
+    public void CycleWithoutValidHotkeysDoesNothing()
+    {
+        var hotkeys = new NativeSpellHotkeys();
+        Assert.Equal(-1, hotkeys.Cycle(true, (_, _) => true, 0, CastSourceKind.Unspecified));
+        hotkeys.SetSpeedSpell(0, 2, CastSourceKind.ConsumableItem);
+        Assert.Equal(-1, hotkeys.Cycle(true, (_, _) => false, 0, CastSourceKind.Unspecified));
+    }
 }
