@@ -23,6 +23,7 @@ public partial class SessionAcceptance
         var current = "initialize";
         var inGame = false;
         string? failure = null;
+        var failed = false;
 
         void Summary()
         {
@@ -420,13 +421,15 @@ public partial class SessionAcceptance
             GD.Print("Classic capture passed.");
         } catch (Exception error) {
             failure ??= error.Message;
+            failed = true;
             Summary();
             throw;
         } finally {
             // A failed stage may leave a game running; the owned roster host always needs its normal exit.
+            // A cleanup error only fails a run that otherwise passed in game; it never replaces the original failure.
             if (main is not null) {
                 try { await main.CleanupPresentationCaptureAsync(); }
-                catch (Exception cleanup) when (!inGame) { GD.Print($"Classic capture cleanup: {cleanup.Message}"); }
+                catch (Exception cleanup) when (failed || !inGame) { GD.Print($"Classic capture cleanup: {cleanup.Message}"); }
             }
         }
     }

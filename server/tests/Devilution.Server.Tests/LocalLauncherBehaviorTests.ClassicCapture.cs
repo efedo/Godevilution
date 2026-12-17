@@ -100,6 +100,17 @@ public sealed partial class LocalLauncherBehaviorTests
             if (-not $launcherText.Contains("if (`$classicCapture) { 'Classic' } else { 'Debug' }")) {
                 throw 'Only the Classic capture may ask the acceptance client for Classic.'
             }
+            # The evidence check refuses a manifest whose run failed, even when screens were saved.
+            $evidenceCheck = $launcherAst.FindAll({ param($node)
+                $node -is [System.Management.Automation.Language.IfStatementAst] -and
+                $node.Extent.Text.StartsWith('if (-not $evidence.Passed') -and
+                $node.Extent.Text.Contains("throw 'Classic capture did not record") }, $true) | Select-Object -First 1
+            if ($null -eq $evidenceCheck) { throw 'The Classic evidence check is missing.' }
+            $evidence = [pscustomobject]@{ Passed = $true; Visible = $true; Interface = 'Classic'; Shots = @('main-menu') }
+            . ([scriptblock]::Create($evidenceCheck.Extent.Text))
+            $evidence.Passed = $false
+            try { . ([scriptblock]::Create($evidenceCheck.Extent.Text)); throw 'Accepted a failed run.' }
+            catch { if ($_.Exception.Message -eq 'Accepted a failed run.') { throw } }
             'PASS'
             """);
         Assert.Contains("PASS", RunGuard(script), StringComparison.Ordinal);

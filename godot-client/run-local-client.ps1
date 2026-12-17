@@ -1858,7 +1858,7 @@ try {
         }
         if ($classicCapture) {
             # The Classic capture's manifest lists every screen; skipped optional screens carry their reason.
-            if (-not $evidence.Visible -or $evidence.Interface -ne 'Classic' -or -not $evidence.Shots) {
+            if (-not $evidence.Passed -or -not $evidence.Visible -or $evidence.Interface -ne 'Classic' -or -not $evidence.Shots) {
                 throw 'Classic capture did not record its Classic screens.'
             }
         } elseif ($presentationCapture) {

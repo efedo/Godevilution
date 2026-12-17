@@ -22,7 +22,11 @@ internal static class NativeStoreLists
             .Select(offer => new NativeStoreItem(player is null ? offer.State : WithStatFlag(offer.State, player), offer.Price,
                 offer.StoreSlot, OfferId: offer.HasOfferId ? offer.OfferId : null)).ToList();
 
-    /** Player::CanUseItem: current Strength, Magic and Dexterity meet the item's minimums. */
+    /**
+     * Player::CanUseItem: current Strength, Magic and Dexterity meet the item's minimums. Its IsItemValid gate (the
+     * multiplayer check of an item's creation flags, validation.cpp) is omitted: the authoritative host creates the
+     * stock, so there is no peer-made item to reject.
+     */
     internal static bool CanUseItem(PlayerSnapshot player, ItemStateSnapshot item)
         => (player.Attributes?.Strength?.Current ?? 0) >= item.MinimumStrength
             && (player.Attributes?.Magic?.Current ?? 0) >= item.MinimumMagic
