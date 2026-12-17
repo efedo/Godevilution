@@ -32,7 +32,15 @@ internal sealed partial class NativeGameMenuCanvas : Control
     internal void UseAssets(NativeUiAssets assets) => painter = new NativeMenuPainter(assets) { InGame = true };
 
     /** gmenu_set_items with the level palette. Throws when the pack lacks gmenu art. */
-    public void SetItems(IReadOnlyList<NativeGameMenuItem>? items, string palette, int screenWidth, int mainPanelY)
+    public void SetItems(IReadOnlyList<NativeGameMenuItem>? items, string palette, int screenWidth, int mainPanelY,
+        Action? currentOption = null)
+    {
+        Prepare(palette, screenWidth, mainPanelY);
+        menu.SetItems(items, currentOption);
+    }
+
+    /** The surface for gmenu_set_items: art check, palette and size; the owner then sets the items on Menu. */
+    public void Prepare(string palette, int screenWidth, int mainPanelY)
     {
         if (menu is null) _Ready();
         painter.RequireArt(NativeMenuArt.MissingGameMenu(painter.FrameCount));
@@ -40,7 +48,6 @@ internal sealed partial class NativeGameMenuCanvas : Control
         menu.ScreenWidth = screenWidth;
         menu.MainPanelY = mainPanelY;
         logoClock.Reset();
-        menu.SetItems(items);
         Size = new(screenWidth, NativeMenuCanvasLayout.Height);
         QueueRedraw();
     }
@@ -63,6 +70,7 @@ internal sealed partial class NativeGameMenuCanvas : Control
             painter.DrawText(this, PauseText, menu.PauseRect, NativeGameMenu.PauseFlags, menu.ScreenWidth,
                 NativeMenuCanvasLayout.Height, NativeGameMenu.TextSpacing, ticks: ticks);
         if (!menu.IsActive) return;
+        menu.Refresh();
         var logoFrame = logoClock.Advance(ticks, painter.FrameCount(NativeGameMenu.LogoSheet));
         var (logoWidth, _) = painter.FrameSize(NativeGameMenu.LogoSheet, logoFrame);
         painter.DrawClx(this, NativeGameMenu.LogoSheet, logoFrame, menu.Logo(logoWidth));
@@ -87,7 +95,8 @@ internal sealed partial class NativeGameMenuCanvas : Control
     /** Returns true when the menu consumed the event. Mouse positions are local to this control. */
     public bool HandleInput(InputEvent input)
     {
-        if (menu is null) return false;
+        // The owner's layer can hide without clearing Visible here, so check the whole tree.
+        if (menu is null || !IsVisibleInTree()) return false;
         switch (input) {
         case InputEventKey { Pressed: true } key:
             return menu.PressKey(key.Keycode switch {

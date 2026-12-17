@@ -25,7 +25,10 @@ public partial class Main
     /** Renders the page natively in Classic; false leaves it to the Debug panel. */
     private bool RenderClassicSessionMenu(SessionMenuPresentation view, LocalHeroRoster roster, string? message)
     {
-        if (!ClassicInterface || classicMenuArtMissing) return false;
+        if (!ClassicInterface || classicMenuArtMissing) {
+            classicSettings = null;
+            return false;
+        }
         // A resumable direct session is offered by the Debug panel until the multiplayer screens land.
         if (menuFlow.Page == SessionMenuPage.Main && menuFlow.DirectConnection?.ResumeToken.Length > 0) return false;
         var singlePlayer = menuFlow.Mode == GameMode.SinglePlayer;
@@ -36,6 +39,11 @@ public partial class Main
         canvas.InterfaceCue = PlayInterfaceCue;
         try {
             switch (menuFlow.Page) {
+            case SessionMenuPage.Main when classicSettings is not null:
+                // The settings menu is not the main menu: no attract timeout.
+                view.AtMain = false;
+                OpenClassicSettingsScreen(canvas);
+                break;
             case SessionMenuPage.Main: OpenClassicMainMenu(canvas); break;
             case SessionMenuPage.Heroes: OpenClassicHeroList(canvas, roster); break;
             case SessionMenuPage.CreateHero:
@@ -89,7 +97,7 @@ public partial class Main
             ChooseMenuMode(GameMode.SinglePlayer);
             break;
         case NativeMainMenuChoice.MultiPlayer: ChooseMenuMode(GameMode.Multiplayer); break;
-        case NativeMainMenuChoice.Settings: OpenMenuOptions(); break;
+        case NativeMainMenuChoice.Settings: OpenClassicSettings(); break;
         case NativeMainMenuChoice.ReplayIntro:
             var intro = NativeMoviePrograms.Attract;
             _ = PlayMovie(intro.Id, intro.UserCanClose);
@@ -97,10 +105,7 @@ public partial class Main
         case NativeMainMenuChoice.ShowCredits: nativeMenuScreen?.Open(NativeMenuScreen.Credits); break;
         case NativeMainMenuChoice.ExitDiablo:
             // MAINMENU_EXIT_DIABLO quits without a confirmation.
-            RunMenuOperation(async () => {
-                if (client is not null || cleanupClient is not null) await ExitCurrentGameAsync();
-                GetTree().Quit();
-            });
+            RunMenuOperation(QuitGameAsync);
             break;
         }
     }

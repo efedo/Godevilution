@@ -48,7 +48,7 @@ public partial class Main
             }
             if (@event is InputEventMouse mouse)
                 lastPointerPosition = mouse.Position;
-            if (HandleClassicWheel(@event)) {
+            if (HandleClassicGameMenuInput(@event) || HandleClassicWheel(@event)) {
                 GetViewport().SetInputAsHandled();
                 return;
             }

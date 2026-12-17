@@ -113,8 +113,7 @@ internal sealed partial class ClientBindingsPresentation : CanvasLayer
         GetViewport().SetInputAsHandled();
 
         if (device == ClientInputDevice.Keyboard && input is InputEventKey { Pressed: true, Echo: false } key) {
-            var code = key.Keycode;
-            var name = code is >= Key.Key0 and <= Key.Key9 ? ((char)code).ToString() : code.ToString();
+            var name = GodotClientBindings.KeyName(key.Keycode);
             if (ClientBindings.ValidKey(device, name)) Bind(action, new(name));
             else status.Text = "That key is reserved or unsupported. Press a different key.";
         }

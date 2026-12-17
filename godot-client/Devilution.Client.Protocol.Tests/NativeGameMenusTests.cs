@@ -1,0 +1,240 @@
+using Devilution.Client.PresentationAssets;
+using Devilution.Protocol;
+using Xunit;
+
+namespace Devilution.Client.Protocol.Tests;
+
+/** The original gamemenu.cpp: the menus, their enable rules, the Options sliders and save-on-close. */
+public sealed class NativeGameMenusTests
+{
+    private sealed class Session
+    {
+        public bool Multiplayer, ValidSave = true, Living = true, Dead, EmptyCursor = true, Sound = true, SpeedEditable = true;
+        public uint Speed = GameSpeedLimits.Minimum;
+        public ClientOptions Options = new();
+        public readonly List<string> Events = [];
+        public int Saves;
+
+        public NativeGameMenus Build(NativeGameMenu menu)
+        {
+            menu.OptionsSaved = () => Saves++;
+            return new(menu, new NativeGameMenuHost {
+                Multiplayer = () => Multiplayer, ValidSave = () => ValidSave, Living = () => Living, Dead = () => Dead,
+                EmptyCursor = () => EmptyCursor, SoundAvailable = () => Sound,
+                Options = () => Options, SetOptions = value => Options = value.Normalize(),
+                Speed = () => (SpeedEditable, Speed), SetSpeed = value => { Speed = value; Events.Add($"speed {value}"); },
+                Save = () => Events.Add("save"), Load = () => Events.Add("load"),
+                NewGame = () => Events.Add("new"), RestartInTown = () => Events.Add("retown"), Quit = () => Events.Add("quit"),
+                Cue = cue => Events.Add(cue.ToString()),
+            });
+        }
+    }
+
+    private static NativeGameMenu Menu() => new(text => text.Length * 10);
+
+    [Fact]
+    public void SinglePlayerMenuIsNativeAndRefreshesItsRulesOnEveryDraw()
+    {
+        var session = new Session { ValidSave = false };
+        var menu = Menu();
+        var menus = session.Build(menu);
+        menus.On();
+
+        Assert.Equal(["Save Game", "Options", "New Game", "Load Game", "Quit Diablo"], menu.Items.Select(item => item.Text));
+        Assert.False(menu.Items[3].Enabled); // gbValidSaveFile
+        Assert.True(menu.Items[0].Enabled);
+        Assert.Equal(0, menu.Current); // from the last item down to the first enabled one
+        menu.PressKey(NativeGameMenuKey.Return);
+        Assert.Equal(["save"], session.Events);
+
+        session.ValidSave = true;
+        session.Living = false;
+        menu.Refresh(); // gmenu_draw calls the update function
+        Assert.True(menu.Items[3].Enabled);
+        Assert.False(menu.Items[0].Enabled);
+        Assert.All(menu.Items.Where(item => item.Text != "Save Game"), item => Assert.True(item.Enabled));
+
+        session.Living = true;
+        session.EmptyCursor = false; // an item on the cursor
+        menu.Refresh();
+        Assert.False(menu.Items[0].Enabled);
+
+        menu.PressKey(NativeGameMenuKey.Down);
+        menu.PressKey(NativeGameMenuKey.Down);
+        menu.PressKey(NativeGameMenuKey.Return);
+        Assert.Equal(["save", "new"], session.Events);
+    }
+
+    [Fact]
+    public void MultiplayerRestartInTownIsEnabledOnlyWhileDead()
+    {
+        var session = new Session { Multiplayer = true };
+        var menu = Menu();
+        session.Build(menu).On();
+
+        Assert.Equal(["Options", "New Game", "Restart In Town", "Quit Diablo"], menu.Items.Select(item => item.Text));
+        Assert.False(menu.Items[2].Enabled);
+        Assert.True(menu.Items[0].Enabled && menu.Items[1].Enabled && menu.Items[3].Enabled);
+
+        session.Dead = true;
+        menu.Refresh();
+        Assert.True(menu.Items[2].Enabled);
+        menu.Items[2].Activate(true);
+        menu.Items[3].Activate(true);
+        Assert.Equal(["retown", "quit"], session.Events);
+    }
+
+    [Fact]
+    public void ClosingTheMenuSavesTheOptionsAndToggleReopensIt()
+    {
+        var session = new Session();
+        var menu = Menu();
+        var menus = session.Build(menu);
+        menus.On();
+        menus.ShowOptions();
+        Assert.Equal(0, session.Saves); // switching pages is not a close
+
+        menu.PressKey(NativeGameMenuKey.Escape);
+        Assert.False(menu.IsActive);
+        Assert.Equal(1, session.Saves);
+        menus.Toggle();
+        Assert.True(menu.IsActive);
+        menus.Toggle();
+        Assert.False(menu.IsActive);
+        Assert.Equal(2, session.Saves);
+    }
+
+    [Theory]
+    [InlineData(0, false, 64)]
+    [InlineData(-800, false, 32)]
+    [InlineData(-1600, false, 0)]
+    [InlineData(-400, true, 0)] // a muted channel shows VOLUME_MIN
+    public void VolumeSlidersUseSixtyFourSteps(int volume, bool muted, int step)
+    {
+        var session = new Session { Options = new ClientOptions { Audio = new(volume, volume, muted, muted) } };
+        var menu = Menu();
+        var menus = session.Build(menu);
+        menus.ShowOptions();
+
+        Assert.Equal(["Music", "Sound", "Gamma", "Color Cycling On", "Speed", "Previous Menu"], menu.Items.Select(item => item.Text));
+        Assert.Equal(64, menu.Items[0].SliderSteps);
+        Assert.Equal(step, menu.Items[0].SliderStep);
+        Assert.Equal(step, menu.Items[1].SliderStep);
+        Assert.Equal(0, menu.Current); // from Previous Menu, Down wraps to the first slider
+    }
+
+    [Fact]
+    public void SliderChangesWriteTheOptionsAndRefreshTheItem()
+    {
+        var session = new Session();
+        var menu = Menu();
+        var menus = session.Build(menu);
+        menus.ShowOptions();
+        var music = menu.Items[0];
+
+        music.SliderStep = 16;
+        music.Activate(false);
+        Assert.Equal(-1200, session.Options.Audio.MusicVolume);
+        Assert.Equal(16, music.SliderStep);
+
+        music.Activate(true); // GamemenuMusicVolume(true): on to off
+        Assert.True(session.Options.Audio.MusicOff);
+        Assert.Equal(0, music.SliderStep);
+        music.Activate(true); // off to full
+        Assert.Equal(0, session.Options.Audio.MusicVolume);
+        Assert.False(session.Options.Audio.MusicMuted);
+        Assert.Equal(64, music.SliderStep);
+
+        menu.Items[1].SliderStep = 0;
+        menu.Items[1].Activate(false);
+        Assert.True(session.Options.Audio.SfxOff);
+        Assert.Contains("Focus", session.Events); // GamemenuSoundVolume plays MenuMove
+    }
+
+    [Fact]
+    public void GammaUsesTwentyOneStepsAndClickTogglesTheEnds()
+    {
+        var session = new Session { Options = new ClientOptions { Brightness = 50 } };
+        var menu = Menu();
+        var menus = session.Build(menu);
+        menus.ShowOptions();
+        var gamma = menu.Items[2];
+
+        Assert.Equal(21, gamma.SliderSteps);
+        Assert.Equal(10, gamma.SliderStep);
+        gamma.SliderStep = 21;
+        gamma.Activate(false);
+        Assert.Equal(100, session.Options.Brightness);
+        gamma.Activate(true);
+        Assert.Equal(0, session.Options.Brightness);
+        gamma.Activate(true);
+        Assert.Equal(100, session.Options.Brightness);
+        Assert.Equal(21, gamma.SliderStep);
+    }
+
+    [Fact]
+    public void ColorCyclingTogglesTheClientOption()
+    {
+        var session = new Session();
+        var menu = Menu();
+        var menus = session.Build(menu);
+        menus.ShowOptions();
+        var cycling = menu.Items[3];
+
+        Assert.True(cycling.Enabled && !cycling.IsSlider);
+        cycling.Activate(true);
+        Assert.False(session.Options.ColorCycling);
+        Assert.Equal("Color Cycling Off", cycling.Text);
+        cycling.Activate(true);
+        Assert.True(session.Options.ColorCycling);
+        Assert.Equal("Color Cycling On", cycling.Text);
+
+        session.Options = session.Options with { ColorCycling = false };
+        menus.ShowOptions();
+        Assert.Equal("Color Cycling Off", cycling.Text);
+    }
+
+    [Fact]
+    public void SpeedIsASliderOverTheSpeedStepsOnlyWhenEditable()
+    {
+        var session = new Session { Speed = 5 };
+        var menu = Menu();
+        var menus = session.Build(menu);
+        menus.ShowOptions();
+        var speed = menu.Items[4];
+
+        Assert.True(speed.IsSlider && speed.Enabled);
+        Assert.Equal(GameSpeedLimits.Steps.Count - 1, speed.SliderSteps);
+        Assert.Equal(3, speed.SliderStep);
+        speed.SliderStep = 1;
+        speed.Activate(false);
+        Assert.Equal(2u, session.Speed);
+        speed.Activate(true); // not normal: back to normal
+        Assert.Equal(GameSpeedLimits.Minimum, session.Speed);
+        speed.Activate(true);
+        Assert.Equal(GameSpeedLimits.Maximum, session.Speed);
+
+        session.SpeedEditable = false;
+        session.Speed = 1;
+        menus.ShowOptions();
+        Assert.False(speed.Enabled || speed.IsSlider);
+        Assert.Equal("Speed: Normal", speed.Text);
+        session.Speed = 3;
+        menus.GetSpeed();
+        Assert.Equal("Speed: 3x", speed.Text);
+    }
+
+    [Fact]
+    public void WithoutSoundTheVolumeItemsAreDisabledText()
+    {
+        var session = new Session { Sound = false };
+        var menu = Menu();
+        var menus = session.Build(menu);
+        menus.ShowOptions();
+
+        Assert.Equal(("Music Disabled", false, false), (menu.Items[0].Text, menu.Items[0].Enabled, menu.Items[0].IsSlider));
+        Assert.Equal("Sound Disabled", menu.Items[1].Text);
+        menu.Items[5].Activate(true); // Previous Menu
+        Assert.Equal("Save Game", menu.Items[0].Text);
+    }
+}

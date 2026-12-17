@@ -20,6 +20,7 @@ public partial class Main
     private void InstallInterface(HudPresentation presentation)
     {
         presentation.NativeGameMenuRequested += () => {
+            if (ToggleClassicGameMenuOff()) return;
             if (sessionMenus is not null) OpenGameMenu();
             else OpenOptionsPanel();
         };

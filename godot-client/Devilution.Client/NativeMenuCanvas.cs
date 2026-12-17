@@ -20,6 +20,8 @@ internal sealed partial class NativeMenuCanvas : Control
     public NativeMenuNavigation? Navigation => layers.Navigation;
     /** Any input while visible; the main menu restarts its attract timeout (mainmenu_restart_repintro). */
     public Action? Activity { get; set; }
+    /** UiPollAndRender's eventHandler: sees input before the navigation; true consumes it. Open clears it. */
+    public Func<InputEvent, bool>? EventHandler { get; set; }
     internal NativeMenuPainter Painter => painter;
 
     public override void _Ready()
@@ -39,6 +41,7 @@ internal sealed partial class NativeMenuCanvas : Control
         Action<int>? select, Action? escape, bool itemsWraps = false, Func<bool>? yesNo = null, int selectedItem = 0)
     {
         layers.Clear();
+        EventHandler = null;
         return Push(elements, palette, focus, select, escape, itemsWraps, yesNo, selectedItem, playSounds: true);
     }
 
@@ -158,9 +161,28 @@ internal sealed partial class NativeMenuCanvas : Control
                 DrawSelector(list.ItemRect(row), ticks);
             var rect = list.TextRect(row, selectorWidth);
             var flags = list.ItemFlags(i);
+            if (NativeUiFonts.Has(flags, NativeUiFlags.ElementHidden)) continue;
+            if (list.Items[i].Segments is { } segments) {
+                RenderSegments(segments, list.Items[i].Text, rect, flags, list.Spacing, ticks);
+                continue;
+            }
             var text = painter.TruncateToWidth(list.Items[i].Text, rect.Width, NativeUiFonts.Size(flags));
             painter.DrawText(this, text, rect, flags, NativeMenuCanvasLayout.Width, NativeMenuCanvasLayout.Height, list.Spacing,
                 ticks: ticks);
+        }
+    }
+
+    /** DrawStringWithColors on one line: each part in its colour, the whole aligned as one string. */
+    private void RenderSegments(IReadOnlyList<(string Text, NativeUiFlags Color)> segments, string whole, NativeUiRect rect,
+        NativeUiFlags flags, int spacing, ulong ticks)
+    {
+        var metrics = painter.Metrics(NativeUiFonts.Size(flags));
+        var x = NativeUiTextLayout.LineStartX(flags, rect, NativeUiTextLayout.LineWidth(whole, metrics, spacing));
+        var plain = flags & ~(NativeMenuSegments.ColorMask | NativeUiFlags.AlignCenter | NativeUiFlags.AlignRight);
+        foreach (var (text, color) in segments) {
+            painter.DrawText(this, text, new NativeUiRect(x, rect.Y, rect.X + rect.Width - x, rect.Height), plain | color,
+                NativeMenuCanvasLayout.Width, NativeMenuCanvasLayout.Height, spacing, ticks: ticks);
+            x += NativeMenuSegments.Advance(text, metrics, spacing);
         }
     }
 
@@ -189,7 +211,7 @@ internal sealed partial class NativeMenuCanvas : Control
         // A hidden CanvasLayer neither clears Visible nor stops _Input, so check the whole tree.
         if (layers.InputTarget(IsVisibleInTree()) is not { } navigation) return;
         Activity?.Invoke();
-        if (HandleInput(navigation, input))
+        if (EventHandler?.Invoke(input) == true || HandleInput(navigation, input))
             GetViewport().SetInputAsHandled();
     }
 

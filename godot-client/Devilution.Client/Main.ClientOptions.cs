@@ -19,6 +19,9 @@ public partial class Main
     private long? focusPauseEpoch;
     private bool persistentOptions;
     private double optionsSaveDelay;
+    // The saved interface choice, which may differ from this run's (an override, acceptance or a missing UI pack).
+    private ClientInterface interfaceChoice = ClientInterfaceSelection.DefaultInterface;
+    private bool interfaceChoiceChanged;
 
     private void LoadClientOptions()
     {
@@ -34,6 +37,7 @@ public partial class Main
         // The presentation capture gets fresh, launcher-isolated user data.
         // A focus change must not mute the evidence while the scenario runs unattended.
         if (presentationCapture) options = options with { MuteOnFocusLoss = false };
+        interfaceChoice = options.Interface;
         // An override, an acceptance run or a missing UI pack changes this run only, never the saved choice.
         var effective = ResolveInterface(!string.IsNullOrEmpty(acceptancePhase));
         if (effective != options.Interface) options = (options with { Interface = effective }).Normalize();
@@ -156,6 +160,8 @@ public partial class Main
     private void UpdateOptions(double delta)
     {
         UpdateNativeTitle();
+        ObserveClassicGameMenu();
+        UpdateClassicSettingsTimer();
         if (persistentOptions) {
             UpdateWindowInput();
             UpdateFocusPause(delta);
@@ -182,7 +188,7 @@ public partial class Main
     private void FlushOptions(bool exiting = false)
     {
         optionsSaveDelay = 0;
-        if (options == savedOptions && changedSpellHotkeys.Count == 0) return;
+        if (options == savedOptions && changedSpellHotkeys.Count == 0 && !interfaceChoiceChanged) return;
         var path = ProjectSettings.GlobalizePath(SettingsPath);
         try {
             using var lease = ClientSettingsWriteLease.Acquire(path, exiting ? TimeSpan.FromMilliseconds(250) : TimeSpan.Zero);
@@ -202,6 +208,7 @@ public partial class Main
             if (!options.Save(store, savedOptions)) return;
             foreach (var (key, hotkeys) in changedSpellHotkeys)
                 hotkeys.Save(store, key);
+            if (interfaceChoiceChanged) store.SetInt("interface", "mode", (int)interfaceChoice);
             var temporary = path + ".tmp";
             try {
                 var error = config.Save(temporary);
@@ -212,6 +219,7 @@ public partial class Main
                 File.Move(temporary, path, overwrite: true);
                 savedOptions = options;
                 changedSpellHotkeys.Clear();
+                interfaceChoiceChanged = false;
             } finally {
                 File.Delete(temporary);
             }
@@ -309,6 +317,15 @@ public partial class Main
                 controller.Complete(active.IsConnected, accepted, active.SessionPaused, active.SessionMenuRequestPending);
             }
         });
+    }
+
+    /** The settings menu's Interface entry: saved now, applied at the next start. */
+    private void ChooseInterfaceForNextStart(ClientInterface choice)
+    {
+        if (choice == interfaceChoice) return;
+        interfaceChoice = choice;
+        interfaceChoiceChanged = true;
+        if (persistentOptions) optionsSaveDelay = 0.25;
     }
 
     private void ApplyBrightness(int brightness) => SetClientOptions(options with { Brightness = brightness });

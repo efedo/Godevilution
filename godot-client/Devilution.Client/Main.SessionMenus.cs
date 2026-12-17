@@ -396,12 +396,13 @@ public partial class Main
             } else if (capability.ShowPersistence) {
                 sessionMenus.SetStatus("This host does not support pausing.");
             }
-            if (optionsFirst && capability.Living) OpenMenuOptions();
+            if (optionsFirst && capability.Living && !ShowClassicGameOptions()) OpenMenuOptions();
         });
     }
 
     private void RenderInGameMenu()
     {
+        if (RenderClassicGameMenu()) return;
         var view = sessionMenus!;
         var policy = CurrentSessionMenuAvailability();
         view.Begin("Game Menu");
@@ -465,6 +466,7 @@ public partial class Main
         SetNativeGameplayPaused(false);
         pauseAttempt = null;
         menuFlow.CloseGameMenu();
+        CloseClassicGameMenu();
         sessionMenus!.Hide();
     }
 
@@ -494,10 +496,17 @@ public partial class Main
     }
 
     private void ConfirmQuitGame()
-        => ConfirmMenuAction(SessionMenuConfirmation.QuitGame, "Quit Game", "Quit Godevilution?", async () => {
-            if (client is not null || cleanupClient is not null) await ExitCurrentGameAsync();
-            GetTree().Quit();
-        });
+    {
+        // Classic: SDL_QUIT and Exit Diablo end the program without a prompt.
+        if (ClassicInterface) RunMenuOperation(QuitGameAsync);
+        else ConfirmMenuAction(SessionMenuConfirmation.QuitGame, "Quit Game", "Quit Godevilution?", QuitGameAsync);
+    }
+
+    private async Task QuitGameAsync()
+    {
+        if (client is not null || cleanupClient is not null) await ExitCurrentGameAsync();
+        GetTree().Quit();
+    }
 
     private void ConfirmMenuAction(SessionMenuConfirmation action, string title, string message, Func<Task> execute)
     {
@@ -520,6 +529,7 @@ public partial class Main
             sessionMenus?.SetStatus(message);
             hud?.SetStatus(message);
             ShowClassicMenuError(message);
+            if (ClassicInterface && sessionMenus?.Visible != true) hud?.ShowDiabloMessage(message);
         } finally {
             menuBusy = false;
         }

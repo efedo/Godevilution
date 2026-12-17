@@ -117,6 +117,9 @@ internal sealed class GodotClientBindings
             pressed == ClientAction.WalkRight || Held(ClientAction.WalkRight) || x > stickDeadZone);
     }
 
+    /** The binding name of a key: digits as themselves, other keys by their Godot name (KpEnter, Quoteleft, F5). */
+    public static string KeyName(Key code) => code is >= Key.Key0 and <= Key.Key9 ? ((char)code).ToString() : code.ToString();
+
     public (string Name, bool Down)? PadEdge(InputEvent input)
     {
         if (input is InputEventJoypadButton button)

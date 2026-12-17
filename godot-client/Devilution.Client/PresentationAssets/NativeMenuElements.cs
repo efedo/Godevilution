@@ -92,6 +92,8 @@ internal sealed class NativeMenuListItem(string text, int value = 0, NativeUiFla
     public string Text { get; set; } = text;
     public int Value { get; } = value;
     public NativeUiFlags Flags { get; set; } = flags;
+    /** DrawStringWithColors format arguments: consecutive parts with their own colours, laid out as Text. */
+    public IReadOnlyList<(string Text, NativeUiFlags Color)>? Segments { get; init; }
 }
 
 /** UiList: the viewport is the smaller of the requested size and the item count. */
@@ -183,4 +185,18 @@ internal sealed class NativeMenuEdit(string hint, string value, int maxLength, b
     public NativeUiRect TextRect => new(Rect.X + TextInsetX, Rect.Y + TextInsetY, Rect.Width - 2 * TextInsetX, Rect.Height - 2 * TextInsetY);
 
     public void ApplyEdit() => Applied = State.Applied;
+}
+
+/** Layout of coloured list-item parts (DrawStringWithColors). */
+internal static class NativeMenuSegments
+{
+    internal const NativeUiFlags ColorMask = NativeUiFlags.ColorUiGold | NativeUiFlags.ColorUiSilver | NativeUiFlags.ColorUiGoldDark
+        | NativeUiFlags.ColorUiSilverDark | NativeUiFlags.ColorDialogWhite | NativeUiFlags.ColorDialogYellow
+        | NativeUiFlags.ColorDialogRed | NativeUiFlags.ColorYellow | NativeUiFlags.ColorGold | NativeUiFlags.ColorBlack
+        | NativeUiFlags.ColorWhite | NativeUiFlags.ColorWhitegold | NativeUiFlags.ColorRed | NativeUiFlags.ColorBlue
+        | NativeUiFlags.ColorOrange | NativeUiFlags.ColorButtonface | NativeUiFlags.ColorButtonpushed;
+
+    /** The x step to the next part: the part's glyphs, each followed by the spacing. */
+    internal static int Advance(string text, NativeUiGlyphMetrics metrics, int spacing)
+        => text.Length == 0 ? 0 : NativeUiTextLayout.LineWidth(text, metrics, spacing) + spacing;
 }

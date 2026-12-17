@@ -69,6 +69,7 @@ internal sealed class NativeGameMenu
     private readonly Func<string, int> lineWidth;
     private readonly Action<NativeInterfaceCue>? cue;
     private IReadOnlyList<NativeGameMenuItem> items = [];
+    private Action? currentOption;
 
     /** lineWidth is GetLineWidth(text, GameFont46, 2) for the current language. */
     public NativeGameMenu(Func<string, int> lineWidth, int screenWidth = 640, int mainPanelY = 352,
@@ -89,14 +90,28 @@ internal sealed class NativeGameMenu
     public int Current { get; private set; } = -1;
     public bool IsActive => items.Count > 0;
     public bool IsDraggingSlider { get; private set; }
+    /** SaveOptions when the menu closes (gmenu_set_items with no items). */
+    public Action? OptionsSaved { get; set; }
 
-    /** gmenu_set_items: start from the last item and move down to the first enabled one. */
-    public void SetItems(IReadOnlyList<NativeGameMenuItem>? menu)
+    /**
+     * gmenu_set_items: the current-option function runs once now and again on every draw (Refresh), then the menu
+     * starts from the last item and moves down to the first enabled one. Closing saves the options.
+     */
+    public void SetItems(IReadOnlyList<NativeGameMenuItem>? menu, Action? currentOption = null)
     {
         IsDraggingSlider = false;
         items = menu ?? [];
+        this.currentOption = menu is null ? null : currentOption;
+        this.currentOption?.Invoke();
         Current = items.Count > 0 ? items.Count - 1 : -1;
         UpDown(true);
+        if (menu is null) OptionsSaved?.Invoke();
+    }
+
+    /** gmenu_draw: gmenu_current_option before the items are drawn. */
+    public void Refresh()
+    {
+        if (IsActive) currentOption?.Invoke();
     }
 
     public void Close() => SetItems(null);

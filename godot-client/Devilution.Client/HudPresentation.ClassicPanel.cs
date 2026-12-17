@@ -99,6 +99,8 @@ public partial class HudPresentation
     {
         classicScreenWidth = width;
         classicLeftRect = left;
+        classicMainRect = main;
+        LayoutClassicGameMenu();
         if (classicOverlay is null) return;
         classicOverlay.Position = new Vector2(-main.X, -main.Y);
         classicOverlay.Size = new Vector2(width, main.Y);

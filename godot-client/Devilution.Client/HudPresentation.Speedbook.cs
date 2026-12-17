@@ -105,7 +105,10 @@ public partial class HudPresentation
     /** SetSpeedSpell changed a hotkey while the speedbook is open. */
     internal void InvalidateNativeSpeedbookHotkeys() => Array.Clear(speedbookHotkeyKnown);
 
-    /** The quick-spell wheel yields to the panels that scroll with it (diablo.cpp's SDL_MOUSEWHEEL order). */
+    /**
+     * The quick-spell wheel yields to the panels that scroll with it (diablo.cpp's SDL_MOUSEWHEEL order). Help is a
+     * native menu screen, which Main already excludes; Classic has no chat log.
+     */
     internal bool NativeWheelScrollsPanel
         => NativeTownStoreVisible || currentPlayer is { ActiveStoreId: not 0 } or { StashOpen: true }
             || nativeQuestLog?.IsVisibleInTree() == true;
