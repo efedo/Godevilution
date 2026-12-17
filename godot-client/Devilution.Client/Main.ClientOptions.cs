@@ -26,7 +26,8 @@ public partial class Main
     private void LoadClientOptions()
     {
         var acceptancePhase = System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE");
-        var presentationCapture = acceptancePhase == Acceptance.PresentationCaptureEvidence.Phase;
+        var classicCapture = acceptancePhase == Acceptance.ClassicCapturePlan.Phase;
+        var presentationCapture = acceptancePhase == Acceptance.PresentationCaptureEvidence.Phase || classicCapture;
         persistentOptions = DisplayServer.GetName() != "headless"
             && (string.IsNullOrEmpty(acceptancePhase) || presentationCapture);
         if (persistentOptions) {
@@ -39,7 +40,7 @@ public partial class Main
         if (presentationCapture) options = options with { MuteOnFocusLoss = false };
         interfaceChoice = options.Interface;
         // An override, an acceptance run or a missing UI pack changes this run only, never the saved choice.
-        var effective = ResolveInterface(!string.IsNullOrEmpty(acceptancePhase));
+        var effective = ResolveInterface(!string.IsNullOrEmpty(acceptancePhase), classicCapture);
         if (effective != options.Interface) options = (options with { Interface = effective }).Normalize();
         savedOptions = options;
         ApplyLocalOptions(null);

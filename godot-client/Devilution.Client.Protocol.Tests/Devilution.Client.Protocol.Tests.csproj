@@ -20,6 +20,7 @@
   <ItemGroup>
     <Compile Include="../Devilution.Client/GodotClientBindings.cs" Link="Input/GodotClientBindings.cs" />
     <Compile Include="../Devilution.Client/Acceptance/PresentationCaptureEvidence.cs" Link="Acceptance/PresentationCaptureEvidence.cs" />
+    <Compile Include="../Devilution.Client/Acceptance/ClassicCapturePlan.cs" Link="Acceptance/ClassicCapturePlan.cs" />
     <Compile Include="../Devilution.Client/Acceptance/PresentationCaptureDeath.cs" Link="Acceptance/PresentationCaptureDeath.cs" />
     <Compile Include="../Devilution.Client/Acceptance/TownCaptureSequence.cs" Link="Acceptance/TownCaptureSequence.cs" />
     <Compile Include="../Devilution.Client/Acceptance/TownCaptureRun.cs" Link="Acceptance/TownCaptureRun.cs" />

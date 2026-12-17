@@ -22,6 +22,8 @@ internal sealed partial class NativeMenuCanvas : Control
     public Action? Activity { get; set; }
     /** UiPollAndRender's eventHandler: sees input before the navigation; true consumes it. Open clears it. */
     public Func<InputEvent, bool>? EventHandler { get; set; }
+    /** True while a screen drawn over the canvas (a startup or attract movie) owns the input. */
+    public Func<bool>? InputSuspended { get; set; }
     internal NativeMenuPainter Painter => painter;
 
     public override void _Ready()
@@ -209,7 +211,7 @@ internal sealed partial class NativeMenuCanvas : Control
     public override void _Input(InputEvent input)
     {
         // A hidden CanvasLayer neither clears Visible nor stops _Input, so check the whole tree.
-        if (layers.InputTarget(IsVisibleInTree()) is not { } navigation) return;
+        if (layers.InputTarget(IsVisibleInTree()) is not { } navigation || InputSuspended?.Invoke() == true) return;
         Activity?.Invoke();
         if (EventHandler?.Invoke(input) == true || HandleInput(navigation, input))
             GetViewport().SetInputAsHandled();
@@ -226,8 +228,10 @@ internal sealed partial class NativeMenuCanvas : Control
             }
             if (navigation.TextInput is { } text) {
                 var ctrl = key.CtrlPressed || key.MetaPressed;
-                if (TextKey(key.Keycode) is { } textKey)
-                    return text.HandleKey(textKey, ctrl, key.AltPressed, key.ShiftPressed, ReadClipboard, WriteClipboard);
+                if (TextKey(key.Keycode) is { } textKey) {
+                    var handled = text.HandleKey(textKey, ctrl, key.AltPressed, key.ShiftPressed, ReadClipboard, WriteClipboard);
+                    if (!NativeTextInputState.AlsoTypes(textKey, ctrl)) return handled;
+                }
                 if (!ctrl && !key.AltPressed && key.Unicode >= ' ') {
                     text.Type(char.ConvertFromUtf32((int)key.Unicode));
                     return true;

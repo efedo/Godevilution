@@ -12,10 +12,10 @@ public partial class Main
     private bool ClassicInterface => hud?.ClassicInterface == true;
 
     /** Decided once the HUD has looked for the UI pack, before the session menus are installed. */
-    private ClientInterface ResolveInterface(bool acceptance)
+    private ClientInterface ResolveInterface(bool acceptance, bool classicCapture = false)
         => ClientInterfaceSelection.Resolve(options.Interface,
             System.Environment.GetEnvironmentVariable(ClientInterfaceSelection.EnvironmentVariable),
-            acceptance, DisplayServer.GetName() == "headless", hud?.HasNativeHud == true);
+            acceptance, DisplayServer.GetName() == "headless", hud?.HasNativeHud == true, classicCapture);
 
     private void InstallInterface(HudPresentation presentation)
     {

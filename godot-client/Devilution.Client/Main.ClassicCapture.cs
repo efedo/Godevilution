@@ -1,0 +1,16 @@
+namespace Devilution.Client;
+
+/** Read-only observations for the windowed Classic capture (Acceptance/SessionAcceptance.ClassicCapture.cs). */
+public partial class Main
+{
+    internal bool ObservedClassicInterface => ClassicInterface;
+    internal bool ObservedClassicGameMenuActive => classicGameMenuModel?.IsActive == true;
+    internal int ObservedClassicGameMenuItemCount => classicGameMenuModel?.Items.Count ?? 0;
+    internal string? ObservedClassicGameMenuCurrentText
+        => classicGameMenuModel is { IsActive: true, Current: >= 0 } menu && menu.Current < menu.Items.Count
+            ? menu.Items[menu.Current].Text : null;
+    internal bool ObservedClassicSettingsOpen => classicSettings is not null;
+    /** The session menu page, the single-player hero step and the multiplayer step, as "Page/Step/Step". */
+    internal string ObservedClassicMenuStep => $"{menuFlow.Page}/{classicStep}/{classicMulti.Step}";
+    internal bool ObservedSupportsNativeCampaign => menuHostRecipe is { SupportsNativeCampaign: true };
+}

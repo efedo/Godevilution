@@ -118,6 +118,20 @@ public sealed class ClientInterfaceTests
                 ClientInterfaceSelection.Resolve(saved, forced, acceptance, headless, nativeUiAvailable: true));
     }
 
+    [Fact]
+    public void OnlyTheWindowedClassicCaptureRequestsClassicDuringAcceptance()
+    {
+        foreach (var saved in Enum.GetValues<ClientInterface>())
+        foreach (var forced in new string?[] { null, "Classic", "Debug" }) {
+            Assert.Equal(ClientInterface.Classic, ClientInterfaceSelection.Resolve(saved, forced, acceptance: true, headless: false,
+                nativeUiAvailable: true, classicCapture: true));
+            Assert.Equal(ClientInterface.Debug, ClientInterfaceSelection.Resolve(saved, forced, acceptance: true, headless: true,
+                nativeUiAvailable: true, classicCapture: true));
+            Assert.Equal(ClientInterface.Debug, ClientInterfaceSelection.Resolve(saved, forced, acceptance: true, headless: false,
+                nativeUiAvailable: false, classicCapture: true));
+        }
+    }
+
     [Theory]
     [InlineData("Belt slot 1")]
     [InlineData("Empty inventory cell. Select an item, then choose a destination.")]

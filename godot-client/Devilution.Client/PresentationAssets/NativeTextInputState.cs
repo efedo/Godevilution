@@ -161,6 +161,13 @@ internal sealed class NativeTextInputState
         Cursor = newPosition;
     }
 
+    /**
+     * SDL sends a letter both as SDL_KEYDOWN (where only Ctrl+A/C/X/V act) and as SDL_TEXTINPUT. A Godot key event
+     * carries both, so without Ctrl these letter keys must still be typed after HandleKey.
+     */
+    public static bool AlsoTypes(NativeTextKey key, bool ctrl)
+        => !ctrl && key is NativeTextKey.A or NativeTextKey.C or NativeTextKey.X or NativeTextKey.V;
+
     /** HandleInputEvent key handling from text_input.cpp. Typed characters arrive through Type. */
     public bool HandleKey(NativeTextKey key, bool ctrl, bool alt, bool shift,
         Func<string?>? readClipboard = null, Action<string>? writeClipboard = null)

@@ -9,6 +9,10 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-17 — Classic interface capture
+
+Master `bc34b61ce` plus C8. Client 4,157, Diablo 4,277 and Server 2,165 tests passed with 0 failed on `361f315de`; later batches ran focused classes only. One windowed `tools/run-classic-capture.ps1` run captured 22 Classic screens at 640x480 (front end, Town panels, stores, stash, game menu, Options, multiplayer front end) and passed; the death menu and campaign step were skipped. The shots were checked by eye against native layouts; no retail frames were diffed.
+
 ### 2026-12-16 — Bot audit run at 50 Hz
 
 Master `6b88d59dc`. Client 3,819, Diablo 4,269 and Server 2,165 tests passed with 0 failed (22, 315 and 28 skipped). Catacombs, Chamber of Bone, Betrayer and Diablo ran once at 50 Hz and stopped further than before, as listed in [quest journey limitations](work-plan.md#quest-journey-limitations). The Warrior reached Zhar, passed both Chamber levers and made eight Town Portal restocks from Lazarus's lair; it died in the lair in Betrayer and Diablo. No client crashed.

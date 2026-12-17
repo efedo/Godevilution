@@ -51,7 +51,7 @@ public partial class HudPresentation
         var topics = towner < 0 ? [] : NativeTownDialogue.Topics(towner, nativeTownQuests,
             nativeGossipChoices.ElementAtOrDefault(towner));
         var quests = topics.Where(topic => !topic.Gossip).ToList();
-        var vendor = ready ? NativeStoreLists.Vendor(stock) : [];
+        var vendor = ready ? NativeStoreLists.Vendor(stock, player) : [];
         var boy = nativeStoreId == NativeStoreLists.WirtStore;
         return new NativeStoreData {
             Towner = towner,

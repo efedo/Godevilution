@@ -35,6 +35,8 @@ public partial class Main
         heroRoster = new LocalHeroRoster(rosterDirectory);
         sessionMenus = new SessionMenuPresentation();
         AddChild(sessionMenus);
+        // The movie layer is an earlier child, so the menu canvas would otherwise take the keys that skip it.
+        sessionMenus.NativeInputSuspended = () => nativeScreens?.BlocksGameplay == true;
         nativeMenuScreen = new NativeMenuScreenPresentation();
         titleArtworkAvailable = nativeMenuScreen.CanDrawTitle;
         AddChild(nativeMenuScreen);

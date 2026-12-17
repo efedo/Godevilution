@@ -93,6 +93,23 @@ public sealed class NativeMenuToolkitTests
     }
 
     [Fact]
+    public void TextEditingLettersStillTypeWithoutCtrl()
+    {
+        foreach (var key in new[] { NativeTextKey.A, NativeTextKey.C, NativeTextKey.X, NativeTextKey.V }) {
+            Assert.True(NativeTextInputState.AlsoTypes(key, ctrl: false));
+            Assert.False(NativeTextInputState.AlsoTypes(key, ctrl: true));
+        }
+        foreach (var key in new[] { NativeTextKey.Backspace, NativeTextKey.Delete, NativeTextKey.Left, NativeTextKey.Right,
+            NativeTextKey.Home, NativeTextKey.End })
+            Assert.False(NativeTextInputState.AlsoTypes(key, ctrl: false));
+        // A plain C keydown leaves the field alone; the letter then types.
+        var input = new NativeTextInputState("", 16);
+        input.HandleKey(NativeTextKey.C, false, false, false);
+        input.Type("C");
+        Assert.Equal("C", input.Value);
+    }
+
+    [Fact]
     public void TextInputSelectsCutsAndPastes()
     {
         var clipboard = "";

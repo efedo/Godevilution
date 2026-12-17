@@ -10,6 +10,7 @@ contracts stay in their existing guides.
 
 ## 2026-12-17
 
+- Classic capture harness (C8 prep): `tools/run-classic-capture.ps1` drives a windowed `ClassicCapture` run (the one acceptance phase that may use Classic; headless still forces Debug) through the Classic menus and in-game screens and keeps the PNGs, outlined native-layout references and manifest in `.local/captures/classic-<stamp>`, latest only. Fixes: the Classic menu canvas no longer takes the keys that skip a startup or attract movie drawn over it, and the letters a, c, x and v type into Classic text fields again (only Ctrl makes them edit keys, as in `text_input.cpp`). Classic store buy lists colour each offer by the player's own `CanUseItem`, as `stores.cpp` sets `_iStatFlag`, so usable stock is no longer red, and the belt shows no slot labels besides `DrawInvBelt`'s key over usable items.
 - Classic multiplayer front end (C7): native connection list, multiplayer hero screens, selgame (create, join, difficulty, game name, password, address) and the connecting progress dialog. Classic death follows the original 1.09: no death text, and the game menu opens in place of the restart. Save Game stays enabled while an item is held.
 - Classic open items (cgaps): native F/G brightness and F2/F3 quick save and load keys; stair, warp, quest entrance and portal hover text in the info box; pad Start opens the game menu while paused; shrine messages only for the local player's shrines; a test keeps the info-box name tables equal to `assets/txtdata`.
 

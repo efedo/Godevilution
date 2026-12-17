@@ -142,6 +142,34 @@ public sealed class NativeStoreListsTests
     }
 
     [Fact]
+    public void VendorRowsTakeTheirStatFlagFromThePlayerAsTheBuyListsDo()
+    {
+        var stock = Smith();
+        // The host's stock flag is not the buyer's: a Short Sword (18 Str) arrives unflagged, a heavy blade flagged.
+        stock.Items.Add(new StoreItemSnapshot { StoreSlot = 0, Price = 75, State = Set(Weapon(1), i => {
+            i.StatFlag = false;
+            i.MinimumStrength = 18;
+        }) });
+        stock.Items.Add(new StoreItemSnapshot { StoreSlot = 1, Price = 900, State = Set(Weapon(2), i => {
+            i.MinimumStrength = 30;
+            i.MinimumDexterity = 25;
+        }) });
+        var player = Player();
+        player.Attributes = new PlayerAttributesSnapshot {
+            Strength = new AttributeSnapshot { Base = 30, Current = 30 },
+            Magic = new AttributeSnapshot { Base = 10, Current = 10 },
+            Dexterity = new AttributeSnapshot { Base = 20, Current = 20 },
+        };
+        var rows = NativeStoreLists.Vendor(stock, player);
+        Assert.Equal([true, false], rows.Select(row => row.State.StatFlag).ToArray());
+        Assert.Equal([NativeUiFlags.ColorWhite, NativeUiFlags.ColorRed],
+            rows.Select(row => NativeInfoBox.TextColorWithStatCheck(row.State)).ToArray());
+        // The stock itself is left untouched.
+        Assert.False(stock.Items[0].State.StatFlag);
+        Assert.True(stock.Items[1].State.StatFlag);
+    }
+
+    [Fact]
     public void VendorRowsKeepNativeSlotOrderAndTheOfferSeenAtSelection()
     {
         var stock = new StoreSnapshot { StoreId = NativeStoreLists.SmithStore };

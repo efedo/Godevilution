@@ -49,6 +49,11 @@ public partial class SessionAcceptance : Node
     private async Task RunAsync()
     {
         var phase = Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE");
+        if (phase == ClassicCapturePlan.Phase) {
+            await RunClassicCaptureAsync(Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_DIRECTORY")
+                ?? throw new InvalidOperationException("An isolated capture session is required."));
+            return;
+        }
         if (phase == PresentationCapturePhase) {
             await RunPresentationCaptureAsync(Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_DIRECTORY")
                 ?? throw new InvalidOperationException("An isolated capture session is required."));
@@ -584,7 +589,7 @@ public partial class SessionAcceptance : Node
             "NativeWarriorResume" or "NativeSorcererResume" or "NativeRogueResume" => 180,
             "Lifecycle" => 345, "LifecycleResume" => 70,
                 "TownLoop" => 225, "Journey" => 150, "MultiplayerCreate" or "MultiplayerResume" => 70,
-                "TownCapture" or PresentationCapturePhase => 360,
+                "TownCapture" or PresentationCapturePhase or ClassicCapturePlan.Phase => 360,
                 "MultiplayerRecovery" => 180, "CooperativeJourney" => 285, "CooperativeResume" => 225, _ => 40,
             };
             if (sessionMenuPhase)

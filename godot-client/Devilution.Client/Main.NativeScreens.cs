@@ -51,7 +51,8 @@ public partial class Main
         // Gameplay acceptance suppresses these screens; the windowed presentation run exercises them.
         var phase = System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE");
         if (DisplayServer.GetName() == "headless"
-            || (!string.IsNullOrWhiteSpace(phase) && phase != Acceptance.PresentationCaptureEvidence.Phase)
+            || (!string.IsNullOrWhiteSpace(phase) && phase != Acceptance.PresentationCaptureEvidence.Phase
+                && phase != Acceptance.ClassicCapturePlan.Phase)
             || !string.IsNullOrWhiteSpace(System.Environment.GetEnvironmentVariable("GODEVILUTION_CLIENT_FRAME_CAPTURE")))
             return;
         nativeScreens = new NativeScreenPresentation { Name = "NativeScreens" };

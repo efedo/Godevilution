@@ -17,7 +17,7 @@ param(
     [string]$CathedralDoorProfileDirectory,
     [string]$CathedralNativeProfileDirectory,
     [ValidateSet(1, 4)] [int]$PerformanceParticipants = 1,
-    [ValidateSet('Create', 'Resume', 'Recovery', 'Journey', 'JourneyResume', 'TownLoop', 'TownLoopResume', 'Lifecycle', 'LifecycleResume', 'MultiplayerCreate', 'MultiplayerResume', 'MultiplayerRecovery', 'MultiplayerPendingRecovery', 'CooperativeJourney', 'CooperativeResume', 'Performance', 'PerformanceCreate', 'PerformanceResume', 'CathedralJourney', 'CathedralResume', 'CathedralDepthJourney', 'CathedralDepthResume', 'CathedralDoorJourney', 'CathedralDoorResume', 'CathedralNativeJourney', 'CathedralNativeResume', 'CathedralNativeChestJourney', 'CathedralNativeChestResume', 'CathedralNativeSarcophagusJourney', 'CathedralNativeSarcophagusResume', 'CathedralNativeBarrelJourney', 'CathedralNativeBarrelResume', 'CathedralNativeTrapJourney', 'CathedralNativeTrapResume', 'CathedralNativeProgressionJourney', 'CathedralNativeProgressionResume', 'CathedralNativeDepthProgressionJourney', 'CathedralNativeDepthProgressionResume', 'NativeWarriorJourney', 'NativeWarriorResume', 'NativeSorcererJourney', 'NativeSorcererResume', 'NativeRogueJourney', 'NativeRogueResume', 'NativeDepthJourney', 'NativeDepthResume', 'TownSmoke', 'NativeQuestJourney', 'NativeQuestResume', 'NativeMultiplayerCreate', 'NativeMultiplayerJourney', 'NativeMultiplayerResume', 'TownCapture', 'PresentationCapture')] [string]$AcceptancePhase,
+    [ValidateSet('Create', 'Resume', 'Recovery', 'Journey', 'JourneyResume', 'TownLoop', 'TownLoopResume', 'Lifecycle', 'LifecycleResume', 'MultiplayerCreate', 'MultiplayerResume', 'MultiplayerRecovery', 'MultiplayerPendingRecovery', 'CooperativeJourney', 'CooperativeResume', 'Performance', 'PerformanceCreate', 'PerformanceResume', 'CathedralJourney', 'CathedralResume', 'CathedralDepthJourney', 'CathedralDepthResume', 'CathedralDoorJourney', 'CathedralDoorResume', 'CathedralNativeJourney', 'CathedralNativeResume', 'CathedralNativeChestJourney', 'CathedralNativeChestResume', 'CathedralNativeSarcophagusJourney', 'CathedralNativeSarcophagusResume', 'CathedralNativeBarrelJourney', 'CathedralNativeBarrelResume', 'CathedralNativeTrapJourney', 'CathedralNativeTrapResume', 'CathedralNativeProgressionJourney', 'CathedralNativeProgressionResume', 'CathedralNativeDepthProgressionJourney', 'CathedralNativeDepthProgressionResume', 'NativeWarriorJourney', 'NativeWarriorResume', 'NativeSorcererJourney', 'NativeSorcererResume', 'NativeRogueJourney', 'NativeRogueResume', 'NativeDepthJourney', 'NativeDepthResume', 'TownSmoke', 'NativeQuestJourney', 'NativeQuestResume', 'NativeMultiplayerCreate', 'NativeMultiplayerJourney', 'NativeMultiplayerResume', 'TownCapture', 'PresentationCapture', 'ClassicCapture')] [string]$AcceptancePhase,
     [switch]$CommandTimingTrace,
     [switch]$Automated,
     [string]$PerformanceResumeBaselinePath,
@@ -64,12 +64,14 @@ if (($AcceptancePhase -eq 'NativeQuestJourney') -ne [bool]$QuestMode -or
 }
 
 $presentationCapture = $AcceptancePhase -eq 'PresentationCapture'
-if ($presentationCapture -and ($Headless -or !$Automated -or $Multiplayer -or $PersistenceMode -ne 'cohort' -or
+# The Classic capture is the windowed presentation run of the Classic interface; it shares the isolation rules.
+$classicCapture = $AcceptancePhase -eq 'ClassicCapture'
+if (($presentationCapture -or $classicCapture) -and ($Headless -or !$Automated -or $Multiplayer -or $PersistenceMode -ne 'cohort' -or
     $CharacterClassId -ge 0 -or $TestParticipantPath -or $TickRateHz -ne 20 -or
     [string]::IsNullOrWhiteSpace($CathedralNativeTownProfileDirectory))) {
     throw 'PresentationCapture requires an isolated automated single-player native Town window at 20 Hz.'
 }
-$interactiveSessionMenu = $presentationCapture -or ($env:GODEVILUTION_INTERACTIVE_SESSION_MENU -eq '1' -and
+$interactiveSessionMenu = $presentationCapture -or $classicCapture -or ($env:GODEVILUTION_INTERACTIVE_SESSION_MENU -eq '1' -and
     !$Headless -and !$AcceptancePhase -and !$Automated -and !$Multiplayer)
 
 if ($AcceptancePhase -eq 'TownCapture' -and ($Headless -or $TickRateHz -ne 20 -or -not $Automated -or
@@ -231,7 +233,7 @@ if ($nativeClassPhase -and ((-not $Headless -and $AcceptancePhase -cne 'NativeDe
     }
     throw 'Native class acceptance requires its explicit class profile and automated headless cohort session.'
 }
-if (($cathedralClassNative -or $cathedralNativeTown) -and (($AcceptancePhase -and -not ($nativeClassPhase -or $questJourney -or $nativeMultiplayerPhase -or $AcceptancePhase -cin @('TownCapture', 'PresentationCapture'))) -or $SessionMenuAcceptance -or $PersistenceMode -cne 'cohort' -or
+if (($cathedralClassNative -or $cathedralNativeTown) -and (($AcceptancePhase -and -not ($nativeClassPhase -or $questJourney -or $nativeMultiplayerPhase -or $AcceptancePhase -cin @('TownCapture', 'PresentationCapture', 'ClassicCapture'))) -or $SessionMenuAcceptance -or $PersistenceMode -cne 'cohort' -or
     ($CharacterClassId -ge 0 -and $CharacterClassId -notin @(0, 1, 2)))) {
     throw 'Class-bound native profiles require a direct single-player Warrior, Rogue or Sorcerer cohort launch or their explicit acceptance phases.'
 }
@@ -1533,8 +1535,8 @@ try {
         $clientEvidence = $null
         if ($AcceptancePhase) {
             $clientEnvironment['GODEVILUTION_ACCEPTANCE_PHASE'] = $AcceptancePhase
-            # Acceptance bots address the Debug interface's node names.
-            $clientEnvironment['GODEVILUTION_INTERFACE'] = 'Debug'
+            # Acceptance bots address the Debug interface's node names; only the Classic capture asks for Classic.
+            $clientEnvironment['GODEVILUTION_INTERFACE'] = if ($classicCapture) { 'Classic' } else { 'Debug' }
             if ($questJourney) {
                 $clientEnvironment['GODEVILUTION_ACCEPTANCE_QUEST_STAGE'] = $QuestStage
                 if ($diabloArchiveOwner) {
@@ -1854,7 +1856,12 @@ try {
             $baselinePath = Join-Path $SessionDirectory 'performance-baseline.json'
             if (Test-Path -LiteralPath $baselinePath) { throw 'A performance baseline must never overwrite evidence.' }
         }
-        if ($presentationCapture) {
+        if ($classicCapture) {
+            # The Classic capture's manifest lists every screen; skipped optional screens carry their reason.
+            if (-not $evidence.Visible -or $evidence.Interface -ne 'Classic' -or -not $evidence.Shots) {
+                throw 'Classic capture did not record its Classic screens.'
+            }
+        } elseif ($presentationCapture) {
             # The roster creates and closes its own cohort host. The bootstrap
             # process is used only for identity and has no participant bookmark.
             if (-not $evidence.ExitedToMenu -or -not $evidence.Visible -or -not $evidence.Steps -or -not $evidence.Audio) {

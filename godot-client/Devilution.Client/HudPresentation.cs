@@ -344,9 +344,12 @@ public partial class HudPresentation : CanvasLayer
     {
         if (!quickBeltChanges.ShouldUpdate(combatBeltQuickUseRow.IsVisibleInTree(), (player?.Belt, connected,
                 sessionMenuTransition, HasNativeHud || UseConsumableRequested is not null, player?.Life > 0,
-                player?.CombatMode ?? PlayerCombatMode.Stand))) return;
+                player?.CombatMode ?? PlayerCombatMode.Stand, ClassicInterface))) return;
         for (var index = 0; index < combatBeltQuickUseButtons.Count; index++) {
             var button = combatBeltQuickUseButtons[index];
+            // Classic draws only DrawInvBelt's key over usable items (DrawClassicBeltKeys), never a label per slot.
+            var label = ClassicInterface ? "" : (index + 1).ToString();
+            if (button.Text != label) button.Text = label;
             var reference = AuthoritativeBeltConsumableSelector.Select(player, index);
             button.Disabled = !connected || sessionMenuTransition || player is not { Life: > 0 }
                 || player.CombatMode is PlayerCombatMode.NewLevel or PlayerCombatMode.Quit

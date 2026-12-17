@@ -17,13 +17,16 @@ public static class ClientInterfaceSelection
     }
 
     /**
-     * Acceptance runs and headless scenes always use Debug, whose node names the bots address.
+     * Acceptance runs and headless scenes always use Debug, whose node names the bots address. The windowed Classic
+     * capture is the one acceptance phase that asks for Classic; headless still forces Debug.
      * A valid launcher override replaces the saved choice for this run only. Classic needs the native UI pack.
      */
     public static ClientInterface Resolve(ClientInterface saved, string? environmentOverride, bool acceptance, bool headless,
-        bool nativeUiAvailable)
+        bool nativeUiAvailable, bool classicCapture = false)
     {
-        if (acceptance || headless) return ClientInterface.Debug;
+        if (headless) return ClientInterface.Debug;
+        if (classicCapture) return nativeUiAvailable ? ClientInterface.Classic : ClientInterface.Debug;
+        if (acceptance) return ClientInterface.Debug;
         var chosen = TryParse(environmentOverride, out var forced) ? forced : saved;
         return chosen == ClientInterface.Classic && !nativeUiAvailable ? ClientInterface.Debug : chosen;
     }

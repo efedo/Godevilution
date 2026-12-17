@@ -15,11 +15,27 @@ internal static class NativeStoreLists
         Amulet = NativeInvSlots.Amulet, HandLeft = NativeInvSlots.HandLeft, HandRight = NativeInvSlots.HandRight, Chest = NativeInvSlots.Chest;
     private const int StaffType = 10, MiscUnique = 60;
 
-    internal static IReadOnlyList<NativeStoreItem> Vendor(StoreSnapshot? stock)
+    /** The buy lists set each offer's _iStatFlag to MyPlayer->CanUseItem(item) before drawing (stores.cpp). */
+    internal static IReadOnlyList<NativeStoreItem> Vendor(StoreSnapshot? stock, PlayerSnapshot? player = null)
         => stock is null ? [] : stock.Items.OrderBy(offer => offer.StoreSlot)
             .Where(offer => offer.State is { Deleted: false })
-            .Select(offer => new NativeStoreItem(offer.State, offer.Price, offer.StoreSlot,
-                OfferId: offer.HasOfferId ? offer.OfferId : null)).ToList();
+            .Select(offer => new NativeStoreItem(player is null ? offer.State : WithStatFlag(offer.State, player), offer.Price,
+                offer.StoreSlot, OfferId: offer.HasOfferId ? offer.OfferId : null)).ToList();
+
+    /** Player::CanUseItem: current Strength, Magic and Dexterity meet the item's minimums. */
+    internal static bool CanUseItem(PlayerSnapshot player, ItemStateSnapshot item)
+        => (player.Attributes?.Strength?.Current ?? 0) >= item.MinimumStrength
+            && (player.Attributes?.Magic?.Current ?? 0) >= item.MinimumMagic
+            && (player.Attributes?.Dexterity?.Current ?? 0) >= item.MinimumDexterity;
+
+    private static ItemStateSnapshot WithStatFlag(ItemStateSnapshot item, PlayerSnapshot player)
+    {
+        var usable = CanUseItem(player, item);
+        if (item.StatFlag == usable) return item;
+        var copy = item.Clone();
+        copy.StatFlag = usable;
+        return copy;
+    }
 
     private static PlayerItemReference Reference(PlayerItemLocation location, uint slot, ItemStateSnapshot state)
         => new() { Location = location, Slot = slot, StableItemId = state.StableItemId };

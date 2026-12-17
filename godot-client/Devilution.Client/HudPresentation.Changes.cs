@@ -18,7 +18,7 @@ public partial class HudPresentation
     private readonly PresentationChangeGate<(bool, int, int, int, ItemSnapshot?)> inventoryCaptionChanges = new();
     private readonly PresentationChangeGate<(bool, uint, PlayerAttributesSnapshot?)> attributeChanges = new();
     private readonly PresentationChangeGate<(bool, bool, uint, RepeatedField<StatusEffectSnapshot>?)> statusChanges = new();
-    private readonly PresentationChangeGate<(RepeatedField<BeltItemSnapshot>?, bool, bool, bool, bool, PlayerCombatMode)> quickBeltChanges = new();
+    private readonly PresentationChangeGate<(RepeatedField<BeltItemSnapshot>?, bool, bool, bool, bool, PlayerCombatMode, bool)> quickBeltChanges = new();
     private readonly PresentationChangeGate<(RepeatedField<ObjectSnapshot>?, RepeatedField<QuestSnapshot>?, ulong, ulong)> dialogChanges = new();
     private readonly PresentationChangeGate<CommandResult?> commandChanges = new();
     private bool? appliedHighContrast;
