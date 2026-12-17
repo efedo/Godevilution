@@ -26,7 +26,7 @@ public partial class Main
         var hotkeys = CurrentQuickSpells(out _);
         var sources = frameSpellSources.GetSources(model.Snapshot);
         NativeSpeedbook.Masks(model.Snapshot?.Players.FirstOrDefault(), sources, quickSpellMasks);
-        var readied = ResolveReadiedPointerSpell(sources) ?? AuthoritativeSpellSourceSelector.Select(sources, selectedSpellSourceKey);
+        var readied = ResolveReadiedPointerSpell(sources) ?? SelectedSpellSource(sources);
         var slot = hotkeys.Cycle(next, IsValidSpeedSpell, readied?.SpellId ?? 0, readied?.Kind ?? CastSourceKind.Unspecified);
         if (slot >= 0) hotkeys.Activate(slot, sources, quickCast: false, ReadySpellSource, static _ => { });
     }
@@ -42,5 +42,21 @@ public partial class Main
         if (!ClassicInterface || mouse.ButtonIndex is not (MouseButton.WheelUp or MouseButton.WheelDown)) return false;
         CycleNativeQuickSpell(mouse.ButtonIndex == MouseButton.WheelDown);
         return true;
+    }
+
+    /**
+     * SDL_MOUSEWHEEL in diablo.cpp, before any control sees it: stores, the quest log and the stash scroll; Ctrl
+     * zooms the automap; otherwise the wheel cycles the quick spells wherever the pointer is.
+     */
+    private bool HandleClassicWheel(InputEvent input)
+    {
+        if (!ClassicInterface || input is not InputEventMouseButton {
+                Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown,
+            } mouse
+            || client?.IsConnected != true || NativeMenuScreenOpen || NativeScreensBlockGameplay || OptionsOpen
+            || SessionMenuBlocksGameInput || sessionMenus?.Visible == true || hud is not { } view || view.NativeWheelScrollsPanel)
+            return false;
+        if (mouse.CtrlPressed) return view.HandleNativeMapWheel(mouse);
+        return HandleNativeQuickSpellWheel(mouse);
     }
 }

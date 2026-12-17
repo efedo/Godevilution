@@ -43,7 +43,9 @@ public partial class HudPresentation
     private bool OpenClassicSpeedbook()
     {
         if (!ClassicInterface) return false;
-        NativeSpeedbookRequested?.Invoke();
+        // CheckPanelInfo: Shift+click clears the readied spell instead of opening the speedbook.
+        if (Input.IsKeyPressed(Key.Shift)) NativeReadiedSpellCleared?.Invoke();
+        else NativeSpeedbookRequested?.Invoke();
         return true;
     }
 

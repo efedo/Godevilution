@@ -15,6 +15,15 @@ public partial class HudPresentation
     private const string SpeedbookIcons = "data/spelicon";
     private static readonly NativeInfoBoxText EmptySpeedbookInfo = new("", NativeUiFlags.ColorWhite, []);
     private NativeSpeedbookCanvas? nativeSpeedbook;
+    private CanvasLayer? nativeSpeedbookLayer;
+    // Per-open caches, so a frame draws every icon without allocating: hotkey names and widths by type and spell,
+    // label widths by type and the town flag by spell. UseQuickSpell invalidates the hotkeys after F5-F8.
+    private const int SpeedbookCacheSize = NativeSpeedbook.TypeCount * NativeSpeedbook.SpellCount;
+    private readonly string?[] speedbookHotkeys = new string?[SpeedbookCacheSize];
+    private readonly int[] speedbookHotkeyWidths = new int[SpeedbookCacheSize];
+    private readonly bool[] speedbookHotkeyKnown = new bool[SpeedbookCacheSize];
+    private readonly sbyte[] speedbookTownAllowed = new sbyte[NativeSpeedbook.SpellCount];
+    private readonly int[] speedbookLabelWidths = new int[NativeSpeedbook.TypeCount];
     private NativeMenuPainter? speedbookPainter;
     private readonly List<NativeSpeedbookItem> speedbookItems = [];
     private readonly ulong[] speedbookMasks = new ulong[NativeSpeedbook.TypeCount];
@@ -24,8 +33,8 @@ public partial class HudPresentation
     internal bool NativeSpeedbookOpen => nativeSpeedbook?.Visible == true;
     /** GetHotkeyName: the key bound to the quick-spell slot holding this spell and type, or null. */
     internal Func<uint, CastSourceKind, string?>? NativeSpeedbookHotkeyName { get; set; }
-    /** The wheel while the speedbook holds the pointer: CycleSpellHotkeys(next). */
-    internal event Action<bool>? NativeQuickSpellCycleRequested;
+    /** Shift+click on the readied-spell button: no readied spell. */
+    internal event Action? NativeReadiedSpellCleared;
 
     /** GetSpellListSelection for SetSpeedSpell: the hovered icon, the class skill always as a skill. */
     internal (uint SpellId, CastSourceKind Kind)? NativeSpeedbookSelection
@@ -55,17 +64,21 @@ public partial class HudPresentation
             return;
         }
         if (nativeSpeedbook is null) {
+            // Its own layer above the HUD takes the pointer before every HUD control, whatever their order.
+            nativeSpeedbookLayer = new CanvasLayer { Name = "NativeSpeedbookLayer", Layer = Layer + 1 };
+            AddChild(nativeSpeedbookLayer);
             nativeSpeedbook = new NativeSpeedbookCanvas {
                 Name = "NativeSpeedbook", MouseFilter = Control.MouseFilterEnum.Stop,
-                TextureFilter = CanvasItem.TextureFilterEnum.Nearest, ZIndex = 3, Visible = false,
+                TextureFilter = CanvasItem.TextureFilterEnum.Nearest, Visible = false,
             };
             nativeSpeedbook.SetAnchorsPreset(Control.LayoutPreset.FullRect);
             nativeSpeedbook.Draw += DrawNativeSpeedbook;
             nativeSpeedbook.GuiInput += HandleNativeSpeedbookInput;
-            AddChild(nativeSpeedbook);
+            nativeSpeedbookLayer.AddChild(nativeSpeedbook);
         }
-        // The last child takes the pointer before every other HUD control.
-        MoveChild(nativeSpeedbook, -1);
+        Array.Clear(speedbookHotkeyKnown);
+        Array.Clear(speedbookTownAllowed);
+        Array.Clear(speedbookLabelWidths);
         speedbookInfoKey = null;
         speedbookInfoShown = false;
         nativeSpeedbook.Show();
@@ -89,23 +102,43 @@ public partial class HudPresentation
         return true;
     }
 
+    /** SetSpeedSpell changed a hotkey while the speedbook is open. */
+    internal void InvalidateNativeSpeedbookHotkeys() => Array.Clear(speedbookHotkeyKnown);
+
+    /** The quick-spell wheel yields to the panels that scroll with it (diablo.cpp's SDL_MOUSEWHEEL order). */
+    internal bool NativeWheelScrollsPanel
+        => NativeTownStoreVisible || currentPlayer is { ActiveStoreId: not 0 } or { StashOpen: true }
+            || nativeQuestLog?.IsVisibleInTree() == true;
+
+    private (string? Text, int Width) SpeedbookHotkey(NativeSpeedbookItem item, NativeUiGlyphMetrics metrics)
+    {
+        var index = (int)item.Type * NativeSpeedbook.SpellCount + (int)item.SpellId;
+        if (!speedbookHotkeyKnown[index]) {
+            var text = NativeSpeedbookHotkeyName?.Invoke(item.SpellId, NativeSpeedbook.Kind(item.Type));
+            speedbookHotkeys[index] = text;
+            speedbookHotkeyWidths[index] = text is null ? 0 : NativeUiTextLayout.LineWidth(text, metrics);
+            speedbookHotkeyKnown[index] = true;
+        }
+        return (speedbookHotkeys[index], speedbookHotkeyWidths[index]);
+    }
+
+    private bool SpeedbookTownAllowed(NativeUiCatalog catalog, uint spellId)
+    {
+        ref var known = ref speedbookTownAllowed[spellId];
+        if (known == 0)
+            known = (catalog.SpellInfo(spellId)?.TownAllowed ?? spellId is 2 or 5 or 26 or 27 or 32 or 34) ? (sbyte)1 : (sbyte)-1;
+        return known > 0;
+    }
+
     private void HandleNativeSpeedbookInput(InputEvent input)
     {
-        if (input is not InputEventMouseButton { Pressed: true } mouse) return;
-        switch (mouse.ButtonIndex) {
-        case MouseButton.Left or MouseButton.Right:
-            // LeftMouseDown and RightMouseDown: SetSpell readies the hovered icon and always closes.
-            var selection = NativeSpeedbookSelection;
-            CloseNativeSpeedbook();
-            if (selection is { } chosen && SpeedbookSource(chosen.SpellId, chosen.Kind) is { } source)
-                NativeSpellReadied?.Invoke(source);
-            break;
-        case MouseButton.WheelUp or MouseButton.WheelDown:
-            // The keymapper's QuickSpellPrevious/Next stay live while the speedbook is open.
-            NativeQuickSpellCycleRequested?.Invoke(mouse.ButtonIndex == MouseButton.WheelDown);
-            break;
-        default: return;
-        }
+        // The wheel never arrives here: Main cycles the quick spells before the GUI sees it.
+        if (input is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right }) return;
+        // LeftMouseDown and RightMouseDown: SetSpell readies the hovered icon and always closes.
+        var selection = NativeSpeedbookSelection;
+        CloseNativeSpeedbook();
+        if (selection is { } chosen && SpeedbookSource(chosen.SpellId, chosen.Kind) is { } source)
+            NativeSpellReadied?.Invoke(source);
         nativeSpeedbook!.AcceptEvent();
     }
 
@@ -120,7 +153,8 @@ public partial class HudPresentation
 
     private void DrawNativeSpeedbook()
     {
-        if (!ClassicInterface || currentPlayer is not { } player || nativePanel is null || nativeUi?.Catalog is not { } catalog) {
+        if (!ClassicInterface || !Visible || currentPlayer is not { } player || nativePanel is null
+            || nativeUi?.Catalog is not { } catalog) {
             CloseNativeSpeedbook();
             return;
         }
@@ -129,7 +163,7 @@ public partial class HudPresentation
         var painter = speedbookPainter;
         painter.Palette = nativePalette;
         // Main-panel coordinates, as GetMainPanel().position is the origin of every speedbook position.
-        var panel = nativePanel.GetTransform();
+        var panel = nativePanel.GetGlobalTransformWithCanvas();
         canvas.DrawSetTransformMatrix(panel);
         var mouse = panel.AffineInverse() * canvas.GetLocalMousePosition();
         NativeSpeedbook.Masks(player, nativeSpellSources, speedbookMasks);
@@ -141,27 +175,28 @@ public partial class HudPresentation
         var hovered = false;
         foreach (var item in speedbookItems) {
             var level = item.Type == NativeSpellColor.Spell ? NativeSpeedbook.SpellLevel(player, item.SpellId) : 0;
-            var townAllowed = catalog.SpellInfo(item.SpellId)?.TownAllowed ?? item.SpellId is 2 or 5 or 26 or 27 or 32 or 34;
-            var trans = NativeSpeedbook.Trans(item.Type, inTown, townAllowed, level);
+            var trans = NativeSpeedbook.Trans(item.Type, inTown, SpeedbookTownAllowed(catalog, item.SpellId), level);
             var frame = NativeHudGeometry.SpellFrame(item.SpellId, frames);
             var (_, height) = painter.FrameSize(SpeedbookIcons, frame);
             painter.DrawSprite(canvas, SpeedbookIcons, frame, item.X, new NativeClxAnchor(item.X, item.Y).Top(height),
                 NativeUiSpellColor.Id(trans));
 
-            var hotkey = NativeSpeedbookHotkeyName?.Invoke(item.SpellId, NativeSpeedbook.Kind(item.Type));
+            var (hotkey, hotkeyWidth) = SpeedbookHotkey(item, metrics);
             if (hotkey is not null) {
-                var (hx, hy) = NativeSpeedbook.HotkeyPosition(item.X, item.Y, NativeUiTextLayout.LineWidth(hotkey, metrics));
+                var (hx, hy) = NativeSpeedbook.HotkeyPosition(item.X, item.Y, hotkeyWidth);
                 DrawSpeedbookText(painter, canvas, hotkey, hx, hy);
             }
             if (!item.Selected || NativeSpeedbook.Label(item.Type) is not { } label) continue;
 
             hovered = true;
             DrawSpeedbookBorder(painter, canvas, item, NativeSpeedbook.BorderColor(item.Type, inTown));
-            var (lx, ly) = NativeSpeedbook.LabelPosition(item, NativeUiTextLayout.LineWidth(label, metrics));
+            ref var labelWidth = ref speedbookLabelWidths[(int)item.Type];
+            if (labelWidth == 0) labelWidth = NativeUiTextLayout.LineWidth(label, metrics);
+            var (lx, ly) = NativeSpeedbook.LabelPosition(item, labelWidth);
             DrawSpeedbookText(painter, canvas, label, lx, ly);
             var count = item.Type switch {
                 NativeSpellColor.Scroll => CountSpeedbookScrolls(item.SpellId),
-                NativeSpellColor.Charges => (int)(player.Equipment.FirstOrDefault(slot => slot.Slot == 4)?.State?.Charges ?? 0),
+                NativeSpellColor.Charges => SpeedbookStaffCharges(player),
                 _ => 0,
             };
             ShowSpeedbookInfo(item, level, count, hotkey);
@@ -185,6 +220,14 @@ public partial class HudPresentation
         SetExternalInfoBoxHover(new NativeInfoBoxText(info.Title, NativeUiFlags.ColorWhite, info.Lines));
     }
 
+    // The right hand (slot 4) holds the staff whose charges the speedbook shows.
+    private static int SpeedbookStaffCharges(PlayerSnapshot player)
+    {
+        foreach (var slot in player.Equipment)
+            if (slot.Slot == 4) return (int)(slot.State?.Charges ?? 0);
+        return 0;
+    }
+
     // CountAvailableScrolls: inventory and belt scrolls, plus the stash while it is open, as the sources list them.
     private int CountSpeedbookScrolls(uint spellId)
     {
@@ -203,7 +246,9 @@ public partial class HudPresentation
             ability = source;
         }
         if (ability is not null) return NativeSpellbookDetails.Title(ability);
-        foreach (var spell in currentPlayer!.MemorizedSpells.Concat(currentPlayer.ZeroLevelMemorizedSpells))
+        foreach (var spell in currentPlayer!.MemorizedSpells)
+            if (spell.SpellId == spellId && !string.IsNullOrWhiteSpace(spell.DisplayName)) return spell.DisplayName;
+        foreach (var spell in currentPlayer.ZeroLevelMemorizedSpells)
             if (spell.SpellId == spellId && !string.IsNullOrWhiteSpace(spell.DisplayName)) return spell.DisplayName;
         return $"Spell {spellId}";
     }

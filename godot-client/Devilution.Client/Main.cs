@@ -577,8 +577,7 @@ public partial class Main : Node2D
                 ? $"Approaching ({interactionTravel.Target.X}, {interactionTravel.Target.Y}) — server-controlled"
                 : routeTravel.Status);
         var spellSources = frameSpellSources.GetSources(model.Snapshot);
-        var selectedSpell = ResolveReadiedPointerSpell(spellSources)
-            ?? AuthoritativeSpellSourceSelector.Select(spellSources, selectedSpellSourceKey);
+        var selectedSpell = ResolveReadiedPointerSpell(spellSources) ?? SelectedSpellSource(spellSources);
         selectedSpellSourceKey = selectedSpell?.Key;
         hud?.SetSpellSources(spellSources, selectedSpellSourceKey);
         hud?.Apply(model, client, connectionTask, world?.ActiveNativeDungeonPalette);
@@ -632,7 +631,9 @@ public partial class Main : Node2D
                 GetViewport().SetInputAsHandled();
                 return;
             }
-            if (hud?.HandleNativeMapWheel(mouse) == true || HandleNativeQuickSpellWheel(mouse)) {
+            // Classic routes the wheel in _Input; one left over belongs to an open store, quest log or stash.
+            if (ClassicInterface && mouse.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown
+                || hud?.HandleNativeMapWheel(mouse) == true) {
                 GetViewport().SetInputAsHandled();
                 return;
             }
@@ -701,8 +702,7 @@ public partial class Main : Node2D
             return;
         }
         var spellSources = AuthoritativeSpellSourceSelector.GetSources(model.Snapshot);
-        var selectedSpellSource = ResolveReadiedPointerSpell(spellSources)
-            ?? AuthoritativeSpellSourceSelector.Select(spellSources, selectedSpellSourceKey);
+        var selectedSpellSource = ResolveReadiedPointerSpell(spellSources) ?? SelectedSpellSource(spellSources);
         if (spellSourceArmed && selectedSpellSource?.TargetingKind == SpellTargetingKind.WorldEntity
             && AuthoritativeTargetSelector.SelectWorldEntityTarget(
                 model.Snapshot,

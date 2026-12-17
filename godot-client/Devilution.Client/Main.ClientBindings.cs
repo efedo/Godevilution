@@ -191,13 +191,14 @@ public partial class Main
             // The QuickSpell action while SpellSelectFlag is set: SetSpeedSpell on the hovered icon only.
             if (hud.NativeSpeedbookSelection is { } hovered) {
                 quickSpells.SetSpeedSpell(slot, hovered.SpellId, hovered.Kind);
+                hud.InvalidateNativeSpeedbookHotkeys();
                 if (key is not null) {
                     changedSpellHotkeys[key] = quickSpells;
                     optionsSaveDelay = 0.25;
                 }
             }
         } else if (hud?.NativeSpellSelectionOpen == true) {
-            if (AuthoritativeSpellSourceSelector.Select(sources, selectedSpellSourceKey) is { } selected) {
+            if (SelectedSpellSource(sources) is { } selected) {
                 if (quickSpells.Assign(slot, selected) && key is not null) {
                     changedSpellHotkeys[key] = quickSpells;
                     optionsSaveDelay = 0.25;

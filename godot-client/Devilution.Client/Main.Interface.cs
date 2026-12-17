@@ -23,9 +23,13 @@ public partial class Main
             if (sessionMenus is not null) OpenGameMenu();
             else OpenOptionsPanel();
         };
-        presentation.NativeSpeedbookRequested += () => ToggleNativeSpeedbook(closePanels: false);
+        presentation.NativeSpeedbookRequested += () => {
+            ToggleNativeSpeedbook(closePanels: false);
+            // DoSpeedBook then gamemenu_off: the panel button stays live below the game menu.
+            if (menuFlow.InGameMenu && !menuBusy) RunMenuOperation(CloseGameMenuAsync);
+        };
+        presentation.NativeReadiedSpellCleared += ClearReadiedSpell;
         presentation.NativeSpeedbookHotkeyName = SpeedbookHotkeyName;
-        presentation.NativeQuickSpellCycleRequested += CycleNativeQuickSpell;
     }
 
     private void ApplyInterface(ClientOptions? before)

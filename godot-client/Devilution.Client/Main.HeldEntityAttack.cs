@@ -48,6 +48,10 @@ public partial class Main
             }
             if (@event is InputEventMouse mouse)
                 lastPointerPosition = mouse.Position;
+            if (HandleClassicWheel(@event)) {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
             if (@event is InputEventMouseButton {
                 ButtonIndex: MouseButton.Right,
                 Pressed: false,

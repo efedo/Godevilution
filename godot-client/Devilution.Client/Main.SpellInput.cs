@@ -7,6 +7,20 @@ namespace Devilution.Client;
 public partial class Main
 {
     private (string Key, uint Id, CastSourceKind Kind)? readiedPointerSpell;
+    // Shift+click on the readied-spell button sets _pRSpell to SpellID::Invalid until a spell is readied again.
+    private bool readiedSpellCleared;
+
+    /** The readied spell for casting and display; none after the Classic clear. */
+    private AuthoritativeSpellSource? SelectedSpellSource(IReadOnlyList<AuthoritativeSpellSource> sources)
+        => readiedSpellCleared ? null : AuthoritativeSpellSourceSelector.Select(sources, selectedSpellSourceKey);
+
+    /** CheckPanelInfo's Shift branch on the spell button: no readied spell. */
+    private void ClearReadiedSpell()
+    {
+        ReadySpellSource(null, armLeftClick: false);
+        selectedSpellSourceKey = null;
+        readiedSpellCleared = true;
+    }
 
     // RightMouseDown in diablo.cpp casts a readied spell, including over a monster.
     private void HandleRightWorldClick(Vector2I target)
@@ -53,6 +67,7 @@ public partial class Main
     private void ReadySpellSource(AuthoritativeSpellSource? source, bool armLeftClick)
     {
         selectedSpellSourceKey = source?.Key;
+        if (source is not null) readiedSpellCleared = false;
         readiedPointerSpell = source is null ? null : (source.Key, source.SpellId, source.Kind);
         spellSourceArmed = source is not null && armLeftClick;
         if (source is not null) {
@@ -64,9 +79,7 @@ public partial class Main
 
     private CastRequested? CreateCastRequest(Vector2I target)
     {
-        var source = AuthoritativeSpellSourceSelector.Select(
-            AuthoritativeSpellSourceSelector.GetSources(model.Snapshot),
-            selectedSpellSourceKey);
+        var source = SelectedSpellSource(AuthoritativeSpellSourceSelector.GetSources(model.Snapshot));
         if (source is null)
             return null;
         var player = model.Snapshot!.Players.First();

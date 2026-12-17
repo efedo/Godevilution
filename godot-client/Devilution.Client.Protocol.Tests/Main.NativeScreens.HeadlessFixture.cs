@@ -80,6 +80,9 @@ namespace Devilution.Client
             => (ownedMenuHost, activeMenuHero, heroLease) = (host, hero, lease);
         internal void ObserveNativeFrame() => ObserveNativeScreens();
         internal bool AttemptDeathEscape() => ConfirmTownRestart();
+        internal void ReadySpell(AuthoritativeSpellSource source) => ReadySpellSource(source, armLeftClick: false);
+        internal void ClearReadiedSpellFromPanel() => ClearReadiedSpell();
+        internal AuthoritativeSpellSource? ReadiedSpell(IReadOnlyList<AuthoritativeSpellSource> sources) => SelectedSpellSource(sources);
         internal bool AttemptLegacyRestart() => ConfirmTownRestart();
 
         private void SetNativeMovieAudioActive(bool active) { }
