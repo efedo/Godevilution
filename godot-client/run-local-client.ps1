@@ -1533,6 +1533,8 @@ try {
         $clientEvidence = $null
         if ($AcceptancePhase) {
             $clientEnvironment['GODEVILUTION_ACCEPTANCE_PHASE'] = $AcceptancePhase
+            # Acceptance bots address the Debug interface's node names.
+            $clientEnvironment['GODEVILUTION_INTERFACE'] = 'Debug'
             if ($questJourney) {
                 $clientEnvironment['GODEVILUTION_ACCEPTANCE_QUEST_STAGE'] = $QuestStage
                 if ($diabloArchiveOwner) {

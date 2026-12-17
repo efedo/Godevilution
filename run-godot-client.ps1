@@ -6,7 +6,10 @@ param(
     [switch]$AuthoredContent,
     # Build or reuse the native setup and print the launch configuration without starting the game.
     [switch]$SetupOnly,
-    [ValidateSet('Debug', 'Release')] [string]$ClientBuildConfiguration = 'Debug'
+    [ValidateSet('Debug', 'Release')] [string]$ClientBuildConfiguration = 'Debug',
+    # Interface for this run only: Classic (the original 640x480 UI) or Debug (developer panels).
+    # Omitted, the client uses the choice saved in settings.cfg, which defaults to Debug until the Classic menus land (C5).
+    [ValidateSet('Classic', 'Debug')] [string]$Interface
 )
 
 $ErrorActionPreference = 'Stop'
@@ -76,11 +79,12 @@ if (-not $AuthoredContent) {
 }
 
 $previous = @{}
-foreach ($variable in @($packVariables.Values) + 'GODEVILUTION_INTERACTIVE_SESSION_MENU') { $previous[$variable] = [Environment]::GetEnvironmentVariable($variable) }
+foreach ($variable in @($packVariables.Values) + 'GODEVILUTION_INTERACTIVE_SESSION_MENU' + 'GODEVILUTION_INTERFACE') { $previous[$variable] = [Environment]::GetEnvironmentVariable($variable) }
 try {
     foreach ($variable in $packs.Keys) { [Environment]::SetEnvironmentVariable($variable, $packs[$variable]) }
     $launchArguments.ClientBuildConfiguration = $ClientBuildConfiguration
     $env:GODEVILUTION_INTERACTIVE_SESSION_MENU = '1'
+    if ($Interface) { $env:GODEVILUTION_INTERFACE = $Interface }
     & $godotLauncher @launchArguments
     $exitCode = $LASTEXITCODE
 } finally {

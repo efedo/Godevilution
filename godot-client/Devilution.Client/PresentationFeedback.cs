@@ -55,7 +55,9 @@ public partial class PresentationFeedback : Node
         if (commandRejected.Playing) commandRejected.Stop();
     }
 
-    internal void Apply(AuthoritativeClientModel model, WorldPresentation? world, NativeAudioMixer audio, bool soundsEnabled)
+    /** Classic plays only native cues; the generic damage and healing sounds belong to the Debug interface. */
+    internal void Apply(AuthoritativeClientModel model, WorldPresentation? world, NativeAudioMixer audio, bool soundsEnabled,
+        bool legacySounds = true)
     {
         if (world is { HelpersVisible: false } && floatingNumbers.Count != 0) {
             foreach (var floating in floatingNumbers) floating.Label.QueueFree();
@@ -77,7 +79,7 @@ public partial class PresentationFeedback : Node
                 GameEvent.EventOneofCase.Healing => healing,
                 _ => null,
             };
-            if (soundsEnabled && legacySound?.Stream is not null
+            if (soundsEnabled && legacySounds && legacySound?.Stream is not null
                 && model.CanPlayEventAudio(timing.Tick)
                 && !NativeWorldAudioPlayback.UsesNativeFeedback(model, index, audio))
                 legacySound.Play();

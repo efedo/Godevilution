@@ -96,7 +96,7 @@ public partial class HudPresentation
             var button = nativeEquipmentButtons[i];
             var item = player?.Equipment.FirstOrDefault(item => item.Slot == i)?.State;
             button.Disabled = !canUse;
-            button.TooltipText = item is null ? "Empty equipment slot" : DescribeItem(item);
+            button.TooltipText = Tip(item is null ? "Empty equipment slot" : DescribeItem(item));
             NativeCellIcon(button, item);
             if (itemCellIcons.TryGetValue(button, out var icon))
                 icon.Position = (button.Size - icon.Size) / 2;

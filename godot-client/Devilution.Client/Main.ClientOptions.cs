@@ -34,6 +34,9 @@ public partial class Main
         // The presentation capture gets fresh, launcher-isolated user data.
         // A focus change must not mute the evidence while the scenario runs unattended.
         if (presentationCapture) options = options with { MuteOnFocusLoss = false };
+        // An override, an acceptance run or a missing UI pack changes this run only, never the saved choice.
+        var effective = ResolveInterface(!string.IsNullOrEmpty(acceptancePhase));
+        if (effective != options.Interface) options = (options with { Interface = effective }).Normalize();
         savedOptions = options;
         ApplyLocalOptions(null);
         LoadGameSpeed();
@@ -98,6 +101,7 @@ public partial class Main
 
     private void ApplyLocalOptions(ClientOptions? before)
     {
+        ApplyInterface(before);
         if (options.Bindings != before?.Bindings) clientBindings.Apply(options.Bindings);
         if (options.Language != before?.Language && persistentOptions) ApplyClientLanguage();
         if (world is not null) world.NativeColorCycling = options.ColorCycling;
@@ -110,8 +114,9 @@ public partial class Main
             world?.SetSmoothLighting(options.SmoothLighting);
             hud?.SetSmoothLighting(options.SmoothLighting);
         }
-        if (options.HelperOverlays != before?.HelperOverlays) {
-            if (world is not null) world.ShowHelperOverlays = options.HelperOverlays;
+        if (options.HelperOverlays != before?.HelperOverlays || options.Interface != before?.Interface) {
+            // Classic hides the Debug world overlays until its settings menu offers them.
+            if (world is not null) world.ShowHelperOverlays = options.HelperOverlays && !ClassicInterface;
             hud?.SetHelperOverlays(options.HelperOverlays);
         }
         if (options.HighContrast != before?.HighContrast || options.Diagnostics != before?.Diagnostics)
@@ -141,14 +146,7 @@ public partial class Main
             window.Size = options.ResolutionWidth == 0
                 ? new Vector2I(1280, 720) : new Vector2I(options.ResolutionWidth, options.ResolutionHeight);
         }
-        if (options.Scaling != before?.Scaling && (before is not null || options.Scaling != ClientScaling.Responsive)) {
-            window.ContentScaleSize = options.Scaling == ClientScaling.Responsive ? Vector2I.Zero : new Vector2I(960, 600);
-            window.ContentScaleMode = options.Scaling == ClientScaling.Responsive
-                ? Window.ContentScaleModeEnum.Disabled : Window.ContentScaleModeEnum.CanvasItems;
-            window.ContentScaleStretch = options.Scaling == ClientScaling.Integer
-                ? Window.ContentScaleStretchEnum.Integer : Window.ContentScaleStretchEnum.Fractional;
-            window.ContentScaleAspect = Window.ContentScaleAspectEnum.Keep;
-        }
+        ApplyFrame(window);
         if (options.VSync != before?.VSync && (before is not null || !options.VSync))
             DisplayServer.WindowSetVsyncMode(options.VSync ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
         if (options.FrameLimit != before?.FrameLimit && (before is not null || options.FrameLimit != 60))

@@ -41,7 +41,7 @@ public partial class HudPresentation
             var index = i;
             var label = new[] { "Character", "Quests", "Automap", "Menu", "Inventory", "Spellbook", "Talk", "Friendly mode" }[i];
             var button = new Button {
-                Name = $"Native{label.Replace(" ", "")}Button", TooltipText = label,
+                Name = $"Native{label.Replace(" ", "")}Button", TooltipText = Tip(label),
                 Flat = true, FocusMode = Control.FocusModeEnum.None,
             };
             Place(button, NativeHudGeometry.Buttons[i]);
@@ -52,11 +52,12 @@ public partial class HudPresentation
             nativePanelButtons.Add(button);
         }
         var spellButton = new Button {
-            Name = "NativeReadiedSpell", Flat = true, TooltipText = "Choose a spell", FocusMode = Control.FocusModeEnum.None,
+            Name = "NativeReadiedSpell", Flat = true, TooltipText = Tip("Choose a spell"), FocusMode = Control.FocusModeEnum.None,
         };
         Place(spellButton, NativeHudGeometry.Spell);
         spellButton.Pressed += () => {
             InterfaceCue?.Invoke(NativeInterfaceCue.Panel);
+            if (OpenClassicSpeedbook()) return;
             OpenNativeHudPage(0, spellSources);
         };
         nativePanel.AddChild(spellButton);
@@ -160,6 +161,7 @@ public partial class HudPresentation
     {
         if (nativePanel is null || NativeTownStoreVisible) return;
         InterfaceCue?.Invoke(NativeInterfaceCue.Panel);
+        if (OpenClassicPanelButton(index)) return;
         switch (index) {
         case 0: ToggleNativeLeftSheet(nativeCharacterSheet!); break;
         case 1: ToggleNativeLeftSheet(nativeQuestLog!); break;

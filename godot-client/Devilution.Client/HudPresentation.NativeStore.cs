@@ -377,7 +377,7 @@ public partial class HudPresentation
     {
         var index = nativeStoreItems!.AddItem(row.Text, NativeIcon(row.State));
         nativeStoreItems.SetItemDisabled(index, !row.Payable);
-        if (row.State is not null) nativeStoreItems.SetItemTooltip(index, DescribeItem(row.State));
+        if (row.State is not null) nativeStoreItems.SetItemTooltip(index, Tip(DescribeItem(row.State)));
         nativeStoreRows.Add(row);
     }
 

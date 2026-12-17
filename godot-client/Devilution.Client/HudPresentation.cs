@@ -352,8 +352,8 @@ public partial class HudPresentation : CanvasLayer
             var itemState = player?.Belt.FirstOrDefault(item => item.Slot == (uint)index)?.State;
             NativeCellIcon(button, itemState);
             if (HasNativeHud)
-                button.TooltipText = itemState is null ? $"Belt slot {index + 1}"
-                    : $"{ItemPresentationStyle.ResolveName(itemState)} (right click or {index + 1} to use)";
+                button.TooltipText = Tip(itemState is null ? $"Belt slot {index + 1}"
+                    : $"{ItemPresentationStyle.ResolveName(itemState)} (right click or {index + 1} to use)");
             else if (reference is null)
                 button.TooltipText = $"No usable consumable in belt slot {index + 1}";
             else if (player!.Belt.FirstOrDefault(item => item.Slot == reference.Slot) is { } item)
@@ -426,7 +426,7 @@ public partial class HudPresentation : CanvasLayer
         lastSessionWarningText = message ?? string.Empty;
         layoutDirty = true;
         sessionWarning.Text = message ?? string.Empty;
-        sessionWarning.Visible = !string.IsNullOrEmpty(message);
+        sessionWarning.Visible = !string.IsNullOrEmpty(message) && !ClassicInterface;
     }
 
     public void ToggleHighContrast() => highContrastToggle.ButtonPressed = !highContrastToggle.ButtonPressed;
@@ -511,7 +511,8 @@ public partial class HudPresentation : CanvasLayer
             victory.Text = victoryEvent is not null
                 ? AuthoritativeVictoryPresentation.Format(victoryEvent.Victory)
                 : "Victory — Diablo defeated";
-            victory.Visible = true;
+            // Classic ends with the native movie, not a Debug caption.
+            victory.Visible = !ClassicInterface;
         } else {
             victory.Visible = false;
         }
@@ -704,11 +705,11 @@ public partial class HudPresentation : CanvasLayer
                 : anchor == cellIndex
                     ? occupant == selectedStashItemIndex ? $"[{occupant + 1}]" : $"{occupant + 1}"
                     : "·";
-            cell.TooltipText = occupant >= 0
+            cell.TooltipText = Tip(occupant >= 0
                 && player is not null
                 && occupant < player.Stash.Count
                 ? DescribeItem(player.Stash[occupant].Item?.State)
-                : "Empty stash cell. Select an item, then choose a destination.";
+                : "Empty stash cell. Select an item, then choose a destination.");
             cell.Disabled = player is null || !player.StashOpen;
             NativeCellIcon(cell, anchor == cellIndex && occupant >= 0 && player is not null ? player.Stash[occupant].Item?.State : null);
         }
@@ -760,9 +761,9 @@ public partial class HudPresentation : CanvasLayer
             cell.Text = native ? "" : occupant < 0 ? "·" : anchor == cellIndex
                 ? selectedInventoryIndex == occupant ? $"[{occupant + 1}]" : $"{occupant + 1}"
                 : "·";
-            cell.TooltipText = occupant >= 0 && player is not null && occupant < player.Inventory.Count
+            cell.TooltipText = Tip(occupant >= 0 && player is not null && occupant < player.Inventory.Count
                 ? DescribeItem(player.Inventory[occupant].State)
-                : "Empty inventory cell. Select an item, then choose a destination.";
+                : "Empty inventory cell. Select an item, then choose a destination.");
             cell.Disabled = player is null;
             NativeCellIcon(cell, anchor == cellIndex && occupant >= 0 && player is not null ? player.Inventory[occupant].State : null);
         }

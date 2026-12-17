@@ -50,7 +50,7 @@ public partial class HudPresentation
         Place(text, new(0, 0, NativeQuestTextScroll.TextArea.Width, 0));
         window.AddChild(text);
         // Native closes quest text on a click anywhere. Keep a named click target for the capture driver.
-        var close = new Button { Name = "CloseNativeDialogue", Flat = true, TooltipText = "Close dialogue",
+        var close = new Button { Name = "CloseNativeDialogue", Flat = true, TooltipText = Tip("Close dialogue"),
             FocusMode = Control.FocusModeEnum.None };
         Place(close, new(240, 282, 111, 16));
         close.Pressed += panel.Hide;

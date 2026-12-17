@@ -16,6 +16,7 @@ public enum ClientAction
     HealthPotion, ManaPotion,
     Belt1, Belt2, Belt3, Belt4, Belt5, Belt6, Belt7, Belt8,
     Spell1, Spell2, Spell3, Spell4, Spell5, Spell6, Spell7, Spell8, Spell9, Spell10, Spell11, Spell12, Zoom,
+    Pause, PauseAlternate, AutomapType,
 }
 
 public readonly record struct ClientBinding(string? Key, string? Modifier = null)
@@ -30,7 +31,11 @@ public readonly record struct ClientBindingAction(ClientAction Action, string La
     public ClientBinding Default(ClientInputDevice device) => device == ClientInputDevice.Keyboard ? Keyboard : Gamepad;
 }
 
-/** Native keymapper and padmapper assign one binding per action and device. */
+/**
+ * Native keymapper and padmapper assign one binding per action and device.
+ * The profile selects the defaults: Classic uses the native keymap (application/diablo.cpp InitKeymapActions),
+ * Debug keeps the developer keys. Saved settings hold only explicit changes, so they apply to either profile.
+ */
 public sealed class ClientBindings : IEquatable<ClientBindings>
 {
     private static readonly HashSet<string> PadKeys = new(StringComparer.Ordinal) {
@@ -39,13 +44,51 @@ public sealed class ClientBindings : IEquatable<ClientBindings>
     };
 
     public static IReadOnlyList<ClientBindingAction> Actions { get; } = Array.AsReadOnly(Describe().ToArray());
-    public static ClientBindings Default { get; } = new(ImmutableDictionary<(ClientInputDevice, ClientAction), ClientBinding>.Empty);
+    // Native keys that differ from the Debug profile. Arrows stay bound: in Classic they only scroll the automap.
+    private static readonly ImmutableDictionary<ClientAction, ClientBinding> ClassicKeyboard = new Dictionary<ClientAction, ClientBinding> {
+        [ClientAction.WalkUp] = ClientBinding.None, [ClientAction.WalkDown] = ClientBinding.None,
+        [ClientAction.WalkLeft] = ClientBinding.None, [ClientAction.WalkRight] = ClientBinding.None,
+        [ClientAction.QuestLog] = new("Q"), [ClientAction.Speedbook] = new("S"),
+        [ClientAction.Diagnostics] = ClientBinding.None, [ClientAction.HighContrast] = ClientBinding.None,
+        [ClientAction.Smith] = ClientBinding.None, [ClientAction.BuyFirst] = ClientBinding.None,
+        [ClientAction.Witch] = ClientBinding.None, [ClientAction.ManaService] = ClientBinding.None,
+        [ClientAction.DropHeld] = ClientBinding.None, [ClientAction.FriendlyMode] = ClientBinding.None,
+        [ClientAction.PreviousSpell] = ClientBinding.None, [ClientAction.NextSpell] = ClientBinding.None,
+        [ClientAction.Pause] = new("P"), [ClientAction.PauseAlternate] = new("Pause"), [ClientAction.AutomapType] = new("M"),
+    }.ToImmutableDictionary();
+
+    public static ClientBindings Default { get; } = new(ClientInterface.Debug, ImmutableDictionary<(ClientInputDevice, ClientAction), ClientBinding>.Empty);
+    public static ClientBindings Classic { get; } = new(ClientInterface.Classic, ImmutableDictionary<(ClientInputDevice, ClientAction), ClientBinding>.Empty);
+    public static ClientBindings For(ClientInterface profile) => profile == ClientInterface.Classic ? Classic : Default;
+    public ClientInterface Profile { get; }
     private readonly ImmutableDictionary<(ClientInputDevice Device, ClientAction Action), ClientBinding> changes;
 
-    private ClientBindings(ImmutableDictionary<(ClientInputDevice, ClientAction), ClientBinding> changes) => this.changes = changes;
+    private ClientBindings(ClientInterface profile, ImmutableDictionary<(ClientInputDevice, ClientAction), ClientBinding> changes)
+    {
+        Profile = profile;
+        this.changes = changes;
+    }
+
+    public static ClientBinding DefaultFor(ClientInterface profile, ClientInputDevice device, ClientAction action)
+        => profile == ClientInterface.Classic && device == ClientInputDevice.Keyboard && ClassicKeyboard.TryGetValue(action, out var native)
+            ? native : Actions[(int)action].Default(device);
+
+    public ClientBinding DefaultFor(ClientInputDevice device, ClientAction action) => DefaultFor(Profile, device, action);
 
     public ClientBinding Get(ClientInputDevice device, ClientAction action)
-        => changes.TryGetValue((device, action), out var value) ? value : Actions[(int)action].Default(device);
+        => changes.TryGetValue((device, action), out var value) ? value : DefaultFor(device, action);
+
+    /** Keep the explicit changes over another profile's defaults; a change that now conflicts wins, as on load. */
+    public ClientBindings WithProfile(ClientInterface profile)
+    {
+        if (profile == Profile) return this;
+        var result = For(profile);
+        foreach (var (key, value) in changes)
+            if (!value.Bound) result = result.Set(key.Device, key.Action, value);
+        foreach (var (key, value) in changes.OrderBy(entry => (entry.Key.Device, entry.Key.Action)))
+            if (value.Bound) result = result.Rebind(key.Device, key.Action, value);
+        return result;
+    }
 
     public ClientAction? Find(ClientInputDevice device, ClientBinding input)
     {
@@ -69,15 +112,15 @@ public sealed class ClientBindings : IEquatable<ClientBindings>
     }
 
     public ClientBindings Reset(ClientInputDevice device, ClientAction action)
-        => Rebind(device, action, Actions[(int)action].Default(device));
+        => Rebind(device, action, DefaultFor(device, action));
 
     public ClientBindings Reset(ClientInputDevice device)
-        => new(changes.RemoveRange(changes.Keys.Where(entry => entry.Device == device)));
+        => new(Profile, changes.RemoveRange(changes.Keys.Where(entry => entry.Device == device)));
 
     private ClientBindings Set(ClientInputDevice device, ClientAction action, ClientBinding value)
     {
         if (Get(device, action) == value) return this;
-        return new(value == Actions[(int)action].Default(device)
+        return new(Profile, value == DefaultFor(device, action)
             ? changes.Remove((device, action)) : changes.SetItem((device, action), value));
     }
 
@@ -85,7 +128,7 @@ public sealed class ClientBindings : IEquatable<ClientBindings>
     {
         if (device == ClientInputDevice.Gamepad) return PadKeys.Contains(key);
         if (key.Length == 1 && key[0] is (>= 'A' and <= 'Z') or (>= '0' and <= '9')) return true;
-        if (key is "Up" or "Down" or "Left" or "Right" or "Tab" or "Space" or "Enter" or "Alt" or "Shift"
+        if (key is "Up" or "Down" or "Left" or "Right" or "Tab" or "Space" or "Enter" or "Alt" or "Shift" or "Pause"
             or "Home" or "End" or "Pageup" or "Pagedown" or "Insert" or "Delete" or "Backspace"
             or "Comma" or "Period" or "Slash" or "Backslash" or "Semicolon" or "Apostrophe"
             or "Bracketleft" or "Bracketright" or "Quoteleft" or "KpEnter") return true;
@@ -94,9 +137,11 @@ public sealed class ClientBindings : IEquatable<ClientBindings>
             && f is >= 1 and <= 24 && key[1] != '0';
     }
 
-    public static ClientBindings Load(IClientSettingsStore store)
+    public static ClientBindings Load(IClientSettingsStore store) => Load(store, ClientInterface.Debug);
+
+    public static ClientBindings Load(IClientSettingsStore store, ClientInterface profile)
     {
-        var result = Default;
+        var result = For(profile);
         foreach (var device in Enum.GetValues<ClientInputDevice>()) {
             // Apply clears before explicit bindings, which may reuse the cleared slots.
             foreach (var row in Actions)
@@ -114,9 +159,10 @@ public sealed class ClientBindings : IEquatable<ClientBindings>
 
     public void Save(IClientSettingsStore store, ClientBindings? before)
     {
-        before ??= Default;
+        // Only explicit changes are saved; a profile switch alone writes nothing.
+        before = (before ?? For(Profile)).WithProfile(Profile);
         if (Equals(before)) return;
-        var persisted = Load(store);
+        var persisted = Load(store, Profile);
         var next = persisted;
         var devices = Enum.GetValues<ClientInputDevice>();
         // Resolve conflicts against the latest file while C1 holds its write lease.
@@ -142,10 +188,10 @@ public sealed class ClientBindings : IEquatable<ClientBindings>
     }
 
     public bool Equals(ClientBindings? other) => ReferenceEquals(this, other)
-        || other is not null && changes.Count == other.changes.Count
+        || other is not null && Profile == other.Profile && changes.Count == other.changes.Count
         && changes.All(entry => other.changes.TryGetValue(entry.Key, out var value) && entry.Value == value);
     public override bool Equals(object? obj) => obj is ClientBindings other && Equals(other);
-    public override int GetHashCode() => changes.Aggregate(0, (hash, entry) => hash ^ HashCode.Combine(entry.Key, entry.Value));
+    public override int GetHashCode() => changes.Aggregate((int)Profile, (hash, entry) => hash ^ HashCode.Combine(entry.Key, entry.Value));
 
     public static int BeltSlot(ClientAction action) => action is >= ClientAction.Belt1 and <= ClientAction.Belt8
         ? action - ClientAction.Belt1 : -1;
@@ -201,5 +247,8 @@ public sealed class ClientBindings : IEquatable<ClientBindings>
         for (var slot = 0; slot < 12; slot++)
             yield return Row(ClientAction.Spell1 + slot, "Quick spell " + (slot + 1), slot < 4 ? $"F{slot + 5}" : null);
         yield return Row(ClientAction.Zoom, "Zoom", "Z");
+        yield return Row(ClientAction.Pause, "Pause game");
+        yield return Row(ClientAction.PauseAlternate, "Pause game (alternate)");
+        yield return Row(ClientAction.AutomapType, "Cycle automap type");
     }
 }

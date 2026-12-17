@@ -90,7 +90,7 @@ public partial class Main
             ?? new ClientPresentationPosition(player.PositionX, player.PositionY);
         var live = client?.IsConnected == true && !sessionTransition && !Audio.WorldAudioQuiet && !Audio.EffectsMuted;
         worldAudio.Apply(model, listener, live, Audio, options.ItemPickupSound);
-        feedback?.Apply(model, world, Audio, live);
+        feedback?.Apply(model, world, Audio, live, legacySounds: !ClassicInterface);
     }
 
     private void DismissNativeSpeech() => worldAudio.DismissSpeech(model, Audio);

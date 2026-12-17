@@ -65,7 +65,7 @@ internal sealed partial class ClientBindingsPresentation : CanvasLayer
             clear.Pressed += () => Commit(bindings.Rebind(device, action.Action, ClientBinding.None));
             var reset = new Button { Text = "Default" };
             row.AddChild(reset);
-            reset.Pressed += () => Bind(action.Action, action.Default(device));
+            reset.Pressed += () => Bind(action.Action, bindings.DefaultFor(device, action.Action));
         }
 
         var defaults = new Button { Text = "Restore Defaults" };

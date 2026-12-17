@@ -63,7 +63,7 @@ public partial class HudPresentation
             nativeStatValues[2 * i + 1] = NativeCharacterValue(new(135, y, 45, 24));
             var attribute = attributes[i];
             var button = new Button { Name = $"NativeAllocate{attribute}", Flat = true, FocusMode = Control.FocusModeEnum.None,
-                TooltipText = $"Increase {attribute}", Disabled = true, Visible = false };
+                TooltipText = Tip($"Increase {attribute}"), Disabled = true, Visible = false };
             Place(button, NativeHudGeometry.StatButtons[i]);
             button.Pressed += () => AllocateAttributeRequested?.Invoke(attribute);
             button.ButtonDown += button.QueueRedraw;
@@ -196,7 +196,7 @@ public partial class HudPresentation
         }
         for (var tab = 0; tab < nativeSpellTabs.Length; tab++) {
             var i = tab;
-            var button = new Button { Name = $"NativeSpellbookPage{i + 1}", Flat = true, TooltipText = $"Spellbook page {i + 1}" };
+            var button = new Button { Name = $"NativeSpellbookPage{i + 1}", Flat = true, TooltipText = Tip($"Spellbook page {i + 1}") };
             Place(button, NativeSpellbookDetails.Tab(tab));
             button.Pressed += () => {
                 nativeSpellPage = i;
@@ -266,7 +266,7 @@ public partial class HudPresentation
             (detail.Text, level.Text, power.Text) = lines;
             nativeBookIcons[i] = NativeSpellIcon(catalog, "data/spelli2", source, spellbook: true);
             nativeBookHighlighted[i] = source.Key == nativeSelectedSpell?.Key;
-            button.TooltipText = title.Text;
+            button.TooltipText = Tip(title.Text);
             button.QueueRedraw();
         }
         nativeSpellbook.QueueRedraw();

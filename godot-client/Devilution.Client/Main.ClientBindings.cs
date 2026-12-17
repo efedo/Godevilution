@@ -20,7 +20,8 @@ public partial class Main
         if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return false;
         var key = input as InputEventKey;
         if (key is { Pressed: true, Echo: false } && IsGameSpeedKey(key.Keycode, out var speedDirection)) {
-            if (hud?.TryZoomNativeAutomapKey(key, speedDirection) != true) AdjustGameSpeed(speedDirection);
+            // Native +/- only zoom the automap; game speed keys belong to the Debug interface.
+            if (hud?.TryZoomNativeAutomapKey(key, speedDirection) != true && !ClassicInterface) AdjustGameSpeed(speedDirection);
             return true;
         }
         var action = clientBindings.Press(input);
@@ -35,6 +36,7 @@ public partial class Main
             return HandleGameBack();
         if (action is not { } bound) return false;
         if (AuthorityBlocksGameplayInput) return true;
+        if (HandleNativeKeyHook(bound)) return true;
         if (hud?.HandleBoundHudAction(bound, key?.ShiftPressed == true) == true) return true;
         if (ClientBindings.BeltSlot(bound) is >= 0 and var beltSlot) {
             if (key is { AltPressed: true } or { ShiftPressed: true }) return false;
@@ -47,6 +49,8 @@ public partial class Main
         }
 
         switch (bound) {
+        // Native arrows only scroll the automap, which the HUD handled above.
+        case ClientAction.StepUp or ClientAction.StepDown or ClientAction.StepLeft or ClientAction.StepRight when ClassicInterface: break;
         case ClientAction.WalkUp or ClientAction.WalkDown or ClientAction.WalkLeft or ClientAction.WalkRight:
             BeginBoundStep(HeldScreenWalkDirection(bound), held: true);
             break;

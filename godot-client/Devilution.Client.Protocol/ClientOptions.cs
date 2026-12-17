@@ -36,7 +36,9 @@ public sealed record ClientOptions
     public bool EnemyHealthBar { get; init; }
     public bool ResourceValues { get; init; }
     public bool ExperienceBar { get; init; }
-    public ClientBindings Bindings { get; init; } = ClientBindings.Default;
+    // Missing in older settings files, which therefore open in the default interface.
+    public ClientInterface Interface { get; init; } = ClientInterfaceSelection.DefaultInterface;
+    public ClientBindings Bindings { get; init; } = ClientBindings.For(ClientInterfaceSelection.DefaultInterface);
     public string Language { get; init; } = "en";
     public bool QuickCast { get; init; }
     public bool Zoom { get; init; }
@@ -53,6 +55,8 @@ public sealed record ClientOptions
 
     public ClientOptions Normalize() => this with {
         Audio = Audio.Normalize(),
+        Interface = Enum.IsDefined(Interface) ? Interface : ClientInterfaceSelection.DefaultInterface,
+        Bindings = Bindings.WithProfile(Enum.IsDefined(Interface) ? Interface : ClientInterfaceSelection.DefaultInterface),
         Language = NativeClientLanguage.Resolve(Language),
         Intro = Enum.IsDefined(Intro) ? Intro : ClientIntro.Once,
         Splash = Enum.IsDefined(Splash) ? Splash : ClientSplash.LogoAndTitle,
@@ -69,8 +73,11 @@ public sealed record ClientOptions
     {
         int Read(string section, string key, int fallback = 0) => store.TryGetInt(section, key, out var value) ? value : fallback;
         bool Flag(string section, string key, bool fallback = false) => Read(section, key, fallback ? 1 : 0) != 0;
+        var ui = (ClientInterface)Read("interface", "mode", (int)ClientInterfaceSelection.DefaultInterface);
+        if (!Enum.IsDefined(ui)) ui = ClientInterfaceSelection.DefaultInterface;
         return new ClientOptions {
             Audio = NativeAudioSettings.Load(store),
+            Interface = ui,
             Intro = (ClientIntro)Read("startup", "diablo_intro", (int)ClientIntro.Once),
             Splash = (ClientSplash)Read("startup", "splash", (int)ClientSplash.LogoAndTitle),
             Brightness = NativeBrightnessSetting.Load(store),
@@ -93,7 +100,7 @@ public sealed record ClientOptions
             EnemyHealthBar = Flag("interface", "enemy_health_bar"),
             ResourceValues = Flag("interface", "resource_values"),
             ExperienceBar = Flag("interface", "experience_bar"),
-            Bindings = ClientBindings.Load(store),
+            Bindings = ClientBindings.Load(store, ui),
             Language = store.TryGetString("language", "code", out var language) ? language : "en",
             QuickCast = Flag("gameplay", "quick_cast"),
             Zoom = Flag("graphics", "zoom"),
@@ -124,6 +131,7 @@ public sealed record ClientOptions
             if (current != prior) store.SetInt(section, key, current ? 1 : 0);
         }
         value.Audio.Save(store, before?.Audio);
+        Int("interface", "mode", (int)value.Interface, (int?)before?.Interface);
         Int("startup", "diablo_intro", (int)value.Intro, (int?)before?.Intro);
         Int("startup", "splash", (int)value.Splash, (int?)before?.Splash);
         if (value.Brightness != before?.Brightness) NativeBrightnessSetting.Save(store, value.Brightness);

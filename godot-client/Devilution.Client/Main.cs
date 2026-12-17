@@ -266,6 +266,7 @@ public partial class Main : Node2D
                 });
         };
         InstallSessionMenus();
+        InstallInterface(hud);
         hud.ReturnToSessionMenuRequested += OnHudSessionMenu;
         hud.OpenStoreRequested += storeId => QueueIfConnected(new Command { OpenStoreRequested = new OpenStoreRequested { StoreId = storeId } });
         hud.CloseStoreRequested += () => QueueIfConnected(new Command { CloseStoreRequested = new CloseStoreRequested() });
