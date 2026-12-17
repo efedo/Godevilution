@@ -52,6 +52,7 @@ public partial class HudPresentation
         bool menu, bool busy, NativePointerMode pointerMode)
     {
         if (nativeUi?.Catalog is not { } catalog || nativePanel is null) return;
+        AnimateClassicText();
         nativeMapWorld = world;
         if (nativeWorldGeneration != generation || nativeMapFile != mapFile) {
             nativeWorldGeneration = generation;
@@ -73,6 +74,7 @@ public partial class HudPresentation
             nativeLastDialogue = null;
             nativeEventEnd = 0;
             ResetNativeTownStore();
+            CloseClassicHelp();
             nativeDialogue?.Hide();
             CloseNativeGoldSplit();
             nativeService = default;
@@ -131,10 +133,19 @@ public partial class HudPresentation
     internal bool DismissNativeHud()
     {
         if (!HasNativeHud || !Visible) return false;
+        if (ClassicHelpOpen) {
+            // PressEscKey closes help without a sound.
+            CloseClassicHelp();
+            return true;
+        }
         if (NativeOwnedItemTargeting) ClearSelectedItem();
         else if (nativeGoldSplit?.Visible == true) CloseNativeGoldSplit();
         else if (nativeDialogue?.Visible == true) nativeDialogue.Hide();
-        else if (nativeTownStore?.Visible == true) BackNativeTownStore();
+        else if (nativeTownStore?.Visible == true) {
+            BackNativeTownStore();
+            // StoreESC plays no sound.
+            if (ClassicInterface) return true;
+        }
         else if (nativeTalkOpen) { ActivateNativePanelButton(6); return true; }
         else if (nativeMap.Open) { nativeMap.Close(); nativeMapCanvas!.Hide(); }
         else if (nativeRightPanel?.Visible == true) HideNativeRightPanel();
@@ -281,7 +292,9 @@ public partial class HudPresentation
                 canvas.DrawRect(new Rect2(at - new Vector2(1, 1), new Vector2(3, 3)), nativeUi!.PaletteColor(nativePalette, 129));
             }
         }
-        if (nativeFont is not null)
+        if (ClassicInterface)
+            DrawClassicAutomapText(canvas, local, nativePanel!.Scale.X);
+        else if (nativeFont is not null)
             canvas.DrawString(nativeFont, PlayArea.Position + new Vector2(8, 20), isTown ? "Town" : $"Level {local.LevelId}",
                 HorizontalAlignment.Left, -1, 12, Colors.White);
     }

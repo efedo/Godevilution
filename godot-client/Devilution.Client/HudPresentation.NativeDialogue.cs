@@ -67,6 +67,7 @@ public partial class HudPresentation
         }
         nativeTopicNarration = topic;
         nativeDialogueText!.Text = text;
+        PrepareClassicDialogue(text);
         if (nativeUi?.Font(30, nativePalette) is { } font)
             nativeDialogueText.AddThemeFontOverride("font", font);
         nativeDialogueText.Position = new Vector2(0, NativeQuestTextScroll.TextArea.Height);
@@ -79,18 +80,23 @@ public partial class HudPresentation
     internal bool NativeQuestTextOpen => nativeDialogue?.IsVisibleInTree() == true;
 
     internal bool NativeDialogueTextPaints => nativeDialogue?.IsVisibleInTree() == true
-        && nativeDialogueText is { } text && NativeQuestTextScroll.HasVisibleText((int)text.Position.Y, text.GetLineCount());
+        && nativeDialogueText is { } text && NativeQuestTextScroll.HasVisibleText((int)text.Position.Y, NativeDialogueLineCount(text));
+
+    private int NativeDialogueLineCount(Label text) => ClassicInterface && classicDialogueLines is { } lines ? lines.Length : text.GetLineCount();
 
     private void UpdateNativeDialogueScroll()
     {
         if (nativeDialogue?.IsVisibleInTree() != true || nativeDialogueText is not { } text) return;
-        var lines = Math.Max(1, text.GetLineCount());
+        var lines = Math.Max(1, NativeDialogueLineCount(text));
         var size = new Vector2(NativeQuestTextScroll.TextArea.Width, lines * NativeQuestTextScroll.LineHeight);
         if (text.Size != size) text.Size = size;
         var delay = NativeQuestTextScroll.MillisecondsPerPixel(lines, nativeTextDuration);
         var top = NativeQuestTextScroll.Top(System.Environment.TickCount64 - nativeTextStarted, delay);
         if (NativeQuestTextScroll.Finished(top, lines)) nativeDialogue.Hide();
-        else if (top != text.Position.Y) text.Position = new Vector2(0, top);
+        else if (top != text.Position.Y) {
+            text.Position = new Vector2(0, top);
+            if (ClassicInterface) text.GetParent<Control>().QueueRedraw();
+        }
     }
 
     private void PlayNativeTownTopic(NativeTownSpeech speech)

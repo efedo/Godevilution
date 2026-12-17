@@ -317,6 +317,7 @@ public partial class HudPresentation
         if (nativeGoldSplit is not null) nativeGoldSplit.Scale = nativePanel.Scale;
         if (nativeDialogue is not null) nativeDialogue.Scale = nativePanel.Scale;
         PlaceNativeTownStore(size, main, scale);
+        PlaceClassicHelp(main, scale);
         nativeMapCanvas?.QueueRedraw();
     }
 

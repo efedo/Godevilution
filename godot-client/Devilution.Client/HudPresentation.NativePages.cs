@@ -100,6 +100,7 @@ public partial class HudPresentation
         BuildNativeDialogue();
         BuildNativeGoldSplit();
         BuildNativeTownStore();
+        BuildClassicText();
     }
 
     private VBoxContainer NativePageBody(int page)

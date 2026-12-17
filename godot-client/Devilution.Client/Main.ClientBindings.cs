@@ -19,6 +19,8 @@ public partial class Main
     {
         if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return false;
         var key = input as InputEventKey;
+        // PressKey checks DropGoldFlag before the keymapper: the gold prompt owns its keys first.
+        if (client?.IsConnected == true && hud?.HandleClassicGoldInput(input) == true) return true;
         if (key is { Pressed: true, Echo: false } && IsGameSpeedKey(key.Keycode, out var speedDirection)) {
             // Native +/- only zoom the automap; game speed keys belong to the Debug interface.
             if (hud?.TryZoomNativeAutomapKey(key, speedDirection) != true && !ClassicInterface) AdjustGameSpeed(speedDirection);
@@ -32,6 +34,8 @@ public partial class Main
         }
         if (client?.IsConnected != true) return false;
         if (TryDismissQuestText(input, action)) return true;
+        // The Classic store, gold prompt, quest log and help take their keys before the bindings, as PressKey does.
+        if (hud?.HandleClassicTextInput(input) == true) return true;
         if (key is { Keycode: Key.Escape, Pressed: true, Echo: false } || action == ClientAction.GameMenu)
             return HandleGameBack();
         if (action is not { } bound) return false;

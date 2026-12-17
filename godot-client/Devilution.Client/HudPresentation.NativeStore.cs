@@ -41,10 +41,15 @@ public partial class HudPresentation
             TextureFilter = CanvasItem.TextureFilterEnum.Nearest, MouseFilter = Control.MouseFilterEnum.Stop };
         nativeTownStore = panel;
         panel.Draw += () => {
+            if (ClassicInterface) {
+                DrawClassicStore(panel);
+                return;
+            }
             var list = NativeStoreIsList;
             DrawNativeFrame(panel, list ? "data/textbox" : "data/textbox2", 0, Vector2.Zero);
             panel.DrawRect(new Rect2(3, 3, panel.Size.X - 6, panel.Size.Y - 6), new Color(0, 0, 0, 0.45f));
         };
+        panel.GuiInput += ClassicStoreInput;
         AddChild(panel);
         nativeStoreTitle = NativeField(panel, new(10, 12, 251, 32));
         nativeStoreTitle.Name = "NativeStoreTitle";
@@ -135,6 +140,10 @@ public partial class HudPresentation
     private void PlaceNativeTownStore(Vector2 size, Rect2 main, float scale)
     {
         if (nativeTownStore?.Visible != true) return;
+        if (ClassicInterface) {
+            PlaceClassicStore(main, scale);
+            return;
+        }
         var rect = NativeTownStorePresentation.Place((int)(size.X / scale), (int)(main.Position.Y / scale),
             NativeStoreIsList);
         nativeTownStore.Scale = new Vector2(scale, scale);
@@ -176,10 +185,15 @@ public partial class HudPresentation
         TryDismissNativeDialogue();
         HideNativeRightPanel();
         nativeTownStore!.Show();
+        if (ClassicInterface) OpenClassicStore();
     }
 
     private void BackNativeTownStore()
     {
+        if (ClassicInterface) {
+            HandleClassicStoreEffect(classicStore.StoreESC());
+            return;
+        }
         if (CancelNativeSale()) return;
         if (nativeStoreMode != NativeStoreAction.Menu) SetNativeStoreMode(NativeStoreAction.Menu);
         else DismissNativeTownStore();
@@ -198,6 +212,8 @@ public partial class HudPresentation
     private void ResetNativeTownStore()
     {
         nativeTownStore?.Hide();
+        classicStore.Close();
+        classicStorePending = NativeTalk.None;
         nativeResident = null;
         nativeShopBehindDialogue = false;
         nativeTopicKey = null;
@@ -243,6 +259,10 @@ public partial class HudPresentation
         if (!NativeTownStoreVisible) return;
         if (player is not { LevelId: 0, Life: > 0 } || !currentClientConnected) {
             ResetNativeTownStore();
+            return;
+        }
+        if (ClassicInterface) {
+            ApplyClassicStore(stock, player);
             return;
         }
 

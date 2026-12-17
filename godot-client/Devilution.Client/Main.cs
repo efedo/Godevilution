@@ -281,6 +281,9 @@ public partial class Main : Node2D
             WithdrawStashGoldRequested = new WithdrawStashGoldRequested { Amount = amount },
         });
         hud.PurchaseRequested += (storeId, storeSlot) => QueueIfConnected(new Command { PurchaseRequested = new PurchaseRequested { StoreId = storeId, StoreSlot = storeSlot } });
+        hud.ClassicPurchaseRequested += (storeId, storeSlot, offerId) => QueueIfConnected(new Command {
+            PurchaseRequested = new PurchaseRequested { StoreId = storeId, StoreSlot = storeSlot, OfferId = offerId },
+        });
         hud.SellItemRequested += item => QueueIfConnected(new Command {
             SellItemRequested = new SellItemRequested {
                 InventoryIndex = item.Location == PlayerItemLocation.Inventory ? item.Slot : 0,
@@ -396,8 +399,14 @@ public partial class Main : Node2D
         characterSetup?.HideSetup();
         menuFlow.CloseGameMenu();
         sessionMenus?.Hide();
-        if (hud is not null)
+        if (hud is not null) {
             hud.Visible = true;
+            // DrawAutomapText: a TCP host's GameName is its 0.0.0.0 bind address, which hides the Game line;
+            // a joining client shows the address it joined. The password line follows the session's password.
+            var hosting = ReferenceEquals(options, ownedMenuHost?.Connection);
+            hud.AutomapSession = new NativeAutomapSession(hosting ? "0.0.0.0" : options.Host, Loopback: false,
+                PublicGame: false, options.GamePassword);
+        }
         sessionStatusOverride = null;
         if (menuConfirmedTokenOptions is null
             || !string.Equals(menuConfirmedTokenOptions.Host, options.Host, StringComparison.Ordinal)

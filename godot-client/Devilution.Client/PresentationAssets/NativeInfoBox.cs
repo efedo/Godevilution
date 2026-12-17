@@ -33,9 +33,9 @@ internal static class NativeInfoBox
 
     internal const int DurIndestructible = 255;
     internal const int MaxResistance = 75;
-    private const int GoldType = 11, RingType = 12, AmuletType = 13;
-    private const int ClassWeapon = 1, ClassArmor = 2;
-    private const int QualityNormal = 0, QualityMagic = 1, QualityUnique = 2;
+    internal const int MiscType = 0, GoldType = 11, RingType = 12, AmuletType = 13;
+    internal const int ClassWeapon = 1, ClassArmor = 2;
+    internal const int QualityNormal = 0, QualityMagic = 1, QualityUnique = 2;
 
     // item_misc_id from tables/itemdat.h.
     internal const int MiscUseFirst = 1, MiscFullHeal = 2, MiscHeal = 3, MiscMana = 6, MiscFullMana = 7,

@@ -351,16 +351,24 @@ public partial class Main
 
     private void ShowGameHelp()
     {
+        if (ClassicInterface && hud?.ClassicHelpOpen == true) {
+            hud.ToggleClassicHelp();
+            return;
+        }
         if (nativeMenuScreen is null) return;
-        if (model.Snapshot?.ActiveStore is not null) {
+        if (model.Snapshot?.ActiveStore is not null || ClassicInterface && hud?.NativeTownStoreVisible == true) {
             hud?.SetStatus("No help available while in stores.");
             return;
         }
         heldMouseWalk = false;
         heldEntityAttack.Release();
         CancelTravel("Travel cancelled by Help.");
-        hud?.ClosePanelsForHelp();
-        OpenNativeHelp();
+        // Classic F1 shows the native "Diablo Help" text; the key bindings stay in the game menu.
+        if (ClassicInterface) hud?.ToggleClassicHelp();
+        else {
+            hud?.ClosePanelsForHelp();
+            OpenNativeHelp();
+        }
     }
 
     private void OpenNativeHelp()

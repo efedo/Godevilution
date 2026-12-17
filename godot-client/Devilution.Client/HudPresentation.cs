@@ -138,6 +138,8 @@ public partial class HudPresentation : CanvasLayer
     public event Action<uint>? DepositStashGoldRequested;
     public event Action<uint>? WithdrawStashGoldRequested;
     public event Action<uint, uint>? PurchaseRequested;
+    /** A Classic purchase with the offer id captured when the row was chosen. */
+    public event Action<uint, uint, string>? ClassicPurchaseRequested;
     public event Action<PlayerItemReference>? SellItemRequested;
     public event Action<PlayerItemReference>? RepairItemRequested;
     public event Action<PlayerItemReference>? RechargeItemRequested;

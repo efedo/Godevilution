@@ -65,7 +65,8 @@ public partial class HudPresentation
             nativeGoldAmount!.Text = "";
             nativeGoldSplit.Show();
             layoutDirty = true;
-            nativeGoldAmount.GrabFocus();
+            if (ClassicInterface) OpenClassicGoldSplit(item.Value);
+            else nativeGoldAmount.GrabFocus();
             return true;
         }
         if (BeginNativeIdentify(reference, seed, item) || BeginNativeOil(reference, item.ItemActionKind)) return true;
@@ -111,6 +112,7 @@ public partial class HudPresentation
     private void CloseNativeGoldSplit()
     {
         nativeGoldItem = null;
+        classicGoldInput = null;
         nativeGoldSplit?.Hide();
     }
 }

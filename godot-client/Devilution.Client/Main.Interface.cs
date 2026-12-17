@@ -63,7 +63,10 @@ public partial class Main
         switch (action) {
         case ClientAction.Pause or ClientAction.PauseAlternate: ToggleNativePause(); return true;
         case ClientAction.AutomapType: CycleNativeAutomapType(); return true;
-        case ClientAction.Speedbook when ClassicInterface: ToggleNativeSpeedbook(); return true;
+        // DisplaySpellsKeyPressed returns early while the player is in a store.
+        case ClientAction.Speedbook when ClassicInterface:
+            if (hud?.NativeTownStoreVisible != true) ToggleNativeSpeedbook();
+            return true;
         default: return false;
         }
     }
