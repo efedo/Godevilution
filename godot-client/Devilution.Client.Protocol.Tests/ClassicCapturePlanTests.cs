@@ -23,6 +23,7 @@ public sealed class ClassicCapturePlanTests
             "main-menu", "hero-list", "hero-class", "hero-name", "difficulty", "campaign", "control-panel", "inventory",
             "inventory-held-item", "stash", "speedbook", "character", "quest-log", "help", "automap", "store-menu", "store-buy",
             "gold-split", "game-menu", "game-options", "settings", "death-menu", "mp-connection", "mp-selgame",
+            "switch-to-debug", "switch-to-classic", "game-menu-switch",
         ];
         Assert.Empty(requested.Except(names));
         Assert.Equal("01-main-menu.png", ClassicCapturePlan.FileName("main-menu"));
@@ -31,9 +32,17 @@ public sealed class ClassicCapturePlanTests
             names.Select(ClassicCapturePlan.FileName));
         Assert.Throws<ArgumentException>(() => ClassicCapturePlan.FileName("missing"));
         // Screens that depend on host content or a cheap death hook are optional.
-        foreach (var optional in new[] { "campaign", "death-menu", "store-buy", "stash", "gold-split", "mp-selgame" })
+        foreach (var optional in new[] { "campaign", "death-menu", "store-buy", "stash", "gold-split", "mp-selgame", "game-menu-switch" })
             Assert.False(ClassicCapturePlan.Screen(optional).Required);
         Assert.True(ClassicCapturePlan.Screen("inventory").Required);
+        // The live interface switch runs in Town after the game menu, there and back, before the game is left.
+        Assert.True(ClassicCapturePlan.Screen("switch-to-debug").Required && ClassicCapturePlan.Screen("switch-to-classic").Required);
+        Assert.True(ClassicCapturePlan.Index("game-options") < ClassicCapturePlan.Index("switch-to-debug"));
+        Assert.True(ClassicCapturePlan.Index("switch-to-debug") < ClassicCapturePlan.Index("switch-to-classic"));
+        Assert.True(ClassicCapturePlan.Index("game-menu-switch") < ClassicCapturePlan.Index("death-menu"));
+        // The Debug shot has no Classic layout to outline; the return to Classic outlines the native panel again.
+        Assert.Empty(ClassicCapturePlan.ReferenceRects("switch-to-debug"));
+        Assert.Contains(ClassicCapturePlan.ReferenceRects("switch-to-classic"), rect => rect.Label == "main panel");
     }
 
     [Fact]

@@ -4,6 +4,8 @@ namespace Devilution.Client;
 public partial class Main
 {
     internal bool ObservedClassicInterface => ClassicInterface;
+    internal bool ObservedInterfaceForced => interfaceForced;
+    internal bool ObservedInGameMenu => menuFlow.InGameMenu;
     internal bool ObservedClassicGameMenuActive => classicGameMenuModel?.IsActive == true;
     internal int ObservedClassicGameMenuItemCount => classicGameMenuModel?.Items.Count ?? 0;
     internal string? ObservedClassicGameMenuCurrentText

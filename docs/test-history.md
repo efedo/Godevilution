@@ -9,6 +9,10 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-17 — Classic default and Insert switch capture
+
+Master `d35feebce` plus capswitch. One windowed `tools/run-classic-capture.ps1` run passed with 25 screens captured: the 22 Classic screens plus Insert switching to Debug (1280x720 Debug layout, tooltips restored, no Classic canvas visible), back to Classic, and over the open game menu (the Classic gmenu became the Debug game menu and returned). The death menu and campaign step were skipped. Unit suites were not rerun for this entry.
+
 ### 2026-12-17 — Classic interface capture
 
 Master `bc34b61ce` plus C8. Client 4,157, Diablo 4,277 and Server 2,165 tests passed with 0 failed on `361f315de`; later batches ran focused classes only. One windowed `tools/run-classic-capture.ps1` run captured 22 Classic screens at 640x480 (front end, Town panels, stores, stash, game menu, Options, multiplayer front end) and passed; the death menu and campaign step were skipped. The shots were checked by eye against native layouts; no retail frames were diffed.

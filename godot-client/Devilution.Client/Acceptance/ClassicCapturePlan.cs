@@ -47,6 +47,9 @@ internal static class ClassicCapturePlan
         new("stash", false, "Gillian's stash"),
         new("game-menu", true, "the Esc game menu"),
         new("game-options", true, "the game menu's Options"),
+        new("switch-to-debug", true, "Insert switching the running game to the Debug interface"),
+        new("switch-to-classic", true, "Insert switching the running game back to the Classic panel"),
+        new("game-menu-switch", false, "the open game menu after Insert, drawn by the Debug interface"),
         new("death-menu", false, "the death game menu"),
         new("mp-connection", false, "the multiplayer connection list"),
         new("mp-selgame", false, "the multiplayer game selection"),
@@ -126,7 +129,7 @@ internal static class ClassicCapturePlan
         case "campaign": Menu(NativeGameSetup.QuestCampaign(Nothing, Nothing).Elements); break;
         case "mp-connection": Menu(NativeConnectionSelection.Build(false, false, Nothing, Nothing).Elements); break;
         case "mp-selgame": Menu(NativeGameSelection.Actions(null, false, Nothing, Nothing).Elements); break;
-        case "control-panel" or "speedbook": Panel(); break;
+        case "control-panel" or "speedbook" or "switch-to-classic": Panel(); break;
         case "inventory" or "inventory-held-item" or "gold-split": Panel(); Inventory(); break;
         case "character":
             Panel();
