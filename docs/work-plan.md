@@ -256,7 +256,7 @@ A selectable Classic interface replicates the original UI exactly; the current i
 - C7. Multiplayer front end within host support, connection progress, native system messages. Multiplayer chat needs a protocol message and is deferred.
 - C8. Paired native/Godot captures of every Classic screen.
 
-C0 merged 2026-12-16: the option defaults to Debug until C5 flips `ClientInterfaceSelection.DefaultInterface`. Until C2/C3 land, Classic pause, automap type and the speedbook are no-op hooks. Not yet mapped in Classic: native F/G brightness, F2/F3 quick save and load, V, Y and the L chat log; E still cycles spells (native uses the wheel). Build-time tooltips stay cleared after a runtime switch back to Debug.
+C0 merged 2026-12-16: the option defaults to Debug until C5 flips `ClientInterfaceSelection.DefaultInterface`. Until C2/C3 land, Classic pause, automap type and the speedbook are no-op hooks. Not yet mapped in Classic: native F/G brightness, F2/F3 quick save and load, V, Y and the L chat log; E still cycles spells (native uses the wheel). Build-time tooltips stay cleared after a runtime switch back to Debug. C1 merged 2026-12-16; known gaps: the gmenu current-option refresh and save-on-close (needed by C5), held D-pad/stick repeat, no software cursor, fade palette or RedBack tint yet; accepted deviations are UTF-16 edit indices, '?' for invalid UTF-8, bounded loops where native loops forever, no DrawStringWithColors or CJK tall line height, and per-menu double-click memory.
 
 ## Working rules
 
