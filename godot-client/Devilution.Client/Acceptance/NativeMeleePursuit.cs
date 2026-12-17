@@ -345,8 +345,8 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
 
     /** Healthy no-potion melee can still fight. Walking after evasive ranged packs needs an escape reserve. */
     internal static bool ShouldWithdraw(PlayerSnapshot player, int supply, int visibleRanged, bool attackAvailable)
-        => NativeCavesCombatRecovery.SupportsLevel(player.LevelId) && player.Life > 0 && player.LifeMaximum > 0
-            && !attackAvailable && ((long)player.Life * 2 <= player.LifeMaximum
+        => (NativeCavesCombatRecovery.SupportsLevel(player.LevelId) || NativeHellTravelPolicy.AppliesToCombat(player.LevelId))
+            && player.Life > 0 && player.LifeMaximum > 0 && !attackAvailable && ((long)player.Life * 2 <= player.LifeMaximum
                 || supply <= 2 && (long)player.Life * 4 <= (long)player.LifeMaximum * 3
                 || supply == 0 && visibleRanged >= 3);
 

@@ -119,7 +119,8 @@ internal static class NativeTownPortalRetreat
         Func<Task> cast, Func<PortalSnapshot, Task> enter)
     {
         var level = observe().Players.Single().LevelId;
-        if (level is 0 or > 16) return null;
+        // Lazarus's lair has no exit until he dies; native portal.cpp opens a Town Portal from set levels too.
+        if (level == 0 || level > 16 && !NativeHellTravelPolicy.AppliesToCombat(level)) return null;
         (uint? PortalId, int X, int Y, int Scrolls)? castFrom = null;
         for (var attempt = 0; attempt <= CastAttempts; attempt++) {
             var before = observe();

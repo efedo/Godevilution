@@ -41,6 +41,11 @@ internal static class NativeHellTravelPolicy
 {
     internal const int EscapeReserve = 4;
     internal static bool Applies(uint depth) => depth is >= 13 and <= 16;
+    /**
+     * Combat margins also hold in Lazarus's lair, a set level entered from L15 whose packs are Hell monsters.
+     * Route and travel rules keep Applies: the lair has no stairs.
+     */
+    internal static bool AppliesToCombat(uint level) => Applies(level) || level == NativeSetLevelPresentation.BetrayerLevelId;
     internal static bool AdjacentOnlyBeforeTravel(uint depth, bool routeBlocked) => Applies(depth) && !routeBlocked;
     internal static bool RouteBlockedAfterInterrupt(uint depth, bool healingInterrupted, CommandResult? receipt)
         => !Applies(depth) || !healingInterrupted

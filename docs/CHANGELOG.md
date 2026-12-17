@@ -11,6 +11,7 @@ contracts stay in their existing guides.
 ## 2026-12-16
 
 - Quest journey bot: object approaches replan when a step settles beside its plan or the host refuses it, and are bounded by progress (a shorter route, a kill or an opened door) with a report of the last steps, refusals and nearby monsters; the Betrayer walks to and from the lair use the Warrior's retrying travel, and a lair circle walk retries a stopped click.
+- Quest journey bot: Lazarus's lair uses the Hell combat margins (potion pressure, the four-potion escape reserve and pursuit withdrawal) and leaves by Town Portal to restock, since it has no other exit before Lazarus dies. The Zhar, lair and Diablo fights and the lair book and circle walks restock instead of fighting on with an empty belt. Server: Town Portals from set levels (the lair, Leoric's tomb) use the native arrival both ways, as portal.cpp does: the Town arrival shifts one tile southeast and a blocked tile searches for a free one, so a return to an occupied cast tile is no longer refused.
 
 ## 2026-12-15
 

@@ -13,7 +13,7 @@ internal static class NativeRouteHealingPolicy
             return false;
         // Full heals at 75% waste three quarters of the potion against resisted Blood Stars.
         // A close attacker retains more headroom for the real inventory/command lead.
-        if (NativeHellTravelPolicy.Applies(player.LevelId))
+        if (NativeHellTravelPolicy.AppliesToCombat(player.LevelId))
             return (long)player.Life * 100 <= (long)player.LifeMaximum * (closeThreat ? 65 : 50);
         // Deep-dungeon poison and overlapping missiles can spend the old one-third margin during
         // a swing, inventory selection and the clock-gated command lead. Earlier floors keep it.
@@ -84,7 +84,7 @@ internal static class NativeRouteHealingPolicy
      * after death is refused, as natively, so the margin grows with the number of attackers in reach.
      */
     internal static bool HellPackPressure(PlayerSnapshot player, int adjacentThreats)
-        => NativeHellTravelPolicy.Applies(player.LevelId) && player.Life > 0 && player.LifeMaximum > 0
+        => NativeHellTravelPolicy.AppliesToCombat(player.LevelId) && player.Life > 0 && player.LifeMaximum > 0
             && adjacentThreats >= 2
             && (long)player.Life * 100 <= (long)player.LifeMaximum * (adjacentThreats >= 3 ? 85 : 75);
 

@@ -62,6 +62,24 @@ public partial class SessionAcceptance
             ? WithNativeObjectRecoveryAsync(main, System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_DIRECTORY")!, objective)
             : objective();
 
+    /** Quest boss fights keep the journey's restock path instead of fighting on with an empty belt. */
+    private Task WithNativeQuestFightRecoveryAsync(Main main, Func<Task> objective, bool deepRestock = false)
+    {
+        var level = main.ObservedSnapshot!.Players.Single().LevelId;
+        var directory = System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_DIRECTORY")!;
+        return NativeJourneySafety.ForQuestFight(level, nativeShallowQuest, nativeCavesCombatRecovery.IsEscaping, deepRestock) switch {
+            NativeJourneySafety.QuestFightRecovery.ShallowRegroup => WithShallowQuestRecoveryAsync(main, objective),
+            NativeJourneySafety.QuestFightRecovery.DeepRestock => WithNativeObjectRecoveryAsync(main, directory, objective),
+            NativeJourneySafety.QuestFightRecovery.TownPortal => NativeJourneySafety.FinishObjectiveAsync(objective,
+                () => main.ObservedSnapshot!.Players.Single() is { Life: > 0 } hero && hero.LevelId == level, async retreat => {
+                    GD.Print($"Native quest fight L{level}: {retreat.Message}; leaving by Town Portal to restock.");
+                    if (!await RestockViaNativeTownPortalAsync(main))
+                        throw new InvalidOperationException($"Native quest fight L{level} needed a Town Portal restock but could not open one: {retreat.Message}");
+                }, NativeWarriorRetreats),
+            _ => objective(),
+        };
+    }
+
     private async Task WithNativeObjectRecoveryAsync(Main main, string directory, Func<Task> approach)
     {
         using var objective = nativeJourneySafety.ProtectShallowReserve();

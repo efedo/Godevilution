@@ -82,7 +82,9 @@ public partial class SessionAcceptance
                         seconds: NativeZharEncounter.HiddenSeconds + 10);
                     continue;
                 }
-                var (_, attacks) = await AttackNativeWarriorTargetAsync(main, 8, zhar.EntityId, fight.RemainingAttacks);
+                var attacks = 0;
+                await WithNativeQuestFightRecoveryAsync(main, async () =>
+                    (_, attacks) = await AttackNativeWarriorTargetAsync(main, 8, zhar.EntityId, fight.RemainingAttacks));
                 fight.Record(attacks);
             }
 

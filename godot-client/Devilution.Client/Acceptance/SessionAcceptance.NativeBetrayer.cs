@@ -59,7 +59,7 @@ public partial class SessionAcceptance
                 "The red portal did not enter the native lair.");
             Require(!Warp(lair, exit).Available, "The peaceful lair already offered a return portal.");
             foreach (var (x, y, targetX, targetY) in new[] { (26, 45, 27, 29), (45, 46, 43, 29) }) {
-                await WalkTo(x, y + 1);
+                await LairWalkAsync(x, y + 1);
                 var book = View().Objects.Single(value => value.LevelId == lair && (value.PositionX, value.PositionY) == (x, y));
                 var sequence = main.ObservedLastQueuedSequence;
                 await ClickWorld(main, x, y);
@@ -142,7 +142,7 @@ public partial class SessionAcceptance
         {
             Require(main.ObservedBetrayerMovieCueTick is null, "The Fprst3 cue preceded the middle circle.");
             var events = main.ObservedRecentEventSequenceEnd;
-            await WalkTo(35, 36, phaseDestination: (35, 46));
+            await LairWalkAsync(35, 36, phaseDestination: (35, 46));
             await Until(() => (greetingTick = main.ObservedBetrayerGreetingTickSince(events)).HasValue,
                 "Lazarus did not speak his native greeting.", 30);
             movieCueTick = main.ObservedBetrayerMovieCueTick;
@@ -167,6 +167,12 @@ public partial class SessionAcceptance
                 "Lazarus's portal did not return to the native L15 tile or unlock the pentagram.");
             await Travel(16);
         }
+
+        // The lair's Hell reserve throws NativeWarriorRetreatException mid-walk; restock by Town Portal and walk again.
+        Task LairWalkAsync(int x, int y, (int X, int Y)? phaseDestination = null)
+            => WithNativeQuestFightRecoveryAsync(main, () => NativeJourneySafety.LairWalkDone((Hero().PositionX, Hero().PositionY),
+                phaseDestination ?? (x, y), phaseDestination is not null, Quest().Variable1) ? Task.CompletedTask
+                : WalkTo(x, y, phaseDestination));
 
         async Task WalkTo(int x, int y, (int X, int Y)? phaseDestination = null)
         {

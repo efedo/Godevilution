@@ -190,6 +190,21 @@ public sealed class NativeTownPortalRetreatTests
             Assert.Contains("before entering its portal", (await Assert.ThrowsAsync<InvalidOperationException>(Escape)).Message);
     }
 
+    [Theory]
+    [InlineData(2147483659U, 1)] [InlineData(2147483651U, 0)]
+    public async Task LazarussLairEscapesByTownPortalButOtherSetLevelsDoNot(uint level, int expectedCasts)
+    {
+        // Native portal.cpp opens a Town Portal from a set level; the lair has no other exit before Lazarus dies.
+        var scene = Scene(); scene.Players[0].LevelId = level;
+        var casts = 0;
+        var result = await NativeTownPortalRetreat.EscapeAsync(() => scene, () => Task.CompletedTask, () => {
+            casts++; var local = Portal(); local.SourceLevelId = level; local.PortalId = 9; scene.Portals.Add(local);
+            scene.Players[0].Inventory.Clear(); return Task.CompletedTask;
+        }, portal => { scene.Players[0].LevelId = 0; return Task.CompletedTask; });
+        Assert.Equal(expectedCasts, casts);
+        Assert.Equal(expectedCasts == 1 ? 9U : null, result?.PortalId);
+    }
+
     [Fact]
     public async Task ExistingOwnedPortalIsPreferredEvenWithoutAnotherScroll()
     {

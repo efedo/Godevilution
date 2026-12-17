@@ -205,14 +205,19 @@ D1 and Q1–Q8 are merged and reviewed. Native New Game enables all 16 base ques
 
 ### Quest journey limitations
 
-The Town, Cathedral (both seeds), Caves, Leoric, Poisoned Water and both Hell quest journeys pass. The 2026-12-15 rerun on `b7e9dc058` ran the four remaining stages at 50 Hz. All four stopped again, without a client crash; the causes are not yet diagnosed:
+The Town, Cathedral (both seeds), Caves, Leoric, Poisoned Water and both Hell quest journeys pass. The 2026-12-15 rerun on `b7e9dc058` ran the four remaining stages at 50 Hz. All four stopped again, without a client crash. Rather than fix each stop, the 2026-12-16 bot audit (below) addresses them as classes, awaiting one 50 Hz run of all four:
 
 - Betrayer: the lair door fix worked. The Warrior opened the doors at (35,26) and (21,44) in Lazarus's lair, then died in melee at (39,51) after 30 potions there. This is the first hero death in the quest journeys at 50 Hz.
 - Diablo: after an L15 Town Portal restock, a generated route step was rejected with `InvalidTarget` at tick 19774, before the lair.
 - Chamber of Bone: the second lever approach to (37,46) expected (44,45) and ended at (44,44) from (45,45), tick 12835, while a potion raised life. Not covered by the 2026-12-15 knockback retry, which needs a refused step.
 - Catacombs: stopped earlier than before, on L7, with "The native target approach exceeded 256 input attempts without arriving". Zhar and the portal fix were not reached.
 
-The 2026-12-14 and 2026-12-15 bot fixes (L14 commitment, start-tile retry, escape portal step, knockback replan, set-level L1 doors, sealed-route fights) are recorded in the [changelog](CHANGELOG.md).
+2026-12-16 audit, recorded in the [changelog](CHANGELOG.md):
+
+- Walking: an approach step that a hit displaces by one tile, or that the host refuses, is replanned under a progress budget (64 attempts without progress, 512 in all) that reports what blocked it. An accepted step that never leaves its start tile still fails after eight. Betrayer's portal, lair-exit and pentagram walks use the Warrior travel helper.
+- Fighting: Lazarus's lair had none of the Hell safety rules, so the Warrior spent its belt and died. The lair now keeps the Hell potion reserve, heal margins and pursuit withdrawal, and escapes by Town Portal. Lair walks and the Zhar, lair and Diablo fights restock instead of fighting on.
+- Server: Town Portals cast on a set level now use the native arrival both ways (Town arrival one tile southeast, free-tile search on return), proven by server tests for the lair and Leoric's tomb. Remaining difference: walking onto a set-level portal does not enter it; the client must send the portal command, as the bot does.
+- Unproven until the run: the causes of the Diablo refusal and the Chamber of Bone displacement, the lair portal round trip under a live fight, and whether the lair fight is winnable.
 
 Earlier findings, recorded rather than looped on:
 
@@ -222,7 +227,7 @@ Earlier findings, recorded rather than looped on:
 - Hell packs raise the healing margin (75%/85% with two/three or more attackers); watch the Hell section journey for earlier potion-budget retreats.
 ### Open items
 
-- Quest journey limitations above; the four remaining stages stop at a new point on each rerun.
+- Quest journey limitations above; run Catacombs, Chamber of Bone, Betrayer and Diablo once at 50 Hz on the audit.
 - `NativeMissileArtTests.ThirtyNativeMissileSelectionsAllocateNothingPerFrame` failed once in the 2026-12-14 client suite and passed alone. Cause unknown.
 - `MenuHeroContinuityTests.CreateGameRecoversTheOriginalCohortsInterruptedArchive(committed: False)` failed once under full-suite load (no `.pending` file) and passed five isolated class runs; a routine save may take the injected fault first. Unconfirmed.
 - Journey-bot fixes await a milestone rerun. L4 sarcophagus uses a lower-exposure approach and a Town refill budget, L7 shrine combat re-aims after a refused attack, L6 theme pursuit avoids incoming acid, and Hell descent searches toward its exact stair in short steps.

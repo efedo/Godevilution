@@ -392,6 +392,13 @@ public sealed class NativeMeleePursuitTests
             LevelId = 13, Life = life, LifeMaximum = 15488,
         }, supply, ranged, adjacentAttack));
 
+    [Theory]
+    [InlineData(2147483659U, true)] [InlineData(2147483651U, false)]
+    public void LazarussLairPursuitWithdrawsAtTheHellMargin(uint level, bool withdraw)
+        => Assert.Equal(withdraw, NativeMeleePursuit.ShouldWithdraw(new PlayerSnapshot {
+            LevelId = level, Life = 7000, LifeMaximum = 15488,
+        }, 6, 0, false));
+
     private static Snapshot Swinging(ulong tick, bool hit, params MonsterSnapshot[] monsters)
     {
         var scene = Scene(monsters); scene.Tick = tick;

@@ -250,6 +250,56 @@ public sealed class NativeJourneySafetyTests
             new NativeJourneySafety().Observe(scene, false, escaping, reserve: 4));
     }
 
+    [Theory]
+    [InlineData(4, true)] [InlineData(5, false)]
+    public void LazarussLairKeepsTheHellEscapeReserve(int supply, bool restock)
+    {
+        // qb8 Betrayer: the lair kept no reserve, so the Warrior drank every potion and died in melee pursuit.
+        var decision = new NativeJourneySafety().Observe(Scene(2147483659U, supply), false, false);
+        Assert.Equal(restock ? NativeJourneySafety.Decision.Restock : NativeJourneySafety.Decision.Continue, decision);
+    }
+
+    [Theory]
+    [InlineData(5U, true, false, false, (int)NativeJourneySafety.QuestFightRecovery.ShallowRegroup)]
+    [InlineData(8U, true, true, false, (int)NativeJourneySafety.QuestFightRecovery.None)]
+    [InlineData(2U, false, false, false, (int)NativeJourneySafety.QuestFightRecovery.None)]
+    [InlineData(13U, false, false, false, (int)NativeJourneySafety.QuestFightRecovery.None)]
+    [InlineData(16U, false, false, true, (int)NativeJourneySafety.QuestFightRecovery.DeepRestock)]
+    [InlineData(2147483659U, false, false, false, (int)NativeJourneySafety.QuestFightRecovery.TownPortal)]
+    [InlineData(2147483651U, true, false, false, (int)NativeJourneySafety.QuestFightRecovery.None)]
+    public void QuestFightsKeepTheirFloorsRestockPath(uint level, bool shallowQuest, bool escaping, bool deepRestock,
+        int expected)
+        => Assert.Equal((NativeJourneySafety.QuestFightRecovery)expected, NativeJourneySafety.ForQuestFight(level, shallowQuest, escaping, deepRestock));
+
+    [Theory]
+    [InlineData(false, 2)]
+    [InlineData(true, 1)]
+    public async Task ALairWalkRetreatRestocksAndReplaysOnlyAnUnfinishedWalk(bool circle, int expectedWalks)
+    {
+        // qb8: the lair's four-potion reserve ended a book walk unhandled; the circle phases on the retreating walk.
+        var (walks, restocks, variable1, hero) = (0, 0, 3, (X: 30, Y: 40));
+        var goal = circle ? (35, 46) : (26, 46);
+        await NativeJourneySafety.FinishObjectiveAsync(
+            () => NativeJourneySafety.LairWalkDone(hero, goal, circle, variable1) ? Task.CompletedTask : Walk(),
+            () => true, _ => { restocks++; return Task.CompletedTask; }, 8);
+        Assert.Equal((expectedWalks, 1), (walks, restocks));
+
+        Task Walk()
+        {
+            if (++walks > 1) return Task.CompletedTask;
+            if (circle) variable1 = 4;
+            throw new NativeWarriorRetreatException("4 potions left");
+        }
+    }
+
+    [Theory]
+    [InlineData(26, 46, false, 3, true)]
+    [InlineData(35, 36, true, 3, false)]
+    [InlineData(35, 36, true, 4, true)]
+    [InlineData(27, 29, false, 6, false)]
+    public void LairWalksAreDoneOnTheirGoalOrAfterTheCirclePhases(int x, int y, bool circle, int variable1, bool done)
+        => Assert.Equal(done, NativeJourneySafety.LairWalkDone((x, y), circle ? (35, 46) : (26, 46), circle, variable1));
+
     private static Snapshot Scene(uint level, int supply)
     {
         var scene = new Snapshot { Tick = 24002, Players = { new PlayerSnapshot { EntityId = 1, LevelId = level,

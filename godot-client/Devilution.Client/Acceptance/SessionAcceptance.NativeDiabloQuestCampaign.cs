@@ -49,7 +49,10 @@ public partial class SessionAcceptance
                 && value.HasNativeMonsterType && value.NativeMonsterType == NativeDiabloPresentation.MonsterType);
             var attacks = 0;
             for (var round = 0; !Snapshot().VictoryTriggered && round < 4 && attacks < NativeWarriorAttacksPerFloor; round++) {
-                var (_, used) = await AttackNativeWarriorTargetAsync(main, floor, boss.EntityId, NativeWarriorAttacksPerFloor - attacks);
+                var used = 0;
+                await WithNativeQuestFightRecoveryAsync(main, async () =>
+                    (_, used) = await AttackNativeWarriorTargetAsync(main, floor, boss.EntityId, NativeWarriorAttacksPerFloor - attacks),
+                    deepRestock: true);
                 attacks += used;
             }
             Require(Snapshot().VictoryTriggered && NativeDiabloPresentation.DyingBoss(Snapshot(), floor)?.EntityId == boss.EntityId,

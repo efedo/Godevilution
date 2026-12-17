@@ -130,7 +130,7 @@ public partial class SessionAcceptance
                 throw new InvalidOperationException($"The native L{depth} unique {unique} survived {fight.Idle} combat attempts "
                     + $"without damage or a kill ({fight.Total} in all).");
             var attacks = 0;
-            await WithShallowQuestRecoveryAsync(main, async () => {
+            await WithNativeQuestFightRecoveryAsync(main, async () => {
                 if (main.ObservedSnapshot!.Monsters.Any(monster => monster.EntityId == target.EntityId && monster.Alive))
                     (_, attacks) = await AttackNativeWarriorTargetAsync(main, depth, target.EntityId, NativeWarriorAttacksPerFloor);
             });
@@ -142,7 +142,12 @@ public partial class SessionAcceptance
             // object route to the unique's current tile, clearing route blockers and opening route doors.
             GD.Print($"Native L{depth} unique {unique} drew no swing on attempt {fight.Total}; approaching it at "
                 + $"({boss!.PositionX},{boss.PositionY}) by ordinary walk.");
-            await ApproachNativeCampaignUniqueAsync(main, depth, unique);
+            // In Lazarus's lair the walk to a unique meets the same packs; it keeps the Town Portal restock too.
+            if (NativeJourneySafety.ForQuestFight(depth, nativeShallowQuest, nativeCavesCombatRecovery.IsEscaping, deepRestock: false)
+                == NativeJourneySafety.QuestFightRecovery.TownPortal)
+                await WithNativeQuestFightRecoveryAsync(main, () => ApproachNativeCampaignUniqueAsync(main, depth, unique));
+            else
+                await ApproachNativeCampaignUniqueAsync(main, depth, unique);
         }
     }
 

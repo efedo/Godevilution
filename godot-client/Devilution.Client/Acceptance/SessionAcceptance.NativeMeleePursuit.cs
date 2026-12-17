@@ -24,7 +24,8 @@ public partial class SessionAcceptance
         }
         bool Withdraw(Snapshot current, bool attackAvailable)
         {
-            if (!nativePath) return false;
+            // Lazarus's lair keeps the shallow pursuit path but needs the Hell withdrawal.
+            if (!nativePath && !NativeHellTravelPolicy.AppliesToCombat(levelId)) return false;
             var actor = current.Players.Single();
             var geometry = DepthGeometryFromSnapshot(current, actor.LevelId);
             var ranged = current.Monsters.Count(monster => NativeMeleePursuit.IsRanged(monster)

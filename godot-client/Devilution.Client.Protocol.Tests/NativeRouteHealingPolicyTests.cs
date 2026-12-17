@@ -206,6 +206,17 @@ public sealed class NativeRouteHealingPolicyTests
         Assert.True(NativeRouteHealingPolicy.ConsumedHealingItem(before, after, 2181, 20));
     }
 
+    [Fact]
+    public void LazarussLairHealsAtTheHellPackMargin()
+    {
+        // qb8: lair potions waited for two thirds of life while two or more Hell attackers were in reach.
+        var hero = new PlayerSnapshot { LevelId = Devilution.Protocol.NativeSetLevelPresentation.BetrayerLevelId, Life = 11000, LifeMaximum = 15488 };
+        Assert.True(NativeRouteHealingPolicy.HellPackPressure(hero, 2));
+        Assert.False(NativeRouteHealingPolicy.HellPackPressure(hero, 1));
+        hero.LevelId = Devilution.Protocol.NativeSetLevelPresentation.LeoricLevelId;
+        Assert.False(NativeRouteHealingPolicy.HellPackPressure(hero, 2));
+    }
+
     private static PlayerSnapshot Carrying(params (uint StableId, uint Seed)[] items)
     {
         var player = Player(14, 7974);

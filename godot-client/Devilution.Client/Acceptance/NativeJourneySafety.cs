@@ -37,6 +37,25 @@ internal sealed class NativeJourneySafety
         }
     }
 
+    internal enum QuestFightRecovery { None, ShallowRegroup, DeepRestock, TownPortal }
+
+    /**
+     * The restock a quest fight takes when safety asks for a retreat. Lazarus's lair has no exit before his
+     * death, so only a Town Portal leaves it; a deep floor restocks only when its caller opts in.
+     */
+    internal static QuestFightRecovery ForQuestFight(uint level, bool shallowQuest, bool escaping, bool deepRestock)
+        => escaping || level == 0 ? QuestFightRecovery.None
+            : shallowQuest && level <= 8 ? QuestFightRecovery.ShallowRegroup
+            : NativeCavesCombatRecovery.SupportsLevel(level) ? deepRestock ? QuestFightRecovery.DeepRestock : QuestFightRecovery.None
+            : NativeHellTravelPolicy.AppliesToCombat(level) ? QuestFightRecovery.TownPortal : QuestFightRecovery.None;
+
+    /**
+     * A lair walk replayed after a Town Portal restock is done once the hero stands on its goal, or, for the middle
+     * circle, once UpdateCircle has phased the hero (Variable1 4): a phased circle must not be walked again.
+     */
+    internal static bool LairWalkDone((int X, int Y) hero, (int X, int Y) goal, bool circle, int questVariable1)
+        => hero == goal || circle && questVariable1 >= 4;
+
     /** These quest stages start in Town and walk through L1-L8, like the Cathedral and Catacombs section journeys. */
     internal static bool IsShallowQuestStage(string? stage) => stage?.ToLowerInvariant() is "cathedral" or "catacombs" or "setlevels";
 
@@ -82,7 +101,7 @@ internal sealed class NativeJourneySafety
         if (warriorJourney && (deepFloor || protectShallowReserve))
             reserve = Math.Max(reserve, WarriorReserve(player.LevelId));
         // A low-supply Caves arrival must resupply before entering Hell, while the Caves escape is still available.
-        var hell = NativeHellTravelPolicy.Applies(player.LevelId) || destination.HasValue && NativeHellTravelPolicy.Applies(destination.Value);
+        var hell = NativeHellTravelPolicy.AppliesToCombat(player.LevelId) || destination.HasValue && NativeHellTravelPolicy.Applies(destination.Value);
         var protectedSupply = Math.Max(reserve, hell ? NativeHellTravelPolicy.EscapeReserve : 0);
         var mustDefend = adjacentOnly && (escaping || !deepFloor && !protectShallowReserve);
         if (!escaping && protectShallowReserve

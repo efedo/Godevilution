@@ -1058,8 +1058,9 @@ public sealed partial class DiabloWorldCommandProcessor
         var destinationPositionY = useSourceEndpoint
             ? portal.DestinationPositionY
             : portal.SourcePositionY;
+        // Set levels own no native population, but portal.cpp places their Town Portal arrivals the same way.
         var nativePortal = useNativePlayerActionTiming && portal.OwnerEntityId != 0 && portal.Bidirectional
-            && world.OwnsNativePopulationLevel(portal.SourceLevelId);
+            && (world.OwnsNativePopulationLevel(portal.SourceLevelId) || world.NativeSetLevel(portal.SourceLevelId) is not null);
         if (nativePortal) {
             // portal.cpp GetPortalLvlPos: Town always shifts southeast, as does a non-owner's dungeon arrival.
             if (destinationLevelId == combatRules.TownLevelId

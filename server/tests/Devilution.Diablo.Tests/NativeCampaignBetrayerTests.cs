@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using Devilution.Data;
 using Devilution.Domain;
+using Devilution.Domain.Inventory;
 using Devilution.Engine;
 using Devilution.Server.Gameplay;
 using Devilution.Server.Host;
@@ -128,6 +129,108 @@ public sealed class NativeCampaignBetrayerTests
         Assert.Single(f.World.CombatTargets.Values, f.World.IsNativeDiablo);
         var finalFloor = f.World.NativePopulationForLevel(16)!;
         Assert.Equal(4, f.World.Objects.Values.Count(value => value.LevelId == 16 && finalFloor.OwnsDiabloSeal(value.EntityId)));
+    }
+
+    [Fact]
+    public void LairTownPortalRoundTripUsesTheNativeArrivalAndKeepsTheGreetedQuest()
+    {
+        using var profile = new NativeCampaignCatacombsTests.FloorAssetFixture();
+        var f = new Campaign(Content(profile));
+        f.ReachLairAfterGreeting();
+        var lazarus = f.Actor(Lazarus);
+        var dialogueState = lazarus.DialogueState;
+        var actors = f.World.CombatTargets.Values.Count(actor => actor.LevelId == Lair && f.World.IsNativeBetrayerActor(actor));
+        var pieces = f.World.FindLevelGeometry(Lair)!.NativePieceLayer.ToArray();
+        Assert.False(f.World.OwnsNativePopulationLevel(Lair));
+
+        var portal = f.CastTownPortal();
+        Assert.Equal(Lair, portal.SourceLevelId);
+        var townX = AuthoritativePortalRules.GetTownPositionX(f.Player.EntityId);
+        Assert.Equal((townX, AuthoritativePortalRules.TownPositionY), (portal.DestinationPositionX, portal.DestinationPositionY));
+
+        // portal.cpp GetPortalLvlPos shifts the Town arrival southeast for set levels too.
+        f.Place(portal.SourcePositionX, portal.SourcePositionY);
+        var toTown = f.Execute(new DiabloUsePortalIntent(portal.PortalId));
+        Assert.True(toTown.Succeeded, toTown.Failure?.ToString());
+        Assert.Equal((0U, townX + 1, AuthoritativePortalRules.TownPositionY + 1), (f.Player.LevelId, f.Player.PositionX, f.Player.PositionY));
+        f.Advance(2);
+        Assert.Equal((6, 3), (f.Quest.Variable1, f.Quest.Variable2));
+
+        f.Place(portal.DestinationPositionX, portal.DestinationPositionY);
+        var back = f.Execute(new DiabloUsePortalIntent(portal.PortalId));
+        Assert.True(back.Succeeded, back.Failure?.ToString());
+        Assert.Equal((Lair, portal.SourcePositionX, portal.SourcePositionY), (f.Player.LevelId, f.Player.PositionX, f.Player.PositionY));
+        Assert.Empty(f.World.Portals);
+        // ResyncBetrayerOnArrival: Variable2 3 and the lair redrawn as on a reload; no actor respawns or dialogue reset.
+        Assert.Equal((6, 3), (f.Quest.Variable1, f.Quest.Variable2));
+        Assert.False(f.Quest.Completed);
+        Assert.Equal(0, lazarus.DialogueMessageId);
+        Assert.Equal(dialogueState, lazarus.DialogueState);
+        Assert.Same(lazarus, f.Actor(Lazarus));
+        Assert.Equal(actors, f.World.CombatTargets.Values.Count(actor => actor.LevelId == Lair && f.World.IsNativeBetrayerActor(actor)));
+        var resynced = f.World.FindLevelGeometry(Lair)!.NativePieceLayer;
+        var changed = Enumerable.Range(0, pieces.Length).Where(cell => pieces[cell] != resynced[cell]).ToArray();
+        Assert.NotEmpty(changed);
+        foreach (var cell in changed) {
+            Assert.InRange(cell % 112, 18, 57);
+            Assert.InRange(cell / 112, 38, 53);
+        }
+        f.Advance(2);
+        // The arrival resync already matches a reload's ResyncQuests, so a resume changes nothing.
+        f.Resume();
+    }
+
+    // players.cpp syncInitialPosition: an owner returning to an occupied cast tile takes the first free native offset.
+    [Fact]
+    public void LairTownPortalReturnSearchesPastAnOccupiedCastTile()
+    {
+        using var profile = new NativeCampaignCatacombsTests.FloorAssetFixture();
+        var f = new Campaign(Content(profile));
+        f.ReachLairAfterGreeting();
+        var owner = f.Player.EntityId;
+        var townX = AuthoritativePortalRules.GetTownPositionX(owner);
+        var lazarus = f.Actor(Lazarus);
+        var portal = new AuthoritativePortal(77, Lair, lazarus.PositionX, lazarus.PositionY, 0, townX, AuthoritativePortalRules.TownPositionY) {
+            OwnerEntityId = owner, Bidirectional = true, RemainingTicks = 1,
+        };
+        f.World.Portals.Add(portal.PortalId, portal);
+        f.Player.LevelId = 0;
+        f.Place(townX, AuthoritativePortalRules.TownPositionY);
+        var expected = new[] { (1, 0), (0, 1), (1, 1), (2, 0), (0, 2), (1, 2), (2, 1) }
+            .Select(offset => (X: lazarus.PositionX + offset.Item1, Y: lazarus.PositionY + offset.Item2))
+            .First(cell => f.World.IsWalkable(Lair, cell.X, cell.Y) && !f.World.CombatTargets.Values.Any(actor => actor.LevelId == Lair
+                && actor.HitPointsQ6 >= 64 && (actor.PositionX, actor.PositionY) == cell));
+        var back = f.Execute(new DiabloUsePortalIntent(portal.PortalId));
+        Assert.True(back.Succeeded, back.Failure?.ToString());
+        Assert.Equal((Lair, expected.X, expected.Y), (f.Player.LevelId, f.Player.PositionX, f.Player.PositionY));
+        Assert.Equal((6, 3), (f.Quest.Variable1, f.Quest.Variable2));
+    }
+
+    [Fact]
+    public void LeoricTombTownPortalUsesTheNativeArrivalBothWays()
+    {
+        using var profile = new NativeCampaignCatacombsTests.FloorAssetFixture();
+        var f = new Campaign(Content(profile));
+        f.Enter(1);
+        f.Enter(2);
+        f.Enter(3);
+        const uint tomb = 0x8000_0003;
+        var enter = f.Trigger(f.Warp(3, tomb));
+        Assert.True(enter.Succeeded, enter.Failure?.ToString());
+        f.Advance(12);
+        Assert.Equal(tomb, f.Player.LevelId);
+        Assert.False(f.World.OwnsNativePopulationLevel(tomb));
+        var portal = f.CastTownPortal();
+        Assert.Equal(tomb, portal.SourceLevelId);
+        var townX = AuthoritativePortalRules.GetTownPositionX(f.Player.EntityId);
+        f.Place(portal.SourcePositionX, portal.SourcePositionY);
+        Assert.True(f.Execute(new DiabloUsePortalIntent(portal.PortalId)).Succeeded);
+        Assert.Equal((0U, townX + 1, AuthoritativePortalRules.TownPositionY + 1), (f.Player.LevelId, f.Player.PositionX, f.Player.PositionY));
+        f.Advance(2);
+        f.Place(portal.DestinationPositionX, portal.DestinationPositionY);
+        Assert.True(f.Execute(new DiabloUsePortalIntent(portal.PortalId)).Succeeded);
+        Assert.Equal((tomb, portal.SourcePositionX, portal.SourcePositionY), (f.Player.LevelId, f.Player.PositionX, f.Player.PositionY));
+        Assert.Empty(f.World.Portals);
     }
 
     [Fact]
@@ -358,6 +461,59 @@ public sealed class NativeCampaignBetrayerTests
 
         internal void Advance(ulong ticks) => runtime.AdvanceTo(tick += ticks);
         internal DiabloWorldIntentResult Execute(DiabloWorldIntent intent) => Simulation.Execute(Player, intent, ++tick, [Player]);
+
+        /** missiles.cpp AddTownPortal: reads a Town Portal scroll two tiles east and returns the owned portal it opens. */
+        internal AuthoritativePortal CastTownPortal()
+        {
+            var spell = Assert.Single(Simulation.Spells.Definitions, value => value.ProjectileBehavior == AuthoritativeProjectileBehavior.TownPortal);
+            var scroll = Simulation.Items!.Definitions.First(value => value.SpellId == (int)spell.SpellId && value.MiscId == 21);
+            var state = Simulation.Items.Generate(scroll.ItemId, 7) with { StatFlag = true };
+            var slot = InventoryGridLayout.FindFirstPlacement(Player.InventoryGrid, state.InventoryWidth, state.InventoryHeight);
+            Assert.True(slot >= 0);
+            var index = Player.Inventory.Count;
+            Player.Inventory.Add(new(0, 0, 7, 0, 0, state));
+            InventoryGridLayout.Fill(Player.InventoryGrid, slot, index, state.InventoryWidth, state.InventoryHeight);
+            var cast = Simulation.Execute(Player, new DiabloCastIntent(spell.SpellId, 0, Player.PositionX + 2, Player.PositionY,
+                DiabloCastSourceKind.ConsumableItem, new(DiabloPlayerItemLocation.Inventory, (uint)index, state.StableItemId)), ++tick, [Player]);
+            Assert.True(cast.Succeeded, cast.Failure?.ToString());
+            Advance(30);
+            var portal = Assert.Single(World.Portals.Values);
+            Assert.Equal((Player.EntityId, 0U), (portal.OwnerEntityId, portal.DestinationLevelId));
+            return portal;
+        }
+
+        /** Replays the single-player journey's minimal steps up to the end of Lazarus's greeting (Variable1 6). */
+        internal void ReachLairAfterGreeting()
+        {
+            var timing = World.NativeCampaign!.Betrayer!;
+            EnterHell();
+            var stand = Assert.Single(World.Objects.Values, obj => obj.LevelId == 15 && obj.NativeObjectId == StaffStand);
+            StandBy(stand.PositionX, stand.PositionY);
+            Assert.True(Execute(new DiabloOperateObjectIntent(stand.EntityId)).Succeeded);
+            Advance(30);
+            var staff = Assert.Single(World.WorldItems.Values, item => item.State.ItemIndex == StaffIndex);
+            StandBy(staff.PositionX, staff.PositionY);
+            Assert.True(Execute(new DiabloPickupWorldItemIntent(staff.EntityId)).Succeeded);
+            Enter(14);
+            Enter(13);
+            Enter(0);
+            Assert.Equal(CainIntroduction, SpeakToCain().MessageId);
+            EnterHell();
+            Assert.True(Trigger(Warp(15, Lair)).Succeeded);
+            Advance(12);
+            foreach (var (x, y) in new[] { (26, 45), (45, 46) }) {
+                var book = World.Objects.Values.Single(row => row.LevelId == Lair && (row.PositionX, row.PositionY) == (x, y));
+                Place(x, y + 1);
+                Assert.True(Execute(new DiabloOperateObjectIntent(book.EntityId)).Succeeded);
+                Advance(12);
+            }
+            Place(35, 36);
+            Advance(2);
+            Advance((uint)timing.MovieTicks);
+            Advance((uint)timing.GreetingTicks + 1);
+            Assert.Equal(6, Quest.Variable1);
+            Assert.Equal(0, Actor(Lazarus).DialogueMessageId);
+        }
 
         internal DiabloGameplayEvent SpeakToCain()
         {
