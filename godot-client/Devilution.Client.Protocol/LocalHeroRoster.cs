@@ -48,6 +48,10 @@ public sealed class LocalHeroRoster(string directory)
     public IReadOnlyList<LocalMenuHero> List(GameMode mode)
         => Read().Where(hero => hero.Mode == mode).OrderBy(hero => hero.Name, StringComparer.OrdinalIgnoreCase).ToArray();
 
+    /** selhero_Init: the heroes in reverse save order, which here is the reverse of creation order. */
+    public IReadOnlyList<LocalMenuHero> ListNewestFirst(GameMode mode)
+        => Read().Where(hero => hero.Mode == mode).Reverse().ToArray();
+
     public LocalMenuHero Create(string name, uint classId, GameMode mode)
     {
         if (classId > 5 || mode is not (GameMode.SinglePlayer or GameMode.Multiplayer))

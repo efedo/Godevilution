@@ -7,6 +7,9 @@ namespace Devilution.Client;
 internal sealed partial class SessionMenuPresentation : CanvasLayer
 {
     private readonly PanelContainer panel = new();
+    private ColorRect shade = null!;
+    private Control? nativeHost;
+    private NativeMenuCanvas? nativeCanvas;
     private VBoxContainer rows = null!;
     private Label status = null!;
     private readonly ConfirmationDialog confirmation = new();
@@ -22,7 +25,7 @@ internal sealed partial class SessionMenuPresentation : CanvasLayer
     {
         Name = "SessionMenus";
         Layer = 95;
-        var shade = new ColorRect { Color = new Color(0.06f, 0.045f, 0.04f, 0.96f),
+        shade = new ColorRect { Color = new Color(0.06f, 0.045f, 0.04f, 0.96f),
             MouseFilter = Control.MouseFilterEnum.Stop };
         AddChild(shade);
         shade.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
@@ -34,11 +37,56 @@ internal sealed partial class SessionMenuPresentation : CanvasLayer
         AddChild(confirmation);
         confirmation.Confirmed += () => Resolve(true);
         confirmation.Canceled += () => Resolve(false);
+        // Every Hide() of the session layer ends the Classic screen, so a hidden menu keeps no input.
+        VisibilityChanged += () => {
+            if (!Visible) CloseNative();
+        };
         Hide();
+    }
+
+    private void CloseNative()
+    {
+        nativeCanvas?.CloseAll();
+        nativeHost?.Hide();
+    }
+
+    /**
+     * The Classic front end: a black backdrop and the 640x480 DiabloUI canvas, scaled to fit, in place of the
+     * temporary panel. The caller opens screens on the returned canvas.
+     */
+    internal NativeMenuCanvas ShowNative()
+    {
+        if (nativeHost is null) {
+            nativeHost = new ColorRect { Name = "NativeFrontEnd", Color = Colors.Black, MouseFilter = Control.MouseFilterEnum.Stop };
+            AddChild(nativeHost);
+            nativeHost.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+            nativeCanvas = new NativeMenuCanvas { Name = "NativeMenuCanvas" };
+            nativeCanvas.Activity = idle.Reset;
+            nativeHost.AddChild(nativeCanvas);
+        }
+        shade.Hide();
+        nativeHost.Show();
+        idle.Reset();
+        Show();
+        LayoutNative();
+        return nativeCanvas!;
+    }
+
+    internal bool NativeVisible => Visible && nativeHost?.Visible == true;
+
+    private void LayoutNative()
+    {
+        if (nativeHost?.Visible != true || nativeCanvas is null) return;
+        var size = GetViewport().GetVisibleRect().Size;
+        var scale = Math.Min(size.X / 640, size.Y / 480);
+        nativeCanvas.Scale = new(scale, scale);
+        nativeCanvas.Position = ((size - new Vector2(640, 480) * scale) / 2).Floor();
     }
 
     internal void Begin(string title)
     {
+        CloseNative();
+        shade.Show();
         foreach (var child in panel.GetChildren()) {
             panel.RemoveChild(child);
             child.QueueFree();
@@ -126,6 +174,7 @@ internal sealed partial class SessionMenuPresentation : CanvasLayer
 
     public override void _Process(double delta)
     {
+        LayoutNative();
         if (idle.Advance(delta, Visible && AtMain && !Confirming && CanAttract?.Invoke() == true))
             AttractRequested?.Invoke();
     }

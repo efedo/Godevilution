@@ -169,6 +169,24 @@ public sealed class SessionMenuFlowTests
         }
     }
 
+    [Fact]
+    public void NativeHeroListIsNewestFirst()
+    {
+        var root = Directory.CreateTempSubdirectory("c5a-order-").FullName;
+        try {
+            var roster = new LocalHeroRoster(root);
+            roster.Create("Born", 0, GameMode.SinglePlayer);
+            roster.Create("Aidan", 1, GameMode.SinglePlayer);
+            roster.Create("Other", 2, GameMode.Multiplayer);
+            roster.Create("Cathan", 2, GameMode.SinglePlayer);
+
+            Assert.Equal(["Cathan", "Aidan", "Born"], roster.ListNewestFirst(GameMode.SinglePlayer).Select(hero => hero.Name));
+            Assert.Equal(["Aidan", "Born", "Cathan"], roster.List(GameMode.SinglePlayer).Select(hero => hero.Name));
+        } finally {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(GameMode.SinglePlayer)]
     [InlineData(GameMode.Multiplayer)]

@@ -36,7 +36,7 @@ internal abstract class NativeMenuElement(NativeUiRect rect, NativeUiFlags flags
 internal sealed class NativeMenuImage(string sheet, NativeUiRect rect, NativeUiFlags flags = NativeUiFlags.None,
     int frames = 1, int frame = 0, string? palette = null) : NativeMenuElement(rect, flags)
 {
-    public string Sheet { get; } = sheet;
+    public string Sheet { get; set; } = sheet;
     public int Frames { get; } = frames;
     public int Frame { get; set; } = frame;
     public string? Palette { get; } = palette;

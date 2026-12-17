@@ -148,6 +148,13 @@ internal sealed class NativeMenuNavigation
         focus?.Invoke(itemIndex);
     }
 
+    /** A direct SelectedItem assignment, as MainmenuEsc does: no focus callback and no sound. */
+    public void SetSelectedItem(int itemIndex)
+    {
+        AdjustListOffset(itemIndex);
+        SelectedItem = itemIndex;
+    }
+
     public void FocusUp()
     {
         if (SelectedItem > 0) Focus(SelectedItem - 1, true);

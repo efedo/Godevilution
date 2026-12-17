@@ -10,14 +10,16 @@ namespace Devilution.Client;
  */
 internal sealed partial class NativeMenuCanvas : Control
 {
-    private readonly List<(IReadOnlyList<NativeMenuElement> Elements, NativeMenuNavigation Navigation, string Palette)> layers = [];
+    private readonly NativeMenuLayers layers = new();
     private NativeMenuPainter painter = null!;
 
     /** MenuMove and MenuSelect; the owner plays them through NativeInterfaceAudio.Effect. */
     public Action<NativeInterfaceCue>? InterfaceCue { get; set; }
     public Func<string?>? ReadClipboard { get; set; }
     public Action<string>? WriteClipboard { get; set; }
-    public NativeMenuNavigation? Navigation => layers.Count > 0 ? layers[^1].Navigation : null;
+    public NativeMenuNavigation? Navigation => layers.Navigation;
+    /** Any input while visible; the main menu restarts its attract timeout (mainmenu_restart_repintro). */
+    public Action? Activity { get; set; }
     internal NativeMenuPainter Painter => painter;
 
     public override void _Ready()
@@ -53,7 +55,7 @@ internal sealed partial class NativeMenuCanvas : Control
         }
         var navigation = new NativeMenuNavigation(elements, focus, select, escape, itemsWraps, yesNo, selectedItem,
             playSounds ? cue => InterfaceCue?.Invoke(cue) : null);
-        layers.Add((elements, navigation, palette));
+        layers.Push(elements, navigation, palette);
         Show();
         QueueRedraw();
         return navigation;
@@ -61,8 +63,7 @@ internal sealed partial class NativeMenuCanvas : Control
 
     public void Pop()
     {
-        if (layers.Count > 0) layers.RemoveAt(layers.Count - 1);
-        if (layers.Count == 0) Hide();
+        if (!layers.Pop()) Hide();
         QueueRedraw();
     }
 
@@ -185,7 +186,9 @@ internal sealed partial class NativeMenuCanvas : Control
 
     public override void _Input(InputEvent input)
     {
-        if (!Visible || Navigation is not { } navigation) return;
+        // A hidden CanvasLayer neither clears Visible nor stops _Input, so check the whole tree.
+        if (layers.InputTarget(IsVisibleInTree()) is not { } navigation) return;
+        Activity?.Invoke();
         if (HandleInput(navigation, input))
             GetViewport().SetInputAsHandled();
     }

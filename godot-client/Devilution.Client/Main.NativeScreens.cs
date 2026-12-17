@@ -136,6 +136,7 @@ public partial class Main
         var player = snapshot?.Players.FirstOrDefault();
         if (screens is not null) {
             screens.Scaling = options.Scaling;
+            screens.Classic = ClassicInterface;
             // RedBack: death, or gmenu_draw_pause outside town.
             var red = cues.Death || nativePauseMode && player is { LevelId: > 0 };
             var tinted = world?.SetNativeDeathPalette(red, player?.LevelId is >= 13 and <= 16,

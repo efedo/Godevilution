@@ -85,6 +85,7 @@ public partial class Main
             view.SetStatus(message);
             return;
         }
+        if (RenderClassicSessionMenu(view, roster, message)) return;
         try {
             switch (menuFlow.Page) {
             case SessionMenuPage.Main:
@@ -173,11 +174,7 @@ public partial class Main
         view.Begin("New Hero");
         var name = view.AddField("Name", "", Devilution.Protocol.NativeHeroNameRules.MaximumCreationLength);
         var classes = view.AddChoices("Class");
-        var configured = connectionOptions!;
-        var choices = ClientCharacterSetupPolicy.GetAvailableClasses(configured.Host, configured.Port,
-            configured.Host, configured.Port, System.Environment.GetEnvironmentVariable(
-                ClientCharacterSetupPolicy.SupportedClassIdsEnvironmentVariable));
-        foreach (var choice in choices)
+        foreach (var choice in AvailableHeroClasses())
             classes.AddItem(choice.Name, (int)choice.Id);
         classes.Selected = 0;
         view.AddButton("Create Hero", () => RunMenuOperation(() => {
@@ -288,13 +285,17 @@ public partial class Main
     private void ConfirmDeleteHero()
     {
         var hero = selectedHero!;
-        ConfirmMenuAction(SessionMenuConfirmation.DeleteHero, "Delete Hero", $"Delete {hero.Name} and their saved game?", () => {
-            heroRoster!.Delete(hero);
-            menuFlow.ShowHeroes();
-            selectedHero = null;
-            RenderSessionMenu();
-            return Task.CompletedTask;
-        });
+        ConfirmMenuAction(SessionMenuConfirmation.DeleteHero, "Delete Hero", $"Delete {hero.Name} and their saved game?",
+            () => DeleteMenuHeroAsync(hero));
+    }
+
+    private Task DeleteMenuHeroAsync(LocalMenuHero hero)
+    {
+        heroRoster!.Delete(hero);
+        menuFlow.ShowHeroes();
+        selectedHero = null;
+        RenderSessionMenu();
+        return Task.CompletedTask;
     }
 
     private void StartRosterGame(LocalGameStart start, GameDifficulty difficulty, string name = "", string password = "",
@@ -518,6 +519,7 @@ public partial class Main
             var message = error is OperationCanceledException ? "The session menu operation timed out." : error.Message;
             sessionMenus?.SetStatus(message);
             hud?.SetStatus(message);
+            ShowClassicMenuError(message);
         } finally {
             menuBusy = false;
         }

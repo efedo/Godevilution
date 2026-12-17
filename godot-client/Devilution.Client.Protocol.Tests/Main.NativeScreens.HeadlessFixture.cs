@@ -21,6 +21,7 @@ namespace Devilution.Client
         private Action<NativeMovie>? onCompleted;
         public string Name { get; set; } = "";
         public ClientScaling Scaling { get; set; }
+        public bool Classic { get; set; }
         public ReadOnlyMemory<byte> DeathTranslation => default;
         public bool HasMovies { get; set; } = true;
         public bool IsPlayingMovie => playing is not null;
@@ -64,6 +65,7 @@ namespace Devilution.Client
         internal bool LegacyVictoryHidden => hud.VictoryHidden;
         internal bool LegacyRestartHidden => hud.RestartHidden;
         internal bool HasOwnedHero => activeMenuHero is not null;
+        internal bool ClassicInterface { get; set; }
 
         internal NativeScreenPresentation AttachNativeScreens(ClientOptions? preferences = null)
         {

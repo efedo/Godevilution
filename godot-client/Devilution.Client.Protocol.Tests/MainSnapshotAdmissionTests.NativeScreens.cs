@@ -299,6 +299,34 @@ public sealed partial class MainSnapshotAdmissionTests
         Assert.True(scene.AttemptLegacyRestart());
     }
 
+    [Fact]
+    public async Task ClassicEscapeRestartsInTownWithoutAConfirmation()
+    {
+        await using var peer = new RecoveryPeer(rejectRecovery: false);
+        peer.Start();
+        await using var scene = new Main { ClassicInterface = true };
+        var screens = scene.AttachNativeScreens();
+        var client = new AuthoritativeClient(peer.Options);
+        await scene.ConnectAdmissionSceneAsync(client, peer.Options);
+        Assert.True(scene.PumpAdmissionScene());
+        var death = scene.AdmissionModel.Snapshot!.Clone();
+        death.Tick += 31;
+        death.Players[0].Life = 0;
+        death.Players[0].CombatMode = PlayerCombatMode.Death;
+        Assert.True(scene.PumpAdmissionScene([new(Snapshot: death)]));
+        scene.ObserveNativeFrame();
+        var ready = death.Clone();
+        ready.Tick += 30;
+        Assert.True(scene.PumpAdmissionScene([new(Snapshot: ready)]));
+        scene.ObserveNativeFrame();
+
+        Assert.True(screens.Classic);
+        Assert.True(screens.RestartReady);
+        Assert.True(scene.AttemptDeathEscape());
+        Assert.Null(scene.RestartConfirmation);
+        Assert.NotNull(scene.ScreenCommand?.RestartTownRequested);
+    }
+
     [Theory]
     [InlineData(ClientSplash.None, false, false)]
     [InlineData(ClientSplash.Title, false, true)]
