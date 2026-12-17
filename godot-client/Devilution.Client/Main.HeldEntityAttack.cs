@@ -42,6 +42,10 @@ public partial class Main
         var inputAllocation = FrameCostAllocation();
         try {
             clientBindings.ObserveRelease(@event);
+            if (BlocksInputWhileNativePaused(@event)) {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
             if (@event is InputEventMouse mouse)
                 lastPointerPosition = mouse.Position;
             if (@event is InputEventMouseButton {

@@ -30,7 +30,8 @@ public partial class WorldPresentation
         => AddNativeSceneActorCommand(commands, player.PositionX, player.PositionY, NativeSceneDrawOrder.Player(player), player.EntityId, draw,
             position: () => ResolveNativePlayerPosition(player), cell: () => NativeSceneActorPlacement.PlayerCell(player),
             lighting: NativeActorLighting.Player(player.EntityId == snapshot!.Players[0].EntityId, NativeActorLighting.ViewerInfravision(snapshot.Players[0]),
-                !nativeVisibility.IsLit(player.PositionX, player.PositionY)));
+                !nativeVisibility.IsLit(player.PositionX, player.PositionY)),
+            drawUnlitBefore: DrawNativeHoverOutline, showUnlit: () => ShowsNativeHoverOutline(NativeHoverKind.Player, player.EntityId));
 
     private void AddNativeItemActor(Dictionary<(int X, int Y), List<NativeSceneActorCommand>> commands,
         WorldItemSnapshot item, Action draw)
@@ -62,7 +63,8 @@ public partial class WorldPresentation
         AddNativeSceneActorCommand(commands, monster.PositionX, monster.PositionY, NativeSceneActorPhase.Monster, monster.EntityId, draw,
             position: () => ResolveNativeMonsterPosition(monster), cell: () => NativeSceneActorPlacement.MonsterCell(monster),
             lighting: NativeActorLighting.Monster(monster, NativeActorLighting.ViewerInfravision(snapshot!.Players[0]),
-                !nativeVisibility.IsLit(monster.PositionX, monster.PositionY)));
+                !nativeVisibility.IsLit(monster.PositionX, monster.PositionY)),
+            drawUnlitBefore: DrawNativeHoverOutline, showUnlit: () => ShowsNativeHoverOutline(NativeHoverKind.Monster, monster.EntityId));
     }
 
     private void AddNativeSceneActorCommand(

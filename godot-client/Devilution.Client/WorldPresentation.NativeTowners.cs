@@ -69,7 +69,9 @@ public partial class WorldPresentation
             // A single actor at the positive cow anchor; the other collision cells are not sprites.
             AddNativeSceneActorCommand(commands, resident.PositionX, resident.PositionY, NativeSceneActorPhase.Monster,
                 checked((uint)resident.ResidentSlot),
-                () => DrawCurrentNativeTowner(resident), () => IsCurrentNativeTownerVisible(resident));
+                () => DrawCurrentNativeTowner(resident), () => IsCurrentNativeTownerVisible(resident),
+                drawUnlitBefore: DrawNativeHoverOutline,
+                showUnlit: () => ShowsNativeHoverOutline(NativeHoverKind.Towner, (uint)resident.ResidentSlot));
         }
     }
 
@@ -94,6 +96,10 @@ public partial class WorldPresentation
 
     /** Native pixel selection followed by native neighbouring-tile fallback. */
     public Vector2I? NativeTownerTileAt(Vector2 screenPosition)
+        => NativeTownResidentAt(screenPosition) is { } resident ? new(resident.PositionX, resident.PositionY) : null;
+
+    /** The town resident under the cursor by native pixel selection; Classic names and outlines it. */
+    internal NativeTownResidentSnapshot? NativeTownResidentAt(Vector2 screenPosition)
     {
         if (snapshot?.Players.FirstOrDefault()?.LevelId != 0 || nativeSceneViewport is not { } view
             || !nativeTownerArtReady || nativeTownerAssets.Catalog is not { } catalog)
@@ -101,7 +107,7 @@ public partial class WorldPresentation
         var point = ToLocal(screenPosition);
         var resident = NativeTownerPicking.Select(view, snapshot.NativeTownResidents, catalog,
             nativeTownerAssets.PickingMasks, nativeTownerClock.Tick, point.X, point.Y, woundedTownerTick);
-        return resident is null ? null : new(resident.PositionX, resident.PositionY);
+        return resident;
     }
 
     private void DrawGenericTowners()
@@ -130,6 +136,8 @@ public partial class WorldPresentation
                     if (!IntersectsViewport(rectangle, size))
                         return;
                     RecordWorldDraw(NativeWorldDrawKind.Towner, anchor, true, (uint)resident.ResidentSlot, rectangle);
+                    NoteNativeHoverSprite(NativeHoverKind.Towner, (uint)resident.ResidentSlot, texture, rectangle,
+                        new Rect2(frame.X, frame.Y, frame.Width, frame.Height));
                     DrawTextureRectRegion(texture, rectangle, new Rect2(frame.X, frame.Y, frame.Width, frame.Height));
                     catalog.TryGetAtlas(frame.AtlasId, out var atlas);
                     if (recordDrawDiagnostics) nativeTownerDraws.Add(new NativeTownerDrawObservation(resident.ResidentSlot, resident.TownerId,

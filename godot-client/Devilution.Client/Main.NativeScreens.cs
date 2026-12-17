@@ -115,6 +115,9 @@ public partial class Main
         screenOutcomes.ObserveDeath(snapshot);
     }
 
+    // diablo_pause_game: PauseMode 0 or 2. Opening the game menu clears it (gmenu_set_items).
+    private bool nativePauseMode;
+
     private bool LocalPlayerIsDead => model.Snapshot?.Players.FirstOrDefault() is { Life: 0 };
 
     private bool CanRequestTownRestart()
@@ -133,8 +136,10 @@ public partial class Main
         var player = snapshot?.Players.FirstOrDefault();
         if (screens is not null) {
             screens.Scaling = options.Scaling;
-            var tinted = world?.SetNativeDeathPalette(cues.Death, player?.LevelId is >= 13 and <= 16,
-                cues.Death ? screens.DeathTranslation : default) == true;
+            // RedBack: death, or gmenu_draw_pause outside town.
+            var red = cues.Death || nativePauseMode && player is { LevelId: > 0 };
+            var tinted = world?.SetNativeDeathPalette(red, player?.LevelId is >= 13 and <= 16,
+                red ? screens.DeathTranslation : default) == true;
             screens.ShowDeath(cues.Death, CanRequestTownRestart(), cues.Death ? worldFrame.GetGlobalRect() : default, tinted);
             hud?.HideLegacyRestartPrompt();
 

@@ -222,7 +222,9 @@ public partial class WorldPresentation
                 @object.PositionY,
                 NativeSceneDrawOrder.Object(@object),
                 @object.EntityId,
-                () => DrawObject(@object), lighting: NativeActorLighting.Object(@object.NativeObjectId));
+                () => DrawObject(@object), lighting: NativeActorLighting.Object(@object.NativeObjectId),
+                drawUnlitBefore: DrawNativeHoverOutline,
+                showUnlit: () => ShowsNativeHoverOutline(NativeHoverKind.Object, @object.EntityId));
         }
         foreach (var corpse in visibleCorpses) {
             AddNativeSceneActorCommand(

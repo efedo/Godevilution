@@ -129,6 +129,8 @@ namespace Devilution.Client
         private uint? lightOutlineEntity;
         private bool ShowsNativeLootOutline(WorldItemSnapshot item) => item.EntityId == lightOutlineEntity;
         private static void DrawNativeLootOutline(WorldItemSnapshot item) { }
+        private static void DrawNativeHoverOutline() { }
+        private static bool ShowsNativeHoverOutline(NativeHoverKind kind, uint id) => false;
         internal void SelectLightItemOutline(uint? entity) => lightOutlineEntity = entity;
         internal (bool Visible, bool Behind, bool InheritsPalette)? LightItemOutline(uint entity)
             => lightTestSlots[entity].Canvas.Child is { } child ? (child.Visible, child.ShowBehindParent, child.UseParentMaterial) : null;

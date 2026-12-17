@@ -1,4 +1,5 @@
 using Devilution.Client.Protocol;
+using Devilution.Protocol.V1;
 using Godot;
 
 namespace Devilution.Client;
@@ -63,8 +64,50 @@ public partial class Main
     // Placeholder: the speedbook (spell_list.cpp DoSpeedBook) is batch C3.
     private void ToggleNativeSpeedbook() { }
 
-    // Placeholder: PauseGame and its overlay (gmenu_draw_pause) are batch C2.
-    private void ToggleNativePause() { }
+    /**
+     * P and Pause in Classic single player: the host's session pause freezes the world, as PauseMode stops the game
+     * loop. A host without pause support still shows the overlay; the world then keeps running.
+     */
+    private void ToggleNativePause()
+    {
+        if (!ClassicInterface || client is not { IsConnected: true } active || active.ServerGameMode == GameMode.Multiplayer
+            || menuBusy || menuFlow.InGameMenu || sessionMenus?.Visible == true)
+            return;
+        var pause = !nativePauseMode;
+        if (!active.CanPauseSession) {
+            nativePauseMode = pause;
+            return;
+        }
+        if (pause) {
+            heldMouseWalk = false;
+            heldEntityAttack.Release();
+            CancelTravel("Travel cancelled by pause.");
+        }
+        RunMenuOperation(async () => {
+            await ApplyMenuOperationAsync(pause ? SessionMenuOperation.Pause : SessionMenuOperation.Resume);
+            nativePauseMode = pause && client?.SessionPaused == true;
+        });
+    }
+
+    /** The pause follows the host: a lost connection or a resume from elsewhere ends it. */
+    private void ObserveNativePause()
+    {
+        if (!nativePauseMode) return;
+        if (!ClassicInterface || client is not { IsConnected: true } active
+            || active.CanPauseSession && !active.SessionPaused && !active.SessionMenuRequestPending && !menuBusy)
+            nativePauseMode = false;
+    }
+
+    /** While paused (PauseMode 2) only the pause keys and the game menu reach the game; the rest is dropped. */
+    private bool BlocksInputWhileNativePaused(InputEvent input)
+    {
+        if (!nativePauseMode || input is InputEventMouseMotion) return false;
+        if (input is not (InputEventKey or InputEventMouseButton or InputEventJoypadButton)) return false;
+        if (input is InputEventKey { Keycode: Key.Escape }) return false;
+        return !clientBindings.IsKeyboardAction(input, ClientAction.Pause)
+            && !clientBindings.IsKeyboardAction(input, ClientAction.PauseAlternate)
+            && !clientBindings.IsKeyboardAction(input, ClientAction.GameMenu);
+    }
 
     // Placeholder: CycleAutomapType (automap.cpp) is not ported yet.
     private void CycleNativeAutomapType() { }

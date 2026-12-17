@@ -321,6 +321,7 @@ public partial class HudPresentation
         nativeGroundLabels = !menu && nativeFont is not null && nativeMapPlayer is { Life: > 0, ActiveStoreId: 0, StashOpen: false }
             && nativeDialogue?.Visible != true && GroundLabelsVisible(Input.IsKeyPressed(Key.Alt), Input.IsKeyPressed(Key.Shift));
         nativeHoverItem = null;
+        var labelHover = false;
         var mouse = GetViewport().GetMousePosition();
         var ownsPointer = !menu && nativeMapPlayer is { Life: > 0, ActiveStoreId: 0, StashOpen: false }
             && PlayArea.HasPoint(mouse) && !BlocksNativeWorldPointer(mouse);
@@ -349,10 +350,14 @@ public partial class HudPresentation
                     }
                 if (!PlayArea.Encloses(rect) || BlocksNativeWorldPointer(rect.GetCenter())) continue;
                 nativeGround.Add(new(item.EntityId, item.PositionX, item.PositionY, rect, text, state));
-                if (ownsPointer && rect.HasPoint(mouse)) nativeHoverItem = item.EntityId;
+                if (ownsPointer && rect.HasPoint(mouse)) {
+                    nativeHoverItem = item.EntityId;
+                    labelHover = true;
+                }
             }
             nativeLootCanvas!.QueueRedraw();
         }
+        nativeHoverItem = UpdateClassicHover(world, snapshot, ownsPointer, mouse, nativeHoverItem, labelHover);
         UpdateHoverInformation(world, ownsPointer, mouse);
         nativeLootCanvas!.Visible = nativeGroundLabels || hoverInformation is not null;
         if (nativeMap.Open && (previousLabels != nativeGroundLabels || previousHover != nativeHoverItem))

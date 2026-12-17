@@ -98,6 +98,7 @@ public partial class HudPresentation
         nativePointerManaged = true;
         InstallNativeHudPages();
         InstallNativeMapAndPointer();
+        InstallClassicPanel();
         ApplyNativeUiTheme();
     }
 
@@ -260,6 +261,7 @@ public partial class HudPresentation
         var height = (int)(size.Y / scale);
         var geometry = NativeHudGeometry.Calculate(width, height);
         nativeMainRect = geometry.Main;
+        LayoutClassicPanel(width, geometry.Main, geometry.Left);
         var main = ToRect(geometry.Main, scale);
         var leftOpen = nativeLeftPanel!.Visible;
         var rightOpen = sidePanel!.Visible || nativeRightPanel!.Visible;
@@ -412,6 +414,7 @@ public partial class HudPresentation
         }
         DrawExperienceBar(canvas);
         DrawNativeDurability(canvas);
+        DrawClassicPanel(canvas);
     }
 
     private void DrawNativeFlask(CanvasItem canvas, int frame, int x, int current, int maximum, string panelSheet)

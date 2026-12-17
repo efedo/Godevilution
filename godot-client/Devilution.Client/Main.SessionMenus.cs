@@ -378,6 +378,8 @@ public partial class Main
             heldEntityAttack.Release();
             CancelTravel("Travel cancelled by the game menu.");
             var capability = CurrentSessionMenuAvailability();
+            // gmenu_set_items clears PauseMode; the menu's own pause takes over.
+            nativePauseMode = false;
             menuFlow.OpenGameMenu(capability.Mode);
             RenderSessionMenu();
             if (capability.PauseAuthority) {

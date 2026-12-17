@@ -856,6 +856,9 @@ public partial class WorldPresentation : Node2D
                 (float)destination.Y,
                 (float)destination.Width,
                 (float)destination.Height);
+            NoteNativeHoverSprite(NativeHoverKind.Player, player.EntityId, nativeFrame.Texture, rect,
+                nativeFrame.Region is { } source ? new Rect2(source.X, source.Y, source.Width, source.Height)
+                    : new Rect2(Vector2.Zero, nativeFrame.Texture.GetSize()));
             DrawTextureFrame(nativeFrame, rect, Colors.White);
         } else {
             DrawCircle(anchor, 11, fallbackColor);

@@ -64,6 +64,9 @@ public partial class Main
                 ? identity.Item3 ?? NativeAutomapSave.PathForViewer(resumeTokenPath, ProjectSettings.GlobalizePath("user://automap"), identity.Item1, identity.Item2)
                 : null;
         }
+        ObserveNativePause();
+        hud.MultiplayerSession = client?.ServerGameMode == GameMode.Multiplayer;
+        hud.SetNativePause(nativePauseMode && player is { Life: > 0 });
         hud.UpdateNativeWorld(snapshot, world, modelGeneration, nativeMapFile, menu, busy, mode);
     }
 }

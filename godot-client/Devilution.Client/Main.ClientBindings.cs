@@ -35,6 +35,8 @@ public partial class Main
         if (key is { Keycode: Key.Escape, Pressed: true, Echo: false } || action == ClientAction.GameMenu)
             return HandleGameBack();
         if (action is not { } bound) return false;
+        // The pause keys must still resume a paused session.
+        if (bound is ClientAction.Pause or ClientAction.PauseAlternate && HandleNativeKeyHook(bound)) return true;
         if (AuthorityBlocksGameplayInput) return true;
         if (HandleNativeKeyHook(bound)) return true;
         if (hud?.HandleBoundHudAction(bound, key?.ShiftPressed == true) == true) return true;

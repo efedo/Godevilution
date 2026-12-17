@@ -38,7 +38,6 @@ public partial class WorldPresentation
             var shade = Actor is { } actor ? owner.ResolveActorShade(actor, light) : default;
             Canvas.Visible = Actor is not null && ActorVisible(Actor) && shade.Visible;
             if (!Canvas.Visible) return false;
-            RefreshUnlit();
             if (unlit != shade.FullBright) { Canvas.SetInstanceShaderParameter(UnlitParameter, shade.FullBright); unlit = shade.FullBright; }
             if (infrared != shade.Infrared) { Canvas.SetInstanceShaderParameter(InfravisionParameter, shade.Infrared); infrared = shade.Infrared; }
             if (bias != shade.Bias) { Canvas.SetInstanceShaderParameter(LightBiasParameter, shade.Bias); bias = shade.Bias; }
@@ -48,6 +47,8 @@ public partial class WorldPresentation
                 if (lightPosition != position) { Canvas.SetInstanceShaderParameter(LightPositionParameter, position); lightPosition = position; }
             }
             Canvas.QueueRedraw();
+            // Queued after the actor: deferred redraws run in order, so the outline sees this frame's sprite.
+            RefreshUnlit();
             return true;
         }
 
