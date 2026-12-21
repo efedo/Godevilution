@@ -246,6 +246,38 @@ public sealed class ClientInterfaceTests
     }
 
     [Fact]
+    public void TheDefaultSwitchIsTheKeyUnderEscOnAnyLayout()
+    {
+        var input = new GodotClientBindings();
+        foreach (var profile in new[] { ClientBindings.Classic, ClientBindings.Default }) {
+            input.Apply(profile);
+            // A German layout: the key under Esc is a dead ^ (no keycode) or, as a plain key, ^.
+            Assert.True(input.IsKeyboardAction(new InputEventKey { Pressed = true, PhysicalKeycode = Key.Quoteleft },
+                ClientAction.InterfaceToggle));
+            Assert.True(input.IsKeyboardAction(new InputEventKey { Pressed = true, Keycode = (Key)'^', PhysicalKeycode = Key.Quoteleft },
+                ClientAction.InterfaceToggle));
+            // A ` typed elsewhere (AltGr on some layouts) still switches by keycode.
+            Assert.True(input.IsKeyboardAction(new InputEventKey { Pressed = true, Keycode = Key.Quoteleft, PhysicalKeycode = Key.Equal },
+                ClientAction.InterfaceToggle));
+            Assert.Equal("^", GodotClientBindings.InterfaceToggleLabel(profile, _ => (Key)'^'));
+            Assert.Equal("`", GodotClientBindings.InterfaceToggleLabel(profile, _ => Key.Quoteleft));
+            Assert.Equal("ö", GodotClientBindings.InterfaceToggleLabel(profile, _ => (Key)0xF6));
+            Assert.Equal("`", GodotClientBindings.InterfaceToggleLabel(profile, _ => Key.None));
+        }
+        // An explicit rebind matches by keycode only, and its label is its own key.
+        var rebound = ClientBindings.Classic.Rebind(ClientInputDevice.Keyboard, ClientAction.InterfaceToggle, new("Home"));
+        input.Apply(rebound);
+        Assert.False(input.IsKeyboardAction(new InputEventKey { Pressed = true, PhysicalKeycode = Key.Quoteleft },
+            ClientAction.InterfaceToggle));
+        Assert.True(input.IsKeyboardAction(new InputEventKey { Pressed = true, Keycode = Key.Home }, ClientAction.InterfaceToggle));
+        Assert.Equal("Home", GodotClientBindings.InterfaceToggleLabel(rebound, _ => (Key)'^'));
+        var unbound = ClientBindings.Classic.Rebind(ClientInputDevice.Keyboard, ClientAction.InterfaceToggle, ClientBinding.None);
+        input.Apply(unbound);
+        Assert.Null(input.Press(new InputEventKey { Pressed = true, PhysicalKeycode = Key.Quoteleft }));
+        Assert.Equal("", GodotClientBindings.InterfaceToggleLabel(unbound, _ => (Key)'^'));
+    }
+
+    [Fact]
     public void ClassicKeyMapUsesTheNativeKeymapperDefaults()
     {
         var classic = ClientBindings.Classic;

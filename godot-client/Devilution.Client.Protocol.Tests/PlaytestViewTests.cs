@@ -54,8 +54,8 @@ public sealed class PlaytestViewTests
     }
 
     [Theory]
-    [InlineData(0, 50)]
-    [InlineData(49, 50)]
+    [InlineData(0, 75)]
+    [InlineData(50, 75)]
     [InlineData(80, 75)]
     [InlineData(100, 100)]
     [InlineData(140, 150)]
@@ -68,12 +68,12 @@ public sealed class PlaytestViewTests
         Assert.Equal(150, DebugWorldZoom.Step(100, 1));
         Assert.Equal(75, DebugWorldZoom.Step(100, -1));
         Assert.Equal(300, DebugWorldZoom.Step(300, 1));
-        Assert.Equal(50, DebugWorldZoom.Step(50, -1));
+        Assert.Equal(75, DebugWorldZoom.Step(75, -1));
+        Assert.Equal(75, DebugWorldZoom.Step(50, -1));
         Assert.Equal(200, DebugWorldZoom.Step(150, 3));
     }
 
     [Theory]
-    [InlineData(false, 50)]
     [InlineData(false, 75)]
     [InlineData(false, 100)]
     [InlineData(false, 250)]

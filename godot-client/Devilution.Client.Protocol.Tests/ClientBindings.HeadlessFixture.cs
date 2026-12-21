@@ -9,7 +9,7 @@ public enum Key
     // GodotSharp 4.7 names for the key capture tests.
     KpEnter, Backspace, Insert, Delete, Home, End, Pageup, Pagedown, Shift, Ctrl, F9, F10, F11, F12,
     Apostrophe = '\'', Comma = ',', Period = '.', Slash = '/', Semicolon = ';',
-    Bracketleft = '[', Backslash = '\\', Bracketright = ']', Quoteleft = '`',
+    Bracketleft = '[', Backslash = '\\', Bracketright = ']', Quoteleft = '`', Equal = '=',
 }
 
 public readonly record struct Vector2I(int X, int Y);
@@ -28,6 +28,7 @@ public abstract class InputEvent { public int Device { get; init; } }
 public sealed class InputEventKey : InputEvent
 {
     public Key Keycode { get; init; }
+    public Key PhysicalKeycode { get; init; }
     public uint Unicode { get; init; }
     public bool Pressed { get; init; }
     public bool Echo { get; init; }

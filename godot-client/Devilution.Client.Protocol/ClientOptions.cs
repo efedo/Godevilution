@@ -16,7 +16,8 @@ public enum ClientScalingFilter { Sharp, Nearest, Smooth }
 public static class DebugWorldZoom
 {
     public const int Default = 100;
-    public static IReadOnlyList<int> Steps { get; } = [50, 75, 100, 150, 200, 250, 300];
+    // Zoomed out the world lays out a larger view; 75% bounds it (and its index SubViewport) to 4/3 of the frame.
+    public static IReadOnlyList<int> Steps { get; } = [75, 100, 150, 200, 250, 300];
     public static int Min => Steps[0];
     public static int Max => Steps[^1];
 

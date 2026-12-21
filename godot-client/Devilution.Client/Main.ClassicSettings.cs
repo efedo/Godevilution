@@ -19,7 +19,7 @@ public partial class Main
         classicSettings = new NativeSettingsMenu(
             NativeSettingsCatalog.Build(AudioServer.GetOutputDeviceList(), CurrentNativeOptionAvailability().CanPauseOnFocusLoss,
                 () => interfaceChoice, ChooseInterfaceFromSettings,
-                options.Bindings.Get(Devilution.Client.Protocol.ClientInputDevice.Keyboard, Devilution.Client.Protocol.ClientAction.InterfaceToggle).Label),
+                GodotClientBindings.InterfaceToggleLabel(options.Bindings, DisplayServer.KeyboardGetKeycodeFromPhysical)),
             () => options, SetClientOptions);
         RenderSessionMenu();
     }

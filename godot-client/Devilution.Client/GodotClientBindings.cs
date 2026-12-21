@@ -12,6 +12,10 @@ internal sealed class GodotClientBindings
     private readonly Dictionary<(int, JoyAxis), bool> triggerStates = new();
     private readonly Dictionary<(int, PadInput), ClientAction> pressedPadActions = new();
     private int device = -1;
+    private bool physicalToggle;
+
+    /** The default switch key is the key under Esc on any layout; ` there is a dead key or needs AltGr on many. */
+    internal const Key InterfaceTogglePhysicalKey = Key.Quoteleft;
 
     internal const float TriggerThreshold = 0.5f;
 
@@ -19,6 +23,7 @@ internal sealed class GodotClientBindings
     {
         keys.Clear();
         pressedPadActions.Clear();
+        physicalToggle = UsesPhysicalToggle(bindings);
         foreach (var row in ClientBindings.Actions) {
             var code = KeyCode(bindings.Get(ClientInputDevice.Keyboard, row.Action).Key);
             heldKeys[(int)row.Action] = code;
@@ -39,6 +44,8 @@ internal sealed class GodotClientBindings
     {
         if (input is not InputEventKey { Pressed: true, Echo: false, CtrlPressed: false, MetaPressed: false } key)
             return null;
+        if (physicalToggle && key.PhysicalKeycode == InterfaceTogglePhysicalKey)
+            return ClientAction.InterfaceToggle;
         if (keys.TryGetValue(key.Keycode, out var action))
             return action;
         // Num Lock keypad digits alias the default belt binding. A remapped number
@@ -120,6 +127,29 @@ internal sealed class GodotClientBindings
             pressed == ClientAction.WalkDown || Held(ClientAction.WalkDown) || y > stickDeadZone,
             pressed == ClientAction.WalkLeft || Held(ClientAction.WalkLeft) || x < -stickDeadZone,
             pressed == ClientAction.WalkRight || Held(ClientAction.WalkRight) || x > stickDeadZone);
+    }
+
+    /** The default switch binding matches by physical key too; an explicit rebind to another key matches by keycode only. */
+    internal static bool UsesPhysicalToggle(ClientBindings bindings)
+    {
+        var binding = bindings.Get(ClientInputDevice.Keyboard, ClientAction.InterfaceToggle);
+        return binding.Bound && binding == ClientBindings.DefaultFor(bindings.Profile, ClientInputDevice.Keyboard, ClientAction.InterfaceToggle);
+    }
+
+    /**
+     * The switch key as the player's layout prints it: for the default, the layout's key at the physical position
+     * (DisplayServer.KeyboardGetKeycodeFromPhysical, passed in); a rebind shows its own key.
+     */
+    internal static string InterfaceToggleLabel(ClientBindings bindings, Func<Key, Key> keycodeFromPhysical)
+    {
+        var binding = bindings.Get(ClientInputDevice.Keyboard, ClientAction.InterfaceToggle);
+        if (!UsesPhysicalToggle(bindings)) return binding.Label;
+        var layout = keycodeFromPhysical(InterfaceTogglePhysicalKey);
+        if (layout == Key.None) return binding.Label;
+        var code = (long)layout;
+        return code is > ' ' and < 0x7F and not (>= 'A' and <= 'Z') || code is >= 0xA0 and < 0x400000
+            ? char.ConvertFromUtf32((int)code)
+            : new ClientBinding(KeyName(layout)).Label;
     }
 
     /** The binding name of a key: digits as themselves, other keys by their Godot name (KpEnter, Quoteleft, F5). */
