@@ -43,7 +43,8 @@ public sealed class DiabloNativeClassProgressionAdapterTests
             defaultPlayer.BaseLifeMaximum);
         Assert.Equal(AuthoritativeProtocolFeatures.TargetCellPathing
             | AuthoritativeProtocolFeatures.QueuedRangedAttacks
-            | AuthoritativeProtocolFeatures.CommitBoundaryCommandSnapshots,
+            | AuthoritativeProtocolFeatures.CommitBoundaryCommandSnapshots
+            | AuthoritativeProtocolFeatures.Running,
             adapter.SupportedProtocolFeatures);
 
         adapter.InitializeParticipant("bound-default", new AuthoritativeParticipantSelection(null));

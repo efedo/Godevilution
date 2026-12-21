@@ -9,6 +9,10 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-20 — Playtest fixes and Run key
+
+Master `2ffb58c67` (play2, play1, play1b, run). Non-slow suites: Client 4,339 and Server 2,179 passed with 0 failed; Diablo 4,273 passed with 4 failed, all `ClassProgressionAdapterDefaultsToItsBoundClassAtTownOrL1` cases expecting the feature set without the new Running flag. The expectation was updated and the class passes 5 of 5. One windowed `tools/run-classic-capture.ps1` run passed with 25 screens, including the six-row Options menu, the ` switch to Debug and back, and the switch over the game menu; Debug draws through the new scaling shader and the Godot log has no shader errors. The captures read the 640x480 root texture, so the Classic letterbox presenter, Debug zoom and Run were not seen on screen.
+
 ### 2026-12-17 — Classic default and Insert switch capture
 
 Master `d35feebce` plus capswitch. One windowed `tools/run-classic-capture.ps1` run passed with 25 screens captured: the 22 Classic screens plus Insert switching to Debug (1280x720 Debug layout, tooltips restored, no Classic canvas visible), back to Classic, and over the open game menu (the Classic gmenu became the Debug game menu and returned). The death menu and campaign step were skipped. Unit suites were not rerun for this entry.
