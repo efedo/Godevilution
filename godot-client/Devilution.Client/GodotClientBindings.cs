@@ -140,6 +140,9 @@ internal sealed class GodotClientBindings
         return (motion.Axis == JoyAxis.TriggerLeft ? "LeftTrigger" : "RightTrigger", down);
     }
 
+    /** The Godot key of a keyboard binding; Key.None when unbound or not a key name. */
+    internal static Key KeyFor(ClientBinding binding) => binding.Bound ? KeyCode(binding.Key) : Key.None;
+
     private static Key KeyCode(string? name)
     {
         if (name is null) return Key.None;

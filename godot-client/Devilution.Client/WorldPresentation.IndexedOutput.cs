@@ -1,3 +1,4 @@
+using Devilution.Client.PresentationAssets;
 using Devilution.Client.Protocol;
 using Godot;
 
@@ -16,16 +17,47 @@ public partial class WorldPresentation
                 ? encoded : texelFetch(native_death_translation, ivec2(index, 0), 0).r;
         }
 
-        void fragment() {
-            vec4 encoded = texture(TEXTURE, UV);
+        // Each index texel decodes to its display colour first; PixelScaling then filters the colours for the zoom.
+        vec4 scaled_fetch(sampler2D source, ivec2 texel) {
+            vec4 encoded = texelFetch(source, texel, 0);
             if (native_death_red && encoded.a > 0.75) {
                 encoded.r = native_red_index(encoded.r);
                 encoded.g = native_red_index(encoded.g);
             }
-            COLOR = vec4(encoded.a == 0.0 ? vec3(9.0, 9.0, 20.0) / 255.0 : native_decode(encoded), 1.0);
+            return vec4(encoded.a == 0.0 ? vec3(9.0, 9.0, 20.0) / 255.0 : native_decode(encoded), 1.0);
+        }
+        """ + PixelScaling.FilterShader + """
+
+        void fragment() {
+            // The footprint comes from the stage: fwidth is defined in fragment(), not in helper functions.
+            vec2 p = UV * vec2(textureSize(TEXTURE, 0));
+            COLOR = scaled_sample(TEXTURE, UV, textureSize(TEXTURE, 0), fwidth(p));
         }
         """;
     private static readonly StringName RgbaOverlayParameter = "native_rgba_overlay";
+    private static readonly StringName ScaledFilterParameter = "scaled_filter";
+    private ClientScalingFilter scalingFilter;
+    private int appliedScaledFilter = -1;
+
+    /**
+     * The options' scaling filter for the indexed world's resolve shader. Direct draws stay nearest: their textures may
+     * hold palette indices, which no texture filter may blend.
+     */
+    internal ClientScalingFilter ScalingFilter {
+        get => scalingFilter;
+        set {
+            scalingFilter = value;
+            ApplyScaledFilter();
+        }
+    }
+
+    private void ApplyScaledFilter()
+    {
+        var mode = PixelScaling.Mode(scalingFilter);
+        if (indexedWorldResolve is null || appliedScaledFilter == mode) return;
+        appliedScaledFilter = mode;
+        indexedWorldResolve.SetShaderParameter(ScaledFilterParameter, mode);
+    }
     private SubViewport? indexedWorld;
     private TextureRect? indexedWorldOutput;
     private ShaderMaterial? indexedWorldResolve;
@@ -76,6 +108,7 @@ public partial class WorldPresentation
                 Material = indexedWorldResolve, TextureFilter = TextureFilterEnum.Nearest,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = Control.MouseFilterEnum.Ignore };
             AddChild(indexedWorldOutput);
+            ApplyScaledFilter();
         }
         if (!ReferenceEquals(indexedWorldRoot, root)) {
             root.Reparent(indexedWorld, keepGlobalTransform: false);
@@ -85,8 +118,8 @@ public partial class WorldPresentation
             indexedWorldOutput!.Show();
         }
         if (!ReferenceEquals(root.Material, material)) root.Material = material;
-        var size = GetViewportRect().Size;
-        var dimensions = new Vector2I(Math.Max(2, (int)size.X), Math.Max(2, (int)size.Y));
+        var size = CoveredSize();
+        var dimensions = new Vector2I(Math.Max(2, Mathf.CeilToInt(size.X)), Math.Max(2, Mathf.CeilToInt(size.Y)));
         if (indexedWorldSize != dimensions) {
             indexedWorldSize = dimensions;
             indexedWorld.Size = dimensions;

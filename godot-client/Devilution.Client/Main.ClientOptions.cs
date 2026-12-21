@@ -254,11 +254,21 @@ public partial class Main
     private void ApplyWorldZoom()
     {
         if (world is null) return;
-        var transform = NativeWorldZoom.Resolve(options.Zoom, worldFrame.Size.X, worldFrame.Size.Y);
+        var transform = WorldZoomTransform.Resolve(options.Zoom, ClassicInterface ? DebugWorldZoom.Default : options.DebugZoom,
+            worldFrame.Size.X, worldFrame.Size.Y);
         var offset = new Vector2(transform.OffsetX, transform.OffsetY);
         var scale = new Vector2(transform.Scale, transform.Scale);
         if (world.Position != offset) world.Position = offset;
         if (world.Scale != scale) world.Scale = scale;
+        world.ViewSize = new Vector2(transform.ViewWidth, transform.ViewHeight);
+        world.ScalingFilter = options.ScalingFilter;
+    }
+
+    /** The Debug zoom keys and wheel: one DebugWorldZoom step, saved with the options. */
+    private void StepDebugZoom(int direction)
+    {
+        if (ClassicInterface) return;
+        SetClientOptions(options with { DebugZoom = DebugWorldZoom.Step(options.DebugZoom, direction) });
     }
 
     private void SetFpsVisible(bool visible)

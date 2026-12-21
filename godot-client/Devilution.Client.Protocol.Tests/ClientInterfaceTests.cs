@@ -218,23 +218,30 @@ public sealed class ClientInterfaceTests
         => Assert.Equal((scale, x, y), ClientFrame.Resolve(ClientInterface.Classic, scaling).Place(width, height));
 
     [Fact]
-    public void InsertSwitchesTheInterfaceInBothProfilesAndIsRebindable()
+    public void BackquoteSwitchesTheInterfaceInBothProfilesAndIsRebindable()
     {
         foreach (var profile in new[] { ClientBindings.Classic, ClientBindings.Default }) {
-            Assert.Equal(new("Insert"), profile.Get(ClientInputDevice.Keyboard, ClientAction.InterfaceToggle));
-            Assert.Equal(ClientAction.InterfaceToggle, profile.Find(ClientInputDevice.Keyboard, new("Insert")));
+            Assert.Equal(new("Quoteleft"), profile.Get(ClientInputDevice.Keyboard, ClientAction.InterfaceToggle));
+            Assert.Equal("`", profile.Get(ClientInputDevice.Keyboard, ClientAction.InterfaceToggle).Label);
+            // ` is free in both profiles, and Insert is no longer bound to anything.
+            Assert.Equal(ClientAction.InterfaceToggle, profile.Find(ClientInputDevice.Keyboard, new("Quoteleft")));
+            Assert.Null(profile.Find(ClientInputDevice.Keyboard, new("Insert")));
             Assert.False(profile.Get(ClientInputDevice.Gamepad, ClientAction.InterfaceToggle).Bound);
             var rebound = profile.Rebind(ClientInputDevice.Keyboard, ClientAction.InterfaceToggle, new("Home"));
             Assert.Equal(new("Home"), rebound.Get(ClientInputDevice.Keyboard, ClientAction.InterfaceToggle));
-            Assert.Null(rebound.Find(ClientInputDevice.Keyboard, new("Insert")));
+            Assert.Null(rebound.Find(ClientInputDevice.Keyboard, new("Quoteleft")));
             // The explicit change survives the switch it triggers.
             Assert.Equal(new("Home"), rebound.WithProfile(NativeInterfaceSwitch.Other(profile.Profile))
                 .Get(ClientInputDevice.Keyboard, ClientAction.InterfaceToggle));
         }
         var input = new GodotClientBindings();
         input.Apply(ClientBindings.Classic);
-        Assert.True(input.IsKeyboardAction(new InputEventKey { Pressed = true, Keycode = Key.Insert }, ClientAction.InterfaceToggle));
+        Assert.True(input.IsKeyboardAction(new InputEventKey { Pressed = true, Keycode = Key.Quoteleft }, ClientAction.InterfaceToggle));
+        Assert.False(input.IsKeyboardAction(new InputEventKey { Pressed = true, Keycode = Key.Insert }, ClientAction.InterfaceToggle));
         input.Apply(ClientBindings.Default);
+        Assert.True(input.IsKeyboardAction(new InputEventKey { Pressed = true, Keycode = Key.Quoteleft }, ClientAction.InterfaceToggle));
+        // A saved explicit Insert still wins over the new default.
+        input.Apply(ClientBindings.Default.Rebind(ClientInputDevice.Keyboard, ClientAction.InterfaceToggle, new("Insert")));
         Assert.True(input.IsKeyboardAction(new InputEventKey { Pressed = true, Keycode = Key.Insert }, ClientAction.InterfaceToggle));
     }
 

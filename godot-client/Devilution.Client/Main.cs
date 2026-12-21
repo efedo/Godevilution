@@ -233,10 +233,7 @@ public partial class Main : Node2D
     {
         nativeArtLease = LeaseNativeArt();
         GetWindow().MinSize = new Vector2I(960, 600);
-        var playerSlot = Environment.GetEnvironmentVariable("GODEVILUTION_LOCAL_PLAYER");
-        if (int.TryParse(playerSlot, out var playerNumber)
-            && playerNumber is >= 1 and <= 4)
-            GetWindow().Title = $"Godevilution - Player {playerNumber}";
+        GetWindow().Title = ClientWindowTitle.For(Environment.GetEnvironmentVariable("GODEVILUTION_LOCAL_PLAYER"));
         if (int.TryParse(Environment.GetEnvironmentVariable("GODEVILUTION_QUIT_AFTER_SECONDS"), out var quitSeconds)
             && quitSeconds is > 0 and <= 3600)
             GetTree().CreateTimer(quitSeconds).Timeout += () => GetTree().Quit();
@@ -643,6 +640,12 @@ public partial class Main : Node2D
             // Classic routes the wheel in _Input; one left over belongs to an open store, quest log or stash.
             if (ClassicInterface && mouse.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown
                 || hud?.HandleNativeMapWheel(mouse) == true) {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            // Debug: a wheel left over by the lists, panels and automap zooms the world about the hero.
+            if (mouse.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown) {
+                StepDebugZoom(mouse.ButtonIndex == MouseButton.WheelUp ? 1 : -1);
                 GetViewport().SetInputAsHandled();
                 return;
             }

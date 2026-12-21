@@ -9,7 +9,7 @@ public sealed class NativeSettingsMenuTests
     private ClientOptions options = new();
     private ClientInterface nextStart = ClientInterface.Classic;
 
-    private NativeSettingsMenu Menu(bool canPause = false, string interfaceKey = "Insert")
+    private NativeSettingsMenu Menu(bool canPause = false, string interfaceKey = "`")
         => new(NativeSettingsCatalog.Build(["Default", "Speakers"], canPause, () => nextStart, choice => nextStart = choice, interfaceKey),
             () => options, value => options = value.Normalize());
 
@@ -47,6 +47,26 @@ public sealed class NativeSettingsMenuTests
         Assert.True(menu.BackToMain);
     }
 
+    [Theory]
+    [InlineData("Graphics", "Scaling", (int)NativeSettingsShown.ListOption)]
+    [InlineData("Keymapping", null, (int)NativeSettingsShown.KeyInput)]
+    [InlineData("Padmapping", null, (int)NativeSettingsShown.PadInput)]
+    public void PreviousMenuGoesBackOneLevelAtEveryDepth(string category, string? entry, int deepest)
+    {
+        var menu = Menu();
+        static NativeMenuListItem Previous(NativeSettingsMenu.Screen screen) => screen.Items.Single(item => item.Text == "Previous Menu");
+        var entries = Open(menu, category);
+        menu.Select(entry is null ? entries.Items[0] : entries.Items.First(item => item.Text.StartsWith(entry + ":", StringComparison.Ordinal)));
+        Assert.Equal((NativeSettingsShown)deepest, menu.Shown);
+        menu.Select(Previous(menu.Build(540, Width)));
+        Assert.Equal(NativeSettingsShown.Settings, menu.Shown);
+        menu.Select(Previous(menu.Build(540, Width)));
+        Assert.Equal(NativeSettingsShown.Categories, menu.Shown);
+        Assert.False(menu.BackToMain);
+        menu.Select(Previous(menu.Build(540, Width)));
+        Assert.True(menu.BackToMain);
+    }
+
     [Fact]
     public void BooleansAndTwoEntryListsChangeInPlace()
     {
@@ -62,7 +82,7 @@ public sealed class NativeSettingsMenuTests
         var ui = Open(menu, "Interface");
         Assert.Equal("Interface: Classic", ui.Items[0].Text);
         Assert.DoesNotContain("next started", menu.Description(ui.Items[0]));
-        Assert.EndsWith("Insert switches between them.", menu.Description(ui.Items[0]));
+        Assert.EndsWith("` switches between them.", menu.Description(ui.Items[0]));
         var running = options.Interface;
         menu.Select(ui.Items[0]);
         // The entry hands the choice to the runtime switch, which changes the options itself.
@@ -127,11 +147,26 @@ public sealed class NativeSettingsMenuTests
         => Assert.False(ClientBindings.ValidKey(ClientInputDevice.Keyboard, GodotClientBindings.KeyName(key)));
 
     [Fact]
+    public void TheScalingFilterIsAGraphicsListDefaultingToSharp()
+    {
+        var menu = Menu();
+        var graphics = Open(menu, "Graphics");
+        var filter = graphics.Items.Single(item => item.Text.StartsWith("Scaling Filter:", StringComparison.Ordinal));
+        Assert.Equal("Scaling Filter: Sharp", filter.Text);
+        menu.Select(filter);
+        var list = menu.Build(540, Width);
+        Assert.Equal(["Sharp", "Nearest", "Smooth", "", "Previous Menu"], list.Items.Select(item => item.Text));
+        menu.Select(list.Items[2]);
+        Assert.Equal(ClientScalingFilter.Smooth, options.ScalingFilter);
+        Assert.Equal(NativeSettingsShown.Settings, menu.Shown);
+    }
+
+    [Fact]
     public void LongerListsOpenTheirOwnScreen()
     {
         var menu = Menu();
         var graphics = Open(menu, "Graphics");
-        var scaling = graphics.Items.Single(item => item.Text.StartsWith("Scaling", StringComparison.Ordinal));
+        var scaling = graphics.Items.Single(item => item.Text.StartsWith("Scaling:", StringComparison.Ordinal));
 
         menu.Select(scaling);
         var list = menu.Build(540, Width);

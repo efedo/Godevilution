@@ -34,6 +34,8 @@ internal sealed class NativeGameMenuHost
  * their handlers. Godevilution adds one item, the Speed slider over its speed steps (1x to 20x) before Previous Menu.
  * The slider step counts and the Gamma click toggle follow legacy-native's ui/gamemenu.cpp.
  */
+internal enum NativeGameMenuClose { None, Forget, Wait, Close }
+
 internal sealed class NativeGameMenus
 {
     internal const int VolumeSteps = 64;
@@ -163,6 +165,17 @@ internal sealed class NativeGameMenus
         NativeGameMenu.SliderSetSteps(item, GameSpeedLimits.Steps.Count - 1);
         item.SliderStep = SpeedStep(applied);
     }
+
+    /**
+     * After gmenu closed itself (Esc, or a handler's gamemenu_off), the session menu must close too: at once when no menu
+     * operation runs, or on a later frame once the pause request in flight has been answered. Until then a re-render
+     * must not reopen the menu the player just closed.
+     */
+    internal static NativeGameMenuClose CloseStep(bool shown, bool active, bool inGameMenu, bool busy)
+        => !shown || active ? NativeGameMenuClose.None
+            : !inGameMenu ? NativeGameMenuClose.Forget
+            : busy ? NativeGameMenuClose.Wait
+            : NativeGameMenuClose.Close;
 
     /** The QuickSave key (F2): !gbIsMultiplayer && CanPlayerTakeAction, outside any menu. */
     internal static bool QuickSaveAllowed(bool multiplayer, bool living, bool menuOpen) => !multiplayer && living && !menuOpen;

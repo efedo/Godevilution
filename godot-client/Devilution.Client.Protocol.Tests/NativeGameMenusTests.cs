@@ -290,4 +290,33 @@ public sealed class NativeGameMenusTests
         menu.Items[5].Activate(true); // Previous Menu
         Assert.Equal("Save Game", menu.Items[0].Text);
     }
+
+    [Theory]
+    [InlineData(false, false, true, false, (int)NativeGameMenuClose.None)]
+    [InlineData(true, true, true, false, (int)NativeGameMenuClose.None)]
+    [InlineData(true, false, false, false, (int)NativeGameMenuClose.Forget)]
+    // Esc while the opening pause is still in flight: wait, and keep the menu closed meanwhile.
+    [InlineData(true, false, true, true, (int)NativeGameMenuClose.Wait)]
+    [InlineData(true, false, true, false, (int)NativeGameMenuClose.Close)]
+    public void AMenuClosedByEscEndsTheSessionMenuOnceNoOperationRuns(bool shown, bool active, bool inGameMenu, bool busy, int expected)
+        => Assert.Equal((NativeGameMenuClose)expected, NativeGameMenus.CloseStep(shown, active, inGameMenu, busy));
+
+    [Fact]
+    public void PreviousMenuOverThePanelTopTakesTheClickAndEscCloses()
+    {
+        var session = new Session();
+        var menu = new NativeGameMenu(text => text.Length * 10, 640, 352);
+        var menus = session.Build(menu);
+        menus.ShowOptions();
+        // The sixth row spans 342-387, over the panel top at 352; a click there goes back to the main menu.
+        Assert.True(menu.LeftMouse(true, 320, 117 + 5 * 45 + 20));
+        Assert.Equal("Save Game", menu.Items[0].Text);
+        // Below the rows the panel takes the click, as native; the five-row main menu ends above the panel.
+        Assert.False(menu.LeftMouse(true, 320, 360));
+        menus.ShowOptions();
+        Assert.False(menu.LeftMouse(true, 320, 117 + 6 * 45));
+        // Esc (gmenu_presskeys) closes the menu from any page.
+        Assert.True(menu.PressKey(NativeGameMenuKey.Escape));
+        Assert.False(menu.IsActive);
+    }
 }

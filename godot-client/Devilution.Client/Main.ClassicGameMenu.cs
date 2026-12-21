@@ -54,7 +54,10 @@ public partial class Main
                 Cue = PlayInterfaceCue,
             });
         }
-        if (!menu.IsActive) classicGameMenus!.On();
+        // A menu the player closed while its pause was still in flight stays closed; ObserveClassicGameMenu ends it.
+        if (!menu.IsActive && NativeGameMenus.CloseStep(classicGameMenuShown, false, menuFlow.InGameMenu, true)
+            != NativeGameMenuClose.Wait)
+            classicGameMenus!.On();
         classicGameMenuShown = true;
         return true;
     }
@@ -139,9 +142,16 @@ public partial class Main
     /** Per frame and after input: a menu that closed itself ends the session menu once no operation is running. */
     private void ObserveClassicGameMenu()
     {
-        if (!classicGameMenuShown || hud?.NativeGameMenuActive == true || menuBusy) return;
-        classicGameMenuShown = false;
-        if (menuFlow.InGameMenu) RunMenuOperation(CloseGameMenuAsync);
+        switch (NativeGameMenus.CloseStep(classicGameMenuShown, hud?.NativeGameMenuActive == true, menuFlow.InGameMenu,
+                    menuBusy || client?.SessionMenuRequestPending == true)) {
+        case NativeGameMenuClose.Forget:
+            classicGameMenuShown = false;
+            break;
+        case NativeGameMenuClose.Close:
+            classicGameMenuShown = false;
+            RunMenuOperation(CloseGameMenuAsync);
+            break;
+        }
     }
 
     /** gamemenu_handle_previous: the Menu button and the menu key close an open game menu. */

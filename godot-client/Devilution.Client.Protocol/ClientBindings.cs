@@ -17,6 +17,7 @@ public enum ClientAction
     Belt1, Belt2, Belt3, Belt4, Belt5, Belt6, Belt7, Belt8,
     Spell1, Spell2, Spell3, Spell4, Spell5, Spell6, Spell7, Spell8, Spell9, Spell10, Spell11, Spell12, Zoom,
     Pause, PauseAlternate, AutomapType, BrightnessDown, QuickSave, QuickLoad, InterfaceToggle,
+    ZoomIn, ZoomOut, ZoomReset,
 }
 
 public readonly record struct ClientBinding(string? Key, string? Modifier = null)
@@ -24,6 +25,14 @@ public readonly record struct ClientBinding(string? Key, string? Modifier = null
     public static ClientBinding None => default;
     public bool Bound => Key is not null;
     public override string ToString() => Key is null ? "" : Modifier is null ? Key : $"{Modifier}+{Key}";
+
+    /** The key as a player reads it: punctuation keys by their symbol (Quoteleft is `), others by name. */
+    public string Label => Key switch {
+        null => "",
+        "Quoteleft" => "`", "Apostrophe" => "'", "Comma" => ",", "Period" => ".", "Slash" => "/", "Backslash" => "\\",
+        "Semicolon" => ";", "Bracketleft" => "[", "Bracketright" => "]",
+        _ => ToString(),
+    };
 }
 
 public readonly record struct ClientBindingAction(ClientAction Action, string Label, ClientBinding Keyboard, ClientBinding Gamepad)
@@ -57,6 +66,9 @@ public sealed class ClientBindings : IEquatable<ClientBindings>
         [ClientAction.Pause] = new("P"), [ClientAction.PauseAlternate] = new("Pause"), [ClientAction.AutomapType] = new("M"),
         // DecreaseBrightness and IncreaseBrightness (G is the shared Gamma row), QuickSave and QuickLoad.
         [ClientAction.BrightnessDown] = new("F"), [ClientAction.QuickSave] = new("F2"), [ClientAction.QuickLoad] = new("F3"),
+        // The Debug world zoom has no native counterpart; Classic keeps the native view.
+        [ClientAction.ZoomIn] = ClientBinding.None, [ClientAction.ZoomOut] = ClientBinding.None,
+        [ClientAction.ZoomReset] = ClientBinding.None,
     }.ToImmutableDictionary();
 
     public static ClientBindings Default { get; } = new(ClientInterface.Debug, ImmutableDictionary<(ClientInputDevice, ClientAction), ClientBinding>.Empty);
@@ -270,7 +282,11 @@ public sealed class ClientBindings : IEquatable<ClientBindings>
         yield return Row(ClientAction.BrightnessDown, "Decrease brightness");
         yield return Row(ClientAction.QuickSave, "Quick save");
         yield return Row(ClientAction.QuickLoad, "Quick load");
-        // Godevilution's Classic/Debug switch: Insert has no native keymapper action and no Debug binding.
-        yield return Row(ClientAction.InterfaceToggle, "Switch interface", "Insert");
+        // Godevilution's Classic/Debug switch: ` (Quoteleft) has no native keymapper action and no Debug binding.
+        yield return Row(ClientAction.InterfaceToggle, "Switch interface", "Quoteleft");
+        // The Debug world zoom: + and - already set the game speed, so Page Up and Page Down zoom and Home resets.
+        yield return Row(ClientAction.ZoomIn, "Zoom in (Debug)", "Pageup");
+        yield return Row(ClientAction.ZoomOut, "Zoom out (Debug)", "Pagedown");
+        yield return Row(ClientAction.ZoomReset, "Reset zoom (Debug)", "Home");
     }
 }

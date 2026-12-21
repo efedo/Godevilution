@@ -5,6 +5,9 @@ public partial class Main
 {
     internal bool ObservedClassicInterface => ClassicInterface;
     internal bool ObservedInterfaceForced => interfaceForced;
+    /** The keyboard key bound to the interface switch, or Key.None when it has none. */
+    internal Godot.Key ObservedInterfaceToggleKey
+        => GodotClientBindings.KeyFor(options.Bindings.Get(Protocol.ClientInputDevice.Keyboard, Protocol.ClientAction.InterfaceToggle));
     internal bool ObservedInGameMenu => menuFlow.InGameMenu;
     internal bool ObservedClassicGameMenuActive => classicGameMenuModel?.IsActive == true;
     internal int ObservedClassicGameMenuItemCount => classicGameMenuModel?.Items.Count ?? 0;

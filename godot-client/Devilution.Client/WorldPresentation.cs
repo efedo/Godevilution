@@ -12,6 +12,23 @@ namespace Devilution.Client;
 /** Asset-backed world view driven exclusively by authoritative snapshots. */
 public partial class WorldPresentation : Node2D
 {
+    /** The local view the world lays out, set by the owner's zoom (WorldZoomTransform); zero uses the parent frame. */
+    internal Vector2 ViewSize { get; set; }
+
+    /** The parent frame's size, or the larger view of a Debug zoom-out. */
+    private Vector2 FrameViewSize()
+    {
+        var frame = GetParent() is Control parent ? parent.Size : GetViewportRect().Size;
+        return new(Math.Max(frame.X, ViewSize.X), Math.Max(frame.Y, ViewSize.Y));
+    }
+
+    /** The local area the world covers: at least the viewport, and the whole zoomed-out view. */
+    private Vector2 CoveredSize()
+    {
+        var size = GetViewportRect().Size;
+        return new(Math.Max(size.X, ViewSize.X), Math.Max(size.Y, ViewSize.Y));
+    }
+
     private const float TileSize = 32;
     private AuthoritativeWorldViewport viewport = AuthoritativeWorldViewport.Create(
         1280,
@@ -356,7 +373,7 @@ public partial class WorldPresentation : Node2D
         LevelLayout level,
         PlayerSnapshot? localPlayer)
     {
-        var size = GetParent() is Control frame ? frame.Size : GetViewportRect().Size;
+        var size = FrameViewSize();
         if (NativeDiabloPresentation.Camera(snapshot, localPlayer) is { } finale)
             return AuthoritativeWorldViewport.Create(Math.Max(1, Mathf.RoundToInt(size.X)), Math.Max(1, Mathf.RoundToInt(size.Y)),
                 level.Width, level.Height, finale.X, finale.Y, TileSize);
@@ -598,7 +615,7 @@ public partial class WorldPresentation : Node2D
 
     private void DrawGrid()
     {
-        DrawRect(new Rect2(Vector2.Zero, GetViewportRect().Size), new Color("090914"));
+        DrawRect(new Rect2(Vector2.Zero, CoveredSize()), new Color("090914"));
         if (assets.GetTextureFrame("floor") is { } floor) {
             for (var x = 0; x < currentLevel.Width; x++)
                 for (var y = 0; y < currentLevel.Height; y++)

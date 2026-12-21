@@ -186,7 +186,7 @@ internal sealed class NativeGameMenu
             return true;
         }
         if (!IsActive) return false;
-        if (mouseY >= MainPanelY) return false;
+        if (mouseY >= MainPanelY && !OverlapsMainPanel(mouseY)) return false;
         if (mouseY - (GMenuTop + UiY) < 0) return true;
         var i = (mouseY - (GMenuTop + UiY)) / GMenuItemHeight;
         if (i >= items.Count) return true;
@@ -205,6 +205,12 @@ internal sealed class NativeGameMenu
         }
         return true;
     }
+
+    /**
+     * Native menus end above the main panel. Godevilution's Speed item gives Options a sixth row, which reaches over the
+     * panel top; its Previous Menu row there still takes the click instead of the panel under it.
+     */
+    private bool OverlapsMainPanel(int mouseY) => mouseY < GMenuTop + UiY + items.Count * GMenuItemHeight;
 
     /** gmenu_on_mouse_move: the dragged fill maps linearly onto the raw step count. */
     public bool MouseMove(int mouseX)

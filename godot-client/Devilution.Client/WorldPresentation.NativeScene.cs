@@ -100,12 +100,9 @@ public partial class WorldPresentation
                 nativeSceneFamily = family;
         }
         if (nativeSceneFamily is null) return;
-        var viewportWidth = GetParent() is Control frame
-            ? Math.Max(1, Mathf.RoundToInt(frame.Size.X))
-            : Math.Max(1, Mathf.RoundToInt(GetViewportRect().Size.X));
-        var viewportHeight = GetParent() is Control parentFrame
-            ? Math.Max(1, Mathf.RoundToInt(parentFrame.Size.Y))
-            : Math.Max(1, Mathf.RoundToInt(GetViewportRect().Size.Y));
+        var view = FrameViewSize();
+        var viewportWidth = Math.Max(1, Mathf.RoundToInt(view.X));
+        var viewportHeight = Math.Max(1, Mathf.RoundToInt(view.Y));
         nativeSceneViewport = NativeDiabloPresentation.Camera(snapshot, localPlayer) is { } finale
             ? NativeSceneViewport.Create(viewportWidth, viewportHeight, currentLevel.Width, currentLevel.Height, finale.X, finale.Y)
             : localMovement.NativeViewport(viewportWidth, viewportHeight, currentLevel.Width, currentLevel.Height);
@@ -144,7 +141,7 @@ public partial class WorldPresentation
     private bool DrawNativeSceneWorld()
     {
         if (nativeSceneFamily is null || nativeSceneViewport is null) return false;
-        if (indexedWorldRoot is null) DrawRect(new Rect2(Vector2.Zero, GetViewportRect().Size), new Color("090914"));
+        if (indexedWorldRoot is null) DrawRect(new Rect2(Vector2.Zero, CoveredSize()), new Color("090914"));
         return true;
     }
 

@@ -4,6 +4,36 @@ using Devilution.Protocol.V1;
 namespace Devilution.Client.Protocol;
 
 public enum ClientScaling { Responsive, Fit, Integer }
+
+/**
+ * How scaled pixels are sampled, in Classic's frame upscale and the Debug world zoom alike. Sharp keeps whole native
+ * pixels and blends only the one screen pixel where two meet (area sampling); Nearest repeats pixels; Smooth blends
+ * them. Shrinking always averages the covered pixels, so nothing is dropped.
+ */
+public enum ClientScalingFilter { Sharp, Nearest, Smooth }
+
+/** The Debug world zoom about the hero, in percent steps; Classic keeps the native view. */
+public static class DebugWorldZoom
+{
+    public const int Default = 100;
+    public static IReadOnlyList<int> Steps { get; } = [50, 75, 100, 150, 200, 250, 300];
+    public static int Min => Steps[0];
+    public static int Max => Steps[^1];
+
+    /** The step nearest to a saved or requested value, within the limits. */
+    public static int Normalize(int percent)
+    {
+        var clamped = Math.Clamp(percent, Min, Max);
+        return Steps.MinBy(step => Math.Abs(step - clamped));
+    }
+
+    /** One step in (positive) or out (negative), stopping at the limits. */
+    public static int Step(int percent, int direction)
+    {
+        var index = Steps.ToList().IndexOf(Normalize(percent));
+        return Steps[Math.Clamp(index + Math.Sign(direction), 0, Steps.Count - 1)];
+    }
+}
 public enum ClientIntro { Off, Once, On }
 public enum ClientSplash { None, Title, LogoAndTitle }
 
@@ -25,6 +55,9 @@ public sealed record ClientOptions
     public bool Fullscreen { get; init; }
     public int ResolutionWidth { get; init; }
     public ClientScaling Scaling { get; init; }
+    public ClientScalingFilter ScalingFilter { get; init; }
+    /** Debug only: the world zoom in percent (DebugWorldZoom). */
+    public int DebugZoom { get; init; } = DebugWorldZoom.Default;
     public bool VSync { get; init; } = true;
     public int FrameLimit { get; init; } = 60;
     public int WalkingVolume { get; init; }
@@ -64,6 +97,8 @@ public sealed record ClientOptions
         GameSpeed = GameSpeedLimits.NearestStep(Math.Clamp(GameSpeed, GameSpeedLimits.Minimum, GameSpeedLimits.Maximum)),
         ResolutionWidth = ResolutionHeight != 0 ? ResolutionWidth : 0,
         Scaling = Enum.IsDefined(Scaling) ? Scaling : ClientScaling.Responsive,
+        ScalingFilter = Enum.IsDefined(ScalingFilter) ? ScalingFilter : ClientScalingFilter.Sharp,
+        DebugZoom = DebugWorldZoom.Normalize(DebugZoom),
         FrameLimit = Math.Clamp(FrameLimit, 0, 360),
         WalkingVolume = Math.Clamp(WalkingVolume, NativeAudioSettings.MinVolume, NativeAudioSettings.MaxVolume),
         AutoEquipVolume = Math.Clamp(AutoEquipVolume, NativeAudioSettings.MinVolume, NativeAudioSettings.MaxVolume),
@@ -89,6 +124,8 @@ public sealed record ClientOptions
             Fullscreen = Flag("graphics", "fullscreen"),
             ResolutionWidth = Read("graphics", "resolution_width"),
             Scaling = (ClientScaling)Read("graphics", "scaling"),
+            ScalingFilter = (ClientScalingFilter)Read("graphics", "scaling_filter"),
+            DebugZoom = Read("graphics", "debug_zoom", DebugWorldZoom.Default),
             VSync = Flag("graphics", "vsync", true),
             FrameLimit = Read("graphics", "frame_limit", 60),
             WalkingVolume = Read("audio", "walking_volume"),
@@ -143,6 +180,8 @@ public sealed record ClientOptions
         Flag("graphics", "fullscreen", value.Fullscreen, before?.Fullscreen);
         Int("graphics", "resolution_width", value.ResolutionWidth, before?.ResolutionWidth);
         Int("graphics", "scaling", (int)value.Scaling, (int?)before?.Scaling);
+        Int("graphics", "scaling_filter", (int)value.ScalingFilter, (int?)before?.ScalingFilter);
+        Int("graphics", "debug_zoom", value.DebugZoom, before?.DebugZoom);
         Flag("graphics", "vsync", value.VSync, before?.VSync);
         Int("graphics", "frame_limit", value.FrameLimit, before?.FrameLimit);
         Int("audio", "walking_volume", value.WalkingVolume, before?.WalkingVolume);

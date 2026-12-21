@@ -9,6 +9,8 @@ namespace Devilution.Client;
 public partial class Main
 {
     private ClientFrame? appliedFrame;
+    private bool appliedInteger;
+    private ClassicFramePresenter? framePresenter;
     // The HUD owns the effective choice: Classic falls back to Debug without the native UI pack.
     private bool ClassicInterface => hud?.ClassicInterface == true;
 
@@ -110,20 +112,33 @@ public partial class Main
 
     private void ApplyFrame(Window window)
     {
-        var frame = ClientFrame.Resolve(hud?.Interface ?? ClientInterface.Debug, options.Scaling);
-        if (frame == appliedFrame || appliedFrame is null && frame.Mode == ClientFrameMode.Disabled) {
+        if (framePresenter is null) {
+            framePresenter = new ClassicFramePresenter { Name = "ClassicFramePresenter" };
+            AddChild(framePresenter);
+            // A Nearest Classic frame switches between whole and fractional stretch as the window crosses 2x.
+            window.SizeChanged += () => ApplyFrame(window);
+        }
+        var frame = ClientFrame.Resolve(hud?.Interface ?? ClientInterface.Debug, options.Scaling, options.ScalingFilter);
+        var integer = frame.IntegerAt(window.Size.X, window.Size.Y);
+        if (frame == appliedFrame && integer == appliedInteger || appliedFrame is null && frame.Mode == ClientFrameMode.Disabled) {
             appliedFrame = frame;
+            appliedInteger = integer;
             return;
         }
         appliedFrame = frame;
+        appliedInteger = integer;
         window.ContentScaleSize = frame.Mode == ClientFrameMode.Disabled ? Vector2I.Zero : new Vector2I(frame.Width, frame.Height);
         window.ContentScaleMode = frame.Mode switch {
             ClientFrameMode.Viewport => Window.ContentScaleModeEnum.Viewport,
             ClientFrameMode.CanvasItems => Window.ContentScaleModeEnum.CanvasItems,
             _ => Window.ContentScaleModeEnum.Disabled,
         };
-        window.ContentScaleStretch = frame.Integer ? Window.ContentScaleStretchEnum.Integer : Window.ContentScaleStretchEnum.Fractional;
+        window.ContentScaleStretch = integer ? Window.ContentScaleStretchEnum.Integer : Window.ContentScaleStretchEnum.Fractional;
         window.ContentScaleAspect = Window.ContentScaleAspectEnum.Keep;
+        // Inside Classic's frame native art draws 1:1, so nearest; Debug's scaled canvas follows the filter.
+        window.CanvasItemDefaultTextureFilter = frame.Presented || options.ScalingFilter == ClientScalingFilter.Nearest
+            ? Viewport.DefaultCanvasItemTextureFilter.Nearest : Viewport.DefaultCanvasItemTextureFilter.Linear;
+        framePresenter.Apply(frame);
     }
 
     /** Native keymapper actions whose features arrive in later batches; the keys are reserved now. */

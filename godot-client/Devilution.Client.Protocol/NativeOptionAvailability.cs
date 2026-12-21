@@ -126,3 +126,24 @@ public readonly record struct NativeWorldZoom(int Scale, float OffsetX, float Of
     public static NativeWorldZoom Resolve(bool enabled, float width, float height)
         => enabled ? new(2, -width / 2, -height / 2) : new(1, 0, 0);
 }
+
+/**
+ * The world node's placement in its frame: the native Zoom doubling times the Debug zoom, about the frame centre where
+ * the hero stands. Zoomed out, the world lays out a larger view (ViewWidth x ViewHeight) so the frame stays filled;
+ * picking maps frame points through ToLocal, the inverse of ToFrame.
+ */
+public readonly record struct WorldZoomTransform(float Scale, float OffsetX, float OffsetY, float ViewWidth, float ViewHeight)
+{
+    public static WorldZoomTransform Resolve(bool nativeZoom, int debugZoomPercent, float width, float height)
+    {
+        var scale = (nativeZoom ? 2f : 1f) * DebugWorldZoom.Normalize(debugZoomPercent) / 100f;
+        var viewWidth = scale < 1 ? MathF.Ceiling(width / scale) : width;
+        var viewHeight = scale < 1 ? MathF.Ceiling(height / scale) : height;
+        // NativeWorldZoom's doubling keeps the frame-sized view centred: offset = centre - scale * centre.
+        var view = scale < 1 ? (viewWidth, viewHeight) : (width, height);
+        return new(scale, width / 2 - scale * view.Item1 / 2, height / 2 - scale * view.Item2 / 2, viewWidth, viewHeight);
+    }
+
+    public (float X, float Y) ToFrame(float localX, float localY) => (OffsetX + localX * Scale, OffsetY + localY * Scale);
+    public (float X, float Y) ToLocal(float frameX, float frameY) => ((frameX - OffsetX) / Scale, (frameY - OffsetY) / Scale);
+}

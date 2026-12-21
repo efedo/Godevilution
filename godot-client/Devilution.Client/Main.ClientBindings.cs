@@ -75,6 +75,9 @@ public partial class Main
         case ClientAction.Cast: HandleBoundWorldAction(bound, key is null); break;
         case ClientAction.Help: ShowGameHelp(); break;
         case ClientAction.Zoom: SetClientOptions(options with { Zoom = !options.Zoom }); break;
+        case ClientAction.ZoomIn when !ClassicInterface: StepDebugZoom(1); break;
+        case ClientAction.ZoomOut when !ClassicInterface: StepDebugZoom(-1); break;
+        case ClientAction.ZoomReset when !ClassicInterface: SetClientOptions(options with { DebugZoom = DebugWorldZoom.Default }); break;
         case ClientAction.Smith: Queue(new Command { OpenStoreRequested = new OpenStoreRequested { StoreId = 1 } }); break;
         case ClientAction.BuyFirst: Queue(new Command { PurchaseRequested = new PurchaseRequested { StoreId = 1, StoreSlot = 0 } }); break;
         case ClientAction.Witch: Queue(AuthoritativeWitchStore.OpenCommand()); break;

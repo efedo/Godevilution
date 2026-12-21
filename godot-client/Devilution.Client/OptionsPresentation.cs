@@ -72,6 +72,10 @@ internal sealed partial class OptionsPresentation : CanvasLayer
             o => o.ResolutionWidth, (o, v) => o with { ResolutionWidth = v });
         AddChoice(rows, "Scaling", [("Responsive", 0), ("Fit", 1), ("Integer", 2)],
             o => (int)o.Scaling, (o, v) => o with { Scaling = (ClientScaling)v });
+        AddChoice(rows, "Scaling filter", [("Sharp", 0), ("Nearest", 1), ("Smooth", 2)],
+            o => (int)o.ScalingFilter, (o, v) => o with { ScalingFilter = (ClientScalingFilter)v });
+        AddChoice(rows, "World zoom (wheel, Page Up/Down, Home)", DebugWorldZoom.Steps.Select(step => ($"{step}%", step)).ToArray(),
+            o => o.DebugZoom, (o, v) => o with { DebugZoom = v });
         AddFlag(rows, "VSync", o => o.VSync, (o, v) => o with { VSync = v });
         AddSlider(rows, "FPS limit (0 = unlimited)", 0, 360, 1, o => o.FrameLimit, (o, v) => o with { FrameLimit = v });
         AddFlag(rows, "Zoom", o => o.Zoom, (o, v) => o with { Zoom = v });

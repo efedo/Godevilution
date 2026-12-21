@@ -386,7 +386,7 @@ public partial class SessionAcceptance
                 await Key(Godot.Key.Escape);
             });
 
-            // The Insert hotkey switches the running game between Classic and Debug and back. The capture is the one
+            // The bound switch key (` by default) switches the running game between Classic and Debug and back. The capture is the one
             // acceptance run that may switch; its launcher-isolated user data takes the saved choice and is deleted.
             bool ClassicFrame() => GetTree().Root is { ContentScaleMode: Window.ContentScaleModeEnum.Viewport } root
                 && root.ContentScaleSize == new Vector2I(ClientFrame.ClassicWidth, ClientFrame.ClassicHeight);
@@ -398,9 +398,11 @@ public partial class SessionAcceptance
             async Task SwitchInterface(bool toClassic)
             {
                 await Wait(() => !main.ObservedMenuOperationPending, "A menu operation kept the interface switch busy.");
-                await Key(Godot.Key.Insert);
+                var toggle = main.ObservedInterfaceToggleKey;
+                Require(toggle != Godot.Key.None, "The interface switch has no keyboard key.");
+                await Key(toggle);
                 await Wait(() => main.ObservedClassicInterface == toClassic,
-                    $"Insert did not switch the interface to {(toClassic ? "Classic" : "Debug")}.", 5);
+                    $"{toggle} did not switch the interface to {(toClassic ? "Classic" : "Debug")}.", 5);
                 await Frames(10);
             }
             async Task BackToClassic()
@@ -440,7 +442,7 @@ public partial class SessionAcceptance
                     "The game menu was not redrawn by the Debug interface.");
                 await Save("game-menu-switch");
                 await SwitchInterface(toClassic: true);
-                await Wait(() => main.ObservedClassicGameMenuActive, "Insert did not bring back the Classic game menu.", 5);
+                await Wait(() => main.ObservedClassicGameMenuActive, "The switch key did not bring back the Classic game menu.", 5);
                 await ClearWorld();
             }, BackToClassic);
             Require(main.ObservedClassicInterface, "The capture did not end the switch in Classic.");

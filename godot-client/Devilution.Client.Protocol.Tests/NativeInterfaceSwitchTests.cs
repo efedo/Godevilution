@@ -68,7 +68,7 @@ public sealed class NativeInterfaceSwitchTests
         var input = new GodotClientBindings();
         input.Apply(ClientBindings.Classic);
         bool Bound(Godot.InputEvent key) => input.IsKeyboardAction(key, ClientAction.InterfaceToggle);
-        var insert = new Godot.InputEventKey { Pressed = true, Keycode = Godot.Key.Insert };
+        var insert = new Godot.InputEventKey { Pressed = true, Keycode = Godot.Key.Quoteleft };
         var enter = new Godot.InputEventKey { Pressed = true, Keycode = Godot.Key.Enter };
         Assert.True(NativeInterfaceSwitch.PassesThroughMenu(textInputActive: false, Bound(insert)));
         Assert.False(NativeInterfaceSwitch.PassesThroughMenu(textInputActive: true, Bound(insert)));
