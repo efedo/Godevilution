@@ -198,7 +198,7 @@ internal sealed class NativeObjectAssets
                 }
 
                 try {
-                    var texture = NativeWorldAtlasTexture.Bind(ImageTexture.CreateFromImage(image), bytes);
+                    var texture = NativeWorldAtlasTexture.Bind(image, bytes);
                     if (texture is null) {
                         PreflightDiagnostic = $"Native object atlas '{path}' could not be uploaded.";
                         MissingAtlasPaths.Add(path);

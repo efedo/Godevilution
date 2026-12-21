@@ -261,6 +261,17 @@ public sealed class NativePanelRulesTests
     }
 
     [Fact]
+    public void QuestTextStopsOnAPressOfEitherButtonIncludingOnTheTextBox()
+    {
+        // MouseButton.Left = 1, Right = 2, Middle = 3; wheel and side buttons do not stop the text.
+        Assert.True(NativeQuestTextScroll.ClickStops(1, pressed: true));
+        Assert.True(NativeQuestTextScroll.ClickStops(2, pressed: true));
+        Assert.False(NativeQuestTextScroll.ClickStops(1, pressed: false));
+        foreach (var other in new[] { 3, 4, 5, 8, 9 })
+            Assert.False(NativeQuestTextScroll.ClickStops(other, pressed: true));
+    }
+
+    [Fact]
     public void QuestTextScrollsThroughAClippedNativeInset()
     {
         Assert.Equal(new(24, 22, 543, 260), NativeQuestTextScroll.TextArea);

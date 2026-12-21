@@ -55,7 +55,7 @@ internal sealed class NativeMonsterAssets
         if (!NativeMonsterAtlasValidation.HasExpectedPng(bytes, atlas)) return Fail();
         using var image = new Image();
         if (image.LoadPngFromBuffer(bytes) != Error.Ok || image.GetWidth() != atlas.Width || image.GetHeight() != atlas.Height) return Fail();
-        texture = NativeWorldAtlasTexture.Bind(ImageTexture.CreateFromImage(image), bytes);
+        texture = NativeWorldAtlasTexture.Bind(image, bytes);
         if (texture is null) return Fail();
         textures.Add(atlasId, texture); return true;
 

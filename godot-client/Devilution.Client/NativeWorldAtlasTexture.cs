@@ -15,6 +15,22 @@ internal static class NativeWorldAtlasTexture
             ? diffuse : Bind(diffuse, file.GetBuffer((long)file.GetLength()));
     }
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Texture2D, NativeAtlasOpacity> opacity = new();
+
+    /** The pixel-selection mask of an atlas bound from its decoded image, or null. */
+    internal static NativeAtlasOpacity? Opacity(Texture2D texture)
+        => opacity.TryGetValue(texture, out var mask) ? mask : null;
+
+    /** Binds a decoded atlas and keeps its opacity for cursor.cpp pixel selection. */
+    internal static Texture2D Bind(Image image, byte[] png)
+    {
+        var texture = Bind(ImageTexture.CreateFromImage(image), png);
+        // Decoded PNG atlases are RGBA8, so the raster is read once without a converted copy.
+        if (image.GetFormat() == Image.Format.Rgba8 && !image.IsCompressed())
+            opacity.AddOrUpdate(texture, NativeAtlasOpacity.FromRgba(image.GetWidth(), image.GetHeight(), image.GetData()));
+        return texture;
+    }
+
     internal static Texture2D Bind(Texture2D diffuse, byte[] png)
     {
         var width = diffuse.GetWidth();

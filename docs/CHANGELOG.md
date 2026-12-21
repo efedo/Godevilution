@@ -8,6 +8,10 @@ contracts stay in their existing guides.
 - Agent rules add a tiered test schedule (focused checks per batch, full suites per merge, live Godot runs only at milestones) and disk hygiene: temporary and staging data must be deleted after every run.
 - Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
 
+## 2026-12-20
+
+- Play fixes (play2): world hover and clicks follow native cursor selection (sprite pixels first, then the CheckCursorActions tile offsets and selection regions), so doors, sarcophagi, barrels, chests, monsters and floor items are picked on their visible body and outlined; hover outlines in dungeons write palette indices for the indexed world; a press anywhere on the quest text box closes it; Shift+left click attacks in place toward the cursor (a monster under it is attacked, a breakable object next to the player is broken) and repeats while held, never walking. Headless and acceptance runs keep exact-tile clicks (native skips sprite picking there); not modelled: pcurstemp stickiness and the Resurrect/dead-player cases, and the client's light-radius vision stands in for IsTileLit.
+
 ## 2026-12-17
 
 - Interface switch (cswitch): Classic is now the default interface. Insert (rebindable, same key in both profiles) switches between Classic and Debug at runtime, in game and in the front end, and saves the choice; the settings menu's Interface entry switches at once through the same path. Open panels of the old interface close first, a lifted Classic item returns to its slot, and the open menu is redrawn by the new interface. Overrides, acceptance runs, headless runs and a missing UI pack keep the switch disabled.

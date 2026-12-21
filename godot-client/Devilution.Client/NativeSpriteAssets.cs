@@ -42,7 +42,7 @@ internal sealed class NativeSpriteAssets
         if (!NativeSpriteCatalog.ValidatePng(bytes, atlas)) return Fail();
         using var image = new Image();
         if (image.LoadPngFromBuffer(bytes) != Error.Ok || image.GetWidth() != atlas.Width || image.GetHeight() != atlas.Height) return Fail();
-        texture = NativeWorldAtlasTexture.Bind(ImageTexture.CreateFromImage(image), bytes); textures.Add(id, texture); return true;
+        texture = NativeWorldAtlasTexture.Bind(image, bytes); textures.Add(id, texture); return true;
         bool Fail() { failed.Add(id); Diagnostic = $"Native atlas is missing, corrupt or cannot be uploaded: {path}"; return false; }
     }
     public Texture2D? Icon(NativeSpriteFrame f)

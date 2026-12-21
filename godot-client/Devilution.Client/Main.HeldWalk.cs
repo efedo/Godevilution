@@ -41,10 +41,12 @@ public partial class Main
         if (!Input.IsMouseButtonPressed(MouseButton.Left))
             heldMouseWalk = false;
         if (NativeScreensBlockGameplay || NativeMenuScreenOpen || OptionsOpen || SessionMenuBlocksGameInput
-            || hud?.NativeTownStoreVisible == true || client?.IsConnected != true || clientBindings.Held(ClientAction.StandGround)
+            || hud?.NativeTownStoreVisible == true || client?.IsConnected != true
             || model.Snapshot?.Players.FirstOrDefault() is not { Life: > 0, ActiveStoreId: 0 } player
             || GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit)
             return;
+        // A held stand-ground attack repeats instead of walking; the Stand ground binding also stops key walking.
+        if (UpdateHeldCellAttack(player) || clientBindings.Held(ClientAction.StandGround)) return;
         var reserved = AuthoritativePlayerPositionProjection.Resolve(player);
         if (!heldWalkCadence.Due(reserved)) return;
         var settled = AuthoritativePlayerSettlement.IsSettled(player, 0);
@@ -62,7 +64,7 @@ public partial class Main
             }
             return;
         }
-        if (!heldMouseWalk || world is null)
+        if (!heldMouseWalk || world is null || StandGroundHeld)
             return;
         var cursor = PointerPosition(GetViewport());
         if (!IsWorldPointer(cursor))

@@ -51,7 +51,8 @@ public partial class WorldPresentation
         var frame = outline.Frames[selection.Region.Frame];
         if (!nativeItemAssets.TryTexture(frame.AtlasId, out var texture)) return;
         var anchor = PositionFor(item.EntityId, item.PositionX, item.PositionY);
-        var color = nativeLootPalette!.PaletteColor(nativeLootPaletteId!, NativeItemHighlight.ColorIndex(item.State));
+        var index = NativeItemHighlight.ColorIndex(item.State);
+        var color = OutlineInk(index, nativeLootPalette!.PaletteColor(nativeLootPaletteId!, index));
         DrawTextureRectRegion(texture,
             new Rect2(anchor.X + frame.AnchorX, anchor.Y + frame.AnchorY, frame.Width, frame.Height),
             new Rect2(frame.X, frame.Y, frame.Width, frame.Height), color);

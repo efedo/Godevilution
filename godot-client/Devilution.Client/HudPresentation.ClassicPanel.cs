@@ -124,13 +124,20 @@ public partial class HudPresentation
         if (ownsPointer && player is not null && snapshot is not null) {
             var tile = world.ScreenToTile(mouse);
             var town = player.LevelId == 0;
+            uint? Picked(NativePickCandidate? pick, NativeHoverKind kind) => pick is { } hit && hit.Kind == kind ? hit.Id : null;
+            // The native picker (sprites, then CheckCursorActions tile offsets); the exact tile without a native scene.
             target = labelHover && hoverItem is { } labelled ? new(NativeHoverKind.Item, labelled)
+                : world.TryNativeCursorPick(mouse, monsters: true, out var pick)
+                ? NativeHoverTargets.Select(town, NativeIdentifyAiming, playerOnlySpell: false,
+                    town && world.NativeTownResidentAt(mouse) is { } nativeResident ? (uint)nativeResident.ResidentSlot : null,
+                    Picked(pick, NativeHoverKind.Monster), Picked(pick, NativeHoverKind.Player), Picked(pick, NativeHoverKind.Object),
+                    hoverItem ?? Picked(pick, NativeHoverKind.Item))
                 : NativeHoverTargets.Select(town, NativeIdentifyAiming, playerOnlySpell: false,
                     town && world.NativeTownResidentAt(mouse) is { } resident ? (uint)resident.ResidentSlot : null,
                     town ? null : AuthoritativeTargetSelector.SelectMonsterTarget(snapshot, player.EntityId, tile.X, tile.Y),
                     NativeHoverTargets.SelectPlayer(snapshot.Players.Skip(1).Where(other => other.LevelId == player.LevelId)
                         .Select(other => (other.EntityId, other.PositionX, other.PositionY, other.Life > 0)), tile.X, tile.Y),
-                    world.ObjectEntityIdAt(tile), hoverItem);
+                    world.HoverObjectEntityIdAt(tile), hoverItem);
             // DisplayTriggerInfo runs only when CheckCursorActions selected nothing.
             if (target.Kind == NativeHoverKind.None) classicTriggerInfo = ClassicTriggerInfo(world, snapshot, player, tile);
         }
@@ -138,7 +145,7 @@ public partial class HudPresentation
         var slotIndex = target.Kind == NativeHoverKind.Player && snapshot is not null
             ? snapshot.Players.Select((row, index) => (row, index)).FirstOrDefault(pair => pair.row.EntityId == target.Id).index : 0;
         var outline = NativeHoverTargets.OutlineColor(target.Kind, slotIndex);
-        world.SetNativeHoverOutline(target, outline is { } index ? nativeUi!.PaletteColor(nativePalette, index) : default);
+        world.SetNativeHoverOutline(target, outline ?? 0, outline is { } index ? nativeUi!.PaletteColor(nativePalette, index) : default);
         SetClassicInfo(ResolveClassicInfo(snapshot, player, target));
         if (classicPainter is not null) classicPainter.Palette = nativePalette;
         UpdateClassicLevelButton(player);
@@ -152,7 +159,7 @@ public partial class HudPresentation
     private void ClearClassicPanel(WorldPresentation world)
     {
         classicHover = NativeHoverTarget.None;
-        world.SetNativeHoverOutline(NativeHoverTarget.None, default);
+        world.SetNativeHoverOutline(NativeHoverTarget.None, 0, default);
         SetClassicInfo(null);
         diabloMessages?.Clear();
         classicShrines.Clear();

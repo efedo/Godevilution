@@ -727,6 +727,10 @@ public partial class Main : Node2D
             GetViewport().SetInputAsHandled();
             return;
         }
+        if (TryStandGroundClick(player, pointer, target)) {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         var click = NativeHudInput.WorldClick(!spellSourceArmed ? hud?.NativeGroundItemAt(pointer) : null,
             () => ResolveNativeWorldClickTile(pointer, target),
             tile => world?.WorldItemEntityIdAt(new Vector2I(tile.X, tile.Y)),
@@ -828,7 +832,7 @@ public partial class Main : Node2D
             Queue(new Command { CastRequested = cast });
         } else if (world?.CombatTargetEntityIdAt(target) is { } meleeTargetEntityId) {
             QueuePrimaryWorldAttack(meleeTargetEntityId);
-        } else if (walkOnEmpty && !clientBindings.Held(ClientAction.StandGround)) {
+        } else if (walkOnEmpty && !StandGroundHeld) {
             QueueMoveTo(target);
             BeginHeldMouseWalk(target);
         }

@@ -35,6 +35,9 @@ public partial class Main
             && (model.QuestTownerInteractionAt(resident.X, resident.Y) is not null
                 || model.TownerGreetingAt(resident.X, resident.Y) is not null))
             return new(resident.X, resident.Y);
+        // Native cursPosition: the tile of the monster, player, object or item the cursor selected.
+        if (!spellSourceArmed && world?.TryNativeCursorPick(pointer, monsters: true, out var pick) == true && pick is { } selected)
+            return new(selected.X, selected.Y);
         return new(target.X, target.Y);
     }
 

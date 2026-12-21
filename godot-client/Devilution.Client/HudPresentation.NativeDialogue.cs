@@ -32,6 +32,13 @@ public partial class HudPresentation
             nativeTopicNarration = null;
             NativeDialogueDismissed?.Invoke();
         };
+        // A press on the text box stops the text like a press elsewhere; the store behind it comes back on Hide.
+        panel.GuiInput += input => {
+            if (input is not InputEventMouseButton click || !NativeQuestTextScroll.ClickStops((int)click.ButtonIndex, click.Pressed))
+                return;
+            panel.AcceptEvent();
+            panel.Hide();
+        };
         panel.Draw += () => {
             DrawNativeFrame(panel, "data/textbox", 0, Vector2.Zero);
             panel.DrawRect(new Rect2(3, 3, 585, 297), new Color(0, 0, 0, 0.5f));

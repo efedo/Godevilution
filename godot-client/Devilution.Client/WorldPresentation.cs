@@ -507,6 +507,7 @@ public partial class WorldPresentation : Node2D
 
     private void DrawWorldFrame()
     {
+        BeginPickSpriteFrame();
         if (DrawNativeSceneWorld())
             return;
         doorDrawObservations.Clear(); nativeTownerDraws.Clear(); nativeObjectDraws.Clear(); nativeMonsterDraws.Clear(); nativeItemDraws.Clear(); nativeMissileDraws.Clear();

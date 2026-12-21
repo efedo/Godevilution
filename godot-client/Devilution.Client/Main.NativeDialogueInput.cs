@@ -1,3 +1,4 @@
+using Devilution.Client.PresentationAssets;
 using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
 using Godot;
@@ -9,7 +10,7 @@ public partial class Main
     /** Native diablo.cpp closes quest text before handling Escape or a world click. */
     private bool TryDismissQuestText(InputEvent input, ClientAction? action = null)
         => (action == ClientAction.GameMenu || input is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false }
-                or InputEventMouseButton { ButtonIndex: MouseButton.Left or MouseButton.Right, Pressed: true })
+                || input is InputEventMouseButton click && NativeQuestTextScroll.ClickStops((int)click.ButtonIndex, click.Pressed))
             && hud?.TryDismissNativeDialogue() == true;
 
     // player_controls.cpp Interact offers dialogue before a controller attack.

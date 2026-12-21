@@ -32,6 +32,7 @@ public partial class WorldPresentation
         if (native && nativeItemAssets.TryTexture(selection.Region.AtlasId, out var texture)) {
             var f = selection.Region;
             RecordWorldDraw(NativeWorldDrawKind.Item, anchor, true, item.EntityId, new Rect2(anchor.X + f.AnchorX, anchor.Y + f.AnchorY, f.Width, f.Height));
+            NotePickSprite(NativeHoverKind.Item, item.EntityId, texture, new Rect2(anchor.X + f.AnchorX, anchor.Y + f.AnchorY, f.Width, f.Height), new Rect2(f.X, f.Y, f.Width, f.Height));
             DrawTextureRectRegion(texture, new Rect2(anchor.X + f.AnchorX, anchor.Y + f.AnchorY, f.Width, f.Height), new Rect2(f.X, f.Y, f.Width, f.Height));
         }
         if (recordDrawDiagnostics) {

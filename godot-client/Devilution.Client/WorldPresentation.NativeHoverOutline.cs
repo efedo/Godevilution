@@ -12,17 +12,19 @@ public partial class WorldPresentation
 {
     private NativeHoverTarget nativeHoverOutline = NativeHoverTarget.None;
     private Color nativeHoverOutlineColor;
+    private int nativeHoverOutlineIndex;
     private (Texture2D Texture, Rect2 Destination, Rect2 Source)? nativeHoverSprite;
     private readonly NativeHoverMaskCache<ImageTexture> hoverMasks = new();
 
     internal NativeHoverTarget NativeHoverOutline => nativeHoverOutline;
 
-    internal void SetNativeHoverOutline(NativeHoverTarget target, Color color)
+    internal void SetNativeHoverOutline(NativeHoverTarget target, int paletteIndex, Color color)
     {
         if (target.Kind is NativeHoverKind.Item) target = NativeHoverTarget.None;
-        if (nativeHoverOutline == target && nativeHoverOutlineColor == color) return;
+        if (nativeHoverOutline == target && nativeHoverOutlineColor == color && nativeHoverOutlineIndex == paletteIndex) return;
         nativeHoverOutline = target;
         nativeHoverOutlineColor = color;
+        nativeHoverOutlineIndex = paletteIndex;
         nativeHoverSprite = null;
         QueueRedraw();
     }
@@ -32,6 +34,7 @@ public partial class WorldPresentation
 
     private void NoteNativeHoverSprite(NativeHoverKind kind, uint id, Texture2D texture, Rect2 destination, Rect2 source)
     {
+        NotePickSprite(kind, id, texture, destination, source);
         if (ShowsNativeHoverOutline(kind, id)) nativeHoverSprite = (texture, destination, source);
     }
 
@@ -41,7 +44,14 @@ public partial class WorldPresentation
             || HoverMask(sprite.Texture, sprite.Source) is not { } mask) return;
         var pixel = sprite.Destination.Size / sprite.Source.Size;
         DrawTextureRect(mask, new Rect2(sprite.Destination.Position - pixel, sprite.Destination.Size + 2 * pixel), false,
-            nativeHoverOutlineColor);
+            OutlineInk(nativeHoverOutlineIndex, nativeHoverOutlineColor));
+    }
+
+    /** An outline in the indexed dungeon viewport writes its palette index; elsewhere its palette colour. */
+    private Color OutlineInk(int paletteIndex, Color color)
+    {
+        var (r, g, b, a) = NativeOutlineInk.Ink(indexedWorldRoot is not null, paletteIndex, (color.R, color.G, color.B));
+        return new Color(r, g, b, a);
     }
 
     private ImageTexture? HoverMask(Texture2D texture, Rect2 source)

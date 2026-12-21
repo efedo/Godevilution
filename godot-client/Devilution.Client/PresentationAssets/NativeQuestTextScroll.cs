@@ -5,6 +5,12 @@ internal static class NativeQuestTextScroll
     internal static readonly NativeUiRect TextArea = new(24, 22, 543, 260);
     internal const int LineHeight = 38;
 
+    /**
+     * LeftMouseDown and RightMouseDown (diablo.cpp) and CheckStoreBtn (stores.cpp) stop the quest text on a press of
+     * either button, anywhere but the main panel, including the text box itself; the press does nothing else.
+     */
+    internal static bool ClickStops(int buttonIndex, bool pressed) => pressed && buttonIndex is 1 or 2;
+
     // minitext.cpp::CalculateTextSpeed leaves two lines after the voice finishes.
     internal static int MillisecondsPerPixel(int lines, double? durationSeconds)
     {
