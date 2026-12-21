@@ -243,6 +243,7 @@ public sealed class DiabloAuthoritativeGameHostAdapterFactory
                 ? AuthoritativeProtocolFeatures.TargetCellPathing
                     | AuthoritativeProtocolFeatures.QueuedRangedAttacks
                     | AuthoritativeProtocolFeatures.CommitBoundaryCommandSnapshots
+                    | (playerStart.RunAllowed ? AuthoritativeProtocolFeatures.Running : AuthoritativeProtocolFeatures.None)
                 : AuthoritativeProtocolFeatures.None);
     }
 }

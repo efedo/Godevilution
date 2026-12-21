@@ -214,6 +214,7 @@ internal static class Program
             QuestMode = options.QuestMode,
             GameMode = options.GameMode,
             Difficulty = options.Difficulty,
+            AllowRun = options.AllowRun,
             ProceduralMonsterLimit = options.ProceduralMonsterLimit,
             ProceduralMonsterLevelId = options.ProceduralMonsterLevelId,
         };

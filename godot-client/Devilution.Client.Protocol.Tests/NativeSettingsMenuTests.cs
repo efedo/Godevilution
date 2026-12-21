@@ -197,6 +197,15 @@ public sealed class NativeSettingsMenuTests
     }
 
     [Fact]
+    public void GameplayListsTheRunBinding()
+    {
+        var gameplay = Open(Menu(), "Gameplay");
+        var index = gameplay.Items.ToList().FindIndex(item => item.Text.StartsWith("Run:", StringComparison.Ordinal));
+        Assert.True(index >= 0);
+        Assert.Contains(gameplay.Items.Skip(index).Take(2), item => item.Text.Contains('T'));
+    }
+
+    [Fact]
     public void FocusPauseIsListedOnlyWhenTheHostCanPause()
     {
         Assert.DoesNotContain(Open(Menu(), "Gameplay").Items, item => item.Text.StartsWith("Pause Game", StringComparison.Ordinal));

@@ -699,6 +699,7 @@ internal static partial class DiabloProtocolMapper
             TargetX = projectAim ? source.TargetX : 0,
             TargetY = projectAim ? source.TargetY : 0,
             TargetCell = source.TargetCell,
+            Running = source.Running,
         };
         if (source.CastIntent is not null) {
             result.Cast = new CastRequested {
@@ -755,6 +756,7 @@ internal static partial class DiabloProtocolMapper
             TargetX = source.TargetX,
             TargetY = source.TargetY,
             TargetCell = source.TargetCell,
+            Running = source.Running,
             CastIntent = castIntent,
         };
     }

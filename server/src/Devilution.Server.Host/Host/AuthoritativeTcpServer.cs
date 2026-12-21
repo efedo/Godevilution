@@ -275,6 +275,10 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
         => gameAdapter is { } adapter
             && (adapter.SupportedProtocolFeatures & AuthoritativeProtocolFeatures.QueuedRangedAttacks) != 0;
 
+    private bool RunAllowed
+        => gameAdapter is { } adapter
+            && (adapter.SupportedProtocolFeatures & AuthoritativeProtocolFeatures.Running) != 0;
+
     private bool SupportsCommitBoundaryCommandSnapshots
         => gameAdapter is { } adapter
             && (adapter.SupportedProtocolFeatures
@@ -809,6 +813,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                     serverHello.SupportsClockOnlyProbes = UseClockGatedCommandScheduling;
                     serverHello.SupportsTargetCellPathing = SupportsTargetCellPathing;
                     serverHello.SupportsQueuedRangedAttacks = SupportsQueuedRangedAttacks;
+                    serverHello.RunAllowed = RunAllowed;
                     serverHello.HostInstanceId = HostInstanceId;
                     serverHello.SupportsLevelScopedSnapshots = helloEnvelope.ClientHello.SupportsLevelScopedSnapshots;
                     serverHello.SupportsSnapshotReferences = helloEnvelope.ClientHello.SupportsSnapshotReferences;
@@ -1103,6 +1108,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
         serverHello.SupportsClockOnlyProbes = UseClockGatedCommandScheduling;
         serverHello.SupportsTargetCellPathing = SupportsTargetCellPathing;
         serverHello.SupportsQueuedRangedAttacks = SupportsQueuedRangedAttacks;
+        serverHello.RunAllowed = RunAllowed;
         serverHello.HostInstanceId = HostInstanceId;
 
         // Keep the handshake cursor, authoritative tick, and initial projection in the same

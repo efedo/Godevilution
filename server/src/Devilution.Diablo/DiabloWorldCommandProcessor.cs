@@ -742,7 +742,7 @@ public sealed partial class DiabloWorldCommandProcessor
             var animation = playerAnimations!.GetRequired(player.CharacterClassId);
             // A Stand CheckNewPath starts at animation frame -1; a chained
             // completion-loop StartWalk begins at frame 0 on the same tick.
-            var endTick = checked(appliedTick + (ulong)animation.WalkingFrames
+            var endTick = checked(appliedTick + DiabloPlayerRun.StepTicks(animation.WalkingFrames, intent.Run)
                 + (initialNativeWalkStep ? 1UL : 0UL));
             DiabloPlayerActionLifecycle.Begin(
                 player,
@@ -754,6 +754,7 @@ public sealed partial class DiabloWorldCommandProcessor
                     endTick) {
                     DirectionX = intent.DirectionX,
                     DirectionY = intent.DirectionY,
+                    Running = intent.Run,
                 },
                 GetWalkMode(intent.DirectionX, intent.DirectionY));
             return DiabloWorldIntentResult.Accepted;
@@ -821,7 +822,7 @@ public sealed partial class DiabloWorldCommandProcessor
         // Keep adjacent-goal navigation for blocked interaction targets and longer approaches.
         if (targetDistance == 1 && !targetOccupied && world.IsWalkable(player.LevelId, intent.TargetX, intent.TargetY)) {
             return Move(player, new DiabloMoveIntent(
-                intent.TargetX - player.PositionX, intent.TargetY - player.PositionY), appliedTick, participants);
+                intent.TargetX - player.PositionX, intent.TargetY - player.PositionY, intent.Run), appliedTick, participants);
         }
 
         var step = DeterministicGridNavigation.FindStep(
@@ -844,7 +845,8 @@ public sealed partial class DiabloWorldCommandProcessor
             player,
             new DiabloMoveIntent(
                 step.Value.X - player.PositionX,
-                step.Value.Y - player.PositionY),
+                step.Value.Y - player.PositionY,
+                intent.Run),
             appliedTick,
             participants);
     }
@@ -910,7 +912,7 @@ public sealed partial class DiabloWorldCommandProcessor
         if (directions.Length == 0)
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
 
-        player.NativeWalkPath = new DiabloNativeWalkPathState(player.LevelId, directions);
+        player.NativeWalkPath = new DiabloNativeWalkPathState(player.LevelId, directions, intent.Run);
         return DiabloWorldIntentResult.Accepted;
     }
 
@@ -948,7 +950,7 @@ public sealed partial class DiabloWorldCommandProcessor
             var displacement = AuthoritativeNativePlayerPathfinder.GetDisplacement(direction);
             player.NativeWalkPath = directions.Count == 1
                 ? null
-                : new DiabloNativeWalkPathState(remaining.LevelId, directions.Skip(1).ToArray());
+                : new DiabloNativeWalkPathState(remaining.LevelId, directions.Skip(1).ToArray(), remaining.Running);
 
             // Native CheckNewPath consumes a direction even when PlrDirOK blocks
             // it. The completion do/while may call CheckNewPath once more.
@@ -959,7 +961,7 @@ public sealed partial class DiabloWorldCommandProcessor
 
             result = Move(
                 player,
-                new DiabloMoveIntent(displacement.X, displacement.Y),
+                new DiabloMoveIntent(displacement.X, displacement.Y, remaining.Running),
                 tick,
                 players,
                 initialNativeWalkStep: maximumSchedulingAttempts == 1 || attempt > 0);

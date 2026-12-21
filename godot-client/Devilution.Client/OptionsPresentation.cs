@@ -83,6 +83,10 @@ internal sealed partial class OptionsPresentation : CanvasLayer
         AddFlag(rows, "Show FPS", o => o.ShowFps, (o, v) => o with { ShowFps = v });
         AddFlag(rows, "Grab Input", o => o.GrabInput, (o, v) => o with { GrabInput = v });
         AddFlag(rows, "Quick Cast", o => o.QuickCast, (o, v) => o with { QuickCast = v });
+        // Hold-to-run shows its binding; Keyboard and Gamepad rebinds it.
+        var run = new Label();
+        Row(rows, "Run (hold)", run);
+        reflect.Add(current => run.Text = RunBindingText(current.Bindings));
         Row(rows, "Pause Game When Window Loses Focus", focusPause);
         focusPause.Toggled += value => {
             if (observedOptions?.CanPauseOnFocusLoss == true)
@@ -212,6 +216,14 @@ internal sealed partial class OptionsPresentation : CanvasLayer
             slider.SetValueNoSignal(number);
             value.Text = number.ToString();
         }
+    }
+
+    internal static string RunBindingText(ClientBindings bindings)
+    {
+        var key = bindings.Get(ClientInputDevice.Keyboard, ClientAction.Run);
+        var pad = bindings.Get(ClientInputDevice.Gamepad, ClientAction.Run);
+        return string.Join(" / ", new[] { key, pad }.Where(binding => binding.Bound).Select(binding => binding.ToString()))
+            is { Length: > 0 } text ? text : "Unbound";
     }
 
     private void AddFlag(VBoxContainer rows, string label, Func<ClientOptions, bool> get, Func<ClientOptions, bool, ClientOptions> set)

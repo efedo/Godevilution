@@ -309,6 +309,8 @@ public static class NativePlayerPresentation
             && action.EndTick > 0) {
             var tick = double.IsFinite(currentTick) ? currentTick : action.StartedAtTick;
             var elapsedTicks = Math.Clamp(tick, action.StartedAtTick, action.EndTick) - action.StartedAtTick;
+            // A running step lasts half the walk ticks, so its walk animation plays twice as fast.
+            if (action.Running) elapsedTicks *= 2;
             var frame = (int)Math.Clamp(
                 Math.Floor(elapsedTicks / clip.TicksPerFrame),
                 0,

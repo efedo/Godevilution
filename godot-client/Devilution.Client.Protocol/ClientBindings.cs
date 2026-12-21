@@ -17,7 +17,7 @@ public enum ClientAction
     Belt1, Belt2, Belt3, Belt4, Belt5, Belt6, Belt7, Belt8,
     Spell1, Spell2, Spell3, Spell4, Spell5, Spell6, Spell7, Spell8, Spell9, Spell10, Spell11, Spell12, Zoom,
     Pause, PauseAlternate, AutomapType, BrightnessDown, QuickSave, QuickLoad, InterfaceToggle,
-    ZoomIn, ZoomOut, ZoomReset,
+    ZoomIn, ZoomOut, ZoomReset, Run,
 }
 
 public readonly record struct ClientBinding(string? Key, string? Modifier = null)
@@ -288,5 +288,8 @@ public sealed class ClientBindings : IEquatable<ClientBindings>
         yield return Row(ClientAction.ZoomIn, "Zoom in (Debug)", "Pageup");
         yield return Row(ClientAction.ZoomOut, "Zoom out (Debug)", "Pagedown");
         yield return Row(ClientAction.ZoomReset, "Reset zoom (Debug)", "Home");
+        // Godevilution's hold-to-run. T is free in both profiles and in the native keymapper; Shift stays stand-ground,
+        // Ctrl the forced walk and Alt the item labels. RightStick (native LeftMouseClick1) is free in Godevilution's pad map.
+        yield return Row(ClientAction.Run, "Run (hold)", "T", "RightStick");
     }
 }

@@ -36,6 +36,8 @@ public enum AuthoritativeProtocolFeatures
     TargetCellPathing = 1,
     QueuedRangedAttacks = 2,
     CommitBoundaryCommandSnapshots = 4,
+    /** MoveRequested.run is accepted; ServerHello.run_allowed advertises it. */
+    Running = 8,
 }
 
 /** Combined game-facing boundary consumed by the generic authoritative host. */
@@ -101,6 +103,11 @@ public sealed record AuthoritativePlayerStartConfiguration(
     public AuthoritativeGameMode GameMode { get; init; } = AuthoritativeGameMode.SinglePlayer;
 
     public AuthoritativeGameDifficulty Difficulty { get; init; } = AuthoritativeGameDifficulty.Normal;
+
+    /** Host setting for multiplayer hold-to-run; single player always allows it. */
+    public bool AllowRun { get; init; } = true;
+
+    public bool RunAllowed => GameMode == AuthoritativeGameMode.SinglePlayer || AllowRun;
 
     /** Optional server-owned encounter replacement for the selected start level. */
     public int? ProceduralMonsterLimit { get; init; }

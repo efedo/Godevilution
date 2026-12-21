@@ -74,6 +74,9 @@ internal static class NativeSettingsCatalog
                 o => o.ResourceValues, (o, v) => o with { ResourceValues = v }),
             NativeSettingEntry.Flag("Experience Bar", "Experience Bar is added to the UI at the bottom of the screen.",
                 o => o.ExperienceBar, (o, v) => o with { ExperienceBar = v }),
+            // The Run binding, the same entry as in Keymapping.
+            new NativeSettingEntry("Run", "Hold to run: every walk moves at twice the speed. Multiplayer hosts may turn it off.",
+                NativeSettingKind.Key, [], _ => 0, (o, _) => o, ClientAction.Run),
         ]);
         return [
             new("Interface", "Godevilution interface settings.", [

@@ -461,6 +461,7 @@ public partial class Main : Node2D
         var evidenceSceneStartTimestamp = evidenceFrameTimestamp;
         try {
             ProcessFrame(delta);
+            ReissueWalkOnRunEdge();
             ApplyNativeWorldAudio();
             UpdateOptions(delta);
         } finally {
@@ -1136,11 +1137,13 @@ public partial class Main : Node2D
             foreach (var offer in store.Items)
                 if (offer.StoreSlot == purchase.StoreSlot && offer.HasOfferId) { purchase.OfferId = offer.OfferId; break; }
         }
+        ClientRun.Apply(command, RunActive);
         var sequence = !automaticInput && command.IntentCase == Command.IntentOneofCase.MoveRequested
             ? client!.QueueRealtimeMovement(command, model.CurrentTick)
             : client!.QueueRealtime(command, model.CurrentTick);
         if (sequence == 0) return 0;
         RegisterNativeAudio(sequence, command);
+        RememberRunWalk(command, automaticInput);
         ObservedLastQueuedSequence = sequence;
         ObservedLastQueuedIntentSequence = sequence;
         ObservedLastQueuedIntent = command.IntentCase;

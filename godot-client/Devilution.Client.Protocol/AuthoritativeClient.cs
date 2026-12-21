@@ -67,6 +67,7 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
     private bool supportsClockOnlyProbes;
     private bool supportsTargetCellPathing;
     private bool supportsQueuedRangedAttacks;
+    private bool runAllowed;
     private bool supportsSnapshotReferences;
     private bool supportsLevelScopedIdleReferences;
     private bool supportsLevelScopedSnapshots;
@@ -128,6 +129,15 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
         get {
             lock (pendingLock)
                 return supportsQueuedRangedAttacks;
+        }
+    }
+
+    /** MoveRequested.run is accepted on this connection (ServerHello.run_allowed). */
+    public bool RunAllowed
+    {
+        get {
+            lock (pendingLock)
+                return runAllowed;
         }
     }
 
@@ -346,6 +356,7 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
                         "The resumed server does not support queued ranged attacks required by a pending command.");
                 supportsTargetCellPathing = peerSupportsTargetCellPathing;
                 supportsQueuedRangedAttacks = peerSupportsQueuedRangedAttacks;
+                runAllowed = hello.ServerHello.RunAllowed;
             }
 
             if (heroOffer is not null && (hello.ServerHello.HostInstanceId != heroOffer.HostInstanceId

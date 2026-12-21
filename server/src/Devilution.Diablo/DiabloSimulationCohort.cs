@@ -1105,6 +1105,7 @@ public sealed partial class DiabloSimulation
                 && left.TargetX == right.TargetX
                 && left.TargetY == right.TargetY
                 && left.TargetCell == right.TargetCell
+                && left.Running == right.Running
                 && Equals(left.CastIntent, right.CastIntent);
         }
 
@@ -1113,6 +1114,7 @@ public sealed partial class DiabloSimulation
             if (left is null || right is null)
                 return left is null && right is null;
             return left.LevelId == right.LevelId
+                && left.Running == right.Running
                 && SequenceEqual(left.Directions, right.Directions);
         }
     }

@@ -3,10 +3,10 @@ namespace Devilution.Diablo;
 /** Base intent for non-combat authoritative world interactions. */
 public abstract record DiabloWorldIntent;
 
-public sealed record DiabloMoveIntent(int DirectionX, int DirectionY) : DiabloWorldIntent;
+public sealed record DiabloMoveIntent(int DirectionX, int DirectionY, bool Run = false) : DiabloWorldIntent;
 
 /** Finds and applies one deterministic step, or captures an opt-in native path queue. */
-public sealed record DiabloMoveToIntent(int TargetX, int TargetY, bool FollowPath = false) : DiabloWorldIntent;
+public sealed record DiabloMoveToIntent(int TargetX, int TargetY, bool FollowPath = false, bool Run = false) : DiabloWorldIntent;
 
 public sealed record DiabloUsePortalIntent(uint PortalId) : DiabloWorldIntent;
 

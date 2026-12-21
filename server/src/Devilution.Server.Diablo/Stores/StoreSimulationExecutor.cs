@@ -161,7 +161,8 @@ public sealed class StoreSimulationExecutor
         if ((supportedProtocolFeatures
                 & ~(AuthoritativeProtocolFeatures.TargetCellPathing
                     | AuthoritativeProtocolFeatures.QueuedRangedAttacks
-                    | AuthoritativeProtocolFeatures.CommitBoundaryCommandSnapshots)) != 0)
+                    | AuthoritativeProtocolFeatures.CommitBoundaryCommandSnapshots
+                    | AuthoritativeProtocolFeatures.Running)) != 0)
             throw new ArgumentOutOfRangeException(nameof(supportedProtocolFeatures));
         SupportedProtocolFeatures = supportedProtocolFeatures;
         var simulation = content.Simulation;
@@ -642,6 +643,10 @@ public sealed class StoreSimulationExecutor
             if ((SupportedProtocolFeatures & AuthoritativeProtocolFeatures.TargetCellPathing) == 0)
                 return CommandExecutionResult.Rejected(CommandRejectReason.NotAllowed);
         }
+        // Running is an addition the host may refuse (multiplayer host setting).
+        if (command.IntentCase == Command.IntentOneofCase.MoveRequested && command.MoveRequested.Run
+            && (SupportedProtocolFeatures & AuthoritativeProtocolFeatures.Running) == 0)
+            return CommandExecutionResult.Rejected(CommandRejectReason.NotAllowed);
         if (command.IntentCase == Command.IntentOneofCase.AttackRequested
             && command.AttackRequested.QueueDuringMove
             && (SupportedProtocolFeatures & AuthoritativeProtocolFeatures.QueuedRangedAttacks) == 0)
@@ -732,10 +737,12 @@ public sealed class StoreSimulationExecutor
                         ? new DiabloMoveToIntent(
                             command.MoveRequested.TargetX,
                             command.MoveRequested.TargetY,
-                            command.MoveRequested.FollowPath)
+                            command.MoveRequested.FollowPath,
+                            command.MoveRequested.Run)
                         : new DiabloMoveIntent(
                             command.MoveRequested.DirectionX,
-                            command.MoveRequested.DirectionY),
+                            command.MoveRequested.DirectionY,
+                            command.MoveRequested.Run),
                     appliedTick),
                 Command.IntentOneofCase.CastRequested => ExecuteCastIntent(
                     player,

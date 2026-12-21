@@ -450,6 +450,7 @@ public sealed partial class AuthoritativeTcpServer
             serverHello.SupportsClockOnlyProbes = UseClockGatedCommandScheduling;
             serverHello.SupportsTargetCellPathing = SupportsTargetCellPathing;
             serverHello.SupportsQueuedRangedAttacks = SupportsQueuedRangedAttacks;
+            serverHello.RunAllowed = RunAllowed;
             serverHello.HostInstanceId = HostInstanceId;
             ApplyGameSpeedHello(serverHello, hello);
             ApplySessionMenuHello(serverHello, hello, verifiedHero is not null);

@@ -55,6 +55,9 @@ public sealed record ServerHostOptions(
      */
     public uint GameSpeedMultiplier { get; init; } = 1;
 
+    /** Hold-to-run in multiplayer games (single player always allows it). */
+    public bool AllowRun { get; init; } = true;
+
     /** Most recent command receipts a cohort host keeps per participant. */
     public const int CohortCompletedCommandWindow = 256;
 
@@ -223,6 +226,14 @@ public sealed record ServerHostOptions(
                     return false;
                 }
                 current = current with { GameSpeedMultiplier = gameSpeed };
+                break;
+            case "--allow-run":
+                if (value is not ("true" or "false")) {
+                    options = current;
+                    error = $"'{value}' is not a valid --allow-run value (true or false).";
+                    return false;
+                }
+                current = current with { AllowRun = value == "true" };
                 break;
             case "--performance-output":
                 if (string.IsNullOrWhiteSpace(value)) {
@@ -497,6 +508,7 @@ public sealed record ServerHostOptions(
           --protocol-version <version> Protocol schema version
           --tick-rate <hz>             Authoritative simulation rate
           --game-speed <n>             Initial game speed, 1-20x of the tick rate (default: 1); fixed in multiplayer
+          --allow-run true|false       Hold-to-run in multiplayer games (default: true); single player always allows it
           --skip-floor-entry-warmup <bool> Skip background floor-entry preparation (default: false)
           --command-scheduling <mode>  immediate (default) or clock-gated; requires capable clients
           --starting-gold <amount>     Override content-defined initial wallet

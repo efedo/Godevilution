@@ -199,6 +199,8 @@ message ServerHello {
 	// Leave Game relinquishes pause or durably packs a local multiplayer hero.
 	bool supports_leave_game = 23;
 	bool supports_multiplayer_hero_handoff = 24;
+	// MoveRequested.run is accepted: always in single player, per host setting in multiplayer.
+	bool run_allowed = 25;
 }
 
 enum CommandSchedulingMode {
@@ -315,6 +317,9 @@ message MoveRequested {
 	bool target_cell = 5;
 	// Requests tick-by-tick continuation of the selected target-cell path.
 	bool follow_path = 6;
+	// Hold-to-run: each step of this walk takes half the native walk ticks. Only for
+	// hosts that set ServerHello.run_allowed; others reject it as not allowed.
+	bool run = 7;
 }
 
 message RestartTownRequested {}
@@ -952,6 +957,8 @@ message PlayerActionSnapshot {
 	int32 target_x = 11;
 	int32 target_y = 12;
 	bool target_cell = 13;
+	// A running walk step: the walk animation plays at twice its native rate.
+	bool running = 14;
 }
 
 message PlayerSpellLevelSnapshot {

@@ -91,6 +91,7 @@ public partial class Main
         case ClientAction.QuickSave: QuickSaveClassicGame(); break;
         case ClientAction.QuickLoad: QuickLoadClassicGame(); break;
         case ClientAction.StandGround: break;
+        case ClientAction.Run: break;
         default: return false;
         }
         return true;

@@ -104,7 +104,8 @@ public sealed record StashStoreItem(
 public sealed record MemorizedSpellState(uint SpellId, uint Level);
 
 /** Remaining native A* direction queue for an opted-in destination walk. */
-public sealed record DiabloNativeWalkPathState(uint LevelId, IReadOnlyList<int> Directions);
+/** Running applies to every remaining step (hold-to-run when the path was requested). */
+public sealed record DiabloNativeWalkPathState(uint LevelId, IReadOnlyList<int> Directions, bool Running = false);
 
 /** Native bow target retained while a destination walk or hit recovery is pending. */
 public sealed record DiabloNativeQueuedRangedAttackState(

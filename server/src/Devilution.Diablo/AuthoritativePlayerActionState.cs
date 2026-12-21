@@ -41,6 +41,9 @@ public sealed record AuthoritativePlayerActionState(
     /** Distinguishes a deferred cell attack from an entity-targeted attack. */
     public bool TargetCell { get; init; }
 
+    /** A running walk step: half the native walk ticks (DiabloPlayerRun.StepTicks). */
+    public bool Running { get; init; }
+
     public DiabloCastIntent? CastIntent { get; init; }
 }
 

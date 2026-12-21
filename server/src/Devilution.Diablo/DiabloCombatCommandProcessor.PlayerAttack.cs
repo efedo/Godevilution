@@ -22,9 +22,10 @@ public sealed partial class DiabloCombatCommandProcessor
             // players.cpp DoWalk cues on frames zero and four, including Town at normal
             // walking speed. The mixer owns the listener's walking volume setting.
             // The initial path step has one extra tick before frame zero.
-            var frames = (ulong)playerAnimations!.GetRequired(player.CharacterClassId).WalkingFrames;
+            var frames = DiabloPlayerRun.StepTicks(playerAnimations!.GetRequired(player.CharacterClassId).WalkingFrames, action.Running);
             var firstFrameTick = action.EndTick - frames + 1;
-            if (tick == firstFrameTick || tick == firstFrameTick + 4)
+            // A running step shows two frames a tick, so frame four comes two ticks in.
+            if (tick == firstFrameTick || tick == firstFrameTick + (action.Running ? 2UL : 4UL))
                 world.PlayNativeEffect("Walk", player);
         }
         if (!action.EffectApplied && action.Kind == DiabloPlayerActionKind.Attack

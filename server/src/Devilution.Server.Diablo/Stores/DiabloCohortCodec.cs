@@ -166,6 +166,9 @@ public sealed partial class DiabloCohortCodec
                     info.Properties.RemoveAt(index);
                 else if (IsHorkMoveField(info.Type, info.Properties[index].Name))
                     info.Properties[index].ShouldSerialize = (value, _) => !HasDefaultHorkMoveState(value);
+                // These records use the default converter, so the false run flag is omitted here.
+                else if (IsOptionalRunField(info.Type, info.Properties[index].Name))
+                    info.Properties[index].ShouldSerialize = (_, flag) => flag is true;
             }
         });
         var options = new JsonSerializerOptions {
@@ -595,7 +598,13 @@ public sealed partial class DiabloCohortCodec
         => type == typeof(DiabloProjectileState) && name == nameof(DiabloProjectileState.NativeSpriteOffset)
             || type == typeof(AuthoritativeNativeMeleeCursor) && name is nameof(AuthoritativeNativeMeleeCursor.SpecialHoldTicks) or nameof(AuthoritativeNativeMeleeCursor.Healing) or nameof(AuthoritativeNativeMeleeCursor.SpecialStand)
             || type == typeof(AuthoritativeNativeAiVars) && name is nameof(AuthoritativeNativeAiVars.GoalVar3) or nameof(AuthoritativeNativeAiVars.Charging)
-            || type == typeof(AuthoritativeNativeMonsterMissileState) && name == nameof(AuthoritativeNativeMonsterMissileState.SourceNativeTypeId);
+            || type == typeof(AuthoritativeNativeMonsterMissileState) && name == nameof(AuthoritativeNativeMonsterMissileState.SourceNativeTypeId)
+            || IsOptionalRunField(type, name);
+
+    /** Hold-to-run: a walking (not running) step keeps the pre-run bytes, so older saves load unchanged. */
+    private static bool IsOptionalRunField(Type type, string name)
+        => type == typeof(AuthoritativePlayerActionState) && name == nameof(AuthoritativePlayerActionState.Running)
+            || type == typeof(DiabloNativeWalkPathState) && name == nameof(DiabloNativeWalkPathState.Running);
 
     private static bool IsOptionalNativeCorpseField(Type type, string name)
         => type == typeof(DiabloCorpseState) && name == nameof(DiabloCorpseState.NativeArt)
