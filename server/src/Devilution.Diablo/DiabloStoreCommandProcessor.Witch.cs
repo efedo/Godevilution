@@ -13,6 +13,7 @@ public sealed partial class DiabloStoreCommandProcessor
         NativeWitchStoreId = catalog.CaptureAll().FirstOrDefault(row => row.Role == AuthoritativeStoreRole.Witch)?.StoreId ?? 2;
         nativeWitchItems = items;
         nativeWitchGameMode = gameMode;
+        ConfigureNativeVendors();
     }
 
     internal uint StockStoreId(uint storeId) => HasNativeWitch && storeId == adriaStoreId ? NativeWitchStoreId : storeId;
@@ -44,6 +45,7 @@ public sealed partial class DiabloStoreCommandProcessor
     internal IReadOnlyList<StoreItem> CaptureStoreItems(AuthoritativePlayerState player, uint storeId)
         => catalog.GetItems(StockStoreId(storeId), player.EntityId).Select(item => {
             item = AdjustWitchBook(player, storeId, item);
+            if (IsNativeBoyPurchase(player, storeId)) item = WithStatFlag(player, item);
             // Legacy stock must use the same hydrated state for publication, quote checks and placement.
             var state = items?.ResolveAuthoredMetadata(item.State, item.ItemSeed) ?? item.State;
             return ReferenceEquals(state, item.State) ? item : item with { State = state };

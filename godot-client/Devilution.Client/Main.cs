@@ -281,6 +281,17 @@ public partial class Main : Node2D
         hud.ClassicPurchaseRequested += (storeId, storeSlot, offerId) => QueueIfConnected(new Command {
             PurchaseRequested = new PurchaseRequested { StoreId = storeId, StoreSlot = storeSlot, OfferId = offerId },
         });
+        hud.ClassicPremiumPurchaseRequested += (storeId, storeSlot, offerId) => {
+            var premium = new PurchaseRequested { StoreId = storeId, StoreSlot = storeSlot, Premium = true };
+            if (offerId is not null) premium.OfferId = offerId;
+            QueueIfConnected(new Command { PurchaseRequested = premium });
+        };
+        hud.ViewStoreItemRequested += storeId => {
+            var sequence = client?.IsConnected == true && !SessionMenuBlocksGameInput
+                ? Queue(new Command { ViewStoreItemRequested = new ViewStoreItemRequested { StoreId = storeId } }) : 0;
+            model.WatchCommandResult(sequence);
+            hud.TrackClassicBoyLook(sequence);
+        };
         hud.SellItemRequested += item => QueueIfConnected(new Command {
             SellItemRequested = new SellItemRequested {
                 InventoryIndex = item.Location == PlayerItemLocation.Inventory ? item.Slot : 0,

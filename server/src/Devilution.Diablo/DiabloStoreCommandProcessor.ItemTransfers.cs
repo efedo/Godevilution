@@ -35,6 +35,12 @@ public sealed partial class DiabloStoreCommandProcessor
         return DiabloIntentResult.Accepted;
     }
 
+    /**
+     * CheckInvPaste's gold merge and, with item content, CanBePlacedOnBelt for belt moves. Off for command logs
+     * recorded before replay version 10, which swapped gold piles and allowed any 1x1 item onto the belt.
+     */
+    internal bool UseNativeItemMoveRules { get; set; } = true;
+
     private DiabloIntentResult MoveItem(
         AuthoritativePlayerState player,
         DiabloMoveItemIntent intent)
@@ -97,6 +103,11 @@ public sealed partial class DiabloStoreCommandProcessor
                 && intent.Item.Location != DiabloPlayerItemLocation.Inventory) {
                 return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
             }
+            if (UseNativeItemMoveRules && intent.Item.Location == DiabloPlayerItemLocation.Inventory
+                && destinationIndex != (int)intent.Item.Slot
+                && DiabloGoldInventory.HasGoldIdentity(source.State, combatRules, items)
+                && DiabloGoldInventory.HasGoldIdentity(destination.State, combatRules, items))
+                return MergeGold(player, (int)intent.Item.Slot, destinationIndex);
             return SwapTransfers(
                 player,
                 intent.Item,
@@ -163,12 +174,41 @@ public sealed partial class DiabloStoreCommandProcessor
         return DiabloIntentResult.Accepted;
     }
 
+    /**
+     * CheckInvPaste, gold on gold: the pile under the cursor takes up to MaxGold and the rest stays held. The held
+     * pile has not left its cell here, so a remainder stays there for the Classic cursor to lift again.
+     */
+    private DiabloIntentResult MergeGold(AuthoritativePlayerState player, int sourceIndex, int destinationIndex)
+    {
+        var maximum = (uint)combatRules.DeathGoldMaximumStack;
+        var held = player.Inventory[sourceIndex];
+        var pile = player.Inventory[destinationIndex];
+        if (!DiabloGoldInventory.IsValidStack(held, combatRules, items) || !DiabloGoldInventory.IsValidStack(pile, combatRules, items))
+            return DiabloIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
+        if (pile.Price >= maximum) return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
+        var total = held.Price + pile.Price;
+        player.Inventory[destinationIndex] = DiabloGoldInventory.WithValue(pile, Math.Min(total, maximum), combatRules, items);
+        if (total <= maximum)
+            RemoveTransfer(player, new DiabloPlayerItemReference(DiabloPlayerItemLocation.Inventory, (uint)sourceIndex));
+        else
+            player.Inventory[sourceIndex] = DiabloGoldInventory.WithValue(held, total - maximum, combatRules, items);
+        return DiabloIntentResult.Accepted;
+    }
+
     private DiabloIntentResult AutoEquipItem(
         AuthoritativePlayerState player,
         DiabloAutoEquipItemIntent intent)
     {
-        if (intent.Item.Location != DiabloPlayerItemLocation.Inventory
-            || !TryGetTransfer(player, intent.Item, out var source)
+        // Replay version 10 also equips from the belt, the stash and (two-handed weapons) the other hand.
+        var location = intent.Item.Location;
+        if (location != DiabloPlayerItemLocation.Inventory
+            && !(UseNativeItemMoveRules && location is DiabloPlayerItemLocation.Belt
+                or DiabloPlayerItemLocation.Stash or DiabloPlayerItemLocation.Equipment)) {
+            return DiabloIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
+        }
+        if (location == DiabloPlayerItemLocation.Stash && !player.StashOpen)
+            return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
+        if (!TryGetTransfer(player, intent.Item, out var source)
             || source.State.Deleted
             || !source.State.StatFlag) {
             return DiabloIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
@@ -181,18 +221,35 @@ public sealed partial class DiabloStoreCommandProcessor
             return DiabloIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
 
         var displacementSlots = new List<uint>();
-        var targetSlot = ResolveAutoEquipTarget(
-            player,
-            source.State,
-            kind,
-            intent.EquipmentSlot,
-            displacementSlots);
+        int targetSlot;
+        if (location == DiabloPlayerItemLocation.Equipment) {
+            // ChangeTwoHandItem with the weapon lifted from a hand: it lands in the left hand and the other
+            // hand's item is displaced. Other body items move with MoveItem.
+            if (kind != DiabloEquipmentSlotKind.TwoHanded || intent.Item.Slot is not (4 or 5)
+                || intent.EquipmentSlot is { } requested && requested is not (4 or 5))
+                return DiabloIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
+            var otherHand = intent.Item.Slot == 4 ? 5U : 4U;
+            if (TryGetEquipment(player, otherHand, out _))
+                displacementSlots.Add(otherHand);
+            else if (intent.Item.Slot == 4)
+                return DiabloIntentResult.Accepted;
+            targetSlot = 4;
+        } else {
+            targetSlot = ResolveAutoEquipTarget(
+                player,
+                source.State,
+                kind,
+                intent.EquipmentSlot,
+                displacementSlots);
+        }
         if (targetSlot < 0)
             return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
 
+        // Every displaced item is planned into the inventory before anything moves; with no room the move is refused.
+        var sourceInventoryIndex = location == DiabloPlayerItemLocation.Inventory ? checked((int)intent.Item.Slot) : -1;
         var plannedCells = PlanDisplacedInventoryCells(
             player,
-            intent.Item.Slot,
+            sourceInventoryIndex,
             displacementSlots,
             out var plannedDisplacements);
         if (plannedCells is null)
@@ -355,15 +412,16 @@ public sealed partial class DiabloStoreCommandProcessor
 
     private List<int>? PlanDisplacedInventoryCells(
         AuthoritativePlayerState player,
-        uint sourceInventoryIndex,
+        int sourceInventoryIndex,
         IReadOnlyList<uint> displacementSlots,
         out List<(uint Slot, TransferItem Item)> displacements)
     {
         displacements = [];
         var planningGrid = player.InventoryGrid.ToList();
-        if (sourceInventoryIndex >= (uint)player.Inventory.Count)
+        if (sourceInventoryIndex >= player.Inventory.Count)
             return null;
-        InventoryGridLayout.Clear(planningGrid, checked((int)sourceInventoryIndex));
+        // A belt, stash or body source (sourceInventoryIndex -1) frees no inventory cells.
+        if (sourceInventoryIndex >= 0) InventoryGridLayout.Clear(planningGrid, sourceInventoryIndex);
 
         foreach (var slot in displacementSlots) {
             if (!TryGetTransfer(
@@ -405,7 +463,7 @@ public sealed partial class DiabloStoreCommandProcessor
 
     private List<int>? PlanDisplacedInventoryCellsReversed(
         AuthoritativePlayerState player,
-        uint sourceInventoryIndex,
+        int sourceInventoryIndex,
         IReadOnlyList<uint> displacementSlots,
         out List<(uint Slot, TransferItem Item)> displacements)
     {
@@ -420,13 +478,14 @@ public sealed partial class DiabloStoreCommandProcessor
 
     private List<int>? PlanDisplacedInventoryCellsWithoutFallback(
         AuthoritativePlayerState player,
-        uint sourceInventoryIndex,
+        int sourceInventoryIndex,
         IReadOnlyList<uint> displacementSlots,
         out List<(uint Slot, TransferItem Item)> displacements)
     {
         displacements = [];
         var planningGrid = player.InventoryGrid.ToList();
-        InventoryGridLayout.Clear(planningGrid, checked((int)sourceInventoryIndex));
+        // A belt, stash or body source (sourceInventoryIndex -1) frees no inventory cells.
+        if (sourceInventoryIndex >= 0) InventoryGridLayout.Clear(planningGrid, sourceInventoryIndex);
         var cells = new List<int>(displacementSlots.Count);
         foreach (var slot in displacementSlots) {
             if (!TryGetTransfer(
@@ -456,11 +515,12 @@ public sealed partial class DiabloStoreCommandProcessor
 
     private static List<int> FindPlannedCells(
         AuthoritativePlayerState player,
-        uint sourceInventoryIndex,
+        int sourceInventoryIndex,
         IReadOnlyList<(uint Slot, TransferItem Item)> displacements)
     {
         var planningGrid = player.InventoryGrid.ToList();
-        InventoryGridLayout.Clear(planningGrid, checked((int)sourceInventoryIndex));
+        // A belt, stash or body source (sourceInventoryIndex -1) frees no inventory cells.
+        if (sourceInventoryIndex >= 0) InventoryGridLayout.Clear(planningGrid, sourceInventoryIndex);
         var cells = new List<int>(displacements.Count);
         foreach (var displacement in displacements) {
             var targetCell = InventoryGridLayout.FindNativePlacement(
@@ -790,11 +850,11 @@ public sealed partial class DiabloStoreCommandProcessor
                 reference.Slot,
                 state.InventoryWidth,
                 state.InventoryHeight),
-            // Only the size is checked here: CanBePlacedOnBelt would refuse existing explicit moves of items
-            // without a stat flag (StoreSimulationExecutorTests); swaps into the belt use the full rule.
+            // Logs before replay version 10, and catalog-less simulations, check only the size here; swaps into the
+            // belt always use the full rule.
             DiabloPlayerItemLocation.Belt => reference.Slot < 8
-                && state.InventoryWidth == 1
-                && state.InventoryHeight == 1,
+                && (UseNativeItemMoveRules && items is not null ? CanBePlacedOnBelt(state)
+                    : state.InventoryWidth == 1 && state.InventoryHeight == 1),
             DiabloPlayerItemLocation.Equipment => IsValidEquipmentDestination(reference.Slot, state),
             DiabloPlayerItemLocation.Stash => IsValidStashDestination(
                 player,

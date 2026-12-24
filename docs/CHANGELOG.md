@@ -8,6 +8,13 @@ contracts stay in their existing guides.
 - Agent rules add a tiered test schedule (focused checks per batch, full suites per merge, live Godot runs only at milestones) and disk hygiene: temporary and staging data must be deleted after every run.
 - Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
 
+## 2026-12-23
+
+- Vendor follow-ups (shops3): a paid Wirt look is saved with the open store (`StorePlayerSnapshot.StoreLookPaid`, omitted when false), so a checkpoint replays the purchase live accepted; vendor rows a floor profile does not bind now drop, restore and pick up on floors through one binding rule; multiplayer premium jewelry is refused even in a catalog restored before vendors are configured; the Classic client waits for the look's own result and returns to Wirt's menu on a timeout.
+- Equip displacement (shops2): a two-handed weapon dropped on either hand lands in the left hand and displaces the other hand (ChangeTwoHandItem), and belt or stash items equip into occupied slots (ChangeEquippedItem); displaced items are planned into the inventory before anything moves, or the move is refused unchanged (replay version 10). Wirt's item stays hidden (`StoreSnapshot.item_withheld`) and unbuyable until the visit's 50-gold look is accepted, charged once per visit; rows above the floor profile's bindings resolve through validated content.
+
+- Town vendors and item moves (shops): Wirt's stock follows SpawnBoy (refreshed on Town entry, half-again price) and costs 50 gold to see; Griswold's six premium items follow SpawnPremium, SmithBuyPItem and ReplacePremium and persist with the store (replay version 10 keeps older logs on the old rules). Gold dropped on gold merges, belt moves use CanBePlacedOnBelt, a held item blocks the belt keys, and the hero list shows recorded stats from a new `hero-stats.json`.
+
 ## 2026-12-20
 
 - Multiplayer chat and Classic gaps (social): clocked multiplayer hosts relay chat (ChatSend/ChatMessage, proto fields 60-61, hello supports_chat 60) with host-set senders, recipients, a 79-byte valid-text limit and a 5-message burst rate limit; chat is transient and never saved, logged, replayed or hashed. Classic gets the native talk panel (Enter, send toggles, history), player messages, the L chat log, V game info and F9-F12 quick messages, and typing suppresses game keys; Debug shows recent messages. The Classic hero list follows save-slot order, the local game list refreshes every 5 s keeping its highlight, and clicks on stairs, portals and entrances walk to the trigger tile (not under the acceptance harness).

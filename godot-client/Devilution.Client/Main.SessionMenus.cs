@@ -446,8 +446,10 @@ public partial class Main
         var active = client ?? throw new InvalidOperationException("The authoritative session is disconnected.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(operation == SessionMenuOperation.SaveGame ? 90 : 15));
+        if (operation == SessionMenuOperation.LeaveGame) RecordActiveHeroStats();
         var ack = await active.RequestSessionMenuAsync(operation, timeout.Token);
         if (!ack.Accepted) throw new InvalidOperationException(ack.Detail);
+        if (operation == SessionMenuOperation.SaveGame) RecordActiveHeroStats();
         SetNativeGameplayPaused(ack.Paused);
     }
 

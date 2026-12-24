@@ -17,7 +17,14 @@ internal static class NativeStoreLists
 
     /** The buy lists set each offer's _iStatFlag to MyPlayer->CanUseItem(item) before drawing (stores.cpp). */
     internal static IReadOnlyList<NativeStoreItem> Vendor(StoreSnapshot? stock, PlayerSnapshot? player = null)
-        => stock is null ? [] : stock.Items.OrderBy(offer => offer.StoreSlot)
+        => stock is null ? [] : Offers(stock.Items, player);
+
+    /** Griswold's premium items in their native slots (premiumItems). */
+    internal static IReadOnlyList<NativeStoreItem> Premium(StoreSnapshot? stock, PlayerSnapshot? player = null)
+        => stock is null ? [] : Offers(stock.PremiumItems, player);
+
+    private static IReadOnlyList<NativeStoreItem> Offers(IEnumerable<StoreItemSnapshot> offers, PlayerSnapshot? player)
+        => offers.OrderBy(offer => offer.StoreSlot)
             .Where(offer => offer.State is { Deleted: false })
             .Select(offer => new NativeStoreItem(player is null ? offer.State : WithStatFlag(offer.State, player), offer.Price,
                 offer.StoreSlot, OfferId: offer.HasOfferId ? offer.OfferId : null)).ToList();

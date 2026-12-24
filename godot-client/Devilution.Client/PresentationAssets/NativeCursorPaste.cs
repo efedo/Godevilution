@@ -37,12 +37,14 @@ internal static class NativeCursorPaste
         var source = held.Place;
         if (source.Location == PlayerItemLocation.Equipment) {
             // Natively the lifted item has left its slot, so placing it on its own slot puts it back.
-            if (source.Slot == slot || location == NativeItemRules.LocTwoHand && source.Slot == NativeInvSlots.HandLeft)
-                return location == NativeItemRules.LocTwoHand && NativeItemRules.At(player, NativeInvSlots.HandRight) is not null
-                    ? NativePastePlan.Gap("A two-handed weapon put back while the other hand is full needs a displacement the host cannot express.")
-                    : new(NativePasteOutcome.PutBack);
-            if (location == NativeItemRules.LocTwoHand)
-                return NativePastePlan.Gap("A two-handed weapon cannot move between body slots.");
+            if (location == NativeItemRules.LocTwoHand) {
+                // ChangeTwoHandItem: the weapon lands in the left hand and the other hand's item is displaced.
+                var other = source.Slot == NativeInvSlots.HandLeft ? NativeInvSlots.HandRight : NativeInvSlots.HandLeft;
+                var displaced = Located(player, PlayerItemLocation.Equipment, (uint)other);
+                if (source.Slot == NativeInvSlots.HandLeft && displaced is null) return new(NativePasteOutcome.PutBack);
+                return Send(AutoEquip(held, NativeInvSlots.HandLeft), displaced?.Identity);
+            }
+            if (source.Slot == slot) return new(NativePasteOutcome.PutBack);
             var occupant = Located(player, PlayerItemLocation.Equipment, (uint)slot);
             if (occupant is null) return Send(Move(held, new() { Location = PlayerItemLocation.Equipment, Slot = (uint)slot }));
             // The host swaps the occupant into the source body slot.
@@ -51,18 +53,17 @@ internal static class NativeCursorPaste
             return lies ? Send(Move(held, new() { Location = PlayerItemLocation.Equipment, Slot = (uint)slot }), occupant.Identity)
                 : NativePastePlan.Gap("The displaced item cannot take the held item's body slot.");
         }
-        if (source.Location != PlayerItemLocation.Inventory) {
-            return NativeItemRules.CanEquipInEmpty(player, held.State, slot)
-                ? Send(Move(held, new() { Location = PlayerItemLocation.Equipment, Slot = (uint)slot }))
-                : NativePastePlan.Gap("Equipping from the belt or stash into an occupied body slot has no host command.");
-        }
-        // ChangeTwoHandItem always equips the left hand.
+        if (source.Location != PlayerItemLocation.Inventory && NativeItemRules.CanEquipInEmpty(player, held.State, slot))
+            return Send(Move(held, new() { Location = PlayerItemLocation.Equipment, Slot = (uint)slot }));
+        // ChangeTwoHandItem always equips the left hand. The host parks displaced items in the inventory, or refuses
+        // when there is no room; the cursor lifts the one native leaves held.
         var bodySlot = location == NativeItemRules.LocTwoHand ? NativeInvSlots.HandLeft : slot;
-        var command = new Command {
-            AutoEquipItemRequested = new AutoEquipItemRequested { Item = held.Reference, EquipmentSlot = (uint)bodySlot },
-        };
-        return Send(command, DisplacedByEquip(player, held.State, slot, location)?.Identity);
+        return Send(AutoEquip(held, bodySlot), DisplacedByEquip(player, held.State, slot, location)?.Identity);
     }
+
+    private static Command AutoEquip(NativeLocatedItem held, int bodySlot) => new() {
+        AutoEquipItemRequested = new AutoEquipItemRequested { Item = held.Reference, EquipmentSlot = (uint)bodySlot },
+    };
 
     /** ChangeBodyEquipment, ChangeEquippedItem and ChangeTwoHandItem: the item that ends on the cursor. */
     internal static NativeLocatedItem? DisplacedByEquip(PlayerSnapshot player, ItemStateSnapshot item, int slot, int location)
@@ -106,8 +107,9 @@ internal static class NativeCursorPaste
             // GetPrevItemId for gold looks only at the target cell.
             var cell = layout.Occupants[target];
             overlapped = cell == heldIndex ? -1 : cell;
+            // The host merges gold dropped on gold up to MaxGold; a remainder stays in the held pile's cell.
             if (overlapped >= 0 && player.Inventory[overlapped].State is { } pile && NativeItemRules.IsGold(pile))
-                return NativePastePlan.Gap("Combining gold piles has no host command.");
+                return heldIndex >= 0 ? Send(Move(held, destination)) : NativePastePlan.Ignored;
         } else {
             overlapped = -1;
             for (var y = 0; y < height; y++)

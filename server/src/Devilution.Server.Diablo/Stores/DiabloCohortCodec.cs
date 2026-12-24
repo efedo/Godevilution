@@ -587,8 +587,10 @@ public sealed partial class DiabloCohortCodec
     }
 
     private static bool IsOptionalStoreField(Type type, string name)
-        => type == typeof(DiabloStoreCatalogState) && name == nameof(DiabloStoreCatalogState.PersonalStocks)
-            || type == typeof(StorePlayerSnapshot) && name == nameof(StorePlayerSnapshot.ActiveStoreOpeningSequence);
+        => type == typeof(DiabloStoreCatalogState) && name is nameof(DiabloStoreCatalogState.PersonalStocks)
+                or nameof(DiabloStoreCatalogState.PremiumStocks)
+            || type == typeof(StorePlayerSnapshot) && name is nameof(StorePlayerSnapshot.ActiveStoreOpeningSequence)
+                or nameof(StorePlayerSnapshot.StoreLookPaid);
 
     private static bool IsOptionalDiabloEndingField(Type type, string name)
         => type == typeof(DiabloCohortState) && name == nameof(DiabloCohortState.NativeDiabloEndingTick);

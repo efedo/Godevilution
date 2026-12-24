@@ -1276,6 +1276,29 @@ public partial class AuthoritativeCathedralItemRuntime
 
     internal AuthoritativeCathedralItemContentBinding GetContentBinding(int nativeItemIndex) => GetBinding(nativeItemIndex);
 
+    /** Wirt's and premium rows use the one binding rule every other item path uses (GetBinding). */
+    internal AuthoritativeCathedralItemContentBinding GetVendorContentBinding(int nativeItemIndex) => GetBinding(nativeItemIndex);
+
+    /**
+     * Wirt's and Griswold's premium rows reach item levels a floor-scoped profile never binds. Any available row
+     * resolves through the same validated native content, so such an item can be carried, dropped, restored and
+     * picked up anywhere. Floor generation chooses rows from the item catalog, not from bindings, so this admits
+     * no new drops; before vendor stock no path could reach such a row without throwing.
+     */
+    private AuthoritativeCathedralItemContentBinding? ResolveAvailableContentBinding(int nativeItemIndex)
+    {
+        var native = profile.ItemCatalog.Items.SingleOrDefault(item => item.NativeItemIndex == nativeItemIndex);
+        if (contentItems is null || native is not { Available: true }) return null;
+        var spell = native.SpellId == 0 ? 0 : profile.NativeSpellBindings?.GetValueOrDefault(native.SpellId, -1) ?? -1;
+        var candidates = contentItems.Definitions.Where(item => item.NativeItemIndex == nativeItemIndex
+            && AuthoritativeCathedralNativePopulationBuilder.MatchesNativeItemDefinition(native, item, spell,
+                includeNativeDepthItems: true)).ToArray();
+        if (candidates.Length != 1) return null;
+        var match = candidates[0];
+        return new(nativeItemIndex, match.ItemId, match.StableSymbol, match.InventoryWidth,
+            match.InventoryHeight, match.SpellSourceKind, match.ItemActionKind);
+    }
+
     /** Fixed Witch rows in older floor-scoped profiles used their dropping row's stable identity. */
     internal AuthoritativeCathedralItemContentBinding GetContentBinding(int nativeItemIndex, uint stableItemId)
     {
@@ -1336,6 +1359,7 @@ public partial class AuthoritativeCathedralItemRuntime
                 }
             }
         }
+        if (ResolveAvailableContentBinding(nativeItemIndex) is { } available) return available;
         throw new InvalidDataException($"Native item {nativeItemIndex} has no explicit stable content binding.");
     }
 

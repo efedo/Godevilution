@@ -13,9 +13,9 @@ public sealed partial class DiabloSimulation
         state.ValidateShape();
         sourceOptions = PrepareNativeProgressionCohortOptions(sourceOptions, state);
         state = AddMissingTownWarpRoutes(sourceOptions, state);
-        if (state.Stores.Any(store => store.PersonalStocks is { Count: > 0 })
+        if (state.Stores.Any(store => store.PersonalStocks is { Count: > 0 } || store.PremiumStocks is { Count: > 0 })
             && sourceOptions.NativeCathedralItems is null)
-            throw new InvalidDataException("Native Witch stock requires native item content.");
+            throw new InvalidDataException("Native vendor stock requires native item content.");
         if (state.FormatVersion >= DiabloCohortState.NativeCombatFormatVersion
             && sourceOptions.NativePopulationPolicy is null)
             throw new InvalidDataException("Native combat cohorts require the exact populated level owner.");
@@ -838,6 +838,7 @@ public sealed partial class DiabloSimulation
             : snapshot.EntityId;
         player.ActiveStoreId = snapshot.ActiveStoreId;
         player.RecordStoreSessionOpening(snapshot.ActiveStoreOpeningSequence);
+        player.RestoreStoreLookPaid(snapshot.StoreLookPaid);
         player.RestoreNativeMana(snapshot.Mana, snapshot.ManaMaximum);
         player.RestoreNativeResourceBases(snapshot.NativeLifeBase, snapshot.NativeManaBase);
         player.FullyExploredLevelIds.UnionWith(snapshot.FullyExploredLevelIds ?? []);
@@ -910,6 +911,7 @@ public sealed partial class DiabloSimulation
             || snapshot.BaseLifeMaximum < 0
             || snapshot.BaseManaMaximum < 0
             || (snapshot.ActiveStoreId is null && snapshot.ActiveStoreOpeningSequence != 0)
+            || (snapshot.ActiveStoreId is null && snapshot.StoreLookPaid)
             || snapshot.NativeLifeBase.HasValue != snapshot.NativeManaBase.HasValue
             || snapshot.NativeLifeBase is < -(2000 << 6) || snapshot.NativeLifeBase > snapshot.BaseLifeMaximum
             || snapshot.NativeManaBase is < -(2000 << 6) || snapshot.NativeManaBase > snapshot.BaseManaMaximum)
@@ -1041,6 +1043,7 @@ public sealed partial class DiabloSimulation
         return expected.Gold == actual.Gold
             && expected.ActiveStoreId == actual.ActiveStoreId
             && expected.ActiveStoreOpeningSequence == actual.ActiveStoreOpeningSequence
+            && expected.StoreLookPaid == actual.StoreLookPaid
             && expected.Experience == actual.Experience
             && expected.Life == actual.Life
             && expected.Mana == actual.Mana
@@ -1537,6 +1540,7 @@ public sealed partial class DiabloSimulation
             player.InventoryGrid.ToArray(),
             player.Belt.Select(CloneBeltItem).ToArray()) {
             ActiveStoreOpeningSequence = player.ActiveStoreOpeningSequence,
+            StoreLookPaid = player.StoreLookPaid,
             PositionX = player.PositionX,
             PositionY = player.PositionY,
             LifeMaximum = player.LifeMaximum,

@@ -9,6 +9,11 @@ public sealed partial class StoreCatalog
 
     internal bool HasPersonalStock(uint storeId, uint playerId) => personalStocks.ContainsKey((storeId, playerId));
 
+    internal DiabloPersonalStoreState? GetPersonalStock(uint storeId, uint playerId)
+        => personalStocks.TryGetValue((storeId, playerId), out var stock)
+            ? stock.State with { Items = stock.State.Items.Select(CloneStoreItem).ToArray() }
+            : null;
+
     internal void SetPersonalStock(uint storeId, DiabloPersonalStoreState state)
     {
         if (!stores.ContainsKey(storeId)) throw new InvalidDataException("Personal stock requires a registered store.");
@@ -38,10 +43,13 @@ public sealed partial class StoreCatalog
         var result = new Dictionary<(uint StoreId, uint PlayerId), PersonalStock>();
         foreach (var store in states) {
             if (store?.PersonalStocks is not { } stocks) continue;
-            if (!roles.TryGetValue(store.StoreId, out var role) || role != AuthoritativeStoreRole.Witch)
+            if (!roles.TryGetValue(store.StoreId, out var role) || role is not (AuthoritativeStoreRole.Witch or AuthoritativeStoreRole.Wirt))
                 throw new InvalidDataException("Personal Witch stock has an invalid vendor.");
             foreach (var stock in stocks) {
-                if (stock is null || stock.PlayerEntityId == 0 || stock.GenerationLevel is < 6 or > 16
+                if (role == AuthoritativeStoreRole.Wirt) {
+                    if (!IsValidNativeBoyStock(stock))
+                        throw new InvalidDataException("Invalid retained native Wirt stock.");
+                } else if (stock is null || stock.PlayerEntityId == 0 || stock.GenerationLevel is < 6 or > 16
                     || stock.Items is null || stock.Items.Count is < 3 or > 17
                     || stock.Items.Any(item => item is null || item.State is null || item.StoreSlot >= 17 || item.Price != item.State.IdentifiedValue
                         || item.State.Deleted || item.State.ItemType is not (0 or 10)
@@ -59,4 +67,13 @@ public sealed partial class StoreCatalog
         }
         return result;
     }
+
+    /** Native SpawnBoy state: boyItemLevel and at most one offer, priced at its value plus half. */
+    private static bool IsValidNativeBoyStock(DiabloPersonalStoreState? stock)
+        => stock is { PlayerEntityId: not 0, GenerationLevel: >= 0 and <= 25, Items: { Count: <= 1 } items }
+            && items.All(item => item is { StoreSlot: 0, State: { } state }
+                && !state.Deleted && state.ItemType is not (0 or 10 or 11)
+                && state.IdentifiedValue is >= 0 and <= AuthoritativeCathedralThemeItemGenerator.MaxBoyValue
+                && item.Price == checked((uint)(state.IdentifiedValue + state.IdentifiedValue / 2))
+                && (state.CreateInfo & AuthoritativeCathedralThemeItemGenerator.CreateFlagBoy) != 0);
 }

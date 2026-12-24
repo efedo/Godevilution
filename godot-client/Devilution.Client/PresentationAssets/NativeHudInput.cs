@@ -34,6 +34,13 @@ internal static class NativeHudInput
 
     internal static bool BeltPressUsesItem(bool nativeHud) => !nativeHud;
 
+    /**
+     * UseInvItem returns at once while the cursor carries an item, so a belt key never uses an item, least of all the
+     * belt item lifted onto the Classic cursor, which the host still keeps in its slot until it is placed.
+     */
+    internal static bool BeltKeyBlockedByCursor(NativeLocatedItem? classicHeld, PlayerSnapshot? player)
+        => classicHeld is not null || player?.HeldItem is not null;
+
     internal static PlayerItemReference? BeltTransferSource(PlayerSnapshot player, PlayerItemReference? selected, uint destination)
         => selected is not null && player.HeldItem is null && destination < 8
             && !(selected.Location == PlayerItemLocation.Belt && selected.Slot == destination)

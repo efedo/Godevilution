@@ -600,6 +600,13 @@ public sealed record DiabloStoreState(uint StoreId, IReadOnlyList<StoreItem> Ite
 
     /** Recomputed presentation hint; omitted from persistence snapshots. */
     public DiabloStoreQuotes? Quotes { get; init; }
+
+    /** Griswold's premium items for the open Smith; presentation only, the catalog persists them. */
+    public IReadOnlyList<StoreItem>? PremiumItems { get; init; }
+
+    /** Presentation only: Wirt has an item, withheld from Items until this visit's look is paid. */
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ItemWithheld { get; init; }
 }
 
 /** Persisted origin for one runtime-generated set-piece object group. */
@@ -748,6 +755,7 @@ public sealed partial class DiabloSimulation
             player.InventoryGrid.ToArray(),
             player.Belt.ToArray()) {
             ActiveStoreOpeningSequence = player.ActiveStoreOpeningSequence,
+            StoreLookPaid = player.StoreLookPaid,
             PositionX = player.PositionX,
             PositionY = player.PositionY,
             LifeMaximum = player.LifeMaximum,
@@ -808,16 +816,22 @@ public sealed partial class DiabloSimulation
         bool includeDoorPersistence)
     {
         ArgumentNullException.ThrowIfNull(player);
+        var withheld = player.ActiveStoreId is uint openId && !includeDoorPersistence
+            && storeCommands.WithholdsBoyItem(player, openId);
         var activeStore = player.ActiveStoreId is uint storeId
             ? new DiabloStoreState(
                 storeId,
-                storeCommands.CaptureStoreItems(player, storeId).ToArray()) {
+                withheld ? [] : storeCommands.CaptureStoreItems(player, storeId).ToArray()) {
+                    ItemWithheld = withheld,
                     Services = includeDoorPersistence
                         ? null
                         : storeCommands.CaptureStoreServices(player),
                     Quotes = includeDoorPersistence
                         ? null
                         : storeCommands.CaptureStoreQuotes(player),
+                    PremiumItems = includeDoorPersistence
+                        ? null
+                        : storeCommands.CapturePremiumItems(player, storeId) is { Count: > 0 } premium ? premium : null,
                 }
             : null;
         foreach (var target in WorldState.CombatTargets.Values)

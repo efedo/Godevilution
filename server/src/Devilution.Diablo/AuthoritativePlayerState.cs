@@ -133,6 +133,10 @@ public sealed record StorePlayerSnapshot(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public ulong ActiveStoreOpeningSequence { get; init; }
 
+    /** Wirt's 50-gold look is paid for the open visit; omitted when false, so older saves and bytes are unchanged. */
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool StoreLookPaid { get; init; }
+
     /** Item currently carried by the native cursor and excluded from inventory totals. */
     public OwnedStoreItem? HeldItem { get; init; }
 
@@ -461,10 +465,33 @@ public sealed partial class AuthoritativePlayerState(
     public uint? ActiveStoreId
     {
         get => storeSession is { IsCurrent: false } ? null : activeStoreId;
-        set { activeStoreId = value; storeSession = null; storeSessionOpeningSequence = 0; }
+        set {
+            activeStoreId = value; storeSession = null; storeSessionOpeningSequence = 0;
+            paidLookSession = null; restoredLookPaid = false;
+        }
     }
 
-    internal void BindStoreSession(StoreCatalog.Session? session) => storeSession = session;
+    internal void BindStoreSession(StoreCatalog.Session? session)
+    {
+        storeSession = session;
+        if (session is null) return;
+        if (restoredLookPaid) paidLookSession = session;
+        restoredLookPaid = false;
+    }
+
+    // Wirt's 50-gold look lasts for this visit and ends when the store closes or its stock is replaced. It is saved
+    // with the open store (StorePlayerSnapshot.StoreLookPaid) so a checkpoint replays the purchase live accepted; a
+    // resume that closes the store, as native InitStores does, clears it with the store.
+    private StoreCatalog.Session? paidLookSession;
+    private bool restoredLookPaid;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool StoreLookPaid => storeSession is null
+        ? restoredLookPaid && activeStoreId is not null
+        : paidLookSession is { IsCurrent: true } && ReferenceEquals(paidLookSession, storeSession);
+    internal void RecordStoreLookPaid() => paidLookSession = storeSession;
+
+    /** Restores a saved paid look; it binds with the open store's session. Call after ActiveStoreId. */
+    internal void RestoreStoreLookPaid(bool paid) => restoredLookPaid = paid && activeStoreId is not null;
 
     [System.Text.Json.Serialization.JsonIgnore]
     public ulong ActiveStoreOpeningSequence => ActiveStoreId is null ? 0 : storeSessionOpeningSequence;

@@ -148,9 +148,12 @@ public partial class Main
 
     private bool ClassicMultiplayer => menuFlow.Mode == GameMode.Multiplayer;
 
-    // The roster keeps no attributes; a hero that has never been saved or levelled is still at its class's level-1 values.
+    // The stats recorded at the hero's last save or exit; without them, a hero that has never been saved or levelled
+    // is still at its class's level-1 values, and an older saved hero shows "--".
     private NativeHeroStats? ClassicHeroStats(LocalHeroRoster roster, LocalMenuHero hero)
-        => roster.HasSave(hero) || ClassicHeroLevel(hero) > 1 ? null : NativeHeroSelection.DefaultStats(hero.ClassId);
+        => roster.Stats(hero) is { } stats
+            ? new NativeHeroStats((int)stats.Level, stats.Strength, stats.Magic, stats.Dexterity, stats.Vitality)
+            : roster.HasSave(hero) || ClassicHeroLevel(hero) > 1 ? null : NativeHeroSelection.DefaultStats(hero.ClassId);
 
     private uint ClassicHeroLevel(LocalMenuHero hero)
         => hero.Mode == GameMode.Multiplayer ? menuHostRecipe?.GetHeroLevel(hero) ?? 1 : 1;

@@ -311,7 +311,14 @@ message Command {
 		SortInventoryRequested sort_inventory_requested = 42;
 		DropItemRequested drop_item_requested = 43;
 		TalkToTownerRequested talk_to_towner_requested = 44;
+		// Native vendor block (900+), kept apart from other additions.
+		ViewStoreItemRequested view_store_item_requested = 900;
 	}
+}
+
+// Native BoyEnter "What have you got?": Wirt takes 50 gold to show his item.
+message ViewStoreItemRequested {
+	uint32 store_id = 1;
 }
 
 message MoveRequested {
@@ -406,6 +413,8 @@ message PurchaseRequested {
 	// Required from peers that advertise supports_store_offer_quotes.
 	// Older peers may omit it and use the guarded store/slot purchase path.
 	optional string offer_id = 3;
+	// Buys store_slot from Griswold's premium items (StoreSnapshot.premium_items).
+	bool premium = 900;
 }
 
 message SellItemRequested {
@@ -816,6 +825,10 @@ message StoreSnapshot {
 	StoreServicesSnapshot services = 3;
 	// Informational live-only prices; omitted from persistence snapshots.
 	StoreServiceQuotesSnapshot quotes = 4;
+	// Griswold's premium items in their native slots; empty for other stores and older hosts.
+	repeated StoreItemSnapshot premium_items = 900;
+	// Wirt has an item, withheld from items until this visit's 50-gold look is paid.
+	bool item_withheld = 901;
 }
 
 message StoreItemSnapshot {

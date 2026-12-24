@@ -641,9 +641,18 @@ internal static partial class DiabloProtocolMapper
             snapshot.LevelGeometry.Add(geometry);
         }
         if (source.ActiveStore is not null) {
-            var store = new StoreSnapshot { StoreId = source.ActiveStore.StoreId };
+            var store = new StoreSnapshot { StoreId = source.ActiveStore.StoreId, ItemWithheld = source.ActiveStore.ItemWithheld };
             foreach (var item in source.ActiveStore.Items) {
                 store.Items.Add(new StoreItemSnapshot {
+                    StoreSlot = item.StoreSlot,
+                    ItemSeed = item.ItemSeed,
+                    Price = item.Price,
+                    State = ToProtocolItemState(item.ItemSeed, item.State, spells, spellBooks, items),
+                    OfferId = item.OfferId,
+                });
+            }
+            foreach (var item in source.ActiveStore.PremiumItems ?? []) {
+                store.PremiumItems.Add(new StoreItemSnapshot {
                     StoreSlot = item.StoreSlot,
                     ItemSeed = item.ItemSeed,
                     Price = item.Price,

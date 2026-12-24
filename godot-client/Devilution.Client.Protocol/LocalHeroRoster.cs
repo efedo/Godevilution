@@ -30,6 +30,13 @@ public sealed record LocalMenuHero(Guid Id, string Name, uint ClassId, GameMode 
     }
 }
 
+/** The selhero stat block (SelheroSetStats): character level and base attributes at the hero's last save or exit. */
+public sealed record LocalHeroStats(uint Level, int Strength, int Magic, int Dexterity, int Vitality)
+{
+    internal bool IsValid => Level is >= 1 and <= 50 && Strength is >= 0 and <= 255 && Magic is >= 0 and <= 255
+        && Dexterity is >= 0 and <= 255 && Vitality is >= 0 and <= 255;
+}
+
 internal sealed record MultiplayerRosterAdmission(LocalHeroRoster Roster, LocalMenuHero Hero, string Endpoint)
 {
     internal void VerifyHost(string groupId) => Roster.VerifyHost(Endpoint, groupId);
@@ -44,6 +51,51 @@ public sealed class LocalHeroRoster(string directory)
     private readonly string root = Path.GetFullPath(directory);
 
     private string RosterPath => Path.Combine(root, "heroes.json");
+    // Kept beside heroes.json so the roster's bytes, and older clients reading them, are unchanged.
+    private string StatsPath => Path.Combine(root, "hero-stats.json");
+
+    /** The hero's last recorded stats; null when none were recorded or the side file is unreadable. */
+    public LocalHeroStats? Stats(LocalMenuHero hero)
+        => ReadStats().TryGetValue(hero.Id, out var stats) && stats is { IsValid: true } ? stats : null;
+
+    /** Records the stats shown in the hero list. Best effort: a busy or unwritable side file keeps the old values. */
+    public void RecordStats(LocalMenuHero hero, LocalHeroStats stats)
+    {
+        if (!stats.IsValid) return;
+        try {
+            using var lease = Acquire(StatsPath);
+            var known = Read().Select(entry => entry.Id).ToHashSet();
+            var all = ReadStats().Where(entry => known.Contains(entry.Key)).ToDictionary();
+            if (!known.Contains(hero.Id) || all.TryGetValue(hero.Id, out var current) && current == stats) return;
+            all[hero.Id] = stats;
+            WriteStats(all);
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) {
+        }
+    }
+
+    private Dictionary<Guid, LocalHeroStats> ReadStats()
+    {
+        try {
+            using var file = new FileStream(StatsPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            return JsonSerializer.Deserialize<Dictionary<Guid, LocalHeroStats>>(file) ?? [];
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) {
+            return [];
+        }
+    }
+
+    private void WriteStats(Dictionary<Guid, LocalHeroStats> stats)
+    {
+        var temporary = StatsPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try {
+            using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
+                JsonSerializer.Serialize(file, stats);
+                file.Flush(flushToDisk: true);
+            }
+            File.Move(temporary, StatsPath, overwrite: true);
+        } finally {
+            File.Delete(temporary);
+        }
+    }
 
     public IReadOnlyList<LocalMenuHero> List(GameMode mode)
         => Read().Where(hero => hero.Mode == mode).OrderBy(hero => hero.Name, StringComparer.OrdinalIgnoreCase).ToArray();

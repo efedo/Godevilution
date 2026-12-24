@@ -63,6 +63,18 @@ public sealed class NativeHudReviewTests
     }
 
     [Fact]
+    public void ABeltKeyUsesNothingWhileTheCursorCarriesAnItem()
+    {
+        var player = new PlayerSnapshot { Life = 64 };
+        player.Belt.Add(new BeltItemSnapshot { Slot = 2, State = new() { StableItemId = 22, ItemActionKind = ItemActionKind.RestorePartialLife } });
+        Assert.False(NativeHudInput.BeltKeyBlockedByCursor(null, player));
+        var lifted = new NativeLocatedItem(default, new NativeItemPlace(PlayerItemLocation.Belt, 2), player.Belt[0].State);
+        Assert.True(NativeHudInput.BeltKeyBlockedByCursor(lifted, player));
+        player.HeldItem = new ItemSnapshot { State = new() { StableItemId = 33 } };
+        Assert.True(NativeHudInput.BeltKeyBlockedByCursor(null, player));
+    }
+
+    [Fact]
     public void NativeBeltLeftClickCanSwapAnOccupiedSlotWithoutUsingItsPotion()
     {
         Assert.False(NativeHudInput.BeltPressUsesItem(nativeHud: true));

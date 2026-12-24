@@ -59,6 +59,39 @@ public sealed class AuthoritativeClientAckCharacterizationTests
     }
 
     [Fact]
+    public void AWatchedResultSurvivesALaterResultInTheSameOrANewerAcknowledgement()
+    {
+        static AuthoritativeClientMessage Ack(params CommandResult[] results) => new(Acknowledgement: new CommandAck { Results = { results } });
+        var model = new AuthoritativeClientModel();
+        model.WatchCommandResult(5);
+        Assert.Null(model.TakeWatchedCommandResult());
+        model.Apply(Ack(new CommandResult { ClientSequence = 4, Status = CommandStatus.Accepted }));
+        Assert.Null(model.TakeWatchedCommandResult());
+        model.Apply(Ack(
+            new CommandResult { ClientSequence = 5, Status = CommandStatus.Rejected, RejectReason = CommandRejectReason.InsufficientResources },
+            new CommandResult { ClientSequence = 6, Status = CommandStatus.Accepted }));
+        model.Apply(Ack(new CommandResult { ClientSequence = 7, Status = CommandStatus.Accepted }));
+        Assert.Equal(7UL, model.LastCommandResult!.ClientSequence);
+        var watched = model.TakeWatchedCommandResult();
+        Assert.Equal((5UL, CommandRejectReason.InsufficientResources), (watched!.ClientSequence, watched.RejectReason));
+        Assert.Null(model.TakeWatchedCommandResult());
+
+        // A retried command is followed under its new sequence; its first answer is kept.
+        model.WatchCommandResult(8);
+        model.Apply(new AuthoritativeClientMessage { CommandRetry = new AuthoritativeCommandRetry(8, 8, 9) });
+        model.Apply(Ack(new CommandResult { ClientSequence = 9, Status = CommandStatus.Accepted }));
+        model.Apply(Ack(new CommandResult { ClientSequence = 9, Status = CommandStatus.Duplicate }));
+        var retried = model.TakeWatchedCommandResult()!;
+        Assert.Equal((9UL, CommandStatus.Accepted), (retried.ClientSequence, retried.Status));
+
+        // Stopping the watch ignores a late answer.
+        model.WatchCommandResult(10);
+        model.WatchCommandResult(0);
+        model.Apply(Ack(new CommandResult { ClientSequence = 10, Status = CommandStatus.Rejected }));
+        Assert.Null(model.TakeWatchedCommandResult());
+    }
+
+    [Fact]
     public void NewerCommandResultSurvivesAnOlderAcknowledgement()
     {
         var model = new AuthoritativeClientModel();

@@ -1452,9 +1452,10 @@ public sealed partial class DiabloSimulation
         ArgumentNullException.ThrowIfNull(player);
         player.ConfigureMaximumAttribute(CombatRules.MaximumAttribute);
         if (WorldState.HasNativePopulation) player.EnableNativeResourceBases();
-        // Older checkpoints may predate Witch stock. Capture/status reads must not create it on resume.
-        // Explicit store entry and actual Town transitions still initialize it through their normal paths.
+        // Older checkpoints may predate the native vendor stock. Every configured player, a resumed one included,
+        // creates any missing Witch, Wirt and premium stock here without a refresh; only cohort-candidate reads do not.
+        // Town transitions refresh it as SetupTownStores does.
         if (System.Threading.Volatile.Read(ref cohortCandidateOnly) == 0)
-            storeCommands.EnsureNativeWitchStock(player);
+            storeCommands.EnsureNativeTownStores(player);
     }
 }

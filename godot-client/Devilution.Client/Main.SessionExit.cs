@@ -52,7 +52,18 @@ public partial class Main
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        RecordActiveHeroStats();
         return await heroRoster!.LeaveWithHandoffAsync(hero, active, timeout.Token);
+    }
+
+    /** Keeps the hero list's stat block current: the local player's level and base attributes. */
+    private void RecordActiveHeroStats()
+    {
+        if (activeMenuHero is not { } hero || heroRoster is null || model.Snapshot?.Players.FirstOrDefault() is not { } local
+            || local.Attributes is not { } attributes)
+            return;
+        heroRoster.RecordStats(hero, new(local.CharacterLevel, attributes.Strength?.Base ?? 0, attributes.Magic?.Base ?? 0,
+            attributes.Dexterity?.Base ?? 0, attributes.Vitality?.Base ?? 0));
     }
 
     private async Task PrepareMultiplayerEndingAsync(AuthoritativeClient active)

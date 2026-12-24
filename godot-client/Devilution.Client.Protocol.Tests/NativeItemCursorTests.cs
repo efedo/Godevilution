@@ -137,11 +137,13 @@ public sealed class NativeItemCursorTests
     }
 
     [Fact]
-    public void GoldPastesOnTheTargetCellAndCannotCombineThroughTheHost()
+    public void GoldPastesOnTheTargetCellAndCombinesThroughTheHost()
     {
         var player = AddInventory(AddInventory(AddInventory(Player(), GoldState(1, 100), 0), GoldState(2, 200), 1), PotionState(3), 2);
         var gold = Find(player, 1);
-        Assert.Equal(NativePasteOutcome.Unsupported, NativeCursorPaste.Plan(player, gold, NativeInvSlots.InvFirst + 1).Outcome);
+        var merge = NativeCursorPaste.Plan(player, gold, NativeInvSlots.InvFirst + 1);
+        Assert.Equal(NativePasteOutcome.Send, merge.Outcome);
+        Assert.Equal(1u, merge.Command!.MoveItemRequested.Destination.Slot);
         Assert.Equal(NativePasteOutcome.Send, NativeCursorPaste.Plan(player, gold, NativeInvSlots.InvFirst + 9).Outcome);
         var swap = NativeCursorPaste.Plan(player, gold, NativeInvSlots.InvFirst + 2);
         Assert.Equal(Find(player, 3).Identity, swap.Displaced);
@@ -196,6 +198,35 @@ public sealed class NativeItemCursorTests
         var head = AddInventory(Equip(Player(), Helm(3), NativeInvSlots.Head), Sword(4), 0);
         Assert.Equal(NativePasteOutcome.Unsupported, NativeCursorPaste.Plan(head, Find(head, 3), NativeInvSlots.InvFirst).Outcome);
         Assert.Equal(NativePasteOutcome.Send, NativeCursorPaste.Plan(head, Find(head, 3), NativeInvSlots.InvFirst + 5).Outcome);
+    }
+
+    [Fact]
+    public void TwoHandersAndBeltOrStashItemsEquipThroughTheHostDisplacement()
+    {
+        // ChangeTwoHandItem from a hand: the left hand takes it and the other hand's item ends on the cursor.
+        var right = Equip(Equip(Player(), TwoHander(1), NativeInvSlots.HandRight), Sword(2), NativeInvSlots.HandLeft);
+        var plan = NativeCursorPaste.Plan(right, Find(right, 1), NativeInvSlots.HandLeft);
+        Assert.Equal((PlayerItemLocation.Equipment, 4u), (plan.Command!.AutoEquipItemRequested.Item.Location,
+            plan.Command.AutoEquipItemRequested.EquipmentSlot));
+        Assert.Equal(Find(right, 2).Identity, plan.Displaced);
+        var full = Equip(Equip(Player(), TwoHander(3), NativeInvSlots.HandLeft), Shield(4), NativeInvSlots.HandRight);
+        var back = NativeCursorPaste.Plan(full, Find(full, 3), NativeInvSlots.HandRight);
+        Assert.Equal(4u, back.Command!.AutoEquipItemRequested.EquipmentSlot);
+        Assert.Equal(Find(full, 4).Identity, back.Displaced);
+        var alone = Equip(Player(), TwoHander(5), NativeInvSlots.HandLeft);
+        Assert.Equal(NativePasteOutcome.PutBack, NativeCursorPaste.Plan(alone, Find(alone, 5), NativeInvSlots.HandRight).Outcome);
+
+        // A stash or belt item into an occupied body slot: the host displaces the occupant.
+        var stash = Equip(Stash(Player(), Helm(6), 0, 0), Helm(7), NativeInvSlots.Head);
+        var helm = NativeCursorPaste.Plan(stash, Find(stash, 6), NativeInvSlots.Head);
+        Assert.Equal(PlayerItemLocation.Stash, helm.Command!.AutoEquipItemRequested.Item.Location);
+        Assert.Equal(Find(stash, 7).Identity, helm.Displaced);
+        var belt = Equip(Belt(Player(), Ring(8), 1), Ring(9), NativeInvSlots.RingLeft);
+        var ring = NativeCursorPaste.Plan(belt, Find(belt, 8), NativeInvSlots.RingLeft);
+        Assert.Equal(PlayerItemLocation.Belt, ring.Command!.AutoEquipItemRequested.Item.Location);
+        Assert.Equal(Find(belt, 9).Identity, ring.Displaced);
+        // An empty slot still takes a plain move.
+        Assert.NotNull(NativeCursorPaste.Plan(belt, Find(belt, 8), NativeInvSlots.RingRight).Command!.MoveItemRequested);
     }
 
     [Fact]

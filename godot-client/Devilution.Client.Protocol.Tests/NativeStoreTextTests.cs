@@ -77,7 +77,7 @@ public sealed class NativeStoreTextTests
         Assert.Equal("Talk to Wirt", store.Lines[8].Text);
         Assert.Equal("but it will cost 50 gold", store.Lines[14].Text);
         store.CurrentLine = 18;
-        Assert.Null(store.StoreEnter());
+        Assert.Equal(NativeStoreEffectKind.ViewBoyItem, store.StoreEnter()?.Kind);
         Assert.Equal(NativeTalk.BoyBuy, store.Active);
         Assert.Equal("I have this item for sale:", store.Lines[1].Text);
         Assert.Equal(1500, store.Lines[10].Value);
@@ -86,6 +86,87 @@ public sealed class NativeStoreTextTests
         Assert.Null(store.StoreEnter());
         Assert.Equal(NativeTalk.Confirm, store.Active);
         Assert.Equal("Do we have a deal?", store.Lines[15].Text);
+    }
+
+    [Fact]
+    public void AWithheldItemOpensOnlyOnceTheHostTakesTheFee()
+    {
+        var withheld = new NativeStoreData { Towner = 8, StoreId = 3, StoreReady = true, Gold = 5000, BoyWithheld = true };
+        var store = new NativeStoreText();
+        store.Open(8, withheld);
+        Assert.Equal("but it will cost 50 gold", store.Lines[14].Text);
+        store.CurrentLine = 18;
+        Assert.Equal(NativeStoreEffectKind.ViewBoyItem, store.StoreEnter()?.Kind);
+        Assert.Equal(NativeTalk.Boy, store.Active);
+        Assert.True(store.BoyLookPending);
+        store.SetData(new NativeStoreData { Towner = 8, StoreId = 3, StoreReady = true, Gold = 4950, Boy = Offer(0, 1500) });
+        store.BoyLookAnswered(paid: true);
+        Assert.Equal(NativeTalk.BoyBuy, store.Active);
+        Assert.Equal(1500, store.Lines[10].Value);
+
+        // A refused fee shows the native not-enough-gold page and returns to row 18.
+        var refused = new NativeStoreText();
+        refused.Open(8, withheld);
+        refused.CurrentLine = 18;
+        refused.StoreEnter();
+        refused.BoyLookAnswered(paid: false);
+        Assert.Equal(NativeTalk.NoMoney, refused.Active);
+        Assert.Null(refused.StoreEnter());
+        Assert.Equal((NativeTalk.Boy, 18), (refused.Active, refused.CurrentLine));
+        // A late answer after the page changed does nothing.
+        refused.BoyLookAnswered(paid: true);
+        Assert.Equal(NativeTalk.Boy, refused.Active);
+
+        // No answer (timeout or lost connection) returns to Wirt's menu, never to the not-enough-gold page.
+        var unanswered = new NativeStoreText();
+        unanswered.Open(8, withheld);
+        unanswered.CurrentLine = 18;
+        unanswered.StoreEnter();
+        unanswered.BoyLookUnanswered();
+        Assert.False(unanswered.BoyLookPending);
+        Assert.Equal(NativeTalk.Boy, unanswered.Active);
+        Assert.Equal("but it will cost 50 gold", unanswered.Lines[14].Text);
+        unanswered.BoyLookAnswered(paid: false);
+        Assert.Equal(NativeTalk.Boy, unanswered.Active);
+    }
+
+    [Fact]
+    public void WirtWithoutFiftyGoldShowsTheNativeNoMoneyPageAndChargesNothing()
+    {
+        var store = new NativeStoreText();
+        store.Open(8, new NativeStoreData { Towner = 8, StoreId = 3, StoreReady = true, Gold = 49, Boy = Offer(0, 1500) });
+        store.CurrentLine = 18;
+        Assert.Null(store.StoreEnter());
+        Assert.Equal(NativeTalk.NoMoney, store.Active);
+        Assert.Equal("You do not have enough gold", store.Lines[14].Text);
+        Assert.Null(store.StoreEnter());
+        Assert.Equal(NativeTalk.Boy, store.Active);
+        Assert.Equal(18, store.CurrentLine);
+    }
+
+    [Fact]
+    public void PremiumItemsListBuyAndConfirmAsPremiumPurchases()
+    {
+        var data = Smith(1);
+        var store = OpenSmith(new NativeStoreData {
+            Towner = 0, StoreId = 1, StoreReady = true, Gold = 10_000, RoomForGold = 5000, Vendor = data.Vendor,
+            Premium = Enumerable.Range(0, 6).Select(i => Offer((uint)i, (uint)(1000 + i)) with { OfferId = $"offer{i}" }).ToList(),
+        });
+        store.CurrentLine = 14;
+        Assert.Null(store.StoreEnter());
+        Assert.Equal(NativeTalk.SmithPremiumBuy, store.Active);
+        Assert.Equal("I have these premium items for sale:", store.Lines[1].Text);
+        Assert.Equal(1000, store.Lines[5].Value);
+        Assert.Null(store.StoreEnter());
+        Assert.Equal(NativeTalk.Confirm, store.Active);
+        Assert.Equal("Are you sure you want to buy this item?", store.Lines[15].Text);
+        store.CurrentLine = 18;
+        var effect = store.StoreEnter();
+        Assert.Equal(NativeStoreEffectKind.PurchasePremium, effect?.Kind);
+        Assert.Equal((0U, "offer0"), (effect!.Value.Item!.StoreSlot!.Value, effect.Value.Item.OfferId));
+        Assert.Equal(NativeTalk.SmithPremiumBuy, store.Active);
+        Assert.Null(store.StoreESC());
+        Assert.Equal((NativeTalk.Smith, 14), (store.Active, store.CurrentLine));
     }
 
     [Fact]
@@ -322,12 +403,17 @@ public sealed class NativeStoreTextTests
     }
 
     [Fact]
-    public void PremiumAndRestoreManaCloseTheStoreForTheHost()
+    public void PremiumWithoutItemsKeepsTheSmithMenuAndRestoreManaClosesTheStoreForTheHost()
     {
+        // StartSmithPremiumBuy with nothing for sale (an older host) stays on the Smith menu's premium row.
         var smith = OpenSmith(Smith(1));
         smith.CurrentLine = 14;
-        Assert.Equal(NativeStoreEffectKind.PremiumUnavailable, smith.StoreEnter()?.Kind);
-        Assert.False(smith.IsOpen);
+        Assert.Null(smith.StoreEnter());
+        Assert.Equal((NativeTalk.Smith, 14), (smith.Active, smith.CurrentLine));
+        var pending = OpenSmith(Smith(1, ready: false));
+        pending.CurrentLine = 14;
+        var open = pending.StoreEnter();
+        Assert.Equal((NativeStoreEffectKind.OpenStore, NativeTalk.SmithPremiumBuy), (open?.Kind, open!.Value.Then));
 
         var witch = new NativeStoreText();
         witch.Open(6, new NativeStoreData { Towner = 6 });

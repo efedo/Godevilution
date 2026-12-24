@@ -60,7 +60,9 @@ public partial class HudPresentation
             Gold = player is null ? 0 : (long)player.Gold + player.StashGold,
             RoomForGold = player is null ? 0 : NativeItemRules.RoomForGold(player),
             Vendor = boy ? [] : vendor,
+            Premium = ready ? NativeStoreLists.Premium(stock, player) : [],
             Boy = boy ? vendor.FirstOrDefault() : null,
+            BoyWithheld = boy && ready && stock!.ItemWithheld,
             Sell = ready ? NativeStoreLists.Sell(stock!, player!) : [],
             Repair = ready ? NativeStoreLists.Repair(stock!, player!) : [],
             Recharge = ready ? NativeStoreLists.Recharge(stock!, player!) : [],
@@ -84,7 +86,10 @@ public partial class HudPresentation
         if (Equals(key, classicStoreKey)) return;
         classicStoreKey = key;
         var data = ClassicStoreData(player, stock);
-        if (classicStorePending != NativeTalk.None && data.StoreReady) {
+        if (classicStore.BoyLookPending && data.Boy is not null) {
+            classicStore.SetData(data);
+            AnswerClassicBoyLook(paid: true);
+        } else if (classicStorePending != NativeTalk.None && data.StoreReady) {
             var page = classicStorePending;
             classicStorePending = NativeTalk.None;
             classicStore.SetData(data);
@@ -93,6 +98,50 @@ public partial class HudPresentation
             classicStore.Refresh(data);
         }
         nativeTownStore!.QueueRedraw();
+    }
+
+    // Native BoyEnter answers at once; the host answers the look by its own command result, matched by sequence in the
+    // model so a later result cannot hide it. Without an answer in time the menu returns, as nothing is known about gold.
+    private const double ClassicBoyLookTimeoutSeconds = 5;
+    private double classicBoyLookDeadline;
+
+    /** Main reports the queued look's sequence, which it also watches in the model; 0 when it could not be sent. */
+    internal void TrackClassicBoyLook(ulong sequence)
+    {
+        classicBoyLookDeadline = sequence == 0 ? 0 : Now() + ClassicBoyLookTimeoutSeconds;
+        if (sequence == 0) UnansweredClassicBoyLook();
+    }
+
+    /** A look refused for gold shows the native not-enough-gold page; any other refusal returns to the menu. */
+    private void ObserveClassicBoyLook(AuthoritativeClientModel model)
+    {
+        if (classicBoyLookDeadline == 0) return;
+        if (!classicStore.BoyLookPending) {
+            classicBoyLookDeadline = 0;
+            model.WatchCommandResult(0);
+            return;
+        }
+        if (model.TakeWatchedCommandResult() is { Status: CommandStatus.Rejected } refused) {
+            if (refused.RejectReason == CommandRejectReason.InsufficientResources) AnswerClassicBoyLook(paid: false);
+            else UnansweredClassicBoyLook();
+        } else if (Now() >= classicBoyLookDeadline) {
+            model.WatchCommandResult(0);
+            UnansweredClassicBoyLook();
+        }
+    }
+
+    private void UnansweredClassicBoyLook()
+    {
+        classicBoyLookDeadline = 0;
+        classicStore.BoyLookUnanswered();
+        nativeTownStore?.QueueRedraw();
+    }
+
+    private void AnswerClassicBoyLook(bool paid)
+    {
+        classicBoyLookDeadline = 0;
+        classicStore.BoyLookAnswered(paid);
+        nativeTownStore?.QueueRedraw();
     }
 
     private void HandleClassicStoreEffect(NativeStoreEffect? effect)
@@ -110,6 +159,13 @@ public partial class HudPresentation
             if (action.Item?.StoreSlot is not { } slot) break;
             if (action.Item.OfferId is { } offer) ClassicPurchaseRequested?.Invoke(nativeStoreId, slot, offer);
             else PurchaseRequested?.Invoke(nativeStoreId, slot);
+            break;
+        case NativeStoreEffectKind.PurchasePremium:
+            if (action.Item?.StoreSlot is { } premiumSlot)
+                ClassicPremiumPurchaseRequested?.Invoke(nativeStoreId, premiumSlot, action.Item.OfferId);
+            break;
+        case NativeStoreEffectKind.ViewBoyItem:
+            ViewStoreItemRequested?.Invoke(nativeStoreId);
             break;
         case NativeStoreEffectKind.Sell when item is not null: SellItemRequested?.Invoke(item); break;
         case NativeStoreEffectKind.Repair when item is not null: RepairItemRequested?.Invoke(item); break;
@@ -129,7 +185,6 @@ public partial class HudPresentation
             PlayNativeTownTopic(speech);
             break;
         case NativeStoreEffectKind.Close:
-        case NativeStoreEffectKind.PremiumUnavailable:
             CloseClassicStore();
             break;
         }

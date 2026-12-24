@@ -688,6 +688,10 @@ public sealed class StoreSimulationExecutor
                     new DiabloSortInventoryIntent(),
                     appliedTick),
                 Command.IntentOneofCase.PurchaseRequested => ExecuteStorePurchase(player, command, appliedTick),
+                Command.IntentOneofCase.ViewStoreItemRequested => ExecuteStoreIntent(
+                    player,
+                    new DiabloViewStoreItemIntent(command.ViewStoreItemRequested.StoreId),
+                    appliedTick),
                 Command.IntentOneofCase.SellItemRequested => ExecuteItemServiceIntent(
                     player,
                     command.SellItemRequested.Item,
@@ -1030,6 +1034,7 @@ public sealed class StoreSimulationExecutor
                 // The host marks a quote-capable peer's omitted quote as invalid.
                 // Only legacy unquoted requests reach the sequence-guarded path.
                 ExpectedOfferId = command.PurchaseRequested.HasOfferId ? command.PurchaseRequested.OfferId : null,
+                Premium = command.PurchaseRequested.Premium,
             }, appliedTick);
     }
 

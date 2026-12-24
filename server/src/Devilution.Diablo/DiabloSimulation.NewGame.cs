@@ -23,6 +23,7 @@ public sealed partial class DiabloSimulation
             FacingDirection = destination.FacingDirection,
             ActiveStoreId = null,
             ActiveStoreOpeningSequence = 0,
+            StoreLookPaid = false,
             StashOpen = false,
             HeldItem = null,
             CurrentAction = null,

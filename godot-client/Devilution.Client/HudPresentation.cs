@@ -140,6 +140,10 @@ public partial class HudPresentation : CanvasLayer
     public event Action<uint, uint>? PurchaseRequested;
     /** A Classic purchase with the offer id captured when the row was chosen. */
     public event Action<uint, uint, string>? ClassicPurchaseRequested;
+    /** A Classic purchase from Griswold's premium items (SmithBuyPItem). */
+    public event Action<uint, uint, string?>? ClassicPremiumPurchaseRequested;
+    /** Wirt's "What have you got?": the host takes the 50 gold look fee. */
+    public event Action<uint>? ViewStoreItemRequested;
     public event Action<PlayerItemReference>? SellItemRequested;
     public event Action<PlayerItemReference>? RepairItemRequested;
     public event Action<PlayerItemReference>? RechargeItemRequested;
@@ -319,7 +323,8 @@ public partial class HudPresentation : CanvasLayer
 
     internal bool UseBoundBeltSlot(uint slot)
         => !OptionsOpen && GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit)
-            && (HasNativeHud ? UseNativeBeltSlot(slot) : SubmitCombatBeltConsumable(slot));
+            && (NativeHudInput.BeltKeyBlockedByCursor(classicCursor.Held, currentPlayer)
+                || (HasNativeHud ? UseNativeBeltSlot(slot) : SubmitCombatBeltConsumable(slot)));
 
     private bool SubmitCombatBeltConsumable(uint slot)
     {
@@ -523,6 +528,7 @@ public partial class HudPresentation : CanvasLayer
             victory.Visible = false;
         }
 
+        ObserveClassicBoyLook(model);
         if (commandChanges.ShouldUpdate(commandFeedback.IsVisibleInTree(), model.LastCommandResult))
             commandFeedback.Text = FormatCommandResult(model.LastCommandResult);
         if (diagnostics.IsVisibleInTree()) diagnostics.Text = FormatDiagnostics(model, client);

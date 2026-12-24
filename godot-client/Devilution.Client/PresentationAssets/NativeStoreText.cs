@@ -44,7 +44,12 @@ internal sealed class NativeStoreData
     internal long Gold { get; init; }
     internal int RoomForGold { get; init; }
     internal IReadOnlyList<NativeStoreItem> Vendor { get; init; } = [];
+    /** Griswold's premium items; empty when the host has none. */
+    internal IReadOnlyList<NativeStoreItem> Premium { get; init; } = [];
     internal NativeStoreItem? Boy { get; init; }
+    /** Wirt has an item the host shows only after the 50-gold look is paid. */
+    internal bool BoyWithheld { get; init; }
+    internal bool BoyHasItem => Boy is not null || BoyWithheld;
     internal IReadOnlyList<NativeStoreItem> Sell { get; init; } = [];
     internal IReadOnlyList<NativeStoreItem> Repair { get; init; } = [];
     internal IReadOnlyList<NativeStoreItem> Recharge { get; init; } = [];
@@ -57,7 +62,7 @@ internal sealed class NativeStoreData
     internal Func<ItemStateSnapshot, bool> CanPlace { get; init; } = _ => true;
 }
 
-internal enum NativeStoreEffectKind { OpenStore, Purchase, Sell, Repair, Recharge, Identify, RefillMana, OpenStash, Speech, Close, PremiumUnavailable }
+internal enum NativeStoreEffectKind { OpenStore, Purchase, PurchasePremium, ViewBoyItem, Sell, Repair, Recharge, Identify, RefillMana, OpenStash, Speech, Close }
 
 /** A host command or presentation change requested by StoreEnter or StoreESC. */
 internal readonly record struct NativeStoreEffect(NativeStoreEffectKind Kind, NativeStoreItem? Item = null,
@@ -72,6 +77,8 @@ internal sealed class NativeStoreText
 {
     internal const int NumStoreLines = 104, PaddingTop = 32, SmallLineHeight = 12, TextHeight = 12, BackButtonLine = 22;
     internal const int MaxSellItems = 48;
+    /** BoyEnter: what Wirt charges to show his item. */
+    internal const uint BoyViewFee = 50;
     internal static readonly string[] TownerNames = ["Griswold", "Pepin", "", "Ogden", "Cain", "Farnham", "Adria", "Gillian", "Wirt"];
 
     private readonly NativeStoreLine[] lines = new NativeStoreLine[NumStoreLines];
@@ -116,11 +123,13 @@ internal sealed class NativeStoreText
     {
         townerId = towner;
         data = value;
+        BoyLookPending = false;
         StartStore(ForTowner(towner));
     }
 
     internal void Close()
     {
+        BoyLookPending = false;
         Active = NativeTalk.None;
         ClearSText(0, NumStoreLines);
     }
@@ -140,13 +149,15 @@ internal sealed class NativeStoreText
         case NativeTalk.SmithBuy:
         case NativeTalk.WitchBuy:
         case NativeTalk.HealerBuy:
-            if (data.Vendor.Count == 0) {
+        case NativeTalk.SmithPremiumBuy:
+            var offers = VendorItems(Active);
+            if (offers.Count == 0) {
                 StoreESC();
                 return;
             }
-            NumTextLines = Math.Max(data.Vendor.Count - 4, 0);
+            NumTextLines = Math.Max(offers.Count - 4, 0);
             ScrollPos = Math.Min(ScrollPos, NumTextLines);
-            ScrollVendorStore(data.Vendor, data.Vendor.Count, ScrollPos);
+            ScrollVendorStore(offers, offers.Count, ScrollPos);
             break;
         case NativeTalk.SmithSell:
         case NativeTalk.SmithRepair:
@@ -309,17 +320,21 @@ internal sealed class NativeStoreText
         CurrentItemIndex = 20;
     }
 
-    private void StartVendorBuy(string title)
+    private IReadOnlyList<NativeStoreItem> VendorItems(NativeTalk page) => page == NativeTalk.SmithPremiumBuy ? data.Premium : data.Vendor;
+
+    /** StartSmithBuy, StartSmithPremiumBuy, StartWitchBuy and StartHealerBuy. */
+    private void StartVendorBuy(string title, IReadOnlyList<NativeStoreItem>? offers = null)
     {
+        offers ??= data.Vendor;
         IsTextFullSize = true;
         HasScrollbar = true;
         ScrollPos = 0;
         RenderGold = true;
         AddSText(20, 1, title, NativeUiFlags.ColorWhitegold, false);
         AddSLine(3);
-        ScrollVendorStore(data.Vendor, data.Vendor.Count, ScrollPos);
+        ScrollVendorStore(offers, offers.Count, ScrollPos);
         AddItemListBackButton();
-        CurrentItemIndex = data.Vendor.Count;
+        CurrentItemIndex = offers.Count;
         NumTextLines = Math.Max(CurrentItemIndex - 4, 0);
     }
 
@@ -409,7 +424,7 @@ internal sealed class NativeStoreText
         HasScrollbar = false;
         AddSText(0, 2, "Wirt the Peg-legged boy", NativeUiFlags.ColorWhitegold | NativeUiFlags.AlignCenter, false);
         AddSLine(5);
-        if (data.Boy is not null) {
+        if (data.BoyHasItem) {
             AddSText(0, 8, "Talk to Wirt", NativeUiFlags.ColorBlue | NativeUiFlags.AlignCenter, true);
             AddSText(0, 12, "I have something for sale,", NativeUiFlags.ColorWhitegold | NativeUiFlags.AlignCenter, false);
             AddSText(0, 14, "but it will cost 50 gold", NativeUiFlags.ColorWhitegold | NativeUiFlags.AlignCenter, false);
@@ -538,6 +553,15 @@ internal sealed class NativeStoreText
                 return;
             }
             StartVendorBuy("I have these items for sale:");
+            break;
+        case NativeTalk.SmithPremiumBuy:
+            // StartSmithPremiumBuy: with nothing for sale the Smith menu stays, on its premium row.
+            if (data.Premium.Count == 0) {
+                StartStore(NativeTalk.Smith);
+                CurrentLine = 14;
+                return;
+            }
+            StartVendorBuy("I have these premium items for sale:", data.Premium);
             break;
         case NativeTalk.SmithSell: StartPlayerList(data.Sell, "You have nothing I want.", "Which item is for sale?"); break;
         case NativeTalk.SmithRepair: StartPlayerList(data.Repair, "You have nothing to repair.", "Repair which item?"); break;
@@ -686,6 +710,7 @@ internal sealed class NativeStoreText
         case NativeTalk.SmithBuy:
         case NativeTalk.WitchBuy:
         case NativeTalk.HealerBuy:
+        case NativeTalk.SmithPremiumBuy:
             return VendorBuyEnter();
         case NativeTalk.SmithSell:
         case NativeTalk.WitchSell:
@@ -755,10 +780,7 @@ internal sealed class NativeStoreText
         switch (CurrentLine) {
         case 10: return StartGossip(NativeTalk.Smith, 0);
         case 12: return StartVendorPage(NativeTalk.SmithBuy);
-        case 14:
-            // The server-backed client has no premium store command and closes the store.
-            Active = NativeTalk.None;
-            return new(NativeStoreEffectKind.PremiumUnavailable);
+        case 14: return StartVendorPage(NativeTalk.SmithPremiumBuy);
         case 16: return StartVendorPage(NativeTalk.SmithSell);
         case 18: return StartVendorPage(NativeTalk.SmithRepair);
         case 20:
@@ -795,6 +817,7 @@ internal sealed class NativeStoreText
 
     private static int BackLine(NativeTalk page) => page switch {
         NativeTalk.SmithBuy => 12,
+        NativeTalk.SmithPremiumBuy => 14,
         NativeTalk.SmithSell => 16,
         NativeTalk.SmithRepair => 18,
         NativeTalk.WitchBuy => 14,
@@ -813,7 +836,8 @@ internal sealed class NativeStoreText
         OldLine = CurrentLine;
         OldScrollPos = ScrollPos;
         OldActive = Active;
-        var items = Active is NativeTalk.SmithBuy or NativeTalk.WitchBuy or NativeTalk.HealerBuy ? data.Vendor : PlayerItems(Active);
+        var items = Active is NativeTalk.SmithBuy or NativeTalk.WitchBuy or NativeTalk.HealerBuy or NativeTalk.SmithPremiumBuy
+            ? VendorItems(Active) : PlayerItems(Active);
         var index = SelectedIndex(CurrentLine, ScrollPos);
         if (index < 0 || index >= items.Count) return false;
         item = items[index];
@@ -872,16 +896,54 @@ internal sealed class NativeStoreText
 
     private NativeStoreEffect? BoyEnter()
     {
-        if (data.Boy is not null && CurrentLine == 18) {
-            // The server-backed client does not charge the 50 gold to look.
+        if (data.BoyHasItem && CurrentLine == 18) {
+            // BoyEnter: PlayerCanAfford(50), then the host takes the 50 gold (TakePlrsMoney) for the look.
+            if (!PlayerCanAfford(BoyViewFee)) {
+                BoyNoMoney();
+                return null;
+            }
+            // The host shows the item once it has taken the fee; BoyLookAnswered then opens the page.
+            if (data.BoyWithheld) {
+                BoyLookPending = true;
+                return new(NativeStoreEffectKind.ViewBoyItem);
+            }
             StartStore(NativeTalk.BoyBuy);
-            return null;
+            return new(NativeStoreEffectKind.ViewBoyItem);
         }
-        if (CurrentLine != 8 && data.Boy is not null || CurrentLine != 12 && data.Boy is null) {
+        if (CurrentLine != 8 && data.BoyHasItem || CurrentLine != 12 && !data.BoyHasItem) {
             Active = NativeTalk.None;
             return new(NativeStoreEffectKind.Close);
         }
         return StartGossip(NativeTalk.Boy, 8);
+    }
+
+    /** A look sent to the host and not yet answered. */
+    internal bool BoyLookPending { get; private set; }
+
+    /** The host took the fee (the item is now in the data) or refused it (the native not-enough-gold page). */
+    internal void BoyLookAnswered(bool paid)
+    {
+        if (!BoyLookPending) return;
+        BoyLookPending = false;
+        if (Active != NativeTalk.Boy) return;
+        if (paid && data.Boy is not null) StartStore(NativeTalk.BoyBuy);
+        else BoyNoMoney();
+    }
+
+    /** No answer came (a lost connection or a timeout): back to Wirt's menu, without claiming the gold was short. */
+    internal void BoyLookUnanswered()
+    {
+        if (!BoyLookPending) return;
+        BoyLookPending = false;
+        if (Active == NativeTalk.Boy) StartStore(NativeTalk.Boy);
+    }
+
+    private void BoyNoMoney()
+    {
+        OldActive = NativeTalk.Boy;
+        OldLine = 18;
+        OldScrollPos = ScrollPos;
+        StartStore(NativeTalk.NoMoney);
     }
 
     private NativeStoreEffect? BoyBuyEnter()
@@ -912,6 +974,7 @@ internal sealed class NativeStoreText
         if (CurrentLine == 18 && tempItem is { } item) {
             var kind = OldActive switch {
                 NativeTalk.SmithBuy or NativeTalk.WitchBuy or NativeTalk.BoyBuy or NativeTalk.HealerBuy => NativeStoreEffectKind.Purchase,
+                NativeTalk.SmithPremiumBuy => NativeStoreEffectKind.PurchasePremium,
                 NativeTalk.SmithSell or NativeTalk.WitchSell => NativeStoreEffectKind.Sell,
                 NativeTalk.SmithRepair => NativeStoreEffectKind.Repair,
                 NativeTalk.WitchRecharge => NativeStoreEffectKind.Recharge,

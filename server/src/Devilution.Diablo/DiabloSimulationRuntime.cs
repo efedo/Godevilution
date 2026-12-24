@@ -723,7 +723,7 @@ public sealed partial class DiabloSimulation
         state.ConfigureMaximumAttribute(CombatRules.MaximumAttribute);
         runtime.AddParticipant(sessionId, state);
         // This is a genuinely new participant in a restored run, not one from the checkpoint roster.
-        storeCommands.EnsureNativeWitchStock(state);
+        storeCommands.EnsureNativeTownStores(state);
         return 0;
         });
     }

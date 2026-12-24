@@ -376,6 +376,7 @@ public sealed partial class StoreCatalog
     internal void CopyNativePinnedStorePoliciesTo(StoreCatalog destination)
     {
         ArgumentNullException.ThrowIfNull(destination);
+        destination.NativeVendorGameMode = NativeVendorGameMode;
         foreach (var (key, definition) in nativePinnedStoreSlots) {
             if (!destination.nativePinnedStoreSlots.TryAdd(key, definition))
                 throw new InvalidDataException("A cohort store catalog contains duplicate native pinned stock policy.");
@@ -472,6 +473,7 @@ public sealed partial class StoreCatalog
                     .Select(CloneStoreItem)
                     .ToArray()) {
                     PersonalStocks = CapturePersonalStocks(pair.Key),
+                    PremiumStocks = CapturePremiumStocks(pair.Key),
                 })
             .ToArray();
     }
@@ -489,6 +491,7 @@ public sealed partial class StoreCatalog
                 "The store catalog checkpoint does not contain the exact registered store set.");
 
         var restoredPersonal = ValidatePersonalStocks(states);
+        var restoredPremium = ValidatePremiumStocks(states);
         var seenStoreIds = new HashSet<uint>();
         var restoredStocks = new Dictionary<uint, StoreStock>();
         foreach (var state in states) {
@@ -538,6 +541,8 @@ public sealed partial class StoreCatalog
         foreach (var stock in stores.Values) stock.Session.Invalidate();
         personalStocks.Clear();
         foreach (var (key, value) in restoredPersonal) personalStocks.Add(key, value);
+        premiumStocks.Clear();
+        foreach (var (key, value) in restoredPremium) premiumStocks.Add(key, value);
         foreach (var (storeId, stock) in restoredStocks)
             stores[storeId] = stock;
     }

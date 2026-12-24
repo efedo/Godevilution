@@ -392,6 +392,7 @@ public sealed partial class AuthoritativeClientModel
         if (message.CommandRetry is { } retry) {
             if (predictedMoves.Remove(retry.PreviousSequence, out var prediction)) predictedMoves[retry.ClientSequence] = prediction;
             RemapMovementRetry(retry);
+            RemapWatchedCommand(retry);
             RebuildPredictedPosition();
         }
         if (message.Acknowledgement is not null) {
@@ -417,6 +418,7 @@ public sealed partial class AuthoritativeClientModel
                 if (AuthoritativeCommandOutcome.IsAwaitingRetry(result, message.AcknowledgedCommands)) continue;
                 predictedMoves.Remove(result.ClientSequence);
                 ObserveMovementResult(result);
+                ObserveWatchedCommandResult(result);
             }
             RebuildPredictedPosition();
         }

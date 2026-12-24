@@ -48,7 +48,14 @@ public sealed record DiabloPurchaseIntent(uint StoreId, uint StoreSlot) : Diablo
     /** Null preserves trusted/legacy store-slot purchases; present values always require the exact published quote. */
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? ExpectedOfferId { get; init; }
+
+    /** Buys from Griswold's premium items (SmithBuyPItem) instead of his basic stock. */
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Premium { get; init; }
 }
+
+/** Native BoyEnter "What have you got?": Wirt charges 50 gold to show his item. */
+public sealed record DiabloViewStoreItemIntent(uint StoreId) : DiabloStoreIntent;
 
 public sealed record DiabloSellItemIntent(
     DiabloPlayerItemReference? Item,

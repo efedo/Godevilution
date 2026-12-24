@@ -114,7 +114,9 @@ public sealed partial class DiabloStoreCommandProcessor
             DiabloWithdrawStashGoldIntent withdraw => WithdrawStashGold(player, withdraw.Amount),
             DiabloSplitGoldIntent split => SplitGold(player, split),
             DiabloSortInventoryIntent => SortInventory(player),
+            DiabloPurchaseIntent { Premium: true } premium => PurchasePremium(player, premium, appliedTick),
             DiabloPurchaseIntent purchase => Purchase(player, purchase, appliedTick),
+            DiabloViewStoreItemIntent view => ViewStoreItem(player, view),
             DiabloSellItemIntent sale => Sell(player, sale.Item, sale.LegacyInventoryIndex),
             DiabloRepairItemIntent repair => Repair(player, repair),
             DiabloRechargeItemIntent recharge => Recharge(player, recharge),
@@ -180,7 +182,7 @@ public sealed partial class DiabloStoreCommandProcessor
         if (!admission.Succeeded)
             return admission;
 
-        EnsureNativeWitchStock(player);
+        EnsureNativeTownStores(player);
         player.ActiveStoreId = storeId;
         BindStoreSession(player);
         return DiabloIntentResult.Accepted;
@@ -298,7 +300,7 @@ public sealed partial class DiabloStoreCommandProcessor
     {
         // Native LoadGameLevelStores -> SetupTownStores, including a restart within Town.
         if (destinationLevelId == townLevelId)
-            EnsureNativeWitchStock(player, refresh: true);
+            EnsureNativeTownStores(player, refresh: true);
         if (townerGreetings is null
             || sourceLevelId == destinationLevelId
             || destinationLevelId == townLevelId
@@ -444,6 +446,9 @@ public sealed partial class DiabloStoreCommandProcessor
         var item = CaptureStoreItems(player, intent.StoreId).FirstOrDefault(row => row.StoreSlot == intent.StoreSlot);
         if (item is null)
             return DiabloIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
+        // Native BoyBuy is reached only through the paid look.
+        if (WithholdsBoyItem(player, intent.StoreId))
+            return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         if (intent.ExpectedOfferId is { } expected && (expected.Length != 64 || !string.Equals(expected, item.OfferId, StringComparison.Ordinal)))
             return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
         var rejection = rules.ValidatePurchase(item, player.Gold);
@@ -453,6 +458,7 @@ public sealed partial class DiabloStoreCommandProcessor
         if (!TryResolveGoldTopology(player, out var hasGoldTopology))
             return DiabloIntentResult.Rejected(DiabloRuleFailure.Malformed);
         var witchPurchase = IsNativeWitchPurchase(player, intent.StoreId);
+        var boyPurchase = IsNativeBoyPurchase(player, intent.StoreId);
         var hasPinnedStock = catalog.TryGetNativePinnedStoreItem(intent.StoreId, intent.StoreSlot, out var pinnedItem);
         if (witchPurchase && intent.StoreSlot < 3) { hasPinnedStock = true; pinnedItem = item; }
         var nativeBeltSlot = witchPurchase
@@ -519,7 +525,7 @@ public sealed partial class DiabloStoreCommandProcessor
             return DiabloIntentResult.Accepted;
         }
 
-        if (!(witchPurchase ? catalog.RemovePersonalItem(StockStoreId(intent.StoreId), player.EntityId, intent.StoreSlot)
+        if (!(witchPurchase || boyPurchase ? catalog.RemovePersonalItem(StockStoreId(intent.StoreId), player.EntityId, intent.StoreSlot)
                 : catalog.RemoveItem(intent.StoreId, intent.StoreSlot)))
             return DiabloIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
 

@@ -179,6 +179,12 @@ public sealed class NativeStoreListsTests
         var rows = NativeStoreLists.Vendor(stock);
         Assert.Equal([0u, 2], rows.Select(row => row.StoreSlot!.Value).ToArray());
         Assert.Equal([null, "offer-3"], rows.Select(row => row.OfferId).ToArray());
+        // Griswold's premium items come from their own list in the same slot order.
+        Assert.Empty(NativeStoreLists.Premium(stock));
+        stock.PremiumItems.Add(new StoreItemSnapshot { StoreSlot = 5, Price = 50, State = Weapon(5), OfferId = "premium-5" });
+        stock.PremiumItems.Add(new StoreItemSnapshot { StoreSlot = 4, Price = 40, State = Weapon(4) });
+        Assert.Equal([4u, 5], NativeStoreLists.Premium(stock).Select(row => row.StoreSlot!.Value).ToArray());
+        Assert.Equal([0u, 2], NativeStoreLists.Vendor(stock).Select(row => row.StoreSlot!.Value).ToArray());
 
         // The confirmation's purchase carries the chosen row, even after the stock is refreshed.
         var store = new NativeStoreText();
