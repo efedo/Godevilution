@@ -9,6 +9,10 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-24 — Classic gaps, shops and Caves/Hell playtests
+
+Master `009e4a499`. Non-slow suites on the merged tree: Client 4,404, Diablo 4,314 and Server 2,201 passed with 0 failed. The server suite failed two timing tests while all three ran in parallel and passed in full alone; the later one-line new-game fix ran its focused classes. `tools/run-classic-capture.ps1` passed with 36 screens: Adria's menu, stock and recharge pages, Wirt's 50 gold look, Griswold's premium list, a first walk step of 9 ticks against 5 while running, the letterboxed 1280x720 window, Debug zoom at 75% and 200%, and the talk panel and chat log. Earlier runs found the chat log never being built and the belt drawing over the talk panel, both fixed. Windowed `test-godot-native-depth-progression.ps1 -Section Caves` and `-Section Hell` (`-Visible -TickRateHz 200`) passed: a Warrior kill and native draws on each of L9-L12 and L13-L16, return to Town and fresh-host resume. Quests were off and the dungeon runs used the Debug interface. Not run: other classes, Classic in a dungeon, chat between two live clients.
+
 ### 2026-12-20 — Playtest fixes and Run key
 
 Master `2ffb58c67` (play2, play1, play1b, run). Non-slow suites: Client 4,339 and Server 2,179 passed with 0 failed; Diablo 4,273 passed with 4 failed, all `ClassProgressionAdapterDefaultsToItsBoundClassAtTownOrL1` cases expecting the feature set without the new Running flag. The expectation was updated and the class passes 5 of 5. One windowed `tools/run-classic-capture.ps1` run passed with 25 screens, including the six-row Options menu, the ` switch to Debug and back, and the switch over the game menu; Debug draws through the new scaling shader and the Godot log has no shader errors. The captures read the 640x480 root texture, so the Classic letterbox presenter, Debug zoom and Run were not seen on screen.

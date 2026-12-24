@@ -1,7 +1,7 @@
 # Godevilution Working Status and Memory
 
 Native art, sound, music and original menu options are implemented. Native New Game enables the base-game quest campaign by default with setup schema 26, which adds art for every monster the Cathedral quest maps place. Existing multiplayer heroes default to their saved campaign mode.
-Caves and Hell user exit playtests remain open. Test-suite consolidation is done. Quest milestone journeys are tracked in the [work plan](work-plan.md).
+Scripted windowed Caves and Hell playtests pass; the human exit reports remain open. Test-suite consolidation is done. Quest milestone journeys are tracked in the [work plan](work-plan.md).
 
 This file contains current facts, unresolved limits and session memory. It is
 revised in place. Git history preserves superseded versions; do not add archive
@@ -68,7 +68,7 @@ copies, per-run diaries or repeated verification transcripts here.
 - 4.21 — Implemented: native Diablo Adria stock, prices, buy/sell and paid recharge; 360 native cases.
   Purchases bind hydrated offers when supported; legacy peers retain the opening-sequence guard.
   Stairs, warp, Town Portal and death restart refresh stock; host checkpoint resume preserves it and RNG.
-  The normal-launch visual shop check remains open.
+  The visual shop check passed in the 2026-12-23 Classic capture; recharging an actual staff on screen was not shown.
 - Caves/Hell (2.7a–2.7g, 2.8a–2.8f) — Implemented: native profile inputs, generation, population,
   routing/warps, AI, art and lighting through L16; quest-disabled L15 routing opens the gate/pentagram.
 
@@ -156,7 +156,7 @@ Passing a scoped test or adding a schema version does not close a milestone.
 ## Material limits and next decision
 
 - Normal launch builds native profile/art packs from the user archive; the server stays MPQ-free.
-  Caves and Hell exit user playtests and Adria's normal-launch visual shop check remain open.
+  The human Caves and Hell exit reports remain open; their scripted windowed runs pass.
 - Legacy native profiles admit canonical Rogue; class-bound profiles admit
   Warrior/Sorcerer in single-player Normal. Remaining classes, modes,
   difficulties and full campaigns stay open. See item 1.
