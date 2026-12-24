@@ -172,6 +172,7 @@ public partial class HudPresentation
     /** DrawInvBelt: the belt key over each usable item other than gold. */
     private void DrawClassicBeltKeys(CanvasItem canvas)
     {
+        if (talk.Open) return;
         if (classicPainter is null || currentPlayer is not { } player) return;
         var hidden = classicCursor.HiddenPlace;
         foreach (var item in player.Belt) {

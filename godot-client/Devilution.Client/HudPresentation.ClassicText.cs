@@ -48,7 +48,6 @@ public partial class HudPresentation
         };
         classicHelpCanvas.Draw += DrawClassicHelp;
         AddChild(classicHelpCanvas);
-        BuildClassicChat();
     }
 
     /** OpenGoldDrop(invIndex, max) for Classic: the native prompt replaces the Godot field and buttons. */

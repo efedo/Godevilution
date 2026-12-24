@@ -10,6 +10,7 @@ contracts stay in their existing guides.
 
 ## 2026-12-23
 
+- Chat fixes from the live capture: the Classic chat log (L) is built after its painter, so it exists and the send buttons take clicks, and the belt is hidden while the talk panel is open. The Classic capture reports every failed screen in one run.
 - Vendor follow-ups (shops3): a paid Wirt look is saved with the open store (`StorePlayerSnapshot.StoreLookPaid`, omitted when false), so a checkpoint replays the purchase live accepted; vendor rows a floor profile does not bind now drop, restore and pick up on floors through one binding rule; multiplayer premium jewelry is refused even in a catalog restored before vendors are configured; the Classic client waits for the look's own result and returns to Wirt's menu on a timeout.
 - Equip displacement (shops2): a two-handed weapon dropped on either hand lands in the left hand and displaces the other hand (ChangeTwoHandItem), and belt or stash items equip into occupied slots (ChangeEquippedItem); displaced items are planned into the inventory before anything moves, or the move is refused unchanged (replay version 10). Wirt's item stays hidden (`StoreSnapshot.item_withheld`) and unbuyable until the visit's 50-gold look is accepted, charged once per visit; rows above the floor profile's bindings resolve through validated content.
 

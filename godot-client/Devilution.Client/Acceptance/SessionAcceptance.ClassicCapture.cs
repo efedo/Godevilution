@@ -123,14 +123,15 @@ public partial class SessionAcceptance
             GD.Print($"Classic capture skipped {name}: {reason}");
         }
 
-        // An optional screen records its failure and the run recovers; a required one fails the run.
+        // A failed screen is recorded and fails the run at the end, so one run reports every failure. A required screen
+        // without a recovery is one the rest of the run depends on, so it stops the run at once.
         async Task Screen(string name, Func<Task> reach, Func<Task>? recover = null)
         {
             current = name;
             try {
                 await reach();
-            } catch (Exception error) when (!ClassicCapturePlan.IsRequired(ClassicCapturePlan.Screen(name), main.ObservedSupportsMultiplayer)
-                && error is InvalidOperationException) {
+            } catch (Exception error) when (error is InvalidOperationException && (recover is not null
+                || !ClassicCapturePlan.IsRequired(ClassicCapturePlan.Screen(name), main.ObservedSupportsMultiplayer))) {
                 shots.Add(new(name, "Failed", null, null, 0, 0, 0, error.Message));
                 GD.PushWarning($"Classic capture could not reach {name}: {error.Message}");
                 if (recover is not null) await recover();
@@ -425,16 +426,17 @@ public partial class SessionAcceptance
                 Require(runKey != Godot.Key.None, "Run has no keyboard key.");
                 await ClearWorld();
                 var walk = await MeasureClassicStep(main, ClickAt);
-                Require(!walk.Running && walk.Ticks == ClassicCapturePlan.WalkStepTicks,
-                    $"A walk step took {walk.Ticks} ticks (running {walk.Running}); expected {ClassicCapturePlan.WalkStepTicks}.");
+                // Each measured step starts from Stand, where the host adds one tick (native frame -1).
+                Require(!walk.Running && walk.Ticks == ClassicCapturePlan.WalkStepTicks + 1,
+                    $"A walk step took {walk.Ticks} ticks (running {walk.Running}); expected {ClassicCapturePlan.WalkStepTicks + 1}.");
                 GetViewport().GuiReleaseFocus();
                 Input.ParseInputEvent(new InputEventKey { Keycode = runKey, PhysicalKeycode = runKey, Pressed = true });
                 try {
                     await Frames(2);
                     var run = await MeasureClassicStep(main, ClickAt);
-                    Require(run.Running && run.Ticks == ClassicCapturePlan.RunStepTicks,
-                        $"A held-Run step took {run.Ticks} ticks (running {run.Running}); expected {ClassicCapturePlan.RunStepTicks}.");
-                    await Save("run-walk", $"Walk step {walk.Ticks} ticks; held {runKey} step {run.Ticks} ticks.");
+                    Require(run.Running && run.Ticks == ClassicCapturePlan.RunStepTicks + 1,
+                        $"A held-Run step took {run.Ticks} ticks (running {run.Running}); expected {ClassicCapturePlan.RunStepTicks + 1}.");
+                    await Save("run-walk", $"First walk step {walk.Ticks} ticks; held {runKey} step {run.Ticks} ticks.");
                 } finally {
                     Input.ParseInputEvent(new InputEventKey { Keycode = runKey, PhysicalKeycode = runKey, Pressed = false });
                     await Frames(2);
@@ -540,8 +542,8 @@ public partial class SessionAcceptance
                 await Save(name, $"Debug zoom {percent}%.");
             }
             // A failed zoom step stays in Debug, which switch-to-classic needs.
-            await Screen("debug-zoom-75", () => DebugZoom("debug-zoom-75", 75));
-            await Screen("debug-zoom-200", () => DebugZoom("debug-zoom-200", 200));
+            await Screen("debug-zoom-75", () => DebugZoom("debug-zoom-75", 75), () => Task.CompletedTask);
+            await Screen("debug-zoom-200", () => DebugZoom("debug-zoom-200", 200), () => Task.CompletedTask);
             if (!main.ObservedClassicInterface && main.ObservedKey(ClientAction.ZoomReset) is var zoomReset && zoomReset != Godot.Key.None)
                 await Key(zoomReset);
             await Screen("switch-to-classic", async () => {
@@ -659,7 +661,8 @@ public partial class SessionAcceptance
             await LeaveToMainMenu();
             current = "done";
             Summary();
-            Require(ClassicCapturePlan.Passed(shots, main.ObservedSupportsMultiplayer), "A Classic screen failed or a required one was not captured.");
+            Require(ClassicCapturePlan.Passed(shots, main.ObservedSupportsMultiplayer), "A Classic screen failed or a required one was not captured: "
+                + string.Join(" ", shots.Where(shot => shot.Status == "Failed").Select(shot => $"{shot.Name}: {shot.Reason}")));
             GD.Print("Classic capture passed.");
         } catch (Exception error) {
             failure ??= error.Message;
@@ -684,7 +687,9 @@ public partial class SessionAcceptance
         var route = new TownCaptureRoute(snapshot);
         var player = main.TownCapturePlayer;
         (int X, int Y)? target = null;
+        // The route keeps clear of the cows, so they can be unreachable.
         foreach (var resident in snapshot.NativeTownResidents
+            .Where(entry => route.ResidentDistance(player.X, player.Y, entry.PositionX, entry.PositionY) is > 1 and < int.MaxValue)
             .OrderByDescending(entry => NativeDistance(player.X, player.Y, entry.PositionX, entry.PositionY))) {
             for (var steps = 4; steps > 1 && target is null; steps--) {
                 var candidate = route.TowardResident(player.X, player.Y, resident.PositionX, resident.PositionY, steps);
@@ -718,9 +723,15 @@ public partial class SessionAcceptance
     {
         var route = new TownCaptureRoute(main.ObservedSnapshot!);
         bool Visible((int X, int Y) tile) => ClassicTileVisible(main, tile);
-        for (var attempt = 0; attempt < 24; attempt++) {
+        // Adria to Wirt crosses all of Town, so the walk is bounded by standing still rather than by a short waypoint count.
+        (int X, int Y) last = (int.MinValue, int.MinValue);
+        var stalled = 0;
+        for (var attempt = 0; attempt < 120; attempt++) {
             await CaptureSettled(main, $"approaching resident {resident.TownerId}");
             var player = main.TownCapturePlayer;
+            stalled = (player.X, player.Y) == last ? stalled + 1 : 0;
+            last = (player.X, player.Y);
+            Require(stalled < 6, $"The Classic approach to resident {resident.TownerId} stalled at {last}.");
             if (NativeDistance(player.X, player.Y, resident.PositionX, resident.PositionY) <= 1) return;
             (int X, int Y)? next = null;
             for (var steps = 5; steps > 0 && next is null; steps--) {
@@ -731,6 +742,6 @@ public partial class SessionAcceptance
             await click(main.ObservedTileScreenPosition(next!.Value.X, next.Value.Y), MouseButton.Left, true);
             await CaptureSettled(main, $"resident {resident.TownerId} waypoint");
         }
-        throw new InvalidOperationException($"The Classic approach to resident {resident.TownerId} exceeded 24 waypoints.");
+        throw new InvalidOperationException($"The Classic approach to resident {resident.TownerId} exceeded 120 waypoints at {last}.");
     }
 }

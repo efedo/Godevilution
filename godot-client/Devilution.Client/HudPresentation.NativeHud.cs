@@ -98,6 +98,8 @@ public partial class HudPresentation
         InstallNativeHudPages();
         InstallNativeMapAndPointer();
         InstallClassicPanel();
+        // After the panel: the chat log wraps with its painter.
+        BuildClassicChat();
         ApplyNativeUiTheme();
     }
 

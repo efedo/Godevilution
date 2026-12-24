@@ -232,6 +232,8 @@ public partial class HudPresentation
 
     private void RefreshChat()
     {
+        // DrawInvBelt returns while ChatFlag: the talk panel covers the belt.
+        combatBeltQuickUseRow.Visible = !(ClassicInterface && HasNativeHud && talk.Open);
         nativePanel?.QueueRedraw();
         classicOverlay?.QueueRedraw();
         classicChatLogCanvas?.QueueRedraw();
