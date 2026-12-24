@@ -264,6 +264,24 @@ internal static class NativeGameSelection
         return new(elements, list, description, null);
     }
 
+    /** RefreshGameList's update interval, in milliseconds. */
+    internal const ulong RefreshInterval = 5000;
+
+    /**
+     * UiInitGameSelectionList(search): the item of the game named `search` when it is still listed, otherwise the
+     * highlighted index, clamped to the list.
+     */
+    internal static int SelectedItem(IReadOnlyList<int> values, IReadOnlyList<NativeListedGame> games, string? search, int highlighted)
+    {
+        if (search is { Length: > 0 }) {
+            for (var i = 0; i < values.Count; i++) {
+                var game = values[i] - (int)NativeGameAction.Listed;
+                if (game >= 0 && game < games.Count && games[game].Name == search) return i;
+            }
+        }
+        return Math.Max(0, Math.Min(highlighted, values.Count - 1));
+    }
+
     /** selgame_GameSelection_Focus: the unwrapped description of an action or a listed game. */
     internal static string ActionDescription(int value, IReadOnlyList<NativeListedGame> games)
     {

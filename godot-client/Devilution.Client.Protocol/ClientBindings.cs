@@ -17,7 +17,8 @@ public enum ClientAction
     Belt1, Belt2, Belt3, Belt4, Belt5, Belt6, Belt7, Belt8,
     Spell1, Spell2, Spell3, Spell4, Spell5, Spell6, Spell7, Spell8, Spell9, Spell10, Spell11, Spell12, Zoom,
     Pause, PauseAlternate, AutomapType, BrightnessDown, QuickSave, QuickLoad, InterfaceToggle,
-    ZoomIn, ZoomOut, ZoomReset, Run,
+    ZoomIn, ZoomOut, ZoomReset, Run, ChatLog, GameInfo,
+    QuickMessage1, QuickMessage2, QuickMessage3, QuickMessage4, PartyPanel,
 }
 
 public readonly record struct ClientBinding(string? Key, string? Modifier = null)
@@ -69,6 +70,10 @@ public sealed class ClientBindings : IEquatable<ClientBindings>
         // The Debug world zoom has no native counterpart; Classic keeps the native view.
         [ClientAction.ZoomIn] = ClientBinding.None, [ClientAction.ZoomOut] = ClientBinding.None,
         [ClientAction.ZoomReset] = ClientBinding.None,
+        // DevilutionX's ChatLog keymapper action; Debug keeps L for the quest log.
+        [ClientAction.ChatLog] = new("L"),
+        // PartyPanelSideToggle: shows or hides the party portraits when Show Party Information is on.
+        [ClientAction.PartyPanel] = new("Y"),
     }.ToImmutableDictionary();
 
     public static ClientBindings Default { get; } = new(ClientInterface.Debug, ImmutableDictionary<(ClientInputDevice, ClientAction), ClientBinding>.Empty);
@@ -291,5 +296,13 @@ public sealed class ClientBindings : IEquatable<ClientBindings>
         // Godevilution's hold-to-run. T is free in both profiles and in the native keymapper; Shift stays stand-ground,
         // Ctrl the forced walk and Alt the item labels. RightStick (native LeftMouseClick1) is free in Godevilution's pad map.
         yield return Row(ClientAction.Run, "Run (hold)", "T", "RightStick");
+        // DevilutionX keymapper actions ChatLog (L, Classic only) and GameInfo (V).
+        yield return Row(ClientAction.ChatLog, "Chat log");
+        yield return Row(ClientAction.GameInfo, "Game info", "V");
+        // Native QuickMessage1-4 on F9-F12: the default messages, sent to every player.
+        for (var slot = 0; slot < 4; slot++)
+            yield return Row(ClientAction.QuickMessage1 + slot, "Quick message " + (slot + 1), $"F{slot + 9}");
+        // PartyPanelSideToggle (Y, Classic only): Debug has no party portraits.
+        yield return Row(ClientAction.PartyPanel, "Party panel");
     }
 }

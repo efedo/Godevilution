@@ -9,10 +9,22 @@ public partial class Main
     private (string Key, uint Id, CastSourceKind Kind)? readiedPointerSpell;
     // Shift+click on the readied-spell button sets _pRSpell to SpellID::Invalid until a spell is readied again.
     private bool readiedSpellCleared;
+    // A readied level-0 spell (ZeroLevelReadiedSpell): shown greyed, never cast. Human Classic play only.
+    private AuthoritativeSpellSource? zeroLevelReadied;
 
-    /** The readied spell for casting and display; none after the Classic clear. */
+    /** Human play only (Main.NativeHud.cs HumanPlay); false when that part is absent, as for scripted runs. */
+    private bool KeepsZeroLevelSpell()
+    {
+        var human = false;
+        ObserveHumanPlay(ref human);
+        return human;
+    }
+
+    partial void ObserveHumanPlay(ref bool human);
+
+    /** The readied spell for casting and display; none after the Classic clear or while a level-0 spell is readied. */
     private AuthoritativeSpellSource? SelectedSpellSource(IReadOnlyList<AuthoritativeSpellSource> sources)
-        => readiedSpellCleared ? null : AuthoritativeSpellSourceSelector.Select(sources, selectedSpellSourceKey);
+        => readiedSpellCleared || zeroLevelReadied is not null ? null : AuthoritativeSpellSourceSelector.Select(sources, selectedSpellSourceKey);
 
     /** CheckPanelInfo's Shift branch on the spell button: no readied spell. */
     private void ClearReadiedSpell()
@@ -32,6 +44,8 @@ public partial class Main
                 ResolveVisibleCastTargetEntityId(target, player, source.TargetingKind)) });
             return;
         }
+        // CheckSpell refuses a level-0 spell; nothing is cast or attacked.
+        if (zeroLevelReadied is not null) return;
 
         if (BeginCombatTargetAttack(world?.CombatTargetEntityIdAt(target))) return;
         if (!hadReadySpell && CreateCastRequest(target) is { } cast) Queue(new Command { CastRequested = cast });
@@ -41,15 +55,25 @@ public partial class Main
     // Native CalcScrolls/EnsureValidReadiedSpell clears the spell when its last source is spent.
     private AuthoritativeSpellSource? ResolveReadiedPointerSpell(IReadOnlyList<AuthoritativeSpellSource> sources)
     {
-        if (readiedPointerSpell is not { } ready) return null;
+        if (readiedPointerSpell is not { } ready) {
+            zeroLevelReadied = null;
+            return null;
+        }
         AuthoritativeSpellSource? replacement = null;
         for (var i = 0; i < sources.Count; i++) {
             var source = sources[i];
             if (source.SpellId != ready.Id || source.Kind != ready.Kind) continue;
-            if (source.Key == ready.Key) return source;
+            if (source.Key == ready.Key) {
+                zeroLevelReadied = null;
+                return source;
+            }
             replacement ??= source;
         }
-        if (replacement is null)
+        zeroLevelReadied = replacement is null
+            ? ZeroLevelReadiedSpell.Retain(model.Snapshot?.Players.FirstOrDefault(), sources, ready.Id, ready.Kind,
+                ClassicInterface && KeepsZeroLevelSpell())
+            : null;
+        if (replacement is null && zeroLevelReadied is null)
             ReadySpellSource(null, armLeftClick: false);
         return replacement;
     }
@@ -67,6 +91,7 @@ public partial class Main
     private void ReadySpellSource(AuthoritativeSpellSource? source, bool armLeftClick)
     {
         selectedSpellSourceKey = source?.Key;
+        zeroLevelReadied = null;
         if (source is not null) readiedSpellCleared = false;
         readiedPointerSpell = source is null ? null : (source.Key, source.SpellId, source.Kind);
         spellSourceArmed = source is not null && armLeftClick;

@@ -40,6 +40,7 @@ public partial class Main
         heldWalkCadence.Advance(delta);
         if (!Input.IsMouseButtonPressed(MouseButton.Left))
             heldMouseWalk = false;
+        if (UpdateSpeedbookPad()) return;
         if (NativeScreensBlockGameplay || NativeMenuScreenOpen || OptionsOpen || SessionMenuBlocksGameInput
             || hud?.NativeTownStoreVisible == true || client?.IsConnected != true
             || model.Snapshot?.Players.FirstOrDefault() is not { Life: > 0, ActiveStoreId: 0 } player

@@ -14,7 +14,7 @@ public partial class HudPresentation
     private readonly PresentationChangeGate<(RepeatedField<ItemSnapshot>?, RepeatedField<EquippedItemSnapshot>?, PlayerItemReference?)> oilChanges = new();
     private readonly PresentationChangeGate<(uint, RepeatedField<StoreItemSnapshot>?, uint?)> storeChanges = new();
     private readonly PresentationChangeGate<(RepeatedField<StashItemSnapshot>?, bool, uint, uint, int)> stashChanges = new();
-    private readonly PresentationChangeGate<(IReadOnlyList<AuthoritativeSpellSource>, string?, bool)> spellChanges = new();
+    private readonly PresentationChangeGate<(IReadOnlyList<AuthoritativeSpellSource>, string?, bool, AuthoritativeSpellSource?)> spellChanges = new();
     private readonly PresentationChangeGate<(bool, int, int, int, ItemSnapshot?)> inventoryCaptionChanges = new();
     private readonly PresentationChangeGate<(bool, uint, PlayerAttributesSnapshot?)> attributeChanges = new();
     private readonly PresentationChangeGate<(bool, bool, uint, RepeatedField<StatusEffectSnapshot>?)> statusChanges = new();

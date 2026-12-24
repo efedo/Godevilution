@@ -140,7 +140,7 @@ public sealed class NativeHudReviewTests
         var center = painter.PlayerMarkerOrigin(new(100, 100), new(40, 40), new(41, 40), default, walking, default);
         Assert.Equal(new MapPoint(110, 105), center);
         Assert.Equal(new MapPoint(108, 104), painter.PlayerMarkerOrigin(new(100, 100), new(40, 40), new(41, 40), default, walking, walking));
-        painter.DrawPlayerMarker(center, player.FacingDirection, player.EntityId);
+        painter.DrawPlayerMarker(center, player.FacingDirection, NativePlayerIds.Preferred(player.EntityId));
         Assert.Equal(28, strokes.Count);
         Assert.Contains(new NativeMapStroke(new(110, 97), new(110, 97), 145), strokes);
         Assert.Contains(new NativeMapStroke(new(108, 101), new(108, 101), 145), strokes);

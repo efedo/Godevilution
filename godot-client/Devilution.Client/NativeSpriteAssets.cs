@@ -11,6 +11,8 @@ internal sealed class NativeSpriteAssets
     private readonly Dictionary<int, Texture2D> textures = [];
     private readonly Dictionary<(int, int, int, int, int), AtlasTexture> regions = [];
     private readonly HashSet<int> failed = [];
+    private readonly Dictionary<int, byte[]?> indices = [];
+    private readonly Dictionary<(int, int, int, int, int, string), Texture2D?> translated = [];
     public NativeSpriteCatalog? Catalog { get; }
     public string? Hash { get; private set; }
     public uint Level { get; private set; }
@@ -42,7 +44,8 @@ internal sealed class NativeSpriteAssets
         if (!NativeSpriteCatalog.ValidatePng(bytes, atlas)) return Fail();
         using var image = new Image();
         if (image.LoadPngFromBuffer(bytes) != Error.Ok || image.GetWidth() != atlas.Width || image.GetHeight() != atlas.Height) return Fail();
-        texture = NativeWorldAtlasTexture.Bind(image, bytes); textures.Add(id, texture); return true;
+        texture = NativeWorldAtlasTexture.Bind(image, bytes); textures.Add(id, texture);
+        return true;
         bool Fail() { failed.Add(id); Diagnostic = $"Native atlas is missing, corrupt or cannot be uploaded: {path}"; return false; }
     }
     public Texture2D? Icon(NativeSpriteFrame f)
@@ -52,5 +55,38 @@ internal sealed class NativeSpriteAssets
         if (!TryTexture(f.AtlasId, out var texture)) return null;
         result = new AtlasTexture { Atlas = texture, Region = new Rect2(f.X, f.Y, f.Width, f.Height) };
         regions.Add(key, result); return result;
+    }
+
+    /**
+     * The icon redrawn through a translation table and palette (NativeItemTint), cached per palette; null when the
+     * atlas carries no palette indices.
+     */
+    public Texture2D? TranslatedIcon(NativeSpriteFrame f, string paletteId, ReadOnlySpan<byte> translation, ReadOnlySpan<byte> rgb)
+    {
+        var key = (f.AtlasId, f.X, f.Y, f.Width, f.Height, paletteId);
+        if (translated.TryGetValue(key, out var cached)) return cached;
+        Texture2D? result = null;
+        if (TryTexture(f.AtlasId, out var texture) && AtlasIndices(f.AtlasId) is { } atlasIndices
+            && NativeWorldAtlasTexture.Opacity(texture) is { } opacity && translation.Length == 256 && rgb.Length >= 768) {
+            var pixels = NativeItemTint.Translate(atlasIndices, texture.GetWidth(), opacity.IsOpaque, f.X, f.Y, f.Width, f.Height,
+                translation, rgb);
+            result = ImageTexture.CreateFromImage(Image.CreateFromData(f.Width, f.Height, false, Image.Format.Rgba8, pixels));
+        }
+        translated.Add(key, result);
+        return result;
+    }
+
+    // Decoded on the first tinted icon of an atlas only, so atlases never drawn tinted keep no index copy.
+    private byte[]? AtlasIndices(int id)
+    {
+        if (indices.TryGetValue(id, out var cached)) return cached;
+        byte[]? result = null;
+        if (Catalog?.TryGetAtlas(id, out var atlas) == true) {
+            using var file = FileAccess.Open(paths[id], FileAccess.ModeFlags.Read);
+            if (file is not null && file.GetLength() is > 0 and <= NativeSpriteCatalog.MaximumAtlasBytes)
+                result = NativeWorldAtlasIndices.Decode(file.GetBuffer(checked((long)file.GetLength())), atlas.Width, atlas.Height);
+        }
+        indices[id] = result;
+        return result;
     }
 }

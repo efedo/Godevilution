@@ -102,8 +102,35 @@ public partial class HudPresentation
             if (itemCellIcons.TryGetValue(button, out var icon))
                 icon.Position = (button.Size - icon.Size) / 2;
         }
+        ApplyTwoHandedGhost(player);
         nativeInventorySheet.QueueRedraw();
     }
+
+    private TextureRect? twoHandedGhost;
+
+    /** DrawInv's ClxDrawBlended copy of a two-handed weapon in the right-hand slot, one pixel to the left. */
+    private void ApplyTwoHandedGhost(PlayerSnapshot? player)
+    {
+        if ((int)NativeItemTint.RightHandSlot >= nativeEquipmentButtons.Count) return;
+        var right = nativeEquipmentButtons[(int)NativeItemTint.RightHandSlot];
+        if (twoHandedGhost is null) {
+            twoHandedGhost = new TextureRect { Name = "TwoHandedGhost", MouseFilter = Control.MouseFilterEnum.Ignore, ZIndex = 1,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Keep,
+                TextureFilter = CanvasItem.TextureFilterEnum.Nearest, Modulate = new Color(1, 1, 1, 0.5f), Visible = false };
+            right.AddChild(twoHandedGhost);
+        }
+        var texture = NativeIcon(NativeItemTint.TwoHandedGhost(player));
+        twoHandedGhost.Texture = texture;
+        twoHandedGhost.Visible = texture is not null && !TwoHandedGhostLifted();
+        if (texture is not null) {
+            twoHandedGhost.Size = texture.GetSize();
+            twoHandedGhost.Position = (right.Size - twoHandedGhost.Size) / 2 - new Vector2(1, 0);
+        }
+    }
+
+    private bool TwoHandedGhostLifted()
+        => (int)NativeItemTint.LeftHandSlot < nativeEquipmentButtons.Count
+            && ReferenceEquals(classicHiddenButton, nativeEquipmentButtons[(int)NativeItemTint.LeftHandSlot]);
 
     partial void InvalidateNativeInventoryIcons()
     {

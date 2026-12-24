@@ -489,6 +489,8 @@ public partial class Main : Node2D
 
     private void ProcessFrame(double delta)
     {
+        UpdateChat();
+        RefreshClassicGameList();
         if (localSessionWarning is not null && client?.IsConnected == true) {
             bookmarkRetrySeconds += delta;
             if (bookmarkRetrySeconds >= 5) {
@@ -585,8 +587,8 @@ public partial class Main : Node2D
                 : routeTravel.Status);
         var spellSources = frameSpellSources.GetSources(model.Snapshot);
         var selectedSpell = ResolveReadiedPointerSpell(spellSources) ?? SelectedSpellSource(spellSources);
-        selectedSpellSourceKey = selectedSpell?.Key;
-        hud?.SetSpellSources(spellSources, selectedSpellSourceKey);
+        selectedSpellSourceKey = (selectedSpell ?? zeroLevelReadied)?.Key;
+        hud?.SetSpellSources(spellSources, selectedSpellSourceKey, zeroLevelReadied);
         hud?.Apply(model, client, connectionTask, world?.ActiveNativeDungeonPalette);
         world?.UpdateNativeTownerQuestPose(hud?.NativeQuestTextOpen == true);
         hud?.SetSessionWarning(localSessionWarning);

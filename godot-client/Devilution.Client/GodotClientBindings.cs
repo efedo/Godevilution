@@ -13,6 +13,75 @@ internal sealed class GodotClientBindings
     private readonly Dictionary<(int, PadInput), ClientAction> pressedPadActions = new();
     private int device = -1;
     private bool physicalToggle;
+    // While the talk panel is open nothing reads as held (keymapper.cpp KeymapperPress returns while ChatFlag, and
+    // InGameMenu stops pad movement). Keys, pad buttons and the stick still down when it closes stay latched until
+    // they are released, so typing never turns into walking, running or standing ground.
+    private bool suspended;
+    private readonly HashSet<Key> latchedKeys = [];
+    private bool stickLatched;
+    private const float StickDeadZone = 0.4f;
+
+    /** The talk panel opened: every held binding, Shift and the stick read as released. */
+    public void Suspend() => suspended = true;
+
+    /** The talk panel closed: whatever is still down acts only after it is released and pressed again. */
+    public void Resume()
+    {
+        if (!suspended) return;
+        suspended = false;
+        latchedKeys.Clear();
+        foreach (var key in heldKeys)
+            if (key != Key.None && Input.IsKeyPressed(key)) latchedKeys.Add(key);
+        if (Input.IsKeyPressed(Key.Shift)) latchedKeys.Add(Key.Shift);
+        pressedPadActions.Clear();
+        stickLatched = StickDeflected();
+    }
+
+    public bool Suspended => suspended;
+
+    private static readonly ClientAction[] WalkActions = [ClientAction.WalkUp, ClientAction.WalkDown, ClientAction.WalkLeft, ClientAction.WalkRight];
+
+    /**
+     * The speedbook closed: a walk key, pad direction or stick still held from moving its cursor walks only after it is
+     * released and pressed again (the native speedbook handler owns the stick and D-pad while it is open).
+     */
+    public void LatchWalk()
+    {
+        foreach (var action in WalkActions) {
+            var key = heldKeys[(int)action];
+            if (key != Key.None && Input.IsKeyPressed(key)) latchedKeys.Add(key);
+        }
+        foreach (var slot in pressedPadActions.Where(entry => WalkActions.Contains(entry.Value)).Select(entry => entry.Key).ToArray())
+            pressedPadActions.Remove(slot);
+        stickLatched = StickDeflected();
+    }
+
+    /**
+     * GetLeftStickOrDpadDirection(false): the left stick or the raw D-pad, for game UI such as the speedbook. The walk
+     * latch does not apply; the talk-panel suspension does.
+     */
+    public (int X, int Y) PadUiDirection()
+    {
+        if (suspended || device < 0) return (0, 0);
+        var x = Input.GetJoyAxis(device, JoyAxis.LeftX);
+        var y = Input.GetJoyAxis(device, JoyAxis.LeftY);
+        var up = y < -StickDeadZone || Input.IsJoyButtonPressed(device, JoyButton.DpadUp);
+        var down = y > StickDeadZone || Input.IsJoyButtonPressed(device, JoyButton.DpadDown);
+        var left = x < -StickDeadZone || Input.IsJoyButtonPressed(device, JoyButton.DpadLeft);
+        var right = x > StickDeadZone || Input.IsJoyButtonPressed(device, JoyButton.DpadRight);
+        return (left ? -1 : right ? 1 : 0, up ? -1 : down ? 1 : 0);
+    }
+
+    /** Input.IsKeyPressed for a held modifier such as Shift, with the talk-panel suspension and latch. */
+    public bool HeldKey(Key key)
+    {
+        if (suspended) return false;
+        if (!Input.IsKeyPressed(key)) {
+            latchedKeys.Remove(key);
+            return false;
+        }
+        return !latchedKeys.Contains(key);
+    }
 
     /** The default switch key is the key under Esc on any layout; ` there is a dead key or needs AltGr on many. */
     internal const Key InterfaceTogglePhysicalKey = Key.Quoteleft;
@@ -70,6 +139,7 @@ internal sealed class GodotClientBindings
 
     public void ObserveRelease(InputEvent input)
     {
+        if (input is InputEventKey { Pressed: false } released) latchedKeys.Remove(released.Keycode);
         if (input is InputEventJoypadButton { Pressed: false }
             || input is InputEventJoypadMotion { AxisValue: < TriggerThreshold })
             if (PadEdge(input) is { Down: false } edge)
@@ -101,27 +171,33 @@ internal sealed class GodotClientBindings
         return match;
     }
 
-    public bool Held(ClientAction action) => HeldOnKeyboard(action) || HeldOnPad(action);
+    public bool Held(ClientAction action) => !suspended && (HeldOnKeyboard(action) || HeldOnPad(action));
 
     private bool HeldOnKeyboard(ClientAction action)
     {
         var key = heldKeys[(int)action];
-        return key != Key.None && Input.IsKeyPressed(key);
+        return key != Key.None && HeldKey(key);
     }
 
     private bool HeldOnPad(ClientAction action)
     {
-        if (device < 0) return false;
+        if (suspended || device < 0) return false;
         var binding = pad[(int)action];
         return binding.Button.Held(device)
             && pressedPadActions.TryGetValue((device, binding.Button), out var pressed) && pressed == action;
     }
 
+    private bool StickDeflected()
+        => device >= 0 && (Math.Abs(Input.GetJoyAxis(device, JoyAxis.LeftX)) > StickDeadZone
+            || Math.Abs(Input.GetJoyAxis(device, JoyAxis.LeftY)) > StickDeadZone);
+
     public (int X, int Y) Walk(ClientAction? pressed = null)
     {
-        const float stickDeadZone = 0.4f;
-        var x = device >= 0 ? Input.GetJoyAxis(device, JoyAxis.LeftX) : 0;
-        var y = device >= 0 ? Input.GetJoyAxis(device, JoyAxis.LeftY) : 0;
+        if (suspended) return (0, 0);
+        const float stickDeadZone = StickDeadZone;
+        if (stickLatched && !StickDeflected()) stickLatched = false;
+        var x = device >= 0 && !stickLatched ? Input.GetJoyAxis(device, JoyAxis.LeftX) : 0;
+        var y = device >= 0 && !stickLatched ? Input.GetJoyAxis(device, JoyAxis.LeftY) : 0;
         return ScreenDirectionMovement.Resolve(
             pressed == ClientAction.WalkUp || Held(ClientAction.WalkUp) || y < -stickDeadZone,
             pressed == ClientAction.WalkDown || Held(ClientAction.WalkDown) || y > stickDeadZone,

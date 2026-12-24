@@ -9,6 +9,27 @@ namespace Devilution.Client;
 public partial class Main
 {
     private readonly ulong[] quickSpellMasks = new ulong[NativeSpeedbook.TypeCount];
+    private readonly NativeAxisRepeater speedbookRepeater = new();
+    private bool speedbookHoldsPad;
+
+    /**
+     * Movement and ProcessLeftStickOrDPadGameUI: while the speedbook is open the left stick and D-pad move its cursor
+     * (HotSpellMove, repeating every 200 ms) and nothing walks. When it closes, a direction still held stays latched.
+     */
+    private bool UpdateSpeedbookPad()
+    {
+        var open = hud?.SpeedbookOpen == true;
+        if (open != speedbookHoldsPad) {
+            speedbookHoldsPad = open;
+            heldMouseWalk = false;
+            if (!open) clientBindings.LatchWalk();
+        }
+        if (!open) return false;
+        var (dx, dy) = clientBindings.PadUiDirection();
+        var (x, y) = speedbookRepeater.Get(dx, dy, (long)Time.GetTicksMsec());
+        if (x != 0 || y != 0) hud!.MoveNativeSpeedbookCursor(x, y);
+        return true;
+    }
 
     // DisplaySpellsKeyPressed for the key; the readied-spell button opens without closing panels.
     private void ToggleNativeSpeedbook(bool closePanels = true) => hud?.ToggleNativeSpeedbook(closePanels);

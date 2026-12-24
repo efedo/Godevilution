@@ -60,6 +60,12 @@ public partial class Main
             return true;
         }
 
+        // GetLeftStickOrDPadGameUIHandler: while the speedbook is open the pad directions belong to HotSpellMove
+        // (UpdateSpeedbookPad), so their presses never step.
+        if (key is null && hud?.SpeedbookOpen == true
+            && bound is ClientAction.WalkUp or ClientAction.WalkDown or ClientAction.WalkLeft or ClientAction.WalkRight)
+            return true;
+
         switch (bound) {
         // Native arrows only scroll the automap, which the HUD handled above.
         case ClientAction.StepUp or ClientAction.StepDown or ClientAction.StepLeft or ClientAction.StepRight when ClassicInterface: break;
@@ -92,6 +98,11 @@ public partial class Main
         case ClientAction.QuickLoad: QuickLoadClassicGame(); break;
         case ClientAction.StandGround: break;
         case ClientAction.Run: break;
+        case ClientAction.Chat: hud?.StartTalk(); break;
+        case ClientAction.ChatLog: hud?.ToggleChatLog(); break;
+        case ClientAction.GameInfo: ShowGameInfo(); break;
+        case ClientAction.PartyPanel: hud?.TogglePartyPanel(); break;
+        case >= ClientAction.QuickMessage1 and <= ClientAction.QuickMessage4: SendQuickMessage(bound - ClientAction.QuickMessage1); break;
         default: return false;
         }
         return true;

@@ -216,6 +216,24 @@ public static class NativePlayerPresentation
             frameHeight);
     }
 
+    /** Player::isUnarmed: the stand graphic has no weapon (a shield alone is not unarmed). */
+    public static bool IsUnarmed(PlayerSnapshot player) => ResolveWeapon(player) == NativePlayerWeapon.Unarmed;
+
+    /**
+     * Player::getPortraitSprite's state: the stand graphic facing south, or the death graphic when the player is dead
+     * and unarmed (its last frame is shown). Every other field is the player's own, so armour and weapon follow.
+     */
+    public static PlayerSnapshot PortraitState(PlayerSnapshot player)
+    {
+        var portrait = player.Clone();
+        portrait.FacingDirection = PlayerDirection.South;
+        portrait.CurrentAction = null;
+        var deadUnarmed = player.Life <= 0 && IsUnarmed(player);
+        portrait.CombatMode = deadUnarmed ? PlayerCombatMode.Death : PlayerCombatMode.Stand;
+        if (!deadUnarmed && portrait.Life <= 0) portrait.Life = 1;
+        return portrait;
+    }
+
     private static NativePlayerArmor ResolveArmor(PlayerSnapshot player)
     {
         var armor = FindEquipped(player, ChestSlot);

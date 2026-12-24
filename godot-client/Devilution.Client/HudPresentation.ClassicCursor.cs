@@ -160,6 +160,7 @@ public partial class HudPresentation
             classicHiddenButton = hidden;
             nativePanel?.QueueRedraw();
             classicStashBoard?.QueueRedraw();
+            if (twoHandedGhost is not null) twoHandedGhost.Visible = twoHandedGhost.Texture is not null && !TwoHandedGhostLifted();
         }
         foreach (var button in nativeInventoryCells.Concat(nativeEquipmentButtons).Concat(combatBeltQuickUseButtons))
             if (itemCellIcons.TryGetValue(button, out var icon)) {

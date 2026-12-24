@@ -122,6 +122,12 @@ internal static class NativeHeroSelection
 
     internal static string ListTitle(bool multiplayer) => multiplayer ? "Multi Player Characters" : "Single Player Characters";
 
+    /**
+     * pfile_ui_set_hero_infos adds the heroes in save-slot order, 0 first. The roster keeps creation order, which is
+     * that order except that native reuses a deleted hero's slot for the next new hero.
+     */
+    internal static IReadOnlyList<T> SlotOrder<T>(IReadOnlyList<T> newestFirst) => newestFirst.Reverse().ToArray();
+
     internal static string NewHeroTitle(bool multiplayer) => multiplayer ? "New Multi Player Hero" : "New Single Player Hero";
 
     internal static (string Title, string Text) DeleteQuestion(bool multiplayer, string name)

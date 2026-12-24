@@ -6,15 +6,18 @@ namespace Devilution.Client;
 
 public partial class Main
 {
+    // Main.Chat.cs ObserveTalkPanel: the talk panel is open, so held input does not repeat.
+    private bool talkSuspendsHeldInput;
+
     private bool AuthorityBlocksGameplayInput
         => client is { SessionMenuRequestPending: true } or { SessionPaused: true };
 
     private void DriveAutomaticGameplayInput(double delta)
     {
         if (SessionMenuBlocksGameInput || AuthorityBlocksGameplayInput) return;
-        DriveHeldEntityAttack();
+        if (!talkSuspendsHeldInput) DriveHeldEntityAttack();
         TrySubmitPendingWorldInteraction();
-        UpdateHeldWalk(delta);
+        if (!talkSuspendsHeldInput) UpdateHeldWalk(delta);
         if (routeTravel.Next(model.Snapshot, model.LastCommandResult,
                 client?.IsConnected == true, client?.PendingCommandCount ?? 0) is { } routeStep) {
             var sequence = Queue(routeStep, automaticInput: true);

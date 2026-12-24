@@ -6,9 +6,12 @@ namespace Devilution.Client.PresentationAssets;
 
 internal sealed partial class NativeAutomapPainter
 {
-    internal static byte PlayerColor(uint entityId) => (entityId == 0 ? 0 : (entityId - 1) % 4) switch {
+    /** The marker colour of a native player id (NativePlayerIds). */
+    internal static byte PlayerIdColor(int playerId) => playerId switch {
         1 => 145, 2 => 137, 3 => 129, _ => 153,
     };
+
+    internal static byte PlayerColor(uint entityId) => PlayerIdColor(NativePlayerIds.Preferred(entityId));
 
     /** GetOffsetForWalking uses the presented walk progress at 64x32 tile scale. */
     internal static Point PlayerWalkOffset(PlayerSnapshot player, ClientPresentationPosition position)
@@ -30,9 +33,9 @@ internal sealed partial class NativeAutomapPainter
     }
 
     /** DrawAutomapPlr uses native three-stroke arrow shapes and per-slot indexed colors. */
-    internal void DrawPlayerMarker(Point center, PlayerDirection direction, uint entityId)
+    internal void DrawPlayerMarker(Point center, PlayerDirection direction, int playerId)
     {
-        var color = PlayerColor(entityId);
+        var color = PlayerIdColor(playerId);
         Point point;
         switch (direction) {
         case PlayerDirection.North:

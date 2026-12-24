@@ -25,6 +25,9 @@ message Envelope {
 		MultiplayerHeroProbe multiplayer_hero_probe = 41;
 		MultiplayerHeroOffer multiplayer_hero_offer = 42;
 		bytes multiplayer_hero_protected = 43;
+		// Multiplayer chat (field block 60-69): only after both hellos set supports_chat.
+		ChatSend chat_send = 60;
+		ChatMessage chat_message = 61;
 	}
 
 	// Requests the latest authoritative state. Clock-gated clients also probe
@@ -156,6 +159,8 @@ message ClientHello {
 	repeated string multiplayer_hero_observed_ancestors = 22;
 	// This client binds a purchase to the exact offer in the published stock.
 	bool supports_store_offer_quotes = 23;
+	// Chat block 60-69. This client sends ChatSend and accepts ChatMessage envelopes.
+	bool supports_chat = 60;
 }
 
 message ServerHello {
@@ -201,6 +206,8 @@ message ServerHello {
 	bool supports_multiplayer_hero_handoff = 24;
 	// MoveRequested.run is accepted: always in single player, per host setting in multiplayer.
 	bool run_allowed = 25;
+	// Chat block 60-69. The host relays ChatSend on this connection (multiplayer only).
+	bool supports_chat = 60;
 }
 
 enum CommandSchedulingMode {
@@ -1820,6 +1827,33 @@ message VictoryEvent {
 // remains an owned item; the server only authorizes opening its modal view.
 message MapOpenedEvent {
 	uint32 player_entity_id = 1;
+}
+
+// Multiplayer chat, relayed by the host outside the simulation: never in saves,
+// command logs, replays or state hashes. Text is at most 79 UTF-8 bytes (native
+// MAX_SEND_STR_LEN less its terminator) with no control or format characters.
+message ChatSend {
+	string text = 1;
+	// Every participant, as native quick messages (pmask 0xFFFFFF).
+	bool broadcast = 2;
+	// Otherwise only these participants (native whisper toggles). The sender always
+	// receives its own message.
+	repeated uint32 recipient_entity_ids = 3;
+}
+
+enum ChatRejectReason {
+	CHAT_REJECT_REASON_UNSPECIFIED = 0;
+	CHAT_REJECT_REASON_TOO_LONG = 1;
+	CHAT_REJECT_REASON_INVALID_TEXT = 2;
+	CHAT_REJECT_REASON_RATE_LIMITED = 3;
+}
+
+message ChatMessage {
+	// Set by the host from the sending connection, never by the sender.
+	uint32 sender_entity_id = 1;
+	string text = 2;
+	// Nonzero only on the sender's own refused message; text is then empty.
+	ChatRejectReason reject_reason = 3;
 }
 
 message ProtocolError {

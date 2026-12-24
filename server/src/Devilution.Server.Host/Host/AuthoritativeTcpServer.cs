@@ -779,6 +779,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                         && helloEnvelope.ClientHello.SupportsLevelScopedIdleReferences;
                     ApplyGameSpeedHello(admission.Hello, helloEnvelope.ClientHello);
                     ApplySessionMenuHello(admission.Hello, helloEnvelope.ClientHello);
+                    ApplyChatHello(admission.Hello, helloEnvelope.ClientHello);
                     await EnvelopeCodec.WriteAsync(
                         stream,
                         new Envelope { ServerHello = admission.Hello! },
@@ -821,6 +822,7 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                         && helloEnvelope.ClientHello.SupportsLevelScopedIdleReferences;
                     ApplyGameSpeedHello(serverHello, helloEnvelope.ClientHello);
                     ApplySessionMenuHello(serverHello, helloEnvelope.ClientHello);
+                    ApplyChatHello(serverHello, helloEnvelope.ClientHello);
 
                     await EnvelopeCodec.WriteAsync(stream, new Envelope { ServerHello = serverHello }, cancellationToken);
                     currentTick = commandServer.WithSynchronizedState(() => AdvanceCurrentTickCore());
@@ -859,7 +861,8 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                     helloEnvelope.ClientHello.SupportsStoreOfferQuotes,
                     heroChannel,
                     verifiedHero is null ? null : helloEnvelope.ClientHello.MultiplayerHeroId,
-                    cancellationToken);
+                    cancellationToken,
+                    supportsChat: helloEnvelope.ClientHello.SupportsChat && SupportsChat);
                 return;
             }
             while (!cancellationToken.IsCancellationRequested) {

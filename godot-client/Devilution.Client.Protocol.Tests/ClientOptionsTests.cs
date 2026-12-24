@@ -25,12 +25,13 @@ public sealed class ClientOptionsTests
         var changed = loaded with { Brightness = NativeBrightness.Adjust(loaded.Brightness, 1), Fullscreen = true,
             ResolutionWidth = 1600, Scaling = ClientScaling.Integer, VSync = false, FrameLimit = 120,
             GroundLabels = true, FloatingItemInfo = true, MonsterType = true, EnemyHealthBar = true,
-            ResourceValues = true, ExperienceBar = true, WalkingVolume = -600, AutoEquipVolume = -200,
+            ResourceValues = true, ExperienceBar = true, PartyInfo = true, WalkingVolume = -600, AutoEquipVolume = -200,
             MuteOnFocusLoss = false, HighContrast = true, Diagnostics = true,
             Intro = ClientIntro.On, Splash = ClientSplash.Title };
         Assert.True(changed.Save(old));
         Assert.Equal(changed, ClientOptions.Load(old));
         Assert.Equal(changed.Brightness, NativeBrightnessSetting.Load(old));
+        Assert.True(old.Values.ContainsKey(("interface", "party_info")));
         Assert.DoesNotContain(old.Values.Keys, key => key.Key == "gamma");
         Assert.Equal(42, old.Values[("other", "preserve_me")]);
         Assert.Equal(ClientOptions.Version, old.Values[(ClientOptions.VersionSection, ClientOptions.VersionKey)]);

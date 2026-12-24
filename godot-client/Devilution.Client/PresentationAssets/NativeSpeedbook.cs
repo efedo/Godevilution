@@ -17,6 +17,45 @@ internal sealed record NativeSpeedbookInfo(string Title, IReadOnlyList<string> L
  * NativeSpellColor doubles as SpellType (Skill, Spell, Scroll, Charges, Invalid share the native order).
  * Coordinates are relative to the main panel, so its native position (0, 0) is GetMainPanel().position.
  */
+/** AxisDirectionRepeater (controls/axis_direction.cpp): a held direction repeats at most every 200 ms. */
+internal sealed class NativeAxisRepeater(int minimumIntervalMs = 200)
+{
+    // 0 is "not held", as native's zeroed timestamps; a held direction stores now + 1 so time 0 still counts.
+    private long left, right, up, down;
+
+    internal (int X, int Y) Get(int x, int y, long nowMs)
+    {
+        var stamp = nowMs + 1;
+        switch (x) {
+        case < 0:
+            right = 0;
+            if (left != 0 && stamp - left < minimumIntervalMs) x = 0;
+            else left = stamp;
+            break;
+        case > 0:
+            left = 0;
+            if (right != 0 && stamp - right < minimumIntervalMs) x = 0;
+            else right = stamp;
+            break;
+        default: left = right = 0; break;
+        }
+        switch (y) {
+        case < 0:
+            down = 0;
+            if (up != 0 && stamp - up < minimumIntervalMs) y = 0;
+            else up = stamp;
+            break;
+        case > 0:
+            up = 0;
+            if (down != 0 && stamp - down < minimumIntervalMs) y = 0;
+            else down = stamp;
+            break;
+        default: up = down = 0; break;
+        }
+        return (x, y);
+    }
+}
+
 internal static class NativeSpeedbook
 {
     internal const int IconSize = 56; // SPLICONLENGTH
@@ -100,6 +139,48 @@ internal static class NativeSpeedbook
             EndType(mask, ref x, ref y);
         }
     }
+
+    /**
+     * HotSpellMove: the gamepad moves the cursor to the next icon centre in a direction (dx, dy each -1, 0 or 1; y
+     * grows downwards). The cursor first counts as on the nearest icon; vertical moves keep the column and horizontal
+     * moves keep the row, searching from the far end towards the cursor as native does.
+     */
+    internal static (int X, int Y) Move(IReadOnlyList<NativeSpeedbookItem> items, int mouseX, int mouseY, int dx, int dy)
+    {
+        if (dx == 0 && dy == 0) return (mouseX, mouseY);
+        var position = (X: mouseX, Y: mouseY);
+        var shortest = int.MaxValue;
+        foreach (var item in items) {
+            var center = Center(item);
+            var distance = Math.Abs(mouseX - center.X) + Math.Abs(mouseY - center.Y);
+            if (distance < shortest) {
+                position = center;
+                shortest = distance;
+            }
+        }
+        void Search(int sx, int sy, bool forward)
+        {
+            if (sx == 0 && sy == 0) return;
+            for (var i = 0; i < items.Count; i++) {
+                var item = items[forward ? items.Count - i - 1 : i];
+                if (item.Selected) continue;
+                var center = Center(item);
+                if (sx < 0 && center.X >= mouseX) continue;
+                if (sx > 0 && center.X <= mouseX) continue;
+                if (sx == 0 && center.X != position.X) continue;
+                if (sy < 0 && center.Y >= mouseY) continue;
+                if (sy > 0 && center.Y <= mouseY) continue;
+                if (sy == 0 && center.Y != position.Y) continue;
+                position = center;
+                break;
+            }
+        }
+        Search(0, dy, dy > 0);
+        Search(dx, 0, dx > 0);
+        return position;
+    }
+
+    private static (int X, int Y) Center(NativeSpeedbookItem item) => (item.X + IconSize / 2, item.Y - IconSize / 2);
 
     /** DoSpeedBook: the cursor centre of the readied spell's icon, or of the first slot when it is not listed. */
     internal static (int X, int Y) Cursor(ReadOnlySpan<ulong> masks, uint readied, NativeSpellColor readiedType)

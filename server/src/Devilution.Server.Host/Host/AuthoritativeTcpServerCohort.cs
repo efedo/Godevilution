@@ -454,6 +454,7 @@ public sealed partial class AuthoritativeTcpServer
             serverHello.HostInstanceId = HostInstanceId;
             ApplyGameSpeedHello(serverHello, hello);
             ApplySessionMenuHello(serverHello, hello, verifiedHero is not null);
+            ApplyChatHello(serverHello, hello);
 
             var tick = commandServer.CurrentTick;
             var snapshot = snapshotProvider?.CreateSnapshot(session.Id, session.EntityId, tick);

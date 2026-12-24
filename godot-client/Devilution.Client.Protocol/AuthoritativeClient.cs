@@ -260,6 +260,7 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
             supportsClockOnlyProbes = false;
             ResetGameSpeedNegotiation();
             ResetSessionMenuNegotiation();
+            ResetChatNegotiation();
             var connectStartedAt = ElapsedMilliseconds;
             await OpenTcpTransportAsync(cancellationToken);
             if (!isLocalConnection) {
@@ -290,6 +291,7 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
                 SupportsPersistentSessionMenu = true,
                 SupportsStoreOfferQuotes = true,
                 SupportsNativePlayerNames = true,
+                SupportsChat = true,
                 GamePassword = options.GamePassword,
                 ExpectedGameMode = options.ExpectedGameMode,
             };
@@ -367,6 +369,7 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
             BaseTickRateHz = hello.ServerHello.TickRateHz == 0 ? 20 : hello.ServerHello.TickRateHz;
             CaptureGameSpeedHello(hello.ServerHello);
             CaptureSessionMenuHello(hello.ServerHello);
+            CaptureChatHello(hello.ServerHello);
             ServerGameMode = hello.ServerHello.GameMode;
             commandSchedulingMode = hello.ServerHello.CommandSchedulingMode;
             supportsClockOnlyProbes = commandSchedulingMode == CommandSchedulingMode.ClockGated
@@ -571,6 +574,7 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
             if (!IsConnected || stream is null)
                 return;
             await SendDesiredGameSpeedAsync(cancellationToken);
+            await SendQueuedChatAsync(cancellationToken);
 
             var now = ElapsedMilliseconds;
             var normalRetryMilliseconds = RetryTimeout.TotalMilliseconds;
@@ -1128,6 +1132,10 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
         }
         if (envelope.SessionMenuAck is { } menuAck) {
             ObserveSessionMenuAck(menuAck);
+            return;
+        }
+        if (envelope.ChatMessage is { } chat) {
+            ObserveChatMessage(chat);
             return;
         }
         if (envelope.Snapshot is { } referenced && (referenced.GeometryUnchanged || referenced.StateUnchanged) && !supportsSnapshotReferences)

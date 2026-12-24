@@ -9,12 +9,15 @@ public partial class HudPresentation
     private bool showStoreItemGraphics = true;
     internal event Action<bool>? GroundLabelsChanged;
 
+    partial void ApplyPartyInfoOption(ClientOptions options);
+
     internal void ApplyInformationOptions(ClientOptions options)
     {
         if (showStoreItemGraphics != options.ShowStoreItemGraphics) {
             showStoreItemGraphics = options.ShowStoreItemGraphics;
             storeChanges.Invalidate();
         }
+        ApplyPartyInfoOption(options);
         var preferences = new NativeHudPreferences(options.FloatingItemInfo, options.GroundLabels, options.MonsterType,
             options.EnemyHealthBar, options.ResourceValues, options.ExperienceBar);
         if (preferences == infoOptions) return;

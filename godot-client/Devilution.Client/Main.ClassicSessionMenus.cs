@@ -161,7 +161,7 @@ public partial class Main
     /** selhero_List_Init; with no heroes SelheroListSelect goes straight to the class choice. */
     private void OpenClassicHeroList(NativeMenuCanvas canvas, LocalHeroRoster roster)
     {
-        var heroes = roster.ListNewestFirst(menuFlow.Mode);
+        var heroes = NativeHeroSelection.SlotOrder(roster.ListNewestFirst(menuFlow.Mode));
         if (heroes.Count == 0) {
             classicStep = ClassicHeroStep.Class;
             menuFlow.CreateHero();

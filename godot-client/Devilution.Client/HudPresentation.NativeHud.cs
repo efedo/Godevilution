@@ -14,7 +14,6 @@ public partial class HudPresentation
     private string nativePalette = NativeUiCatalogFormat.TownPalette;
     private FontFile? nativeFont;
     private Texture2D? nativeSpellIcon;
-    private bool nativeTalkOpen;
     private string nativeTalkText = "";
     private NativeHudService nativeService;
     private Vector2 nativeInventoryOrigin;
@@ -176,10 +175,7 @@ public partial class HudPresentation
             break;
         case 4: ToggleNativeRightSheet(nativeInventorySheet!); break;
         case 5: ToggleNativeRightSheet(nativeSpellbook!); break;
-        case 6:
-            nativeTalkOpen = !nativeTalkOpen;
-            nativePanel.QueueRedraw();
-            break;
+        case 6: ToggleTalk(); break;
         case 7: ToggleFriendlyRequested?.Invoke(); break;
         }
     }
@@ -318,6 +314,7 @@ public partial class HudPresentation
         if (nativeDialogue is not null) nativeDialogue.Scale = nativePanel.Scale;
         PlaceNativeTownStore(size, main, scale);
         PlaceClassicHelp(main, scale);
+        PlaceClassicChatLog(main, scale);
         nativeMapCanvas?.QueueRedraw();
     }
 
@@ -396,7 +393,7 @@ public partial class HudPresentation
     private void DrawNativeControlPanel()
     {
         var canvas = nativePanel!;
-        var panelSheet = nativeTalkOpen ? "ctrlpan/talkpanl" : "ctrlpan/panel8";
+        const string panelSheet = "ctrlpan/panel8";
         DrawNativePart(canvas, panelSheet, 0, new(0, 16, 640, 128), Vector2.Zero);
         var (life, lifeMax, mana, manaMax, hostile) = nativeFlaskKey.GetValueOrDefault();
         DrawNativeFlask(canvas, 0, 96, life, lifeMax, panelSheet);
@@ -404,15 +401,10 @@ public partial class HudPresentation
         for (var i = 0; i < 6; i++)
             if (nativePanelButtons[i].IsPressed())
                 DrawNativeFrame(canvas, "ctrlpan/panel8bu", i, ToRect(NativeHudGeometry.Buttons[i], 1).Position);
-        DrawNativeFrame(canvas, "ctrlpan/p8but2", nativePanelButtons[6].IsPressed() || nativeTalkOpen ? 1 : 0, new Vector2(87, 91));
+        DrawNativeFrame(canvas, "ctrlpan/p8but2", nativePanelButtons[6].IsPressed() || talk.Open ? 1 : 0, new Vector2(87, 91));
         DrawNativeFrame(canvas, "ctrlpan/p8but2", (hostile ? 4 : 2) + (nativePanelButtons[7].IsPressed() ? 1 : 0), new Vector2(527, 91));
-        if (nativeTalkOpen) {
-            DrawNativeFrame(canvas, "ctrlpan/talkbutt", 0, new Vector2(175, 69));
-            if (nativeFont is not null)
-                canvas.DrawString(nativeFont, new Vector2(174, 50), nativeTalkText, HorizontalAlignment.Left, 290, 12, Colors.White);
-        } else if (nativeSpellIcon is not null) {
+        if (nativeSpellIcon is not null)
             canvas.DrawTexture(nativeSpellIcon, ToRect(NativeHudGeometry.Spell, 1).Position);
-        }
         if ((highContrastToggle.ButtonPressed || infoOptions.ResourceValues) && nativeFont is not null) {
             canvas.DrawString(nativeFont, new Vector2(98, 49), $"{Math.Max(0, life) >> 6}/{lifeMax >> 6}", HorizontalAlignment.Center, 88, 16, Colors.White);
             canvas.DrawString(nativeFont, new Vector2(464, 49), $"{Math.Max(0, mana) >> 6}/{Math.Max(0, manaMax) >> 6}", HorizontalAlignment.Center, 88, 16, Colors.White);
@@ -420,6 +412,7 @@ public partial class HudPresentation
         DrawExperienceBar(canvas);
         DrawNativeDurability(canvas);
         DrawClassicPanel(canvas);
+        if (talk.Open && ClassicInterface) DrawClassicTalk(canvas);
     }
 
     private void DrawNativeFlask(CanvasItem canvas, int frame, int x, int current, int maximum, string panelSheet)

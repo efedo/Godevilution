@@ -70,6 +70,8 @@ public sealed record ClientOptions
     public bool EnemyHealthBar { get; init; }
     public bool ResourceValues { get; init; }
     public bool ExperienceBar { get; init; }
+    /** showMultiplayerPartyInfo: Classic multiplayer party portraits, off by default as in DevilutionX. */
+    public bool PartyInfo { get; init; }
     // Missing in older settings files, which therefore open in the default interface.
     public ClientInterface Interface { get; init; } = ClientInterfaceSelection.DefaultInterface;
     public ClientBindings Bindings { get; init; } = ClientBindings.For(ClientInterfaceSelection.DefaultInterface);
@@ -138,6 +140,7 @@ public sealed record ClientOptions
             EnemyHealthBar = Flag("interface", "enemy_health_bar"),
             ResourceValues = Flag("interface", "resource_values"),
             ExperienceBar = Flag("interface", "experience_bar"),
+            PartyInfo = Flag("interface", "party_info"),
             Bindings = ClientBindings.Load(store, ui),
             Language = store.TryGetString("language", "code", out var language) ? language : "en",
             QuickCast = Flag("gameplay", "quick_cast"),
@@ -194,6 +197,7 @@ public sealed record ClientOptions
         Flag("interface", "enemy_health_bar", value.EnemyHealthBar, before?.EnemyHealthBar);
         Flag("interface", "resource_values", value.ResourceValues, before?.ResourceValues);
         Flag("interface", "experience_bar", value.ExperienceBar, before?.ExperienceBar);
+        Flag("interface", "party_info", value.PartyInfo, before?.PartyInfo);
         value.Bindings.Save(store, before?.Bindings);
         if (value.Language != before?.Language) store.SetString("language", "code", value.Language);
         Flag("gameplay", "quick_cast", value.QuickCast, before?.QuickCast);

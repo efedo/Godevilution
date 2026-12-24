@@ -300,9 +300,13 @@ public sealed class ClientInterfaceTests
         Assert.Equal(new("G"), Key(ClientAction.Gamma));
         Assert.Equal(new("F2"), Key(ClientAction.QuickSave));
         Assert.Equal(new("F3"), Key(ClientAction.QuickLoad));
-        // Native E, V, Y and L are not spell cycling here: the wheel cycles spells, and the rest have no Classic action.
-        foreach (var free in new[] { "E", "V", "Y", "L" })
-            Assert.Null(classic.Find(ClientInputDevice.Keyboard, new(free)));
+        // Native E is free: the wheel cycles spells. V is GameInfo, L ChatLog, Y the party panel, F9-F12 the quick messages.
+        Assert.Null(classic.Find(ClientInputDevice.Keyboard, new("E")));
+        Assert.Equal(new("Y"), Key(ClientAction.PartyPanel));
+        Assert.Equal(new("V"), Key(ClientAction.GameInfo));
+        Assert.Equal(new("L"), Key(ClientAction.ChatLog));
+        for (var slot = 0; slot < 4; slot++)
+            Assert.Equal(new($"F{slot + 9}"), Key(ClientAction.QuickMessage1 + slot));
         for (var slot = 0; slot < 8; slot++)
             Assert.Equal(new((slot + 1).ToString()), Key(ClientAction.Belt1 + slot));
         for (var slot = 0; slot < 4; slot++)
@@ -373,7 +377,7 @@ public sealed class ClientInterfaceTests
         Assert.Equal(ClientAction.StepUp, input.Press(Down(Key.Up)));
         Assert.Null(input.Press(Down(Key.W)));
         Assert.Null(input.Press(Down(Key.E)));
-        Assert.Null(input.Press(Down(Key.L)));
+        Assert.Equal(ClientAction.ChatLog, input.Press(Down(Key.L)));
 
         input.Apply(ClientBindings.Default);
         Assert.Equal(ClientAction.PreviousSpell, input.Press(Down(Key.Q)));

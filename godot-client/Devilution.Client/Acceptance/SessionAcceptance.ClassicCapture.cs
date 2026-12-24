@@ -27,7 +27,7 @@ public partial class SessionAcceptance
 
         void Summary()
         {
-            var passed = failure is null && ClassicCapturePlan.Passed(shots);
+            var passed = failure is null && ClassicCapturePlan.Passed(shots, main?.ObservedSupportsMultiplayer == true);
             WriteEvidence(directory, ClassicCapturePlan.EvidenceFile, new {
                 Passed = passed, Failure = failure, CurrentStep = current, Interface = main?.ObservedClassicInterface == true ? "Classic" : "Debug",
                 Mode = identity?.GameMode.ToString(), ContentHash = identity?.ContentManifestHash,
@@ -89,12 +89,18 @@ public partial class SessionAcceptance
         }
 
         Func<bool> covered = () => false;
-        async Task Save(string name)
+        async Task Save(string name, string? note = null)
         {
             await Frames(6);
             Require(!covered(), $"A movie or the title covered {name}.");
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             using var image = GetViewport().GetTexture().GetImage();
+            SaveImage(name, image, note);
+        }
+
+        // The image is the root's 640x480 frame, a Debug window, or the presented window of window-16x9.
+        void SaveImage(string name, Image image, string? note)
+        {
             var file = ClassicCapturePlan.FileName(name);
             Require(image.SavePng(IOPath.Combine(directory, file)) == Error.Ok, $"Could not save {file}.");
             var rects = ClassicCapturePlan.ReferenceRects(name);
@@ -107,7 +113,7 @@ public partial class SessionAcceptance
                 reference = ClassicCapturePlan.ReferenceName(name);
                 Require(outlined.SavePng(IOPath.Combine(directory, reference)) == Error.Ok, $"Could not save {reference}.");
             }
-            shots.Add(new(name, "Captured", file, reference, rects.Count, image.GetWidth(), image.GetHeight(), null));
+            shots.Add(new(name, "Captured", file, reference, rects.Count, image.GetWidth(), image.GetHeight(), note));
             GD.Print($"Classic capture: {name}");
         }
 
@@ -123,7 +129,8 @@ public partial class SessionAcceptance
             current = name;
             try {
                 await reach();
-            } catch (Exception error) when (!ClassicCapturePlan.Screen(name).Required && error is InvalidOperationException) {
+            } catch (Exception error) when (!ClassicCapturePlan.IsRequired(ClassicCapturePlan.Screen(name), main.ObservedSupportsMultiplayer)
+                && error is InvalidOperationException) {
                 shots.Add(new(name, "Failed", null, null, 0, 0, 0, error.Message));
                 GD.PushWarning($"Classic capture could not reach {name}: {error.Message}");
                 if (recover is not null) await recover();
@@ -366,6 +373,98 @@ public partial class SessionAcceptance
                 await ClearWorld();
             }, ClearWorld);
 
+            await Screen("witch-menu", async () => {
+                await OpenResident(6);
+                await Save("witch-menu");
+            }, ClearWorld);
+            await Screen("witch-buy", async () => {
+                Require(hud.ClassicStore.Active == NativeTalk.Witch, "Adria's menu is not open.");
+                await ChooseStoreLine("Buy items");
+                await Wait(() => hud.ClassicStore.Active == NativeTalk.WitchBuy && hud.ClassicStore.Lines.Any(line => line.Value > 0),
+                    "Adria's buy list did not receive its stock.", 10);
+                await Save("witch-buy");
+                await Key(Godot.Key.Escape);
+                await Wait(() => hud.ClassicStore.Active == NativeTalk.Witch, "Esc did not return to Adria's menu.", 5);
+            }, ClearWorld);
+            await Screen("witch-recharge", async () => {
+                if (hud.ClassicStore.Active != NativeTalk.Witch) await OpenResident(6);
+                await ChooseStoreLine("Recharge staves");
+                await Wait(() => hud.ClassicStore.Active == NativeTalk.WitchRecharge, "Recharge staves did not open its list.", 10);
+                await Save("witch-recharge");
+                await ClearWorld();
+            }, ClearWorld);
+            // Wirt withholds his item until the host has taken the 50 gold look fee.
+            await Screen("boy-premium", async () => {
+                var gold = main.ObservedSnapshot!.Players[0].Gold;
+                Require(gold >= ClassicCapturePlan.WirtLookFee, $"The hero has {gold} gold, less than Wirt's {ClassicCapturePlan.WirtLookFee} gold look fee.");
+                await OpenResident(8);
+                const string look = "What have you got?";
+                await Wait(() => hud.ClassicStore.Lines.Any(line => line.Text == look), "Wirt offers nothing to look at.", 5);
+                await ChooseStoreLine(look);
+                await Wait(() => hud.ClassicStore.Active == NativeTalk.BoyBuy && hud.ClassicStore.Lines.Any(line => line.Value > 0),
+                    "Wirt did not show his item after the look fee.", 10);
+                await Wait(() => main.ObservedSnapshot!.Players[0].Gold != gold, "The look fee was not taken.", 5);
+                var taken = (long)gold - main.ObservedSnapshot!.Players[0].Gold;
+                Require(taken == ClassicCapturePlan.WirtLookFee, $"The look fee took {taken} gold, not {ClassicCapturePlan.WirtLookFee}.");
+                await Save("boy-premium", $"Look fee {taken} gold.");
+                await ClearWorld();
+            }, ClearWorld);
+            await Screen("smith-premium", async () => {
+                await OpenResident(0);
+                await ChooseStoreLine("Buy premium items");
+                await Wait(() => hud.ClassicStore.Active == NativeTalk.SmithPremiumBuy && hud.ClassicStore.Lines.Any(line => line.Value > 0),
+                    "Griswold's premium list did not open with its stock.", 10);
+                await Save("smith-premium");
+                await ClearWorld();
+            }, ClearWorld);
+
+            // A walk step, then the Run key held as a real key event: the next step must take half the ticks.
+            await Screen("run-walk", async () => {
+                Require(main.ObservedRunAllowed, "The host does not allow running.");
+                var runKey = main.ObservedKey(ClientAction.Run);
+                Require(runKey != Godot.Key.None, "Run has no keyboard key.");
+                await ClearWorld();
+                var walk = await MeasureClassicStep(main, ClickAt);
+                Require(!walk.Running && walk.Ticks == ClassicCapturePlan.WalkStepTicks,
+                    $"A walk step took {walk.Ticks} ticks (running {walk.Running}); expected {ClassicCapturePlan.WalkStepTicks}.");
+                GetViewport().GuiReleaseFocus();
+                Input.ParseInputEvent(new InputEventKey { Keycode = runKey, PhysicalKeycode = runKey, Pressed = true });
+                try {
+                    await Frames(2);
+                    var run = await MeasureClassicStep(main, ClickAt);
+                    Require(run.Running && run.Ticks == ClassicCapturePlan.RunStepTicks,
+                        $"A held-Run step took {run.Ticks} ticks (running {run.Running}); expected {ClassicCapturePlan.RunStepTicks}.");
+                    await Save("run-walk", $"Walk step {walk.Ticks} ticks; held {runKey} step {run.Ticks} ticks.");
+                } finally {
+                    Input.ParseInputEvent(new InputEventKey { Keycode = runKey, PhysicalKeycode = runKey, Pressed = false });
+                    await Frames(2);
+                }
+            }, ClearWorld);
+
+            // The presenter's own output at a 16:9 size, where the root texture would show neither letterbox nor filter.
+            await Screen("window-16x9", async () => {
+                await ClearWorld();
+                var window = GetWindow();
+                var (size, mode) = (window.Size, window.Mode);
+                var wide = new Vector2I(ClassicCapturePlan.WideWidth, ClassicCapturePlan.WideHeight);
+                try {
+                    if (mode != Window.ModeEnum.Windowed) window.Mode = Window.ModeEnum.Windowed;
+                    window.Size = wide;
+                    await Wait(() => window.Size == wide, $"The window did not take {wide.X}x{wide.Y}.", 5);
+                    await Frames(10);
+                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    using var image = main.ObservedPresentedWindow();
+                    Require(image is not null, "Classic is not drawn by the frame presenter.");
+                    Require(image!.GetWidth() == wide.X && image.GetHeight() == wide.Y,
+                        $"The presented window is {image.GetWidth()}x{image.GetHeight()}, not {wide.X}x{wide.Y}.");
+                    SaveImage("window-16x9", image, $"Presented window, filter {main.ObservedScalingFilter}.");
+                } finally {
+                    window.Size = size;
+                    if (window.Mode != mode) window.Mode = mode;
+                    await Frames(10);
+                }
+            }, ClearWorld);
+
             await Screen("game-menu", async () => {
                 await ClearWorld();
                 await Key(Godot.Key.Escape);
@@ -426,6 +525,25 @@ public partial class SessionAcceptance
                 Require(Tooltips() > classicTooltips, $"The Debug HUD tooltips did not come back ({Tooltips()} vs {classicTooltips} in Classic).");
                 await Save("switch-to-debug");
             }, BackToClassic);
+            async Task DebugZoom(string name, int percent)
+            {
+                Require(!main.ObservedClassicInterface, "The Debug interface is not showing.");
+                var (reset, zoomIn, zoomOut) = (main.ObservedKey(ClientAction.ZoomReset), main.ObservedKey(ClientAction.ZoomIn),
+                    main.ObservedKey(ClientAction.ZoomOut));
+                Require(reset != Godot.Key.None && zoomIn != Godot.Key.None && zoomOut != Godot.Key.None, "The Debug zoom keys are unbound.");
+                await Key(reset);
+                await Wait(() => main.ObservedDebugZoom == DebugWorldZoom.Default, $"{reset} did not reset the zoom.", 5);
+                for (var i = 0; i < DebugWorldZoom.Steps.Count && main.ObservedDebugZoom != percent; i++)
+                    await Key(percent < DebugWorldZoom.Default ? zoomOut : zoomIn);
+                Require(main.ObservedDebugZoom == percent, $"The zoom keys reached {main.ObservedDebugZoom}%, not {percent}%.");
+                await Frames(10);
+                await Save(name, $"Debug zoom {percent}%.");
+            }
+            // A failed zoom step stays in Debug, which switch-to-classic needs.
+            await Screen("debug-zoom-75", () => DebugZoom("debug-zoom-75", 75));
+            await Screen("debug-zoom-200", () => DebugZoom("debug-zoom-200", 200));
+            if (!main.ObservedClassicInterface && main.ObservedKey(ClientAction.ZoomReset) is var zoomReset && zoomReset != Godot.Key.None)
+                await Key(zoomReset);
             await Screen("switch-to-classic", async () => {
                 Require(!main.ObservedClassicInterface, "The Debug interface is not showing.");
                 await SwitchInterface(toClassic: true);
@@ -476,10 +594,72 @@ public partial class SessionAcceptance
                     "The multiplayer hero did not reach the game selection.", 15);
                 await Save("mp-selgame");
             }, BackToMainMenu);
-            await BackToMainMenu();
+
+            // Talk and the chat log need a multiplayer game: Create Game from the game selection, with default choices.
+            var multiplayerGame = false;
+            async Task LeaveToMainMenu()
+            {
+                if (inGame) {
+                    await ClearWorld();
+                    await Key(Godot.Key.Escape);
+                    await Wait(() => main.ObservedClassicGameMenuActive, "Esc did not open the multiplayer game menu.", 10);
+                    await GameMenuChoose("New Game");
+                    await Wait(() => AtMainMenu() && !main.TransportConnected && main.ObservedSnapshot is null,
+                        "New Game did not leave the multiplayer game.", 30);
+                    inGame = false;
+                }
+                await BackToMainMenu();
+            }
+            await Screen("talk-panel", async () => {
+                if (!main.ObservedSupportsMultiplayer) {
+                    Skip("talk-panel", ClassicCapturePlan.MultiplayerSkipReason);
+                    return;
+                }
+                Require(main.ObservedClassicMenuStep.EndsWith("/Actions", StringComparison.Ordinal), "The multiplayer game selection is not open.");
+                await Choose("Create Game");
+                var create = Stopwatch.StartNew();
+                while (!(main.TransportConnected && main.ObservedSnapshot?.Players is { Count: > 0 }
+                    && !screens.BlocksGameplay && IsNativeSceneViewportActive(main, 0) && IsPresentationControlVisible(main, "NativeControlPanel"))) {
+                    Require(create.Elapsed.TotalSeconds < 90, $"Create Game did not enter Town (step {main.ObservedClassicMenuStep}).");
+                    // Difficulty, the campaign, the game name and the password; Enter would cancel the connection progress.
+                    if (menus.NativeVisible && !main.ObservedMenuOperationPending
+                        && !main.ObservedClassicMenuStep.EndsWith("/Connecting", StringComparison.Ordinal) && Navigation() is { } step) {
+                        if (step.TextInput is { Value.Length: 0 }) await Type("capture");
+                        await Key(Godot.Key.Enter);
+                        await Frames(10);
+                    }
+                    await Frame();
+                }
+                inGame = multiplayerGame = true;
+                await Wait(() => hud.ChatAvailable, "Chat is not available in the multiplayer game.", 10);
+                var talkKey = main.ObservedKey(ClientAction.Chat);
+                Require(talkKey != Godot.Key.None, "Talk has no keyboard key.");
+                await Key(talkKey);
+                await Wait(() => hud.TalkOpen, $"{talkKey} did not open the talk panel.", 5);
+                await Type("hello");
+                await Save("talk-panel");
+                await Key(Godot.Key.Enter);
+                await Wait(() => !hud.TalkOpen, "Enter did not send the message.", 5);
+            }, LeaveToMainMenu);
+            await Screen("chat-log", async () => {
+                if (!multiplayerGame || !inGame) {
+                    Skip("chat-log", multiplayerGame ? "The multiplayer game was left after a talk-panel failure."
+                        : main.ObservedSupportsMultiplayer ? "No multiplayer game was reached." : ClassicCapturePlan.MultiplayerSkipReason);
+                    return;
+                }
+                var logKey = main.ObservedKey(ClientAction.ChatLog);
+                Require(logKey != Godot.Key.None, "The chat log has no keyboard key.");
+                await Key(logKey);
+                await Wait(() => hud.ChatLogOpen, $"{logKey} did not open the chat log.", 5);
+                await Save("chat-log");
+                await Key(logKey);
+                await Wait(() => !hud.ChatLogOpen, $"{logKey} did not close the chat log.", 5);
+            }, LeaveToMainMenu);
+            current = "leave-multiplayer";
+            await LeaveToMainMenu();
             current = "done";
             Summary();
-            Require(ClassicCapturePlan.Passed(shots), "A required Classic screen was not captured.");
+            Require(ClassicCapturePlan.Passed(shots, main.ObservedSupportsMultiplayer), "A Classic screen failed or a required one was not captured.");
             GD.Print("Classic capture passed.");
         } catch (Exception error) {
             failure ??= error.Message;
@@ -496,15 +676,48 @@ public partial class SessionAcceptance
         }
     }
 
+    /** Clicks a visible tile two to four steps away and returns the first step's ticks and run flag. */
+    private async Task<(ulong Ticks, bool Running)> MeasureClassicStep(Main main, Func<Vector2, MouseButton, bool, Task> click)
+    {
+        await CaptureSettled(main, "before a measured step");
+        var snapshot = main.ObservedSnapshot!;
+        var route = new TownCaptureRoute(snapshot);
+        var player = main.TownCapturePlayer;
+        (int X, int Y)? target = null;
+        foreach (var resident in snapshot.NativeTownResidents
+            .OrderByDescending(entry => NativeDistance(player.X, player.Y, entry.PositionX, entry.PositionY))) {
+            for (var steps = 4; steps > 1 && target is null; steps--) {
+                var candidate = route.TowardResident(player.X, player.Y, resident.PositionX, resident.PositionY, steps);
+                if (candidate != (player.X, player.Y) && ClassicTileVisible(main, candidate)) target = candidate;
+            }
+            if (target is not null) break;
+        }
+        Require(target is not null, "No visible Town tile to walk to.");
+        await click(main.ObservedTileScreenPosition(target!.Value.X, target.Value.Y), MouseButton.Left, true);
+        var clock = Stopwatch.StartNew();
+        while (true) {
+            if (main.ObservedSnapshot?.Players.FirstOrDefault()?.CurrentAction is { Kind: PlayerActionKind.Move } move
+                && move.EndTick > move.StartedAtTick) {
+                var step = (move.EndTick - move.StartedAtTick, move.Running);
+                await CaptureSettled(main, "after a measured step");
+                return step;
+            }
+            Require(clock.Elapsed.TotalSeconds < 5, "The click did not start a walk step.");
+            await Frame();
+        }
+    }
+
+    // Above the control panel, inside the 640x480 frame and not over an open panel.
+    private static bool ClassicTileVisible(Main main, (int X, int Y) tile)
+    {
+        var point = main.ObservedTileScreenPosition(tile.X, tile.Y);
+        return point.X is > 16 and < 624 && point.Y is > 16 and < NativeHudGeometry.SideHeight - 16 && main.IsWorldPointer(point);
+    }
+
     private async Task ApproachClassicResident(Main main, NativeTownResidentSnapshot resident, Func<Vector2, MouseButton, bool, Task> click)
     {
         var route = new TownCaptureRoute(main.ObservedSnapshot!);
-        bool Visible((int X, int Y) tile)
-        {
-            var point = main.ObservedTileScreenPosition(tile.X, tile.Y);
-            // Above the control panel, inside the 640x480 frame and not over an open panel.
-            return point.X is > 16 and < 624 && point.Y is > 16 and < NativeHudGeometry.SideHeight - 16 && main.IsWorldPointer(point);
-        }
+        bool Visible((int X, int Y) tile) => ClassicTileVisible(main, tile);
         for (var attempt = 0; attempt < 24; attempt++) {
             await CaptureSettled(main, $"approaching resident {resident.TownerId}");
             var player = main.TownCapturePlayer;

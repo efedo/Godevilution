@@ -395,7 +395,8 @@ public partial class HudPresentation
 
     private void AddNativeStoreRow(NativeStoreRow row)
     {
-        var index = nativeStoreItems!.AddItem(row.Text, NativeIcon(row.State));
+        // Store item graphics: an unusable item is drawn red through the infravision table, as stores.cpp does.
+        var index = nativeStoreItems!.AddItem(row.Text, NativeDrawnIcon(row.State));
         nativeStoreItems.SetItemDisabled(index, !row.Payable);
         if (row.State is not null) nativeStoreItems.SetItemTooltip(index, Tip(DescribeItem(row.State)));
         nativeStoreRows.Add(row);

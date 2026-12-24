@@ -589,7 +589,9 @@ public partial class SessionAcceptance : Node
             "NativeWarriorResume" or "NativeSorcererResume" or "NativeRogueResume" => 180,
             "Lifecycle" => 345, "LifecycleResume" => 70,
                 "TownLoop" => 225, "Journey" => 150, "MultiplayerCreate" or "MultiplayerResume" => 70,
-                "TownCapture" or PresentationCapturePhase or ClassicCapturePlan.Phase => 360,
+                "TownCapture" or PresentationCapturePhase => 360,
+                // The Classic capture also walks to Adria and Wirt and creates a multiplayer game.
+                ClassicCapturePlan.Phase => 540,
                 "MultiplayerRecovery" => 180, "CooperativeJourney" => 285, "CooperativeResume" => 225, _ => 40,
             };
             if (sessionMenuPhase)

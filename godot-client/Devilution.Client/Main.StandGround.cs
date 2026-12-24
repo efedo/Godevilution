@@ -10,7 +10,7 @@ public partial class Main
 {
     private bool heldCellAttack;
 
-    private bool StandGroundHeld => Input.IsKeyPressed(Key.Shift) || clientBindings.Held(ClientAction.StandGround);
+    private bool StandGroundHeld => clientBindings.HeldKey(Key.Shift) || clientBindings.Held(ClientAction.StandGround);
 
     private bool TryStandGroundClick(PlayerSnapshot? player, Vector2 pointer, Vector2I target)
     {

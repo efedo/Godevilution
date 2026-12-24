@@ -91,11 +91,41 @@ public partial class Main
     private IReadOnlyList<NativeListedGame> ClassicListedGames()
         => classicListedGames.Select(game => new NativeListedGame(game.Name, game.Difficulty, game.Private)).ToArray();
 
+    private NativeMenuCanvas? classicActionsCanvas;
+    private NativeMenuNavigation? classicActionsNavigation;
+    private ulong classicActionsRefreshAt;
+    private int[] classicActionsValues = [];
+
+    /**
+     * RefreshGameList: every five seconds while the game list is open, the local game list is read again and, when
+     * it changed, rebuilt with the highlight kept on the same game (UiInitGameSelectionList(gameSearch)).
+     */
+    private void RefreshClassicGameList()
+    {
+        if (classicActionsCanvas is not { } canvas || classicActionsNavigation is null) return;
+        if (!ReferenceEquals(canvas.Navigation, classicActionsNavigation) || menuBusy || !canvas.IsVisibleInTree()) {
+            if (!ReferenceEquals(canvas.Navigation, classicActionsNavigation)) classicActionsNavigation = null;
+            return;
+        }
+        var now = Time.GetTicksMsec();
+        if (now < classicActionsRefreshAt) return;
+        classicActionsRefreshAt = now + NativeGameSelection.RefreshInterval;
+        var defaults = menuFlow.DirectConnection ?? connectionOptions;
+        if (defaults is null) return;
+        var listed = LocalMenuHost.Browse(LocalDiscoveryDirectory, defaults.ContentManifestHash);
+        if (listed.SequenceEqual(classicListedGames)) return;
+        var item = classicActionsNavigation.SelectedItem;
+        var highlighted = item >= 0 && item < classicActionsValues.Length ? classicActionsValues[item] - (int)NativeGameAction.Listed : -1;
+        var search = highlighted >= 0 && highlighted < classicListedGames.Count ? classicListedGames[highlighted].Name : null;
+        classicMulti.HighlightedAction = item;
+        OpenClassicActions(canvas, listed, search);
+    }
+
     /** UiInitGameSelectionList; Esc goes back to the connection list. */
-    private void OpenClassicActions(NativeMenuCanvas canvas)
+    private void OpenClassicActions(NativeMenuCanvas canvas, IReadOnlyList<LocalListedGame>? listed = null, string? gameSearch = null)
     {
         var defaults = menuFlow.DirectConnection ?? connectionOptions!;
-        classicListedGames = LocalMenuHost.Browse(LocalDiscoveryDirectory, defaults.ContentManifestHash);
+        classicListedGames = listed ?? LocalMenuHost.Browse(LocalDiscoveryDirectory, defaults.ContentManifestHash);
         var games = ClassicListedGames();
         NativeMenuNavigation? navigation = null;
         var screen = NativeGameSelection.Actions(games, HasWidescreen(canvas, NativeGameSelection.Background),
@@ -109,7 +139,11 @@ public partial class Main
             classicMulti.ActionsEscape();
             menuFlow.ShowHeroes();
             RenderSessionMenu();
-        }, itemsWraps: true, selectedItem: Math.Min(classicMulti.HighlightedAction, list.Items.Count - 1));
+        }, itemsWraps: true, selectedItem: NativeGameSelection.SelectedItem(
+            classicActionsValues = list.Items.Select(item => item.Value).ToArray(), games, gameSearch, classicMulti.HighlightedAction));
+        classicActionsCanvas = canvas;
+        classicActionsNavigation = navigation;
+        classicActionsRefreshAt = Time.GetTicksMsec() + NativeGameSelection.RefreshInterval;
     }
 
     private void ChooseClassicAction(NativeMenuCanvas canvas, int value)

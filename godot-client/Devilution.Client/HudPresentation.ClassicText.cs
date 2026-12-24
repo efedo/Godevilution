@@ -48,6 +48,7 @@ public partial class HudPresentation
         };
         classicHelpCanvas.Draw += DrawClassicHelp;
         AddChild(classicHelpCanvas);
+        BuildClassicChat();
     }
 
     /** OpenGoldDrop(invIndex, max) for Classic: the native prompt replaces the Godot field and buttons. */
@@ -234,6 +235,7 @@ public partial class HudPresentation
         var metrics = classicPainter.Metrics(12);
         classicHelp ??= new NativeHelp(text => NativeUiTextLayout.WordWrap(text, NativeHelp.ContentTextWidth, metrics));
         ClosePanelsForHelp();
+        CloseChatLog();
         classicHelp.Display();
         classicHelpCanvas.Show();
         layoutDirty = true;
@@ -317,7 +319,7 @@ public partial class HudPresentation
                 case Key.Down: classicHelp!.ScrollDown(); classicHelpCanvas!.QueueRedraw(); return true;
                 }
             }
-            return false;
+            return HandleChatLogKey(key.Keycode);
         }
         if (input is not InputEventMouseButton { Pressed: true } wheel
             || wheel.ButtonIndex is not (MouseButton.WheelUp or MouseButton.WheelDown)) return false;
@@ -339,7 +341,7 @@ public partial class HudPresentation
             classicHelpCanvas!.QueueRedraw();
             return true;
         }
-        return false;
+        return HandleChatLogKey(up ? Key.Up : Key.Down);
     }
 
     /** DrawAutomapText on the automap canvas, at the screen's top-left. */

@@ -7,10 +7,13 @@ namespace Devilution.Client.PresentationAssets;
 /** A town portal endpoint on the current level and its owner's name (cursor.cpp CheckTown). */
 internal readonly record struct NativeTownPortalSite(int X, int Y, string Owner);
 
+/** The trigger text and the tile native moves cursPosition to, which a click then walks to. */
+internal sealed record NativeTriggerTarget(NativeInfoBoxText Text, int X, int Y);
+
 /**
  * cursor.cpp DisplayTriggerInfo: triggers.cpp CheckTrigForce (stairs, town warps and ForceQuests entrances by the
- * d-piece under the cursor), then CheckTown and CheckRportal, each overriding the previous text. Only the hover text
- * is ported; native also snaps cursPosition to the trigger. Hellfire's Hive and Crypt and the arenas are not ported.
+ * d-piece under the cursor), then CheckTown and CheckRportal, each overriding the previous text and cursPosition.
+ * Hellfire's Hive and Crypt and the arenas are not ported.
  */
 internal static class NativeTriggerHover
 {
@@ -46,25 +49,33 @@ internal static class NativeTriggerHover
      */
     internal static NativeInfoBoxText? Resolve(uint levelId, Func<int, int, uint?> pieceAt,
         IReadOnlyList<WarpTriggerSnapshot> triggers, IEnumerable<NativeTownPortalSite> townPortals, int x, int y)
+        => ResolveTarget(levelId, pieceAt, triggers, townPortals, x, y)?.Text;
+
+    /** Resolve with the tile native leaves in cursPosition: the trigger, portal or quest entrance. */
+    internal static NativeTriggerTarget? ResolveTarget(uint levelId, Func<int, int, uint?> pieceAt,
+        IReadOnlyList<WarpTriggerSnapshot> triggers, IEnumerable<NativeTownPortalSite> townPortals, int x, int y)
     {
         var open = triggers.Where(trigger => trigger.Available).ToArray();
-        var text = CheckTrigForce(levelId, pieceAt, open, x, y);
+        var target = CheckTrigForce(levelId, pieceAt, open, x, y);
+        // CheckTown and CheckRportal test the boundary against the cursor tile, before any snap.
         foreach (var portal in townPortals)
             if (EntranceBoundaryContains(portal.X, portal.Y, x, y))
-                text = NativeInfoBoxText.Of("Town Portal", NativeUiFlags.ColorWhite, Format("from {0}", portal.Owner));
+                target = new(NativeInfoBoxText.Of("Town Portal", NativeUiFlags.ColorWhite, Format("from {0}", portal.Owner)),
+                    portal.X, portal.Y);
         foreach (var trigger in open)
             if (NativeSetLevelPresentation.IsBetrayerPortal(trigger.WarpId)
                 && EntranceBoundaryContains(trigger.TriggerX, trigger.TriggerY, x, y))
-                text = NativeInfoBoxText.Of("Portal to", NativeUiFlags.ColorWhite,
-                    NativeSetLevelPresentation.IsSetLevel(levelId) ? "level 15" : "The Unholy Altar");
-        return text;
+                target = new(NativeInfoBoxText.Of("Portal to", NativeUiFlags.ColorWhite,
+                    NativeSetLevelPresentation.IsSetLevel(levelId) ? "level 15" : "The Unholy Altar"),
+                    (int)trigger.TriggerX, (int)trigger.TriggerY);
+        return target;
     }
 
-    private static NativeInfoBoxText? CheckTrigForce(uint levelId, Func<int, int, uint?> pieceAt,
+    private static NativeTriggerTarget? CheckTrigForce(uint levelId, Func<int, int, uint?> pieceAt,
         IReadOnlyList<WarpTriggerSnapshot> triggers, int x, int y)
     {
         var piece = pieceAt(x, y);
-        string? text = levelId switch {
+        Hit? hit = levelId switch {
             NativeSetLevelPresentation.LeoricLevelId => BackTo(piece, L1UpList, triggers),
             NativeSetLevelPresentation.BoneChamberLevelId => BackTo(piece, L2DownList, triggers),
             NativeSetLevelPresentation.PoisonedWaterLevelId => BackTo(piece, L3DownList, triggers),
@@ -75,62 +86,69 @@ internal static class NativeTriggerHover
             >= 13 and <= 16 => L4Trig((int)levelId, piece, triggers, x, y),
             _ => null,
         };
-        if (text is null && levelId is >= 1 and <= 16) text = ForceQuests(triggers, x, y);
-        return text is null ? null : NativeInfoBoxText.Of(text);
+        if (hit is null && levelId is >= 1 and <= 16) hit = ForceQuests(triggers, x, y);
+        return hit is { } found ? new(NativeInfoBoxText.Of(found.Text), found.X, found.Y) : null;
     }
 
-    private static string? TownTrig(uint? piece, IReadOnlyList<WarpTriggerSnapshot> triggers)
+    private readonly record struct Hit(string Text, int X, int Y);
+
+    private static Hit? At(string text, WarpTriggerSnapshot? trigger)
+        => trigger is null ? null : new Hit(text, (int)trigger.TriggerX, (int)trigger.TriggerY);
+
+    /** ForceTownTrig moves cursPosition to the fixed tile in front of each entrance. */
+    private static Hit? TownTrig(uint? piece, IReadOnlyList<WarpTriggerSnapshot> triggers)
     {
-        if (Contains(TownDownList, piece)) return "Down to dungeon";
-        if (WarpOpen(triggers, 5) && Contains(TownWarp1List, piece)) return "Down to catacombs";
-        if (WarpOpen(triggers, 9) && piece is >= TownCavesFirst and <= TownCavesLast) return "Down to caves";
-        if (WarpOpen(triggers, 13) && piece is >= TownHellFirst and <= TownHellLast) return "Down to hell";
+        if (Contains(TownDownList, piece)) return new("Down to dungeon", 25, 29);
+        if (WarpOpen(triggers, 5) && Contains(TownWarp1List, piece)) return new("Down to catacombs", 49, 21);
+        if (WarpOpen(triggers, 9) && piece is >= TownCavesFirst and <= TownCavesLast) return new("Down to caves", 17, 69);
+        if (WarpOpen(triggers, 13) && piece is >= TownHellFirst and <= TownHellLast) return new("Down to hell", 41, 80);
         return null;
     }
 
-    private static string? L1Trig(int level, uint? piece, IReadOnlyList<WarpTriggerSnapshot> triggers)
+    private static Hit? L1Trig(int level, uint? piece, IReadOnlyList<WarpTriggerSnapshot> triggers)
     {
-        if (Contains(L1UpList, piece) && Previous(triggers, level).Any())
-            return level > 1 ? UpTo(level) : "Up to town";
-        if (Contains(L1DownList, piece) && Next(triggers, level).Any()) return DownTo(level);
+        if (Contains(L1UpList, piece) && Previous(triggers, level).FirstOrDefault() is { } up)
+            return At(level > 1 ? UpTo(level) : "Up to town", up);
+        if (Contains(L1DownList, piece)) return At(DownTo(level), Next(triggers, level).FirstOrDefault());
         return null;
     }
 
-    private static string? L2Trig(int level, uint? piece, IReadOnlyList<WarpTriggerSnapshot> triggers, int x, int y)
+    private static Hit? L2Trig(int level, uint? piece, IReadOnlyList<WarpTriggerSnapshot> triggers, int x, int y)
     {
-        if (Contains(L2UpList, piece) && Near(Previous(triggers, level), x, y)) return UpTo(level);
-        if (Contains(L2DownList, piece) && Next(triggers, level).Any()) return DownTo(level);
-        if (level == 5 && Contains(L2TWarpUpList, piece) && Near(TownWarp(triggers), x, y)) return "Up to town";
+        if (Contains(L2UpList, piece) && Near(Previous(triggers, level), x, y) is { } up) return At(UpTo(level), up);
+        if (Contains(L2DownList, piece) && Next(triggers, level).FirstOrDefault() is { } down) return At(DownTo(level), down);
+        if (level == 5 && Contains(L2TWarpUpList, piece) && Near(TownWarp(triggers), x, y) is { } town) return At("Up to town", town);
         return null;
     }
 
-    private static string? L3Trig(int level, uint? piece, uint? east1, uint? east2, IReadOnlyList<WarpTriggerSnapshot> triggers,
+    private static Hit? L3Trig(int level, uint? piece, uint? east1, uint? east2, IReadOnlyList<WarpTriggerSnapshot> triggers,
         int x, int y)
     {
-        if (Contains(L3UpList, piece) && Near(Previous(triggers, level), x, y)) return UpTo(level);
+        if (Contains(L3UpList, piece) && Near(Previous(triggers, level), x, y) is { } up) return At(UpTo(level), up);
         if ((Contains(L3DownList, piece) || Contains(L3DownList, east1) || Contains(L3DownList, east2))
-            && Next(triggers, level).Any())
-            return DownTo(level);
-        if (level == 9 && Contains(L3TWarpUpList, piece) && Near(TownWarp(triggers), x, y)) return "Up to town";
+            && Next(triggers, level).FirstOrDefault() is { } down)
+            return At(DownTo(level), down);
+        if (level == 9 && Contains(L3TWarpUpList, piece) && Near(TownWarp(triggers), x, y) is { } town) return At("Up to town", town);
         return null;
     }
 
-    private static string? L4Trig(int level, uint? piece, IReadOnlyList<WarpTriggerSnapshot> triggers, int x, int y)
+    private static Hit? L4Trig(int level, uint? piece, IReadOnlyList<WarpTriggerSnapshot> triggers, int x, int y)
     {
-        if (Contains(L4UpList, piece) && Previous(triggers, level).Any()) return UpTo(level);
-        if (Contains(L4DownList, piece) && Next(triggers, level).Any()) return DownTo(level);
-        if (level == 13 && Contains(L4TWarpUpList, piece) && Near(TownWarp(triggers), x, y)) return "Up to town";
-        if (level == 15 && Contains(L4PentaList, piece) && Next(triggers, level).Any()) return "Down to Diablo";
+        if (Contains(L4UpList, piece) && Previous(triggers, level).FirstOrDefault() is { } up) return At(UpTo(level), up);
+        if (Contains(L4DownList, piece) && Next(triggers, level).FirstOrDefault() is { } down) return At(DownTo(level), down);
+        if (level == 13 && Contains(L4TWarpUpList, piece) && Near(TownWarp(triggers), x, y) is { } town) return At("Up to town", town);
+        if (level == 15 && Contains(L4PentaList, piece) && Next(triggers, level).FirstOrDefault() is { } diablo)
+            return At("Down to Diablo", diablo);
         return null;
     }
 
     /** ForceSKingTrig, ForceSChambTrig and ForcePWaterTrig: Quests[]._qlevel is the return trigger's level. */
-    private static string? BackTo(uint? piece, ushort[] list, IReadOnlyList<WarpTriggerSnapshot> triggers)
+    private static Hit? BackTo(uint? piece, ushort[] list, IReadOnlyList<WarpTriggerSnapshot> triggers)
         => Contains(list, piece) && triggers.FirstOrDefault(trigger => trigger.TargetLevelId is >= 1 and <= 16) is { } back
-            ? Format("Back to Level {0}", back.TargetLevelId) : null;
+            ? At(Format("Back to Level {0}", back.TargetLevelId), back) : null;
 
     /** ForceQuests: QuestTriggerNames by set level; the Betrayer's entrance is a red portal instead. */
-    private static string? ForceQuests(IReadOnlyList<WarpTriggerSnapshot> triggers, int x, int y)
+    private static Hit? ForceQuests(IReadOnlyList<WarpTriggerSnapshot> triggers, int x, int y)
     {
         foreach (var trigger in triggers) {
             var name = trigger.TargetLevelId switch {
@@ -140,7 +158,7 @@ internal static class NativeTriggerHover
                 _ => null,
             };
             if (name is not null && EntranceBoundaryContains(trigger.TriggerX, trigger.TriggerY, x, y))
-                return Format("To {0}", name);
+                return At(Format("To {0}", name), trigger);
         }
         return null;
     }
@@ -154,8 +172,8 @@ internal static class NativeTriggerHover
     private static IEnumerable<WarpTriggerSnapshot> TownWarp(IReadOnlyList<WarpTriggerSnapshot> triggers)
         => triggers.Where(trigger => trigger.TargetLevelId == 0);
     /** L2-L4 stairs and warps: the trigger must lie within three tiles of the cursor. */
-    private static bool Near(IEnumerable<WarpTriggerSnapshot> triggers, int x, int y)
-        => triggers.Any(trigger => Math.Abs(trigger.TriggerX - x) < 4 && Math.Abs(trigger.TriggerY - y) < 4);
+    private static WarpTriggerSnapshot? Near(IEnumerable<WarpTriggerSnapshot> triggers, int x, int y)
+        => triggers.FirstOrDefault(trigger => Math.Abs(trigger.TriggerX - x) < 4 && Math.Abs(trigger.TriggerY - y) < 4);
     private static string UpTo(int level) => Format("Up to level {0}", level - 1);
     private static string DownTo(int level) => Format("Down to level {0}", level + 1);
     private static string Format(string format, object value) => string.Format(CultureInfo.InvariantCulture, format, value);

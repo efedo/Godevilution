@@ -219,11 +219,13 @@ public partial class HudPresentation
     private AuthoritativeSpellSource? NativeBookSource(int row)
         => AuthoritativeSpellSourceSelector.GetSpellbookSource(currentPlayer, nativeSpellSources, NativeSpellPages[nativeSpellPage][row]);
 
-    private void ObserveNativeSpellSources(IReadOnlyList<AuthoritativeSpellSource> sources, string? activeKey)
+    private void ObserveNativeSpellSources(IReadOnlyList<AuthoritativeSpellSource> sources, string? activeKey,
+        AuthoritativeSpellSource? uncastable = null)
     {
         if (nativePanel is null) return;
         nativeSpellSources = sources;
-        nativeSelectedSpell = sources.FirstOrDefault(source => source.Key == activeKey);
+        nativeSelectedSpell = sources.FirstOrDefault(source => source.Key == activeKey)
+            ?? (uncastable is not null && uncastable.Key == activeKey ? uncastable : null);
         ApplyNativeSpellFrames();
     }
 
@@ -333,7 +335,6 @@ public partial class HudPresentation
         if (latest is null || ReferenceEquals(latest, nativeLastDialogue) || player is null) return;
         nativeLastDialogue = latest;
         nativeTalkText = AuthoritativeDialoguePresentation.Format(latest.Dialogue);
-        if (nativeTalkOpen) nativePanel!.QueueRedraw();
         if (TryShowNativeResidentMenu(snapshot, player, latest.Dialogue)
             || NativeTownStorePresentation.ForGreeting(snapshot, player, latest.Dialogue) is not null) return;
         var speech = NativeTownDialogue.Speech(latest.Dialogue.MessageId);

@@ -18,4 +18,13 @@ public partial class Main
     /** The session menu page, the single-player hero step and the multiplayer step, as "Page/Step/Step". */
     internal string ObservedClassicMenuStep => $"{menuFlow.Page}/{classicStep}/{classicMulti.Step}";
     internal bool ObservedSupportsNativeCampaign => menuHostRecipe is { SupportsNativeCampaign: true };
+    internal bool ObservedSupportsMultiplayer => menuHostRecipe is { SupportsMultiplayer: true };
+    internal bool ObservedRunAllowed => client?.RunAllowed == true;
+    internal int ObservedDebugZoom => options.DebugZoom;
+    internal Protocol.ClientScalingFilter ObservedScalingFilter => options.ScalingFilter;
+    /** The keyboard key bound to an action in the running interface, or Key.None. */
+    internal Godot.Key ObservedKey(Protocol.ClientAction action)
+        => GodotClientBindings.KeyFor(options.Bindings.Get(Protocol.ClientInputDevice.Keyboard, action));
+    /** The presented Classic window (ClassicFramePresenter), or null when Godot's own stretch shows it. */
+    internal Godot.Image? ObservedPresentedWindow() => framePresenter?.CaptureWindow();
 }

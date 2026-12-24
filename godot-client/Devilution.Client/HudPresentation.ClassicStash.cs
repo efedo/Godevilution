@@ -218,7 +218,7 @@ public partial class HudPresentation
             foreach (var entry in player.Stash) {
                 if (entry.Page != classicStashPage || entry.Item?.State is not { Deleted: false } state || entry.Cell >= 100) continue;
                 if (hidden is { Location: PlayerItemLocation.Stash } place && place.Page == entry.Page && place.Slot == entry.Cell) continue;
-                if (NativeIcon(state) is not { } icon) continue;
+                if (NativeDrawnIcon(state) is not { } icon) continue;
                 // DrawItem anchors the sprite at the bottom-left cell, 27 pixels below its cell coordinate.
                 var cell = NativeInvSlots.StashCell((int)entry.Cell % 10, (int)entry.Cell / 10);
                 var cellsHigh = (int)Math.Max(1, state.InventoryHeight);

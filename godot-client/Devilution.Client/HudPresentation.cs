@@ -385,12 +385,13 @@ public partial class HudPresentation : CanvasLayer
         ApplyCombatBeltQuickUse(currentPlayer, currentClient?.IsConnected == true);
     }
 
+    /** uncastable: a readied level-0 spell, outside the cast sources but shown greyed on the spell button. */
     public void SetSpellSources(
         IReadOnlyList<AuthoritativeSpellSource> sources,
-        string? selectedSourceKey)
+        string? selectedSourceKey, AuthoritativeSpellSource? uncastable = null)
     {
-        if (!spellChanges.ShouldUpdate(true, (sources, selectedSourceKey, spellSources.IsVisibleInTree()))) return;
-        ObserveNativeSpellSources(sources, selectedSourceKey);
+        if (!spellChanges.ShouldUpdate(true, (sources, selectedSourceKey, spellSources.IsVisibleInTree(), uncastable))) return;
+        ObserveNativeSpellSources(sources, selectedSourceKey, uncastable);
         selectedSpellText = sources.FirstOrDefault(value => value.Key == selectedSourceKey)?.DisplayName ?? "none";
         if (!spellSources.IsVisibleInTree()) return;
         var rebuild = spellSourceKeys.Count != sources.Count;
@@ -685,7 +686,7 @@ public partial class HudPresentation : CanvasLayer
             return;
         foreach (var item in activeStore.Items.OrderBy(item => item.StoreSlot)) {
             storeSlots.Add(item.StoreSlot);
-            storeItems.AddItem(FormatStoreItem(item), showStoreItemGraphics ? NativeIcon(item.State) : null);
+            storeItems.AddItem(FormatStoreItem(item), showStoreItemGraphics ? NativeDrawnIcon(item.State) : null);
         }
         if (selectedStoreSlot is { } slot) {
             var selectedIndex = storeSlots.IndexOf(slot);

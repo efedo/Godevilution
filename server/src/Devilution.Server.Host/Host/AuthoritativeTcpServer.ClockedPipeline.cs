@@ -66,7 +66,8 @@ public sealed partial class AuthoritativeTcpServer
         bool supportsStoreOfferQuotes,
         Devilution.Protocol.MultiplayerHeroChannel? heroChannel,
         string? heroWireId,
-        CancellationToken hostCancellationToken)
+        CancellationToken hostCancellationToken,
+        bool supportsChat = false)
     {
         var scheduler = commandScheduler
             ?? throw new InvalidOperationException("Clock-gated scheduling is not initialized.");
@@ -92,10 +93,13 @@ public sealed partial class AuthoritativeTcpServer
         var workChannel = Channel.CreateBounded<ClockGatedResponseWork>(
             new BoundedChannelOptions(Math.Max(1, MaximumPendingCommands)) {
                 SingleReader = true,
-                SingleWriter = true,
+                // Chat relays from other connections also post here.
+                SingleWriter = !supportsChat,
                 AllowSynchronousContinuations = false,
                 FullMode = BoundedChannelFullMode.Wait,
             });
+        if (supportsChat)
+            RegisterChatParticipant(lane, entityId, workChannel.Writer);
         var reader = ReadClockGatedConnectionAsync(
             stream,
             sessionId,
@@ -148,6 +152,7 @@ public sealed partial class AuthoritativeTcpServer
             try { readFailure.Data["ClockGatedWriterCancellation"] = outcome; } catch { }
             ExceptionDispatchInfo.Capture(readFailure).Throw();
         } finally {
+            UnregisterChatParticipant(lane);
             ReleaseGameSpeedOwner(lane);
             ReleaseLegacyMenuPause(lane);
             pipelineCancellation.Cancel();
@@ -380,6 +385,9 @@ public sealed partial class AuthoritativeTcpServer
                         when (pipelineCancellation.IsCancellationRequested) {
                         return;
                     }
+                    break;
+                case Envelope.PayloadOneofCase.ChatSend when chatParticipants.ContainsKey(lane):
+                    RelayChat(lane, envelope.ChatSend);
                     break;
                 default:
                     await EnqueueClockGatedErrorAsync(
@@ -711,6 +719,10 @@ public sealed partial class AuthoritativeTcpServer
                                 return;
                             }
                             work.SessionMenuWritten!.TrySetResult();
+                            break;
+                        case ClockGatedResponseKind.Chat:
+                            await WriteClockedTransportEnvelopeAsync(
+                                stream, new Envelope { ChatMessage = work.ChatMessage! }, pipelineCancellation.Token);
                             break;
                         case ClockGatedResponseKind.GameSpeed:
                             await WriteClockGatedGameSpeedAsync(
@@ -1428,6 +1440,7 @@ public sealed partial class AuthoritativeTcpServer
         SessionMenu,
         Snapshot,
         Error,
+        Chat,
     }
 
     private sealed class ClockGatedResponseWork
@@ -1447,6 +1460,7 @@ public sealed partial class AuthoritativeTcpServer
         public ProtocolError? Error { get; private init; }
         public GameSpeedRequest? GameSpeedRequest { get; private init; }
         public SessionMenuRequest? SessionMenuRequest { get; private init; }
+        public ChatMessage? ChatMessage { get; private init; }
         public TaskCompletionSource? SessionMenuWritten { get; private init; }
         public bool Terminal { get; private init; }
         public int ResponseWeight { get; private set; }
@@ -1502,6 +1516,10 @@ public sealed partial class AuthoritativeTcpServer
                 GameSpeedRequest = request,
                 EnvelopeReadCompletedTimestamp = envelopeReadCompletedTimestamp,
             };
+
+        /** Weightless: chat never reserves command response capacity. */
+        public static ClockGatedResponseWork Chat(ChatMessage message)
+            => new(ClockGatedResponseKind.Chat) { ChatMessage = message };
 
         public static ClockGatedResponseWork SessionMenu(SessionMenuRequest request, long? received)
             => new(ClockGatedResponseKind.SessionMenu) {

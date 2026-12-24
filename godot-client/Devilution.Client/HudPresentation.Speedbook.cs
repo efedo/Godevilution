@@ -90,6 +90,23 @@ public partial class HudPresentation
         GetViewport().WarpMouse(nativePanel.GetGlobalTransformWithCanvas() * new Vector2(x, y));
     }
 
+    /** GetLeftStickOrDPadGameUIHandler: while the speedbook is open the pad directions run HotSpellMove. */
+    internal bool MoveNativeSpeedbookCursor(int dx, int dy)
+    {
+        if (!NativeSpeedbookOpen || nativePanel is null || currentPlayer is not { } player) return false;
+        var panel = nativePanel.GetGlobalTransformWithCanvas();
+        var mouse = panel.AffineInverse() * nativeSpeedbook!.GetLocalMousePosition();
+        var (mx, my) = ((int)Math.Floor(mouse.X), (int)Math.Floor(mouse.Y));
+        NativeSpeedbook.Masks(player, nativeSpellSources, speedbookMasks);
+        NativeSpeedbook.Layout(speedbookMasks, mx, my, speedbookItems);
+        var (x, y) = NativeSpeedbook.Move(speedbookItems, mx, my, dx, dy);
+        if ((x, y) != (mx, my)) {
+            GetViewport().WarpMouse(panel * new Vector2(x, y));
+            nativeSpeedbook.QueueRedraw();
+        }
+        return true;
+    }
+
     /** Esc, Space, help and the SetSpell click clear SpellSelectFlag. Returns whether it was open. */
     internal bool CloseNativeSpeedbook()
     {

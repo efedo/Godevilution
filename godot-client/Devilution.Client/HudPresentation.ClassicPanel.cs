@@ -15,6 +15,10 @@ public partial class HudPresentation
     private Control? classicOverlay;
     private Button? classicLevelButton, classicSpellButton;
     private NativeInfoBoxText? classicInfo, externalInfoBoxHover, classicTriggerInfo;
+    private NativeTriggerTarget? classicTriggerTarget;
+
+    /** The tile DisplayTriggerInfo moved cursPosition to for the hovered trigger, or null. */
+    internal MapPoint? ClassicTriggerTile => ClassicInterface && classicTriggerTarget is { } trigger ? new(trigger.X, trigger.Y) : null;
     private NativeDiabloMessages? diabloMessages;
     private bool classicPaused;
     private NativeHoverTarget classicHover = NativeHoverTarget.None;
@@ -121,6 +125,7 @@ public partial class HudPresentation
         ObserveClassicShrines(snapshot, player);
         var target = NativeHoverTarget.None;
         classicTriggerInfo = null;
+        classicTriggerTarget = null;
         if (ownsPointer && player is not null && snapshot is not null) {
             var tile = world.ScreenToTile(mouse);
             var town = player.LevelId == 0;
@@ -139,7 +144,10 @@ public partial class HudPresentation
                         .Select(other => (other.EntityId, other.PositionX, other.PositionY, other.Life > 0)), tile.X, tile.Y),
                     world.HoverObjectEntityIdAt(tile), hoverItem);
             // DisplayTriggerInfo runs only when CheckCursorActions selected nothing.
-            if (target.Kind == NativeHoverKind.None) classicTriggerInfo = ClassicTriggerInfo(world, snapshot, player, tile);
+            if (target.Kind == NativeHoverKind.None) {
+                classicTriggerTarget = ClassicTriggerTarget(world, snapshot, player, tile);
+                classicTriggerInfo = classicTriggerTarget?.Text;
+            }
         }
         classicHover = target;
         var slotIndex = target.Kind == NativeHoverKind.Player && snapshot is not null
@@ -210,14 +218,14 @@ public partial class HudPresentation
         }
     }
 
-    private static NativeInfoBoxText? ClassicTriggerInfo(WorldPresentation world, Snapshot snapshot, PlayerSnapshot player, Vector2I tile)
+    private static NativeTriggerTarget? ClassicTriggerTarget(WorldPresentation world, Snapshot snapshot, PlayerSnapshot player, Vector2I tile)
     {
         var portals = new List<NativeTownPortalSite>();
         foreach (var portal in snapshot.Portals)
             if (AuthoritativePortalPresentation.Resolve(portal, player.LevelId) is { } endpoint
                 && snapshot.Players.FirstOrDefault(row => row.EntityId == portal.OwnerEntityId) is { } owner)
                 portals.Add(new(endpoint.X, endpoint.Y, owner.CharacterName));
-        return NativeTriggerHover.Resolve(world.CurrentLevelId, world.NativePieceAt, world.CurrentWarpTriggers, portals, tile.X, tile.Y);
+        return NativeTriggerHover.ResolveTarget(world.CurrentLevelId, world.NativePieceAt, world.CurrentWarpTriggers, portals, tile.X, tile.Y);
     }
 
     /** CheckPanelInfo and CheckInvHLight for a hovered panel button, the spell button, a belt or inventory cell. */
@@ -304,7 +312,7 @@ public partial class HudPresentation
         if (classicLevelButton?.Visible == true)
             classicPainter.DrawText(canvas, NativeLevelButton.Text, NativeLevelButton.TextRect, NativeLevelButton.TextFlags,
                 NativeHudGeometry.PanelWidth, NativeHudGeometry.PanelHeight);
-        if (nativeTalkOpen || classicInfo is not { } info) return;
+        if (talk.Open || classicInfo is not { } info) return;
         var text = info.Text;
         var (rect, lineHeight) = NativeInfoBox.Layout(text);
         classicPainter.DrawText(canvas, text, rect, info.Color | NativeInfoBox.LayoutFlags,
@@ -318,17 +326,20 @@ public partial class HudPresentation
         var width = classicScreenWidth;
         var height = (int)canvas.Size.Y;
         classicPainter.Palette = nativePalette;
+        DrawClassicPartyPanel(canvas, height);
         if (classicPaused)
             classicPainter.DrawText(canvas, "Pause", new NativeUiRect(0, 0, width, height), NativeGameMenu.PauseFlags,
                 width, height, NativeGameMenu.TextSpacing);
-        if (diabloMessages is not { Available: true } messages || messages.Layout(width, height) is not { } layout) return;
-        foreach (var part in layout.Border)
-            classicPainter.DrawSprite(canvas, NativeDiabloMessageLayout.Sheet, part.Frame, part.X, part.Y, null,
-                part.ClipRight, part.ClipBottom);
-        canvas.DrawRect(new Rect2(layout.Inner.X, layout.Inner.Y, layout.Inner.Width, layout.Inner.Height), new Color(0, 0, 0, 0.5f));
-        for (var i = 0; i < layout.Lines.Count; i++)
-            classicPainter.DrawText(canvas, messages.Lines[i], layout.Lines[i], NativeUiFlags.AlignCenter, width, height,
-                lineHeight: NativeDiabloMessages.LineHeight);
-        messages.Expire(Time.GetTicksMsec());
+        if (diabloMessages is { Available: true } messages && messages.Layout(width, height) is { } layout) {
+            foreach (var part in layout.Border)
+                classicPainter.DrawSprite(canvas, NativeDiabloMessageLayout.Sheet, part.Frame, part.X, part.Y, null,
+                    part.ClipRight, part.ClipBottom);
+            canvas.DrawRect(new Rect2(layout.Inner.X, layout.Inner.Y, layout.Inner.Width, layout.Inner.Height), new Color(0, 0, 0, 0.5f));
+            for (var i = 0; i < layout.Lines.Count; i++)
+                classicPainter.DrawText(canvas, messages.Lines[i], layout.Lines[i], NativeUiFlags.AlignCenter, width, height,
+                    lineHeight: NativeDiabloMessages.LineHeight);
+            messages.Expire(Time.GetTicksMsec());
+        }
+        DrawClassicPlayerMessages(canvas, width, height);
     }
 }

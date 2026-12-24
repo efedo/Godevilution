@@ -3,8 +3,11 @@ using Devilution.Client.Protocol;
 
 namespace Devilution.Client.Acceptance;
 
-/** One screen of the Classic capture. Optional screens are recorded as skipped when they cannot be reached. */
-internal sealed record ClassicCaptureScreen(string Name, bool Required, string Shows);
+/**
+ * One screen of the Classic capture. Optional screens are recorded as skipped when they cannot be reached; a
+ * multiplayer-only screen is required only when the host recipe offers multiplayer, and skipped otherwise.
+ */
+internal sealed record ClassicCaptureScreen(string Name, bool Required, string Shows, bool MultiplayerOnly = false);
 
 /** A reference rectangle in the 640x480 Classic frame, from the pure native layouts. */
 internal sealed record ClassicCaptureRect(string Label, NativeUiRect Rect);
@@ -45,18 +48,37 @@ internal static class ClassicCapturePlan
         new("store-menu", false, "Griswold's top menu"),
         new("store-buy", false, "Griswold's buy list"),
         new("stash", false, "Gillian's stash"),
+        new("witch-menu", true, "Adria's top menu"),
+        new("witch-buy", true, "Adria's buy list"),
+        new("witch-recharge", true, "Adria's staff recharge list"),
+        new("boy-premium", true, "Wirt's item after the 50 gold look fee"),
+        new("smith-premium", true, "Griswold's premium list"),
+        new("run-walk", true, "a held-Run step of 4 ticks after an 8 tick walk step, through real key input"),
+        new("window-16x9", true, "the presented 1280x720 window: letterbox and the scaling filter"),
         new("game-menu", true, "the Esc game menu"),
         new("game-options", true, "the game menu's Options"),
         new("switch-to-debug", true, "the switch key changing the running game to the Debug interface"),
+        new("debug-zoom-75", true, "the Debug world zoomed out to 75%"),
+        new("debug-zoom-200", true, "the Debug world zoomed in to 200%"),
         new("switch-to-classic", true, "the switch key changing the running game back to the Classic panel"),
         new("game-menu-switch", false, "the open game menu after the switch key, drawn by the Debug interface"),
         new("death-menu", false, "the death game menu"),
         new("mp-connection", false, "the multiplayer connection list"),
         new("mp-selgame", false, "the multiplayer game selection"),
+        new("talk-panel", true, "the talk panel with a typed message in a multiplayer game", MultiplayerOnly: true),
+        new("chat-log", true, "the chat log after sending that message", MultiplayerOnly: true),
     ];
 
     /** No test hook kills the hero cheaply; the presentation capture's death walk takes minutes. */
     public const string DeathSkipReason = "No cheap test hook kills the hero; the death menu is left to the presentation capture.";
+
+    /** StartBoy: Wirt charges 50 gold to show his item. */
+    public const int WirtLookFee = 50;
+    public const string MultiplayerSkipReason = "The capture's host recipe offers no multiplayer game.";
+    /** The run check: a walk step and a held-Run step, in game ticks (ClientRun). */
+    public const ulong WalkStepTicks = 8, RunStepTicks = 4;
+    /** The 16:9 window size of the presented-window shot. */
+    public const int WideWidth = 1280, WideHeight = 720;
 
     public static ClassicCaptureScreen Screen(string name) => Screens.Single(screen => screen.Name == name);
 
@@ -70,11 +92,16 @@ internal static class ClassicCapturePlan
     public static string FileName(string name) => $"{Index(name):00}-{name}.png";
     public static string ReferenceName(string name) => $"{Index(name):00}-{name}-ref.png";
 
-    /** Passed only when every required screen was captured. */
-    public static bool Passed(IEnumerable<ClassicCaptureShot> shots)
+    /** Whether a screen must be captured; a multiplayer-only screen only when the host offers multiplayer. */
+    public static bool IsRequired(ClassicCaptureScreen screen, bool multiplayer) => screen.Required && (!screen.MultiplayerOnly || multiplayer);
+
+    /** Passed only when no screen failed and every required screen was captured. */
+    public static bool Passed(IEnumerable<ClassicCaptureShot> shots, bool multiplayer)
     {
-        var captured = shots.Where(shot => shot.Status == "Captured").Select(shot => shot.Name).ToHashSet();
-        return Screens.Where(screen => screen.Required).All(screen => captured.Contains(screen.Name));
+        var list = shots.ToList();
+        if (list.Any(shot => shot.Status == "Failed")) return false;
+        var captured = list.Where(shot => shot.Status == "Captured").Select(shot => shot.Name).ToHashSet();
+        return Screens.Where(screen => IsRequired(screen, multiplayer)).All(screen => captured.Contains(screen.Name));
     }
 
     private const int SideY = 0, MainY = NativeHudGeometry.SideHeight;
@@ -129,7 +156,7 @@ internal static class ClassicCapturePlan
         case "campaign": Menu(NativeGameSetup.QuestCampaign(Nothing, Nothing).Elements); break;
         case "mp-connection": Menu(NativeConnectionSelection.Build(false, false, Nothing, Nothing).Elements); break;
         case "mp-selgame": Menu(NativeGameSelection.Actions(null, false, Nothing, Nothing).Elements); break;
-        case "control-panel" or "speedbook" or "switch-to-classic": Panel(); break;
+        case "control-panel" or "speedbook" or "switch-to-classic" or "run-walk" or "window-16x9": Panel(); break;
         case "inventory" or "inventory-held-item" or "gold-split": Panel(); Inventory(); break;
         case "character":
             Panel();
@@ -150,12 +177,12 @@ internal static class ClassicCapturePlan
             Panel();
             rects.Add(new("caption origin", new(NativeAutomapText.X, NativeAutomapText.Y, 160, 2 * NativeAutomapText.LineStep)));
             break;
-        case "store-menu":
+        case "store-menu" or "witch-menu":
             // DrawSTextBack: the narrow box at x 344 over the play area.
             Panel();
             rects.Add(new("store text box", new(347, 28, 265, 297)));
             break;
-        case "store-buy":
+        case "store-buy" or "witch-buy" or "witch-recharge" or "smith-premium" or "boy-premium":
             // DrawQTextBack: the full-width box of the item lists.
             Panel();
             rects.Add(new("store text box", new(27, 28, 585, 297)));

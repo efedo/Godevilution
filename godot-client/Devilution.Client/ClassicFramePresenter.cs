@@ -38,6 +38,9 @@ internal sealed partial class ClassicFramePresenter : Node
 
     public override void _ExitTree() => Release();
 
+    /** The window as presented (letterbox and filter included), from this presenter's own viewport; null when detached. */
+    internal Image? CaptureWindow() => attached ? RenderingServer.Texture2DGet(RenderingServer.ViewportGetTexture(viewport)) : null;
+
     private void Attach()
     {
         if (attached) return;

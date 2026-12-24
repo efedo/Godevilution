@@ -45,6 +45,16 @@ public partial class HudPresentation
             NativeItemIconFailure ??= $"Native item icon fallback: cursor {(item.HasNativeCursorGraphic ? item.NativeCursorGraphic : -1)}; {nativeItemIcons.Diagnostic}";
         return texture;
     }
+    /** DrawItem: an unusable item (no StatFlag) through the infravision translation, otherwise the plain icon. */
+    private Texture2D? NativeDrawnIcon(ItemStateSnapshot? item)
+    {
+        var texture = NativeIcon(item);
+        if (item is { StatFlag: false } && texture is not null) TintUnusableIcon(item, ref texture);
+        return texture;
+    }
+
+    partial void TintUnusableIcon(ItemStateSnapshot item, ref Texture2D? texture);
+
     private void NativeCellIcon(Button cell, ItemStateSnapshot? item)
     {
         if (!itemCellIcons.TryGetValue(cell, out var icon)) {
@@ -52,7 +62,7 @@ public partial class HudPresentation
                 StretchMode = TextureRect.StretchModeEnum.Keep, TextureFilter = CanvasItem.TextureFilterEnum.Nearest };
             cell.AddChild(icon); itemCellIcons.Add(cell, icon);
         }
-        var texture = NativeIcon(item);
+        var texture = NativeDrawnIcon(item);
         if (icon.Texture != texture) icon.Texture = texture;
         icon.Visible = texture is not null;
         if (texture is not null) icon.Size = texture.GetSize();
@@ -69,7 +79,7 @@ public partial class HudPresentation
         var item = ClassicInterface ? player?.HeldItem?.State ?? ObserveClassicCursor(player)
             : NativeItemPresentation.HeldIconState(player, selectedItemReference);
         if (heldNativeNeedsRefresh || !ReferenceEquals(heldNativeState, item)) {
-            heldNativeNeedsRefresh = false; heldNativeState = item; heldNativeIcon.Texture = NativeIcon(item);
+            heldNativeNeedsRefresh = false; heldNativeState = item; heldNativeIcon.Texture = NativeDrawnIcon(item);
             if (heldNativeIcon.Texture is { } texture) heldNativeIcon.Size = texture.GetSize();
         }
         heldNativeIcon.Visible = heldNativeIcon.Texture is not null && !nativeHideHeldCursor;

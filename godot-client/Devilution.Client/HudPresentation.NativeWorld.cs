@@ -133,9 +133,10 @@ public partial class HudPresentation
     internal bool DismissNativeHud()
     {
         if (!HasNativeHud || !Visible) return false;
-        if (ClassicHelpOpen) {
-            // PressEscKey closes help without a sound.
+        if (ClassicHelpOpen || ChatLogOpen) {
+            // PressEscKey closes help and the chat log without a sound.
             CloseClassicHelp();
+            CloseChatLog();
             return true;
         }
         if (NativeOwnedItemTargeting) ClearSelectedItem();
@@ -146,7 +147,7 @@ public partial class HudPresentation
             // StoreESC plays no sound.
             if (ClassicInterface) return true;
         }
-        else if (nativeTalkOpen) { ActivateNativePanelButton(6); return true; }
+        else if (talk.Open) { ResetTalk(); return true; }
         else if (nativeMap.Open) { nativeMap.Close(); nativeMapCanvas!.Hide(); }
         else if (nativeRightPanel?.Visible == true) HideNativeRightPanel();
         else if (sidePanel!.Visible) CloseNativeSidePanel();
@@ -194,10 +195,11 @@ public partial class HudPresentation
             if (!DismissNativeHud()) ActivateNativePanelButton(5);
             return true;
         case ClientAction.QuestLog: ActivateNativePanelButton(1); return true;
-        case ClientAction.Chat: ActivateNativePanelButton(6); return true;
+        case ClientAction.Chat: StartTalk(); return true;
         case ClientAction.GroundLabels: return TryToggleGroundLabels(shift);
         case ClientAction.HidePanels:
             CloseNativeSpeedbook();
+            CloseChatLog();
             if (nativeMap.Open) { nativeMap.Close(); nativeMapCanvas!.Hide(); }
             if (nativeTownStore?.Visible == true) DismissNativeTownStore();
             HideNativeRightPanel();
@@ -267,12 +269,13 @@ public partial class HudPresentation
         }
         if (nativeMapStrokes.Count > 0) nativeMapDrawCount++;
         var viewer = new MapPoint(local.PositionX, local.PositionY);
-        foreach (var player in nativeWorldSnapshot!.Players) {
+        var playerIds = NativePlayerIds.Assign(nativeWorldSnapshot!.Players.Select(player => player.EntityId));
+        foreach (var player in nativeWorldSnapshot.Players) {
             if (player.LevelId != local.LevelId || player.CombatMode is PlayerCombatMode.NewLevel or PlayerCombatMode.Quit
                 || player.EntityId != local.EntityId && player.HostileMode) continue;
             var origin = painter.PlayerMarkerOrigin(markerCenter, viewer, new(player.PositionX, player.PositionY),
                 nativeMap.Pan, MapWalkOffset(player), viewerWalking);
-            painter.DrawPlayerMarker(origin, player.FacingDirection, player.EntityId);
+            painter.DrawPlayerMarker(origin, player.FacingDirection, playerIds.GetValueOrDefault(player.EntityId));
         }
 
         foreach (var stroke in nativeMapStrokes) {

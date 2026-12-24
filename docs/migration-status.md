@@ -21,7 +21,9 @@ copies, per-run diaries or repeated verification transcripts here.
 - B4 selects music from the menu or admitted level, stops it before known cross-family loads and retries failed tracks
   on the next floor admission. Same-family floors and focus mute preserve the stream. Native local interface cues are bound,
   and A4 can suspend music during movies.
-- The temporary interface implements the original Music and Sound volume/off controls, Gamma, Speed and Previous Menu.
+- Classic, a port of the original 640x480 interface, is the default; ` switches to the Debug interface. It covers the front end,
+  control panel, stores, stash, game menus, multiplayer chat and an optional party panel. Open gaps are in the [work plan](work-plan.md).
+- The Debug interface implements the original Music and Sound volume/off controls, Gamma, Speed and Previous Menu.
   C1 persists display and HUD preferences alongside them. The host authorizes single-player speed.
   Normal windowed launches migrate staged settings when no user file exists. Windowed clients merge individual edits
   into versioned `user://settings.cfg`, retaining legacy keys. Shift+Alt saves the Ground Labels preference.

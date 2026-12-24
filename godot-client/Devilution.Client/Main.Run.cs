@@ -11,8 +11,10 @@ public partial class Main
     // The player's last target walk; any other command clears it.
     private MoveRequested? runWalk;
 
+    // The windowed Classic capture (Acceptance.ClassicCapturePlan.Phase) presses the Run key for real, so it may run.
     private bool RunActive => ClientRun.Active(client?.RunAllowed == true, clientBindings.Held(ClientAction.Run),
-        runScripted ??= !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE")));
+        runScripted ??= System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE") is { Length: > 0 } phase
+            && phase != Acceptance.ClassicCapturePlan.Phase);
 
     private void RememberRunWalk(Command command, bool automaticInput)
         => runWalk = !automaticInput && command.MoveRequested is { TargetCell: true } walk ? walk.Clone() : null;

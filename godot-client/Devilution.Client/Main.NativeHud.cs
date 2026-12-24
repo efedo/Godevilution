@@ -19,6 +19,7 @@ public partial class Main
             SplitGoldRequested = new SplitGoldRequested { Item = item, Amount = amount },
         });
         presentation.ToggleFriendlyRequested += RequestFriendlyModeToggle;
+        presentation.ChatRequested += QueueChat;
         presentation.IdentifyWithScrollRequested += (item, scroll) => QueueIdentify(item, ItemServiceSourceKind.ConsumableItem, scroll);
         presentation.NativeItemTargetFinished += () => spellSourceArmed = false;
     }
@@ -38,7 +39,22 @@ public partial class Main
         // Native cursPosition: the tile of the monster, player, object or item the cursor selected.
         if (!spellSourceArmed && world?.TryNativeCursorPick(pointer, monsters: true, out var pick) == true && pick is { } selected)
             return new(selected.X, selected.Y);
+        // DisplayTriggerInfo's cursPosition: a click on stairs or an entrance walks to the trigger. Scripted runs
+        // keep the exact tile they aim at.
+        if (!spellSourceArmed && HumanPlay && hud?.ClassicTriggerTile is { } trigger) return trigger;
         return new(target.X, target.Y);
+    }
+
+    partial void ObserveHumanPlay(ref bool human) => human = HumanPlay;
+
+    /** False under the acceptance harness (bots and journeys), which hosts Main below a SessionAcceptance node. */
+    private bool HumanPlay
+    {
+        get {
+            for (var node = GetParent(); node is not null; node = node.GetParent())
+                if (node is Acceptance.SessionAcceptance) return false;
+            return true;
+        }
     }
 
     private void RequestFriendlyModeToggle()
