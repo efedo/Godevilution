@@ -6,8 +6,8 @@ $nativeQuestStages = [ordered]@{
     Caves = @{ Schema = 22; Mode = 'full'; Hero = 'warrior-l12.json'; Timeout = 720 }
     SetLevels = @{ Schema = 23; Mode = 'full'; Seed = 10; Hero = 'warrior-l8.json'; SetLevel = 'Leoric'; Fingerprint = 'setLevelFingerprint' }
     Hell = @{ Schema = 24; Hero = 'warrior-l16.json'; Timeout = 720 }
-    Betrayer = @{ Schema = 25; Mode = 'full'; Hero = 'warrior-l16.json'; Timeout = 720; Fingerprint = 'setLevelFingerprint' }
-    Diablo = @{ Schema = 25; Mode = 'full'; Hero = 'warrior-l16.json'; Timeout = 1800; Fingerprint = 'setLevelFingerprint' }
+    Betrayer = @{ Schema = 25; Mode = 'full'; Hero = 'warrior-lair.json'; Timeout = 720; Fingerprint = 'setLevelFingerprint' }
+    Diablo = @{ Schema = 25; Mode = 'full'; Hero = 'warrior-lair.json'; Timeout = 1800; Fingerprint = 'setLevelFingerprint' }
 }
 
 $nativeQuestMaximumTimeout = 7200

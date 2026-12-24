@@ -268,7 +268,9 @@ if ($QuestStage) {
             Copy-Item -LiteralPath $stageResume -Destination $postKillResume -Recurse
             [IO.File]::Copy((Join-Path $postKillResume 'nativequestresume.json'),
                 (Join-Path $postKillResume 'nativequestjourney.json'), $true)
-            [IO.File]::Delete((Join-Path $postKillResume 'nativequestresume.json'))
+            # The third launch repeats the resume phase, and its evidence files are write-once.
+            Get-ChildItem -LiteralPath $postKillResume -Filter 'nativequestresume*.json' -File |
+                ForEach-Object { [IO.File]::Delete($_.FullName) }
             $arguments.SessionDirectory = $postKillResume
             & $launcher @arguments -AcceptancePhase NativeQuestResume
             if ($LASTEXITCODE -ne 0) { throw "Native Betrayer post-kill resume failed with exit $LASTEXITCODE." }

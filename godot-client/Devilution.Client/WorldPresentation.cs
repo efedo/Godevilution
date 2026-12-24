@@ -107,9 +107,7 @@ public partial class WorldPresentation : Node2D
         BindNativeSceneIdentity(contentManifestHash);
         BindNativeTownerIdentity(contentManifestHash);
         BindNativeObjectIdentity(contentManifestHash);
-        BindNativeMonsterArt(contentManifestHash, snapshot?.Players.FirstOrDefault()?.LevelId ?? 0);
-        BindNativeMissileArt(contentManifestHash, snapshot?.Players.FirstOrDefault()?.LevelId ?? 0);
-        BindNativeItemArt(contentManifestHash, snapshot?.Players.FirstOrDefault()?.LevelId ?? 0);
+        BindNativeActorArt();
         if (!assets.SetNativePlayerContentIdentity(contentManifestHash))
             return;
         nativePlayerPresentationTick = null;
@@ -117,6 +115,17 @@ public partial class WorldPresentation : Node2D
         playerTextureBindingHistory.Clear();
         nativePlayerDrawObservations.Clear();
         nativePlayerDrawHistory.Clear();
+    }
+
+    /**
+     * Binds monster, item and missile art to the shown floor's art depth. Every caller must use it: a set level's own
+     * ID differs from its art depth, and rebinding between the two discards every loaded monster sheet.
+     */
+    private void BindNativeActorArt()
+    {
+        BindNativeMonsterArt(nativeObjectContentIdentity, NativeArtDepth);
+        BindNativeItemArt(nativeObjectContentIdentity, NativeArtDepth);
+        BindNativeMissileArt(nativeObjectContentIdentity, NativeArtDepth);
     }
 
     /** Records from actual drawing, not from a snapshot-derived observation getter. */
@@ -240,9 +249,7 @@ public partial class WorldPresentation : Node2D
         }
         currentLevel = levels.Resolve(localPlayer?.LevelId ?? 0);
         ResolveNativeScene(localPlayer);
-        BindNativeMonsterArt(nativeObjectContentIdentity, NativeArtDepth);
-        BindNativeItemArt(nativeObjectContentIdentity, NativeArtDepth);
-        BindNativeMissileArt(nativeObjectContentIdentity, NativeArtDepth);
+        BindNativeActorArt();
         ObserveNativePortalSnapshot(snapshot, currentLevel.Id, snapshotDataChanged, epochReset);
         ObserveNativeMissileSources();
         ObserveNativeItemRows();

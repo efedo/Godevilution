@@ -205,9 +205,10 @@ D1 and Q1–Q8 are merged and reviewed. Native New Game enables all 16 base ques
 
 ### Quest journey limitations
 
-The Town, Cathedral (both seeds), Caves, Leoric, Poisoned Water and both Hell quest journeys pass. The 2026-12-16 run on the audit (`6b88d59dc`, 50 Hz) stopped all four remaining stages again, each further than before, without a client crash:
+The Town, Cathedral (both seeds), Caves, Leoric, Poisoned Water and both Hell quest journeys pass. Betrayer passes since 2026-12-24. Three stages still stop, without a client crash; Catacombs and Chamber of Bone were last run on 2026-12-16 (`6b88d59dc`, 50 Hz):
 
-- Betrayer: the lair escape works live. The Warrior made eight Town Portal restock trips from Lazarus's lair and drank 89 potions, then died at (34,44), tick 46098. Diablo's run died in the lair while casting its escape portal at the four-potion reserve (life 10913, tick 41570). Both stages use `warrior-l16.json`; the lair takes about 8,000 life per potion interval from that hero, so it is likely underpowered for the lair rather than mis-driven. Not yet decided: a stronger stage hero or further tactics.
+- Betrayer: passed on 2026-12-24 at 50 Hz with `warrior-lair.json`, after the set-level art fix ended 65 to 150 ms lair frames.
+- Diablo: reaches L16 with the same hero, then stops alive. `VerifyNativeCampaignDiabloAsync` walks to the seals outside `WithNativeQuestFightRecoveryAsync`, so the four-potion reserve ends the run instead of restocking by Town Portal. The seals, the Diablo fight and the ending remain unproven live.
 - Catacombs: reached and fought Zhar. "The Warrior did not kill Zhar in 40 attack rounds"; Zhar was visible at 83/180 hp with 88 of 160 swings left, so rounds end without swinging. Cause not diagnosed.
 - Chamber of Bone: passed both lever approaches, then stopped with "Opened native Catacombs door 1359089778 was not drawn with native art", a presentation check on a set-level door. Cause not diagnosed; possibly a client art gap rather than a bot fault.
 
@@ -226,7 +227,7 @@ Earlier findings, recorded rather than looped on:
 - Hell packs raise the healing margin (75%/85% with two/three or more attackers); watch the Hell section journey for earlier potion-budget retreats.
 ### Open items
 
-- Quest journey limitations above: decide the Betrayer/Diablo stage hero, diagnose the Zhar rounds and the Chamber door art.
+- Quest journey limitations above: add the L16 seal-walk restock and rerun Diablo, diagnose the Zhar rounds and the Chamber door art.
 - `NativeMissileArtTests.ThirtyNativeMissileSelectionsAllocateNothingPerFrame` failed once in the 2026-12-14 client suite and passed alone. Cause unknown.
 - `MenuHeroContinuityTests.CreateGameRecoversTheOriginalCohortsInterruptedArchive(committed: False)` failed once under full-suite load (no `.pending` file) and passed five isolated class runs; a routine save may take the injected fault first. Unconfirmed.
 - Journey-bot fixes await a milestone rerun. L4 sarcophagus uses a lower-exposure approach and a Town refill budget, L7 shrine combat re-aims after a refused attack, L6 theme pursuit avoids incoming acid, and Hell descent searches toward its exact stair in short steps.

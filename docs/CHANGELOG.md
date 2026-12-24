@@ -8,6 +8,11 @@ contracts stay in their existing guides.
 - Agent rules add a tiered test schedule (focused checks per batch, full suites per merge, live Godot runs only at milestones) and disk hygiene: temporary and staging data must be deleted after every run.
 - Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
 
+## 2026-12-24
+
+- Set-level art binding: monster, item and missile art bind through one method on the floor's art depth. Two callers disagreed on set levels (Lazarus's lair, Leoric's tomb, the Chamber of Bone, the Poisoned Water Supply), so every monster sheet was discarded and reloaded each frame; the lair fight measured 65 ms a frame before and 7 ms after.
+- The Betrayer and Diablo quest stages use `warrior-lair.json`: the level 32 Hell Warrior with luckier native gear rolls. The Betrayer stage clears the copied write-once evidence before its third launch.
+
 ## 2026-12-23
 
 - Chat fixes from the live capture: the Classic chat log (L) is built after its painter, so it exists and the send buttons take clicks, and the belt is hidden while the talk panel is open. The Classic capture reports every failed screen in one run.

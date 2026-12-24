@@ -1,0 +1,61 @@
+{
+  "basis": "The warrior-l16.json Warrior (clvl 32, same earned points, gold, belt and Town warps) with much better gear, for the Betrayer and Diablo quest stages only: Lazarus's lair drained the ordinary-gear hero faster than its potion budget. King's Sword of haste (+162% damage, +91 to hit), Awesome Plate and Helm of the lion, Awesome Shield of the tiger, two Obsidian Rings and an Obsidian Amulet of the lion (native 75% resistance cap). All rolls use native SetupAllItems at item level 30 with fixed seeds, identified, no uniques or hand-written bonuses. The rolls are native but deliberately lucky: this hero covers the quest route and is no evidence of ordinary combat balance.",
+  "townWarpUnlocks": 7,
+  "classSymbol": "warrior",
+  "characterLevel": 32,
+  "experience": 25774405,
+  "strength": 90,
+  "magic": 10,
+  "dexterity": 60,
+  "vitality": 80,
+  "equipment": {
+    "0": "great_helm",
+    "1": "ring_level_15",
+    "2": "ring_level_15",
+    "3": "amulet_level_16",
+    "4": "bastard_sword",
+    "5": "tower_shield",
+    "6": "full_plate_mail"
+  },
+  "belt": {
+    "0": "potion_full_healing",
+    "1": "potion_full_healing",
+    "2": "potion_full_healing",
+    "3": "potion_full_healing",
+    "4": "potion_full_healing",
+    "5": "potion_full_healing",
+    "6": "potion_full_healing",
+    "7": "potion_full_healing"
+  },
+  "gold": 50000,
+  "equipmentRolls": {
+    "0": {
+      "seed": 142594,
+      "itemLevel": 30
+    },
+    "1": {
+      "seed": 115495,
+      "itemLevel": 30
+    },
+    "2": {
+      "seed": 124165,
+      "itemLevel": 30
+    },
+    "3": {
+      "seed": 139332,
+      "itemLevel": 30
+    },
+    "4": {
+      "seed": 113795,
+      "itemLevel": 30
+    },
+    "5": {
+      "seed": 102917,
+      "itemLevel": 30
+    },
+    "6": {
+      "seed": 157558,
+      "itemLevel": 30
+    }
+  }
+}

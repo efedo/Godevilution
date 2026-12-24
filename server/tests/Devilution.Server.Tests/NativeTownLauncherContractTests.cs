@@ -204,7 +204,8 @@ public sealed class NativeTownLauncherContractTests
                     }
                     if ($journey -and $QuestStage -ne 'Town') {
                         $expectedHero = switch ($QuestStage) {
-                            { $_ -in 'Hell', 'Betrayer', 'Diablo' } { 'warrior-l16.json' }
+                            Hell { 'warrior-l16.json' }
+                            { $_ -in 'Betrayer', 'Diablo' } { 'warrior-lair.json' }
                             Caves { 'warrior-l12.json' }
                             default { 'warrior-l8.json' }
                         }

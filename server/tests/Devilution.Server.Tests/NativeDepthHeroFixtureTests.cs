@@ -59,6 +59,32 @@ public sealed class NativeDepthHeroFixtureTests
         Assert.Equal(slayerChance, Math.Clamp((int)level + hero.Dexterity / 2 + 70 + sword.State.PlusToHit - 60, 5, 95));
     }
 
+    /** The Betrayer/Diablo stage hero differs from the Hell hero only in its native gear rolls. */
+    [Fact]
+    public void LairHeroIsTheHellHeroWithLuckierNativeGear()
+    {
+        var root = HellMetadataTestFixture.RepositoryRoot();
+        NativeTestParticipant Load(string file)
+            => NativeTestParticipant.Parse(File.ReadAllText(Path.Combine(root, "tools/native-test-heroes", file)));
+        var (hell, lair) = (Load("warrior-l16.json"), Load("warrior-lair.json"));
+        Assert.Equal((hell.CharacterLevel, hell.Experience, hell.Strength, hell.Magic, hell.Dexterity, hell.Vitality, hell.Gold, hell.TownWarpUnlocks),
+            (lair.CharacterLevel, lair.Experience, lair.Strength, lair.Magic, lair.Dexterity, lair.Vitality, lair.Gold, lair.TownWarpUnlocks));
+        Assert.Equal(hell.Belt!, lair.Belt!);
+        var activation = Activation();
+        var player = activation.PlayerLoadouts.CreateTemplate("hero", 0, null, null, null, 0,
+            testStart: lair.ToTestStart(activation.Simulation.Items!, activation)).CreatePlayer();
+        Assert.Equal(7, player.Equipment.Count);
+        Assert.All(player.Equipment, item => {
+            Assert.True(item.State.StatFlag);
+            Assert.Equal((1, true), (item.State.Magical, item.State.Identified));
+        });
+        var sword = player.Equipment.Single(item => item.Slot == 4).State;
+        Assert.Equal(("King's Sword of haste", 162, 91), (sword.IdentifiedName, sword.PlusDamage, sword.PlusToHit));
+        Assert.True(player.Equipment.Sum(item => item.State.PlusMagicResistance) >= 75);
+        Assert.Equal(242 * 64 + player.Equipment.Sum(item => item.State.PlusHitPoints), player.LifeMaximum);
+        Assert.Equal(575 * 64, player.LifeMaximum);
+    }
+
     [Theory]
     [InlineData("warrior-l12.json", 85, 88, true)] [InlineData("warrior-l12.json", 85, 89, false)]
     [InlineData("warrior-l16.json", 85, 94, true)] [InlineData("warrior-l16.json", 85, 95, false)]
