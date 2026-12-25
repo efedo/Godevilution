@@ -208,7 +208,7 @@ D1 and Q1–Q8 are merged and reviewed. Native New Game enables all 16 base ques
 The Town, Cathedral (both seeds), Caves, Leoric, Poisoned Water and both Hell quest journeys pass. Betrayer passes since 2026-12-24. Three stages still stop, without a client crash; Catacombs and Chamber of Bone were last run on 2026-12-16 (`6b88d59dc`, 50 Hz):
 
 - Betrayer: passed on 2026-12-24 at 50 Hz with `warrior-lair.json`, after the set-level art fix ended 65 to 150 ms lair frames.
-- Diablo: reaches L16 with the same hero, then stops alive. `VerifyNativeCampaignDiabloAsync` walks to the seals outside `WithNativeQuestFightRecoveryAsync`, so the four-potion reserve ends the run instead of restocking by Town Portal. The seals, the Diablo fight and the ending remain unproven live.
+- Diablo: opens all four L16 seals with the same hero, with two Town restocks, then stops alive with "The Warrior did not defeat native Diablo". `VerifyNativeCampaignDiabloAsync` allows four attack calls, and each returns on the first kill of any monster or when the boss is out of pursuit; it has no walk to the boss. `DefeatNativeCampaignUnique` has both the progress bound and the walk, but finds its target by unique type. The Diablo fight and the ending remain unproven live.
 - Catacombs: reached and fought Zhar. "The Warrior did not kill Zhar in 40 attack rounds"; Zhar was visible at 83/180 hp with 88 of 160 swings left, so rounds end without swinging. Cause not diagnosed.
 - Chamber of Bone: passed both lever approaches, then stopped with "Opened native Catacombs door 1359089778 was not drawn with native art", a presentation check on a set-level door. Cause not diagnosed; possibly a client art gap rather than a bot fault.
 

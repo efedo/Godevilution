@@ -10,6 +10,8 @@ contracts stay in their existing guides.
 
 ## 2026-12-24
 
+- Set-level arrivals: entering or leaving a set level onto an occupied tile now places the hero on the nearest free tile. An L15 monster on the return tile made the lair's exit refuse silently. Replay version 11 keeps the refusal for older command logs.
+- Quest journey bot: the walks to the L16 seals restock in Town at the potion reserve, as the Diablo fight already did.
 - Set-level art binding: monster, item and missile art bind through one method on the floor's art depth. Two callers disagreed on set levels (Lazarus's lair, Leoric's tomb, the Chamber of Bone, the Poisoned Water Supply), so every monster sheet was discarded and reloaded each frame; the lair fight measured 65 ms a frame before and 7 ms after.
 - The Betrayer and Diablo quest stages use `warrior-lair.json`: the level 32 Hell Warrior with luckier native gear rolls. The Betrayer stage clears the copied write-once evidence before its third launch.
 

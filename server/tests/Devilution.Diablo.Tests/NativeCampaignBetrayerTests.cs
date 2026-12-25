@@ -206,6 +206,32 @@ public sealed class NativeCampaignBetrayerTests
         Assert.Equal((6, 3), (f.Quest.Variable1, f.Quest.Variable2));
     }
 
+    // quests.cpp GetMapReturnPosition and players.cpp InitPlayer always places the hero, so an L15 monster on the return tile must not trap him.
+    [Fact]
+    public void LairReturnPortalSearchesPastAnOccupiedL15Tile()
+    {
+        using var profile = new NativeCampaignCatacombsTests.FloorAssetFixture();
+        var f = new Campaign(Content(profile));
+        f.ReachLairAfterGreeting();
+        foreach (var unique in new[] { RedVex, BlackJade, Lazarus }) f.Defeat(unique);
+        var exit = f.Warp(Lair, 15);
+        var blocker = f.World.CombatTargets.Values.First(actor => actor.LevelId == 15 && !actor.IsPlayerMinion && actor.HitPointsQ6 >= 64);
+        (blocker.PositionX, blocker.PositionY) = (exit.TargetX, exit.TargetY);
+        Assert.True(f.World.IsOccupied(15, exit.TargetX, exit.TargetY, [f.Player], f.Player.EntityId));
+        // Recordings made before the fix keep the refusal.
+        f.Simulation.UseSoundRandomForReplay(10);
+        Assert.Equal(DiabloRuleFailure.NotAllowed, f.Trigger(exit).Failure);
+        Assert.Equal(Lair, f.Player.LevelId);
+        f.Simulation.UseSoundRandomForReplay(11);
+        var result = f.Trigger(exit);
+        Assert.True(result.Succeeded, result.Failure?.ToString());
+        Assert.Equal(15U, f.Player.LevelId);
+        Assert.NotEqual((exit.TargetX, exit.TargetY), (f.Player.PositionX, f.Player.PositionY));
+        Assert.InRange(Math.Max(Math.Abs(f.Player.PositionX - exit.TargetX), Math.Abs(f.Player.PositionY - exit.TargetY)), 1, 2);
+        Assert.False(f.World.IsOccupied(15, f.Player.PositionX, f.Player.PositionY, [f.Player], f.Player.EntityId));
+        Assert.True(f.World.IsWalkable(15, f.Player.PositionX, f.Player.PositionY));
+    }
+
     [Fact]
     public void LeoricTombTownPortalUsesTheNativeArrivalBothWays()
     {

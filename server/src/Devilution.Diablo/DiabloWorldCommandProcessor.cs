@@ -563,7 +563,8 @@ public sealed partial class DiabloWorldCommandProcessor
                 warp.TargetX,
                 warp.TargetY,
                 0,
-                exactSetLevelRoute ? 0 : searchRadius,
+                // The authored set-level tile wins when free. Native InitPlayer never refuses, so an occupied one must not trap the hero.
+                exactSetLevelRoute && SoundRandomReplayVersion is < DiabloSimulation.SetLevelArrivalReplayVersion ? 0 : searchRadius,
                 (candidateX, candidateY) =>
                     destinationWorld.IsWalkable(warp.TargetLevelId, candidateX, candidateY)
                     && !destinationWorld.IsMissileBlocked(warp.TargetLevelId, candidateX, candidateY)

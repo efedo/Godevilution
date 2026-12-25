@@ -28,8 +28,11 @@ public partial class SessionAcceptance
                 foreach (var candidate in pending.Values.OrderBy(value => NativeDistance(Hero().PositionX, Hero().PositionY,
                              value.PositionX, value.PositionY)).ToArray()) {
                     try {
-                        await MoveAdjacentToNativePosition(main, _ => candidate, ResolveObstruction(main, candidate));
-                    } catch (InvalidOperationException failure) when (failure is not NativeWarriorRetreatException && Hero().Life > 0) {
+                        // Only the walk is replayed after a Town restock, never the seal operation.
+                        await WithNativeQuestFightRecoveryAsync(main,
+                            () => MoveAdjacentToNativePosition(main, _ => candidate, ResolveObstruction(main, candidate)), deepRestock: true);
+                    } catch (InvalidOperationException failure) when (failure is not NativeWarriorRetreatException
+                        && Hero() is { Life: > 0, LevelId: floor }) {
                         GD.Print($"L16 seal {candidate.EntityId} is not reachable yet: {failure.Message}");
                         continue;
                     }

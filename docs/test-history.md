@@ -9,6 +9,10 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-24 — Diablo seals and the lair exit
+
+Master `86765426b` plus the seal-walk restock and set-level arrival fix. Diablo ran twice at 50 Hz, headless, seed 0. The first run (771 s, before the arrival fix) killed Lazarus but could not leave the lair: the exit refused while the hero stood on it. An occupied L15 return tile reproduces the refusal in `LairReturnPortalSearchesPastAnOccupiedL15Tile`; the live tile was not recorded. The second run (1,082 s) left the lair, restocked twice on L16 and opened all four seals, then stopped alive when the bot's four attack calls ended before Diablo died. Non-slow suites, run in parallel: Client 4,405 and Diablo 4,315 passed; Server passed 2,203 and failed `SnapshotAndTimingProbeRecordsCorrelateOutsideAuthorityLock` on a timeout, whose class then passed three of three alone.
+
 ### 2026-12-24 — Betrayer and Diablo with the lair hero
 
 Master `ed697f567` plus the lair hero and set-level art binding. At 50 Hz, headless, seed 0: Betrayer passed for the first time in 867 s with 21 potions, including Lazarus's death, both fresh-host resumes and the pentagram to L16. Diablo passed the lair, reached L16 for the first time and stopped alive at full life: the walk to a seal has no Town restock and met the four-potion reserve. An earlier run the same day, before the art fix, killed Lazarus but stopped on duplicate evidence, and died in the lair in Diablo at 67 ms a frame; frames there now average 7.5 ms. Client suite 4,438 passed, 0 failed; the hero and launcher contract classes passed 40 of 40; the binding test was corrected after review and fails on the old source. Leoric's tomb, the Chamber of Bone and the Poisoned Water Supply were not measured after the fix. The hero's gear is deliberately lucky, so these runs are no evidence of combat balance.

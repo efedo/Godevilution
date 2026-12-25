@@ -7,6 +7,8 @@ public sealed partial class DiabloSimulation
     private const uint NativeBannerReplayVersion = 9;
     /** Wirt's SpawnBoy offer and Griswold's premium items. */
     internal const uint NativeTownVendorReplayVersion = 10;
+    /** Set-level routes arrive beside an occupied tile instead of refusing. */
+    internal const uint SetLevelArrivalReplayVersion = 11;
 
     internal static bool UsesRecordedItemRolls(DiabloGameVariant variant, uint? version)
         => variant == DiabloGameVariant.Hellfire || version is < NativeSeededRollReplayVersion;
