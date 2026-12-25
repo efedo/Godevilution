@@ -76,6 +76,27 @@ public sealed class NativeTravelAttemptBudgetTests
     }
 
     [Fact]
+    public void ADiabloFightOutlastsItsPackAndCountsOnlyHisDamage()
+    {
+        // seal2 Diablo: four attempts ended on pack kills before he took a swing. He has no unique type.
+        var diablo = new MonsterSnapshot { EntityId = 9, LevelId = 16, Alive = true, NativeMonsterType = 110, HitPointsQ6 = 9000 };
+        var guard = new MonsterSnapshot { EntityId = 10, LevelId = 16, Alive = true, NativeMonsterType = 98, HitPointsQ6 = 900 };
+        var scene = new Snapshot { Monsters = { guard, diablo } };
+        var fight = new NativeUniqueFightBudget(16, monster => monster.EntityId == 9, totalLimit: 120);
+        for (var kill = 0U; kill < 60; kill++) {
+            Assert.True(fight.Next(scene));
+            Assert.Equal(1, fight.Idle);
+            scene.Corpses.Add(new CorpseSnapshot { EntityId = 100 + kill, LevelId = 16 });
+        }
+        Assert.True(fight.Next(scene));
+        for (var attempt = 0; attempt < 4; attempt++) { guard.HitPointsQ6 -= 100; Assert.True(fight.Next(scene)); }
+        Assert.False(fight.Next(scene));
+        diablo.HitPointsQ6 -= 100;
+        Assert.True(fight.Next(scene));
+        Assert.Equal(1, fight.Idle);
+    }
+
+    [Fact]
     public void PoisonedWaterRegroupsStopAfterThreeWithoutAKill()
     {
         const uint water = 0x8000_0009;

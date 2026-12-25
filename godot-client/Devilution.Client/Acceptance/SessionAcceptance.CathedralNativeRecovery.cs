@@ -284,7 +284,7 @@ public partial class SessionAcceptance
 
     private static bool NativeHealingThresholdReached(Main main)
     {
-        return NativeRouteHealingPolicy.ThresholdReachedInSnapshot(main.ObservedSnapshot!, IsNativeProgressionCombatFloor(main));
+        return !main.ObservedSnapshot!.VictoryTriggered && NativeRouteHealingPolicy.ThresholdReachedInSnapshot(main.ObservedSnapshot!, IsNativeProgressionCombatFloor(main));
     }
 
     private static bool NativeHealingPotionAvailable(PlayerSnapshot player)

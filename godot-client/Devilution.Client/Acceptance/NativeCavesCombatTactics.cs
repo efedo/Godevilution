@@ -163,11 +163,14 @@ internal sealed class NativeTravelAttemptBudget(int stalledLimit, int totalLimit
 }
 
 /**
- * Combat attempts against one unique. An attempt ends with the first kill, so a raised or guarding pack can end many
+ * Combat attempts against one unique or Diablo. An attempt ends with the first kill, so a raised or guarding pack can end many
  * attempts; only those without a kill or new damage to the unique count toward the idle limit.
  */
-internal sealed class NativeUniqueFightBudget(uint level, uint unique, int idleLimit = 5, int totalLimit = 40)
+internal sealed class NativeUniqueFightBudget(uint level, Func<MonsterSnapshot, bool> isBoss, int idleLimit = 5, int totalLimit = 40)
 {
+    internal NativeUniqueFightBudget(uint level, uint unique, int idleLimit = 5, int totalLimit = 40)
+        : this(level, monster => monster.HasNativeUniqueType && monster.NativeUniqueType == unique, idleLimit, totalLimit) { }
+
     private HashSet<uint>? dead;
     private long lowest = long.MaxValue;
     internal int Idle { get; private set; }
@@ -180,7 +183,7 @@ internal sealed class NativeUniqueFightBudget(uint level, uint unique, int idleL
         if (dead is null) dead = NativeCavesCombatBudget.Dead(snapshot, level).ToHashSet();
         else foreach (var entity in NativeCavesCombatBudget.Dead(snapshot, level)) progress |= dead.Add(entity);
         if (snapshot.Monsters.FirstOrDefault(monster => monster.LevelId == level && monster.Alive
-                && monster.HasNativeUniqueType && monster.NativeUniqueType == unique) is { } boss) {
+                && isBoss(monster)) is { } boss) {
             var life = NativeCavesCombatBudget.Life(boss);
             progress |= lowest != long.MaxValue && life < lowest;
             lowest = Math.Min(lowest, life);

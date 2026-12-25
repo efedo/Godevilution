@@ -108,57 +108,70 @@ public partial class SessionAcceptance
         => snapshot.Monsters.Single(monster => monster.LevelId == levelId && monster.Alive
             && monster.HasNativeUniqueType && monster.NativeUniqueType == unique);
 
-    private async Task DefeatNativeCampaignUnique(Main main, uint depth, uint unique)
+    private Task DefeatNativeCampaignUnique(Main main, uint depth, uint unique)
+        => DefeatNativeCampaignBossAsync(main, depth, $"unique {unique}",
+            monster => monster.HasNativeUniqueType && monster.NativeUniqueType == unique,
+            snapshot => snapshot.Corpses.Any(corpse => corpse.LevelId == depth && corpse.HasNativeUniqueType && corpse.NativeUniqueType == unique));
+
+    /** Fight one boss through its pack until it is defeated, walking to it when no swing reached it. */
+    private async Task DefeatNativeCampaignBossAsync(Main main, uint depth, string name, Func<MonsterSnapshot, bool> isBoss,
+        Func<Snapshot, bool> defeated, int totalLimit = 40, bool deepRestock = false)
     {
-        var fight = new NativeUniqueFightBudget(depth, unique);
+        var fight = new NativeUniqueFightBudget(depth, isBoss, totalLimit: totalLimit);
         var doorAttempts = 0;
         while (true) {
             var snapshot = main.ObservedSnapshot!;
-            if (snapshot.Corpses.Any(corpse => corpse.LevelId == depth && corpse.HasNativeUniqueType && corpse.NativeUniqueType == unique))
-                return;
-            var target = CathedralQuestMonster(snapshot, depth, unique);
+            if (defeated(snapshot)) return;
+            var target = snapshot.Monsters.Single(monster => monster.LevelId == depth && monster.Alive && isBoss(monster));
             if (depth is > 0 and <= 4) {
                 var goal = new ObjectSnapshot { LevelId = depth, PositionX = target.PositionX, PositionY = target.PositionY };
                 if (NativeObjectApproachPath.CathedralApproachDoor(snapshot, DepthGeometry(main, depth), goal, pickup: true) is { } door) {
                     if (++doorAttempts > NativeWarriorTravelAttempts)
-                        throw new InvalidOperationException($"The route to native L{depth} unique {unique} exceeded its door approach limit.");
-                    await OpenNativeCathedralApproachDoorAsync(main, door, $"unique {unique}");
+                        throw new InvalidOperationException($"The route to native L{depth} {name} exceeded its door approach limit.");
+                    await OpenNativeCathedralApproachDoorAsync(main, door, name);
                     continue;
                 }
             }
             if (!fight.Next(snapshot))
-                throw new InvalidOperationException($"The native L{depth} unique {unique} survived {fight.Idle} combat attempts "
+                throw new InvalidOperationException($"The native L{depth} {name} survived {fight.Idle} combat attempts "
                     + $"without damage or a kill ({fight.Total} in all).");
+            // Idle 1 follows new damage or a kill, so a later restock is not a repeated failure.
+            if (deepRestock && fight.Idle == 1) nativeCavesCombatRecovery.Progressed(depth);
             var attacks = 0;
-            await WithNativeQuestFightRecoveryAsync(main, async () => {
+            await UnlessDiabloDiesAsync(main, () => WithNativeQuestFightRecoveryAsync(main, async () => {
                 if (main.ObservedSnapshot!.Monsters.Any(monster => monster.EntityId == target.EntityId && monster.Alive))
                     (_, attacks) = await AttackNativeWarriorTargetAsync(main, depth, target.EntityId, NativeWarriorAttacksPerFloor);
-            });
+            }, deepRestock));
             var after = main.ObservedSnapshot!;
-            var boss = after.Monsters.FirstOrDefault(monster => monster.LevelId == depth && monster.Alive
-                && monster.HasNativeUniqueType && monster.NativeUniqueType == unique);
+            var boss = after.Monsters.FirstOrDefault(monster => monster.LevelId == depth && monster.Alive && isBoss(monster));
             if (!NativeObjectApproachPath.NeedsUniqueApproach(after.Players.Single(), boss, attacks)) continue;
             // Melee pursuit only follows visible actors over its own blocked-cell map. Walk the ordinary
             // object route to the unique's current tile, clearing route blockers and opening route doors.
-            GD.Print($"Native L{depth} unique {unique} drew no swing on attempt {fight.Total}; approaching it at "
+            GD.Print($"Native L{depth} {name} drew no swing on attempt {fight.Total}; approaching it at "
                 + $"({boss!.PositionX},{boss.PositionY}) by ordinary walk.");
             // In Lazarus's lair the walk to a unique meets the same packs; it keeps the Town Portal restock too.
-            if (NativeJourneySafety.ForQuestFight(depth, nativeShallowQuest, nativeCavesCombatRecovery.IsEscaping, deepRestock: false)
-                == NativeJourneySafety.QuestFightRecovery.TownPortal)
-                await WithNativeQuestFightRecoveryAsync(main, () => ApproachNativeCampaignUniqueAsync(main, depth, unique));
+            if (NativeJourneySafety.ForQuestFight(depth, nativeShallowQuest, nativeCavesCombatRecovery.IsEscaping, deepRestock)
+                is NativeJourneySafety.QuestFightRecovery.TownPortal or NativeJourneySafety.QuestFightRecovery.DeepRestock)
+                try {
+                    await UnlessDiabloDiesAsync(main, () => WithNativeQuestFightRecoveryAsync(main,
+                        () => ApproachNativeCampaignBossAsync(main, depth, name, isBoss), deepRestock));
+                } catch (InvalidOperationException failure) when (deepRestock && failure is not NativeWarriorRetreatException
+                    && main.ObservedSnapshot!.Players.Single() is { Life: > 0 } hero && hero.LevelId == depth) {
+                    GD.Print($"Native L{depth} {name} approach ended: {failure.Message}"); // The idle limit bounds these.
+                }
             else
-                await ApproachNativeCampaignUniqueAsync(main, depth, unique);
+                await ApproachNativeCampaignBossAsync(main, depth, name, isBoss);
         }
     }
 
-    private async Task ApproachNativeCampaignUniqueAsync(Main main, uint depth, uint unique)
+    private async Task ApproachNativeCampaignBossAsync(Main main, uint depth, string name, Func<MonsterSnapshot, bool> isBoss)
     {
         ObjectSnapshot Spot(Snapshot snapshot)
         {
             var player = snapshot.Players.Single();
             // A unique that died or left reach during the walk ends it at the hero's own tile.
             return snapshot.Monsters.FirstOrDefault(monster => monster.LevelId == depth && monster.Alive
-                    && monster.HasNativeUniqueType && monster.NativeUniqueType == unique) is { } target
+                    && isBoss(monster)) is { } target
                 ? new ObjectSnapshot { LevelId = depth, PositionX = target.PositionX, PositionY = target.PositionY }
                 : new ObjectSnapshot { LevelId = player.LevelId, PositionX = player.PositionX, PositionY = player.PositionY };
         }
@@ -166,7 +179,7 @@ public partial class SessionAcceptance
         try {
             await MoveAdjacentToNativePosition(main, Spot, ResolveObstruction(main, spot, pickup: true), pickup: true);
         } catch (NativeObjectApproachUnavailableException unavailable) {
-            GD.Print($"Native L{depth} unique {unique} approach unavailable: {unavailable.Message}");
+            GD.Print($"Native L{depth} {name} approach unavailable: {unavailable.Message}");
         }
     }
 

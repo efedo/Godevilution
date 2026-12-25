@@ -43,6 +43,7 @@ public partial class SessionAcceptance
                     Require(current.Activated && current.AnimationFrame == candidate.AnimationFrame + 1,
                         $"L16 seal {candidate.EntityId} did not change to its native activated frame.");
                     pending.Remove(candidate.EntityId);
+                    nativeCavesCombatRecovery.Progressed(floor); // The two-restock limit applies per seal.
                     operated = true;
                     break;
                 }
@@ -50,14 +51,10 @@ public partial class SessionAcceptance
             }
             var boss = Snapshot().Monsters.Single(value => value.LevelId == floor
                 && value.HasNativeMonsterType && value.NativeMonsterType == NativeDiabloPresentation.MonsterType);
-            var attacks = 0;
-            for (var round = 0; !Snapshot().VictoryTriggered && round < 4 && attacks < NativeWarriorAttacksPerFloor; round++) {
-                var used = 0;
-                await WithNativeQuestFightRecoveryAsync(main, async () =>
-                    (_, used) = await AttackNativeWarriorTargetAsync(main, floor, boss.EntityId, NativeWarriorAttacksPerFloor - attacks),
-                    deepRestock: true);
-                attacks += used;
-            }
+            GD.Print($"L16 seals open; fighting Diablo at ({boss.PositionX},{boss.PositionY}) from ({Hero().PositionX},{Hero().PositionY}).");
+            // His quads hold large packs and each attempt ends with one kill, so the total allows more than a lair unique's.
+            await DefeatNativeCampaignBossAsync(main, floor, "Diablo", monster => monster.EntityId == boss.EntityId,
+                snapshot => snapshot.VictoryTriggered, totalLimit: 120, deepRestock: true);
             Require(Snapshot().VictoryTriggered && NativeDiabloPresentation.DyingBoss(Snapshot(), floor)?.EntityId == boss.EntityId,
                 "The Warrior did not defeat native Diablo.");
             await Until(() => Snapshot().Tick >= Snapshot().NativeDiabloEndingTick && Hero().CombatMode == PlayerCombatMode.Quit,

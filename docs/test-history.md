@@ -9,6 +9,10 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-24 — Diablo with the shared boss loop
+
+Master `b193fab60` plus the shared boss loop. Diablo ran once at 50 Hz, headless, seed 0, for 1,302 s: it opened all four seals, then stopped alive with "The native L16 Diablo survived 5 combat attempts without damage or a kill (64 in all)" without walking to him. Client suite 4,406 passed, 0 failed. Server code did not change. The handling of refusals after his death has not been exercised.
+
 ### 2026-12-24 — Diablo seals and the lair exit
 
 Master `86765426b` plus the seal-walk restock and set-level arrival fix. Diablo ran twice at 50 Hz, headless, seed 0. The first run (771 s, before the arrival fix) killed Lazarus but could not leave the lair: the exit refused while the hero stood on it. An occupied L15 return tile reproduces the refusal in `LairReturnPortalSearchesPastAnOccupiedL15Tile`; the live tile was not recorded. The second run (1,082 s) left the lair, restocked twice on L16 and opened all four seals, then stopped alive when the bot's four attack calls ended before Diablo died. Non-slow suites, run in parallel: Client 4,405 and Diablo 4,315 passed; Server passed 2,203 and failed `SnapshotAndTimingProbeRecordsCorrelateOutsideAuthorityLock` on a timeout, whose class then passed three of three alone.
