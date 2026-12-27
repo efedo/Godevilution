@@ -43,6 +43,9 @@ internal sealed partial class NativeScreenPresentation : CanvasLayer
     public bool IsPlayingMovie => movieDone is not null;
     internal NativeMovie? ObservedMovie => moviePhase == MoviePhase.Playing ? program[nextMovie - 1].Id : null;
     internal bool ObservedMovieHasPicture => ObservedMovie is not null && rgb.AsSpan().ContainsAnyExcept((byte)0);
+    /** The playing movie's length; one pass when it loops. */
+    internal double ObservedMovieSeconds => ObservedMovie is not null && reader is { Video: var video }
+        ? (double)video.FrameTime * video.Frames / NativeMovieClock.UnitsPerSecond : 0;
     internal bool LoadingArtVisible => cutscene.Visible && backdrop.Texture is not null && !cover.Visible;
     internal bool DeathRestartVisible => restart.Visible;
     /** Classic draws no death text: DrawDeathText is DevilutionX's; the original shows only the red screen and the menu. */

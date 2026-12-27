@@ -14,6 +14,8 @@ public partial class SessionAcceptance
         const int nativeSealCount = 4;
         // Three launches: open the seals and save in Town, defeat Diablo from that save, then reload the victory.
         var fight = previous is { DiabloArchiveSha256: null };
+        // The launcher's -Visible opens a window for the fight only.
+        var windowed = fight && DisplayServer.GetName() != "headless";
         var identity = main.ObservedIdentity!;
         var warrior = Hero();
         if (previous is null) {
@@ -82,23 +84,27 @@ public partial class SessionAcceptance
                 pickup: true, allowClosedDoors: true, ignoreActors: true);
             Require(route is not null, "All four L16 seals are open, but no ordinary route reaches Diablo.");
             GD.Print($"L16 route to Diablo: {route!.Count} steps.");
+            if (windowed) await Capture(Path.Combine(directory, "ending-00-lair.png"));
             // His quads hold large packs and each attempt ends with one kill, so the total allows more than a lair unique's.
             await DefeatNativeCampaignBossAsync(main, floor, "Diablo", monster => monster.EntityId == boss.EntityId,
                 snapshot => snapshot.VictoryTriggered, totalLimit: 120, deepRestock: true, walkFirst: true);
             Require(Snapshot().VictoryTriggered && NativeDiabloPresentation.DyingBoss(Snapshot(), floor)?.EntityId == boss.EntityId,
                 "The Warrior did not defeat native Diablo.");
+            if (windowed) await Capture(Path.Combine(directory, "ending-00-diablo-dying.png"));
             await Until(() => Snapshot().Tick >= Snapshot().NativeDiabloEndingTick && Hero().CombatMode == PlayerCombatMode.Quit,
                 "The host did not finish the native Diablo death sequence.", 15);
         }
 
+        EndingMovieCapture[]? playback = null;
         if (fight) {
-            await Until(() => main.ObservedHeadlessDiabloEnding is not null,
+            await Until(() => main.ObservedDiabloEnding is not null,
                 "The native ending did not archive victory and admit the movie program.", 100);
-            var movies = main.ObservedHeadlessDiabloEnding!.Select(step => step.Id.ToString());
+            var movies = main.ObservedDiabloEnding!.Select(step => step.Id.ToString());
             Require(movies.SequenceEqual(new[] { "Diabvic2", "Diabend", "Loopdend" }),
                 "The archived Warrior victory did not queue its class ending and credits.");
+            if (windowed) playback = await CaptureNativeEndingAsync(main, directory);
         } else {
-            Require(main.ObservedHeadlessDiabloEnding is null,
+            Require(main.ObservedDiabloEnding is null,
                 "Loading completed victory queued a second ending.");
         }
         var savedPath = Path.Combine(directory, "diablo-victory.zip");
@@ -123,8 +129,8 @@ public partial class SessionAcceptance
             RulesetHash = identity.RulesetIdentityHash, EntityId = warrior.EntityId, ClassId = warrior.CharacterClassId,
             warrior.LevelId, X = warrior.PositionX, Y = warrior.PositionY, Sequence = checkpoint,
             warrior.DiabloKillLevel, Snapshot().NativeDiabloEndingTick, DiabloArchiveSha256 = archiveHash,
-            EndingProgram = main.ObservedHeadlessDiabloEnding?.Select(step => step.Id.ToString()).ToArray(),
-            WindowedPlaybackVerified = false,
+            EndingProgram = main.ObservedDiabloEnding?.Select(step => step.Id.ToString()).ToArray(),
+            WindowedPlaybackVerified = playback is not null, Movies = playback,
         });
 
         Snapshot Snapshot() => main.ObservedSnapshot!;

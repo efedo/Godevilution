@@ -54,7 +54,9 @@ if ($questStageNeedsSetLevel -ne [bool]$QuestSetLevel) {
     throw '-QuestSetLevel is required for the SetLevels stage only.'
 }
 if ($questJourney -ne [bool]$QuestStage -or ($questJourney -and
-    (!$Headless -or !$Automated -or $PersistenceMode -ne 'cohort' -or
+    # Only the Diablo fight may open a window, to show the ending movies.
+    ((!$Headless -and !($QuestStage -eq 'Diablo' -and $AcceptancePhase -eq 'NativeQuestResume')) -or
+        !$Automated -or $PersistenceMode -ne 'cohort' -or
         !$CathedralNativeTownProfileDirectory -or $Multiplayer))) {
     throw 'Quest stages require an isolated headless native Town cohort.'
 }

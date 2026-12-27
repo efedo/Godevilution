@@ -258,7 +258,7 @@ public partial class Main : Node2D
                 StartConnection(connectionOptions with {
                     Host = host,
                     Port = port,
-                    ResumeToken = string.IsNullOrEmpty(resumeToken) ? HeadlessDiabloMenuOwner ?? string.Empty : resumeToken,
+                    ResumeToken = string.IsNullOrEmpty(resumeToken) ? DiabloAcceptanceMenuOwner ?? string.Empty : resumeToken,
                     RequestedCharacterClassId = string.IsNullOrEmpty(resumeToken) ? classId : null,
                     RequestedCharacterName = string.IsNullOrEmpty(resumeToken) ? name : null,
                 });

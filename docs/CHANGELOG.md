@@ -8,6 +8,10 @@ contracts stay in their existing guides.
 - Agent rules add a tiered test schedule (focused checks per batch, full suites per merge, live Godot runs only at milestones) and disk hygiene: temporary and staging data must be deleted after every run.
 - Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
 
+## 2026-12-27
+
+- `test-godot-native-depth-progression.ps1 -QuestStage Diablo -Visible` runs the Diablo fight in a window, plays the ending movies and credits, checks their length, sound and picture, and keeps the latest frames in `.local/captures/diablo-ending-<stamp>`.
+
 ## 2026-12-26
 
 - Saves after a dropped unique: a single-player save was refused on load when a monster dropped a unique item before the hero first entered another L5-L16 floor ("generated without the run's complete prior unique history"). The rebuild now accepts the floor's saved history. Existing refused saves load; the save format is unchanged.

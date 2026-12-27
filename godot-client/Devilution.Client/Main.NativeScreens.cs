@@ -14,15 +14,15 @@ public partial class Main
     private Task? introMovies, endingMovies, betrayerMovie;
     private NativeBetrayerMovieCue betrayerMovieCue = new();
     private NativeEndingSequence ending = new();
-    internal NativeMovieStep[]? ObservedHeadlessDiabloEnding { get; private set; }
+    internal NativeMovieStep[]? ObservedDiabloEnding { get; private set; }
 
-    private static bool HeadlessDiabloAcceptance
+    // The windowed Diablo fight shows the ending movies only, so loads and deaths behave as in the headless run.
+    private static bool DiabloAcceptance
         => System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_QUEST_STAGE") == "Diablo"
             && System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE") is
-                "NativeQuestJourney" or "NativeQuestResume"
-            && DisplayServer.GetName() == "headless";
+                "NativeQuestJourney" or "NativeQuestResume";
 
-    private static string? HeadlessDiabloMenuOwner => HeadlessDiabloAcceptance
+    private static string? DiabloAcceptanceMenuOwner => DiabloAcceptance
         ? System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_DIABLO_OWNER") : null;
     private long screenModelGeneration, screenConnectionEpoch;
 
@@ -52,7 +52,7 @@ public partial class Main
         var phase = System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_PHASE");
         if (DisplayServer.GetName() == "headless"
             || (!string.IsNullOrWhiteSpace(phase) && phase != Acceptance.PresentationCaptureEvidence.Phase
-                && phase != Acceptance.ClassicCapturePlan.Phase)
+                && phase != Acceptance.ClassicCapturePlan.Phase && !DiabloAcceptance)
             || !string.IsNullOrWhiteSpace(System.Environment.GetEnvironmentVariable("GODEVILUTION_CLIENT_FRAME_CAPTURE")))
             return;
         nativeScreens = new NativeScreenPresentation { Name = "NativeScreens" };
@@ -84,12 +84,12 @@ public partial class Main
         betrayerMovie = null;
         endingMovies = null;
         ending = new();
-        ObservedHeadlessDiabloEnding = null;
+        ObservedDiabloEnding = null;
     }
 
     private void ObserveNativeScreenTravel()
     {
-        if (nativeScreens is not { } screens) return;
+        if (nativeScreens is not { } screens || DiabloAcceptance) return;
         ResetNativeScreensForSession();
         var snapshot = model.Snapshot;
         var joining = client is not null && !sessionTransition && snapshot is null && model.LastError is null
@@ -103,7 +103,7 @@ public partial class Main
         ResetNativeScreensForSession();
         // The cue is observed on admission even when headless has no movie view.
         betrayerMovieCue.Observe(snapshot, client?.ServerIdentity?.GameMode ?? GameMode.Unspecified, connectionAttemptEpoch);
-        if (nativeScreens is null && !HeadlessDiabloAcceptance) return;
+        if (nativeScreens is null && !DiabloAcceptance) return;
         if (connectionAttemptEpoch != 0 && connectionAttemptEpoch != screenConnectionEpoch) {
             // The first admitted snapshot may restore victory missed during a disconnect.
             screenConnectionEpoch = connectionAttemptEpoch;
@@ -123,21 +123,21 @@ public partial class Main
     private bool LocalPlayerIsDead => model.Snapshot?.Players.FirstOrDefault() is { Life: 0 };
 
     private bool CanRequestTownRestart()
-        => client?.IsConnected == true && (nativeScreens is null
+        => client?.IsConnected == true && (nativeScreens is null || DiabloAcceptance
             ? AuthoritativeDeathRecoveryRules.CanRequestTownRestart(model.Snapshot?.Players.FirstOrDefault())
             : !nativeScreens.BlocksGameplay && screenOutcomes.CanRestart(model.Snapshot));
 
     private void ObserveNativeScreens()
     {
         var screens = nativeScreens;
-        var headless = screens is null && HeadlessDiabloAcceptance;
-        if (screens is null && !headless) return;
+        var acceptance = DiabloAcceptance;
+        if (screens is null && !acceptance) return;
         ResetNativeScreensForSession();
         var snapshot = model.Snapshot;
         var cues = screenOutcomes.Observe(snapshot);
         var player = snapshot?.Players.FirstOrDefault();
-        if (screens is not null) {
-            screens.Scaling = options.Scaling;
+        if (screens is not null) screens.Scaling = options.Scaling;
+        if (screens is not null && !acceptance) {
             screens.Classic = ClassicInterface;
             // RedBack: death, or gmenu_draw_pause outside town.
             var red = cues.Death || nativePauseMode && player is { LevelId: > 0 };
@@ -165,13 +165,13 @@ public partial class Main
                     } else if (active.CanSaveGame) {
                         if (!active.SessionPaused) await ApplyMenuOperationAsync(SessionMenuOperation.Pause);
                         await ApplyMenuOperationAsync(SessionMenuOperation.SaveGame);
-                        if (headless) await ApplyMenuOperationAsync(SessionMenuOperation.Resume);
-                    } else if (headless) {
+                        if (acceptance) await ApplyMenuOperationAsync(SessionMenuOperation.Resume);
+                    } else if (acceptance) {
                         throw new InvalidOperationException("The Diablo acceptance host did not offer a victory archive.");
                     }
                 }, now);
                 if (screens is not null) StartNativeEnding(screens, program);
-                else ObservedHeadlessDiabloEnding = program;
+                if (acceptance) ObservedDiabloEnding = program;
             });
         }
         if (endingMovies is null) return;
@@ -179,7 +179,8 @@ public partial class Main
         if (endingMovies.IsCompletedSuccessfully && !menuBusy && !sessionTransition
             && (client?.PendingCommandCount ?? 0) == 0) {
             endingMovies = null;
-            RunMenuOperation(ExitCurrentGameAsync);
+            // The acceptance host has no menu to return to; the run still reads its checkpoint.
+            if (!acceptance) RunMenuOperation(ExitCurrentGameAsync);
         }
     }
 

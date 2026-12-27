@@ -39,7 +39,7 @@ public partial class Main
         }
         // The presentation capture gets fresh, launcher-isolated user data.
         // A focus change must not mute the evidence while the scenario runs unattended.
-        if (presentationCapture) options = options with { MuteOnFocusLoss = false };
+        if (presentationCapture || DiabloAcceptance) options = options with { MuteOnFocusLoss = false };
         interfaceChoice = options.Interface;
         // An override, an acceptance run or a missing UI pack changes this run only, never the saved choice.
         var effective = ResolveInterface(!string.IsNullOrEmpty(acceptancePhase), classicCapture);

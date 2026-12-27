@@ -9,6 +9,10 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-27 — Diablo ending watched in a window
+
+Master `2040ecdc3` plus the visible ending capture. From a saved L16 at 50 Hz, the windowed fight passed and the ending played: `Diabvic2` 74.5 of 74.5 s and `Diabend` 55.0 of 55.0 s, both with sound throughout, then the credits loop with its music for 45 s until Escape. Frames taken every 5 s show the expected pictures. The reload launch passed. The headless stage then passed from the same save in 344 s on the same source. The first headless attempt never started its fight: the server did not finish restoring the save within 180 s (about 65 s the day before) while another project was using the computer. Not covered: the return to the main menu after the credits, and the Rogue and Sorcerer endings. Client: 4,407 non-slow passed; launcher tests 94 passed.
+
 ### 2026-12-26 — Diablo and Betrayer pass; saves after a dropped unique
 
 Master `2226ee0de` plus this batch. At 50 Hz, headless, seed 0, on the same source: Diablo passed for the first time in 1,668 s (seals, Town save, fresh-host fight over a 44-step route, victory archive, queued ending, fresh-host reload), and Betrayer passed in 1,072 s. The ending movies were not watched. Earlier runs the same day stopped on a lair boss, on a refused save, and on casters in the lair's corridor. The refused save is reproduced by `AUniqueDroppedBetweenTwoFirstEntriesStillLoads`, which fails on the old source; the original save then loaded and its fight passed in 321 s. Suites including slow tests: Diablo 4,523 passed; Server 2,435 passed and 1 timed out while both ran in parallel (`RecreatingLocalMultiplayerKeepsBothHeroesAndStashesInAFreshWorld`, passes alone). Client: 4,407 non-slow passed on the final source; full runs including slow tests each had one or two timing failures that pass alone.

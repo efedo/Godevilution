@@ -196,8 +196,12 @@ public sealed class NativeTownLauncherContractTests
                 $defaultSetup = [pscustomobject]@{ schemaVersion = {{schema}}; profileDirectory = $profileRoot
                     setLevelFingerprint = 'maps'; missilePack = 'test-missiles' }
                 $launcher = {
-                    param($AcceptancePhase, $SessionDirectory, $QuestStage, $QuestMode, $QuestSeed, $QuitAfterSeconds, $TestParticipantPath, $QuestSetLevel)
+                    param($AcceptancePhase, $SessionDirectory, $QuestStage, $QuestMode, $QuestSeed, $QuitAfterSeconds, $TestParticipantPath, $QuestSetLevel, $Headless)
                     $case.Calls++
+                    # Only the fight, the second launch, may open a window and play movies.
+                    if ($case.Visible -and ($Headless -ne ($case.Calls -ne 2) -or $env:GODEVILUTION_NATIVE_MOVIE_PACK -ne 'test-movies')) {
+                        throw "Launch $($case.Calls) of the visible Diablo stage had the wrong window or movie pack."
+                    }
                     $journey = $AcceptancePhase -eq 'NativeQuestJourney'
                     if ($QuestStage -ne 'Town' -and $env:GODEVILUTION_NATIVE_MISSILE_PACK -ne 'test-missiles') {
                         throw "The $QuestStage quest launcher did not stage the missile pack for $AcceptancePhase."
@@ -250,6 +254,7 @@ public sealed class NativeTownLauncherContractTests
                         Set-Content -LiteralPath (Join-Path $SessionDirectory ($phase + '-processes.json'))
                     $script:LASTEXITCODE = 0
                 }
+                function Save-NativeEndingCapture { $script:captured++ }
                 foreach ($case in @(
                     @{ Name = 'distinct hosts and combat evidence'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 2; Pass = $true; Calls = 0 },
                     @{ Name = 'failed journey'; JourneyPassed = $false; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 1; Pass = $false; Calls = 0 },
@@ -270,6 +275,8 @@ public sealed class NativeTownLauncherContractTests
                     @{ Name = 'Diablo without the Betrayer maps'; Diablo = $true; Schema = 25; ExpectedCalls = 0; Pass = $false; Calls = 0 },
                     @{ Name = 'Diablo with both cold resumes, saving its start'; Diablo = $true; Schema = 25; Maps = 'maps'; Checkpoint = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 3; Pass = $true; Calls = 0 },
                     @{ Name = 'Diablo from its saved start'; Diablo = $true; Schema = 25; Maps = 'maps'; Checkpoint = $true; SavedStart = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 2; Pass = $true; Calls = 0 },
+                    @{ Name = 'Diablo with a visible fight'; Diablo = $true; Visible = $true; Movies = 'test-movies'; Schema = 25; Maps = 'maps'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 3; Pass = $true; Calls = 0 },
+                    @{ Name = 'Diablo visible without movies'; Diablo = $true; Visible = $true; Schema = 25; Maps = 'maps'; ExpectedCalls = 0; Pass = $false; Calls = 0 },
                     @{ Name = 'Diablo omitted its victory'; Diablo = $true; Schema = 25; Maps = 'maps'; WrongCheckpoint = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 2; Pass = $false; Calls = 0 },
                     @{ Name = 'Betrayer omitted post-kill checkpoint'; Betrayer = $true; Schema = 25; WrongCheckpoint = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 2; Pass = $false; Calls = 0 },
                     @{ Name = 'Betrayer reused the post-kill host'; Betrayer = $true; Schema = 25; RepeatHost = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 3; Pass = $false; Calls = 0 }
@@ -306,19 +313,21 @@ public sealed class NativeTownLauncherContractTests
                     if ($case.Diablo) {
                         $QuestStage = 'Diablo'
                         $setupState = [pscustomobject]@{ schemaVersion = $case.Schema; profileDirectory = $profileRoot
-                            setLevelFingerprint = $case.Maps; missilePack = 'test-missiles' }
+                            setLevelFingerprint = $case.Maps; missilePack = 'test-missiles'; moviePack = $case.Movies }
                     }
                     $questOptions = Resolve-NativeQuestJourneyOptions $QuestStage 'pooled' 0 $false $false $QuestSetLevel
                     $QuestSeed = $questOptions.Seed; $QuestMode = $questOptions.Mode
                     if ($case.Betrayer -and $QuestMode -ne 'full') { throw 'Betrayer needs a full campaign by default.' }
                     if ($case.ExpectedCalls -gt 0) { [IO.Directory]::CreateDirectory($sessionDirectory) | Out-Null }
-                    $arguments = @{ SessionDirectory = $sessionDirectory }
+                    $arguments = @{ SessionDirectory = $sessionDirectory; Headless = $true }
+                    $Visible = [bool]$case.Visible; $script:captured = 0
                     $QuestCheckpoint = if ($case.Checkpoint) { Join-Path $profileRoot 'saved-start' }
                     if ($case.SavedStart) { [IO.Directory]::Delete($sessionDirectory) }
                     # A stage run as Diablo has one more launch than the generic two-host cases.
                     if ($case.Pass -and $QuestStage -eq 'Diablo' -and !$case.Diablo) { $case.ExpectedCalls = 3 }
                     $failure = $null
                     try { & $runStage } catch { $failure = $_ }
+                    if ($captured -ne [int]($case.Visible -and $case.Pass)) { throw "Unexpected ending captures for $($case.Name)." }
                     if (($null -eq $failure) -ne $case.Pass -or $case.Calls -ne $case.ExpectedCalls) {
                         throw ("Unexpected result for {0}, launcher calls {1}: {2}" -f $case.Name, $case.Calls, $failure)
                     }
@@ -329,6 +338,39 @@ public sealed class NativeTownLauncherContractTests
             Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(profile.FullName, "sessions")));
         } finally {
             profile.Delete(recursive: true);
+        }
+    }
+
+    [Fact(SkipUnless = nameof(IsWindows), Skip = "Uses the Windows PowerShell launcher runtime.")]
+    public void EndingCaptureKeepsOnlyTheLatestFrames()
+    {
+        var launcherPath = Path.Combine(FindRepositoryRoot(), "tools/test-godot-native-depth-progression.ps1");
+        var root = Directory.CreateTempSubdirectory("native-ending-capture-");
+        try {
+            var session = root.CreateSubdirectory("session/client");
+            var captures = root.CreateSubdirectory("captures");
+            captures.CreateSubdirectory("diablo-ending-20260101-000000");
+            captures.CreateSubdirectory("classic-20260101-000000");
+            File.WriteAllText(Path.Combine(session.FullName, "other.png"), "");
+            var save = $$"""
+                $ErrorActionPreference = 'Stop'
+                $ast = [Management.Automation.Language.Parser]::ParseFile({{QuotePowerShell(launcherPath)}}, [ref]$null, [ref]$null)
+                $save = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Save-NativeEndingCapture' }, $true)
+                . ([scriptblock]::Create($save.Extent.Text))
+                Save-NativeEndingCapture {{QuotePowerShell(Path.Combine(root.FullName, "session"))}} {{QuotePowerShell(captures.FullName)}}
+                """;
+            RunPowerShell(save);
+            Assert.True(Directory.Exists(Path.Combine(captures.FullName, "diablo-ending-20260101-000000")));
+
+            File.WriteAllText(Path.Combine(session.FullName, "ending-01.png"), "");
+            File.WriteAllText(Path.Combine(session.FullName, "nativequestresume.json"), "{}");
+            RunPowerShell(save);
+            var kept = Assert.Single(captures.GetDirectories("diablo-ending-*"));
+            Assert.NotEqual("diablo-ending-20260101-000000", kept.Name);
+            Assert.Equal(["ending-01.png", "nativequestresume.json"], kept.GetFiles().Select(file => file.Name).Order());
+            Assert.True(Directory.Exists(Path.Combine(captures.FullName, "classic-20260101-000000")));
+        } finally {
+            root.Delete(recursive: true);
         }
     }
 
