@@ -1387,6 +1387,14 @@ try {
     $diabloArchiveOwner = if ($QuestStage -eq 'Diablo' -and $AcceptancePhase -eq 'NativeQuestJourney') {
         if (!$TestParticipantPath) { throw 'The Diablo quest journey requires its test hero to prove Save Game.' }
         [guid]::NewGuid().ToString('N')
+    } elseif ($QuestStage -eq 'Diablo' -and $AcceptancePhase -eq 'NativeQuestResume' -and
+        !(Test-Path -LiteralPath (Join-Path $SessionDirectory 'diablo-victory.zip'))) {
+        # The fight resumes from the seals checkpoint. Its archive belongs to the session that opened them.
+        $owner = (Get-Content -LiteralPath (Join-Path $SessionDirectory 'resume-token.txt') -Raw).Trim()
+        if ($owner -cnotmatch '^[0-9a-f]{32}$') { throw 'The Diablo checkpoint has no valid save owner.' }
+        # A host with a save owner stops when its input ends, unless it has a test hero. The checkpoint keeps its own hero.
+        $TestParticipantPath = Join-Path $repositoryRoot "tools/native-test-heroes/$((Get-NativeQuestStage $QuestStage).Hero)"
+        $owner
     }
     $serverLaunch = @{
         DiabloArchiveOwner = $diabloArchiveOwner

@@ -205,10 +205,10 @@ D1 and Q1–Q8 are merged and reviewed. Native New Game enables all 16 base ques
 
 ### Quest journey limitations
 
-The Town, Cathedral (both seeds), Caves, Leoric, Poisoned Water and both Hell quest journeys pass. Betrayer passes since 2026-12-24. Three stages still stop, without a client crash; Catacombs and Chamber of Bone were last run on 2026-12-16 (`6b88d59dc`, 50 Hz):
+The Town, Cathedral (both seeds), Caves, Leoric, Poisoned Water and both Hell quest journeys pass. Betrayer passes since 2026-12-24 and Diablo since 2026-12-26. Two stages still stop, without a client crash; Catacombs and Chamber of Bone were last run on 2026-12-16 (`6b88d59dc`, 50 Hz):
 
-- Betrayer: passed on 2026-12-24 at 50 Hz with `warrior-lair.json`, after the set-level art fix ended 65 to 150 ms lair frames.
-- Diablo: opens all four L16 seals with the same hero, then never reaches Diablo. `DefeatNativeCampaignBossAsync` made 64 attempts from (35,64) while he stood at (72,72), and stopped alive after five without a kill or damage to him. It walks to the boss only after an attempt with no swing at all, and the L16 packs always drew one, so the pursuit wandered after them to about (41,47). Next: walk to Diablo first whenever he is not adjacent, and prove it from a saved L16 checkpoint before another full run. Whether an open route to him exists after the last seal, the fight itself and the ending remain unproven live.
+- Betrayer: passed on 2026-12-24 and 2026-12-26 at 50 Hz with `warrior-lair.json`, after the set-level art fix ended 65 to 150 ms lair frames.
+- Diablo: passed on 2026-12-26 at 50 Hz, seed 0, from Town through the ending checks and a fresh-host reload. The hero's gear is deliberately lucky, so this is no evidence of balance. The run is headless: the ending movies are queued, not watched. `-QuestCheckpoint` starts from a saved L16.
 - Catacombs: reached and fought Zhar. "The Warrior did not kill Zhar in 40 attack rounds"; Zhar was visible at 83/180 hp with 88 of 160 swings left, so rounds end without swinging. Cause not diagnosed.
 - Chamber of Bone: passed both lever approaches, then stopped with "Opened native Catacombs door 1359089778 was not drawn with native art", a presentation check on a set-level door. Cause not diagnosed; possibly a client art gap rather than a bot fault.
 
@@ -227,7 +227,8 @@ Earlier findings, recorded rather than looped on:
 - Hell packs raise the healing margin (75%/85% with two/three or more attackers); watch the Hell section journey for earlier potion-budget retreats.
 ### Open items
 
-- Quest journey limitations above: add the L16 seal-walk restock and rerun Diablo, diagnose the Zhar rounds and the Chamber door art.
+- Quest journey limitations above: diagnose the Zhar rounds and the Chamber door art; watch the Diablo ending in a window.
+- Slow client tests `LiveServerRestoresSorcererRechargeAfterProcessRestart` and `PendingCommandRunsAgainAfterTheHostRollsBackToItsLastCheckpoint` each failed in two of four full runs on 2026-12-26 and passed alone. Each sends one real-time command, which a loaded host refuses.
 - `NativeMissileArtTests.ThirtyNativeMissileSelectionsAllocateNothingPerFrame` failed once in the 2026-12-14 client suite and passed alone. Cause unknown.
 - `MenuHeroContinuityTests.CreateGameRecoversTheOriginalCohortsInterruptedArchive(committed: False)` failed once under full-suite load (no `.pending` file) and passed five isolated class runs; a routine save may take the injected fault first. Unconfirmed.
 - Journey-bot fixes await a milestone rerun. L4 sarcophagus uses a lower-exposure approach and a Town refill budget, L7 shrine combat re-aims after a refused attack, L6 theme pursuit avoids incoming acid, and Hell descent searches toward its exact stair in short steps.

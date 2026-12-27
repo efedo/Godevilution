@@ -31,7 +31,9 @@ public sealed class NativeMonsterFrameSamplingTests
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < frames; i++) main.ObserveNativeMonsterArtFrame(evidence);
         var perFrame = (GC.GetAllocatedBytesForCurrentThread() - allocated) / frames;
-        Assert.Equal(0, perFrame); // Index borrowed collections; no snapshot copy or iterator allocation.
+        // Index borrowed collections; no snapshot copy or iterator allocation. The smallest object is 24 bytes, so a lower
+        // average is one stray allocation on this thread (seen at 3 and 7 under full-suite load), not a cost per frame.
+        Assert.InRange(perFrame, 0, 23);
         TestContext.Current.TestOutputHelper!.WriteLine($"Main monster/corpse sampler: {perFrame} bytes/frame.");
         Assert.Same(admitted, main.AdmissionModel.Snapshot); Assert.Equal(baseline, admitted.ToByteArray());
         var killed = snapshot.Clone(); killed.Tick++; killed.Monsters.RemoveAt(0);

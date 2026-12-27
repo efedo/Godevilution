@@ -233,6 +233,23 @@ public sealed class NativeCampaignBetrayerTests
     }
 
     [Fact]
+    public void AUniqueDroppedBetweenTwoFirstEntriesStillLoads()
+    {
+        // Seed 0's Diablo journey: a monster dropped unique 39 on one floor before the next was entered, and the save was refused.
+        using var profile = new NativeCampaignCatacombsTests.FloorAssetFixture();
+        var campaign = new Campaign(Content(profile));
+        campaign.Enter(13);
+        campaign.RememberUniqueDrop(39);
+        campaign.Resume();
+        campaign.Enter(14);
+        campaign.Resume();
+        campaign.Enter(15);
+        campaign.RememberUniqueDrop(40);
+        campaign.Resume();
+        Assert.Equal([39, 40], campaign.World.CaptureCathedralItems()!.UniqueItemFlags.Intersect([39, 40]));
+    }
+
+    [Fact]
     public void LeoricTombTownPortalUsesTheNativeArrivalBothWays()
     {
         using var profile = new NativeCampaignCatacombsTests.FloorAssetFixture();
@@ -483,6 +500,15 @@ public sealed class NativeCampaignBetrayerTests
                 World.IsWalkable(Player.LevelId, tx, ty) && !World.IsOccupied(Player.LevelId, tx, ty, [Player], Player.EntityId));
             Assert.NotNull(cell);
             Place(cell.Value.X, cell.Value.Y);
+        }
+
+        /** The history a dropped unique leaves behind (items.cpp UniqueItemFlags), without rolling for one. */
+        internal void RememberUniqueDrop(int unique)
+        {
+            const System.Reflection.BindingFlags field = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var items = typeof(DiabloWorldState).GetField("cathedralItems", field)!.GetValue(World)!;
+            var flags = (HashSet<int>)items.GetType().GetField("uniqueItemFlags", field)!.GetValue(items)!;
+            Assert.True(flags.Add(unique));
         }
 
         internal void Advance(ulong ticks) => runtime.AdvanceTo(tick += ticks);

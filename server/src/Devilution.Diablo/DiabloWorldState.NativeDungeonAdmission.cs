@@ -117,7 +117,11 @@ public sealed partial class DiabloWorldState
             || identities.Any(id => IsEntityIdOccupied(id) || participants.Any(value => value.EntityId == id)))
             throw new InvalidDataException("A Catacombs floor reused an entity or dormant reservation.");
         var current = CaptureCathedralItems()!;
-        if (!current.UniqueItemFlags.ToHashSet().SetEquals(build.InitialUniqueItemFlags))
+        // A cold restore (no participant) has only the uniques generated with earlier floors; the entry also remembers
+        // those monsters dropped before it. The saved item checkpoint restores the full history afterwards.
+        if (participants.Count == 0
+                ? !current.UniqueItemFlags.All(build.InitialUniqueItemFlags.Contains)
+                : !current.UniqueItemFlags.ToHashSet().SetEquals(build.InitialUniqueItemFlags))
             throw new InvalidDataException("A Catacombs floor was generated without the run's complete prior unique history.");
         var old = cathedralItems.Profile;
         if (old.MetadataFingerprint != build.Items.MetadataFingerprint

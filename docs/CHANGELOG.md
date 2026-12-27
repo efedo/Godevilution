@@ -8,6 +8,12 @@ contracts stay in their existing guides.
 - Agent rules add a tiered test schedule (focused checks per batch, full suites per merge, live Godot runs only at milestones) and disk hygiene: temporary and staging data must be deleted after every run.
 - Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
 
+## 2026-12-26
+
+- Saves after a dropped unique: a single-player save was refused on load when a monster dropped a unique item before the hero first entered another L5-L16 floor ("generated without the run's complete prior unique history"). The rebuild now accepts the floor's saved history. Existing refused saves load; the save format is unchanged.
+- The Diablo quest stage runs in three launches: open the L16 seals and save in Town, defeat Diablo from that save, reload the victory. `test-godot-native-depth-progression.ps1 -QuestCheckpoint <directory under .local>` keeps the seals save or starts from it, which skips the 15-minute lead-in; delete it after the batch.
+- Quest journey bot: it walks to a boss after any attempt without progress (before every attempt for Diablo) instead of only after one without a swing, and it fights monsters that block the way out of Lazarus's lair.
+
 ## 2026-12-24
 
 - Set-level arrivals: entering or leaving a set level onto an occupied tile now places the hero on the nearest free tile. An L15 monster on the return tile made the lair's exit refuse silently. Replay version 11 keeps the refusal for older command logs.

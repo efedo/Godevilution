@@ -1,3 +1,4 @@
+using Devilution.Protocol;
 using Devilution.Client.Acceptance;
 using Devilution.Protocol.V1;
 using Xunit;
@@ -22,6 +23,13 @@ public sealed class NativeRetreatRouteTests
     [InlineData(4U, 3U, true, false)] [InlineData(13U, 0U, true, false)]
     public void DescentAndDeepTransitKeepTheirExistingThreatPolicy(uint level, uint destination, bool fleeing, bool clear)
         => Assert.Equal(clear, NativeRetreatRoute.ClearBeforeTravel(level, destination, fleeing));
+
+    [Fact]
+    public void LeavingTheLairFightsTheMonstersInItsCorridors()
+    {
+        Assert.True(NativeRetreatRoute.ClearBeforeTravel(NativeSetLevelPresentation.BetrayerLevelId, 15, escaping: false));
+        Assert.False(NativeRetreatRoute.ClearBeforeTravel(NativeSetLevelPresentation.BetrayerLevelId, 15, escaping: true));
+    }
 
     [Theory]
     [InlineData(4U, 3U, true, true)]

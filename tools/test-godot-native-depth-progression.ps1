@@ -28,7 +28,9 @@ param(
     [string]$QuestStage,
     [ValidateSet('pooled', 'full')] [string]$QuestMode = 'pooled',
     [uint32]$QuestSeed = 0,
-    [ValidateSet('Leoric', 'Water', 'Chamber')] [string]$QuestSetLevel
+    [ValidateSet('Leoric', 'Water', 'Chamber')] [string]$QuestSetLevel,
+    # Diablo only: keep the opened-seals checkpoint here, or start from it when it exists. Delete it after the batch.
+    [string]$QuestCheckpoint
 )
 
 $ErrorActionPreference = 'Stop'
@@ -50,6 +52,26 @@ if ($QuestStage) {
     $QuestSeed = $questOptions.Seed
 } elseif ($QuestSetLevel) {
     throw 'SetLevels requires -QuestSetLevel and a full campaign.'
+}
+if ($QuestCheckpoint) {
+    if ($QuestStage -ne 'Diablo') { throw '-QuestCheckpoint requires -QuestStage Diablo.' }
+    $localRoot = [IO.Path]::GetFullPath((Join-Path $repositoryRoot '.local')) + [IO.Path]::DirectorySeparatorChar
+    $QuestCheckpoint = [IO.Path]::GetFullPath($(if ([IO.Path]::IsPathRooted($QuestCheckpoint)) { $QuestCheckpoint } else { Join-Path $repositoryRoot $QuestCheckpoint }))
+    $QuestCheckpoint = $QuestCheckpoint.TrimEnd('\', '/')
+    if (!$QuestCheckpoint.StartsWith($localRoot, [StringComparison]::OrdinalIgnoreCase)) {
+        throw '-QuestCheckpoint must be a directory under .local.'
+    }
+    if (Test-Path -LiteralPath $QuestCheckpoint) {
+        # Never copy an unrelated directory into the session root, or report a seed the checkpoint did not use.
+        $start = Join-Path $QuestCheckpoint 'nativequestjourney.json'
+        if (!(Test-Path -LiteralPath $start -PathType Leaf) -or
+            (Get-Content -LiteralPath $start -Raw | ConvertFrom-Json).Step -ne 'seals-open') {
+            throw "-QuestCheckpoint exists but is not a Diablo seals checkpoint: $QuestCheckpoint"
+        }
+        if ($PSBoundParameters.ContainsKey('QuestSeed') -or $PSBoundParameters.ContainsKey('QuestMode')) {
+            throw 'A saved Diablo start keeps its own campaign; omit -QuestSeed and -QuestMode.'
+        }
+    }
 }
 if (!$QuestStage -and ($PSBoundParameters.ContainsKey('QuestMode') -or $PSBoundParameters.ContainsKey('QuestSeed'))) {
     throw '-QuestMode and -QuestSeed require -QuestStage.'
@@ -240,11 +262,21 @@ if ($QuestStage) {
         if ($questOptions.TestParticipantPath) {
             $startArguments.TestParticipantPath = $questOptions.TestParticipantPath
         }
-        & $launcher @arguments @startArguments -AcceptancePhase NativeQuestJourney -QuestSeed $QuestSeed -QuestMode $QuestMode
-        if ($LASTEXITCODE -ne 0) { throw "Native quest $QuestStage journey failed with exit $LASTEXITCODE." }
+        $savedStart = $QuestCheckpoint -and (Test-Path -LiteralPath $QuestCheckpoint -PathType Container)
+        if ($savedStart) {
+            Copy-Item -LiteralPath $QuestCheckpoint -Destination $sessionDirectory -Recurse
+        } else {
+            & $launcher @arguments @startArguments -AcceptancePhase NativeQuestJourney -QuestSeed $QuestSeed -QuestMode $QuestMode
+            if ($LASTEXITCODE -ne 0) { throw "Native quest $QuestStage journey failed with exit $LASTEXITCODE." }
+        }
         $created = Get-Content -LiteralPath (Join-Path $sessionDirectory 'nativequestjourney.json') -Raw | ConvertFrom-Json
         if ($created.Passed -isnot [bool] -or !$created.Passed) {
             throw "Native quest $QuestStage did not report a passing journey result."
+        }
+        if ($QuestCheckpoint -and !$savedStart) {
+            # Rename a finished copy, so an interrupted save is never taken for a start.
+            Copy-Item -LiteralPath $sessionDirectory -Destination "$QuestCheckpoint.partial" -Recurse
+            [IO.Directory]::Move("$QuestCheckpoint.partial", $QuestCheckpoint)
         }
         Copy-Item -LiteralPath $sessionDirectory -Destination $stageResume -Recurse
         $arguments.SessionDirectory = $stageResume
@@ -261,9 +293,14 @@ if ($QuestStage) {
             ($firstHost.HostProcessId -eq $secondHost.HostProcessId -and $firstHost.HostStartedUtc -eq $secondHost.HostStartedUtc)) {
             throw "Native quest $QuestStage did not prove a fresh host on resume."
         }
-        if ($QuestStage -eq 'Betrayer') {
-            if ($created.Step -ne 'before-greeting' -or $resumed.Step -ne 'after-kill') {
-                throw 'The Betrayer stage did not capture both required lair checkpoints.'
+        # These stages save twice, so a third host continues from the second save.
+        $steps = switch ($QuestStage) {
+            Betrayer { 'before-greeting', 'after-kill', 'pentagram' }
+            Diablo { 'seals-open', 'victory', 'victory-reload' }
+        }
+        if ($steps) {
+            if ($created.Step -ne $steps[0] -or $resumed.Step -ne $steps[1]) {
+                throw "The $QuestStage stage did not capture both required checkpoints."
             }
             Copy-Item -LiteralPath $stageResume -Destination $postKillResume -Recurse
             [IO.File]::Copy((Join-Path $postKillResume 'nativequestresume.json'),
@@ -273,16 +310,17 @@ if ($QuestStage) {
                 ForEach-Object { [IO.File]::Delete($_.FullName) }
             $arguments.SessionDirectory = $postKillResume
             & $launcher @arguments -AcceptancePhase NativeQuestResume
-            if ($LASTEXITCODE -ne 0) { throw "Native Betrayer post-kill resume failed with exit $LASTEXITCODE." }
+            if ($LASTEXITCODE -ne 0) { throw "Native $QuestStage post-kill resume failed with exit $LASTEXITCODE." }
             $returned = Get-Content -LiteralPath (Join-Path $postKillResume 'nativequestresume.json') -Raw | ConvertFrom-Json
             $thirdHost = Get-Content -LiteralPath (Join-Path $postKillResume 'nativequestresume-processes.json') -Raw | ConvertFrom-Json
-            if ($returned.Passed -isnot [bool] -or !$returned.Passed -or $returned.Step -ne 'pentagram' -or
+            if ($returned.Passed -isnot [bool] -or !$returned.Passed -or $returned.Step -ne $steps[2] -or
                 [int]$thirdHost.HostProcessId -le 0 -or !$thirdHost.HostStartedUtc -or
                 ($thirdHost.HostProcessId -eq $secondHost.HostProcessId -and $thirdHost.HostStartedUtc -eq $secondHost.HostStartedUtc)) {
-                throw 'The Betrayer stage did not prove fresh-host return and pentagram admission after the kill.'
+                throw "The $QuestStage stage did not prove its fresh-host $($steps[2]) step after the kill."
             }
         }
-        Write-Output "Native quest $QuestStage passed at seed $QuestSeed ($QuestMode), including fresh-host resume."
+        $campaign = if ($savedStart) { 'from its saved start' } else { "at seed $QuestSeed ($QuestMode)" }
+        Write-Output "Native quest $QuestStage passed $campaign, including fresh-host resume."
     } finally {
         foreach ($variable in $previousStagePacks.Keys) {
             [Environment]::SetEnvironmentVariable($variable, $previousStagePacks[$variable])

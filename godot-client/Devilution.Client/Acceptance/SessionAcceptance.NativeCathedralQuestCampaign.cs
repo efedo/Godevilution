@@ -113,9 +113,13 @@ public partial class SessionAcceptance
             monster => monster.HasNativeUniqueType && monster.NativeUniqueType == unique,
             snapshot => snapshot.Corpses.Any(corpse => corpse.LevelId == depth && corpse.HasNativeUniqueType && corpse.NativeUniqueType == unique));
 
-    /** Fight one boss through its pack until it is defeated, walking to it when no swing reached it. */
+    /**
+     * Fight one boss through its pack until it is defeated, walking to it when no swing reached it or an attempt made no
+     * progress: a pack that keeps drawing swings otherwise holds the hero away from the boss. walkFirst walks before
+     * every attempt, for the large L16 packs.
+     */
     private async Task DefeatNativeCampaignBossAsync(Main main, uint depth, string name, Func<MonsterSnapshot, bool> isBoss,
-        Func<Snapshot, bool> defeated, int totalLimit = 40, bool deepRestock = false)
+        Func<Snapshot, bool> defeated, int totalLimit = 40, bool deepRestock = false, bool walkFirst = false)
     {
         var fight = new NativeUniqueFightBudget(depth, isBoss, totalLimit: totalLimit);
         var doorAttempts = 0;
@@ -137,6 +141,16 @@ public partial class SessionAcceptance
                     + $"without damage or a kill ({fight.Total} in all).");
             // Idle 1 follows new damage or a kill, so a later restock is not a repeated failure.
             if (deepRestock && fight.Idle == 1) nativeCavesCombatRecovery.Progressed(depth);
+            if ((walkFirst || fight.Idle > 1) && NativeObjectApproachPath.NeedsUniqueApproach(snapshot.Players.Single(), target, attacks: 0)) {
+                var hero = snapshot.Players.Single();
+                GD.Print($"Native L{depth} {name}: walking from ({hero.PositionX},{hero.PositionY}) to ({target.PositionX},{target.PositionY}) "
+                    + $"before attempt {fight.Total} (idle {fight.Idle}).");
+                await WalkToBossAsync();
+                if (defeated(main.ObservedSnapshot!)) return;
+                // Kills on the way count as progress before the attack may need its own restock.
+                if (deepRestock && NativeCavesCombatBudget.Dead(main.ObservedSnapshot!, depth)
+                    .Except(NativeCavesCombatBudget.Dead(snapshot, depth)).Any()) nativeCavesCombatRecovery.Progressed(depth);
+            }
             var attacks = 0;
             await UnlessDiabloDiesAsync(main, () => WithNativeQuestFightRecoveryAsync(main, async () => {
                 if (main.ObservedSnapshot!.Monsters.Any(monster => monster.EntityId == target.EntityId && monster.Alive))
@@ -144,23 +158,28 @@ public partial class SessionAcceptance
             }, deepRestock));
             var after = main.ObservedSnapshot!;
             var boss = after.Monsters.FirstOrDefault(monster => monster.LevelId == depth && monster.Alive && isBoss(monster));
-            if (!NativeObjectApproachPath.NeedsUniqueApproach(after.Players.Single(), boss, attacks)) continue;
+            if (walkFirst || !NativeObjectApproachPath.NeedsUniqueApproach(after.Players.Single(), boss, attacks)) continue;
             // Melee pursuit only follows visible actors over its own blocked-cell map. Walk the ordinary
             // object route to the unique's current tile, clearing route blockers and opening route doors.
             GD.Print($"Native L{depth} {name} drew no swing on attempt {fight.Total}; approaching it at "
                 + $"({boss!.PositionX},{boss.PositionY}) by ordinary walk.");
-            // In Lazarus's lair the walk to a unique meets the same packs; it keeps the Town Portal restock too.
-            if (NativeJourneySafety.ForQuestFight(depth, nativeShallowQuest, nativeCavesCombatRecovery.IsEscaping, deepRestock)
-                is NativeJourneySafety.QuestFightRecovery.TownPortal or NativeJourneySafety.QuestFightRecovery.DeepRestock)
-                try {
-                    await UnlessDiabloDiesAsync(main, () => WithNativeQuestFightRecoveryAsync(main,
-                        () => ApproachNativeCampaignBossAsync(main, depth, name, isBoss), deepRestock));
-                } catch (InvalidOperationException failure) when (deepRestock && failure is not NativeWarriorRetreatException
-                    && main.ObservedSnapshot!.Players.Single() is { Life: > 0 } hero && hero.LevelId == depth) {
-                    GD.Print($"Native L{depth} {name} approach ended: {failure.Message}"); // The idle limit bounds these.
-                }
-            else
-                await ApproachNativeCampaignBossAsync(main, depth, name, isBoss);
+            await WalkToBossAsync();
+        }
+
+        async Task WalkToBossAsync()
+        {
+            Task Walk() => ApproachNativeCampaignBossAsync(main, depth, name, isBoss);
+            try {
+                // In Lazarus's lair the walk to a unique meets the same packs; it keeps the Town Portal restock too.
+                if (NativeJourneySafety.ForQuestFight(depth, nativeShallowQuest, nativeCavesCombatRecovery.IsEscaping, deepRestock)
+                    is NativeJourneySafety.QuestFightRecovery.TownPortal or NativeJourneySafety.QuestFightRecovery.DeepRestock)
+                    await UnlessDiabloDiesAsync(main, () => WithNativeQuestFightRecoveryAsync(main, Walk, deepRestock));
+                else
+                    await Walk();
+            } catch (InvalidOperationException failure) when (failure is not NativeWarriorRetreatException
+                && main.ObservedSnapshot!.Players.Single() is { Life: > 0 } hero && hero.LevelId == depth) {
+                GD.Print($"Native L{depth} {name} approach ended: {failure.Message}"); // The idle limit bounds these.
+            }
         }
     }
 

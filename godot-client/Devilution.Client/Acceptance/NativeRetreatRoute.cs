@@ -1,3 +1,4 @@
+using Devilution.Protocol;
 using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
 
@@ -6,9 +7,13 @@ namespace Devilution.Client.Acceptance;
 /** Short real walk steps avoid remembered enemies; only the receiving player's visible actors update that memory. */
 internal sealed class NativeRetreatRoute
 {
-    /** Shallow return travel clears an actual obstruction before it walks to the exit. */
+    /**
+     * Shallow return travel clears an actual obstruction before it walks to the exit. Lazarus's lair is numbered above
+     * every floor, so leaving it reads as a return too, but its casters hold the corridors until they are fought.
+     */
     internal static bool ClearBeforeTravel(uint level, uint destination, bool escaping)
-        => !escaping && (destination >= level || NativeCavesCombatRecovery.SupportsLevel(level));
+        => !escaping && (destination >= level || NativeCavesCombatRecovery.SupportsLevel(level)
+            || level == NativeSetLevelPresentation.BetrayerLevelId);
 
     internal static bool UseForTransit(uint origin, uint destination, bool escaping, bool wholePathRejected = false)
         => origin > 0 && (destination > origin && NativeHellTravelPolicy.Applies(origin)

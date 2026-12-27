@@ -238,11 +238,14 @@ public sealed class NativeTownLauncherContractTests
                     }
                     $phase = $AcceptancePhase.ToLowerInvariant()
                     $passed = if ($journey) { $case.JourneyPassed } else { $case.ResumePassed }
-                    $step = switch ($case.Calls) { 1 { 'before-greeting' } 2 { 'after-kill' } 3 { 'pentagram' } }
-                    if ($case.WrongCheckpoint -and $case.Calls -eq 2) { $step = 'before-greeting' }
+                    $steps = if ($QuestStage -eq 'Diablo') { 'seals-open', 'victory', 'victory-reload' }
+                        else { 'before-greeting', 'after-kill', 'pentagram' }
+                    $resume = if ($case.SavedStart) { $case.Calls } else { $case.Calls - 1 }
+                    $step = $steps[$resume]
+                    if ($case.WrongCheckpoint -and $case.Calls -eq 2) { $step = $steps[0] }
                     @{ Passed = $passed; Step = $step; Killed = $true; Reward = 'quest reward' } | ConvertTo-Json |
                         Set-Content -LiteralPath (Join-Path $SessionDirectory ($phase + '.json'))
-                    $id = if ($journey) { 101 } elseif ($case.Calls -eq 3 -and !$case.RepeatHost) { 103 } else { $case.ResumeHost }
+                    $id = if ($journey) { 101 } elseif ($resume -eq 2 -and !$case.RepeatHost) { 103 } else { $case.ResumeHost }
                     @{ HostProcessId = $id; HostStartedUtc = '2026-01-01T00:00:00Z' } | ConvertTo-Json |
                         Set-Content -LiteralPath (Join-Path $SessionDirectory ($phase + '-processes.json'))
                     $script:LASTEXITCODE = 0
@@ -265,6 +268,9 @@ public sealed class NativeTownLauncherContractTests
                     @{ Name = 'Betrayer before schema 25'; Betrayer = $true; Schema = 24; ExpectedCalls = 0; Pass = $false; Calls = 0 },
                     @{ Name = 'Diablo before schema 25'; Diablo = $true; Schema = 24; Maps = 'maps'; ExpectedCalls = 0; Pass = $false; Calls = 0 },
                     @{ Name = 'Diablo without the Betrayer maps'; Diablo = $true; Schema = 25; ExpectedCalls = 0; Pass = $false; Calls = 0 },
+                    @{ Name = 'Diablo with both cold resumes, saving its start'; Diablo = $true; Schema = 25; Maps = 'maps'; Checkpoint = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 3; Pass = $true; Calls = 0 },
+                    @{ Name = 'Diablo from its saved start'; Diablo = $true; Schema = 25; Maps = 'maps'; Checkpoint = $true; SavedStart = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 2; Pass = $true; Calls = 0 },
+                    @{ Name = 'Diablo omitted its victory'; Diablo = $true; Schema = 25; Maps = 'maps'; WrongCheckpoint = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 2; Pass = $false; Calls = 0 },
                     @{ Name = 'Betrayer omitted post-kill checkpoint'; Betrayer = $true; Schema = 25; WrongCheckpoint = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 2; Pass = $false; Calls = 0 },
                     @{ Name = 'Betrayer reused the post-kill host'; Betrayer = $true; Schema = 25; RepeatHost = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 3; Pass = $false; Calls = 0 }
                 )) {
@@ -307,6 +313,10 @@ public sealed class NativeTownLauncherContractTests
                     if ($case.Betrayer -and $QuestMode -ne 'full') { throw 'Betrayer needs a full campaign by default.' }
                     if ($case.ExpectedCalls -gt 0) { [IO.Directory]::CreateDirectory($sessionDirectory) | Out-Null }
                     $arguments = @{ SessionDirectory = $sessionDirectory }
+                    $QuestCheckpoint = if ($case.Checkpoint) { Join-Path $profileRoot 'saved-start' }
+                    if ($case.SavedStart) { [IO.Directory]::Delete($sessionDirectory) }
+                    # A stage run as Diablo has one more launch than the generic two-host cases.
+                    if ($case.Pass -and $QuestStage -eq 'Diablo' -and !$case.Diablo) { $case.ExpectedCalls = 3 }
                     $failure = $null
                     try { & $runStage } catch { $failure = $_ }
                     if (($null -eq $failure) -ne $case.Pass -or $case.Calls -ne $case.ExpectedCalls) {
