@@ -516,12 +516,10 @@ public partial class HudPresentation : CanvasLayer
             ? "Waiting for authoritative snapshot"
             : $"Tick {model.CurrentTick}   Difficulty {AuthoritativeDifficultyPresentation.Format(model.Snapshot?.Difficulty ?? GameDifficulty.Normal)}   Level {player.LevelId}   Life {player.Life}/{player.LifeMaximum}   Mana {player.Mana}/{player.ManaMaximum}   Spell {selectedSpellText}   Gold {player.Gold}   XP {player.Experience}";
 
-        var victoryEvent = model.RecentEvents.LastOrDefault(
-            @event => @event.EventCase == GameEvent.EventOneofCase.Victory);
-        if (model.Snapshot?.VictoryTriggered == true || victoryEvent is not null) {
-            victory.Text = victoryEvent is not null
-                ? AuthoritativeVictoryPresentation.Format(victoryEvent.Victory)
-                : "Victory — Diablo defeated";
+        if (model.Snapshot?.VictoryTriggered == true
+            || model.RecentEvents.Any(@event => @event.EventCase == GameEvent.EventOneofCase.Victory)) {
+            // The event's kill level is the hero's best difficulty rank, not a dungeon level or this game's difficulty.
+            victory.Text = "Victory — Diablo defeated";
             // Classic ends with the native movie, not a Debug caption.
             victory.Visible = !ClassicInterface;
         } else {

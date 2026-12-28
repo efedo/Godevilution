@@ -10,6 +10,7 @@ contracts stay in their existing guides.
 
 ## 2026-12-27
 
+- The Debug interface's victory banner reads "Victory — Diablo defeated". It printed the hero's difficulty rank as a dungeon level ("defeated on level 1" on Normal).
 - `test-godot-native-depth-progression.ps1 -QuestStage Diablo -Visible` runs the Diablo fight in a window, plays the ending movies and credits, checks their length, sound and picture, and keeps the latest frames in `.local/captures/diablo-ending-<stamp>`.
 
 ## 2026-12-26
