@@ -114,6 +114,9 @@ public partial class WorldPresentation
         return true;
     }
 
+    /** project.godot sizes the per-canvas shader buffer for two floors of this many cells. */
+    private const int RetainedCellLimit = 2048;
+
     private void UpdateRetainedCells(NativeSceneFamily family, NativeSceneViewport view)
     {
         retainedGeneration++;
@@ -155,9 +158,9 @@ public partial class WorldPresentation
         }
         retainedVisibleCells.Sort(static (left, right) => left.ContentRank.CompareTo(right.ContentRank));
         // Bound retained canvas objects while crossing a floor; only off-screen entries are retired.
-        if (retainedCells.Count > 2048)
+        if (retainedCells.Count > RetainedCellLimit)
             foreach (var old in retainedCells.Values.Where(value => value.Used != retainedGeneration).OrderBy(value => value.Used)
-                         .Take(retainedCells.Count - 2048).ToArray()) {
+                         .Take(retainedCells.Count - RetainedCellLimit).ToArray()) {
                 if (old.ContentCanvas is { } node) {
                     retainedContentLayer!.RemoveChild(node); node.QueueFree();
                     retainedContentOrder.Remove(old.ContentRank);

@@ -160,7 +160,7 @@ Passing a scoped test or adding a schema version does not close a milestone.
 - Legacy native profiles admit canonical Rogue; class-bound profiles admit
   Warrior/Sorcerer in single-player Normal. Remaining classes, modes,
   difficulties and full campaigns stay open. See item 1.
-- The native quest campaign includes the Betrayer route to L16, Diablo's ending and a retained kill rank. All quest journeys (Town, Cathedral, Catacombs, Caves, Hell, the three quest set levels, Betrayer and Diablo) and all eight startup quest stages pass (see the work plan for limits). The Warrior ending movies and credits played in a window on 2026-12-27. See inventory areas 5 and 7.
+- The native quest campaign includes the Betrayer route to L16, Diablo's ending and a retained kill rank. All quest journeys (Town, Cathedral, Catacombs, Caves, Hell, the three quest set levels, Betrayer and Diablo) and all eight startup quest stages pass (see the work plan for limits). The Warrior ending movies and credits played in a window on 2026-12-27, and the lit quest set levels were checked in a window on 2026-12-29. See inventory areas 5 and 7.
 - Catacombs generation, population, actors, doors, items and native missiles are active in the
   default profile (2.1–2.6). Since 2.2a the server run
   descends to L8 and saves it (format 12, written as compact format 13). The headless

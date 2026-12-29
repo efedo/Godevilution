@@ -198,8 +198,10 @@ public sealed class NativeTownLauncherContractTests
                 $launcher = {
                     param($AcceptancePhase, $SessionDirectory, $QuestStage, $QuestMode, $QuestSeed, $QuitAfterSeconds, $TestParticipantPath, $QuestSetLevel, $Headless)
                     $case.Calls++
-                    # Only the fight, the second launch, may open a window and play movies.
-                    if ($case.Visible -and ($Headless -ne ($case.Calls -ne 2) -or $env:GODEVILUTION_NATIVE_MOVIE_PACK -ne 'test-movies')) {
+                    # Visible set levels show both launches. Of Diablo, only the fight, the second launch, may open a window and play movies.
+                    if ($case.Visible -and $case.SetLevels) {
+                        if ($Headless) { throw "Launch $($case.Calls) of the visible set level had no window." }
+                    } elseif ($case.Visible -and ($Headless -ne ($case.Calls -ne 2) -or $env:GODEVILUTION_NATIVE_MOVIE_PACK -ne 'test-movies')) {
                         throw "Launch $($case.Calls) of the visible Diablo stage had the wrong window or movie pack."
                     }
                     $journey = $AcceptancePhase -eq 'NativeQuestJourney'
@@ -267,6 +269,7 @@ public sealed class NativeTownLauncherContractTests
                     @{ Name = 'Catacombs with Cathedral-only setup schema'; Catacombs = $true; Schema = 20; Maps = 'test-maps'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 0; Pass = $false; Calls = 0 },
                     @{ Name = 'Catacombs with missing quest maps'; Catacombs = $true; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 0; Pass = $false; Calls = 0 },
                     @{ Name = 'Set-level setup and cold resume'; SetLevels = $true; Schema = 23; Maps = 'maps'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 2; Pass = $true; Calls = 0 },
+                    @{ Name = 'Set levels in a window'; SetLevels = $true; Visible = $true; Schema = 23; Maps = 'maps'; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 2; Pass = $true; Calls = 0 },
                     @{ Name = 'Set levels on schema 22'; SetLevels = $true; Schema = 22; Maps = 'maps'; ExpectedCalls = 0; Pass = $false; Calls = 0 },
                     @{ Name = 'Set levels with no maps'; SetLevels = $true; Schema = 23; ExpectedCalls = 0; Pass = $false; Calls = 0 },
                     @{ Name = 'Betrayer with both cold resumes'; Betrayer = $true; Schema = 25; JourneyPassed = $true; ResumePassed = $true; ResumeHost = 102; ExpectedCalls = 3; Pass = $true; Calls = 0 },

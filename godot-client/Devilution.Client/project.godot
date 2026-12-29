@@ -29,4 +29,6 @@ rendering_device/driver="vulkan"
 rendering_device/driver.windows="vulkan"
 rendering_device/driver.linuxbsd="vulkan"
 rendering_device/fallback_to_opengl3=false
+; Every lit canvas takes 16 entries. Past the limit Godot draws it fully bright; the default 65536 overflowed on large floors.
+limits/global_shader_variables/buffer_size=524288
 environment/defaults/default_clear_color=Color(0.035, 0.035, 0.05, 1)

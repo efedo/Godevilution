@@ -120,4 +120,16 @@ public sealed class ClientBoundaryTests
         }
         throw new DirectoryNotFoundException("Could not locate the Godevilution repository root.");
     }
+
+    [Fact]
+    public void TheShaderBufferHoldsEveryRetainedCanvasOfTwoFloors()
+    {
+        // An overflow leaves canvases without a light cell, so they are drawn fully bright.
+        var client = Path.Combine(FindRepositoryRoot(), "godot-client", "Devilution.Client");
+        var entries = int.Parse(ReadGodotSection(Path.Combine(client, "project.godot"), "rendering")["limits/global_shader_variables/buffer_size"]);
+        var cells = int.Parse(System.Text.RegularExpressions.Regex.Match(File.ReadAllText(Path.Combine(client, "WorldPresentation.RetainedScene.cs")),
+            @"RetainedCellLimit = (\d+)").Groups[1].Value);
+        const int entriesPerCanvas = 16, canvasesPerCell = 5; // Base, three wall masks and the special piece.
+        Assert.True(entries / entriesPerCanvas > 2 * cells * canvasesPerCell);
+    }
 }

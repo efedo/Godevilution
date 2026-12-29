@@ -9,6 +9,10 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-29 — Quest set levels watched in a window
+
+Master `8b5ef1e64` plus this batch, windowed at 50 Hz, seed 10. Pictures were checked by eye, not against retail frames. Before the shader buffer fix: Poisoned Water passed (1,074 s) and looks right; Chamber of Bone passed (888 s) but drew tiles fully bright and logged 4,114 buffer overflows; Leoric's fight passed but its reload timed out waiting for the server. After the fix, with no overflow logged: Leoric passed (658 s) and looks right before and after its reload. Chamber looks right, but its two runs failed: one at the check after its reload, one when the bot let the hero die after the first lever. Neither failure is a lighting fault; both are open items in the work plan. No Chamber picture after a reload exists with the fix, and Water was not repeated. Client: 4,423 non-slow passed; `OwnedPortalOpensOnceAndKeepsLoopingAcrossIdleAdmissionsAndFreshHost` and `FloorAndIconSelectionAllocateNothingPerFrame` each failed once on an allocation limit in earlier runs and pass alone. Launcher tests 90 passed, set-level server tests 5 passed. Not run: slow tests, the full Server and Diablo suites.
+
 ### 2026-12-29 — Catacombs and Chamber of Bone pass
 
 Master `bf56c7112` plus this batch, headless at 50 Hz, seed 10, each with a fresh-host resume. Leoric (471 s) and Poisoned Water (426 s) passed on 2026-12-28; Chamber of Bone (710 s) and Catacombs (1,127 s, final source) on 2026-12-29. The first three ran before the pickup order changed. The Catacombs run before that change was refused Arkaine's Valor at its last step; `PickedUpQuestItemsLeaveNativeRoomForBodyArmor` reproduces a refusal with a comparable backpack, but that run did not record its own. Client: 4,422 non-slow passed. Diablo: 4,318 non-slow passed and one failed on the old backpack cell; its corrected class passes. Server: 245 passed in the replay, save, item and launcher classes. Not run: slow tests, the full Server suite, and the Betrayer and Diablo stages with these bot changes.

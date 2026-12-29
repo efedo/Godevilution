@@ -144,7 +144,16 @@ public sealed class NativeCampaignSetLevelsTests
 
         var finished = codec.Serialize(sim.CaptureCohortState(runtime));
         var coldFinish = Activate(content, 0, NativeQuestMode.Full).CohortCandidateFactory!(codec.Deserialize(finished));
-        Assert.Equal(finished, codec.Serialize(coldFinish.Simulation.CaptureCohortState(coldFinish.CreateRuntime())));
+        var coldRuntime = coldFinish.CreateRuntime();
+        Assert.Equal(finished, codec.Serialize(coldFinish.Simulation.CaptureCohortState(coldRuntime)));
+        // The map is not saved: it is rebuilt from the operated levers, doors and quest.
+        var liveMap = world.FindLevelGeometry(rule.LevelId)!;
+        var coldMap = coldFinish.Simulation.WorldState.FindLevelGeometry(rule.LevelId)!;
+        Assert.Equal(liveMap.NativePieceLayer, coldMap.NativePieceLayer);
+        Assert.Equal(liveMap.NativeSpecialLayer, coldMap.NativeSpecialLayer);
+        Assert.Equal(liveMap.NativePaletteVariant, coldMap.NativePaletteVariant);
+        var coldHero = coldRuntime.Read("catacombs-quests", value => value);
+        Assert.Equal((player.LevelId, player.PositionX, player.PositionY), (coldHero.LevelId, coldHero.PositionX, coldHero.PositionY));
         if (ordinaryDropSeed is { } retainedSeed)
             Assert.Contains(coldFinish.Simulation.WorldState.WorldItems.Values,
                 item => item.LevelId == rule.LevelId && item.ItemSeed == retainedSeed && item.State.ItemIndex == 0);

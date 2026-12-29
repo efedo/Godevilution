@@ -22,6 +22,7 @@ param(
     [switch]$RequireThemeObject,
     # All-class profile only: run windowed and capture each floor, fight target and its corpse.
     # With -QuestStage Diablo: show the fight and the ending movies, and keep their frames in .local/captures.
+    # With -QuestStage SetLevels: run windowed and keep pictures of the quest level in .local/captures.
     [switch]$Visible,
     # Development runs: server simulation rate for both phases; acceptance evidence uses the default 20 Hz.
     [ValidateRange(1, 200)] [int]$TickRateHz = 20,
@@ -40,7 +41,7 @@ $profileRoot = (Resolve-Path -LiteralPath $ProfileDirectory).ProviderPath
 # The separate Rogue depth profile (format 3) or the default all-class Town profile (format 6), played as the Warrior.
 $allClassPath = Join-Path $profileRoot 'cathedral-native-all-class-town-playtest.json'
 $allClass = Test-Path -LiteralPath $allClassPath -PathType Leaf
-if ($QuestStage -and (!$allClass -or $TownSmoke -or ($Visible -and $QuestStage -ne 'Diablo') -or $TestParticipant -or
+if ($QuestStage -and (!$allClass -or $TownSmoke -or ($Visible -and $QuestStage -notin @('Diablo', 'SetLevels')) -or $TestParticipant -or
     $PSBoundParameters.ContainsKey('CatacombsSeed') -or $RequireTrappedDoor -or
     $RequireTrappedSarcophagus -or $RequireShrine -or $RequireThemeObject)) {
     throw '-QuestStage needs an all-class native profile and a fresh headless campaign.'
@@ -112,22 +113,22 @@ function Resolve-NativeDepthJourneySection([string]$Section, [uint32]$Target, [b
     [Devilution.Client.Acceptance.NativeDepthJourneySection]::Resolve($Section, $Target, $ExplicitTarget,
         $FirstFight, $ExplicitFirstFight, $Sarc, $Door, $Shrine, $Theme)
 }
-# Copies the ending frames out of the session, also after a failed run, and keeps only the latest set.
-function Save-NativeEndingCapture([string]$Session, [string]$CaptureRoot) {
+# Copies the frames out of the session, also after a failed run, and keeps only the latest set.
+function Save-NativeEndingCapture([string]$Session, [string]$CaptureRoot, [string]$Filter = 'ending-*.png', [string]$Label = 'diablo-ending') {
     if (-not (Test-Path -LiteralPath $Session -PathType Container)) { return }
-    $files = @(Get-ChildItem -LiteralPath $Session -Recurse -File -Filter 'ending-*.png')
+    $files = @(Get-ChildItem -LiteralPath $Session -Recurse -File -Filter $Filter)
     if ($files.Count -eq 0) { return }
-    $name = 'diablo-ending-' + (Get-Date).ToString('yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture)
+    $name = "$Label-" + (Get-Date).ToString('yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture)
     $destination = Join-Path $CaptureRoot $name
     New-Item -ItemType Directory -Path $destination -Force | Out-Null
     $files | Copy-Item -Destination $destination -Force
     Get-ChildItem -LiteralPath $Session -Recurse -File -Filter 'nativequestresume.json' | Copy-Item -Destination $destination -Force
-    foreach ($old in Get-ChildItem -LiteralPath $CaptureRoot -Directory -Filter 'diablo-ending-*') {
-        if ($old.Name -notmatch '^diablo-ending-\d{8}-\d{6}$' -or $old.Name -eq $name) { continue }
+    foreach ($old in Get-ChildItem -LiteralPath $CaptureRoot -Directory -Filter "$Label-*") {
+        if ($old.Name -notmatch "^$Label-\d{8}-\d{6}`$" -or $old.Name -eq $name) { continue }
         if ($old.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing to remove a linked capture: $($old.FullName)" }
         [IO.Directory]::Delete($old.FullName, $true)
     }
-    Write-Host "Ending capture: $destination"
+    Write-Host "Windowed capture: $destination"
 }
 # Hell quests enter through the native Hell warp and require both deep profile inputs.
 if ($QuestStage -in @('Hell', 'Betrayer', 'Diablo') -and !$Section) { $Section = 'Hell' }
@@ -261,7 +262,9 @@ if ($QuestStage) {
         $stagePacks['GODEVILUTION_NATIVE_MISSILE_PACK'] = 'missilePack'
     }
     if ($stageDefinition.SetLevel) { $arguments.QuestSetLevel = $QuestSetLevel }
-    if ($Visible) {
+    if ($Visible -and $stageDefinition.SetLevel) {
+        $arguments.Headless = $false
+    } elseif ($Visible) {
         if ([string]::IsNullOrWhiteSpace($setupState.moviePack)) { throw 'The visible Diablo ending needs the native movie pack.' }
         $stagePacks['GODEVILUTION_NATIVE_MOVIE_PACK'] = 'moviePack'
     }
@@ -306,7 +309,7 @@ if ($QuestStage) {
         try {
             & $launcher @arguments -AcceptancePhase NativeQuestResume
         } finally {
-            if ($Visible) {
+            if ($Visible -and !$stageDefinition.SetLevel) {
                 $arguments.Headless = $true
                 Save-NativeEndingCapture $stageResume (Join-Path $repositoryRoot '.local/captures')
             }
@@ -354,6 +357,11 @@ if ($QuestStage) {
     } finally {
         foreach ($variable in $previousStagePacks.Keys) {
             [Environment]::SetEnvironmentVariable($variable, $previousStagePacks[$variable])
+        }
+        if ($Visible -and $stageDefinition.SetLevel) {
+            # The resume copy holds the pictures of both launches; a failed journey only has its own.
+            $pictured = if (Test-Path -LiteralPath $stageResume -PathType Container) { $stageResume } else { $sessionDirectory }
+            Save-NativeEndingCapture $pictured (Join-Path $repositoryRoot '.local/captures') 'set-level-*.png' "set-level-$($QuestSetLevel.ToLowerInvariant())"
         }
         $sessionRoot = [IO.Path]::GetFullPath((Join-Path $profileRoot 'sessions'))
         foreach ($directory in @($sessionDirectory, $stageResume, $postKillResume)) {
