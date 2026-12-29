@@ -462,8 +462,9 @@ internal sealed class NativeMeleePursuit(uint tickRate = 20, uint? preferredTarg
         return Distance(player.PositionX, player.PositionY, x, y) <= 1;
     }
 
+    /** A quest talker (DialogueMessageId != 0) speaks on click; it becomes a target once its last line clears the message. */
     internal static bool CanClickAttack(Snapshot snapshot, PlayerSnapshot player, MonsterSnapshot monster)
-        => monster.Alive && !monster.IsPlayerMinion && monster.LevelId == player.LevelId && IsAttackInRange(player, monster)
+        => monster.Alive && !monster.IsPlayerMinion && monster.DialogueMessageId == 0 && monster.LevelId == player.LevelId && IsAttackInRange(player, monster)
             && AuthoritativeTargetSelector.SelectMonsterTarget(snapshot, player.EntityId, monster.PositionX, monster.PositionY) == monster.EntityId;
 
     /**

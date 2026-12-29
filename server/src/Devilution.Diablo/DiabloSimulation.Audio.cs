@@ -9,6 +9,8 @@ public sealed partial class DiabloSimulation
     internal const uint NativeTownVendorReplayVersion = 10;
     /** Set-level routes arrive beside an occupied tile instead of refusing. */
     internal const uint SetLevelArrivalReplayVersion = 11;
+    /** Floor pickups fill the backpack in native FindSlotForItem order. */
+    internal const uint NativePickupPlacementReplayVersion = 12;
 
     internal static bool UsesRecordedItemRolls(DiabloGameVariant variant, uint? version)
         => variant == DiabloGameVariant.Hellfire || version is < NativeSeededRollReplayVersion;

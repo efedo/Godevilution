@@ -8,12 +8,12 @@ namespace Devilution.Client.Acceptance;
 internal sealed class NativeRetreatRoute
 {
     /**
-     * Shallow return travel clears an actual obstruction before it walks to the exit. Lazarus's lair is numbered above
-     * every floor, so leaving it reads as a return too, but its casters hold the corridors until they are fought.
+     * Shallow return travel clears an actual obstruction before it walks to the exit. Set levels are numbered above
+     * every floor, so leaving one reads as a return too, but their packs hold the corridors until they are fought.
      */
     internal static bool ClearBeforeTravel(uint level, uint destination, bool escaping)
         => !escaping && (destination >= level || NativeCavesCombatRecovery.SupportsLevel(level)
-            || level == NativeSetLevelPresentation.BetrayerLevelId);
+            || NativeSetLevelPresentation.IsSetLevel(level));
 
     internal static bool UseForTransit(uint origin, uint destination, bool escaping, bool wholePathRejected = false)
         => origin > 0 && (destination > origin && NativeHellTravelPolicy.Applies(origin)

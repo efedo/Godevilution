@@ -209,7 +209,7 @@ public sealed class NativeTownLauncherContractTests
                     if ($journey -and $QuestStage -ne 'Town') {
                         $expectedHero = switch ($QuestStage) {
                             Hell { 'warrior-l16.json' }
-                            { $_ -in 'Betrayer', 'Diablo' } { 'warrior-lair.json' }
+                            { $_ -in 'Catacombs', 'Betrayer', 'Diablo' } { 'warrior-lair.json' }
                             Caves { 'warrior-l12.json' }
                             default { 'warrior-l8.json' }
                         }
@@ -228,7 +228,7 @@ public sealed class NativeTownLauncherContractTests
                             $env:GODEVILUTION_NATIVE_MISSILE_PACK -ne 'test-missiles') {
                             throw 'The Catacombs quest launcher did not stage all native world packs.'
                         }
-                        if ($journey -and ([IO.Path]::GetFileName($TestParticipantPath) -ne 'warrior-l8.json' -or
+                        if ($journey -and ([IO.Path]::GetFileName($TestParticipantPath) -ne 'warrior-lair.json' -or
                             $QuestSeed -ne 10 -or $QuestMode -ne 'full')) {
                             throw 'The Catacombs quest journey did not start the selected campaign with its test hero.'
                         }
@@ -612,7 +612,7 @@ public sealed class NativeTownLauncherContractTests
                 }
                 Assert-Stage Town pooled 0 ''
                 Assert-Stage Cathedral full 0 'warrior-l8.json'
-                Assert-Stage Catacombs full 10 'warrior-l8.json'
+                Assert-Stage Catacombs full 10 'warrior-lair.json'
                 Assert-Stage Caves full 0 'warrior-l12.json'
                 Assert-Stage SetLevels full 10 'warrior-l8.json'
                 Assert-Stage Hell pooled 0 'warrior-l16.json'
@@ -624,7 +624,7 @@ public sealed class NativeTownLauncherContractTests
                     $lines[1] -notlike 'Hell FAIL resume *selected quest campaign*') {
                     throw "The stage filter or identity failure was lost: $lines"
                 }
-                Assert-Stage Catacombs full 10 'warrior-l8.json'
+                Assert-Stage Catacombs full 10 'warrior-lair.json'
                 Assert-Stage Hell pooled 0 'warrior-l16.json'
                 if (@(Get-ChildItem -LiteralPath $events -Filter '*.args').Count -ne 4 -or
                     @(Get-Content -LiteralPath (Join-Path $fixture 'builds.txt')).Count -ne 2) {

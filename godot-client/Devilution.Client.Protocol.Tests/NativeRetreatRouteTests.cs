@@ -24,11 +24,13 @@ public sealed class NativeRetreatRouteTests
     public void DescentAndDeepTransitKeepTheirExistingThreatPolicy(uint level, uint destination, bool fleeing, bool clear)
         => Assert.Equal(clear, NativeRetreatRoute.ClearBeforeTravel(level, destination, fleeing));
 
-    [Fact]
-    public void LeavingTheLairFightsTheMonstersInItsCorridors()
+    [Theory]
+    [InlineData(NativeSetLevelPresentation.BetrayerLevelId, 15U)] [InlineData(NativeSetLevelPresentation.LeoricLevelId, 3U)]
+    [InlineData(NativeSetLevelPresentation.BoneChamberLevelId, 6U)] [InlineData(NativeSetLevelPresentation.PoisonedWaterLevelId, 2U)]
+    public void LeavingASetLevelFightsTheMonstersInItsCorridors(uint level, uint parent)
     {
-        Assert.True(NativeRetreatRoute.ClearBeforeTravel(NativeSetLevelPresentation.BetrayerLevelId, 15, escaping: false));
-        Assert.False(NativeRetreatRoute.ClearBeforeTravel(NativeSetLevelPresentation.BetrayerLevelId, 15, escaping: true));
+        Assert.True(NativeRetreatRoute.ClearBeforeTravel(level, parent, escaping: false));
+        Assert.False(NativeRetreatRoute.ClearBeforeTravel(level, parent, escaping: true));
     }
 
     [Theory]

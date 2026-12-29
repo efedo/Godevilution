@@ -53,6 +53,9 @@ public sealed class NativeCampaignSetLevelsTests
             var leoric = Assert.Single(world.CombatTargets.Values, monster => monster.LevelId == rule.LevelId
                 && monster.NativeInitialization?.Binding.NativeUniqueId == 1);
             Assert.True(world.Quests[3013].Active);
+            // monsters.cpp PlaceQuestMonsters places the tomb's king with a pack size of zero.
+            Assert.Single(world.CombatTargets.Values, monster => monster.LevelId == rule.LevelId
+                && monster.NativeInitialization?.Binding.NativeTypeId == 50);
             var hidden = Assert.Single(world.CombatTargets.Values,
                 actor => actor.LevelId == rule.LevelId && (actor.PositionX, actor.PositionY) == (56, 30));
             var hiddenChest = Assert.Single(world.Objects.Values, value => value.LevelId == rule.LevelId
@@ -89,6 +92,13 @@ public sealed class NativeCampaignSetLevelsTests
             var summoning = codec.Serialize(sim.CaptureCohortState(runtime));
             var cold = Activate(content, 0, NativeQuestMode.Full).CohortCandidateFactory!(codec.Deserialize(summoning));
             Assert.Equal(summoning, codec.Serialize(cold.Simulation.CaptureCohortState(cold.CreateRuntime())));
+            // Older saves still hold eight ordinary type 50 copies; killing one must neither fail nor drop a crown.
+            var copyData = summoned.NativeInitialization!;
+            var initialization = typeof(AuthoritativeCombatTarget).GetProperty(nameof(AuthoritativeCombatTarget.NativeInitialization))!;
+            initialization.SetValue(summoned, copyData with { Binding = copyData.Binding with { NativeTypeId = 50 } });
+            Assert.Empty(world.PrepareSetLevelDeath(world.NativeSetLevel(rule.LevelId)!, summoned, [player],
+                new(true, false, player.BaseManaMaximum, player.BaseLifeMaximum), false).Drops);
+            initialization.SetValue(summoned, copyData);
             NativeCampaignCathedralTests.Defeat(sim, runtime, player, leoric, ref tick);
             Assert.True(world.Quests[3013].Completed);
             var crown = Assert.Single(world.WorldItems.Values, value => value.LevelId == rule.LevelId

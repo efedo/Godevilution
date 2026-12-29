@@ -86,6 +86,7 @@ public partial class SessionAcceptance
                 await WithNativeQuestFightRecoveryAsync(main, async () =>
                     (_, attacks) = await AttackNativeWarriorTargetAsync(main, 8, zhar.EntityId, fight.RemainingAttacks));
                 fight.Record(attacks);
+                GD.Print($"Native L8 Zhar encounter: round ended after {attacks} swings; {fight.State}.");
             }
 
             for (uint depth = 7; depth >= 5; depth--)
@@ -156,11 +157,26 @@ public partial class SessionAcceptance
 
     private async Task CatacombsQuestOperateAsync(Main main, ObjectSnapshot target, uint quest = 0, int message = 0)
     {
-        await MoveAdjacentToNativePosition(main, current => current.Objects.Single(value => value.EntityId == target.EntityId),
-            NativeObjectObstruction(main, target, allowClosedDoors: true));
-        var sequence = main.ObservedLastQueuedSequence;
-        await ClickWorld(main, target.PositionX, target.PositionY);
-        await AcceptedObjectOperationAndSettled(main, sequence, target.EntityId, $"Operate native quest object {target.NativeObjectId}");
+        for (var attempt = 1; ; attempt++) {
+            await MoveAdjacentToNativePosition(main, current => current.Objects.Single(value => value.EntityId == target.EntityId),
+                NativeObjectObstruction(main, target, allowClosedDoors: true));
+            await PrepareNativeObjectAsync(main, "Before operating a native quest object");
+            var clicked = main.ObservedSnapshot!.Players.Single();
+            var sequence = main.ObservedLastQueuedSequence;
+            await ClickWorld(main, target.PositionX, target.PositionY);
+            try {
+                await AcceptedObjectOperationAndSettled(main, sequence, target.EntityId, $"Operate native quest object {target.NativeObjectId}");
+                break;
+            } catch (InvalidOperationException failure) when (main.ObservedCommandResult is { Status: CommandStatus.Rejected,
+                    RejectReason: CommandRejectReason.InvalidTarget or CommandRejectReason.NotAllowed }) {
+                // A hit can move the hero off the operating tile between the click and its tick. Walk back and click again.
+                var hero = main.ObservedSnapshot!.Players.Single();
+                var detail = $"{failure.Message} Object at ({target.PositionX},{target.PositionY}); hero clicked at "
+                    + $"({clicked.PositionX},{clicked.PositionY}) {clicked.CombatMode}, now ({hero.PositionX},{hero.PositionY}) {hero.CombatMode} life {hero.Life}; attempt {attempt}.";
+                if (attempt == 4 || hero.Life <= 0 || !NativeApproachStep.HitSinceClick(clicked, hero)) throw new InvalidOperationException(detail, failure);
+                GD.Print($"Native quest object retry: {detail}");
+            }
+        }
         if (quest != 0)
             await VerifyCatacombsQuestTextAsync(main, quest, message);
     }
@@ -173,7 +189,15 @@ public partial class SessionAcceptance
             NativeObjectObstruction(main, target, allowClosedDoors: true, pickup: true), pickup: true);
         var sequence = main.ObservedLastQueuedSequence;
         await ClickWorld(main, target.PositionX, target.PositionY);
-        await AcceptedAndSettled(main, sequence, $"Pick up native item {item.State.ItemIndex}");
+        try {
+            await AcceptedAndSettled(main, sequence, $"Pick up native item {item.State.ItemIndex}");
+        } catch (InvalidOperationException failure) when (main.ObservedCommandResult?.Status == CommandStatus.Rejected) {
+            var hero = main.ObservedSnapshot!.Players.Single();
+            var layout = InventoryLayout.Build(hero.Inventory, hero.InventoryGrid);
+            throw new InvalidOperationException($"{failure.Message} Hero {hero.CombatMode} at ({hero.PositionX},{hero.PositionY}), item at "
+                + $"({target.PositionX},{target.PositionY}); held={hero.HeldItem is not null}; belt={hero.Belt.Count}; "
+                + $"backpack free cells {string.Join(',', layout.Occupants.Select((value, cell) => (value, cell)).Where(entry => entry.value < 0).Select(entry => entry.cell))}.", failure);
+        }
         var player = main.ObservedSnapshot!.Players.Single();
         Require(!main.ObservedSnapshot!.WorldItems.Any(value => value.EntityId == item.EntityId)
             && CountNativeItemOccurrences(main, player, item.State.StableItemId, item.ItemSeed) == 1,

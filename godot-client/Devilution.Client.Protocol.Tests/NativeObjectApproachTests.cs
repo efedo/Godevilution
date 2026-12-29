@@ -721,9 +721,12 @@ public sealed class NativeObjectApproachTests
         var scene = new Snapshot { Players = { player }, Monsters = { talker } };
         Assert.Null(NativeQuestFightBack.Target(scene, player));
         Assert.False(NativeQuestFightBack.BeforeStep(scene, player));
+        // zc5 Catacombs: a fight beside Zhar chose him as the weakest neighbour and opened his dialogue.
+        Assert.False(NativeMeleePursuit.CanClickAttack(scene, player, talker));
         scene.Monsters.Add(new MonsterSnapshot { EntityId = 151199900, LevelId = 4, Alive = true, PositionX = 47, PositionY = 79, HitPoints = 10 });
         Assert.Equal(151199900U, NativeQuestFightBack.Target(scene, player));
         talker.DialogueMessageId = 0;
+        Assert.True(NativeMeleePursuit.CanClickAttack(scene, player, talker));
         Assert.Equal(151199800U, NativeQuestFightBack.Target(scene, player)); // Hostile again: weakest first.
     }
 

@@ -25,10 +25,10 @@ public sealed partial class DiabloWorldCommandProcessor
         }
         var itemState = ResolveWorldItemState(player, item);
         var nativeAutoPickup = UsesCurrentNativeSoundRules && player.HeldItem is null && world.IsNativeWorldItem(itemEntityId);
-        var targetCell = InventoryGridLayout.FindFirstPlacement(
-            player.InventoryGrid,
-            itemState.InventoryWidth,
-            itemState.InventoryHeight);
+        // Native FindSlotForItem keeps small items out of the columns tall armor needs. Older logs scanned from the top left.
+        var targetCell = SoundRandomReplayVersion is < DiabloSimulation.NativePickupPlacementReplayVersion
+            ? InventoryGridLayout.FindFirstPlacement(player.InventoryGrid, itemState.InventoryWidth, itemState.InventoryHeight)
+            : InventoryGridLayout.FindNativePlacement(player.InventoryGrid, itemState.InventoryWidth, itemState.InventoryHeight);
         var participants = players as IReadOnlyList<AuthoritativePlayerState>
             ?? players.ToArray();
         if (player.HeldItem is not null

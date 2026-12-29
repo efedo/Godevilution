@@ -129,7 +129,7 @@ public sealed class AuthoritativeItemCombinationCatalogTests
         Assert.Equal(45, item.State.ItemIndex);
         Assert.NotEqual(0U, item.ItemSeed);
         Assert.NotEqual(0U, item.State.CreateInfo);
-        Assert.Equal(0, InventoryGridLayout.FindAnchor(player.InventoryGrid, 0));
+        Assert.Equal(30, InventoryGridLayout.FindAnchor(player.InventoryGrid, 0));
         Assert.Empty(world.WorldItems);
     }
 

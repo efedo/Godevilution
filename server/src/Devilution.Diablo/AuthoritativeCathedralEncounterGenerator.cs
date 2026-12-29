@@ -527,8 +527,9 @@ public static class AuthoritativeCathedralEncounterGenerator
 			}
 			random.Restore(loadObjects(random.State));
 			if (dungeon.Rule.Id == 1)
+				// monsters.cpp PlaceQuestMonsters: PlaceUniqueMonst(SkeletonKing, 0, 0) gives the tomb's king no pack.
 				PlaceUnique(input.OrderedUniqueDefinitions.Single(row => row.NativeUniqueId == 1),
-					FindBestiaryType(50), new(35, 47));
+					FindBestiaryType(50), new(35, 47), packSize: 0);
 			if (dungeon.Rule.Id == 5)
 				PlaceBetrayerUniques(new(32, 46), new(40, 45), new(38, 49), multiplayerQuests: false);
 			return Capture();

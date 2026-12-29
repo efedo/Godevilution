@@ -97,7 +97,7 @@ public partial class WorldPresentation
             dungeonLightMaterial.SetShaderParameter(LightSizeParameter, new Vector2(currentLevel.Width, currentLevel.Height));
             dungeonLightMaterial.SetShaderParameter(TileSizeParameter, TileSize);
         }
-        var preLightChanged = RefreshCavePreLight(player.LevelId);
+        var preLightChanged = RefreshCavePreLight(currentLevel.NativeRenderDepth ?? player.LevelId);
         var changed = false;
         NativeDungeonLightSources.CollectKnown(snapshot, player.LevelId, Math.Floor(tick), dungeonSources, localVisualPosition, currentLevel.Blocked, currentLevel.Width, dungeonSourceIds, nativePortalPresentation);
         var sources = CollectionsMarshal.AsSpan(dungeonSources);

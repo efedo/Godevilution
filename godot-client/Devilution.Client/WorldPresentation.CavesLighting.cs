@@ -10,10 +10,13 @@ public partial class WorldPresentation
     private byte[] cavePreLight = [];
     private readonly List<NativeLightSource> caveTerrainLights = [];
 
-    /** Native PlaceCaveLights becomes preLight once; actors and missiles subsequently min-blend over it. */
-    private bool RefreshCavePreLight(uint level)
+    /**
+     * Native PlaceCaveLights becomes preLight once; actors and missiles subsequently min-blend over it.
+     * Takes the art depth, because LoadL3Dungeon also places these lights in the Poisoned Water Supply.
+     */
+    private bool RefreshCavePreLight(uint artDepth)
     {
-        if (!NativeDungeonFamilies.Caves.Contains(level)) {
+        if (!NativeDungeonFamilies.Caves.Contains(artDepth)) {
             var changed = cavePreLight.Length != 0;
             cavePreLight = []; caveLightingPieces = null;
             return changed;

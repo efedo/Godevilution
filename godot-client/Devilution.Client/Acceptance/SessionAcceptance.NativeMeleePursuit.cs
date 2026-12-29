@@ -97,8 +97,9 @@ public partial class SessionAcceptance
                 else if (exploration is not null)
                     Godot.GD.Print($"Native L{levelId} melee search: exploring from ({player.PositionX},{player.PositionY}) to ({step.X},{step.Y}); {pursuit.ExplorationProgress}.");
                 var sequence = main.ObservedLastQueuedSequence;
+                var intent = checked(NativeLastQueuedSequence(main) + 1);
                 await ClickNativePlayfieldAsync(main, step.X, step.Y, walk: true);
-                var receipt = await WaitForNativeDeepCombatAsync(main, "Native melee pursuit step", sequence + 1, AttackOrWalkBoundary, afterHealing: CheckHealingBudget);
+                var receipt = await WaitForNativeDeepCombatAsync(main, "Native melee pursuit step", intent, AttackOrWalkBoundary, afterHealing: CheckHealingBudget);
                 Require(receipt is not null && Devilution.Client.Protocol.AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt),
                     $"Native melee pursuit: {receipt?.Status}/{receipt?.RejectReason}.");
                 if (nativePath) {

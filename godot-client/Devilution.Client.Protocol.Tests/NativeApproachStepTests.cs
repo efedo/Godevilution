@@ -47,6 +47,34 @@ public sealed class NativeApproachStepTests
     public void StepOutcomesFollowNativeMovementLimits(int x, int y, uint level, int life, string expected)
         => Assert.Equal(expected, NativeApproachStep.Classify(Hero(45, 45), Hero(x, y, life, level), 44, 45).ToString());
 
+    [Fact]
+    public void EachNearbyChargerAllowsOneMorePushedTile()
+    {
+        // zc6 Chamber of Bone: a step west from (44,31) ended at (46,31) among Horned Demons.
+        var before = Hero(44, 31);
+        var after = Hero(46, 31);
+        var shot = new Snapshot { Players = { after }, Monsters = {
+            new MonsterSnapshot { EntityId = 1, LevelId = 8, Alive = true, NativeAi = "Rhino", PositionX = 45, PositionY = 31 },
+            new MonsterSnapshot { EntityId = 2, LevelId = 8, Alive = false, NativeAi = "Rhino", PositionX = 45, PositionY = 32 },
+            new MonsterSnapshot { EntityId = 3, LevelId = 8, Alive = true, NativeAi = "Rhino", PositionX = 60, PositionY = 31 },
+            new MonsterSnapshot { EntityId = 4, LevelId = 8, Alive = true, NativeAi = "SkeletonMelee", PositionX = 46, PositionY = 32 } } };
+        Assert.Equal(1, NativeApproachStep.ChargersNear(shot, after));
+        Assert.Equal(NativeApproachStepOutcome.Displaced, NativeApproachStep.Classify(before, after, 43, 31, 1));
+        Assert.Equal(NativeApproachStepOutcome.Fault, NativeApproachStep.Classify(before, after, 43, 31));
+        Assert.Equal(NativeApproachStepOutcome.Fault, NativeApproachStep.Classify(before, Hero(47, 31), 43, 31, 1));
+        for (var id = 5u; id < 10; id++)
+            shot.Monsters.Add(new MonsterSnapshot { EntityId = id, LevelId = 8, Alive = true, NativeAi = "Rhino", PositionX = 46, PositionY = 30 });
+        Assert.Equal(NativeApproachStep.ChargerLimit, NativeApproachStep.ChargersNear(shot, after));
+    }
+
+    [Theory]
+    [InlineData(45, 45, 9370, false)] // An unhurt hero on the same tile: the host's refusal is a real fault.
+    [InlineData(45, 45, 9400, false)]
+    [InlineData(45, 45, 9000, true)]
+    [InlineData(46, 45, 9370, true)]
+    public void ARefusedObjectClickIsOnlyExcusedByAHit(int x, int y, int life, bool excused)
+        => Assert.Equal(excused, NativeApproachStep.HitSinceClick(Hero(45, 45, 9370), Hero(x, y, life)));
+
     [Theory]
     [InlineData(CommandStatus.Rejected, CommandRejectReason.InvalidTarget, true)]
     [InlineData(CommandStatus.Rejected, CommandRejectReason.NotAllowed, true)]
@@ -98,6 +126,29 @@ public sealed class NativeApproachStepTests
         Assert.Contains("refusals 1", report);
         Assert.Contains("14030:InvalidTarget toward (43,68)", report);
         Assert.Contains("151396472:hp40@(43,68)", report);
+    }
+
+    [Fact]
+    public void AWayRoundCountsDownItsOwnLengthButPacingBetweenRoutesStillStalls()
+    {
+        // zc7 Catacombs L7: every step of a long way round was walked, while the direct route stayed 11 tiles.
+        var shot = new Snapshot { Players = { Hero(46, 70, level: 7) } };
+        var budget = new NativeApproachBudget();
+        for (var walk = 200; walk > 0; walk--) {
+            Assert.True(budget.Next(shot, 11));
+            budget.Walk(walk);
+        }
+        // A closer door shuts near the target: the longer way round restarts the count.
+        for (var walk = 90; walk > 0; walk--) {
+            Assert.True(budget.Next(shot, 11));
+            budget.Walk(walk);
+        }
+
+        var pacing = new NativeApproachBudget();
+        var attempts = 0;
+        while (pacing.Next(shot, 11) && ++attempts < NativeApproachBudget.TotalLimit) pacing.Walk(attempts % 2 == 0 ? 30 : 60);
+        Assert.InRange(attempts, NativeApproachBudget.StalledLimit, NativeApproachBudget.StalledLimit * 2);
+        Assert.Contains("detours", pacing.Describe(shot, new ObjectSnapshot { EntityId = 77, LevelId = 7 }));
     }
 
     [Fact]

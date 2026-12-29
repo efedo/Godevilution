@@ -63,6 +63,7 @@ public partial class SessionAcceptance
             scene = main.ObservedSnapshot!; player = scene.Players.Single();
             var previousPortal = NativeTownPortalRetreat.OwnedPortal(scene, player.LevelId)?.PortalId;
             var sequence = main.ObservedLastQueuedSequence;
+            var intent = checked(NativeLastQueuedSequence(main) + 1);
             var target = await NativeTownPortalRetreat.PressCastAsync(() => main.ObservedSnapshot!, Frame, (x, y) => {
                 var current = main.ObservedSnapshot!.Players.Single();
                 Require(current.LevelId == player.LevelId && main.ObservedSpellSourceArmed,
@@ -74,7 +75,7 @@ public partial class SessionAcceptance
             if (main.ObservedLastQueuedSequence == sequence) return;
             Require(main.ObservedLastQueuedIntent == Command.IntentOneofCase.CastRequested,
                 $"The Town Portal click at ({target.X},{target.Y}) queued {main.ObservedLastQueuedIntent} instead of a real cast; sequence={main.ObservedLastQueuedSequence}, tick={main.ObservedSnapshot!.Tick}.");
-            var receipt = await WaitForNativeDeepCombatAsync(main, "Native Town Portal casting", sequence + 1,
+            var receipt = await WaitForNativeDeepCombatAsync(main, "Native Town Portal casting", intent,
                 reached: snapshot => NativeTownPortalRetreat.OwnedPortal(snapshot, player.LevelId) is { } emitted && emitted.PortalId != previousPortal || Settled(main));
             Require(receipt is not null && (AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt)
                 || receipt.RejectReason is CommandRejectReason.NotAllowed or CommandRejectReason.InvalidTarget or CommandRejectReason.TooLate),
@@ -108,6 +109,7 @@ public partial class SessionAcceptance
             var player = main.ObservedSnapshot!.Players.Single();
             if (player.LevelId == 0) { await WaitForNativeDeepCombatAsync(main, "Native Town Portal Town arrival"); return; }
             var sequence = main.ObservedLastQueuedSequence;
+            var intent = checked(NativeLastQueuedSequence(main) + 1);
             await NativeTownPortalRetreat.RequestEntryAsync(main.ObservedSnapshot!, portal,
                 (x, y, walk) => ClickNativePlayfieldAsync(main, x, y, walk), async key => {
                     await SelectDeclaredDestinationAsync(main, key);
@@ -117,7 +119,7 @@ public partial class SessionAcceptance
             if (main.ObservedLastQueuedSequence == sequence) { await Frame(); continue; }
             Require(main.ObservedLastQueuedIntent is Command.IntentOneofCase.MoveRequested or Command.IntentOneofCase.UsePortalRequested,
                 $"Walking into Town Portal {portal.PortalId} queued an unrelated action: {main.ObservedLastQueuedIntent}, sequence {main.ObservedLastQueuedSequence}.");
-            var receipt = await WaitForNativeDeepCombatAsync(main, "Step into native escape portal", sequence + 1,
+            var receipt = await WaitForNativeDeepCombatAsync(main, "Step into native escape portal", intent,
                 reached: snapshot => snapshot.Players.Single().LevelId == 0 || Settled(main));
             if (main.ObservedSnapshot!.Players.Single().LevelId == 0) continue;
             if (receipt is { Status: CommandStatus.Rejected } || attempt > 0) {

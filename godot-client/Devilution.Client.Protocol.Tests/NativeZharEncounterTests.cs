@@ -8,12 +8,13 @@ public sealed class NativeZharEncounterTests
 {
     private const uint Zhar = 151457900;
 
-    private static Snapshot Scene(ulong tick, bool alive = true, bool hidden = false, bool completed = false, int life = 9000)
+    private static Snapshot Scene(ulong tick, bool alive = true, bool hidden = false, bool completed = false, int life = 9000, int zharLife = 90)
         => new() {
             Tick = tick,
             Players = { new PlayerSnapshot { EntityId = 1, LevelId = 8, PositionX = 42, PositionY = 31, Life = life } },
             Monsters = { new MonsterSnapshot { EntityId = Zhar, LevelId = 8, PositionX = 44, PositionY = 31,
-                Alive = alive, SneakHidden = hidden, HitPoints = alive ? 90 : 0, MaxHitPoints = 300 } },
+                Alive = alive, SneakHidden = hidden, HitPoints = alive ? zharLife : 0,
+                HitPointsQ6 = alive ? zharLife * 64 : 0, MaxHitPoints = 300 } },
             Quests = { new QuestSnapshot { QuestId = NativeZharEncounter.QuestId, Variable1 = 3, Completed = completed } },
         };
 
@@ -77,15 +78,34 @@ public sealed class NativeZharEncounterTests
     }
 
     [Fact]
-    public void AFadeResetsTheOutOfReachCountButRoundsStayBounded()
+    public void AFadeResetsTheOutOfReachCountButStalledRoundsStayBounded()
     {
         var fight = new NativeZharEncounter(Zhar, 160, 50);
-        for (var round = 0; round < NativeZharEncounter.MaximumRounds; round++) {
+        for (var round = 0; round < NativeZharEncounter.MaximumStalledRounds; round++) {
             Assert.Equal(NativeZharEncounter.Step.Engage, fight.Next(Scene(1000)));
             fight.Record(0);
-            if (round % 2 == 1 && round < NativeZharEncounter.MaximumRounds - 1) Assert.Equal(NativeZharEncounter.Step.Wait, fight.Next(Scene(1000, hidden: true)));
+            if (round % 2 == 1 && round < NativeZharEncounter.MaximumStalledRounds - 1) Assert.Equal(NativeZharEncounter.Step.Wait, fight.Next(Scene(1000, hidden: true)));
         }
         Assert.Equal(NativeZharEncounter.Step.Failed, fight.Next(Scene(1000)));
-        Assert.Contains($"in {NativeZharEncounter.MaximumRounds} attack rounds", fight.Failure);
+        Assert.Contains($"in {NativeZharEncounter.MaximumStalledRounds} attack rounds", fight.Failure);
+    }
+
+    [Fact]
+    public void ProgressRestartsTheStalledCountButHealingDoesNot()
+    {
+        // qb9 Catacombs: 40 short rounds, each ended by a kill or a refused swing, stopped a fight Zhar was losing.
+        var fight = new NativeZharEncounter(Zhar, 160, 50);
+        for (var round = 0; round < 60; round++) {
+            var scene = Scene(1000, zharLife: 170 - round / 10 * 10);
+            if (round >= 30) scene.Corpses.Add(new CorpseSnapshot { EntityId = 7, LevelId = 8 });
+            Assert.Equal(NativeZharEncounter.Step.Engage, fight.Next(scene));
+            fight.Record(1);
+        }
+        var stalled = new NativeZharEncounter(Zhar, 160, 50);
+        for (var round = 0; round < NativeZharEncounter.MaximumStalledRounds; round++) {
+            Assert.Equal(NativeZharEncounter.Step.Engage, stalled.Next(Scene(1000, zharLife: round % 2 == 0 ? 90 : 120)));
+            stalled.Record(1);
+        }
+        Assert.Equal(NativeZharEncounter.Step.Failed, stalled.Next(Scene(1000)));
     }
 }

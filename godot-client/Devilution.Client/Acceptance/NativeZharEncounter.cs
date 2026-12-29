@@ -17,13 +17,20 @@ internal sealed class NativeZharEncounter(uint zharId, int attackBudget, uint ti
     internal const int QuestLagSeconds = 2;
     /** Rounds in a row that swing at nothing before Zhar counts as out of reach; a fade starts a fresh count. */
     internal const int MaximumIdleRounds = 3;
-    /** Bounds repeated fades and re-engagements. */
-    internal const int MaximumRounds = 40;
+    /**
+     * Rounds in a row without damage to Zhar or a kill. A round ends on any kill or refused swing, so a total
+     * would end a fight that is being won; the swing budget bounds the whole fight. Wounded Zhar gives one short
+     * chance to hit per retreat and takes two or three refused rounds with it.
+     */
+    internal const int MaximumStalledRounds = 40;
 
     internal enum Step { Completed, Engage, Wait, Failed }
 
     private ulong? waitingSince;
     private int idleRounds;
+    private int stalledRounds;
+    private long lowestLife = long.MaxValue;
+    private HashSet<uint>? dead;
 
     internal int RemainingAttacks { get; private set; } = attackBudget;
     internal int Rounds { get; private set; }
@@ -48,7 +55,9 @@ internal sealed class NativeZharEncounter(uint zharId, int attackBudget, uint ti
                 ? Fail(zhar is null ? "Zhar left the snapshot without completing his quest" : "Zhar died but his quest did not complete")
                 : Step.Wait;
         if (RemainingAttacks <= 0) return Fail("The Warrior spent the Zhar swing budget with Zhar alive");
-        if (Rounds >= MaximumRounds) return Fail($"The Warrior did not kill Zhar in {MaximumRounds} attack rounds");
+        ObserveProgress(snapshot, zhar);
+        if (stalledRounds >= MaximumStalledRounds)
+            return Fail($"The Warrior neither hurt Zhar nor killed a monster in {MaximumStalledRounds} attack rounds in a row");
         if (zhar.SneakHidden) {
             idleRounds = 0;
             return Waited(snapshot.Tick, HiddenSeconds) ? Fail($"Zhar stayed faded out for {HiddenSeconds} s") : Step.Wait;
@@ -63,8 +72,20 @@ internal sealed class NativeZharEncounter(uint zharId, int attackBudget, uint ti
     internal void Record(int attacks)
     {
         Rounds++;
+        stalledRounds++;
         RemainingAttacks -= attacks;
         idleRounds = attacks > 0 ? 0 : idleRounds + 1;
+    }
+
+    /** A new low in Zhar's life or a new corpse on his floor restarts the stalled count; his healing does not. */
+    private void ObserveProgress(Snapshot snapshot, MonsterSnapshot zhar)
+    {
+        var life = NativeCavesCombatBudget.Life(zhar);
+        var progress = life < lowestLife;
+        lowestLife = Math.Min(lowestLife, life);
+        dead ??= [];
+        foreach (var entity in NativeCavesCombatBudget.Dead(snapshot, zhar.LevelId)) progress |= dead.Add(entity);
+        if (progress) stalledRounds = 0;
     }
 
     private bool Waited(ulong tick, int seconds)

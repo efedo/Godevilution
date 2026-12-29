@@ -64,8 +64,9 @@ public partial class SessionAcceptance
             Require(IsRenderedWorldTileVisible(main, step.Value.X, step.Value.Y), "The native pack approach step left the viewport.");
             GD.Print($"Native L{encounter.Level} pack did not follow: approaching observed edge at ({contact.X},{contact.Y}) from ({actor.PositionX},{actor.PositionY}).");
             var sequence = main.ObservedLastQueuedSequence;
+            var intent = checked(NativeLastQueuedSequence(main) + 1);
             await ClickNativePlayfieldAsync(main, step.Value.X, step.Value.Y, walk: true);
-            var receipt = await WaitForNativeDeepCombatAsync(main, "Native pack edge approach", sequence + 1, afterHealing: CheckHealingBudget);
+            var receipt = await WaitForNativeDeepCombatAsync(main, "Native pack edge approach", intent, afterHealing: CheckHealingBudget);
             Require(receipt is not null && Devilution.Client.Protocol.AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt),
                 $"Native pack edge approach: {receipt?.Status}/{receipt?.RejectReason}.");
             return true;
@@ -113,7 +114,7 @@ public partial class SessionAcceptance
                     var position = NativePlayfieldPoint(main, point.X, point.Y);
                     GD.Print($"Native pack withdrawal L{origin}: manual move to ({point.X},{point.Y}), visible-stop retry={fallback}.");
                     Input.ParseInputEvent(new InputEventMouseMotion { Position = position, GlobalPosition = position });
-                    var sequence = main.ObservedLastQueuedSequence;
+                    var sequence = NativeLastQueuedSequence(main);
                     Input.ParseInputEvent(new InputEventMouseButton {
                         ButtonIndex = MouseButton.Left, Position = position, GlobalPosition = position, Pressed = true, CtrlPressed = true,
                     });

@@ -23,6 +23,7 @@ public sealed class NativeSoundCommandLogTests
     [InlineData(8u)]
     [InlineData(9u)]
     [InlineData(10u)]
+    [InlineData(11u)]
     public void ReplayKeepsItsRecordedSwingDrawOrder(uint version)
     {
         var fixture = new NativeShrineTestFixture(1, 0, nativeMovement: true);

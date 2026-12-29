@@ -1,3 +1,4 @@
+using Devilution.Domain.Inventory;
 using Devilution.Diablo;
 using Xunit;
 
@@ -1590,9 +1591,38 @@ public sealed class DiabloWorldCommandProcessorTests
         var ownedItem = Assert.Single(player.Inventory);
         Assert.Equal(42U, ownedItem.ItemSeed);
         Assert.Equal(27UL, ownedItem.PurchasedAtTick);
-        Assert.Equal(0, player.InventoryGrid[0]);
-        Assert.Equal(0, player.InventoryGrid[1]);
+        Assert.Equal(0, player.InventoryGrid[30]);
+        Assert.Equal(0, player.InventoryGrid[31]);
         Assert.DoesNotContain(20U, world.WorldItems.Keys);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(12u, true)]
+    [InlineData(11u, false)] // Older command logs keep the top-left scan that blocked the armor.
+    public void PickedUpQuestItemsLeaveNativeRoomForBodyArmor(uint? version, bool fits)
+    {
+        // Ten gold stacks, eight potions and two scrolls as native stores place them, then a crown, three trinkets and Valor.
+        AuthoritativeItemState Item(int width, int height) => AuthoritativeItemState.Empty with {
+            ItemType = 1, InventoryWidth = width, InventoryHeight = height };
+        (int Width, int Height)[] found = [(2, 2), (1, 1), (1, 1), (1, 1), (2, 3)];
+        var world = new DiabloWorldState(worldItems: found.Select((size, index) =>
+            new AuthoritativeWorldItem((uint)(20 + index), 0, 1, 0, 42, 75, Item(size.Width, size.Height))).ToArray());
+        var processor = new DiabloWorldCommandProcessor(world);
+        if (version is { } recorded) processor.SoundRandomReplayVersion = recorded;
+        var player = CreatePlayer(entityId: 1);
+        for (var index = 0; index < 20; index++) {
+            var cell = InventoryGridLayout.FindNativePlacement(player.InventoryGrid, 1, 1);
+            player.Inventory.Add(new OwnedStoreItem(0, 0, 1, 0, 0, Item(1, 1)));
+            InventoryGridLayout.Fill(player.InventoryGrid, cell, index, 1, 1);
+        }
+
+        for (var index = 0; index < found.Length; index++)
+            Assert.True(processor.Execute(player, new DiabloPickupWorldItemIntent((uint)(20 + index)), 27, [player]).Succeeded);
+
+        Assert.Equal(fits ? 25 : 24, player.Inventory.Count);
+        Assert.Equal(fits, player.HeldItem is null);
+        if (fits) Assert.Equal(0, InventoryGridLayout.FindAnchor(player.InventoryGrid, 24));
     }
 
     [Fact]
@@ -1641,8 +1671,8 @@ public sealed class DiabloWorldCommandProcessorTests
         Assert.Equal(7, ownedItem.State.MaxDamage);
         Assert.Equal(20, ownedItem.State.Durability);
         Assert.Equal(40, ownedItem.State.MaxDurability);
-        Assert.Equal(0, player.InventoryGrid[0]);
-        Assert.Equal(0, player.InventoryGrid[1]);
+        Assert.Equal(0, player.InventoryGrid[30]);
+        Assert.Equal(0, player.InventoryGrid[31]);
     }
 
     [Theory]

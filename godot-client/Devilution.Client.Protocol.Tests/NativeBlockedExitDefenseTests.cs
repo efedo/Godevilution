@@ -8,6 +8,10 @@ public sealed class NativeBlockedExitDefenseTests
 {
     [Theory]
     [InlineData(1U)] [InlineData(4U)] [InlineData(5U)] [InlineData(8U)]
+    // zc5: a pack held the Chamber of Bone's resumed hero while he clicked the stairs 17 times without a swing.
+    [InlineData(Devilution.Protocol.NativeSetLevelPresentation.BoneChamberLevelId)]
+    [InlineData(Devilution.Protocol.NativeSetLevelPresentation.LeoricLevelId)]
+    [InlineData(Devilution.Protocol.NativeSetLevelPresentation.PoisonedWaterLevelId)]
     public void RecordedLowLifeNoPotionReturnFightsAnAdjacentBlockerInsteadOfRepeatingTheStairClick(uint level)
     {
         var scene = Scene(level); var player = scene.Players[0];

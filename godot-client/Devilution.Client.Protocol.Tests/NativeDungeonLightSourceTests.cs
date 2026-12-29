@@ -18,6 +18,25 @@ public sealed class NativeDungeonLightSourceTests
     public void VanillaObjectRadiiMatchAddObjectLightAndProcessObjects(uint type, int radius)
         => Assert.Equal(radius, NativeDungeonLightSources.ObjectRadius(type));
 
+    /** zc2 Chamber of Bone: only the lair collected sources, so the other set levels were black and hid their objects. */
+    [Theory]
+    [InlineData(Devilution.Protocol.NativeSetLevelPresentation.LeoricLevelId)]
+    [InlineData(Devilution.Protocol.NativeSetLevelPresentation.BoneChamberLevelId)]
+    [InlineData(Devilution.Protocol.NativeSetLevelPresentation.PoisonedWaterLevelId)]
+    [InlineData(Devilution.Protocol.NativeSetLevelPresentation.BetrayerLevelId)]
+    public void EverySetLevelIsLitAroundTheHero(uint level)
+    {
+        var snapshot = new Snapshot { Players = { new PlayerSnapshot { EntityId = 1, LevelId = level, PositionX = 51, PositionY = 38, LightRadius = 10 } } };
+        snapshot.Objects.Add(new ObjectSnapshot { LevelId = level, NativeObjectId = 44, PositionX = 60, PositionY = 38 });
+        var sources = new List<NativeLightSource>();
+        NativeDungeonLightSources.CollectKnown(snapshot, level, 1, sources);
+        Assert.Equal(2, sources.Count);
+        var field = new NativeDungeonLighting(112, 112);
+        field.Update(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(sources));
+        Assert.True(NativeActorLighting.Object(42).Resolve(field.At(50, 38)).Visible);
+        Assert.Equal(NativeDungeonLighting.Darkness, field.At(5, 5));
+    }
+
     [Fact]
     public void SourcesUseTheLocalLightRadiusAndIgnoreOtherFloorsAndDestroyedObjects()
     {

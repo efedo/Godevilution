@@ -182,10 +182,16 @@ public partial class SessionAcceptance
         bool allowClosedDoors = true, bool pickup = false)
     {
         var operations = 0;
+        var kills = 0;
         return async blocked => {
             if (!blocked) return false;
+            // A kill is progress: a pack in a corridor can take more attempts than an idle bot should get.
+            var dead = NativeCavesCombatBudget.Dead(main.ObservedSnapshot!, target.LevelId).Distinct().Count();
+            if (dead > kills) operations = 0;
+            kills = dead;
             if (++operations > 16)
-                throw new NativeObjectApproachUnavailableException($"The route to native object {target.EntityId} stayed blocked after 16 attempts.");
+                throw new NativeObjectApproachUnavailableException($"The route to native object {target.EntityId} "
+                    + $"({target.PositionX},{target.PositionY}) stayed blocked after 16 attempts without a kill; {DescribeNativeWarriorSurroundings(main)}.");
             await UseNativeHealingPotionIfNeeded(main);
             var snapshot = main.ObservedSnapshot!;
             Require(snapshot.Players.Single().LevelId == target.LevelId,
@@ -204,9 +210,8 @@ public partial class SessionAcceptance
                     current => current.Objects.Single(value => value.EntityId == neededDoor.EntityId),
                     async actorBlocked => {
                         if (!actorBlocked) return false;
-                        await ClearNativeWarriorThreatsAsync(main, target.LevelId);
-                        await WaitTicksWhile(main, () => !NativeWalkBoundarySettled(main), 1);
-                        return true;
+                        return await ResolveNativeActorObstructionAsync(main, neededDoor, pickup: false,
+                            () => ClearNativeWarriorThreatsAsync(main, target.LevelId));
                     });
                 await OperateNativeWarriorCatacombsDoorAsync(main,
                     main.ObservedSnapshot!.Objects.Single(value => value.EntityId == neededDoor.EntityId));
@@ -214,13 +219,30 @@ public partial class SessionAcceptance
             }
             // Clear one obstruction and replan. Chasing incidental monsters can pull the whole room.
             var blocker = NativeObjectApproachPath.FirstRouteBlocker(snapshot, geometry, route);
-            await ClearNativeWarriorThreatsAsync(main, target.LevelId, preferredThreat: blocker?.EntityId,
-                adjacentOnly: blocker is null, killLimit: 1);
-            var settledTick = main.ObservedSnapshot!.Tick;
-            await WaitForNativeDeepCombatAsync(main, "Refresh the blocked native object approach",
-                reached: current => current.Tick > settledTick && Settled(main));
-            return true;
+            return await ResolveNativeActorObstructionAsync(main, target, pickup,
+                () => ClearNativeWarriorThreatsAsync(main, target.LevelId, preferredThreat: blocker?.EntityId,
+                    adjacentOnly: blocker is null, killLimit: 1));
         };
+    }
+
+    /**
+     * Clears the actors sealing a route. True replans. False means nothing here could be fought because the sealing
+     * actor is out of view, and lets the approach walk on until it sees that actor (FindPastUnseenActors).
+     */
+    private async Task<bool> ResolveNativeActorObstructionAsync(Main main, ObjectSnapshot target, bool pickup, Func<Task> clear)
+    {
+        var sequence = main.ObservedLastQueuedSequence;
+        await clear();
+        var fought = main.ObservedLastQueuedSequence != sequence;
+        var snapshot = main.ObservedSnapshot!;
+        if (!fought && NativeObjectApproachPath.FindPastUnseenActors(snapshot,
+                DepthGeometryFromSnapshot(snapshot, target.LevelId), target, pickup) is { Count: > 0 })
+            return false;
+        // Without a fight, only another actor's movement can open the route, so give it time.
+        var until = snapshot.Tick + (fought ? 1UL : 20UL);
+        await WaitForNativeDeepCombatAsync(main, "Refresh the blocked native object approach",
+            reached: current => current.Tick >= until && Settled(main));
+        return true;
     }
 
     private void RecordUnreachableNativeCatacombsObject(ObjectSnapshot value, Exception exception)

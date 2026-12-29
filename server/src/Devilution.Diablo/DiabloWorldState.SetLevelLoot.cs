@@ -13,6 +13,9 @@ public sealed partial class DiabloWorldState
         var runtime = cathedralItems!;
         var binding = target.NativeInitialization?.Binding
             ?? throw new InvalidDataException("Set-level loot requires an initialized monster.");
+        // Saves made before the tomb's king lost his mistaken pack still hold eight copies of him. They drop nothing.
+        if (map.Dungeon.Rule.Id == 1 && binding.NativeTypeId == 50 && binding.NativeUniqueId != 1)
+            return new(target.MonsterItemSeed, runtime.UniqueItemFlags, []);
         var depth = (int)map.Dungeon.Rule.ParentDepth;
         var policy = runtime.Profile.ItemPolicy with { Depth = depth, CurrentDungeonLevel = depth };
         var loot = new AuthoritativeCathedralMonsterLootRequest(SetLevelItemWorld(map, players),

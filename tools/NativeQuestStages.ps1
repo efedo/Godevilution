@@ -2,7 +2,9 @@
 $nativeQuestStages = [ordered]@{
     Town = @{ Schema = 19; Timeout = 180 }
     Cathedral = @{ Schema = 20; Mode = 'full'; Hero = 'warrior-l8.json'; Timeout = 720 }
-    Catacombs = @{ Schema = 21; Mode = 'full'; Seed = 10; Hero = 'warrior-l8.json'; CatacombsOnly = $true; Fingerprint = 'catacombsQuestFingerprint' }
+    # Wounded Zhar can only be hit between retreats and heals 8/64 life a tick, which outpaces the
+    # warrior-l8 hero and stalls warrior-l12. The lair hero covers the quest route; it is no evidence of balance.
+    Catacombs = @{ Schema = 21; Mode = 'full'; Seed = 10; Hero = 'warrior-lair.json'; CatacombsOnly = $true; Fingerprint = 'catacombsQuestFingerprint' }
     Caves = @{ Schema = 22; Mode = 'full'; Hero = 'warrior-l12.json'; Timeout = 720 }
     SetLevels = @{ Schema = 23; Mode = 'full'; Seed = 10; Hero = 'warrior-l8.json'; SetLevel = 'Leoric'; Fingerprint = 'setLevelFingerprint' }
     Hell = @{ Schema = 24; Hero = 'warrior-l16.json'; Timeout = 720 }

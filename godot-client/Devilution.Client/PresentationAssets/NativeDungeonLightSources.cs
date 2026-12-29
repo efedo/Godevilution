@@ -25,7 +25,8 @@ public static partial class NativeDungeonLightSources
         NativePortalPresentation? portalPresentation = null)
     {
         sources.Clear(); identities?.Clear();
-        if (!NativeDungeonArtScope.Contains(level) && level != NativeSetLevelPresentation.BetrayerLevelId) return;
+        // A set level keeps its own ID here, outside the art families. Without its sources the whole floor is black.
+        if (!NativeDungeonArtScope.Contains(level) && !NativeSetLevelPresentation.IsSetLevel(level)) return;
         // players.cpp InitPlayer: only MyPlayer gets a light id; remote vision is a separate native flag.
         if (snapshot.Players.Count > 0 && snapshot.Players[0].LevelId == level) {
             var player = snapshot.Players[0];

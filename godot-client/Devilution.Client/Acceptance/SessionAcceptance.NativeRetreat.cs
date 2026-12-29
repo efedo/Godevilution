@@ -104,13 +104,14 @@ public partial class SessionAcceptance
         }, async step => {
             var before = main.ObservedSnapshot!;
             var sequence = main.ObservedLastQueuedSequence;
+            var intent = checked(NativeLastQueuedSequence(main) + 1);
             await ClickNativePlayfieldAsync(main, step.X, step.Y, walk: true);
             await Until(() => main.ObservedLastQueuedSequence > sequence,
                 "Native retreat click did not queue movement.", 5);
-            Require(main.ObservedQueuedCommandMatchesIntent(sequence + 1)
+            Require(main.ObservedQueuedCommandMatchesIntent(intent)
                 && main.ObservedLastQueuedIntent == Command.IntentOneofCase.MoveRequested,
                 "Native retreat click queued a non-movement command.");
-            var receipt = await WaitForNativeDeepCombatAsync(main, "Native retreat walk step", sequence + 1,
+            var receipt = await WaitForNativeDeepCombatAsync(main, "Native retreat walk step", intent,
                 reached: snapshot => Settled(main) || !route.Committed && NativeRetreatRoute.NeedsReplan(snapshot, step, before), afterHealing: CheckBudget,
                 interrupt: Interrupt, returnOnRejection: searchStairs);
             Require(receipt is not null, "Native retreat walk has no admitted receipt.");

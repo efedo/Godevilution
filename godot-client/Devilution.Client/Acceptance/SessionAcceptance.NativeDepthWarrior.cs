@@ -813,8 +813,18 @@ public partial class SessionAcceptance
             checked(operatedTick + 5UL * (main.ObservedIdentity?.TickRateHz ?? 20)));
         await Until(() => main.ObservedSnapshot!.Objects.Single(item => item.EntityId == door.EntityId).MissilePassable,
             $"Native Catacombs door {door.EntityId} did not open.", 5);
-        await Until(() => main.ObservedNativeObjectDrawing.Any(item => item.EntityId == door.EntityId && item.NativeArt),
-            $"Opened native Catacombs door {door.EntityId} was not drawn with native art.", 5);
+        try {
+            await Until(() => main.ObservedNativeObjectDrawing.Any(item => item.EntityId == door.EntityId && item.NativeArt),
+                $"Opened native Catacombs door {door.EntityId} was not drawn with native art.", 5);
+        } catch (InvalidOperationException failure) {
+            var state = main.ObservedSnapshot!.Objects.Single(item => item.EntityId == door.EntityId);
+            var hero = main.ObservedSnapshot!.Players.Single();
+            var draws = main.ObservedNativeObjectDrawing;
+            var draw = draws.LastOrDefault(item => item.EntityId == door.EntityId);
+            throw new InvalidOperationException($"{failure.Message} Door {state}; hero at ({hero.PositionX},{hero.PositionY}) L{hero.LevelId}, "
+                + $"light {hero.LightRadius}, life {hero.Life}; {draws.Count} objects drawn; "
+                + (draw is null ? "this door was not submitted." : $"fallback: {draw.Diagnostic}"), failure);
+        }
         nativeWarriorCatacombsDoorDraws++;
         await Until(() => main.ObservedSnapshot!.Tick > operatedTick,
             "The opened Catacombs door did not receive its native object tick.", 5);
@@ -1131,6 +1141,7 @@ public partial class SessionAcceptance
                 && main.GetChildren().OfType<HudPresentation>().Single().SelectedItemReference is null,
                 "Native melee requires the ordinary primary pointer and empty hands.");
             var sequence = main.ObservedLastQueuedSequence;
+            var intent = checked(NativeLastQueuedSequence(main) + 1);
             PressWorldClick(main, aimed.PositionX, aimed.PositionY, MouseButton.Left);
             await Frame();
             await Frame();
@@ -1153,7 +1164,7 @@ public partial class SessionAcceptance
             try {
                 // Once a snapshot shows the hit, click as soon as that command would apply at the server's repeat
                 // boundary (ReadyTick), instead of waiting for a later snapshot to show Stand.
-                attackReceipt = await WaitForNativeDeepCombatAsync(main, receiptFailure, sequence + 1,
+                attackReceipt = await WaitForNativeDeepCombatAsync(main, receiptFailure, intent,
                     reached: current => NativeMeleePursuit.SwingComplete(current, attacked, NextCommandTick()), seconds: 30, reserve: reserve, adjacentOnly: adjacentOnly,
                     returnOnRejection: true, afterHealing: () => {
                         if (cavesBudget?.Exhausted(main.ObservedSnapshot!, NativeHealingSupply(main.ObservedSnapshot!.Players.Single())) == true)

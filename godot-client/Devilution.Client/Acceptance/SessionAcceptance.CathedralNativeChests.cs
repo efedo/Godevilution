@@ -423,6 +423,7 @@ public partial class SessionAcceptance
                     requireVisiblePickup: requireVisiblePickup);
             }
             path ??= NativeObjectApproachPath.FindPastUnseenActors(snapshot, geometry, chest, pickup, preferCover, requireVisiblePickup);
+            budget.Walk(path?.Count);
             if (path is not { Count: > 0 }) {
                 if (nativeQuestTactics && nativeWarriorTiming is null && !nativeCavesCombatRecovery.IsEscaping
                     && sealedFights < NativeQuestSealedApproachFights
@@ -464,7 +465,7 @@ public partial class SessionAcceptance
                 -1 => Key.Left,
                 _ => dy > 0 ? Key.Down : Key.Up,
             };
-            var previousSequence = main.ObservedLastQueuedSequence;
+            var previousSequence = NativeLastQueuedSequence(main);
             GetViewport().GuiReleaseFocus();
             Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
             Input.FlushBufferedEvents();
@@ -536,12 +537,14 @@ public partial class SessionAcceptance
             if (after.Life > 0 && after.LevelId == chest.LevelId && (after.PositionX != step.X || after.PositionY != step.Y)
                 && NativeObjectApproachPath.CanInteractFrom(after, geometry, chest, after.PositionX, after.PositionY, pickup, requireVisiblePickup))
                 return;
-            var outcome = NativeApproachStep.Classify(player, after, step.X, step.Y);
+            var outcome = NativeApproachStep.Classify(player, after, step.X, step.Y,
+                NativeApproachStep.ChargersNear(afterSnapshot, after));
             Require(outcome != NativeApproachStepOutcome.Fault,
                 $"The ordinary native chest approach left the hero where no native step or hit can: "
                     + $"expected ({step.X},{step.Y}), actual L{after.LevelId} ({after.PositionX},{after.PositionY}) from L{player.LevelId} "
                     + $"({player.PositionX},{player.PositionY}), life {player.Life}->{after.Life}, "
-                    + $"target {chest.EntityId}@({chest.PositionX},{chest.PositionY}), tick {afterSnapshot.Tick}.");
+                    + $"target {chest.EntityId}@({chest.PositionX},{chest.PositionY}), tick {afterSnapshot.Tick}; "
+                    + $"after[{DescribeNativeAttackSnapshot(afterSnapshot, 0)}].");
             if (outcome == NativeApproachStepOutcome.Displaced) {
                 if (NativeApproachStep.EndedOnStartTile(player, after) && ++interruptions > 8)
                     throw NativeObjectApproachPath.UnwalkedStepsExhausted(chest.EntityId, chest.PositionX, chest.PositionY,

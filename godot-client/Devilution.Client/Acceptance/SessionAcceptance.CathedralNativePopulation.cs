@@ -1043,6 +1043,10 @@ public partial class SessionAcceptance
             && main.ObservedPendingCommandCount == 0
             && main.ObservedInitialConnection is { AdmissionCompleted: true, ServerHello: { } };
 
+    /** The last command queued; right after a resume nothing is queued yet, so the saved cursor continues. */
+    private static ulong NativeLastQueuedSequence(Main main)
+        => main.ObservedLastQueuedSequence is var queued and not 0 ? queued : NativeProgressionCommandCursor(main);
+
     private static ulong NativeProgressionCommandCursor(Main main)
         => main.ObservedCommandResult?.ClientSequence
             ?? (IsNativeProgressionColdCommandBoundary(main)

@@ -396,7 +396,7 @@ internal static class NativeCavesExitDefense
 {
     internal static uint? Target(Snapshot snapshot, PlayerSnapshot player, bool routeBlocked, bool fleeing = true)
     {
-        if (!routeBlocked || player.LevelId == 0 || NativeDungeonFamilies.At(player.LevelId) is not { Available: true }
+        if (!routeBlocked || player.LevelId == 0 || !Defends(player.LevelId)
             || !fleeing && NativeCavesCombatRecovery.SupportsLevel(player.LevelId)) return null;
         return snapshot.Monsters.Where(monster => monster.Alive && !monster.IsPlayerMinion && !monster.SneakHidden
                 && monster.LevelId == player.LevelId
@@ -406,6 +406,10 @@ internal static class NativeCavesExitDefense
             .ThenBy(Life).ThenBy(monster => monster.EntityId)
             .Select(monster => (uint?)monster.EntityId).FirstOrDefault();
     }
+
+    /** Set levels belong to no depth family. Lazarus's lair keeps the Hell rules its own stage applies. */
+    private static bool Defends(uint level) => NativeDungeonFamilies.At(level) is { Available: true }
+        || NativeSetLevelPresentation.IsSetLevel(level) && level != NativeSetLevelPresentation.BetrayerLevelId;
 
     /** Fight from the current foothold before advancing into a pack. The shared reserve policy owns retreats. */
     internal static bool FightBeforeShallowApproach(Snapshot snapshot, PlayerSnapshot player,

@@ -286,7 +286,7 @@ internal static class Program
             CohortCheckpointInterval = options.UseClockGatedCommandScheduling
                 ? TimeSpan.FromSeconds(options.CohortCheckpointIntervalSeconds) : null,
             ClientFailureObserver = exception => Console.Error.WriteLine(
-                $"Authoritative session failed: {exception.GetType().Name}: {exception.Message}"),
+                $"Authoritative session failed: {exception}"), // The stack names the failing rule.
             ConnectionClosedObserver = close => {
                 var output = close.Reason == "host-failure" ? Console.Error : Console.Out;
                 output.WriteLine($"Authoritative connection {close.ConnectionOrdinal} closed at tick {close.Tick}: {close.Reason}; {close.Detail}");

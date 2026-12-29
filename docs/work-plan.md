@@ -205,19 +205,18 @@ D1 and Q1–Q8 are merged and reviewed. Native New Game enables all 16 base ques
 
 ### Quest journey limitations
 
-The Town, Cathedral (both seeds), Caves, Leoric, Poisoned Water and both Hell quest journeys pass. Betrayer passes since 2026-12-24 and Diablo since 2026-12-26. Two stages still stop, without a client crash; Catacombs and Chamber of Bone were last run on 2026-12-16 (`6b88d59dc`, 50 Hz):
+Every quest journey passes at 50 Hz; Catacombs and Chamber of Bone were the last, on 2026-12-29. Limits of that evidence:
 
 - Betrayer: passed on 2026-12-24 and 2026-12-26 at 50 Hz with `warrior-lair.json`, after the set-level art fix ended 65 to 150 ms lair frames.
 - Diablo: passed on 2026-12-26 at 50 Hz, seed 0, from Town through the ending checks and a fresh-host reload. The hero's gear is deliberately lucky, so this is no evidence of balance. The Warrior ending movies and credits played in a window on 2026-12-27 (`-Visible`); the return to the menu after them is not covered. `-QuestCheckpoint` starts from a saved L16.
-- Catacombs: reached and fought Zhar. "The Warrior did not kill Zhar in 40 attack rounds"; Zhar was visible at 83/180 hp with 88 of 160 swings left, so rounds end without swinging. Cause not diagnosed.
-- Chamber of Bone: passed both lever approaches, then stopped with "Opened native Catacombs door 1359089778 was not drawn with native art", a presentation check on a set-level door. Cause not diagnosed; possibly a client art gap rather than a bot fault.
+- Catacombs: passed on 2026-12-29, seed 10, with its resume. It uses the level 32 `warrior-lair.json` hero, so it is no evidence that L5-L8 quest fights are survivable at the usual level.
+- Chamber of Bone: passed on 2026-12-29, seed 10, with its resume. Leoric and Poisoned Water passed again on 2026-12-28. The set levels' new lighting has not been looked at in a window.
 
 2026-12-16 audit, recorded in the [changelog](CHANGELOG.md):
 
 - Walking: an approach step that a hit displaces by one tile, or that the host refuses, is replanned under a progress budget (64 attempts without progress, 512 in all) that reports what blocked it. An accepted step that never leaves its start tile still fails after eight. Betrayer's portal, lair-exit and pentagram walks use the Warrior travel helper.
 - Fighting: Lazarus's lair had none of the Hell safety rules, so the Warrior spent its belt and died. The lair now keeps the Hell potion reserve, heal margins and pursuit withdrawal, and escapes by Town Portal. Lair walks and the Zhar, lair and Diablo fights restock instead of fighting on.
 - Server: Town Portals cast on a set level now use the native arrival both ways (Town arrival one tile southeast, free-tile search on return), proven by server tests for the lair and Leoric's tomb. Remaining difference: walking onto a set-level portal does not enter it; the client must send the portal command, as the bot does.
-- Unproven until the run: the causes of the Diablo refusal and the Chamber of Bone displacement, the lair portal round trip under a live fight, and whether the lair fight is winnable.
 
 Earlier findings, recorded rather than looped on:
 
@@ -227,7 +226,8 @@ Earlier findings, recorded rather than looped on:
 - Hell packs raise the healing margin (75%/85% with two/three or more attackers); watch the Hell section journey for earlier potion-budget retreats.
 ### Open items
 
-- Quest journey limitations above: diagnose the Zhar rounds and the Chamber door art; watch the Diablo ending in a window.
+- Look at the lit quest set levels in a window (Leoric's tomb, Chamber of Bone, Poisoned Water Supply).
+- Floor pickups try the backpack before the belt and an empty weapon hand; native `AutoGetItem` tries those first.
 - Slow client tests `LiveServerRestoresSorcererRechargeAfterProcessRestart` and `PendingCommandRunsAgainAfterTheHostRollsBackToItsLastCheckpoint` each failed in two of four full runs on 2026-12-26 and passed alone. Each sends one real-time command, which a loaded host refuses.
 - `NativeMissileArtTests.ThirtyNativeMissileSelectionsAllocateNothingPerFrame` failed once in the 2026-12-14 client suite and passed alone. Cause unknown.
 - `MenuHeroContinuityTests.CreateGameRecoversTheOriginalCohortsInterruptedArchive(committed: False)` failed once under full-suite load (no `.pending` file) and passed five isolated class runs; a routine save may take the injected fault first. Unconfirmed.

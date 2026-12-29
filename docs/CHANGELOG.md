@@ -8,6 +8,14 @@ contracts stay in their existing guides.
 - Agent rules add a tiered test schedule (focused checks per batch, full suites per merge, live Godot runs only at milestones) and disk hygiene: temporary and staging data must be deleted after every run.
 - Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
 
+## 2026-12-29
+
+- Floor pickups fill the backpack in native `FindSlotForItem` order (bottom row, then the right-hand columns). They scanned from the top left, so a few small quest items could leave no room for armor such as Arkaine's Valor. Replay version 12 keeps the old order for older command logs.
+- Leoric's tomb places one Skeleton King. Eight extra copies were created around him, and killing one ended the session with a server error. In saves that already hold the extras they drop nothing.
+- Leoric's tomb, the Chamber of Bone and the Poisoned Water Supply are lit; they were drawn black, which hid their doors and objects. The Poisoned Water Supply gets its lava light.
+- The server logs a failed client's full exception with its stack to stderr. The client still receives only the message.
+- Quest journey bot: it expects the saved command number after a reload, counts progress along a detour, allows up to two extra tiles for charging monsters, waits out Zhar's retreats, and retries a refused object click only after a hit. The Catacombs stage uses `warrior-lair.json`.
+
 ## 2026-12-27
 
 - The Debug interface's victory banner reads "Victory — Diablo defeated". It printed the hero's difficulty rank as a dungeon level ("defeated on level 1" on Normal).
