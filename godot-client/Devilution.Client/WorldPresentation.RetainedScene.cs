@@ -103,6 +103,7 @@ public partial class WorldPresentation
         if (refresh != NativeSceneRefresh.None) UpdateRetainedCells(family, view);
         foreach (var cell in retainedVisibleCells) {
             RefreshRetainedTransparency(cell);
+            PlaceWallCopies(cell, translation);
             if (cell.ActorCanvas is null) continue;
             cell.ActorCanvas.SetRetainedPosition(-translation);
             var visible = false;
@@ -332,6 +333,8 @@ public partial class WorldPresentation
         internal RetainedSceneCanvas?[]? WallCanvases;
         internal BackBufferCopy?[]? WallCopies;
         internal BackBufferCopy? SpecialCopy;
+        internal readonly RetainedBackdrop[] WallBackdrops = [new(), new(), new()];
+        internal readonly RetainedBackdrop SpecialBackdrop = new();
         internal bool IndexedBlend;
         internal ulong Used;
         internal readonly List<RetainedRaster> Floors = [], Content = [], Specials = [];

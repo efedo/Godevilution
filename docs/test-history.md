@@ -9,6 +9,10 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-30 — See-through walls after scrolling
+
+Master `7dece3618` plus this fix. The Chamber of Bone passed in a window at 50 Hz, seed 10, with a fresh-host resume (1,268 s) and no shader buffer overflow. All four book-room candles show behind the front walls both before the save and after the reload; before the fix only the back one showed before the save. A separate small Godot 4.7.2 project reproduced the fault with a scroll of 100 pixels and measured the correct copies at about 1.4 ms per frame more for 400 see-through walls. The PC was locked, which held windows to about 4 frames per second, so this run says nothing about frame rate. Client: 4,431 non-slow passed, 22 skipped. Not run: slow tests, server suites (no server change), and other levels in a window with the fix.
+
 ### 2026-12-29 — Chamber reload with a held clock
 
 Master `10e369413` plus the held clock, windowed at 50 Hz, seed 10: Chamber of Bone passed in 940 s with its fresh-host resume. The first restored snapshot was 13 ticks after the saved evidence; without the hold it was at least 348 ticks after the save. The earlier reload mismatch was never reproduced with a named difference, so its cause (a Horned Demon pushing the hero) stays an inference. Server: 2,209 non-slow passed and 2 failed. `PickupTransfersAnAuthoritativeWorldItemIntoTheInventory` still expected the top-left cell from before the native pickup order of `8b5ef1e64`; it is corrected and its class passes (104). The other is a shutdown race, listed in the work plan. The Betrayer, Diablo and other quest stages were not rerun with the held clock.

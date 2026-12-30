@@ -4,7 +4,11 @@ using Devilution.Protocol.V1;
 
 namespace Godot
 {
-    public readonly struct Rect2 { }
+    public readonly record struct Rect2(float X, float Y, float Width, float Height)
+    {
+        public Vector2 Position => new(X, Y);
+        public Vector2 Size => new(Width, Height);
+    }
     public static class DisplayServer
     {
         public static string GetName() => "headless";

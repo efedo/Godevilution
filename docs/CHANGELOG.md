@@ -8,6 +8,10 @@ contracts stay in their existing guides.
 - Agent rules add a tiered test schedule (focused checks per batch, full suites per merge, live Godot runs only at milestones) and disk hygiene: temporary and staging data must be deleted after every run.
 - Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
 
+## 2026-12-30
+
+- Walls in front of the hero's room stay see-through after the camera scrolls. Godot reads a `BackBufferCopy` rectangle in screen space, but the client gave scene coordinates, so scrolled walls blended with an outdated, usually black, background and hid what stood behind them. The rectangles of see-through walls and arches now follow the camera.
+
 ## 2026-12-29
 
 - Tiles on large floors no longer turn fully bright. Godot's per-instance shader buffer held about 4,096 canvases, two retained floors can need more, and a tile without a slot ignored the light. The buffer is now 8 MB (about 32,000 canvases). Ordinary floors from L3 down logged the same overflow.

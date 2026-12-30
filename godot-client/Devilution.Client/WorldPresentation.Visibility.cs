@@ -29,11 +29,19 @@ public partial class WorldPresentation
 
     private static void RefitWallCopies(RetainedCell cell)
     {
+        for (var i = 0; i < cell.WallBackdrops.Length; i++)
+            cell.WallBackdrops[i].Fit(CopyBounds(cell.Content, (NativeWallMask)(i + 1)));
+        cell.SpecialBackdrop.Fit(CopyBounds(cell.Specials));
+    }
+
+    /** Opaque cells copy nothing, so only see-through ones follow the camera. */
+    private static void PlaceWallCopies(RetainedCell cell, Vector2 scroll)
+    {
+        if (!cell.IndexedBlend) return;
         if (cell.WallCopies is { } copies)
             for (var i = 0; i < copies.Length; i++)
-                if (copies[i] is { } copy)
-                    copy.Rect = CopyBounds(cell.Content, (NativeWallMask)(i + 1));
-        if (cell.SpecialCopy is { } special) special.Rect = CopyBounds(cell.Specials);
+                if (copies[i] is { } copy && cell.WallBackdrops[i].Place(scroll, out var screen)) copy.Rect = screen;
+        if (cell.SpecialCopy is { } special && cell.SpecialBackdrop.Place(scroll, out var arch)) special.Rect = arch;
     }
 
     private static Rect2 CopyBounds(List<RetainedRaster> rasters, NativeWallMask? mask = null)
