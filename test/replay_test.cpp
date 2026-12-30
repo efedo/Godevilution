@@ -79,8 +79,8 @@ bool RegisterReplayCheck(std::string_view name, void (*check)(const Input &, Ope
 	return ReplayChecks().emplace(name, run).second;
 }
 
-#define DEFINE_REPLAY_CHECK(name, ...)                             \
-	void name(__VA_ARGS__);                                        \
+#define DEFINE_REPLAY_CHECK(name, ...)                               \
+	void name(__VA_ARGS__);                                          \
 	const bool Registered_##name = RegisterReplayCheck(#name, name); \
 	void name(__VA_ARGS__)
 
