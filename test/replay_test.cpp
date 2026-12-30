@@ -60,23 +60,23 @@ bool ReadReplayOperand(std::string_view word, std::string_view &value)
 template <typename Input, typename... Operands>
 bool RegisterReplayCheck(std::string_view name, void (*check)(const Input &, Operands...))
 {
-	return ReplayChecks().emplace(name, [check](const ReplayCheckInput &input, const std::vector<std::string_view> &fields) {
+	const auto run = [check](const ReplayCheckInput &input, const std::vector<std::string_view> &fields) {
 		ASSERT_EQ(fields.size(), sizeof...(Operands) + 1);
 		std::tuple<Operands...> operands;
 		if constexpr (sizeof...(Operands) > 0) {
 			size_t index = 1;
-			const bool parsed = std::apply([&](auto &...values) {
-				return (ReadReplayOperand(fields[index++], values) && ...);
-			}, operands);
-			ASSERT_TRUE(parsed) << "Invalid replay expectation operand.";
+			const auto read = [&](auto &...values) { return (ReadReplayOperand(fields[index++], values) && ...); };
+			ASSERT_TRUE(std::apply(read, operands)) << "Invalid replay expectation operand.";
 		}
-		std::apply([&](const auto &...values) {
+		const auto invoke = [&](const auto &...values) {
 			if constexpr (std::is_same_v<Input, ReplayFixture>)
 				check(input.fixture, values...);
 			else
 				check(input, values...);
-		}, operands);
-	}).second;
+		};
+		std::apply(invoke, operands);
+	};
+	return ReplayChecks().emplace(name, run).second;
 }
 
 #define DEFINE_REPLAY_CHECK(name, ...)                             \

@@ -20,7 +20,6 @@
 #include "application/diablo.h"
 #include "application/game_mode.hpp"
 #include "application/headless_mode.hpp"
-#include "utils/endian/endian_write.hpp"
 #include "engine/assets.hpp"
 #include "engine/audio/effects.h"
 #include "engine/audio/sound.h"
@@ -49,9 +48,9 @@
 #include "game/players/inventory.hpp"
 #include "game/players/players.hpp"
 #include "game/portals/portal.hpp"
+#include "game/quests/quests.hpp"
 #include "game/spells/spells.hpp"
 #include "game/stores/stores.hpp"
-#include "game/quests/quests.hpp"
 #include "network/protocol/msg.h"
 #include "network/storm/storm_net.hpp"
 #include "persistence/loadsave.h"
@@ -60,10 +59,11 @@
 #include "tables/misdat.h"
 #include "tables/playerdat.hpp"
 #include "tables/textdat.h"
-#include "utils/language.h"
-#include "utils/parse_int.hpp"
 #include "ui/automap.h"
 #include "ui/diablo_msg.hpp"
+#include "utils/endian/endian_write.hpp"
+#include "utils/language.h"
+#include "utils/parse_int.hpp"
 #include "utils/paths.h"
 
 namespace devilution {
@@ -1358,7 +1358,7 @@ TEST_F(ThemeItemPlacementTest, CaptureNativeChestOperations)
 						                                              : 2,
 						    lane != 3);
 						currentLevel().setId(LevelId { .levelNum = static_cast<uint8_t>(depth), .type = DTYPE_CATHEDRAL });
-                        MyPlayer->pLvlLoad = lane == 1 ? 0 : 1; // Live drop animation and loader placement are distinct inputs.
+						MyPlayer->pLvlLoad = lane == 1 ? 0 : 1; // Live drop animation and loader placement are distinct inputs.
 						Object &chest = Objects[0];
 						chest._otype = static_cast<_object_id>(type);
 						chest.position = { 50, 50 };
@@ -1860,6 +1860,8 @@ private:
 
 void WriteChestMissiles(std::ostream &out, WorldTilePosition operationTarget);
 
+// Later files use helpers from earlier ones.
+// clang-format off
 #include "theme_item_generation_witch_test.inc"
 #include "theme_item_generation_objects_test.inc"
 #include "theme_item_generation_population_test.inc"
@@ -1872,6 +1874,7 @@ void WriteChestMissiles(std::ostream &out, WorldTilePosition operationTarget);
 #include "theme_item_generation_traps_test.inc"
 #include "theme_item_generation_shrines_test.inc"
 #include "theme_item_generation_theme_effects_test.inc"
+// clang-format on
 
 } // namespace
 } // namespace devilution

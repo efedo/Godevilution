@@ -37,7 +37,8 @@ TEST(ReplaySeededRoll, FormatTwoConsumesNativeHitBeforeDamage)
 			ASSERT_EQ(result.transitions.size(), 1U);
 			EXPECT_TRUE(result.transitions.front().accepted);
 			// Recorded hit 48 vs 49%; native hit 65 vs 49%.
-			const uint32_t expectedRandomState = version == 1 ? 2099874674U : ranged ? 2588U : 2901319629U;
+			const uint32_t nativeRandomState = ranged ? 2588U : 2901319629U;
+			const uint32_t expectedRandomState = version == 1 ? 2099874674U : nativeRandomState;
 			EXPECT_EQ(state.randomState, expectedRandomState);
 			if (ranged) {
 				ASSERT_EQ(state.projectiles.size(), 1U);

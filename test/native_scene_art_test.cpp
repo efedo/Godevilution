@@ -182,7 +182,11 @@ void Pixels(std::ostream &out, int width, int height, const std::function<void(c
 
 void CaptureArt(const std::filesystem::path &root, const std::string &family, const std::string &base, int blocks)
 {
-	levelType() = family == "Town" ? DTYPE_TOWN : family == "Catacombs" ? DTYPE_CATACOMBS : DTYPE_CATHEDRAL;
+	levelType() = DTYPE_CATHEDRAL;
+	if (family == "Town")
+		levelType() = DTYPE_TOWN;
+	else if (family == "Catacombs")
+		levelType() = DTYPE_CATACOMBS;
 	std::fill(std::begin(tileProperties()), std::end(tileProperties()), TileProperties::None);
 	ASSERT_TRUE(LoadLevelSOLData().has_value());
 	size_t words = 0;
