@@ -10,6 +10,7 @@ contracts stay in their existing guides.
 
 ## 2026-12-30
 
+- Casting Nova, Immolation or Flame Wave near the edge of a map no longer ends the session. Their missiles stored an aim tile outside the map, which snapshots and saves refuse. The stored aim now stops at the last tile on the map; flight direction and speed are unchanged.
 - Walls in front of the hero's room stay see-through after the camera scrolls. Godot reads a `BackBufferCopy` rectangle in screen space, but the client gave scene coordinates, so scrolled walls blended with an outdated, usually black, background and hid what stood behind them. The rectangles of see-through walls and arches now follow the camera.
 
 ## 2026-12-29

@@ -223,7 +223,7 @@ public sealed partial class DiabloCombatCommandProcessor
         };
     }
 
-    private static AuthoritativeProjectile CreateImmolationBall(
+    private AuthoritativeProjectile CreateImmolationBall(
         uint projectileEntityId,
         AuthoritativeProjectile controller,
         AuthoritativeSpellDefinition spell,
@@ -241,6 +241,7 @@ public sealed partial class DiabloCombatCommandProcessor
             targetX,
             targetY,
             spell.ProjectileSpeed);
+        var aim = KeepAimOnLevel(controller.LevelId, controller.PositionX, controller.PositionY, targetX, targetY);
         return new AuthoritativeProjectile(
             projectileEntityId,
             controller.SourceEntityId,
@@ -249,8 +250,8 @@ public sealed partial class DiabloCombatCommandProcessor
             controller.LevelId,
             controller.PositionX,
             controller.PositionY,
-            targetX,
-            targetY,
+            aim.X,
+            aim.Y,
             controller.Damage,
             spell.DamageType,
             0,
@@ -1306,6 +1307,27 @@ public sealed partial class DiabloCombatCommandProcessor
                 controller.PositionX,
                 controller.PositionY))
             world.Projectiles.Remove(controller.EntityId);
+    }
+
+    /**
+     * Pulls an aim beyond the level back along its line to the last tile on the level. Snapshots and saves
+     * accept only level tiles; velocity and direction must come from the original aim.
+     */
+    private (int X, int Y) KeepAimOnLevel(uint levelId, int fromX, int fromY, int targetX, int targetY)
+    {
+        var distanceX = targetX - fromX;
+        var distanceY = targetY - fromY;
+        var steps = Math.Max(Math.Abs(distanceX), Math.Abs(distanceY));
+        for (var step = steps; step > 0; step--) {
+            var x = fromX + DivideRounded(distanceX * step, steps);
+            var y = fromY + DivideRounded(distanceY * step, steps);
+            if (world.ContainsPosition(levelId, x, y))
+                return (x, y);
+        }
+        return (fromX, fromY);
+
+        static int DivideRounded(int value, int divisor)
+            => (value + Math.Sign(value) * (divisor / 2)) / divisor;
     }
 
     /** Enumerates the native radial fan-out order, capped by validated content. */

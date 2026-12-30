@@ -227,11 +227,10 @@ Earlier findings, recorded rather than looped on:
 ### Open items
 
 - `LocalMenuHostTests.MultiplayerJoinUsesTheServerOwnedHeroLevel` (Hell, refused join) failed once in the 2026-12-29 server suite and passed three times alone: the simulation loop took one more turn after shutdown had disposed the command scheduler.
-- Nova bolts (and probably Immolation's) aim up to four tiles from the caster. Near the map edge that target lies outside the floor, and the server ends the session ("projectile target position is outside the projected level geometry"). `LiveServerAcceptsNovaFromExternalMemorizedLoadout` failed once this way on 2026-12-29 on its small test map. Native floors have a wide border, so ordinary play should not reach it.
 - Floor pickups try the backpack before the belt and an empty weapon hand; native `AutoGetItem` tries those first.
 - Slow client tests `LiveServerRestoresSorcererRechargeAfterProcessRestart` and `PendingCommandRunsAgainAfterTheHostRollsBackToItsLastCheckpoint` each failed in two of four full runs on 2026-12-26 and passed alone. Each sends one real-time command, which a loaded host refuses.
 - `NativeMissileArtTests.ThirtyNativeMissileSelectionsAllocateNothingPerFrame` failed once in the 2026-12-14 client suite and passed alone. Cause unknown.
-- `MenuHeroContinuityTests.CreateGameRecoversTheOriginalCohortsInterruptedArchive(committed: False)` failed once under full-suite load (no `.pending` file) and passed five isolated class runs; a routine save may take the injected fault first. Unconfirmed.
+- `MenuHeroContinuityTests.CreateGameRecoversTheOriginalCohortsInterruptedArchive(committed: False)` failed once under full-suite load (no `.pending` file) and passed five isolated class runs; a routine save may take the injected fault first. Unconfirmed. The `committed: True` case failed the same way on 2026-12-30 with two suites running at once, and passed three class runs alone.
 - Journey-bot fixes await a milestone rerun. L4 sarcophagus uses a lower-exposure approach and a Town refill budget, L7 shrine combat re-aims after a refused attack, L6 theme pursuit avoids incoming acid, and Hell descent searches toward its exact stair in short steps.
 - Scripted windowed playtests of Caves, Hell and Adria's shop passed 2026-12-24 (Warrior, quest-disabled, Debug interface in the dungeons). The human Town-to-L12 and Town-to-L16 reports remain open.
 - Parity/robustness: Crown `INT_MIN` life steal and persistent `WeaponExplosion` (inventory 2.10);

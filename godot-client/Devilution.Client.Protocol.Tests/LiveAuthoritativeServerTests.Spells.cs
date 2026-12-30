@@ -353,6 +353,13 @@ public sealed class LiveAuthoritativeSpellTests : LiveAuthoritativeTestBase
                 });
             var castAction = cast.Snapshot!.Players.Single().CurrentAction!;
             Assert.Equal(45U, castAction.Cast.SpellId);
+
+            // The bolts must reach the client; an aim outside the map would end the session here.
+            await WaitForGameConditionAsync(server,
+                client,
+                message => message.Snapshot?.Projectiles.Any(projectile =>
+                    projectile.SpellId == 45
+                    && projectile.Behavior == (int)AuthoritativeProjectileBehavior.Fireball) == true);
         } finally {
             if (Directory.Exists(overlayRoot))
                 Directory.Delete(overlayRoot, recursive: true);
@@ -441,6 +448,13 @@ public sealed class LiveAuthoritativeSpellTests : LiveAuthoritativeTestBase
                 });
             var castAction = cast.Snapshot!.Players.Single().CurrentAction!;
             Assert.Equal(18U, castAction.Cast.SpellId);
+
+            // The bolts must reach the client; an aim outside the map would end the session here.
+            await WaitForGameConditionAsync(server,
+                client,
+                message => message.Snapshot?.Projectiles.Any(projectile =>
+                    projectile.SpellId == 18
+                    && projectile.Behavior == (int)AuthoritativeProjectileBehavior.NovaBall) == true);
         } finally {
             if (Directory.Exists(overlayRoot))
                 Directory.Delete(overlayRoot, recursive: true);

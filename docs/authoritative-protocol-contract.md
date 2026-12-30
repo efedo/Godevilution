@@ -1243,7 +1243,10 @@ A Nova cast uses behavior value `30` for its one-tick radial controller and
 value `31` for each continuing Lightning ball. The server preserves the native
 nine-point quarter-radius order and mirrored emissions, then owns ball movement,
 target collision, resistance, lifetime, and RNG. Clients render the resulting
-authoritative projectiles and never emit balls or apply damage.
+authoritative projectiles and never emit balls or apply damage. A projectile's
+target is always a tile on its level: when a Nova, Immolation or Flame Wave aim
+lies beyond the edge, the target is the last level tile on that line, while
+velocity and direction keep the original aim.
 
 Nova Ball movement also honors the authoritative world-object boundary. A
 non-passable object removes the ball on collision, except when the object is a

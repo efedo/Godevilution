@@ -9,6 +9,10 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-30 — Nova near the map edge
+
+Master `6b13da6f5` plus this fix. Fifteen edge and corner casts of Nova, Immolation and Flame Wave failed before the fix and pass after it; Nova and Immolation bolts fly exactly as in the middle of a large map. The two live tests now wait for the bolts to reach the client; both ended the session with the reported error before the fix and pass after it. Non-slow suites: Diablo 4,334 passed; client 4,431 passed; server 2,210 passed and 1 failed (`CreateGameRecoversTheOriginalCohortsInterruptedArchive(committed: True)`, a known load-sensitive test, 3/3 alone). Slow tests and a windowed run were not done.
+
 ### 2026-12-30 — See-through walls after scrolling
 
 Master `7dece3618` plus this fix. The Chamber of Bone passed in a window at 50 Hz, seed 10, with a fresh-host resume (1,268 s) and no shader buffer overflow. All four book-room candles show behind the front walls both before the save and after the reload; before the fix only the back one showed before the save. A separate small Godot 4.7.2 project reproduced the fault with a scroll of 100 pixels and measured the correct copies at about 1.4 ms per frame more for 400 see-through walls. The PC was locked, which held windows to about 4 frames per second, so this run says nothing about frame rate. Client: 4,431 non-slow passed, 22 skipped. Not run: slow tests, server suites (no server change), and other levels in a window with the fix.

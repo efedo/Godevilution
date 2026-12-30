@@ -733,6 +733,7 @@ public sealed partial class DiabloCombatCommandProcessor
             targetX,
             targetY,
             spell.ProjectileSpeed);
+        var aim = KeepAimOnLevel(controller.LevelId, controller.PositionX, controller.PositionY, targetX, targetY);
         var ball = new AuthoritativeProjectile(
             projectileEntityId,
             controller.SourceEntityId,
@@ -741,8 +742,8 @@ public sealed partial class DiabloCombatCommandProcessor
             controller.LevelId,
             controller.PositionX,
             controller.PositionY,
-            targetX,
-            targetY,
+            aim.X,
+            aim.Y,
             controller.Damage,
             spell.DamageType,
             0,
@@ -1030,6 +1031,7 @@ public sealed partial class DiabloCombatCommandProcessor
             + checked((int)owner.CharacterLevel)
                 * spell.FlameWaveCharacterLevelDamageBonus
             + spell.DamageBonus);
+        var aim = KeepAimOnLevel(controller.LevelId, positionX, positionY, targetX, targetY);
         return new AuthoritativeProjectile(
             projectileEntityId,
             controller.SourceEntityId,
@@ -1038,8 +1040,8 @@ public sealed partial class DiabloCombatCommandProcessor
             controller.LevelId,
             positionX,
             positionY,
-            targetX,
-            targetY,
+            aim.X,
+            aim.Y,
             damage,
             spell.DamageType,
             0,

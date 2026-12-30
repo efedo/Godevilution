@@ -23393,6 +23393,59 @@ public sealed class DiabloCombatCommandProcessorTests
         });
     }
 
+    /** Radial and wave missiles aim past the caster; near an edge only the stored aim moves, never the flight. */
+    [Theory]
+    [InlineData(18, 0, 0)] [InlineData(18, 15, 15)] [InlineData(18, 0, 15)] [InlineData(18, 1, 8)] [InlineData(18, 13, 2)]
+    [InlineData(45, 0, 0)] [InlineData(45, 15, 15)] [InlineData(45, 0, 15)] [InlineData(45, 1, 8)] [InlineData(45, 13, 2)]
+    [InlineData(15, 1, 8)] [InlineData(15, 14, 8)] [InlineData(15, 8, 1)] [InlineData(15, 8, 14)] [InlineData(15, 1, 1)]
+    public void MissilesCastNearTheMapEdgeKeepTheirAimOnTheMap(int spellId, int x, int y)
+    {
+        // Flame Wave heads for the nearest edge; the radial spells ignore the clicked tile.
+        var target = spellId == 15
+            ? (X: x == 1 ? 0 : x == 14 ? 15 : x, Y: y == 1 ? 0 : y == 14 ? 15 : y)
+            : (X: 8, Y: 8);
+        var (edge, edgeMissiles) = CastAt(16, x, y, target.X, target.Y);
+        var (_, openMissiles) = CastAt(112, x + 48, y + 48, target.X + 48, target.Y + 48);
+
+        Assert.NotEmpty(edgeMissiles);
+        Assert.All(edgeMissiles, missile => {
+            Assert.True(edge.ContainsPosition(1, missile.TargetX, missile.TargetY),
+                $"Missile {missile.EntityId} aims at ({missile.TargetX}, {missile.TargetY}).");
+            if (spellId == 15)
+                return;
+            var open = openMissiles.Single(value => value.EntityId == missile.EntityId);
+            Assert.Equal((open.VelocityX, open.VelocityY, open.OriginalDirection),
+                (missile.VelocityX, missile.VelocityY, missile.OriginalDirection));
+            if (edge.ContainsPosition(1, open.TargetX - 48, open.TargetY - 48))
+                Assert.Equal((open.TargetX - 48, open.TargetY - 48), (missile.TargetX, missile.TargetY));
+        });
+
+        (DiabloWorldState World, AuthoritativeProjectile[] Missiles) CastAt(
+            int size, int playerX, int playerY, int targetX, int targetY)
+        {
+            var world = new DiabloWorldState(fallbackWidth: size, fallbackHeight: size);
+            var processor = CreateProcessor(
+                world,
+                new AuthoritativeSpellCatalog([CreateNovaSpell(), CreateImmolationSpell(), CreateFlameWaveSpell()]),
+                random: new DiabloRandom(0));
+            var player = CreatePlayer(
+                positionX: playerX,
+                positionY: playerY,
+                mana: 10000,
+                manaMaximum: 10000,
+                entityId: 7,
+                characterLevel: 1,
+                memorizedSpells: [new MemorizedSpellState((uint)spellId, 1)]);
+            var cast = processor.Execute(
+                player,
+                new DiabloCastIntent((uint)spellId, 0, targetX, targetY, DiabloCastSourceKind.MemorizedSpell),
+                1);
+            Assert.True(cast.Succeeded, cast.Failure?.ToString());
+            processor.AdvanceTick(1, [player]);
+            return (world, world.Projectiles.Values.ToArray());
+        }
+    }
+
     [Fact]
     public void NovaBallSurvivesItsNativeCenterShrineCollision()
     {
