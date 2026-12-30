@@ -30,11 +30,11 @@
   "gold": 50000,
   "equipmentRolls": {
     "0": {
-      "seed": 142594,
+      "seed": 2105165,
       "itemLevel": 30
     },
     "1": {
-      "seed": 115495,
+      "seed": 487888,
       "itemLevel": 30
     },
     "2": {
@@ -42,7 +42,7 @@
       "itemLevel": 30
     },
     "3": {
-      "seed": 139332,
+      "seed": 159026,
       "itemLevel": 30
     },
     "4": {
@@ -50,11 +50,11 @@
       "itemLevel": 30
     },
     "5": {
-      "seed": 102917,
+      "seed": 765629,
       "itemLevel": 30
     },
     "6": {
-      "seed": 157558,
+      "seed": 6975518,
       "itemLevel": 30
     }
   }

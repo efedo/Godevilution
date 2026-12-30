@@ -40,7 +40,7 @@ public sealed class NativeDepthHeroFixtureTests
         Assert.Equal(life * 64, player.LifeMaximum);
         Assert.All(player.Equipment, item => Assert.True(item.State.StatFlag));
         var sword = player.Equipment.Single(item => item.Slot == 4);
-        Assert.Equal((100004U, 94, 23), (sword.ItemSeed, sword.State.PlusDamage, sword.State.PlusToHit));
+        Assert.Equal((152583U, 94, 23), (sword.ItemSeed, sword.State.PlusDamage, sword.State.PlusToHit));
         Assert.StartsWith("Lord's", sword.State.IdentifiedName);
         var plate = player.Equipment.Single(item => item.Slot == 6);
         Assert.Equal(73, plate.State.PlusArmorClass);

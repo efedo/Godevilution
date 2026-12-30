@@ -9,6 +9,10 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-30 — Original item dice and the failing GitHub checks
+
+Brings in the October branch `fix/timedemo-parity` (pull requests 2 and 3). Native on Windows: `pack_test` 55, `writehero_test` 1, `store_transaction_test` 33, `vendor_test` 12 and `objects_test` 23 passed; `replay_test` passed except for three stale fixture copies in the local build folder. `timedemo_test` cannot run in the local build. Native/C# comparisons: Domain 5, Diablo 185, client 3 and server 10 passed. C# non-slow: Diablo 4,353, server 2,211 and client 4,431 passed. C# slow: Diablo 207 passed; server 227 passed and 6 timed out beside the Diablo run, and their three classes passed alone (107). Nine original save seeds give their original items, and eight give their recorded items on an older profile. No live journey was run on a schema 27 profile.
+
 ### 2026-12-30 — Nova near the map edge
 
 Master `6b13da6f5` plus this fix. Fifteen edge and corner casts of Nova, Immolation and Flame Wave failed before the fix and pass after it; Nova and Immolation bolts fly exactly as in the middle of a large map. The two live tests now wait for the bolts to reach the client; both ended the session with the reported error before the fix and pass after it. Non-slow suites: Diablo 4,334 passed; client 4,431 passed; server 2,210 passed and 1 failed (`CreateGameRecoversTheOriginalCohortsInterruptedArchive(committed: True)`, a known load-sensitive test, 3/3 alone). Slow tests and a windowed run were not done.

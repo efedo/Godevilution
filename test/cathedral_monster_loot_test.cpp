@@ -53,6 +53,9 @@ constexpr char OracleDirectoryVariable[] = "GODEVILUTION_CATHEDRAL_MONSTER_LOOT_
 // Monster::level's unique metadata path without a quest reward branch.
 constexpr size_t RotfeastUniqueId = 18;
 
+/** Draws 24, 4 and 10: a drop, not gold (native draws gold above 25), then a weighted item. */
+constexpr uint32_t WeightedDropSeed = 7;
+
 uint32_t NextLegacyRandomState(uint32_t state)
 {
 	return static_cast<uint32_t>(static_cast<uint64_t>(state) * UINT64_C(0x015A4E35) + 1);
@@ -795,10 +798,10 @@ protected:
 		} else if (!unique && activeCount == MAXITEMS) {
 			ASSERT_EQ(ActiveItemCount, activeCount);
 			ASSERT_EQ(GetLCGEngineState(), NextLegacyRandomState(NextLegacyRandomState(NextLegacyRandomState(seed))));
-			if (seed == 22) {
+			if (seed == WeightedDropSeed) {
 				ASSERT_LT(LegacyGenerateRnd100(seed), 41);
-				ASSERT_GE(LegacyGenerateRnd100(NextLegacyRandomState(seed)), 74);
-				ASSERT_EQ(LegacyGenerateRnd100(NextLegacyRandomState(NextLegacyRandomState(seed))), 95);
+				ASSERT_LE(LegacyGenerateRnd100(NextLegacyRandomState(seed)), 25);
+				ASSERT_EQ(LegacyGenerateRnd100(NextLegacyRandomState(NextLegacyRandomState(seed))), 10);
 				++weightedCases_;
 			}
 			++poolFullCases_;
@@ -809,9 +812,9 @@ protected:
 				ASSERT_EQ(allocationSlot, MAXITEMS - 1);
 				++lastSlotCases_;
 			}
-			if (!unique && seed == 22) {
+			if (!unique && seed == WeightedDropSeed) {
 				ASSERT_LT(LegacyGenerateRnd100(seed), 41);
-				ASSERT_GE(LegacyGenerateRnd100(NextLegacyRandomState(seed)), 74);
+				ASSERT_LE(LegacyGenerateRnd100(NextLegacyRandomState(seed)), 25);
 				ASSERT_NE(Items[allocationSlot].IDidx, IDI_GOLD);
 				++weightedCases_;
 			} else if (!unique && seed == 0) {
@@ -945,23 +948,23 @@ TEST_F(CathedralMonsterLootOracleTest, CaptureOrdinaryMonsterDeathLoot)
 		stream << '[';
 		for (int depth = 1; depth <= 8; ++depth) {
 			CaptureCase(stream, "ordinary-gold-selection", depth, 0, ordinaryType_, false, 0, false, PlacementMode::Open, 0);
-			CaptureCase(stream, "ordinary-high-level-selection", depth, 22, highLevelType_, false, 0, false, PlacementMode::Open, 0);
+			CaptureCase(stream, "ordinary-high-level-selection", depth, WeightedDropSeed, highLevelType_, false, 0, false, PlacementMode::Open, 0);
 			CaptureCase(stream, "ordinary-zero-seed", depth, 0, ordinaryType_, false, 0, false, PlacementMode::Open, 0, true);
 			CaptureCase(stream, "ordinary-no-drop-flag", depth, 0x80000000U, noDropType_, false, 0, false, PlacementMode::Open, 0);
 			CaptureCase(stream, "ordinary-no-item", depth, 1, ordinaryType_, false, 0, false, PlacementMode::Open, 0);
-			CaptureCase(stream, "ordinary-full-capacity", depth, 22, ordinaryType_, false, MAXITEMS, true, PlacementMode::Open, 0);
-			CaptureCase(stream, "ordinary-last-slot", depth, 22, ordinaryType_, false, MAXITEMS - 1, true, PlacementMode::Open, 0);
-			CaptureCase(stream, "ordinary-placement-fallback", depth, 22, ordinaryType_, false, 0, false, PlacementMode::Fallback, 0);
-			CaptureCase(stream, "ordinary-placement-exhausted", depth, 22, ordinaryType_, false, 0, false, PlacementMode::Exhausted, 0);
-			CaptureCase(stream, "ordinary-signed-item-ref", depth, 22, ordinaryType_, false, 0, false, PlacementMode::Fallback, 0, true);
+			CaptureCase(stream, "ordinary-full-capacity", depth, WeightedDropSeed, ordinaryType_, false, MAXITEMS, true, PlacementMode::Open, 0);
+			CaptureCase(stream, "ordinary-last-slot", depth, WeightedDropSeed, ordinaryType_, false, MAXITEMS - 1, true, PlacementMode::Open, 0);
+			CaptureCase(stream, "ordinary-placement-fallback", depth, WeightedDropSeed, ordinaryType_, false, 0, false, PlacementMode::Fallback, 0);
+			CaptureCase(stream, "ordinary-placement-exhausted", depth, WeightedDropSeed, ordinaryType_, false, 0, false, PlacementMode::Exhausted, 0);
+			CaptureCase(stream, "ordinary-signed-item-ref", depth, WeightedDropSeed, ordinaryType_, false, 0, false, PlacementMode::Fallback, 0, true);
 			CaptureCase(stream, "ordinary-unique-history", depth, historySeed_, ordinaryType_, true, 0, false, PlacementMode::Open, 127);
 			CaptureCase(stream, "ordinary-unique-history-all", depth, historySeed_, ordinaryType_, true, 0, false, PlacementMode::Open, 128);
 			CaptureCase(stream, "ordinary-unique-zero-seed", depth, 0, ordinaryType_, true, 0, false, PlacementMode::Open, 0);
 			CaptureCase(stream, "ordinary-unique-history-fresh", depth, historySeed_, ordinaryType_, true, 0, false, PlacementMode::Open, 0);
 			CaptureCase(stream, "ordinary-extreme-seed", depth, UINT32_MAX, highLevelType_, false, 0, false, PlacementMode::Open, 0);
 			CaptureCase(stream, "ordinary-player-minion-skipped", depth, 2588, ordinaryType_, false, 0, false, PlacementMode::Open, 0, false, MFLAG_GOLEM);
-			CaptureCase(stream, "ordinary-berserk-golem-drops", depth, 22, ordinaryType_, false, 0, false, PlacementMode::Open, 0, false, MFLAG_GOLEM | MFLAG_BERSERK);
-			CaptureCase(stream, "native-goat-data-level-eight", depth, 22, goatType_, false, 0, false, PlacementMode::Open, 0);
+			CaptureCase(stream, "ordinary-berserk-golem-drops", depth, WeightedDropSeed, ordinaryType_, false, 0, false, PlacementMode::Open, 0, false, MFLAG_GOLEM | MFLAG_BERSERK);
+			CaptureCase(stream, "native-goat-data-level-eight", depth, WeightedDropSeed, goatType_, false, 0, false, PlacementMode::Open, 0);
 		}
 		stream << ']';
 		document.Number("caseCount", cases_);

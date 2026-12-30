@@ -226,7 +226,8 @@ Earlier findings, recorded rather than looped on:
 - Hell packs raise the healing margin (75%/85% with two/three or more attackers); watch the Hell section journey for earlier potion-budget retreats.
 ### Open items
 
-- `LocalMenuHostTests.MultiplayerJoinUsesTheServerOwnedHeroLevel` (Hell, refused join) failed once in the 2026-12-29 server suite and passed three times alone: the simulation loop took one more turn after shutdown had disposed the command scheduler.
+- `AuthoritativeItemAffixCatalog.ApplyNativeSeeded` (stable-catalog items, not the native generators) still uses percent rolls for affix chances. Changing it needs a new replay version.
+- Journeys that rely on seeded loot have not been rerun on a schema 27 profile, whose drops differ from schema 26.
 - Floor pickups try the backpack before the belt and an empty weapon hand; native `AutoGetItem` tries those first.
 - Slow client tests `LiveServerRestoresSorcererRechargeAfterProcessRestart` and `PendingCommandRunsAgainAfterTheHostRollsBackToItsLastCheckpoint` each failed in two of four full runs on 2026-12-26 and passed alone. Each sends one real-time command, which a loaded host refuses.
 - `NativeMissileArtTests.ThirtyNativeMissileSelectionsAllocateNothingPerFrame` failed once in the 2026-12-14 client suite and passed alone. Cause unknown.

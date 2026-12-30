@@ -222,6 +222,11 @@ public sealed class AuthoritativeCathedralThemeItemCatalog
     public IReadOnlyDictionary<int, AuthoritativeCathedralNativeAnimationDefinition> CursorAnimations => cursorAnimations;
     public IReadOnlyDictionary<int, int> GlyphWidths => glyphWidths;
     public IReadOnlySet<int> AlwaysMagicMiscIds => alwaysMagicMiscIds;
+    /**
+     * Profiles built before setup schema 27 have an empty always-magic list, and their retained floors
+     * regenerate from seeds. They keep the percent rolls they were created with; other profiles use native dice.
+     */
+    internal bool UsesRecordedPercentRolls => alwaysMagicMiscIds.Count == 0;
     public AuthoritativeItemGenerationRules Rules { get; }
     public AuthoritativeCathedralNativeCursorDefinition Cursors { get; }
     public int ReplacementGlyphWidth { get; }
@@ -1097,8 +1102,8 @@ public static partial class AuthoritativeCathedralThemeItemGenerator
         AuthoritativeCathedralThemeItemCatalog catalog,
         AuthoritativeCathedralThemeItemPlayerContext? player)
     {
-        var allocatePrefix = GenerateRnd(random, 100, "GetItemPower prefix allocation") < catalog.Rules.PrefixPercent;
-        var allocateSuffix = GenerateRnd(random, 100, "GetItemPower suffix allocation") < catalog.Rules.SuffixPercent;
+        var allocatePrefix = RollAffixChance(random, catalog, catalog.Rules.PrefixPercent, "GetItemPower prefix allocation");
+        var allocateSuffix = RollAffixChance(random, catalog, catalog.Rules.SuffixPercent, "GetItemPower suffix allocation");
         if (!allocatePrefix && !allocateSuffix) {
             if (GenerateRnd(random, 2, "GetItemPower fallback allocation") == 0)
                 allocatePrefix = true;
@@ -1107,7 +1112,7 @@ public static partial class AuthoritativeCathedralThemeItemGenerator
         }
         var effectiveOnlyGood = onlyGood;
         if (!effectiveOnlyGood)
-            effectiveOnlyGood = GenerateRnd(random, 100, "GetItemPower onlygood") < catalog.Rules.OnlyGoodChance;
+            effectiveOnlyGood = RollAffixChance(random, catalog, catalog.Rules.OnlyGoodChance, "GetItemPower onlygood");
         var goe = GoeAny;
         AuthoritativeCathedralNativeAffixDefinition? prefix = null;
         AuthoritativeCathedralNativeAffixDefinition? suffix = null;
@@ -1754,7 +1759,7 @@ public static partial class AuthoritativeCathedralThemeItemGenerator
         AuthoritativeCathedralThemeItemCatalog catalog,
         bool multiplayer)
     {
-        if (!onlyGood && GenerateRnd(random, 100, "RndAllItems gold") < catalog.Rules.GoldPercent)
+        if (!onlyGood && IsGoldRoll(GenerateRnd(random, 100, "RndAllItems gold"), catalog))
             return FindGoldItem(catalog);
         return SelectDroppable(random, currentLevel, onlyGood, -1, -1, catalog, onlyGood, multiplayer);
     }
@@ -1934,6 +1939,22 @@ public static partial class AuthoritativeCathedralThemeItemGenerator
         }
         return (width == 0 ? 0 : width - 2) < 254;
     }
+
+    /**
+     * Rolls a configured affix chance with the vanilla dice for the shipped values, as native
+     * RollAffixChance does: one in four for 25 and two in three for 66.
+     */
+    private static bool RollAffixChance(AuthoritativeLegacyRandom random,
+        AuthoritativeCathedralThemeItemCatalog catalog, int percent, string operation)
+        => percent switch {
+            25 when !catalog.UsesRecordedPercentRolls => GenerateRnd(random, 4, operation) == 0,
+            66 when !catalog.UsesRecordedPercentRolls => GenerateRnd(random, 3, operation) != 0,
+            _ => GenerateRnd(random, 100, operation) < percent,
+        };
+
+    /** Native RndAllItems and RndItemForMonsterLevel draw gold above 25, the top of the range. */
+    internal static bool IsGoldRoll(int roll, AuthoritativeCathedralThemeItemCatalog catalog)
+        => catalog.UsesRecordedPercentRolls ? roll < catalog.Rules.GoldPercent : roll >= 100 - catalog.Rules.GoldPercent;
 
     private static int GenerateRnd(AuthoritativeLegacyRandom random, int limit, string operation)
     {

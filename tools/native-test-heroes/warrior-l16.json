@@ -29,19 +29,19 @@
   "gold": 50000,
   "equipmentRolls": {
     "1": {
-      "seed": 100000,
+      "seed": 100319,
       "itemLevel": 26
     },
     "2": {
-      "seed": 100432,
+      "seed": 100850,
       "itemLevel": 26
     },
     "4": {
-      "seed": 100004,
+      "seed": 152583,
       "itemLevel": 26
     },
     "6": {
-      "seed": 100013,
+      "seed": 102584,
       "itemLevel": 24
     }
   }

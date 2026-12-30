@@ -16,23 +16,23 @@ public sealed class AuthoritativeCathedralMonsterLootNativeOracleTests
         int Count = 0, bool Shuffled = false, int Placement = 0, int History = 0, bool Signed = false, int Flags = 0, bool HistorySeed = false);
     private static readonly Lane[] Lanes = [
         new("ordinary-gold-selection", 0),
-        new("ordinary-high-level-selection", 22, MonsterId: 2),
+        new("ordinary-high-level-selection", 7, MonsterId: 2),
         new("ordinary-zero-seed", 0, Signed: true),
         new("ordinary-no-drop-flag", 0x80000000, MonsterId: 38),
         new("ordinary-no-item", 1),
-        new("ordinary-full-capacity", 22, Count: 127, Shuffled: true),
-        new("ordinary-last-slot", 22, Count: 126, Shuffled: true),
-        new("ordinary-placement-fallback", 22, Placement: 1),
-        new("ordinary-placement-exhausted", 22, Placement: 2),
-        new("ordinary-signed-item-ref", 22, Placement: 1, Signed: true),
+        new("ordinary-full-capacity", 7, Count: 127, Shuffled: true),
+        new("ordinary-last-slot", 7, Count: 126, Shuffled: true),
+        new("ordinary-placement-fallback", 7, Placement: 1),
+        new("ordinary-placement-exhausted", 7, Placement: 2),
+        new("ordinary-signed-item-ref", 7, Placement: 1, Signed: true),
         new("ordinary-unique-history", 0, Unique: true, History: 127, HistorySeed: true),
         new("ordinary-unique-history-all", 0, Unique: true, History: 128, HistorySeed: true),
         new("ordinary-unique-zero-seed", 0, Unique: true),
         new("ordinary-unique-history-fresh", 0, Unique: true, HistorySeed: true),
         new("ordinary-extreme-seed", uint.MaxValue, MonsterId: 2),
         new("ordinary-player-minion-skipped", 2588, Flags: 32),
-        new("ordinary-berserk-golem-drops", 22, Flags: 2080),
-        new("native-goat-data-level-eight", 22, MonsterId: 34),
+        new("ordinary-berserk-golem-drops", 7, Flags: 2080),
+        new("native-goat-data-level-eight", 7, MonsterId: 34),
     ];
 
     [Theory]
@@ -198,12 +198,12 @@ public sealed class AuthoritativeCathedralMonsterLootNativeOracleTests
                 lane.Placement != 2 && expected.ItemRefs[item.PositionY * 112 + item.PositionX] != slot + 1 ||
                 lane.Placement == 1 && Math.Abs(item.PositionX - 56) <= 1 && Math.Abs(item.PositionY - 56) <= 1 ||
                 lane.Count == 126 && (slot != 126 || !expected.ItemRefs.Contains(127)) ||
-                !lane.Unique && Draw100(Next(seed)) >= 74 && item.ItemIndex == 0 ||
-                !lane.Unique && Draw100(Next(seed)) < 74 && item.ItemIndex != 0)
+                !lane.Unique && Draw100(Next(seed)) <= 25 && item.ItemIndex == 0 ||
+                !lane.Unique && Draw100(Next(seed)) > 25 && item.ItemIndex != 0)
                 throw new InvalidDataException("Native death-time loot declared branch did not execute.");
         } else {
             var draws = outcome == AuthoritativeCathedralMonsterLootOutcome.NoDropRoll ? 1
-                : outcome == AuthoritativeCathedralMonsterLootOutcome.PoolFull ? (Draw100(Next(seed)) < 74 ? 2 : 3) : 0;
+                : outcome == AuthoritativeCathedralMonsterLootOutcome.PoolFull ? (Draw100(Next(seed)) > 25 ? 2 : 3) : 0;
             var finalState = seed;
             for (var draw = 0; draw < draws; draw++) finalState = Next(finalState);
             EqualState("no allocation", Snapshot(input, finalState), expected);
@@ -217,8 +217,8 @@ public sealed class AuthoritativeCathedralMonsterLootNativeOracleTests
         ["noDropRollCases"] = cases.Count(row => row.Outcome == AuthoritativeCathedralMonsterLootOutcome.NoDropRoll),
         ["poolFullCases"] = cases.Count(row => row.Outcome == AuthoritativeCathedralMonsterLootOutcome.PoolFull),
         ["minionSkippedCases"] = cases.Count(row => row.Outcome == AuthoritativeCathedralMonsterLootOutcome.MinionSkipped),
-        ["weightedCases"] = cases.Count(row => !row.Unique && (row.Outcome is AuthoritativeCathedralMonsterLootOutcome.DroppedItem or AuthoritativeCathedralMonsterLootOutcome.PoolFull) && Draw100(Next(row.Seed)) >= 74),
-        ["goldCases"] = cases.Count(row => !row.Unique && row.Outcome == AuthoritativeCathedralMonsterLootOutcome.DroppedItem && Draw100(Next(row.Seed)) < 74),
+        ["weightedCases"] = cases.Count(row => !row.Unique && (row.Outcome is AuthoritativeCathedralMonsterLootOutcome.DroppedItem or AuthoritativeCathedralMonsterLootOutcome.PoolFull) && Draw100(Next(row.Seed)) <= 25),
+        ["goldCases"] = cases.Count(row => !row.Unique && row.Outcome == AuthoritativeCathedralMonsterLootOutcome.DroppedItem && Draw100(Next(row.Seed)) > 25),
         ["lastSlotCases"] = cases.Count(row => row.Outcome == AuthoritativeCathedralMonsterLootOutcome.DroppedItem && row.Input.ActiveItemCount == 126 && row.Expected.ItemRefs.Contains(127)),
         ["fallbackCases"] = cases.Count(row => row.Outcome == AuthoritativeCathedralMonsterLootOutcome.DroppedItem && row.Placement == 1 && row.Expected.ItemRefs.Contains(row.Input.ActiveItemIds[row.Input.ActiveItemCount] + 1)),
         ["exhaustedCases"] = cases.Count(row => row.Outcome == AuthoritativeCathedralMonsterLootOutcome.DroppedItem && row.Placement == 2 && row.Expected.ItemRefs.SequenceEqual(row.Input.ItemRefs)),

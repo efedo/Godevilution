@@ -182,8 +182,7 @@ public static class AuthoritativeCathedralMonsterLootGenerator
                 return Result(request, AuthoritativeCathedralMonsterLootOutcome.NoDropRoll,
                     initialRandomState, random.State, rawDataLevel, effectiveMonsterLevel);
 
-            selectedNativeItemIndex = random.GenerateRnd(100)
-                < request.Catalog.Rules.GoldPercent
+            selectedNativeItemIndex = AuthoritativeCathedralThemeItemGenerator.IsGoldRoll(random.GenerateRnd(100), request.Catalog)
                 ? FindGoldItem(request.Catalog)
                 : SelectWeightedItem(random, request.Catalog,
                     item => item.MinimumMonsterLevel <= unchecked((sbyte)effectiveMonsterLevel),

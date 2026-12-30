@@ -599,6 +599,9 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                 }
                 periodicTurnYielded = false;
                 advanced = commandServer.WithSynchronizedState(() => {
+                    // Shutdown cancels the scheduler under this lock; a turn that was waiting must not use it.
+                    if (cancellationToken.IsCancellationRequested)
+                        return false;
                     RequireCohortHealthy();
                     var tick = Math.Max(clock.CurrentTick, commandServer.CurrentTick);
                     if (tick == lastSimulationTick) {
