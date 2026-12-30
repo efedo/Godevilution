@@ -43,6 +43,8 @@ function Start-SessionServer([int]$ListenPort, [string]$LogPrefix, [hashtable]$L
     } elseif ($questJourney) {
         $startingArguments = '--starting-level 0'
     }
+    # Quest runs compare the restored hero with the save, so monsters must not act before the client joins.
+    if ($questJourney) { $startingArguments += ' --hold-clock-until-join true' }
     $checkpointPath = Join-Path $Launch.SessionDirectory 'save/authoritative-cohort.json'
     $restoringCohort = $Launch.PersistenceMode -eq 'cohort' -and (Test-Path -LiteralPath $checkpointPath -PathType Leaf)
     $resumeContentHash = $null

@@ -1067,7 +1067,7 @@ public sealed partial class StoreSimulationExecutorTests
         var player = executor.GetPlayerState("player-a");
         var item = Assert.Single(player.Inventory);
         Assert.Equal(42U, item.ItemSeed);
-        Assert.Equal(0, player.InventoryGrid[0]);
+        Assert.Equal(0, player.InventoryGrid[30]); // Native FindSlotForItem starts at the bottom row.
         var snapshot = executor.CreateSnapshot("player-a", 7, 1);
         Assert.Empty(snapshot.WorldItems);
         var events = executor.DrainEvents("player-a", snapshot.Players[0].EntityId, 1);

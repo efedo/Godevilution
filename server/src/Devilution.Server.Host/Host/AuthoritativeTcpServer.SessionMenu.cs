@@ -16,6 +16,9 @@ public sealed partial class AuthoritativeTcpServer
     public string? GamePassword { get; init; }
     public string? MenuSavePath { get; init; }
     public string? MenuOwnerToken { get; init; }
+
+    /** The host started with a paused clock; the first admitted participant releases it. */
+    public bool HoldClockUntilJoin { get; init; }
     public AuthoritativeGameDifficulty MenuDifficulty { get; init; }
     public AuthoritativeMenuHero? MenuHero { get; init; }
 
@@ -25,9 +28,10 @@ public sealed partial class AuthoritativeTcpServer
     private bool IsMenuOwner(string sessionId)
         => MenuOwnerToken is { Length: > 0 } token && SessionIdForToken(token) == sessionId;
 
-    private void StartLocalMenuClockAfterAdmission(string sessionId)
+    private void StartHeldClockAfterAdmission(string sessionId)
     {
-        if (localOwnerAdmitted || !IsMenuOwner(sessionId) || clock is not IPausableAuthoritativeClock pausable)
+        var releases = MenuOwnerToken is { Length: > 0 } ? IsMenuOwner(sessionId) : HoldClockUntilJoin;
+        if (localOwnerAdmitted || !releases || clock is not IPausableAuthoritativeClock pausable)
             return;
         localOwnerAdmitted = true;
         pausable.SetPaused(false);

@@ -590,7 +590,7 @@ public sealed class NativeTownLauncherContractTests
                     }
                     foreach ($command in @($new, $resume)) {
                         if ($command -notmatch '--port 0 --protocol-version 0\.2\.0 --game-mode single-player --command-scheduling clock-gated' -or
-                            $command -notmatch '--starting-level 0' -or $command -notmatch '--persistence-mode cohort .*--tick-rate 20' -or
+                            $command -notmatch '--starting-level 0' -or $command -notmatch '--hold-clock-until-join true' -or $command -notmatch '--persistence-mode cohort .*--tick-rate 20' -or
                             !$command.Contains('--content-root "' + (Join-Path $profile 'Content') + '"') -or
                             !$command.Contains('--cathedral-quest-content "' + (Join-Path $profile 'CathedralQuest') + '"')) {
                             throw "The host did not receive the native profile or cohort arguments for $Name."

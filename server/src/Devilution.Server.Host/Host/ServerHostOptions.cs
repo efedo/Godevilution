@@ -19,6 +19,9 @@ public sealed record ServerHostOptions(
     /** Opt out of background floor-entry preparation for short-lived hosts; production keeps it on. */
     public bool SkipFloorEntryWarmup { get; init; }
 
+    /** Local single-player launches: game time starts when the first participant is admitted. */
+    public bool HoldClockUntilJoin { get; init; }
+
     public int? StartingLife { get; init; }
 
     public int? StartingMana { get; init; }
@@ -177,6 +180,14 @@ public sealed record ServerHostOptions(
                     return false;
                 }
                 current = current with { SkipFloorEntryWarmup = skipWarmup };
+                break;
+            case "--hold-clock-until-join":
+                if (!bool.TryParse(value, out var holdClock)) {
+                    options = current;
+                    error = $"'{value}' is not a valid held-clock setting.";
+                    return false;
+                }
+                current = current with { HoldClockUntilJoin = holdClock };
                 break;
             case "--command-log":
                 if (!bool.TryParse(value, out var commandLog)) {
@@ -449,6 +460,12 @@ public sealed record ServerHostOptions(
             error = "A procedural monster level requires --procedural-monsters.";
             return false;
         }
+        if (current.HoldClockUntilJoin && (current.GameMode != AuthoritativeGameMode.SinglePlayer
+                || !current.UseCohortPersistence || !current.UseClockGatedCommandScheduling)) {
+            options = current;
+            error = "--hold-clock-until-join requires single-player, cohort persistence and clock-gated scheduling.";
+            return false;
+        }
 
         options = current;
         error = string.Empty;
@@ -510,6 +527,7 @@ public sealed record ServerHostOptions(
           --game-speed <n>             Initial game speed, 1-20x of the tick rate (default: 1); fixed in multiplayer
           --allow-run true|false       Hold-to-run in multiplayer games (default: true); single player always allows it
           --skip-floor-entry-warmup <bool> Skip background floor-entry preparation (default: false)
+          --hold-clock-until-join <bool> Start game time at the first admission; single-player cohort hosts (default: false)
           --command-scheduling <mode>  immediate (default) or clock-gated; requires capable clients
           --starting-gold <amount>     Override content-defined initial wallet
           --starting-life <amount>     Override content-derived initial life (Q6)

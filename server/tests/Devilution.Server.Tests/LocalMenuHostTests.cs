@@ -225,6 +225,46 @@ public sealed class LocalMenuHostTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AHeldClockStartsWithTheFirstAdmission(bool hold)
+    {
+        var root = Directory.CreateTempSubdirectory("held-clock-").FullName;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        var token = timeout.Token;
+        try {
+            var adapter = new StoreSimulationExecutor(new StoreCatalog(), startingGold: 0, startingLife: 128);
+            using var store = new AuthoritativeCohortStore(Path.Combine(root, "world"));
+            AuthoritativeTcpServer.ValidateCohortRootForStartup(store);
+            _ = store.CreateWorldSeedStore().LoadOrCreate(1);
+            const string hash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+            var commands = new AuthoritativeCommandServer(adapter);
+            await using var host = new AuthoritativeTcpServer(commands, new ProtocolHandshake(
+                new ProtocolServerIdentity("held-clock-test", "0.1.0", hash, 20)),
+                new RealtimeAuthoritativeClock(20, timeProvider: null, startPaused: hold), adapter, port: 0) {
+                CohortStore = store, UseClockGatedCommandScheduling = true, HoldClockUntilJoin = hold,
+            };
+            host.Start();
+            await Task.Delay(300, token);
+            Assert.Equal(hold, commands.CurrentTick == 0);
+            using var peer = new TcpClient();
+            await peer.ConnectAsync(IPAddress.Loopback, host.Port, token);
+            await using var stream = peer.GetStream();
+            await EnvelopeCodec.WriteAsync(stream, new Envelope { ClientHello = new ClientHello {
+                ClientBuildId = "held-clock", ProtocolSchemaVersion = "0.1.0", ContentManifestHash = hash,
+                SupportsClockGatedCommands = true,
+            } }, token);
+            Assert.NotNull((await EnvelopeCodec.ReadAsync(stream, token))!.ServerHello);
+            var first = (await EnvelopeCodec.ReadAsync(stream, token))!.Snapshot;
+            Assert.Equal(hold, first.Tick == 0);
+            while (commands.CurrentTick <= first.Tick) await Task.Delay(10, token);
+        } finally {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     [Trait("Category", "Slow")]
     public async Task RecreatingLocalMultiplayerKeepsBothHeroesAndStashesInAFreshWorld()

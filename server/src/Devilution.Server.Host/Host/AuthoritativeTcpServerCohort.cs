@@ -467,7 +467,7 @@ public sealed partial class AuthoritativeTcpServer
             PublishCohortCore(force: true);
             // A local cold load publishes the exact saved tick first, even if
             // profile activation or the UI kept the player off the wire.
-            StartLocalMenuClockAfterAdmission(session.Id);
+            StartHeldClockAfterAdmission(session.Id);
             menuConnections.TryAdd(connectionOrdinal, session.Id);
             return new(session, serverHello, null, snapshot, tick);
         } catch (Exception failure) {

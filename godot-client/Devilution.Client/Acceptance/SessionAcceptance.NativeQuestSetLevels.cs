@@ -7,7 +7,7 @@ namespace Devilution.Client.Acceptance;
 public partial class SessionAcceptance
 {
     private sealed record QuestSetLevelEvidence(uint Level, int ReturnX, int ReturnY, string Geometry, int SpellLevel,
-        uint PaletteVariant, uint[] UsedObjects);
+        uint PaletteVariant, uint[] UsedObjects, ulong Tick);
 
     private async Task VerifyNativeQuestSetLevelAsync(Main main, string directory, string phase, Evidence? previous)
     {
@@ -87,16 +87,16 @@ public partial class SessionAcceptance
             Require(Quest().Completed && Player().Life > 0, $"The {target} set-level objective did not complete.");
             WriteEvidence(directory, "quest-set-level.json", new QuestSetLevelEvidence(level,
                 trigger.TriggerX + offsetX, trigger.TriggerY + offsetY, GeometryDigest(main.ObservedSnapshot!, level),
-                GuardianLevel(), Geometry(level).NativeSetLevel!.PaletteVariant, Used()));
+                GuardianLevel(), Geometry(level).NativeSetLevel!.PaletteVariant, Used(), main.ObservedSnapshot!.Tick));
         } else {
             var checkpoint = JsonSerializer.Deserialize<QuestSetLevelEvidence>(System.IO.File.ReadAllText(evidencePath),
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
-            // Earliest view of the restored hero. The launcher's host already runs before the client joins (348 ticks
-            // in lit5), so a charging Horned Demon can still have pushed him; the ticks below show how long it had.
+            // The host holds its clock until the client joins, so the first snapshot is the restored save. Monsters act
+            // again before this check runs, and a charging Horned Demon can push the hero.
             var restored = main.ObservedInitialConnection?.FirstWireSnapshot
                 ?? throw new InvalidOperationException("The resumed session has no first snapshot.");
             var resumedHero = restored.Players.Single();
-            GD.Print($"Set-level resume: first snapshot tick {restored.Tick} at ({resumedHero.PositionX},{resumedHero.PositionY}), "
+            GD.Print($"Set-level resume: evidence tick {checkpoint!.Tick}, first snapshot tick {restored.Tick} at ({resumedHero.PositionX},{resumedHero.PositionY}), "
                 + $"checked at tick {main.ObservedSnapshot!.Tick} at ({Player().PositionX},{Player().PositionY}).");
             Require(checkpoint is not null && checkpoint.Level == level, $"The {target} evidence belongs to another level.");
             // Name every difference: the session files are gone by the time a failure is read.

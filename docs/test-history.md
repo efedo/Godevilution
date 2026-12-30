@@ -9,6 +9,10 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-29 — Chamber reload with a held clock
+
+Master `10e369413` plus the held clock, windowed at 50 Hz, seed 10: Chamber of Bone passed in 940 s with its fresh-host resume. The first restored snapshot was 13 ticks after the saved evidence; without the hold it was at least 348 ticks after the save. The earlier reload mismatch was never reproduced with a named difference, so its cause (a Horned Demon pushing the hero) stays an inference. Server: 2,209 non-slow passed and 2 failed. `PickupTransfersAnAuthoritativeWorldItemIntoTheInventory` still expected the top-left cell from before the native pickup order of `8b5ef1e64`; it is corrected and its class passes (104). The other is a shutdown race, listed in the work plan. The Betrayer, Diablo and other quest stages were not rerun with the held clock.
+
 ### 2026-12-29 — Chamber of Bone passes in a window
 
 Master `614d7df6d` plus the bot fixes, windowed at 50 Hz, seed 10: Chamber of Bone passed in 849 s, including its fresh-host resume, with no shader buffer overflow. All five pictures, one of them after the reload, look right by eye. The run before it completed the level but lost the Connect click of its second launch, so it never reached the reload. Neither the strike-back after an object nor the Connect retry was needed in the passing run; the strike-back choice has unit tests, the retry has none. Client: 4,430 non-slow passed; an earlier run had one Nova failure, recorded in the work plan. A comment in the reload check changed after the run. Not run: slow tests, server suites (no server change), and the other quest stages with these bot changes.

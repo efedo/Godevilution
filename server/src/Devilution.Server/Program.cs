@@ -156,7 +156,7 @@ internal static class Program
         var worldSeedStore = cohortStore is null
             ? new AuthoritativeWorldSeedStore(options.SaveRoot)
             : cohortStore.CreateWorldSeedStore();
-        var clock = new RealtimeAuthoritativeClock(options.TickRateHz, timeProvider: null, startPaused: menuHost?.Owner is not null);
+        var clock = new RealtimeAuthoritativeClock(options.TickRateHz, timeProvider: null, startPaused: menuHost?.Owner is not null || options.HoldClockUntilJoin);
         var adapterPackageLoader = new AuthoritativeGameHostAdapterPackageLoader();
         var adapterPackages = options.GameHostAdapterPackageRoots
             .Select(adapterPackageLoader.LoadDirectory)
@@ -276,6 +276,7 @@ internal static class Program
             CohortStore = cohortStore,
             MenuSavePath = menuHost?.Slot,
             MenuOwnerToken = menuHost?.Owner,
+            HoldClockUntilJoin = options.HoldClockUntilJoin,
             MenuDifficulty = options.Difficulty,
             MenuHero = menuHero,
             MultiplayerMenuHeroesDirectory = menuHost?.MultiplayerHeroesDirectory,
