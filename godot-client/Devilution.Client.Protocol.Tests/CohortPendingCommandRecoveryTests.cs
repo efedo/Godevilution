@@ -751,6 +751,9 @@ public sealed class CohortPendingCommandRecoveryTests
             startInfo.ArgumentList.Add("multiplayer");
             startInfo.ArgumentList.Add("--command-scheduling");
             startInfo.ArgumentList.Add("clock-gated");
+            // Town: beside the fixture's level 1 monster, a hit or block can refuse a move.
+            startInfo.ArgumentList.Add("--starting-level");
+            startInfo.ArgumentList.Add("0");
             if (includeSeed) {
                 startInfo.ArgumentList.Add("--random-seed");
                 startInfo.ArgumentList.Add("17");

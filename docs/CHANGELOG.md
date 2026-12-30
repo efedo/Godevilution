@@ -14,6 +14,7 @@ contracts stay in their existing guides.
 - `LoadObjectData` registers the object behaviors itself, so the recorded Warrior demo replays again.
 - macOS and iOS: `fmt/format.h` is included where `fmt::format` is used, which current Homebrew fmt needs, and the arm64 workflows run on `macos-15`.
 - Stopping the server on Linux no longer reports an accept that the shutdown itself interrupted as a failure. A simulation turn that was waiting when shutdown began no longer uses the cancelled command scheduler.
+- The client pending-command recovery test starts its hero in Town. On level 1 the zombie beside the start could hit the hero just as the second move ran, and the host rightly refused it.
 - The level 26 and 32 test heroes use new item seeds that give the same magic gear under the original dice.
 - Casting Nova, Immolation or Flame Wave near the edge of a map no longer ends the session. Their missiles stored an aim tile outside the map, which snapshots and saves refuse. The stored aim now stops at the last tile on the map; flight direction and speed are unchanged.
 - Walls in front of the hero's room stay see-through after the camera scrolls. Godot reads a `BackBufferCopy` rectangle in screen space, but the client gave scene coordinates, so scrolled walls blended with an outdated, usually black, background and hid what stood behind them. The rectangles of see-through walls and arches now follow the camera.
