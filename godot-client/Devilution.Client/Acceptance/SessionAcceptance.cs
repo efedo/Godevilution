@@ -228,6 +228,11 @@ public partial class SessionAcceptance : Node
                     () => nativeJourneySubmittedExpectedIdentity, () => nativeResumeSubmittedExpectedForm);
             } else {
                 await Frame();
+                // In a window the user's own pointer can cancel the press. The setup form closes as it submits, so an open form sent nothing.
+                for (var retry = 1; visible && setup.Visible && retry <= 2; retry++) {
+                    GD.Print($"The Connect click did not register; retry {retry}.");
+                    await Click(() => connect.GetGlobalRect().GetCenter());
+                }
                 Require(!setup.Visible,
                     $"Connect input left setup open; class={((OptionButton)setup.FindChild("CharacterClass", true, false)).GetSelectedId()}, "
                     + $"validation={((Label)setup.FindChild("Validation", true, false)).Text}.");

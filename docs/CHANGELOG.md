@@ -12,6 +12,7 @@ contracts stay in their existing guides.
 
 - Tiles on large floors no longer turn fully bright. Godot's per-instance shader buffer held about 4,096 canvases, two retained floors can need more, and a tile without a slot ignored the light. The buffer is now 8 MB (about 32,000 canvases). Ordinary floors from L3 down logged the same overflow.
 - `test-godot-native-depth-progression.ps1 -QuestStage SetLevels -QuestSetLevel <name> -Visible` runs a quest set level in a window and keeps its latest pictures in `.local/captures/set-level-<name>-<stamp>`. The reload check names each difference it finds.
+- Quest journey bot: after operating an object it heals and strikes back while a neighbour's hits keep the hero from standing; it used to wait, and died in the Chamber of Bone. In a window it clicks Connect again when the setup form is still open.
 - Floor pickups fill the backpack in native `FindSlotForItem` order (bottom row, then the right-hand columns). They scanned from the top left, so a few small quest items could leave no room for armor such as Arkaine's Valor. Replay version 12 keeps the old order for older command logs.
 - Leoric's tomb places one Skeleton King. Eight extra copies were created around him, and killing one ended the session with a server error. In saves that already hold the extras they drop nothing.
 - Leoric's tomb, the Chamber of Bone and the Poisoned Water Supply are lit; they were drawn black, which hid their doors and objects. The Poisoned Water Supply gets its lava light.

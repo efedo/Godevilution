@@ -9,6 +9,10 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-29 — Chamber of Bone passes in a window
+
+Master `614d7df6d` plus the bot fixes, windowed at 50 Hz, seed 10: Chamber of Bone passed in 849 s, including its fresh-host resume, with no shader buffer overflow. All five pictures, one of them after the reload, look right by eye. The run before it completed the level but lost the Connect click of its second launch, so it never reached the reload. Neither the strike-back after an object nor the Connect retry was needed in the passing run; the strike-back choice has unit tests, the retry has none. Client: 4,430 non-slow passed; an earlier run had one Nova failure, recorded in the work plan. A comment in the reload check changed after the run. Not run: slow tests, server suites (no server change), and the other quest stages with these bot changes.
+
 ### 2026-12-29 — Quest set levels watched in a window
 
 Master `8b5ef1e64` plus this batch, windowed at 50 Hz, seed 10. Pictures were checked by eye, not against retail frames. Before the shader buffer fix: Poisoned Water passed (1,074 s) and looks right; Chamber of Bone passed (888 s) but drew tiles fully bright and logged 4,114 buffer overflows; Leoric's fight passed but its reload timed out waiting for the server. After the fix, with no overflow logged: Leoric passed (658 s) and looks right before and after its reload. Chamber looks right, but its two runs failed: one at the check after its reload, one when the bot let the hero die after the first lever. Neither failure is a lighting fault; both are open items in the work plan. No Chamber picture after a reload exists with the fix, and Water was not repeated. Client: 4,423 non-slow passed; `OwnedPortalOpensOnceAndKeepsLoopingAcrossIdleAdmissionsAndFreshHost` and `FloorAndIconSelectionAllocateNothingPerFrame` each failed once on an allocation limit in earlier runs and pass alone. Launcher tests 90 passed, set-level server tests 5 passed. Not run: slow tests, the full Server and Diablo suites.

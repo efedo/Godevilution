@@ -254,12 +254,31 @@ public partial class SessionAcceptance
                 main.ObservedIdentity?.TickRateHz, startTick, state.Snapshot?.Tick), previousSequence, entityId, action, expectedIntent);
         // TooLate retries retain the original intent identity. A later unrelated action is never evidence.
         var sequence = main.ObservedLastQueuedIntentSequence;
+        var fightsBack = nativeQuestTactics && main.ObservedSnapshot!.Players.Single().LevelId != 0;
         await Until(() => {
             var boundary = ObserveNativeCommandBoundary(main);
             return AcceptanceCommandBoundary.CommandApplied(boundary, main.ObservedLastQueuedIntentSequence,
                 sequence, main.ObservedCommandWasApplied, action)
-                && boundary.PlayerSettled;
+                && (fightsBack || boundary.PlayerSettled);
         }, $"{action} did not settle.");
+        if (fightsBack) await SettleUnderAttackAsync(main, action);
+    }
+
+    /** lit3 Chamber of Bone: strikes kept the hero from standing for 31 s after a lever, and he died waiting. Heal and strike back. */
+    private async Task SettleUnderAttackAsync(Main main, string action)
+    {
+        for (var fights = 0; ; fights++) {
+            var mayFight = fights < NativeQuestApproachFights;
+            await WaitForNativeDeepCombatAsync(main, $"{action} settling", reached: current =>
+                AuthoritativePlayerSettlement.IsSettled(current.Players.Single(), main.ObservedPendingCommandCount)
+                || mayFight && NativeQuestFightBack.InterruptingTarget(current, current.Players.Single()) is not null);
+            var snapshot = main.ObservedSnapshot!;
+            var player = snapshot.Players.Single();
+            if (Settled(main) || !mayFight || NativeQuestFightBack.InterruptingTarget(snapshot, player) is not { } attacker) return;
+            GD.Print($"{action}: {player.CombatMode} at ({player.PositionX},{player.PositionY}), life {player.Life}, tick {snapshot.Tick}; "
+                + $"fighting back, {fights + 1}/{NativeQuestApproachFights}.");
+            await ClearNativeWarriorThreatsAsync(main, player.LevelId, preferredThreat: attacker, adjacentOnly: true, killLimit: 1);
+        }
     }
 
     private async Task AcceptedAndSettled(Main main, ulong previousSequence, string action,

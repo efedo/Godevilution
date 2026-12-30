@@ -210,7 +210,7 @@ Every quest journey passes at 50 Hz; Catacombs and Chamber of Bone were the last
 - Betrayer: passed on 2026-12-24 and 2026-12-26 at 50 Hz with `warrior-lair.json`, after the set-level art fix ended 65 to 150 ms lair frames.
 - Diablo: passed on 2026-12-26 at 50 Hz, seed 0, from Town through the ending checks and a fresh-host reload. The hero's gear is deliberately lucky, so this is no evidence of balance. The Warrior ending movies and credits played in a window on 2026-12-27 (`-Visible`); the return to the menu after them is not covered. `-QuestCheckpoint` starts from a saved L16.
 - Catacombs: passed on 2026-12-29, seed 10, with its resume. It uses the level 32 `warrior-lair.json` hero, so it is no evidence that L5-L8 quest fights are survivable at the usual level.
-- Chamber of Bone: passed on 2026-12-29, seed 10, with its resume. Leoric and Poisoned Water passed again on 2026-12-28. The three set levels were looked at in a window on 2026-12-29 and are lit correctly.
+- Chamber of Bone: passed on 2026-12-29, seed 10, with its resume. Leoric and Poisoned Water passed again on 2026-12-28. The three set levels were looked at in a window on 2026-12-29 and are lit correctly. Chamber passed again that day in a window, with its resume, after the bot fixes.
 
 2026-12-16 audit, recorded in the [changelog](CHANGELOG.md):
 
@@ -226,8 +226,8 @@ Earlier findings, recorded rather than looped on:
 - Hell packs raise the healing margin (75%/85% with two/three or more attackers); watch the Hell section journey for earlier potion-budget retreats.
 ### Open items
 
-- Chamber of Bone journey: one of three windowed runs on 2026-12-29 failed the check after its reload, and the old message did not say what differed. The likely cause is a Horned Demon's charge pushing the hero off the saved tile before the check, because the world runs for up to nine seconds first. A server test shows the save itself restores exactly. The check now names the difference.
-- Quest journey bot: after operating an object it waits for the hero to come to rest without healing or fighting back. In the Chamber of Bone he stood under attack for about 31 seconds and died (2026-12-29).
+- Chamber of Bone journey: one windowed run on 2026-12-29 failed the check after its reload, and the old message did not say what differed. The likely cause is a Horned Demon's charge pushing the hero off the saved tile: the test launcher's host starts the world before the client joins (348 ticks in the passing run, in which a demon died). The check now names the difference but can still fail this way; holding the clock until the client joins would end it. A server test shows the save itself restores exactly.
+- Nova bolts (and probably Immolation's) aim up to four tiles from the caster. Near the map edge that target lies outside the floor, and the server ends the session ("projectile target position is outside the projected level geometry"). `LiveServerAcceptsNovaFromExternalMemorizedLoadout` failed once this way on 2026-12-29 on its small test map. Native floors have a wide border, so ordinary play should not reach it.
 - Floor pickups try the backpack before the belt and an empty weapon hand; native `AutoGetItem` tries those first.
 - Slow client tests `LiveServerRestoresSorcererRechargeAfterProcessRestart` and `PendingCommandRunsAgainAfterTheHostRollsBackToItsLastCheckpoint` each failed in two of four full runs on 2026-12-26 and passed alone. Each sends one real-time command, which a loaded host refuses.
 - `NativeMissileArtTests.ThirtyNativeMissileSelectionsAllocateNothingPerFrame` failed once in the 2026-12-14 client suite and passed alone. Cause unknown.

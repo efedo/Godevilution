@@ -361,6 +361,10 @@ internal static class NativeQuestFightBack
     internal static uint? Target(Snapshot snapshot, PlayerSnapshot player)
         => player.Life >= player.LifeMaximum ? null : HostileNeighbour(snapshot, player);
 
+    /** The hostile neighbour whose strikes keep the hero in hit recovery or a block, so that he never stands. */
+    internal static uint? InterruptingTarget(Snapshot snapshot, PlayerSnapshot player)
+        => player.CombatMode is PlayerCombatMode.GotHit or PlayerCombatMode.Block ? HostileNeighbour(snapshot, player) : null;
+
     /**
      * The hostile neighbour to strike when visible actors alone seal a route the terrain leaves open, at any life.
      * qb7 Betrayer: a pack around Lazarus's stand sealed the walk right after a potion refilled life, which ended

@@ -711,6 +711,27 @@ public sealed class NativeObjectApproachTests
         Assert.Equal(fight, NativeQuestFightBack.BeforeStep(scene, player));
     }
 
+    [Theory]
+    [InlineData(PlayerCombatMode.GotHit, "near", true)]
+    [InlineData(PlayerCombatMode.Block, "near", true)]
+    [InlineData(PlayerCombatMode.GotHit, "distant", false)]
+    [InlineData(PlayerCombatMode.GotHit, "talker", false)]
+    [InlineData(PlayerCombatMode.Stand, "near", false)]
+    [InlineData(PlayerCombatMode.Attack, "near", false)]
+    [InlineData(PlayerCombatMode.Death, "near", false)]
+    public void AStruckHeroStrikesBackInsteadOfWaitingToStand(PlayerCombatMode mode, string scenario, bool fight)
+    {
+        // lit3 Chamber of Bone: after the first lever the hero stood in hit recovery for 1,561 ticks and died.
+        const uint chamber = 0x8000_0005;
+        var player = new PlayerSnapshot { EntityId = 1, LevelId = chamber, PositionX = 38, PositionY = 30, CombatMode = mode,
+            Life = mode == PlayerCombatMode.Death ? 0 : 11776, LifeMaximum = 11776 };
+        var monster = new MonsterSnapshot { EntityId = 1359089784, LevelId = chamber, Alive = true, PositionX = 38, PositionY = 31, HitPoints = 10 };
+        if (scenario == "distant") monster.PositionY = 33;
+        if (scenario == "talker") monster.DialogueMessageId = 20;
+        var scene = new Snapshot { Players = { player }, Monsters = { monster } };
+        Assert.Equal(fight ? monster.EntityId : null, NativeQuestFightBack.InterruptingTarget(scene, player));
+    }
+
     [Fact]
     public void AQuestFightBackNeverTargetsAnAdjacentTalker()
     {

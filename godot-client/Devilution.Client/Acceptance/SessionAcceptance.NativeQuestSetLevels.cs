@@ -91,7 +91,13 @@ public partial class SessionAcceptance
         } else {
             var checkpoint = JsonSerializer.Deserialize<QuestSetLevelEvidence>(System.IO.File.ReadAllText(evidencePath),
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
-            var resumedHero = Player();
+            // Earliest view of the restored hero. The launcher's host already runs before the client joins (348 ticks
+            // in lit5), so a charging Horned Demon can still have pushed him; the ticks below show how long it had.
+            var restored = main.ObservedInitialConnection?.FirstWireSnapshot
+                ?? throw new InvalidOperationException("The resumed session has no first snapshot.");
+            var resumedHero = restored.Players.Single();
+            GD.Print($"Set-level resume: first snapshot tick {restored.Tick} at ({resumedHero.PositionX},{resumedHero.PositionY}), "
+                + $"checked at tick {main.ObservedSnapshot!.Tick} at ({Player().PositionX},{Player().PositionY}).");
             Require(checkpoint is not null && checkpoint.Level == level, $"The {target} evidence belongs to another level.");
             // Name every difference: the session files are gone by the time a failure is read.
             var changes = new List<string>();
