@@ -227,6 +227,7 @@ Earlier findings, recorded rather than looped on:
 ### Open items
 
 - `LocalMenuHostTests.MultiplayerJoinUsesTheServerOwnedHeroLevel` (Hell, refused join) failed once in the 2026-12-29 server suite and passed three times alone: the simulation loop took one more turn after shutdown had disposed the command scheduler.
+- Chamber of Bone book room: in two windowed runs on 2026-12-29 only the back corner candle was lit when the book was read, and the other corners were lit after the reload. Find whether the live scene misses those object lights or the reload shows too many.
 - Nova bolts (and probably Immolation's) aim up to four tiles from the caster. Near the map edge that target lies outside the floor, and the server ends the session ("projectile target position is outside the projected level geometry"). `LiveServerAcceptsNovaFromExternalMemorizedLoadout` failed once this way on 2026-12-29 on its small test map. Native floors have a wide border, so ordinary play should not reach it.
 - Floor pickups try the backpack before the belt and an empty weapon hand; native `AutoGetItem` tries those first.
 - Slow client tests `LiveServerRestoresSorcererRechargeAfterProcessRestart` and `PendingCommandRunsAgainAfterTheHostRollsBackToItsLastCheckpoint` each failed in two of four full runs on 2026-12-26 and passed alone. Each sends one real-time command, which a loaded host refuses.
