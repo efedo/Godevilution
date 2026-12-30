@@ -862,7 +862,7 @@ void SpawnLightning(Missile &missile, int dam)
 } // namespace
 
 bool PlayerMissileHitMonsterForTesting(const Player &player, Monster &monster, int minimum, int maximum,
-	MissileID missile, DamageType damageType, bool shifted, Point start)
+    MissileID missile, DamageType damageType, bool shifted, Point start)
 {
 	return MonsterMHit(player, monster, minimum, maximum, 0, missile, start, damageType, shifted);
 }

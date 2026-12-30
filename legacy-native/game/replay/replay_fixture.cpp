@@ -4743,8 +4743,7 @@ void ResolveReplayWeaponArrowPayload(
 		                ? level * vitality / 100
 		                : 0)
 		    : strengthModifier / 100;
-		const int32_t recordedBaseDamage = state.usesNativeSeededRolls ? 0
-		    : minimumDamage + GenerateRnd(state, maximumDamage - minimumDamage + 1);
+		const int32_t recordedBaseDamage = state.usesNativeSeededRolls ? 0 : minimumDamage + GenerateRnd(state, maximumDamage - minimumDamage + 1);
 		const int32_t baseRangedToHit = state.characterClassId == 0
 		    ? 60
 		    : state.characterClassId == 1
@@ -4785,16 +4784,17 @@ void ResolveReplayWeaponArrowPayload(
 		    ? std::max(0, GenerateRnd(state, 100))
 		    : RollReplayHit(state, hitSeed);
 		attackHit = (state.usesNativeSeededRolls && state.combatTargetPetrified ? 0 : hitRoll) < hitChance;
-		const int32_t rolledBaseDamage = !state.usesNativeSeededRolls ? recordedBaseDamage
-		    : attackHit ? minimumDamage + std::max(0, GenerateRnd(state, maximumDamage - minimumDamage + 1))
-		                : 0;
+		int32_t rolledBaseDamage = recordedBaseDamage;
+		if (state.usesNativeSeededRolls)
+			rolledBaseDamage = attackHit ? minimumDamage + std::max(0, GenerateRnd(state, maximumDamage - minimumDamage + 1)) : 0;
 		const int32_t damageBeforeFlat = rolledBaseDamage + rolledBaseDamage * damagePercent / 100;
 		if (state.hellfire && HasReplayHellfireEquipmentFlag(state, HellfirePerilFlag))
 			perilSelfDamageQ6 = std::max(0, damageBeforeFlat + getHitBonus) * 64;
 		damage = 0;
 		if (attackHit) {
 			const auto arrowModifier = state.usesNativeSeededRolls && state.characterClassId != 1
-			    ? damageModifier / 2 : damageModifier;
+			    ? damageModifier / 2
+			    : damageModifier;
 			int32_t damageAfterClassModifiers = damageBeforeFlat + damageFlat + arrowModifier;
 			if (!state.usesNativeSeededRolls && (state.characterClassId == 0 || state.characterClassId == 5)
 			    && GenerateRnd(state, 100) < std::min(100, static_cast<int32_t>(state.characterLevel)))
@@ -8370,8 +8370,7 @@ bool ApplyReplayAttack(
 		                ? level * vitality / 100
 		                : 0)
 		    : strengthModifier / 100;
-		const int32_t recordedBaseDamage = state.usesNativeSeededRolls ? 0
-		    : minimumDamage + GenerateRnd(state, maximumDamage - minimumDamage + 1);
+		const int32_t recordedBaseDamage = state.usesNativeSeededRolls ? 0 : minimumDamage + GenerateRnd(state, maximumDamage - minimumDamage + 1);
 		const int32_t baseMeleeToHit = state.characterClassId == 0 ? 70 : 50;
 		const int32_t difficultyArmorBonus = state.difficulty == 2 ? 50 : state.difficulty == 3 ? 80
 		                                                                                        : 0;
@@ -8398,9 +8397,9 @@ bool ApplyReplayAttack(
 		    ^ state.entityId;
 		// players.cpp PlrHitMonst: a miss consumes no damage or critical roll.
 		attackHit = RollReplayHit(state, hitSeed) < hitChance;
-		const int32_t rolledBaseDamage = !state.usesNativeSeededRolls ? recordedBaseDamage
-		    : attackHit ? minimumDamage + std::max(0, GenerateRnd(state, maximumDamage - minimumDamage + 1))
-		                : 0;
+		int32_t rolledBaseDamage = recordedBaseDamage;
+		if (state.usesNativeSeededRolls)
+			rolledBaseDamage = attackHit ? minimumDamage + std::max(0, GenerateRnd(state, maximumDamage - minimumDamage + 1)) : 0;
 		const int32_t damageBeforeFlat = rolledBaseDamage + rolledBaseDamage * damagePercent / 100;
 		if (state.hellfire
 		    && HasReplayHellfireEquipmentFlag(state, HellfirePerilFlag))

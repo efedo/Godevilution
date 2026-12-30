@@ -547,6 +547,9 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                 break;
             } catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested) {
                 break;
+            } catch (SocketException) when (cancellationToken.IsCancellationRequested) {
+                // On Linux, stopping the listener can fail an accept already in progress.
+                break;
             }
 
             // Keep small framed protocol messages responsive like the native transport.

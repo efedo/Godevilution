@@ -461,6 +461,6 @@ DVL_API_FOR_TEST bool PlayerMissileHitPlayerForTesting(const Player &owner, Play
 
 /** Original MonsterMHit, with a controlled damage range and collision distance. */
 DVL_API_FOR_TEST bool PlayerMissileHitMonsterForTesting(const Player &player, Monster &monster, int minimum, int maximum,
-	MissileID missile, DamageType damageType, bool shifted, Point start);
+    MissileID missile, DamageType damageType, bool shifted, Point start);
 
 } // namespace devilution
