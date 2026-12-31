@@ -268,6 +268,8 @@ internal sealed record NativePastePlan(NativePasteOutcome Outcome, Command? Comm
  * stays in its authoritative slot (hidden there) until a click places it; only that final placement is sent, as the
  * native server-backed client does (BeginInventoryItemDrag / MoveItem / AutoEquipItem / DropItem). A host rejection
  * leaves the item in its slot, so clearing the cursor is the whole recovery.
+ * An item picked up from the floor onto the cursor is the server's PlayerSnapshot.held_item instead: it has no slot,
+ * placing it moves it from PLAYER_ITEM_LOCATION_HELD, and what it displaces becomes the next held item.
  */
 internal sealed class NativeItemCursor
 {
@@ -318,13 +320,31 @@ internal sealed class NativeItemCursor
         if (pending is { } wait && wait.Sequence == previous) pending = wait with { Sequence = next };
     }
 
-    /** Re-resolves the cursor against an admitted snapshot; returns the held item, if any. */
-    internal NativeLocatedItem? Observe(PlayerSnapshot? player, double now)
+    /** The server's own cursor item. */
+    internal static NativeLocatedItem? ServerHeld(PlayerSnapshot player)
+        => player.HeldItem is { State: { Deleted: false } state } item
+            ? new(NativeItemIdentity.Of(item.ItemSeed, state), new(PlayerItemLocation.Held, 0), state) : null;
+
+    /**
+     * Re-resolves the cursor against an admitted snapshot; returns the held item, if any. placesServerItem: the host
+     * accepts placements of its held item; otherwise that item can only be dropped, and it is not returned.
+     */
+    internal NativeLocatedItem? Observe(PlayerSnapshot? player, double now, bool placesServerItem = false)
     {
         if (player is not { Life: > 0 }) {
             Clear();
             return null;
         }
+        if (player.HeldItem is not null) {
+            // It displaces a local lift, whose item never left its slot. A sent placement holds it until it changes.
+            var server = placesServerItem ? ServerHeld(player) : null;
+            if (pending is not { Placed.Place.Location: PlayerItemLocation.Held } sent || server is null
+                || sent.Placed.Identity != server.Identity || sent.Placed.State.Value != server.State.Value || now >= sent.Deadline)
+                pending = null;
+            return held = pending is null ? server : null;
+        }
+        if (pending?.Placed.Place.Location == PlayerItemLocation.Held) pending = null;
+        if (held?.Place.Location == PlayerItemLocation.Held) held = null;
         if (pending is { } wait) {
             var placed = Locate(player, wait.Placed.Identity, wait.Placed.Place);
             var moved = placed is null || placed.Place != wait.Placed.Place;

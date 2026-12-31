@@ -347,9 +347,12 @@ public partial class HudPresentation : CanvasLayer
 
     private void ApplyCombatBeltQuickUse(PlayerSnapshot? player, bool connected)
     {
+        player = inspected.Player ?? player;
         if (!quickBeltChanges.ShouldUpdate(combatBeltQuickUseRow.IsVisibleInTree(), (player?.Belt, connected,
                 sessionMenuTransition, HasNativeHud || UseConsumableRequested is not null, player?.Life > 0,
                 player?.CombatMode ?? PlayerCombatMode.Stand, ClassicInterface))) return;
+        // The Classic belt keys and slot backs are part of the panel.
+        nativePanel?.QueueRedraw();
         for (var index = 0; index < combatBeltQuickUseButtons.Count; index++) {
             var button = combatBeltQuickUseButtons[index];
             // Classic draws only DrawInvBelt's key over usable items (DrawClassicBeltKeys), never a label per slot.
@@ -506,6 +509,7 @@ public partial class HudPresentation : CanvasLayer
         if (player is null || selectedEquipmentSlot is not { } equipmentSlot || !player.Equipment.Any(item => item.Slot == equipmentSlot))
             selectedEquipmentSlot = null;
         currentPlayer = player;
+        ObserveInspectedPlayer(model.Snapshot);
         if (nativeIdentifyScroll is { } scroll && !scroll.IsCurrent(player)) ClearSelectedItem();
         selectedItemReference = ResolveSelectedItemReference(player);
         ApplyNativeHeldItem(player);
@@ -754,13 +758,16 @@ public partial class HudPresentation : CanvasLayer
     {
         var temporary = inventoryGrid.IsVisibleInTree();
         var native = nativeInventorySheet?.IsVisibleInTree() == true;
+        player = inspected.Player ?? player;
         var key = (player?.Inventory, player?.InventoryGrid, selectedInventoryIndex);
         var updateTemporary = inventoryChanges.ShouldUpdate(temporary, key);
         var updateNative = nativeGridChanges.ShouldUpdate(native, key);
         if (!updateTemporary && !updateNative) return;
         inventoryLayout = InventoryLayout.Build(player?.Inventory, player?.InventoryGrid, InventoryColumns, VisibleInventoryRows);
         if (updateTemporary) PopulateInventoryGrid(player, inventoryCells, native: false);
-        if (updateNative) PopulateInventoryGrid(player, nativeInventoryCells, native: true);
+        if (!updateNative) return;
+        PopulateInventoryGrid(player, nativeInventoryCells, native: true);
+        nativeInventorySheet!.QueueRedraw();
     }
 
     private void PopulateInventoryGrid(PlayerSnapshot? player, List<Button> cells, bool native)
@@ -876,7 +883,7 @@ public partial class HudPresentation : CanvasLayer
 
     private void SelectEquipmentSlot(uint slot)
     {
-        if (currentPlayer is null) return;
+        if (currentPlayer is null || InspectingPlayer) return;
         if (HasNativeHud && currentPlayer.Equipment.FirstOrDefault(item => item.Slot == slot)?.State is { } toolTarget
             && ApplyNativeItemTarget(new PlayerItemReference {
                 Location = PlayerItemLocation.Equipment, Slot = slot, StableItemId = toolTarget.StableItemId,
@@ -906,6 +913,7 @@ public partial class HudPresentation : CanvasLayer
 
     private void SelectOrMoveInventoryItem(int cellIndex)
     {
+        if (InspectingPlayer) return;
         if (selectedStashItemIndex >= 0 && currentPlayer is not null) {
             if (ResolveSelectedItemReference(currentPlayer) is { } stashItem) {
                 MoveItemRequested?.Invoke(

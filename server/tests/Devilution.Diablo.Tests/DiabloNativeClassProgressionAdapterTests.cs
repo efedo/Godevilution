@@ -44,6 +44,8 @@ public sealed class DiabloNativeClassProgressionAdapterTests
         Assert.Equal(AuthoritativeProtocolFeatures.TargetCellPathing
             | AuthoritativeProtocolFeatures.QueuedRangedAttacks
             | AuthoritativeProtocolFeatures.CommitBoundaryCommandSnapshots
+            | AuthoritativeProtocolFeatures.CursorPickup
+            | AuthoritativeProtocolFeatures.MonsterKillCounts
             | AuthoritativeProtocolFeatures.Running,
             adapter.SupportedProtocolFeatures);
 

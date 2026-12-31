@@ -231,4 +231,41 @@ public sealed class NativeAutomapViewTests
 
     private static PlayerSnapshot Player(uint level, int x, int y)
         => new() { EntityId = 1, LevelId = level, PositionX = x, PositionY = y, Life = 64, LightRadius = 2 };
+
+    [Fact]
+    public void CyclingTheTypeStepsThroughTheMapsAndClosesAfterTheMinimap()
+    {
+        var map = new NativeAutomapView();
+        map.CycleType();
+        Assert.Equal((true, NativeAutomapType.Opaque, 50), (map.Open, map.Type, map.Scale));
+        map.Zoom(1);
+        map.CycleType();
+        Assert.Equal((true, NativeAutomapType.Transparent, 75), (map.Open, map.Type, map.Scale));
+        map.CycleType();
+        Assert.Equal((true, NativeAutomapType.Minimap, 25), (map.Open, map.Type, map.Scale));
+        map.Zoom(-1);
+        Assert.Equal(25, map.Scale);
+        map.Zoom(1);
+        Assert.Equal(50, map.Scale);
+        // Tab closes and opens the map without changing its type.
+        map.Toggle();
+        map.Toggle();
+        Assert.Equal((true, NativeAutomapType.Minimap), (map.Open, map.Type));
+        map.CycleType();
+        Assert.Equal((false, NativeAutomapType.Opaque, 75), (map.Open, map.Type, map.Scale));
+        Assert.Equal(new NativeUiRect(475, 5, 160, 80), NativeMinimap.Rect(640));
+        Assert.Equal(8, NativeMinimap.Border(NativeMinimap.Rect(640)).Count());
+    }
+
+    [Fact]
+    public void MinimapStrokesAreCutAtItsBox()
+    {
+        var box = new NativeUiRect(10, 10, 11, 6); // pixels 10..20 by 10..15
+        Assert.Equal((12d, 12d, 14d, 13d), NativeMinimap.Clip(new(12, 12), new(14, 13), box));
+        Assert.Equal((10d, 12d, 20d, 12d), NativeMinimap.Clip(new(0, 12), new(40, 12), box));
+        Assert.Equal((12d, 10d, 12d, 15d), NativeMinimap.Clip(new(12, 30), new(12, 0), box) is var (x0, y0, x1, y1) ? (x0, y1, x1, y0) : default);
+        Assert.Null(NativeMinimap.Clip(new(0, 0), new(5, 5), box));
+        Assert.Null(NativeMinimap.Clip(new(21, 12), new(21, 12), box));
+        Assert.Equal((20d, 15d, 20d, 15d), NativeMinimap.Clip(new(20, 15), new(20, 15), box));
+    }
 }

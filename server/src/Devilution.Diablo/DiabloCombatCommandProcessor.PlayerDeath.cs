@@ -81,10 +81,14 @@ public sealed partial class DiabloCombatCommandProcessor
     {
         if (player.HeldItem is not { } heldItem)
             return;
-        player.HeldItem = null;
         var position = FindDeathDropPosition(player, players);
-        if (!position.HasValue)
+        if (!position.HasValue) {
+            // Native DeadItem discards an item with nowhere to land. Here it stays on the cursor through the restart.
+            if (SoundRandomReplayVersion is < DiabloSimulation.NativeAutoGetItemReplayVersion)
+                player.HeldItem = null;
             return;
+        }
+        player.HeldItem = null;
         var entityId = AllocateWorldItemEntityId(players);
         world.AddWorldItem(new AuthoritativeWorldItem(
             entityId,
@@ -100,11 +104,15 @@ public sealed partial class DiabloCombatCommandProcessor
         AuthoritativePlayerState player,
         IReadOnlyList<AuthoritativePlayerState> players)
     {
+        // Older logs treated a wallet one coin short of its piles as unbacked and dropped new gold beside them.
+        var pilesHoldTheGold = SoundRandomReplayVersion is not < DiabloSimulation.NativeAutoGetItemReplayVersion;
+        if (pilesHoldTheGold)
+            DiabloGoldInventory.SettleWallet(player, rules, AllocateWorldItemSeed, items);
         var droppedGold = player.Gold / checked((uint)rules.DeathGoldDivisor);
         if (DiabloGoldInventory.TryGetTopologyTotal(
                 player,
                 rules,
-                allowTruncatedWalletRemainder: false,
+                allowTruncatedWalletRemainder: pilesHoldTheGold,
                 out _,
                 items)) {
             var remainingGold = DropInventoryGold(
@@ -119,7 +127,8 @@ public sealed partial class DiabloCombatCommandProcessor
                     remainingGold,
                     skipFullStacks: false);
             }
-            player.Gold /= checked((uint)rules.DeathGoldDivisor);
+            player.Gold = pilesHoldTheGold ? DiabloGoldInventory.PileTotal(player, rules, items)
+                : player.Gold / checked((uint)rules.DeathGoldDivisor);
             return;
         }
 
@@ -921,6 +930,8 @@ public sealed partial class DiabloCombatCommandProcessor
         target.CancelMovement();
         BeginNativeDeathPresentation(target);
         target.BeginDeathAnimation();
+        CountMonsterDeath(target, lootPlayers);
+        UpdatePackOnDeath(target);
         TriggerFallenFear(target);
 
         CompleteCathedralQuestOnDeath(target, player);
@@ -968,6 +979,30 @@ public sealed partial class DiabloCombatCommandProcessor
             // monsters.cpp StartMonsterDeath faces the killer; only the new corpse art uses this direction.
             ReplaceDeadMonsterWithCorpse(target, nativeTrap ? null
                 : GetDirection(target.PositionX, target.PositionY, player.PositionX, player.PositionY));
+    }
+
+    /** monsters.cpp MonsterDeath increments MonsterKillCounts on every client that has the monster's level loaded. */
+    private void CountMonsterDeath(AuthoritativeCombatTarget target, IReadOnlyList<AuthoritativePlayerState> players)
+    {
+        // Older command logs end in checkpoints without counts.
+        if (SoundRandomReplayVersion is < DiabloSimulation.NativeAutoGetItemReplayVersion || target.NativeInitialization is not { } native)
+            return;
+        foreach (var witness in players.Where(player => player.LevelId == target.LevelId))
+            witness.RecordMonsterDeath((uint)native.Binding.NativeTypeId);
+    }
+
+    /** monsters.cpp Monster::updateRelations: a dead leader frees its followers at once, a dead follower leaves its leader's count. */
+    private void UpdatePackOnDeath(AuthoritativeCombatTarget target)
+    {
+        if (SoundRandomReplayVersion is < DiabloSimulation.NativeAutoGetItemReplayVersion)
+            return;
+        AuthoritativeMonsterGroupUnity.ReleaseOnDeath(target, world.CombatTargets);
+    }
+
+    private void LeavePack(AuthoritativeCombatTarget follower)
+    {
+        if (SoundRandomReplayVersion is not < DiabloSimulation.NativeAutoGetItemReplayVersion)
+            AuthoritativeMonsterGroupUnity.Leave(follower, world.CombatTargets);
     }
 
     private void TriggerFallenFear(AuthoritativeCombatTarget deceased)

@@ -49,7 +49,7 @@ public partial class HudPresentation
     }
 
     internal void UpdateNativeWorld(Snapshot? snapshot, WorldPresentation? world, long generation, string? mapFile,
-        bool menu, bool busy, NativePointerMode pointerMode)
+        bool menu, bool busy, NativePointerMode pointerMode, bool menuPointer, bool menuDrawsPointer)
     {
         if (nativeUi?.Catalog is not { } catalog || nativePanel is null) return;
         AnimateClassicText();
@@ -108,7 +108,7 @@ public partial class HudPresentation
             }
         }
         UpdateNativeDialogueScroll();
-        UpdateNativePointer(menu || !Visible, busy ? NativePointerMode.Busy : NativeItemTool(pointerMode));
+        UpdateNativePointer(menuPointer || !Visible, menuDrawsPointer, busy ? NativePointerMode.Busy : NativeItemTool(pointerMode));
         UpdateNativeGround(world, snapshot, menu || !Visible);
     }
 
@@ -234,6 +234,15 @@ public partial class HudPresentation
         nativeMapCanvas.QueueRedraw();
     }
 
+    /** CycleAutomapType, for the Classic interface. */
+    internal void CycleNativeAutomapType()
+    {
+        if (!ClassicInterface || !nativeMap.HasMap) return;
+        nativeMap.CycleType();
+        nativeMapCanvas!.Visible = nativeMap.Open;
+        nativeMapCanvas.QueueRedraw();
+    }
+
     private void ZoomNativeAutomap(int direction)
     {
         nativeMap.Zoom(direction);
@@ -244,6 +253,13 @@ public partial class HudPresentation
     {
         if (nativeMapPlayer is not { } local || nativeMapCanvas is not { } canvas) return;
         var center = new Vector2(PlayArea.GetCenter().X, nativePanel!.Position.Y / 2);
+        // The minimap box lies in the screen's corner whatever panels are open.
+        var minimap = nativeMap.Type == NativeAutomapType.Minimap ? NativeMinimap.Rect((int)canvas.Size.X) : (NativeUiRect?)null;
+        if (minimap is { } box) {
+            center = new Vector2(box.X + box.Width / 2, box.Y + box.Height / 2);
+            canvas.DrawRect(ToRect(box, 1), new Color(0, 0, 0, 0.5f));
+            foreach (var (line, color) in NativeMinimap.Border(box)) canvas.DrawRect(ToRect(line, 1), nativeUi!.PaletteColor(nativePalette, color));
+        }
         var markerCenter = new MapPoint((int)center.X, (int)center.Y);
         var isTown = local.LevelId == 0;
         var viewCell = NativeAutomapView.WorldCell(local.PositionX, local.PositionY, isTown) + nativeMap.Pan;
@@ -252,7 +268,7 @@ public partial class HudPresentation
         var stepY = 8 * scale / 100;
         center.X -= ((local.PositionX & 1) - (local.PositionY & 1)) * stepX;
         center.Y -= ((local.PositionX & 1) + (local.PositionY & 1)) * stepY;
-        var bounds = PlayArea.Grow(64 * scale / 100);
+        var bounds = (minimap is { } area ? ToRect(area, 1) : PlayArea).Grow(64 * scale / 100);
         nativeMapStrokes.Clear();
         var painter = new NativeAutomapPainter(nativeMapStrokes, NativeAutomapTables.FamilyFor(local.LevelId), scale);
         var viewerWalking = MapWalkOffset(local);
@@ -281,7 +297,14 @@ public partial class HudPresentation
         foreach (var stroke in nativeMapStrokes) {
             var from = new Vector2(stroke.From.X, stroke.From.Y);
             var to = new Vector2(stroke.To.X, stroke.To.Y);
+            if (minimap is { } clip) {
+                if (NativeMinimap.Clip(stroke.From, stroke.To, clip) is not { } part) continue;
+                from = new Vector2((float)part.X0, (float)part.Y0);
+                to = new Vector2((float)part.X1, (float)part.Y1);
+            }
             var color = nativeUi!.PaletteColor(nativePalette, stroke.Color);
+            // SetHalfTransparentPixel: an even mix with the world behind.
+            if (nativeMap.Type == NativeAutomapType.Transparent) color.A = 0.5f;
             if (from == to) canvas.DrawRect(new Rect2(from, Vector2.One), color);
             else canvas.DrawLine(from, to, color);
         }
@@ -292,6 +315,7 @@ public partial class HudPresentation
                 var worldX = item.PositionX - (isTown ? 8 : 16) - viewCell.X * 2;
                 var worldY = item.PositionY - (isTown ? 8 : 16) - viewCell.Y * 2;
                 var at = center + new Vector2((worldX - worldY) * stepX, (worldX + worldY) * stepY - stepY);
+                if (minimap is { } within && !within.Contains(at.X, at.Y)) continue;
                 canvas.DrawRect(new Rect2(at - new Vector2(1, 1), new Vector2(3, 3)), nativeUi!.PaletteColor(nativePalette, 129));
             }
         }
@@ -307,12 +331,14 @@ public partial class HudPresentation
         if (nativeMenuCursor) Input.SetCustomMouseCursor(null);
     }
 
-    private void UpdateNativePointer(bool menu, NativePointerMode mode)
+    /** drawnByMenu: the Classic menu canvas draws ui_art/cursor in its own pixels, so no other pointer shows. */
+    private void UpdateNativePointer(bool menu, bool drawnByMenu, NativePointerMode mode)
     {
         var pointer = nativePointer!;
-        if (menu != nativeMenuCursor) {
-            nativeMenuCursor = menu;
-            var texture = menu ? nativeUi!.Frame("ui_art/cursor", 0, NativeUiCatalogFormat.MenuPalette) : null;
+        var system = menu && !drawnByMenu;
+        if (system != nativeMenuCursor) {
+            nativeMenuCursor = system;
+            var texture = system ? nativeUi!.Frame("ui_art/cursor", 0, NativeUiCatalogFormat.MenuPalette) : null;
             Input.SetCustomMouseCursor(texture);
             nativePointerMode = null;
         }
@@ -325,10 +351,10 @@ public partial class HudPresentation
         }
         pointer.Visible = !menu && heldNativeIcon?.Visible != true && pointer.Texture is not null;
         if (pointer.Visible) {
-            var mouse = GetViewport().GetMousePosition();
+            var mouse = ClientPointer.In(GetViewport());
             if (pointer.Position != mouse) pointer.Position = mouse;
         }
-        SetSoftwarePointer(!menu && (pointer.Visible || heldNativeIcon?.Visible == true));
+        SetSoftwarePointer(drawnByMenu || !menu && (pointer.Visible || heldNativeIcon?.Visible == true));
     }
 
     private void UpdateNativeGround(WorldPresentation? world, Snapshot? snapshot, bool menu)
@@ -340,7 +366,7 @@ public partial class HudPresentation
             && nativeDialogue?.Visible != true && GroundLabelsVisible(Input.IsKeyPressed(Key.Alt), Input.IsKeyPressed(Key.Shift));
         nativeHoverItem = null;
         var labelHover = false;
-        var mouse = GetViewport().GetMousePosition();
+        var mouse = ClientPointer.In(GetViewport());
         var ownsPointer = !menu && nativeMapPlayer is { Life: > 0, ActiveStoreId: 0, StashOpen: false }
             && PlayArea.HasPoint(mouse) && !BlocksNativeWorldPointer(mouse);
         nativeGround.Clear();

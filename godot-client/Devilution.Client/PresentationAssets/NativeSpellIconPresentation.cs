@@ -5,6 +5,10 @@ namespace Devilution.Client.PresentationAssets;
 
 internal static class NativeSpellIconPresentation
 {
+    /** GetSpellIconFrame; the empty icon without a spell. */
+    internal static int Frame(AuthoritativeSpellSource? source, int count)
+        => NativeHudGeometry.SpellFrame(source is null ? 0 : NativeSpellIds.ToNative(source), count);
+
     internal static NativeSpellColor Color(AuthoritativeSpellSource? source, PlayerSnapshot? player,
         NativeUiSpellInfo? data, bool spellbook = false)
     {
@@ -12,7 +16,7 @@ internal static class NativeSpellIconPresentation
         var spellId = source.SpellId;
         if (spellbook && source.Kind == CastSourceKind.Ability && player.AbilitySpellId == spellId)
             return NativeSpellColor.Skill; // GetSBookTrans's starting skill.
-        var townAllowed = data?.TownAllowed ?? spellId is 2 or 5 or 26 or 27 or 32 or 34;
+        var townAllowed = data?.TownAllowed ?? NativeSpellIds.ToNative(source) is 2 or 5 or 26 or 27 or 32 or 34;
         if (player.LevelId == 0 && !townAllowed) return NativeSpellColor.Invalid;
         if (source.Kind == CastSourceKind.MemorizedSpell && !HasMana(source, player, data))
             return NativeSpellColor.Invalid;

@@ -22,6 +22,8 @@ internal sealed partial class SessionMenuPresentation : CanvasLayer
     internal bool AtMain { get; set; }
     /** The Classic canvas ignores input while this is true, so a movie above it receives its skip keys. */
     internal Func<bool>? NativeInputSuspended { get; set; }
+    /** True while an opaque menu screen (title, credits) covers the Classic canvas. */
+    internal Func<bool>? NativeCovered { get; set; }
     /** Keys the Classic screens leave to the owner, such as the interface switch. */
     internal Func<InputEvent, bool>? NativePassThrough { get; set; }
 
@@ -67,6 +69,7 @@ internal sealed partial class SessionMenuPresentation : CanvasLayer
             nativeCanvas = new NativeMenuCanvas { Name = "NativeMenuCanvas" };
             nativeCanvas.Activity = idle.Reset;
             nativeCanvas.InputSuspended = () => NativeInputSuspended?.Invoke() == true;
+            nativeCanvas.Covered = () => NativeCovered?.Invoke() == true;
             nativeCanvas.PassThrough = input => NativePassThrough?.Invoke(input) == true;
             nativeHost.AddChild(nativeCanvas);
         }
@@ -79,6 +82,9 @@ internal sealed partial class SessionMenuPresentation : CanvasLayer
     }
 
     internal bool NativeVisible => Visible && nativeHost?.Visible == true;
+
+    /** The Classic canvas draws the pointer itself, unless the pack lacks its art. */
+    internal bool NativeDrawsPointer => NativeVisible && nativeCanvas!.Painter.FrameCount(PresentationAssets.NativeMenuCanvasLayout.Cursor) > 0;
 
     private void LayoutNative()
     {

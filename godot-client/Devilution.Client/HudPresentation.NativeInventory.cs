@@ -17,8 +17,10 @@ public partial class HudPresentation
     private void BuildNativeInventory()
     {
         nativeInventorySheet = AddNativeBoard(nativeRightPanel!, "NativeInventorySheet", null);
-        nativeInventorySheet.Draw += () => DrawNativeFrame(nativeInventorySheet,
-            NativeHudGeometry.InventorySheet(currentPlayer?.CharacterClassId ?? 0), 0, Vector2.Zero);
+        nativeInventorySheet.Draw += () => {
+            DrawNativeFrame(nativeInventorySheet, NativeHudGeometry.InventorySheet(SheetPlayer?.CharacterClassId ?? 0), 0, Vector2.Zero);
+            DrawClassicSlotBacks(nativeInventorySheet);
+        };
         var grid = new Control { Name = "NativeInventoryGrid", MouseFilter = Control.MouseFilterEnum.Ignore };
         Place(grid, new(0, 0, NativeHudGeometry.SideWidth, NativeHudGeometry.SideHeight));
         nativeInventorySheet.AddChild(grid);
@@ -56,7 +58,7 @@ public partial class HudPresentation
     private Variant BeginNativeInventoryDrag(Button button, PlayerItemLocation location, uint slot)
     {
         // Classic lifts items with a click instead (HudPresentation.ClassicCursor.cs).
-        if (!currentClientConnected || ClassicInterface || NativeInventoryToolActive || currentPlayer is not { } player) return default;
+        if (!currentClientConnected || ClassicInterface || InspectingPlayer || NativeInventoryToolActive || currentPlayer is not { } player) return default;
         var index = location == PlayerItemLocation.Inventory ? inventoryLayout.Occupants[(int)slot] : (int)slot;
         if (index < 0 || NativeInventoryDrag.Begin(player, location, (uint)index) is not { } drag) return default;
         var item = location == PlayerItemLocation.Inventory ? player.Inventory[index].State
@@ -99,14 +101,18 @@ public partial class HudPresentation
             button.Disabled = !canUse;
             button.TooltipText = Tip(item is null ? "Empty equipment slot" : DescribeItem(item));
             NativeCellIcon(button, item);
-            if (itemCellIcons.TryGetValue(button, out var icon))
-                icon.Position = (button.Size - icon.Size) / 2;
+            if (itemCellIcons.TryGetValue(button, out var icon)) {
+                var (x, y) = NativeInventoryRaster.BodySprite(i, (int)icon.Size.X, (int)icon.Size.Y);
+                icon.Position = ClassicInterface ? new Vector2(x, y) - button.Position : (button.Size - icon.Size) / 2;
+            }
         }
         ApplyTwoHandedGhost(player);
         nativeInventorySheet.QueueRedraw();
     }
 
     private TextureRect? twoHandedGhost;
+    private (string Palette, bool Caves, byte[] Lookup)? twoHandedBlend;
+    private (NativeSpriteFrame Icon, string Palette, string Sheet, int Magical, Texture2D Texture)? twoHandedCopy;
 
     /** DrawInv's ClxDrawBlended copy of a two-handed weapon in the right-hand slot, one pixel to the left. */
     private void ApplyTwoHandedGhost(PlayerSnapshot? player)
@@ -116,16 +122,74 @@ public partial class HudPresentation
         if (twoHandedGhost is null) {
             twoHandedGhost = new TextureRect { Name = "TwoHandedGhost", MouseFilter = Control.MouseFilterEnum.Ignore, ZIndex = 1,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Keep,
-                TextureFilter = CanvasItem.TextureFilterEnum.Nearest, Modulate = new Color(1, 1, 1, 0.5f), Visible = false };
+                TextureFilter = CanvasItem.TextureFilterEnum.Nearest, Visible = false };
             right.AddChild(twoHandedGhost);
         }
-        var texture = NativeIcon(NativeItemTint.TwoHandedGhost(player));
+        var weapon = NativeItemTint.TwoHandedGhost(player);
+        var blended = ClassicInterface && weapon is not null ? BlendedTwoHandedCopy(player!, weapon) : null;
+        var texture = blended ?? NativeIcon(weapon);
         twoHandedGhost.Texture = texture;
+        // Debug, and an item pack without palette indices, keep the even mix.
+        twoHandedGhost.Modulate = blended is null ? new Color(1, 1, 1, 0.5f) : Colors.White;
         twoHandedGhost.Visible = texture is not null && !TwoHandedGhostLifted();
-        if (texture is not null) {
-            twoHandedGhost.Size = texture.GetSize();
-            twoHandedGhost.Position = (right.Size - twoHandedGhost.Size) / 2 - new Vector2(1, 0);
+        if (texture is null) return;
+        twoHandedGhost.Size = texture.GetSize();
+        var (x, y) = NativeInventoryRaster.GhostSprite((int)twoHandedGhost.Size.X, (int)twoHandedGhost.Size.Y);
+        twoHandedGhost.Position = ClassicInterface ? new Vector2(x, y) - right.Position
+            : (right.Size - twoHandedGhost.Size) / 2 - new Vector2(1, 0);
+    }
+
+    private Texture2D? BlendedTwoHandedCopy(PlayerSnapshot player, ItemStateSnapshot weapon)
+    {
+        if (nativeUi?.Catalog?.Palette(nativePalette) is not { Length: 768 } palette
+            || !NativeItemPresentation.TryIcon(nativeItemIcons.Catalog, weapon, nativeItemIcons.Hash, nativeItemIcons.Level, out var selection))
+            return null;
+        var sheet = NativeHudGeometry.InventorySheet(player.CharacterClassId);
+        if (twoHandedCopy is { } kept && kept.Icon == selection.Region && kept.Palette == nativePalette && kept.Sheet == sheet
+            && kept.Magical == weapon.Magical) return kept.Texture;
+        if (nativeItemIcons.IconIndices(selection.Region) is not { } sprite || nativeUi.SheetIndices(sheet) is not { } behind) return null;
+        // LoadPaletteAndInitBlending leaves the cycling lava colours out of the Caves table.
+        var caves = nativePalette.StartsWith("levels/l3data/", StringComparison.Ordinal);
+        if (twoHandedBlend is not { } blend || blend.Palette != nativePalette)
+            twoHandedBlend = blend = (nativePalette, caves,
+                new NativeWallPaletteBlend(caves ? NativeSceneLocation.Caves : NativeSceneLocation.Cathedral, palette.Span).Indices);
+        var (width, height) = (selection.Region.Width, selection.Region.Height);
+        var pixels = NativeInventoryRaster.Blend(width, height, sprite, behind, weapon.Magical, blend.Lookup, palette.Span);
+        using var image = Image.CreateFromData(width, height, false, Image.Format.Rgba8, pixels);
+        var texture = ImageTexture.CreateFromImage(image);
+        twoHandedCopy = (selection.Region, nativePalette, sheet, weapon.Magical, texture);
+        return texture;
+    }
+
+    /** InvDrawSlotBack for every occupied slot of the open inventory. */
+    private void DrawClassicSlotBacks(CanvasItem canvas)
+    {
+        if (!ClassicInterface || SheetPlayer is not { } player) return;
+        var sheet = NativeHudGeometry.InventorySheet(player.CharacterClassId);
+        foreach (var (rect, magical) in NativeInventoryRaster.Backs(player, inventoryLayout.Occupants, classicCursor.HiddenPlace))
+            DrawNativePart(canvas, sheet, 0, rect, new Vector2(rect.X, rect.Y), translation: NativeInventoryRaster.SlotBack(magical));
+    }
+
+    /** DrawInvBelt's slot backs, over the belt of the main panel. */
+    private void DrawClassicBeltBacks(CanvasItem canvas, string panelSheet)
+    {
+        if (!ClassicInterface || talk.Open || SheetPlayer is not { } player) return;
+        var hidden = classicCursor.HiddenPlace;
+        foreach (var item in player.Belt) {
+            if (item.Slot >= 8 || item.State is not { Deleted: false } state
+                || hidden is { Location: PlayerItemLocation.Belt } place && place.Slot == item.Slot) continue;
+            var rect = NativeInventoryRaster.BeltBack((int)item.Slot);
+            DrawNativePart(canvas, panelSheet, 0, rect with { Y = rect.Y + NativeHudGeometry.PanelPadding },
+                new Vector2(rect.X, rect.Y), translation: NativeInventoryRaster.SlotBack(state.Magical));
         }
+    }
+
+    /** DrawItem hangs a grid or belt sprite from its lowest cell; Debug keeps it at the top. */
+    partial void PlaceNativeCellIcon(Button cell, TextureRect icon, ItemStateSnapshot? item)
+    {
+        if (!nativeInventoryCells.Contains(cell) && !combatBeltQuickUseButtons.Contains(cell)) return;
+        icon.Position = ClassicInterface
+            ? new Vector2(0, NativeInventoryRaster.CellSpriteTop((int)(item?.InventoryHeight ?? 1), (int)icon.Size.Y)) : Vector2.Zero;
     }
 
     private bool TwoHandedGhostLifted()

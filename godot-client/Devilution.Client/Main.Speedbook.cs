@@ -55,7 +55,7 @@ public partial class Main
     // IsValidSpeedSpell: the hotkey's spell is in the mask of its type.
     private bool IsValidSpeedSpell(uint spellId, CastSourceKind kind)
         => NativeSpeedbook.Type(kind) is var type && type != NativeSpellColor.Invalid
-            && (quickSpellMasks[(int)type] & NativeSpeedbook.Bit(spellId)) != 0;
+            && (quickSpellMasks[(int)type] & NativeSpeedbook.Bit(NativeSpellIds.ToNative(spellId, kind))) != 0;
 
     // The keymapper's mouse-wheel QuickSpellPrevious/QuickSpellNext; Debug keeps the wheel for itself.
     private bool HandleNativeQuickSpellWheel(InputEventMouseButton mouse)
@@ -71,13 +71,15 @@ public partial class Main
      */
     private bool HandleClassicWheel(InputEvent input)
     {
-        if (!ClassicInterface || input is not InputEventMouseButton {
-                Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown,
-            } mouse
-            || client?.IsConnected != true || NativeMenuScreenOpen || NativeScreensBlockGameplay || OptionsOpen
-            || SessionMenuBlocksGameInput || sessionMenus?.Visible == true || hud is not { } view || view.NativeWheelScrollsPanel)
-            return false;
-        if (mouse.CtrlPressed) return view.HandleNativeMapWheel(mouse);
-        return HandleNativeQuickSpellWheel(mouse);
+        if (input is not InputEventMouseButton mouse || hud is not { } view) return false;
+        var blocked = client?.IsConnected != true || NativeMenuScreenOpen || NativeScreensBlockGameplay || OptionsOpen
+            || SessionMenuBlocksGameInput || sessionMenus?.Visible == true;
+        return NativeWheel.Route(ClassicInterface, mouse.Pressed && mouse.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown,
+                blocked, view.NativeWheelScrollsPanel, mouse.CtrlPressed) switch {
+            NativeWheelTarget.Panel => view.HandleClassicTextInput(mouse),
+            NativeWheelTarget.Automap => view.HandleNativeMapWheel(mouse),
+            NativeWheelTarget.QuickSpells => HandleNativeQuickSpellWheel(mouse),
+            _ => false,
+        };
     }
 }

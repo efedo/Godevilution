@@ -11,6 +11,50 @@ internal readonly record struct MapPoint(int X, int Y)
 
 internal enum NativeMapDiscovery : byte { None, Old, Shrine, Party, Self }
 
+/** AutomapType, in the order CycleAutomapType steps through it. */
+internal enum NativeAutomapType { Opaque, Transparent, Minimap }
+
+/** InitAutomapOnce's minimap box and the pixels DrawAutomap puts around it, in screen pixels. */
+internal static class NativeMinimap
+{
+    internal const byte Frame = 200, Shadow = 192 + 12; // MapColorsDim and PAL16_YELLOW + 12
+
+    internal static NativeUiRect Rect(int screenWidth)
+    {
+        var (width, padding) = (screenWidth / 4, screenWidth / 128);
+        return new(screenWidth - padding - width, padding, width, width / 2);
+    }
+
+    /** DrawAutomap's shadow lines, then the frame, as one-pixel rectangles. */
+    internal static IEnumerable<(NativeUiRect Line, byte Color)> Border(NativeUiRect rect)
+    {
+        yield return (new(rect.X - 1, rect.Y - 1, rect.Width + 1, 1), Shadow);
+        yield return (new(rect.X - 2, rect.Y + rect.Height + 1, rect.Width + 4, 1), Shadow);
+        yield return (new(rect.X - 1, rect.Y, 1, rect.Height), Shadow);
+        yield return (new(rect.X + rect.Width + 1, rect.Y - 2, 1, rect.Height + 3), Shadow);
+        yield return (new(rect.X - 2, rect.Y - 2, rect.Width + 3, 1), Frame);
+        yield return (new(rect.X - 2, rect.Y + rect.Height, rect.Width + 3, 1), Frame);
+        yield return (new(rect.X - 2, rect.Y - 1, 1, rect.Height + 1), Frame);
+        yield return (new(rect.X + rect.Width, rect.Y - 1, 1, rect.Height + 1), Frame);
+    }
+
+    /** SetMapPixel's minimap test for a whole stroke: the part inside the box, or null when none is. */
+    internal static (double X0, double Y0, double X1, double Y1)? Clip(MapPoint from, MapPoint to, NativeUiRect box)
+    {
+        double x = from.X, y = from.Y, dx = to.X - from.X, dy = to.Y - from.Y, enter = 0, leave = 1;
+        bool Edge(double p, double q)
+        {
+            if (p == 0) return q >= 0;
+            var t = q / p;
+            if (p < 0) enter = Math.Max(enter, t);
+            else leave = Math.Min(leave, t);
+            return enter <= leave;
+        }
+        return Edge(-dx, x - box.X) && Edge(dx, box.Right - 1 - x) && Edge(-dy, y - box.Y) && Edge(dy, box.Bottom - 1 - y)
+            ? (x + enter * dx, y + enter * dy, x + leave * dx, y + leave * dy) : null;
+    }
+}
+
 /** Viewer discovery from admitted geometry, positions and native vision. */
 internal sealed class NativeAutomapView
 {
@@ -36,7 +80,10 @@ internal sealed class NativeAutomapView
     internal bool HasUnsavedDiscovery => dirty && discoveryPath is not null;
     private LevelView? active;
     internal bool Open { get; private set; }
-    internal int Scale { get; private set; } = 50;
+    private int mapScale = 50, minimapScale = 25;
+    /** The minimap has its own scale. */
+    internal int Scale => Type == NativeAutomapType.Minimap ? minimapScale : mapScale;
+    internal NativeAutomapType Type { get; private set; }
     internal MapPoint Pan { get; private set; }
     internal uint? Level => active?.Level;
     internal bool HasMap => active is not null;
@@ -50,7 +97,8 @@ internal sealed class NativeAutomapView
         dirty = false;
         Pan = default;
         Open = false;
-        Scale = 50;
+        mapScale = 50;
+        minimapScale = 25;
     }
 
     internal void Toggle()
@@ -60,7 +108,27 @@ internal sealed class NativeAutomapView
     }
 
     internal void Close() => Open = false;
-    internal void Zoom(int direction) => Scale = Math.Clamp(Scale + 25 * Math.Sign(direction), 25, 200);
+
+    /** CycleAutomapType: a closed map opens as it was; an open one steps to the next type and closes after the last. */
+    internal void CycleType()
+    {
+        if (!Open) {
+            Toggle();
+            return;
+        }
+        Type = Type == NativeAutomapType.Minimap ? NativeAutomapType.Opaque : Type + 1;
+        if (Type == NativeAutomapType.Opaque) Open = false;
+    }
+
+    /** Debug has only the opaque map. */
+    internal void ResetType() => Type = NativeAutomapType.Opaque;
+
+    internal void Zoom(int direction)
+    {
+        var next = Math.Clamp(Scale + 25 * Math.Sign(direction), 25, 200);
+        if (Type == NativeAutomapType.Minimap) minimapScale = next;
+        else mapScale = next;
+    }
 
     internal void Move(MapPoint direction, int viewerX, int viewerY)
     {

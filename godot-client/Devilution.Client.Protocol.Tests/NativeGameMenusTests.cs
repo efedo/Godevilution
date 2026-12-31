@@ -34,6 +34,44 @@ public sealed class NativeGameMenusTests
     private static NativeGameMenu Menu() => new(text => text.Length * 10);
 
     [Fact]
+    public void AHeldPadDirectionMovesAndSlidesAtTheRepeatersPace()
+    {
+        var session = new Session();
+        var menu = Menu();
+        var menus = session.Build(menu);
+        menu.Move(0, 1); // closed: nothing
+        menus.On();
+        var repeater = new NativeAxisRepeater();
+        void Frame(int x, int y, long now)
+        {
+            var (dx, dy) = repeater.Get(x, y, now);
+            menu.Move(dx, dy);
+        }
+        for (var now = 0; now <= 400; now += 50) Frame(0, 1, now);
+        Assert.Equal(3, menu.Current); // at 0, 200 and 400 ms
+        Frame(0, 0, 410);
+        Frame(0, -1, 420);
+        Assert.Equal(2, menu.Current);
+
+        menus.ShowOptions();
+        Assert.Equal(0, menu.Current);
+        var volume = session.Options.Audio.MusicVolume;
+        Frame(-1, 0, 430);
+        Assert.True(session.Options.Audio.MusicVolume < volume);
+    }
+
+    [Fact]
+    public void PadButtonsSendTheGameMenuKeys()
+    {
+        Assert.Equal(NativeGameMenuKey.Return, NativeGameMenu.PadKey(NativeMenuPadButton.A));
+        Assert.Equal(NativeGameMenuKey.Return, NativeGameMenu.PadKey(NativeMenuPadButton.Y));
+        foreach (var button in new[] { NativeMenuPadButton.B, NativeMenuPadButton.Back, NativeMenuPadButton.Start })
+            Assert.Equal(NativeGameMenuKey.Escape, NativeGameMenu.PadKey(button));
+        Assert.Equal(NativeGameMenuKey.Other, NativeGameMenu.PadKey(null));
+        Assert.Equal(NativeMenuAction.None, NativeMenuInput.Action(NativeMenuPadButton.Y));
+    }
+
+    [Fact]
     public void SinglePlayerMenuIsNativeAndRefreshesItsRulesOnEveryDraw()
     {
         var session = new Session { ValidSave = false };

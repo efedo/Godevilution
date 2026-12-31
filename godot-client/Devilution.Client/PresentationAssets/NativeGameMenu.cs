@@ -175,6 +175,21 @@ internal sealed class NativeGameMenu
         return true;
     }
 
+    /** GameMenuMove: the held stick or D-pad direction, already limited by the repeater. */
+    public void Move(int x, int y)
+    {
+        if (!IsActive) return;
+        if (x != 0) LeftRight(x > 0);
+        if (y != 0) UpDown(y > 0);
+    }
+
+    /** TranslateControllerButtonToGameMenuKey (game_controls.cpp). */
+    internal static NativeGameMenuKey PadKey(NativeMenuPadButton? button) => button switch {
+        NativeMenuPadButton.A or NativeMenuPadButton.Y => NativeGameMenuKey.Return,
+        NativeMenuPadButton.B or NativeMenuPadButton.Back or NativeMenuPadButton.Start => NativeGameMenuKey.Escape,
+        _ => NativeGameMenuKey.Other,
+    };
+
     public int ItemWidth(NativeGameMenuItem item) => item.IsSlider ? SliderItemWidth : lineWidth(item.Text);
 
     /** gmenu_left_mouse */

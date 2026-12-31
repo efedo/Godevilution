@@ -85,6 +85,25 @@ public sealed class NativeDepthHeroFixtureTests
         Assert.Equal(575 * 64, player.LifeMaximum);
     }
 
+    /** The other classes wear the lair hero's gear; only the ending movies depend on their class. */
+    [Theory]
+    [InlineData("rogue-lair.json", 1U, 500)]
+    [InlineData("sorcerer-lair.json", 2U, 467)]
+    public void EndingHeroesOfOtherClassesWearTheLairHerosGear(string file, uint classId, int life)
+    {
+        var root = HellMetadataTestFixture.RepositoryRoot();
+        var activation = Activation();
+        AuthoritativePlayerState Create(string name, uint id)
+            => activation.PlayerLoadouts.CreateTemplate("hero", id, null, null, null, 0,
+                testStart: NativeTestParticipant.Parse(File.ReadAllText(Path.Combine(root, "tools/native-test-heroes", name)))
+                    .ToTestStart(activation.Simulation.Items!, activation)).CreatePlayer();
+        var (lair, hero) = (Create("warrior-lair.json", 0), Create(file, classId));
+        Assert.Equal(classId, hero.CharacterClassId);
+        Assert.Equal(lair.Equipment.Select(item => (item.Slot, item.State.IdentifiedName)), hero.Equipment.Select(item => (item.Slot, item.State.IdentifiedName)));
+        Assert.All(hero.Equipment, item => Assert.True(item.State.StatFlag));
+        Assert.Equal(life, hero.LifeMaximum / 64);
+    }
+
     [Theory]
     [InlineData("warrior-l12.json", 85, 88, true)] [InlineData("warrior-l12.json", 85, 89, false)]
     [InlineData("warrior-l16.json", 85, 94, true)] [InlineData("warrior-l16.json", 85, 95, false)]

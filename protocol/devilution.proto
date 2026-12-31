@@ -28,6 +28,8 @@ message Envelope {
 		// Multiplayer chat (field block 60-69): only after both hellos set supports_chat.
 		ChatSend chat_send = 60;
 		ChatMessage chat_message = 61;
+		// Only after both hellos set supports_player_echo.
+		PlayerEcho player_echo = 62;
 	}
 
 	// Requests the latest authoritative state. Clock-gated clients also probe
@@ -161,6 +163,8 @@ message ClientHello {
 	bool supports_store_offer_quotes = 23;
 	// Chat block 60-69. This client sends ChatSend and accepts ChatMessage envelopes.
 	bool supports_chat = 60;
+	// Sends and answers PlayerEcho envelopes.
+	bool supports_player_echo = 61;
 }
 
 message ServerHello {
@@ -206,8 +210,14 @@ message ServerHello {
 	bool supports_multiplayer_hero_handoff = 24;
 	// MoveRequested.run is accepted: always in single player, per host setting in multiplayer.
 	bool run_allowed = 25;
+	// PickupWorldItemRequested.to_cursor and PLAYER_ITEM_LOCATION_HELD are accepted.
+	bool supports_cursor_pickup = 26;
+	// PlayerSnapshot.monster_kill_counts is maintained, so an absent type means no deaths.
+	bool supports_monster_kill_counts = 27;
 	// Chat block 60-69. The host relays ChatSend on this connection (multiplayer only).
 	bool supports_chat = 60;
+	// The host relays PlayerEcho on this connection.
+	bool supports_player_echo = 61;
 }
 
 enum CommandSchedulingMode {
@@ -500,6 +510,9 @@ message UsePortalRequested {
 
 message PickupWorldItemRequested {
 	uint32 item_entity_id = 1;
+	// Native CMD_GOTOGETITEM: the item goes to PlayerSnapshot.held_item instead of a free place.
+	// Only when ServerHello.supports_cursor_pickup.
+	bool to_cursor = 2;
 }
 
 message DropHeldItemRequested {
@@ -584,6 +597,9 @@ enum PlayerItemLocation {
 	PLAYER_ITEM_LOCATION_BELT = 1;
 	PLAYER_ITEM_LOCATION_EQUIPMENT = 2;
 	PLAYER_ITEM_LOCATION_STASH = 3;
+	// PlayerSnapshot.held_item, slot zero. Only the item of MoveItemRequested and AutoEquipItemRequested, and
+	// only when ServerHello.supports_cursor_pickup. An item it displaces becomes the held item.
+	PLAYER_ITEM_LOCATION_HELD = 4;
 }
 
 message CommandAck {
@@ -675,6 +691,23 @@ message Snapshot {
 	AudioEventWatermark audio_baseline = 31;
 	// Authoritative completion tick of the L16 death sequence, zero for older or noncampaign victories.
 	uint64 native_diablo_ending_tick = 32;
+	// The host half of native /seedinfo for the receiving player's level. Multiplayer native
+	// campaigns only; excluded from state hashes and saves.
+	LevelSeedInfo level_seed_info = 33;
+}
+
+// Native TextCmdLevelSeed inputs a server-backed client does not hold.
+message LevelSeedInfo {
+	// Native level number, or the set level number.
+	uint32 level = 1;
+	bool set_level = 2;
+	uint32 dungeon_seed = 3;
+	// DungeonSeeds[16].
+	uint32 storybook_seed = 4;
+	// One bit per native quest, Q_ROCK highest of 24, set unless the quest is not available.
+	uint32 quest_flags = 5;
+	// UseMultiplayerQuests is false.
+	bool full_quests = 6;
 }
 
 message AudioEventWatermark {
@@ -685,6 +718,8 @@ message AudioEventWatermark {
 message PlayerRosterEntry {
 	uint32 entity_id = 1;
 	uint32 level_id = 2;
+	// Lets chat commands find players on other levels; empty from older hosts.
+	string character_name = 3;
 }
 
 message SetLevelObjectOriginSnapshot {
@@ -918,6 +953,15 @@ message PlayerSnapshot {
 	// Enchanted retains the known-spell bit at level zero. Older peers keep their
 	// non-zero memorized_spells contract; new peers can still select these spells.
 	repeated PlayerSpellLevelSnapshot zero_level_memorized_spells = 46;
+	// Native MonsterKillCounts of the receiving player, by ascending monster type.
+	// Empty for the other players, older hosts and saves; excluded from state hashes.
+	repeated MonsterKillCount monster_kill_counts = 47;
+}
+
+message MonsterKillCount {
+	// Native monstdat row (_monster_id).
+	uint32 monster_type = 1;
+	uint32 kills = 2;
 }
 
 message StashItemSnapshot {
@@ -1867,6 +1911,14 @@ message ChatMessage {
 	string text = 2;
 	// Nonzero only on the sender's own refused message; text is then empty.
 	ChatRejectReason reject_reason = 3;
+}
+
+// Native PT_ECHO_REQUEST/PT_ECHO_REPLY through the host, for /ping. Never simulation state.
+message PlayerEcho {
+	uint64 request_id = 1;
+	// The other player: the target when sent to the host, the origin when received from it.
+	uint32 player_entity_id = 2;
+	bool reply = 3;
 }
 
 message ProtocolError {

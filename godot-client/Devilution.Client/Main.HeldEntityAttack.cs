@@ -1,4 +1,5 @@
 using System.Linq;
+using Devilution.Client.PresentationAssets;
 using Devilution.Client.Protocol;
 using Devilution.Protocol.V1;
 using Godot;
@@ -65,8 +66,10 @@ public partial class Main
                 Pressed: false,
             } && !heldBoundAttack)
                 heldEntityAttack.Release();
-            else if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+            else if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) {
                 heldEntityAttack.Release();
+                heldSpell = NativeHeldSpell.None;
+            }
         } finally {
             inputMilliseconds += FrameCostElapsed(inputStarted);
             inputAllocated += FrameCostAllocationSince(inputAllocation);

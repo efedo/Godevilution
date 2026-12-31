@@ -149,9 +149,10 @@ public partial class Main
         CancelTravel("Travel cancelled by manual input.");
 
         var target = world.ScreenToTile(pointer);
+        var monsterSelected = false;
         if (controller) {
             if (action is ClientAction.Attack or ClientAction.Cast
-                && NearbyCombatTile(snapshot, player, out var combat)) target = combat;
+                && NearbyCombatTile(snapshot, player, out var combat)) (target, monsterSelected) = (combat, true);
             else if (action == ClientAction.Cast) {
                 var reserved = AuthoritativePlayerPositionProjection.Resolve(player);
                 target = new(reserved.X, reserved.Y);
@@ -173,10 +174,19 @@ public partial class Main
         case ClientAction.Interact:
             HandlePrimaryWorldClick(pointer, target, walkOnEmpty: false);
             break;
+        case ClientAction.Cast when !controller && ClassicSpellInput:
+            CastClassicSpell(player, pointer, target, spell);
+            break;
         case ClientAction.Cast:
+            var sources = AuthoritativeSpellSourceSelector.GetSources(snapshot);
+            if (ClassicSpellInput) {
+                var readied = spell ?? ResolveReadiedPointerSpell(sources) ?? SelectedSpellSource(sources) ?? zeroLevelReadied;
+                if (TryClassicPadCast(player, readied, monsterSelected) || RefuseClassicCast(player, readied)) break;
+            }
             var cast = spell is null ? CreateCastRequest(target) : CreateCastRequest(target, spell,
                 ResolveVisibleCastTargetEntityId(target, player, spell.TargetingKind));
-            if (cast is not null) Queue(new Command { CastRequested = cast });
+            if (cast is not null && ClassicSpellInput) SendCast(player, cast);
+            else if (cast is not null) Queue(new Command { CastRequested = cast });
             break;
         }
     }

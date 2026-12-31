@@ -7,6 +7,8 @@ public enum DiabloPlayerItemLocation
     Belt,
     Equipment,
     Stash,
+    /** The server's cursor item, as the source of a move or an equip. */
+    Held,
 }
 
 public readonly record struct DiabloPlayerItemReference(

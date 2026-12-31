@@ -842,6 +842,7 @@ public sealed partial class DiabloSimulation
         player.RestoreNativeMana(snapshot.Mana, snapshot.ManaMaximum);
         player.RestoreNativeResourceBases(snapshot.NativeLifeBase, snapshot.NativeManaBase);
         player.FullyExploredLevelIds.UnionWith(snapshot.FullyExploredLevelIds ?? []);
+        player.RestoreMonsterKillCounts(snapshot.MonsterKillCounts);
         player.StatusEffects = snapshot.StatusEffects?.Select(effect => effect with { }).ToList() ?? [];
         player.StashOpen = snapshot.StashOpen;
         player.CurrentAction = snapshot.CurrentAction is null
@@ -908,6 +909,7 @@ public sealed partial class DiabloSimulation
             || snapshot.FullyExploredLevelIds is { } maps && (maps.Count > 256
                 || maps.Distinct().Count() != maps.Count
                 || maps.Any(levelId => levelId == 0 || !AuthoritativeLevelIdentityRules.IsRegularLevel(levelId)))
+            || !AuthoritativePlayerState.AreMonsterKillCountsValid(snapshot.MonsterKillCounts)
             || snapshot.BaseLifeMaximum < 0
             || snapshot.BaseManaMaximum < 0
             || (snapshot.ActiveStoreId is null && snapshot.ActiveStoreOpeningSequence != 0)
@@ -1080,6 +1082,7 @@ public sealed partial class DiabloSimulation
             && SequenceEqual(expected.MemorizedSpells, actual.MemorizedSpells)
             && expected.NativeLifeBase == actual.NativeLifeBase && expected.NativeManaBase == actual.NativeManaBase
             && SequenceEqual(expected.FullyExploredLevelIds ?? [], actual.FullyExploredLevelIds ?? [])
+            && SequenceEqual(expected.MonsterKillCounts ?? [], actual.MonsterKillCounts ?? [])
             && SequenceEqual(expected.VisitedLevelIds, actual.VisitedLevelIds)
             && SequenceEqual(expected.StatusEffects, actual.StatusEffects)
             && Equals(expected.HeldItem, actual.HeldItem)
@@ -1561,6 +1564,7 @@ public sealed partial class DiabloSimulation
             AbilityKind = player.AbilityKind,
             MemorizedSpells = player.MemorizedSpells.ToArray(),
             FullyExploredLevelIds = player.FullyExploredLevelIds.Count == 0 ? null : player.FullyExploredLevelIds.Order().ToArray(),
+            MonsterKillCounts = player.CaptureMonsterKillCounts(),
             StatusEffects = player.StatusEffects.ToArray(),
             FriendlyMode = player.FriendlyMode,
             FacingDirection = player.FacingDirection,

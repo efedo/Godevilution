@@ -34,13 +34,9 @@ public partial class HudPresentation
     private AuthoritativeSpellSource? nativeSelectedSpell;
     private (object Sources, string? Selected, int Page, uint Ability, bool Visible, bool Connected, string Palette,
         uint Level, uint CharacterLevel, int Mana, object? Equipment, object? Memorized, object? ZeroLevelMemorized,
-        bool SourcesVisible)? spellFrameKey;
+        bool SourcesVisible, object? Inspected)? spellFrameKey;
     private GameEvent? nativeLastDialogue;
     private ulong nativeEventEnd;
-    private static readonly uint[][] NativeSpellPages = [
-        [0, 1, 30, 31, 2, 34, 20], [32, 6, 33, 3, 7, 4, 8],
-        [10, 11, 29, 12, 15, 14, 13], [18, 21, 23, 24, 36, 35, 25],
-    ];
     internal event Action<AuthoritativeSpellSource>? NativeSpellReadied;
 
     private void InstallNativeHudPages()
@@ -65,7 +61,8 @@ public partial class HudPresentation
             var button = new Button { Name = $"NativeAllocate{attribute}", Flat = true, FocusMode = Control.FocusModeEnum.None,
                 TooltipText = Tip($"Increase {attribute}"), Disabled = true, Visible = false };
             Place(button, NativeHudGeometry.StatButtons[i]);
-            button.Pressed += () => AllocateAttributeRequested?.Invoke(attribute);
+            var index = i;
+            button.Pressed += () => AllocateNativeAttribute(attribute, index);
             button.ButtonDown += button.QueueRedraw;
             button.ButtonUp += button.QueueRedraw;
             var frame = 1 + i * 2;
@@ -103,6 +100,20 @@ public partial class HudPresentation
         BuildClassicText();
     }
 
+    /** ReleaseChrBtns: Shift spends every point the attribute can still take. */
+    private void AllocateNativeAttribute(PlayerAttribute attribute, int index)
+    {
+        if (ClassicInterface && Input.IsKeyPressed(Key.Shift) && currentPlayer is { } player) {
+            var points = NativeCharacterPanelText.SpendablePoints(player, index);
+            if (points > 0)
+                ClassicItemCommand?.Invoke(new Command {
+                    AllocateAttributeRequested = new AllocateAttributeRequested { Attribute = attribute, Amount = (uint)points },
+                });
+            return;
+        }
+        AllocateAttributeRequested?.Invoke(attribute);
+    }
+
     private VBoxContainer NativePageBody(int page)
         => sections.GetChild<ScrollContainer>(page).GetChild<VBoxContainer>(0);
 
@@ -112,6 +123,7 @@ public partial class HudPresentation
             Name = name, Size = new Vector2(NativeHudGeometry.SideWidth, NativeHudGeometry.SideHeight),
             Visible = false, ZIndex = 2, TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
         };
+        panel.GuiInput += input => HandleClassicSidePanelInput(panel, input);
         AddChild(panel);
         return panel;
     }
@@ -217,7 +229,8 @@ public partial class HudPresentation
     }
 
     private AuthoritativeSpellSource? NativeBookSource(int row)
-        => AuthoritativeSpellSourceSelector.GetSpellbookSource(currentPlayer, nativeSpellSources, NativeSpellPages[nativeSpellPage][row]);
+        => AuthoritativeSpellSourceSelector.GetSpellbookSource(SheetPlayer, InspectingPlayer ? inspectedSpellSources : nativeSpellSources,
+            NativeSpellbookDetails.PageSpell(nativeSpellPage, row));
 
     private void ObserveNativeSpellSources(IReadOnlyList<AuthoritativeSpellSource> sources, string? activeKey,
         AuthoritativeSpellSource? uncastable = null)
@@ -236,7 +249,7 @@ public partial class HudPresentation
             nativeSpellbook?.IsVisibleInTree() == true, currentClientConnected, nativePalette, currentPlayer?.LevelId ?? 0,
             currentPlayer?.CharacterLevel ?? 0, currentPlayer is { HasNativeMana: true } p ? p.NativeMana : currentPlayer?.Mana ?? 0,
             (object?)currentPlayer?.Equipment, (object?)currentPlayer?.MemorizedSpells,
-            (object?)currentPlayer?.ZeroLevelMemorizedSpells, spellSources.IsVisibleInTree());
+            (object?)currentPlayer?.ZeroLevelMemorizedSpells, spellSources.IsVisibleInTree(), (object?)inspected.Player);
         if (spellFrameKey == key) return;
         spellFrameKey = key;
         nativeSpellIcon = NativeSpellIcon(catalog, "data/spelicon", nativeSelectedSpell, spellbook: false);
@@ -257,18 +270,18 @@ public partial class HudPresentation
             var level = nativeSpellLevels[i];
             var power = nativeSpellPower[i];
             button.Visible = title.Visible = detail.Visible = level.Visible = power.Visible = source is not null;
-            if (source is null || currentPlayer is not { } player) {
+            if (source is null || SheetPlayer is not { } player) {
                 button.Disabled = true;
                 continue;
             }
-            button.Disabled = !currentClientConnected
+            button.Disabled = !currentClientConnected || InspectingPlayer
                 || source.Kind == CastSourceKind.MemorizedSpell && NativeSpellbookDetails.EffectiveLevel(source, player) == 0;
-            var info = catalog.SpellInfo(source.SpellId);
+            var info = catalog.SpellInfo(source);
             var lines = NativeSpellbookDetails.Describe(source, player, info);
             title.Text = NativeSpellbookDetails.Title(source);
             (detail.Text, level.Text, power.Text) = lines;
             nativeBookIcons[i] = NativeSpellIcon(catalog, "data/spelli2", source, spellbook: true);
-            nativeBookHighlighted[i] = source.Key == nativeSelectedSpell?.Key;
+            nativeBookHighlighted[i] = !InspectingPlayer && source.Key == nativeSelectedSpell?.Key;
             button.TooltipText = Tip(title.Text);
             button.QueueRedraw();
         }
@@ -278,14 +291,15 @@ public partial class HudPresentation
     private Texture2D? NativeSpellIcon(NativeUiCatalog catalog, string id, AuthoritativeSpellSource? source, bool spellbook)
     {
         if (!catalog.TryGetSheet(id, out var sheet)) return null;
-        var spellId = source?.SpellId ?? 0;
-        var color = NativeSpellIconPresentation.Color(source, currentPlayer, catalog.SpellInfo(spellId), spellbook);
-        return nativeUi!.Frame(id, NativeHudGeometry.SpellFrame(spellId, sheet.Frames.Count), nativePalette,
+        var color = NativeSpellIconPresentation.Color(source, spellbook ? SheetPlayer : currentPlayer, source is null ? null : catalog.SpellInfo(source), spellbook);
+        return nativeUi!.Frame(id, NativeSpellIconPresentation.Frame(source, sheet.Frames.Count), nativePalette,
             NativeUiSpellColor.Id(color));
     }
 
     private void ApplyNativeHudPages(Snapshot? snapshot, PlayerSnapshot? player, IReadOnlyList<GameEvent> events, ulong eventEnd)
     {
+        var local = player;
+        player = inspected.Player ?? player;
         if (nativeCharacterSheet?.IsVisibleInTree() == true) {
             nativeIdentity!.Text = player?.CharacterName ?? "";
             nativeClass!.Text = player?.CharacterClassId switch {
@@ -306,8 +320,10 @@ public partial class HudPresentation
             for (var i = 0; i < values.Length; i++) {
                 nativeStatValues[i * 2].Text = values[i]?.Base.ToString() ?? "";
                 nativeStatValues[i * 2 + 1].Text = values[i]?.Current.ToString() ?? "";
-                var available = currentClientConnected && player is { Life: > 0, StatPoints: > 0 };
+                var available = currentClientConnected && !InspectingPlayer && player is { Life: > 0, StatPoints: > 0 };
                 nativeStatButtons[i].Disabled = !available;
+                // DrawStatButtons: no button for an attribute at its class maximum. Debug shows all four.
+                if (ClassicInterface && available) available = NativeCharacterPanelText.SpendablePoints(player!, i) > 0;
                 nativeStatButtons[i].Visible = available;
             }
             if (player is not null) {
@@ -322,6 +338,7 @@ public partial class HudPresentation
             nativeCharacterSheet.QueueRedraw();
         }
         ApplyNativeInventoryEquipment(player);
+        player = local;
         if (nativeQuestLog?.IsVisibleInTree() == true)
             nativeQuestText!.Text = string.Join("\n\n", snapshot?.Quests.Where(quest => quest.Logged && !quest.Unavailable)
                 .OrderBy(quest => quest.Completed).ThenBy(quest => quest.LevelId).ThenBy(quest => quest.QuestId)
@@ -330,8 +347,10 @@ public partial class HudPresentation
         ValidateNativeGoldSplit(player);
         ApplyNativeSpellFrames();
         if (eventEnd == nativeEventEnd) return;
+        ShowClassicShrineCues(snapshot, player, events, eventEnd > nativeEventEnd ? eventEnd - nativeEventEnd : eventEnd);
         nativeEventEnd = eventEnd;
-        var latest = events.LastOrDefault(message => message.EventCase == GameEvent.EventOneofCase.Dialogue);
+        var latest = events.LastOrDefault(message => message.EventCase == GameEvent.EventOneofCase.Dialogue
+            && !(ClassicInterface && NativeShrineCues.IsCue(message.Dialogue, snapshot)));
         if (latest is null || ReferenceEquals(latest, nativeLastDialogue) || player is null) return;
         nativeLastDialogue = latest;
         nativeTalkText = AuthoritativeDialoguePresentation.Format(latest.Dialogue);

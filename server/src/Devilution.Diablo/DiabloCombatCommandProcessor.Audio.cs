@@ -12,10 +12,8 @@ public sealed partial class DiabloCombatCommandProcessor
         get => soundRandomReplayVersion;
         set {
             soundRandomReplayVersion = value;
-            var recorded = rules.GameVariant == DiabloGameVariant.Hellfire
-                || value is < DiabloSimulation.NativeSeededRollReplayVersion;
-            items = items?.WithRecordedSeededRolls(recorded);
-            monsterSpawnPlanner = monsterSpawnPlanner?.WithRecordedSeededRolls(recorded);
+            items = items?.WithItemRolls(rules.GameVariant, value);
+            monsterSpawnPlanner = monsterSpawnPlanner?.WithItemRolls(rules.GameVariant, value);
         }
     }
     private bool UsesNativeSeededRolls => rules.GameVariant == DiabloGameVariant.Diablo

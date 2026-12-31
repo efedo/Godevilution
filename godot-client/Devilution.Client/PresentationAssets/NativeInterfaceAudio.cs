@@ -90,6 +90,7 @@ internal static class NativeInterfaceAudio
             PlayerItemLocation.Belt => player.Belt.FirstOrDefault(item => item.Slot == reference.Slot)?.State,
             PlayerItemLocation.Equipment => player.Equipment.FirstOrDefault(item => item.Slot == reference.Slot)?.State,
             PlayerItemLocation.Stash => player.Stash.FirstOrDefault(item => item.Page == reference.Page && item.Cell == reference.Slot)?.Item?.State,
+            PlayerItemLocation.Held => player.HeldItem?.State,
             _ => null,
         };
         return reference.StableItemId == 0 || item?.StableItemId == reference.StableItemId ? item : null;

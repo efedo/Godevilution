@@ -234,8 +234,10 @@ public sealed partial class DiabloCombatCommandProcessor
             && target.ScavengerHealingTicks == 0) {
             return false;
         }
-        if (target.ScavengerHealingTicks == 0)
+        if (target.ScavengerHealingTicks == 0) {
+            LeavePack(target); // monsters.cpp ScavengerAi
             target.StartScavengerHealing(scavengerTuning.Value.HealingDurationTicks);
+        }
         // Initialized single-player targets retain the native InitMonster AI
         // seed as a marker that their global process stream is authoritative.
         // Zero-seed fixtures and legacy multiplayer snapshots keep the

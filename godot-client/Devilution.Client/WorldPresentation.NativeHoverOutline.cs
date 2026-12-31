@@ -54,45 +54,16 @@ public partial class WorldPresentation
         return new Color(r, g, b, a);
     }
 
+    /** The outline of one sprite frame, cut from the masks its atlas kept when it was bound; no texture is read back. */
     private ImageTexture? HoverMask(Texture2D texture, Rect2 source)
     {
-        var canvas = texture as CanvasTexture;
-        var diffuse = canvas is { DiffuseTexture: { } inner } ? inner : texture;
-        var id = diffuse.GetRid().Id;
+        var id = texture.GetRid().Id;
         var region = new Rect2I((Vector2I)source.Position, (Vector2I)source.Size);
         if (hoverMasks.TryGet(id, region.Position.X, region.Position.Y, region.Size.X, region.Size.Y, out var cached)) return cached;
-        if (!hoverMasks.HasAtlas(id) && !KeepHoverAtlas(id, diffuse, canvas?.SpecularTexture)) return null;
-        if (hoverMasks.Outline(id, region.Position.X, region.Position.Y, region.Size.X, region.Size.Y) is not { } outline) return null;
-        var pixels = new byte[outline.Length * 4];
-        for (var i = 0; i < outline.Length; i++)
-            if (outline[i] != 0) pixels[i * 4] = pixels[i * 4 + 1] = pixels[i * 4 + 2] = pixels[i * 4 + 3] = 255;
-        using var image = Image.CreateFromData(region.Size.X + 2, region.Size.Y + 2, false, Image.Format.Rgba8, pixels);
-        var mask = ImageTexture.CreateFromImage(image);
+        if (NativeWorldAtlasTexture.Opacity(texture)?.Outline(region.Position.X, region.Position.Y, region.Size.X, region.Size.Y)
+            is not { } outline) return null;
+        var mask = NativeWorldAtlasTexture.OutlineTexture(outline, region.Size.X, region.Size.Y);
         hoverMasks.Add(id, region.Position.X, region.Position.Y, region.Size.X, region.Size.Y, mask);
         return mask;
-    }
-
-    /** Reads the atlas back once, keeps its visibility bytes and drops the images (index 0 is skipped when known). */
-    private bool KeepHoverAtlas(ulong id, Texture2D diffuse, Texture2D? indexTexture)
-    {
-        using var atlas = diffuse.GetImage();
-        if (atlas is null) return false;
-        if (atlas.IsCompressed()) atlas.Decompress();
-        atlas.Convert(Image.Format.Rgba8);
-        var size = atlas.GetSize();
-        var rgba = atlas.GetData();
-        var alpha = new byte[size.X * size.Y];
-        for (var i = 0; i < alpha.Length; i++) alpha[i] = rgba[i * 4 + 3];
-        byte[] indices = [];
-        if (indexTexture?.GetImage() is { } indexImage) {
-            using (indexImage) {
-                if (indexImage.GetSize() == size) {
-                    indexImage.Convert(Image.Format.R8);
-                    indices = indexImage.GetData();
-                }
-            }
-        }
-        hoverMasks.SetAtlas(id, size.X, size.Y, alpha, indices);
-        return true;
     }
 }

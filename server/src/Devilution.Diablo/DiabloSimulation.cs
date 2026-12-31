@@ -367,9 +367,8 @@ public sealed class DiabloSimulationFactory : IDiabloCohortSimulationFactory
                     options.MonsterTypes);
             }
         }
-        var recordedItemRolls = DiabloSimulation.UsesRecordedItemRolls(combatRules.GameVariant, options.ReplayRulesVersion);
-        var items = options.Items?.WithRecordedSeededRolls(recordedItemRolls);
-        var spawnPlanner = options.MonsterSpawnPlanner?.WithRecordedSeededRolls(recordedItemRolls);
+        var items = options.Items?.WithItemRolls(combatRules.GameVariant, options.ReplayRulesVersion);
+        var spawnPlanner = options.MonsterSpawnPlanner?.WithItemRolls(combatRules.GameVariant, options.ReplayRulesVersion);
         var random = new DeterministicLegacyRandom(options.RandomSeed);
         var playerDamage = new AuthoritativePlayerDamageResolver(spells);
         var worldCommands = new DiabloWorldCommandProcessor(

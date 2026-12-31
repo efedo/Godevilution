@@ -128,7 +128,9 @@ internal sealed class NativeTownerAssets
                 textures.Clear(); opacity.Clear();
                 return false;
             }
-            textures.Add(atlas.Id, ImageTexture.CreateFromImage(image));
+            var texture = ImageTexture.CreateFromImage(image);
+            NativeWorldAtlasTexture.KeepMask(texture, image, bytes);
+            textures.Add(atlas.Id, texture);
             loadedPaths.Add(path);
         }
         return true;

@@ -28,6 +28,7 @@ public partial class HudPresentation
             StripTooltips(this);
         } else {
             RestoreTooltips(this);
+            nativeMap.ResetType();
             sessionWarning.Visible = sessionWarning.Text.Length != 0;
         }
         InvalidateTooltipGates();

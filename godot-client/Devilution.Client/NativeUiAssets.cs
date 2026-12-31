@@ -65,6 +65,29 @@ internal sealed partial class NativeUiAssets
         return true;
     }
 
+    private (string Id, int Width, int Height, byte[] Pixels)? indexed;
+
+    /** The palette index of a sheet pixel in frame 0's coordinates; null where it is transparent. Keeps one sheet. */
+    public Func<int, int, byte?>? SheetIndices(string id)
+    {
+        if (pack is null || !pack.Catalog.TryGetSheet(id, out var sheet) || sheet.Frames.Count == 0) return null;
+        if (indexed?.Id != id) {
+            try {
+                indexed = (id, sheet.Atlas.Width, sheet.Atlas.Height, pack.LoadIndices(id));
+            } catch (InvalidDataException exception) {
+                Diagnostic = exception.Message;
+                return null;
+            }
+        }
+        var (_, stride, _, pixels) = indexed!.Value;
+        var cell = sheet.Frames[0];
+        return (x, y) => {
+            if ((uint)x >= (uint)cell.Width || (uint)y >= (uint)cell.Height) return null;
+            var at = ((cell.Y + y) * stride + cell.X + x) * 2;
+            return pixels[at + 1] == 0 ? null : pixels[at];
+        };
+    }
+
     /** Drop cached palette variants when leaving a screen or level. */
     public void ClearTextures() => textures.Clear();
 }

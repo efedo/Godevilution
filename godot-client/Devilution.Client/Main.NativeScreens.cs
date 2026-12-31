@@ -147,8 +147,10 @@ public partial class Main
             hud?.HideLegacyRestartPrompt();
             OpenClassicDeathMenu(cues.Death);
 
-            if (!screens.HasMovies) return;
-            if (client?.IsConnected == true && !screens.IsPlayingMovie && betrayerMovieCue.TryTake())
+            // Without the movie pack the Classic ending still saves and goes to the main menu, as play_movie skips a
+            // missing file; Debug keeps its victory banner.
+            if (!screens.HasMovies && !ClassicInterface) return;
+            if (client?.IsConnected == true && screens.HasMovies && !screens.IsPlayingMovie && betrayerMovieCue.TryTake())
                 betrayerMovie = PlayMovie(NativeMovie.Fprst3, fadeWorld: true);
         }
 
@@ -198,9 +200,7 @@ public partial class Main
         OpenGameMenu();
     }
 
+    /** DoEnding, then the end of StartGame: the main menu follows once the movies are over or could not be played. */
     private void StartNativeEnding(NativeScreenPresentation screens, NativeMovieStep[] program)
-    {
-        var playback = screens.Play(program);
-        if (screens.IsPlayingMovie) endingMovies = playback;
-    }
+        => endingMovies = screens.Play(program);
 }

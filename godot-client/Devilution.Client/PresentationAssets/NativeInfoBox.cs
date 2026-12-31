@@ -185,8 +185,8 @@ internal static class NativeInfoBox
         }
         var isOil = misc is >= MiscUseFirst and <= MiscUseLast || misc is > MiscOilFirst and < MiscOilLast
             || misc is > MiscRuneFirst and < MiscRuneLast || misc == MiscArenaPot;
-        var castOnTarget = misc == MiscScrollT && item.SpellId != SpellFlash
-            || misc == MiscScroll && item.SpellId is SpellTownPortal or SpellIdentify;
+        var castOnTarget = misc == MiscScrollT && NativeSpellIds.ToNative(item) != SpellFlash
+            || misc == MiscScroll && NativeSpellIds.ToNative(item) is SpellTownPortal or SpellIdentify;
         if (misc == MiscMapOfDoom) {
             lines.Add("Right-click to view");
         } else if (isOil) {
@@ -249,7 +249,7 @@ internal static class NativeInfoBox
             : "spell levels unchanged (?)",
         15 => "Extra charges",
         66 => F(item.MaxCharges == 1 ? "{0} {1} charge" : "{0} {1} charges", item.MaxCharges,
-            NativeInfoBoxNames.At(NativeInfoBoxNames.Spells, item.SpellId)),
+            NativeInfoBoxNames.At(NativeInfoBoxNames.Spells, NativeSpellIds.ToNative(item))),
         16 => Range("Fire hit damage: {0}", item.FireMinDamage, item.FireMaxDamage),
         17 => Range("Lightning hit damage: {0}", item.LightningMinDamage, item.LightningMaxDamage),
         19 or 20 => F("{0} to strength", Signed(item.PlusStrength)),
@@ -348,14 +348,18 @@ internal static class NativeInfoBox
     }
 
     /**
-     * DrawInfoBox for a dungeon monster. Uniques add PrintUniqueHistory; other monsters need the
-     * per-type kill counts of PrintMonstHistory, which the snapshot does not carry, so they show the name only.
-     * Snapshot resistances are percentages: 75 resists and 100 is immune.
+     * DrawInfoBox for a dungeon monster. Uniques add PrintUniqueHistory; other monsters add PrintMonstHistory from the
+     * player's kill counts, or the name alone without a player whose host keeps them. Snapshot resistances are percentages: 75 resists and 100 is immune.
      */
-    internal static NativeInfoBoxText Monster(MonsterSnapshot monster, bool showMonsterType)
+    internal static NativeInfoBoxText Monster(MonsterSnapshot monster, bool showMonsterType, PlayerSnapshot? player = null,
+        GameDifficulty difficulty = GameDifficulty.Normal, bool multiplayer = false)
     {
         var name = MonsterName(monster);
-        if (!monster.IsUnique && !monster.HasNativeUniqueType) return NativeInfoBoxText.Of(name);
+        if (!monster.IsUnique && !monster.HasNativeUniqueType)
+            return !monster.HasNativeMonsterType || player is null ? NativeInfoBoxText.Of(name) : new(name, NativeUiFlags.ColorWhite,
+                NativeMonsterHistory.Lines(monster.NativeMonsterType,
+                    player.MonsterKillCounts.FirstOrDefault(count => count.MonsterType == monster.NativeMonsterType)?.Kills ?? 0,
+                    showMonsterType ? NativeHudPreferences.MonsterClass(monster) : null, difficulty, multiplayer));
         var lines = new List<string>();
         if (showMonsterType) lines.Add(F("Type: {0}", NativeHudPreferences.MonsterClass(monster)));
         int[] resistances = [monster.MagicResistance, monster.FireResistance, monster.LightningResistance];

@@ -40,6 +40,38 @@ internal static class NativeMenuAnimation
         => ((boxWidth == 0 ? NativeMenuCanvasLayout.Width : boxWidth) - spriteWidth) / 2;
 }
 
+/**
+ * StartUiFadeIn and UiUpdateFadePalette: a menu screen whose background art is loaded comes up from black. Loading is
+ * LoadBackgroundArt or UiLoadBlackBackground, so a further step on the same background does not fade again.
+ */
+internal sealed class NativeMenuFade
+{
+    private string? background;
+    private bool restart = true;
+    private ulong start;
+
+    /** A screen opened over the given background sheet; empty for the black background of a dialog. */
+    public void Open(string sheet)
+    {
+        if (background == sheet) return;
+        background = sheet;
+        restart = true;
+    }
+
+    /** The menu was closed or covered, so its next frame loads the background again. */
+    public void Restart() => restart = true;
+
+    /** The black share over the screen in 1/256 steps: 256 on the first frame, 0 once faded in. */
+    public int Darkness(ulong ticks)
+    {
+        if (restart) {
+            restart = false;
+            start = ticks;
+        }
+        return 256 - NativeMenuAnimation.FadeValue(start, ticks);
+    }
+}
+
 /** gmenu_draw: the multi-frame logo advances once more than 25 ms have passed since the last advance. */
 internal sealed class NativeGameMenuLogoClock
 {

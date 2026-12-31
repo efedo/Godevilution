@@ -50,6 +50,44 @@ internal static class DiabloGoldInventory
             && sum - truncatedPhysicalMinimum < checked((uint)rules.DeathGoldDivisor);
     }
 
+    /** Native inventory.cpp CalculateGold: the sum of the backpack piles. */
+    public static uint PileTotal(AuthoritativePlayerState player, AuthoritativeCombatRules rules, AuthoritativeItemCatalog? items = null)
+        => player.Inventory.Where(item => HasGoldIdentity(item.State, rules, items ?? player.Items))
+            .Aggregate(0U, (sum, item) => checked(sum + item.Price));
+
+    /**
+     * Makes the wallet the sum of the piles before a gold operation, as native keeps it. Hosts before log version 13 let
+     * them drift apart: stash transfers and dropped piles changed only one side, and halving an odd total on death kept
+     * the extra coin in a pile. The larger amount stays, because either could already be spent or dropped: unlisted
+     * piles count again, and wallet gold without piles becomes piles, then stash gold when the backpack is full.
+     * Only native item content always has piles; an authored wallet may have none and is left alone.
+     */
+    public static void SettleWallet(
+        AuthoritativePlayerState player,
+        AuthoritativeCombatRules rules,
+        Func<uint> allocateItemSeed,
+        AuthoritativeItemCatalog? items)
+    {
+        if (items?.NativeGoldStackMetadata is null || !player.GoldTopologyEnabled || player.InventoryGrid.Count != 40)
+            return;
+        for (var index = 0; index < player.Inventory.Count; index++)
+            if (HasGoldIdentity(player.Inventory[index].State, rules, items)
+                && (!IsValidStack(player.Inventory[index], rules, items) || InventoryGridLayout.FindAnchor(player.InventoryGrid, index) < 0))
+                return;
+        var total = PileTotal(player, rules, items);
+        if (player.Gold > total) {
+            var missing = player.Gold - total;
+            var placed = Math.Min(missing, Capacity(player, rules, items, out var emptyCells));
+            var stashed = checked((uint)(missing - placed));
+            if ((ulong)player.StashGold + stashed > int.MaxValue)
+                return;
+            PlacePiles(player, checked((uint)placed), rules, allocateItemSeed, items, emptyCells);
+            player.StashGold += stashed;
+            total += checked((uint)placed);
+        }
+        player.Gold = total;
+    }
+
     public static bool HasGoldIdentity(
         AuthoritativeItemState state,
         AuthoritativeCombatRules rules,
@@ -166,22 +204,41 @@ internal static class DiabloGoldInventory
             return false;
         }
 
+        var capacity = Capacity(player, rules, items, out var emptyCells);
+        if (requireFullCapacity && value > capacity)
+            return false;
+
+        var accepted = checked((uint)Math.Min((ulong)value, capacity));
+        PlacePiles(player, accepted, rules, allocateItemSeed, items, emptyCells);
+        remainder = value - accepted;
+        player.Gold = recalculateWalletFromTopology
+            ? checked(topologyTotal + accepted)
+            : checked(player.Gold + accepted);
+        return true;
+    }
+
+    private static ulong Capacity(AuthoritativePlayerState player, AuthoritativeCombatRules rules,
+        AuthoritativeItemCatalog? items, out int[] emptyCells)
+    {
         var maximumStack = checked((uint)rules.DeathGoldMaximumStack);
         var capacity = 0UL;
         foreach (var candidate in player.Inventory) {
             if (IsValidStack(candidate, rules, items ?? player.Items))
                 capacity += maximumStack - candidate.Price;
         }
-        var emptyCells = EnumerateNativePlacementCells(player.InventoryGrid)
+        emptyCells = EnumerateNativePlacementCells(player.InventoryGrid)
             .Where(cell => player.InventoryGrid[cell] == -1)
             .Take(Math.Max(0, 40 - player.Inventory.Count))
             .ToArray();
-        capacity += checked((ulong)emptyCells.Length * maximumStack);
-        if (requireFullCapacity && value > capacity)
-            return false;
+        return capacity + checked((ulong)emptyCells.Length * maximumStack);
+    }
 
-        var accepted = checked((uint)Math.Min((ulong)value, capacity));
-        var remainingToPlace = accepted;
+    /** Native AddGoldToInventory for an amount that is known to fit. */
+    private static void PlacePiles(AuthoritativePlayerState player, uint amount, AuthoritativeCombatRules rules,
+        Func<uint> allocateItemSeed, AuthoritativeItemCatalog? items, int[] emptyCells)
+    {
+        var maximumStack = checked((uint)rules.DeathGoldMaximumStack);
+        var remainingToPlace = amount;
         for (var index = 0; index < player.Inventory.Count && remainingToPlace > 0; index++) {
             var candidate = player.Inventory[index];
             if (!IsValidStack(candidate, rules, items ?? player.Items)
@@ -217,11 +274,6 @@ internal static class DiabloGoldInventory
 
         if (remainingToPlace != 0)
             throw new InvalidOperationException("Validated Gold capacity could not accept the addition.");
-        remainder = value - accepted;
-        player.Gold = recalculateWalletFromTopology
-            ? checked(topologyTotal + accepted)
-            : checked(player.Gold + accepted);
-        return true;
     }
 
     public static bool IsValidStack(

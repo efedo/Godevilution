@@ -20,7 +20,7 @@ public sealed partial class Snapshot
         playerRoster_ = new();
         if (other.playerRoster_.Count != 0) playerRoster_.AddRange(other.playerRoster_);
         else foreach (var player in players_)
-            playerRoster_.Add(new PlayerRosterEntry { EntityId = player.EntityId, LevelId = player.LevelId });
+            playerRoster_.Add(new PlayerRosterEntry { EntityId = player.EntityId, LevelId = player.LevelId, CharacterName = player.CharacterName });
         players_ = AtLevel(players_, level, static value => value.LevelId);
         monsters_ = AtLevel(monsters_, level, static value => value.LevelId);
         worldItems_ = AtLevel(worldItems_, level, static value => value.LevelId);

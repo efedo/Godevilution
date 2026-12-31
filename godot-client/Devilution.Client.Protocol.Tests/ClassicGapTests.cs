@@ -16,17 +16,59 @@ public sealed class ClassicGapTests
         => NativeTriggerHover.ResolveTarget(level, (px, py) => px == x && py == y ? piece : 0, triggers, portals ?? [], x, y);
 
     [Fact]
-    public void HeroListFollowsSaveSlotOrder()
+    public void ANewHeroTakesTheSlotADeletedOneLeft()
     {
-        var root = Directory.CreateTempSubdirectory("c5a-slots-").FullName;
+        var root = Directory.CreateTempSubdirectory("cg-slots-").FullName;
+        try {
+            var roster = new LocalHeroRoster(root);
+            string[] Names(GameMode mode = GameMode.SinglePlayer) => new LocalHeroRoster(root).ListByNativeSlot(mode).Select(hero => hero.Name).ToArray();
+            var born = roster.Create("Born", 0, GameMode.SinglePlayer);
+            var aidan = roster.Create("Aidan", 1, GameMode.SinglePlayer);
+            roster.Create("Cathan", 2, GameMode.SinglePlayer);
+            roster.Create("Other", 0, GameMode.Multiplayer);
+            // selhero_Init shows the highest save number first.
+            Assert.Equal(["Cathan", "Aidan", "Born"], Names());
+
+            roster.Delete(aidan);
+            Assert.Equal(["Cathan", "Born"], Names());
+            roster.Create("Vane", 0, GameMode.SinglePlayer);
+            Assert.Equal(["Cathan", "Vane", "Born"], Names());
+            // Two free slots: the lowest number goes first.
+            roster.Delete(born);
+            roster.Delete(roster.List(GameMode.SinglePlayer).Single(hero => hero.Name == "Vane"));
+            roster.Create("Halbu", 0, GameMode.SinglePlayer);
+            roster.Create("Lenalas", 0, GameMode.SinglePlayer);
+            roster.Create("Rothat", 0, GameMode.SinglePlayer);
+            Assert.Equal(["Rothat", "Cathan", "Lenalas", "Halbu"], Names());
+            // Single and multiplayer heroes have their own numbers.
+            Assert.Equal(["Other"], Names(GameMode.Multiplayer));
+        } finally {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("not json")]
+    [InlineData("{}")]
+    public void ARosterWithoutSlotNumbersKeepsItsCreationOrder(string? sideFile)
+    {
+        var root = Directory.CreateTempSubdirectory("cg-old-slots-").FullName;
         try {
             var roster = new LocalHeroRoster(root);
             roster.Create("Born", 0, GameMode.SinglePlayer);
-            roster.Create("Aidan", 1, GameMode.SinglePlayer);
+            var aidan = roster.Create("Aidan", 1, GameMode.SinglePlayer);
             roster.Create("Cathan", 2, GameMode.SinglePlayer);
-            Assert.Equal(["Born", "Aidan", "Cathan"],
-                NativeHeroSelection.SlotOrder(roster.ListNewestFirst(GameMode.SinglePlayer)).Select(hero => hero.Name));
-            Assert.Empty(NativeHeroSelection.SlotOrder(roster.ListNewestFirst(GameMode.Multiplayer)));
+            var bytes = File.ReadAllBytes(Path.Combine(root, "heroes.json"));
+            var slots = Path.Combine(root, "hero-slots.json");
+            if (sideFile is null) File.Delete(slots);
+            else File.WriteAllText(slots, sideFile);
+            Assert.Equal(["Cathan", "Aidan", "Born"], roster.ListByNativeSlot(GameMode.SinglePlayer).Select(hero => hero.Name));
+            Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(root, "heroes.json")));
+            // Deleting numbers the older roster first, so the gap is known.
+            roster.Delete(aidan);
+            roster.Create("Vane", 0, GameMode.SinglePlayer);
+            Assert.Equal(["Cathan", "Vane", "Born"], roster.ListByNativeSlot(GameMode.SinglePlayer).Select(hero => hero.Name));
         } finally {
             Directory.Delete(root, recursive: true);
         }

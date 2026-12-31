@@ -40,10 +40,18 @@ public partial class HudPresentation
 
     private void HandleNativeInventoryPointer(Button control, int cell, InputEvent input)
     {
-        if (input is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } || ClassicCursorActive
+        if (input is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } || ClassicCursorActive || InspectingPlayer
             || !currentClientConnected || currentPlayer is not { Life: > 0, HeldItem: null } player
             || cell < 0 || cell >= inventoryLayout.Occupants.Count) return;
         var index = inventoryLayout.Occupants[cell];
+        if (ClassicInterface) {
+            var used = index >= 0 && index < player.Inventory.Count ? player.Inventory[index] : null;
+            ClassicPanelRightClick(used?.State is null ? null : new PlayerItemReference {
+                Location = PlayerItemLocation.Inventory, Slot = (uint)index, StableItemId = used.State.StableItemId,
+            }, used?.ItemSeed ?? 0, used?.State);
+            control.AcceptEvent();
+            return;
+        }
         if (index < 0 || index >= player.Inventory.Count || player.Inventory[index].State is not { } item) return;
         var reference = new PlayerItemReference { Location = PlayerItemLocation.Inventory, Slot = (uint)index, StableItemId = item.StableItemId };
         if (HandleNativeItemUse(reference, player.Inventory[index].ItemSeed, item))
@@ -52,12 +60,24 @@ public partial class HudPresentation
 
     private void HandleNativeBeltPointer(Button control, InputEvent input)
     {
-        if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } && !ClassicCursorActive
-            && UseNativeBeltSlot((uint)combatBeltQuickUseButtons.IndexOf(control))) control.AcceptEvent();
+        if (input is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } || ClassicCursorActive) return;
+        if (ClassicInterface) {
+            var slot = (uint)combatBeltQuickUseButtons.IndexOf(control);
+            var used = CanInteractWithBelt(slot) ? currentPlayer?.Belt.FirstOrDefault(entry => entry.Slot == slot) : null;
+            ClassicPanelRightClick(used?.State is null ? null : new PlayerItemReference {
+                Location = PlayerItemLocation.Belt, Slot = slot, StableItemId = used.State.StableItemId,
+            }, used?.ItemSeed ?? 0, used?.State, mainPanel: true);
+            control.AcceptEvent();
+            return;
+        }
+        if (UseNativeBeltSlot((uint)combatBeltQuickUseButtons.IndexOf(control))) control.AcceptEvent();
     }
 
     private bool HandleNativeItemUse(PlayerItemReference reference, uint seed, ItemStateSnapshot item)
     {
+        // UseInvItem does nothing unless the cursor is the hand.
+        if (ClassicInterface && (NativeOwnedItemTargeting || SpellCursorArmed?.Invoke() == true)) return true;
+        if (RefuseClassicItemUse(item)) return true;
         if (ItemPresentationStyle.Resolve(item) == Protocol.ItemPresentationKind.Gold && item.Value > 0 && nativeGoldSplit is not null) {
             nativeGoldItem = reference;
             nativeGoldIdentity = (seed, item.CreateInfo, item.Value);
@@ -70,6 +90,7 @@ public partial class HudPresentation
             return true;
         }
         if (BeginNativeIdentify(reference, seed, item) || BeginNativeOil(reference, item.ItemActionKind)) return true;
+        if (UseScrollRequested?.Invoke(reference, item) == true) return true;
         if (AuthoritativeItemActionRules.IsTargetlessConsumable(item.ItemActionKind)) {
             UseConsumableRequested?.Invoke(reference);
             return true;

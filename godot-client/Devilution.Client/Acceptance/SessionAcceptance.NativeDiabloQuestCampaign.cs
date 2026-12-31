@@ -100,8 +100,9 @@ public partial class SessionAcceptance
             await Until(() => main.ObservedDiabloEnding is not null,
                 "The native ending did not archive victory and admit the movie program.", 100);
             var movies = main.ObservedDiabloEnding!.Select(step => step.Id.ToString());
-            Require(movies.SequenceEqual(new[] { "Diabvic2", "Diabend", "Loopdend" }),
-                "The archived Warrior victory did not queue its class ending and credits.");
+            var classMovie = Hero().CharacterClassId switch { 0 => "Diabvic2", 1 => "Diabvic3", 2 => "Diabvic1", _ => "" };
+            Require(movies.SequenceEqual(new[] { classMovie, "Diabend", "Loopdend" }),
+                "The archived victory did not queue its class ending and credits.");
             if (windowed) playback = await CaptureNativeEndingAsync(main, directory);
         } else {
             Require(main.ObservedDiabloEnding is null,

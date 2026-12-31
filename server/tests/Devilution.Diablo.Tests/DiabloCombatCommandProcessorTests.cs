@@ -8782,6 +8782,26 @@ public sealed class DiabloCombatCommandProcessorTests
         Assert.Same(player, Assert.Single(deliveries).Recipient);
     }
 
+    /** Native DeadItem discards an item with nowhere to land; from log version 13 it stays on the cursor. */
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(12u, false)]
+    public void ADeathWithNoFreeTileKeepsTheHeldItem(uint? replayVersion, bool kept)
+    {
+        var monster = new AuthoritativeCombatTarget(9, 1, 0, 10, levelId: 0, attackDamage: 3, aggroRange: 5);
+        var world = new DiabloWorldState(combatTargets: [monster], fallbackWidth: 2, fallbackHeight: 1);
+        var processor = CreateProcessor(world);
+        processor.SoundRandomReplayVersion = replayVersion;
+        var held = new OwnedStoreItem(0, 0, 91, 25, 13, AuthoritativeItemState.Empty with { ItemType = 1, StatFlag = true });
+        var player = CreatePlayer(life: 2, lifeMaximum: 20, entityId: 7, heldItem: held);
+
+        processor.AdvanceTick(1, [player]);
+
+        Assert.Equal(DiabloPlayerCombatMode.Death, player.CombatMode);
+        Assert.Empty(world.WorldItems);
+        Assert.Equal(kept ? held : null, player.HeldItem);
+    }
+
     [Fact]
     public void MultiplayerSuppressionKeepsGoldButStillDropsTheHeldItem()
     {

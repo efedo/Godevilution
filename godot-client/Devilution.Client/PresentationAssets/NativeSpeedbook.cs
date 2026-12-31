@@ -3,7 +3,7 @@ using Devilution.Protocol.V1;
 
 namespace Devilution.Client.PresentationAssets;
 
-/** One speedbook icon. (X, Y) is the bottom-left ClxDraw anchor in main-panel coordinates. */
+/** One speedbook icon, with its native SpellID. (X, Y) is the bottom-left ClxDraw anchor in main-panel coordinates. */
 internal readonly record struct NativeSpeedbookItem(int X, int Y, NativeSpellColor Type, uint SpellId, bool Selected)
 {
     internal NativeUiRect Hover => new(X, Y - NativeSpeedbook.IconSize, NativeSpeedbook.IconSize, NativeSpeedbook.IconSize);
@@ -91,34 +91,43 @@ internal static class NativeSpeedbook
 
     /**
      * _pAblSpells, _pMemSpells, _pScrlSpells and _pISpells from the projected player: the class skill, every known
-     * spell (level 0 included), and the scroll and staff sources the player can cast from.
+     * spell (level 0 included), and the scroll and staff sources the player can cast from. The bits are native SpellIDs.
      */
     internal static void Masks(PlayerSnapshot? player, IReadOnlyList<AuthoritativeSpellSource> sources, Span<ulong> masks)
     {
         masks[..TypeCount].Clear();
         if (player is null) return;
-        masks[(int)NativeSpellColor.Skill] = Bit(player.AbilitySpellId);
-        foreach (var spell in player.MemorizedSpells) masks[(int)NativeSpellColor.Spell] |= Bit(spell.SpellId);
-        foreach (var spell in player.ZeroLevelMemorizedSpells) masks[(int)NativeSpellColor.Spell] |= Bit(spell.SpellId);
+        masks[(int)NativeSpellColor.Skill] = Bit(NativeSpellIds.ToNative(player.AbilitySpellId, CastSourceKind.Ability));
+        for (var i = 0; i < player.MemorizedSpells.Count; i++)
+            masks[(int)NativeSpellColor.Spell] |= Bit(NativeSpellIds.ToNative(player.MemorizedSpells[i].SpellId));
+        for (var i = 0; i < player.ZeroLevelMemorizedSpells.Count; i++)
+            masks[(int)NativeSpellColor.Spell] |= Bit(NativeSpellIds.ToNative(player.ZeroLevelMemorizedSpells[i].SpellId));
         for (var i = 0; i < sources.Count; i++) {
             var source = sources[i];
             if (source.Kind is CastSourceKind.ConsumableItem or CastSourceKind.ChargedItem)
-                masks[(int)Type(source.Kind)] |= Bit(source.SpellId);
+                masks[(int)Type(source.Kind)] |= Bit(NativeSpellIds.ToNative(source));
         }
     }
 
-    /** Player::GetSpellLevel: the known level plus the spell levels of usable equipment, never below 0. */
+    /** By host spell ID. Player::GetSpellLevel: the known level plus the spell levels of usable equipment, never below 0. */
     internal static long SpellLevel(PlayerSnapshot player, uint spellId)
     {
-        long level = 0;
-        foreach (var spell in player.MemorizedSpells.Concat(player.ZeroLevelMemorizedSpells)) {
-            if (spell.SpellId != spellId) continue;
-            level = spell.Level;
-            break;
-        }
-        foreach (var slot in player.Equipment)
-            if (NativeSpellbookDetails.IsUsableEquipment(slot.State)) level += slot.State.SpellLevelAdd;
+        // Indexed loops: the open speedbook asks for every spell icon in every frame, and enumerators would allocate.
+        if (!TryLevel(player.MemorizedSpells, spellId, out var level)) TryLevel(player.ZeroLevelMemorizedSpells, spellId, out level);
+        for (var i = 0; i < player.Equipment.Count; i++)
+            if (NativeSpellbookDetails.IsUsableEquipment(player.Equipment[i].State)) level += player.Equipment[i].State.SpellLevelAdd;
         return Math.Max(0, level);
+    }
+
+    private static bool TryLevel(Google.Protobuf.Collections.RepeatedField<PlayerSpellLevelSnapshot> spells, uint spellId, out long level)
+    {
+        for (var i = 0; i < spells.Count; i++)
+            if (spells[i].SpellId == spellId) {
+                level = spells[i].Level;
+                return true;
+            }
+        level = 0;
+        return false;
     }
 
     /** GetSpellListItems. The mouse position selects at most one icon. */
@@ -220,9 +229,23 @@ internal static class NativeSpeedbook
         y -= IconSize;
     }
 
-    /** GetSpellListSelection: the class skill is always readied as a skill. */
+    /** GetSpellListSelection: the class skill (a host ID) is always readied as a skill. */
     internal static NativeSpellColor SelectionType(NativeSpeedbookItem item, uint abilitySpellId)
-        => item.SpellId == abilitySpellId ? NativeSpellColor.Skill : item.Type;
+        => item.SpellId == NativeSpellIds.ToNative(abilitySpellId, CastSourceKind.Ability) ? NativeSpellColor.Skill : item.Type;
+
+    /** The hovered icon as the host's spell ID and source kind, which cast sources and quick spells hold; null without one. */
+    internal static (uint SpellId, CastSourceKind Kind)? Selection(IReadOnlyList<NativeSpeedbookItem> items, uint abilitySpellId)
+    {
+        for (var i = 0; i < items.Count; i++)
+            if (items[i].Selected) {
+                var kind = Kind(SelectionType(items[i], abilitySpellId));
+                return (HostSpell(items[i], kind), kind);
+            }
+        return null;
+    }
+
+    internal static uint HostSpell(NativeSpeedbookItem item) => HostSpell(item, Kind(item.Type));
+    private static uint HostSpell(NativeSpeedbookItem item, CastSourceKind kind) => NativeSpellIds.ToHost(item.SpellId, kind);
 
     /** DrawSpellList's SetSpellTrans choice: grey in town when the spell is not allowed there, and for level 0 spells. */
     internal static NativeSpellColor Trans(NativeSpellColor type, bool inTown, bool townAllowed, long spellLevel)

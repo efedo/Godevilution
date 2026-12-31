@@ -1,3 +1,4 @@
+using Devilution.Client.PresentationAssets;
 using Devilution.Client.Protocol;
 using Godot;
 
@@ -16,6 +17,10 @@ internal sealed partial class NativeMenuScreenPresentation : CanvasLayer
     private RichTextLabel helpText = null!;
     private Button back = null!;
     private NativeMenuScreen screen;
+    /** The title, credits and support screens come up from black (UiFadeIn) while this is true. */
+    internal Func<bool>? FadesIn { get; set; }
+    private ColorRect fadeCover = null!;
+    private NativeMenuFade? fade;
     private double elapsed;
 
     public override void _Ready()
@@ -49,6 +54,9 @@ internal sealed partial class NativeMenuScreenPresentation : CanvasLayer
         back = new Button { Text = "Back" };
         content.AddChild(back);
         back.Pressed += Hide;
+        fadeCover = new ColorRect { Color = Colors.Black, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+        AddChild(fadeCover);
+        fadeCover.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         Hide();
     }
 
@@ -70,9 +78,19 @@ internal sealed partial class NativeMenuScreenPresentation : CanvasLayer
         if (logo.Visible) SetTitleFrame(0);
         if (creditViewport.Visible) FillCredits(page, sheet + ".pcx");
         if (help.Visible) FillHelp(currentBindings);
+        fade = page != NativeMenuScreen.Help && FadesIn?.Invoke() == true ? new NativeMenuFade() : null;
+        ApplyFade();
         Show();
         if (help.Visible) back.GrabFocus();
         Layout();
+    }
+
+    private void ApplyFade()
+    {
+        var darkness = fade?.Darkness(Time.GetTicksMsec()) ?? 0;
+        fadeCover.Visible = darkness > 0;
+        if (darkness > 0) fadeCover.Color = new Color(0, 0, 0, darkness / 256f);
+        else fade = null;
     }
 
     private void FillCredits(NativeMenuScreen page, string palette)
@@ -121,6 +139,7 @@ internal sealed partial class NativeMenuScreenPresentation : CanvasLayer
     {
         if (!Visible) return;
         elapsed += delta;
+        ApplyFade();
         if (screen == NativeMenuScreen.Title) {
             if (elapsed >= NativeMenuScreenRules.TitleSeconds) { Hide(); return; }
             SetTitleFrame(NativeMenuScreenRules.TitleLogoFrame(Time.GetTicksMsec()));

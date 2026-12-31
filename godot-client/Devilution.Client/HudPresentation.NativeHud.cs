@@ -346,6 +346,7 @@ public partial class HudPresentation
             nativeDialogue?.QueueRedraw();
             nativeTownStore?.QueueRedraw();
             nativeInventorySheet?.QueueRedraw();
+            nativeEquipmentChanges.Invalidate();
             nativeSpellbook?.QueueRedraw();
             nativeCharacterSheet?.QueueRedraw();
             foreach (var button in nativeStatButtons) button.QueueRedraw();
@@ -398,6 +399,7 @@ public partial class HudPresentation
         const string panelSheet = "ctrlpan/panel8";
         DrawNativePart(canvas, panelSheet, 0, new(0, 16, 640, 128), Vector2.Zero);
         var (life, lifeMax, mana, manaMax, hostile) = nativeFlaskKey.GetValueOrDefault();
+        DrawClassicBeltBacks(canvas, panelSheet);
         DrawNativeFlask(canvas, 0, 96, life, lifeMax, panelSheet);
         DrawNativeFlask(canvas, 1, 464, mana, manaMax, panelSheet);
         for (var i = 0; i < 6; i++)
@@ -452,10 +454,10 @@ public partial class HudPresentation
     }
 
     private void DrawNativePart(CanvasItem canvas, string sheet, int frame, NativeUiRect source, Vector2 position,
-        bool skipIndexZero = false)
+        bool skipIndexZero = false, string? translation = null)
     {
         if (source.Width <= 0 || source.Height <= 0
-            || nativeUi?.TryGetFrame(sheet, frame, out var texture, out var region, nativePalette, skipIndexZero: skipIndexZero) != true) return;
+            || nativeUi?.TryGetFrame(sheet, frame, out var texture, out var region, nativePalette, translation, skipIndexZero) != true) return;
         var src = ToRect(source, 1);
         src.Position += region.Position;
         canvas.DrawTextureRectRegion(texture, new Rect2(position, src.Size), src);

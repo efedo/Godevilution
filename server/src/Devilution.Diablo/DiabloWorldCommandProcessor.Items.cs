@@ -11,8 +11,10 @@ public sealed partial class DiabloWorldCommandProcessor
         ulong appliedTick,
         IEnumerable<AuthoritativePlayerState> players,
         bool requireAdjacent = true,
-        bool applyEffects = true)
+        bool applyEffects = true,
+        bool toCursor = false)
     {
+        toCursor &= SoundRandomReplayVersion is not < DiabloSimulation.NativeAutoGetItemReplayVersion;
         if (!world.WorldItems.TryGetValue(itemEntityId, out var item)
             || item.LevelId != player.LevelId
             || (requireAdjacent
@@ -24,7 +26,7 @@ public sealed partial class DiabloWorldCommandProcessor
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
         }
         var itemState = ResolveWorldItemState(player, item);
-        var nativeAutoPickup = UsesCurrentNativeSoundRules && player.HeldItem is null && world.IsNativeWorldItem(itemEntityId);
+        var nativeAutoPickup = !toCursor && UsesCurrentNativeSoundRules && player.HeldItem is null && world.IsNativeWorldItem(itemEntityId);
         // Native FindSlotForItem keeps small items out of the columns tall armor needs. Older logs scanned from the top left.
         var targetCell = SoundRandomReplayVersion is < DiabloSimulation.NativePickupPlacementReplayVersion
             ? InventoryGridLayout.FindFirstPlacement(player.InventoryGrid, itemState.InventoryWidth, itemState.InventoryHeight)
@@ -40,6 +42,8 @@ public sealed partial class DiabloWorldCommandProcessor
                 combatRules,
                 player.Items)) {
             uint nativeRemainder = 0;
+            if (applyEffects)
+                SettleWallet(player);
             if (itemState.Value <= 0
                 || itemState.Value > combatRules.DeathGoldMaximumStack
                 || itemState.IdentifiedValue != itemState.Value
@@ -113,19 +117,32 @@ public sealed partial class DiabloWorldCommandProcessor
         if (!applyEffects)
             return DiabloWorldIntentResult.Accepted;
 
-        if (player.HeldItem is not null)
+        var carriedCursorItem = player.HeldItem is not null;
+        if (carriedCursorItem)
             DropHeldItemForPickup(player, participants, item, itemState);
 
+        if (toCursor) {
+            // Native inventory.cpp InvGetItem: the item goes into the player's hand, silent until it is placed.
+            player.HeldItem = new OwnedStoreItem(0, 0, item.ItemSeed, item.Price, appliedTick, itemState);
+            world.RemoveWorldItem(itemEntityId, itemState);
+            ApplyItemQuestEffects(player, itemState);
+            PickUpNativeCavesQuestItem(player, itemState);
+            return DiabloWorldIntentResult.Accepted;
+        }
+
+        // Native inventory.cpp AutoGetItem: the weapon hand, the belt, then the backpack. Logs before version 13 tried the
+        // backpack first. Items dropped in Town have no native slot but follow the same order.
+        var nativeOrder = SoundRandomReplayVersion is not < DiabloSimulation.NativeAutoGetItemReplayVersion
+            && !carriedCursorItem && world.HasNativeCathedralItems;
+        if ((nativeOrder || nativeAutoPickup && targetCell < 0) && TryAutoPlaceOutsideInventory(player, item, itemState)) {
+            world.RemoveWorldItem(itemEntityId, itemState);
+            ApplyItemQuestEffects(player, itemState);
+            PickUpNativeCavesQuestItem(player, itemState);
+            ApplyItemCombinations(player, appliedTick);
+            return DiabloWorldIntentResult.Accepted;
+        }
         if (targetCell < 0) {
-            if (nativeAutoPickup) {
-                // AutoGetItem can still use a free hand or belt slot when the backpack is full.
-                if (TryAutoPlaceOutsideInventory(player, item, itemState)) {
-                    world.RemoveWorldItem(itemEntityId, itemState);
-                    ApplyItemQuestEffects(player, itemState);
-                    PickUpNativeCavesQuestItem(player, itemState);
-                    ApplyItemCombinations(player, appliedTick);
-                    return DiabloWorldIntentResult.Accepted;
-                }
+            if (nativeAutoPickup || nativeOrder) {
                 PlayCantCarryAnymore(player);
                 return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
             }
@@ -483,6 +500,14 @@ public sealed partial class DiabloWorldCommandProcessor
         }
     }
 
+    private bool KeepsGoldInPiles => SoundRandomReplayVersion is not < DiabloSimulation.NativeAutoGetItemReplayVersion;
+
+    private void SettleWallet(AuthoritativePlayerState player)
+    {
+        if (KeepsGoldInPiles)
+            DiabloGoldInventory.SettleWallet(player, combatRules, AllocateGoldStackSeed, items);
+    }
+
     private DiabloWorldIntentResult DropHeldItem(
         AuthoritativePlayerState player,
         int targetX,
@@ -511,6 +536,9 @@ public sealed partial class DiabloWorldCommandProcessor
         } else {
             return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
         }
+        SettleWallet(player);
+        if (sourceReference is { } settled && !DiabloPlayerItemAccess.TryGet(player, settled, out sourceItem))
+            return DiabloWorldIntentResult.Rejected(DiabloRuleFailure.InvalidTarget);
         var originX = player.FuturePositionX;
         var originY = player.FuturePositionY;
         if (!world.ContainsPosition(player.LevelId, targetX, targetY))
@@ -535,7 +563,14 @@ public sealed partial class DiabloWorldCommandProcessor
             sourceItem.State);
         world.AddWorldItem(worldItem);
         if (sourceReference is { } source) {
+            var pile = KeepsGoldInPiles && source.Location == DiabloPlayerItemLocation.Inventory
+                && DiabloGoldInventory.HasGoldIdentity(sourceItem.State, combatRules, items);
+            var backed = pile && DiabloGoldInventory.TryGetTopologyTotal(player, combatRules, true, out _, items);
             DiabloPlayerItemAccess.Remove(player, source);
+            if (backed)
+                player.Gold = DiabloGoldInventory.PileTotal(player, combatRules, items);
+            else if (pile)
+                player.Gold -= Math.Min(player.Gold, sourceItem.Price);
             if (source.Location == DiabloPlayerItemLocation.Equipment)
                 player.RecalculateEquipmentResources();
         } else {

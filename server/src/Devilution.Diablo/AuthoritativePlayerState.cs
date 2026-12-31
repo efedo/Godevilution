@@ -103,6 +103,9 @@ public sealed record StashStoreItem(
 /** One learned spell and its native-compatible base level. */
 public sealed record MemorizedSpellState(uint SpellId, uint Level);
 
+/** One entry of native MonsterKillCounts: a monstdat row and how often this player saw it die. */
+public sealed record MonsterKillCountState(uint MonsterType, uint Kills);
+
 /** Remaining native A* direction queue for an opted-in destination walk. */
 /** Running applies to every remaining step (hold-to-run when the path was requested). */
 public sealed record DiabloNativeWalkPathState(uint LevelId, IReadOnlyList<int> Directions, bool Running = false);
@@ -178,6 +181,10 @@ public sealed record StorePlayerSnapshot(
     /** Fully revealed map levels; absent in older snapshots and cohorts. */
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<uint>? FullyExploredLevelIds { get; init; }
+
+    /** Native MonsterKillCounts by monster type; absent in older saves and while empty. */
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<MonsterKillCountState>? MonsterKillCounts { get; init; }
 
     /** Server-owned level-up points available for primary attributes. */
     public uint StatPoints { get; init; }
@@ -443,6 +450,36 @@ public sealed partial class AuthoritativePlayerState(
 
     /** Shared player map knowledge; a fully revealed native floor retains all MAP_EXP_SHRINE cells. */
     public HashSet<uint> FullyExploredLevelIds { get; } = [];
+
+    /**
+     * Native MonsterKillCounts is one global per running game client: MonsterDeath adds to it for every death on the
+     * client's current level, whoever made the kill. Each player therefore has a count of its own.
+     */
+    private readonly SortedDictionary<uint, uint> monsterKillCounts = [];
+
+    internal void RecordMonsterDeath(uint monsterType)
+        => monsterKillCounts[monsterType] = Math.Min(monsterKillCounts.GetValueOrDefault(monsterType) + 1, int.MaxValue);
+
+    internal IReadOnlyList<MonsterKillCountState>? CaptureMonsterKillCounts()
+        => monsterKillCounts.Count == 0 ? null
+            : monsterKillCounts.Select(entry => new MonsterKillCountState(entry.Key, entry.Value)).ToArray();
+
+    internal void RestoreMonsterKillCounts(IReadOnlyList<MonsterKillCountState>? counts)
+    {
+        monsterKillCounts.Clear();
+        foreach (var count in counts ?? [])
+            monsterKillCounts.Add(count.MonsterType, count.Kills);
+    }
+
+    /** Rows are ascending monstdat types with a positive native int32 count. */
+    internal static bool AreMonsterKillCountsValid(IReadOnlyList<MonsterKillCountState>? counts)
+    {
+        for (var index = 0; index < (counts?.Count ?? 0); index++)
+            if (counts![index] is not { MonsterType: <= NativeCompatibilityLimits.MaximumNativeMonsterType, Kills: > 0 and <= int.MaxValue } count
+                || index != 0 && counts[index - 1].MonsterType >= count.MonsterType)
+                return false;
+        return counts is not { Count: 0 };
+    }
 
     public PlayerAttributesState Attributes { get; set; } = attributes;
 

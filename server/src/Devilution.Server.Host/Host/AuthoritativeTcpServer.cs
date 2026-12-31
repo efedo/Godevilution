@@ -279,6 +279,14 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
         => gameAdapter is { } adapter
             && (adapter.SupportedProtocolFeatures & AuthoritativeProtocolFeatures.Running) != 0;
 
+    private bool SupportsCursorPickup
+        => gameAdapter is { } adapter
+            && (adapter.SupportedProtocolFeatures & AuthoritativeProtocolFeatures.CursorPickup) != 0;
+
+    private bool SupportsMonsterKillCounts
+        => gameAdapter is { } adapter
+            && (adapter.SupportedProtocolFeatures & AuthoritativeProtocolFeatures.MonsterKillCounts) != 0;
+
     private bool SupportsCommitBoundaryCommandSnapshots
         => gameAdapter is { } adapter
             && (adapter.SupportedProtocolFeatures
@@ -821,6 +829,8 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                     serverHello.SupportsTargetCellPathing = SupportsTargetCellPathing;
                     serverHello.SupportsQueuedRangedAttacks = SupportsQueuedRangedAttacks;
                     serverHello.RunAllowed = RunAllowed;
+                    serverHello.SupportsCursorPickup = SupportsCursorPickup;
+                    serverHello.SupportsMonsterKillCounts = SupportsMonsterKillCounts;
                     serverHello.HostInstanceId = HostInstanceId;
                     serverHello.SupportsLevelScopedSnapshots = helloEnvelope.ClientHello.SupportsLevelScopedSnapshots;
                     serverHello.SupportsSnapshotReferences = helloEnvelope.ClientHello.SupportsSnapshotReferences;
@@ -868,7 +878,8 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
                     heroChannel,
                     verifiedHero is null ? null : helloEnvelope.ClientHello.MultiplayerHeroId,
                     cancellationToken,
-                    supportsChat: helloEnvelope.ClientHello.SupportsChat && SupportsChat);
+                    supportsChat: helloEnvelope.ClientHello.SupportsChat && SupportsChat,
+                    supportsPlayerEcho: helloEnvelope.ClientHello.SupportsPlayerEcho);
                 return;
             }
             while (!cancellationToken.IsCancellationRequested) {
@@ -1118,6 +1129,8 @@ public sealed partial class AuthoritativeTcpServer : IAsyncDisposable
         serverHello.SupportsTargetCellPathing = SupportsTargetCellPathing;
         serverHello.SupportsQueuedRangedAttacks = SupportsQueuedRangedAttacks;
         serverHello.RunAllowed = RunAllowed;
+        serverHello.SupportsCursorPickup = SupportsCursorPickup;
+        serverHello.SupportsMonsterKillCounts = SupportsMonsterKillCounts;
         serverHello.HostInstanceId = HostInstanceId;
 
         // Keep the handshake cursor, authoritative tick, and initial projection in the same

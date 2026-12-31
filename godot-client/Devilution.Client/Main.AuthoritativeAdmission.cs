@@ -66,6 +66,7 @@ public partial class Main
                     if (ObservedLastQueuedSequence == retry.PreviousSequence) ObservedLastQueuedSequence = retry.ClientSequence;
                     routeTravel.ObserveRetry(retry);
                     interactionTravel.ObserveRetry(retry);
+                    ObserveCastRetry(retry.PreviousSequence, retry.ClientSequence);
                     ObserveNativeAudioRetry(retry.PreviousSequence, retry.ClientSequence);
                 }
                 if (message.Error is { Code: Devilution.Protocol.V1.ProtocolErrorCode.NotAuthenticated } error)
@@ -74,6 +75,7 @@ public partial class Main
                 if (message.Acknowledgement is { } acknowledgement) {
                     foreach (var result in acknowledgement.Results) {
                         heldEntityAttack.ObserveResult(result);
+                        ObserveCastResult(result);
                         ObserveNativeAudioReceipt(result, AuthoritativeCommandOutcome.IsAwaitingRetry(result, message.AcknowledgedCommands));
                     }
                     AcceptanceAcknowledgementObserver?.Invoke(acknowledgement.Clone());

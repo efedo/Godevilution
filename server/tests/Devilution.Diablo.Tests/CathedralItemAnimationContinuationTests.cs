@@ -109,20 +109,8 @@ public sealed class CathedralItemAnimationContinuationTests
         Assert.True(sourcePickup.Succeeded, sourcePickup.Failure?.ToString());
         var sourcePlayer = runtime.Read("hero", hero => hero);
         var restoredPlayer = restoredRuntime.Read("hero", hero => hero);
-        Assert.Equal(1002U, Assert.Single(sourcePlayer.Inventory).State.StableItemId);
-        Assert.Equal(1002U, Assert.Single(restoredPlayer.Inventory).State.StableItemId);
-
-        var itemReference = new DiabloPlayerItemReference(DiabloPlayerItemLocation.Inventory, 0, 1002);
-        DiabloIntentResult sourceEquip = default!;
-        runtime.Write("hero", hero => sourceEquip = simulation.Execute(
-            hero, new DiabloAutoEquipItemIntent(itemReference), 3));
-        DiabloIntentResult restoredEquip = default!;
-        restoredRuntime.Write("hero", hero => restoredEquip = restoredSimulation.Execute(
-            hero, new DiabloAutoEquipItemIntent(itemReference), 3));
-        Assert.Equal(sourceEquip, restoredEquip);
-        Assert.True(sourceEquip.Succeeded, sourceEquip.Failure?.ToString());
-        sourcePlayer = runtime.Read("hero", hero => hero);
-        restoredPlayer = restoredRuntime.Read("hero", hero => hero);
+        // Native AutoGetItem puts the weapon in the empty hand.
+        Assert.Empty(sourcePlayer.Inventory);
         Assert.Equal(1002U, Assert.Single(sourcePlayer.Equipment).State.StableItemId);
         Assert.Equal(1002U, Assert.Single(restoredPlayer.Equipment).State.StableItemId);
 

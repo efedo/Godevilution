@@ -4,7 +4,7 @@ internal enum NativeMenuAction { None, Select, Back, Delete, Up, Down, PageUp, P
 
 internal enum NativeMenuKey { Up, Down, Tab, PageUp, PageDown, Return, KeypadEnter, Space, Delete, Left, Right, Escape }
 
-internal enum NativeMenuPadButton { A, B, X, Start, Back, DpadUp, DpadDown, DpadLeft, DpadRight, LeftShoulder, RightShoulder }
+internal enum NativeMenuPadButton { A, B, X, Y, Start, Back, DpadUp, DpadDown, DpadLeft, DpadRight, LeftShoulder, RightShoulder }
 
 /** GetMenuActions from legacy-native/controls/menu_controls.cpp. */
 internal static class NativeMenuInput

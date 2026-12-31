@@ -615,7 +615,7 @@ public sealed partial class DiabloCohortCodec
     private static bool IsOptionalNativeShrineField(Type type, string name)
         => type == typeof(DiabloObjectState) && name == nameof(DiabloObjectState.NativeRandomSeed)
             || type == typeof(StorePlayerSnapshot) && name is nameof(StorePlayerSnapshot.FullyExploredLevelIds)
-                or nameof(StorePlayerSnapshot.NativeLifeBase) or nameof(StorePlayerSnapshot.NativeManaBase);
+                or nameof(StorePlayerSnapshot.MonsterKillCounts) or nameof(StorePlayerSnapshot.NativeLifeBase) or nameof(StorePlayerSnapshot.NativeManaBase);
 
     /** Pre-2.5a Arrow payloads have only the three original scalars; additive defaults stay omitted. */
     private static bool IsOptionalObjectTrapMissileField(Type type, string name)

@@ -107,6 +107,11 @@ public partial class Main
     private void ApplyInterface(ClientOptions? before)
     {
         if (options.Interface == before?.Interface) return;
+        // Each interface arms spells its own way; none stays armed across the switch.
+        spellSourceArmed = false;
+        cursorSpell = null;
+        ForgetCast();
+        heldSpell = NativeHeldSpell.None;
         hud?.SetInterface(options.Interface);
     }
 
@@ -141,12 +146,12 @@ public partial class Main
         framePresenter.Apply(frame);
     }
 
-    /** Native keymapper actions whose features arrive in later batches; the keys are reserved now. */
+    /** The pause, automap type and speedbook keys. */
     private bool HandleNativeKeyHook(ClientAction action)
     {
         switch (action) {
         case ClientAction.Pause or ClientAction.PauseAlternate: ToggleNativePause(); return true;
-        case ClientAction.AutomapType: CycleNativeAutomapType(); return true;
+        case ClientAction.AutomapType: hud?.CycleNativeAutomapType(); return true;
         // DisplaySpellsKeyPressed returns early while the player is in a store.
         case ClientAction.Speedbook when ClassicInterface:
             if (hud?.NativeTownStoreVisible != true) ToggleNativeSpeedbook();
@@ -157,7 +162,8 @@ public partial class Main
 
     /**
      * P and Pause in Classic single player: the host's session pause freezes the world, as PauseMode stops the game
-     * loop. A host without pause support still shows the overlay; the world then keeps running.
+     * loop. A host that cannot pause is treated as native treats multiplayer: nothing pauses and the keys keep
+     * working. The message is an addition, as for a host that cannot save.
      */
     private void ToggleNativePause()
     {
@@ -166,7 +172,8 @@ public partial class Main
             return;
         var pause = !nativePauseMode;
         if (!active.CanPauseSession) {
-            nativePauseMode = pause;
+            nativePauseMode = false;
+            hud?.ShowDiabloMessage("This host cannot pause the game.");
             return;
         }
         if (pause) {
@@ -185,7 +192,7 @@ public partial class Main
     {
         if (!nativePauseMode) return;
         if (!ClassicInterface || client is not { IsConnected: true } active
-            || active.CanPauseSession && !active.SessionPaused && !active.SessionMenuRequestPending && !menuBusy)
+            || !active.CanPauseSession || !active.SessionPaused && !active.SessionMenuRequestPending && !menuBusy)
             nativePauseMode = false;
     }
 
@@ -203,7 +210,4 @@ public partial class Main
             && !clientBindings.IsKeyboardAction(input, ClientAction.PauseAlternate)
             && !clientBindings.IsKeyboardAction(input, ClientAction.GameMenu);
     }
-
-    // Placeholder: CycleAutomapType (automap.cpp) is not ported yet.
-    private void CycleNativeAutomapType() { }
 }

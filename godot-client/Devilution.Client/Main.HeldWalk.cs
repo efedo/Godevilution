@@ -14,7 +14,7 @@ public partial class Main
     // real cursor in a visible window, while real mouse movement always delivers motion events.
     private Vector2? lastPointerPosition;
 
-    private Vector2 PointerPosition(Viewport viewport) => lastPointerPosition ?? viewport.GetMousePosition();
+    private Vector2 PointerPosition(Viewport viewport) => lastPointerPosition ?? ClientPointer.In(viewport);
 
     private Vector2I HeldScreenWalkDirection(ClientAction? pressed = null)
     {
@@ -46,6 +46,8 @@ public partial class Main
             || model.Snapshot?.Players.FirstOrDefault() is not { Life: > 0, ActiveStoreId: 0 } player
             || GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit)
             return;
+        UpdateHeldSpell(player);
+        if (waitingCast is not null) return;
         // A held stand-ground attack repeats instead of walking; the Stand ground binding also stops key walking.
         if (UpdateHeldCellAttack(player) || clientBindings.Held(ClientAction.StandGround)) return;
         var reserved = AuthoritativePlayerPositionProjection.Resolve(player);

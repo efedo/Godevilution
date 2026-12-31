@@ -113,6 +113,55 @@ public sealed class NativeCursorPickTests
     }
 
     [Fact]
+    public void ThePreviouslySelectedMonsterKeepsTheCursorWhileATileRuleStillMatchesIt()
+    {
+        NativePickCandidate[] pair = [Monster(5, 88, 12, 12), Monster(8, 1, 10, 10)];
+        uint? Pick(uint? previous, bool monsters = true, params NativePickCandidate[] all)
+            => NativeCursorPick.Select(all, (10, 10), false, false, monsters, 103, 55, previous)?.Id;
+        Assert.Equal(8u, Pick(null, true, pair));
+        Assert.Equal(5u, Pick(5, true, pair));
+        Assert.Equal(8u, Pick(99, true, pair)); // gone: any valid monster
+        Assert.Null(Pick(5, false, pair));
+        // A sprite under the cursor wins over pcurstemp.
+        Assert.Equal(8u, Pick(5, true, Monster(5, 88, 12, 12), Monster(8, 1, 10, 10, Sprite(100, 50))));
+    }
+
+    [Fact]
+    public void PlayersFollowTrySelectPlayerWithTheResurrectCursorReachingTheDeadAround()
+    {
+        static NativePickCandidate Hero(uint id, int x, int y, bool dead = false, NativePickSprite? sprite = null)
+            => new(NativeHoverKind.Player, id, x, y, NativeCursorPick.BottomMiddle, sprite, Dead: dead);
+        static uint? Pick(NativePickCandidate[] all, bool flip = false, bool resurrect = false, double x = 0)
+            => NativeCursorPick.Select(all, (10, 10), flip, false, monsters: false, x, x == 0 ? 0 : 55, resurrect: resurrect)?.Id;
+
+        // The living: flip neighbour, own tile, south tile; the later rule wins.
+        Assert.Equal(2u, Pick([Hero(2, 11, 10)]));
+        Assert.Null(Pick([Hero(2, 11, 10)], flip: true));
+        Assert.Equal(2u, Pick([Hero(2, 10, 11)], flip: true));
+        Assert.Equal(4u, Pick([Hero(2, 11, 10), Hero(3, 10, 10), Hero(4, 11, 11)]));
+        // The dead only on the cursor tile, unless Resurrect is up.
+        Assert.Null(Pick([Hero(2, 11, 10, dead: true)]));
+        Assert.Null(Pick([Hero(2, 11, 11, dead: true)]));
+        Assert.Equal(2u, Pick([Hero(2, 10, 10, dead: true)]));
+        foreach (var (x, y) in new[] { (9, 9), (9, 11), (11, 9), (11, 11) }) {
+            Assert.Equal(2u, Pick([Hero(2, x, y, dead: true)], resurrect: true));
+            Assert.Null(Pick([Hero(2, x + 4, y, dead: true)], resurrect: true));
+        }
+        Assert.Equal(3u, Pick([Hero(2, 9, 9, dead: true), Hero(3, 11, 11)], resurrect: true));
+        // A dead body is picked by its sprite with any cursor.
+        Assert.Equal(2u, Pick([Hero(2, 12, 12, dead: true, Sprite(100, 50))], x: 103));
+    }
+
+    [Fact]
+    public void PlayerOnlyCursorsPreferAPlayerToATownerAndNeverTakeAMonster()
+    {
+        Assert.Equal(new(NativeHoverKind.Player, 3), NativeHoverTargets.Select(true, false, true, 1, null, 3, null, null));
+        Assert.Equal(new(NativeHoverKind.Towner, 1), NativeHoverTargets.Select(true, false, true, 1, null, null, 7, null));
+        Assert.Equal(new(NativeHoverKind.Towner, 1), NativeHoverTargets.Select(true, false, false, 1, null, 3, null, null));
+        Assert.Equal(new(NativeHoverKind.Player, 3), NativeHoverTargets.Select(false, false, true, null, 9, 3, null, null));
+    }
+
+    [Fact]
     public void TrySelectItemUsesTheFlipNeighbour()
     {
         NativePickCandidate[] item = [new(NativeHoverKind.Item, 4, 11, 10, NativeCursorPick.BottomMiddle)];

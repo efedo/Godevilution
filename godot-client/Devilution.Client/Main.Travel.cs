@@ -15,6 +15,7 @@ public partial class Main
     private void DriveAutomaticGameplayInput(double delta)
     {
         if (SessionMenuBlocksGameInput || AuthorityBlocksGameplayInput) return;
+        UpdateWaitingCast();
         if (!talkSuspendsHeldInput) DriveHeldEntityAttack();
         TrySubmitPendingWorldInteraction();
         if (!talkSuspendsHeldInput) UpdateHeldWalk(delta);

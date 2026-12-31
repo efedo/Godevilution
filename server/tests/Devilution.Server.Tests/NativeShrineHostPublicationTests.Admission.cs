@@ -142,7 +142,11 @@ public sealed partial class NativeShrineHostPublicationTests
             var model = new AuthoritativeClientModel();
             model.Apply(new AuthoritativeClientMessage(Events: EventBatch.Parser.ParseFrom(batch.ToByteArray())));
             Assert.NotEmpty(batch.Events[0].Dialogue.Text);
+            // The cue names the player who used the shrine, so the recipient can tell it from its own.
+            Assert.Equal((actor.EntityId, NativeShrineTestFixture.ShrineEntityId),
+                (batch.Events[0].Dialogue.SourceEntityId, batch.Events[0].Dialogue.TargetEntityId));
         }
+        Assert.Equal(actor.EntityId, Assert.Single(result.Events, value => value.Kind == DiabloGameplayEventKind.Dialogue).SourceEntityId);
     }
 
     [Fact]

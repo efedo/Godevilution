@@ -30,7 +30,7 @@ public partial class HudPresentation
     {
         if (heldNativeIcon is { Visible: true }) {
             var offset = NativeItemPresentation.CursorOffset((int)heldNativeIcon.Size.X, (int)heldNativeIcon.Size.Y);
-            var mouse = GetViewport().GetMousePosition() + new Vector2(offset.X, offset.Y);
+            var mouse = ClientPointer.In(GetViewport()) + new Vector2(offset.X, offset.Y);
             if (heldNativeIcon.Position != mouse) heldNativeIcon.Position = mouse;
         }
     }
@@ -65,8 +65,12 @@ public partial class HudPresentation
         var texture = NativeDrawnIcon(item);
         if (icon.Texture != texture) icon.Texture = texture;
         icon.Visible = texture is not null;
-        if (texture is not null) icon.Size = texture.GetSize();
+        if (texture is null) return;
+        icon.Size = texture.GetSize();
+        PlaceNativeCellIcon(cell, icon, item);
     }
+
+    partial void PlaceNativeCellIcon(Button cell, TextureRect icon, ItemStateSnapshot? item);
     private void ApplyNativeHeldItem(PlayerSnapshot? player)
     {
         if (heldNativeIcon is null) {
@@ -75,17 +79,21 @@ public partial class HudPresentation
                 StretchMode = TextureRect.StretchModeEnum.Keep };
             AddChild(heldNativeIcon);
         }
-        // Classic carries its own cursor item; the server's cursor item (split gold) still wins.
-        var item = ClassicInterface ? player?.HeldItem?.State ?? ObserveClassicCursor(player)
+        // Classic carries its own cursor item; the server's cursor item (split gold, floor pickups) still wins.
+        var item = ClassicInterface ? ObserveClassicCursor(player) ?? player?.HeldItem?.State
             : NativeItemPresentation.HeldIconState(player, selectedItemReference);
         if (heldNativeNeedsRefresh || !ReferenceEquals(heldNativeState, item)) {
             heldNativeNeedsRefresh = false; heldNativeState = item; heldNativeIcon.Texture = NativeDrawnIcon(item);
             if (heldNativeIcon.Texture is { } texture) heldNativeIcon.Size = texture.GetSize();
+            OutlineHeldItem(heldNativeIcon, item);
         }
         heldNativeIcon.Visible = heldNativeIcon.Texture is not null && !nativeHideHeldCursor;
         if (!nativePointerManaged) SetSoftwarePointer(heldNativeIcon.Visible);
         UpdateNativeHeldPosition();
     }
+
+    /** DrawCursor's outline around the carried item. */
+    partial void OutlineHeldItem(TextureRect held, ItemStateSnapshot? item);
 
     private void SetSoftwarePointer(bool softwareVisible)
     {

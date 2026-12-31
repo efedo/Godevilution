@@ -58,6 +58,92 @@ public sealed partial class MainSnapshotAdmissionTests
         }
     }
 
+    /** DoEnding for each class in both game modes, then the end of StartGame: the movies end at the main menu. */
+    [Theory]
+    [InlineData(0U, NativeMovie.Diabvic2, GameMode.SinglePlayer)]
+    [InlineData(1U, NativeMovie.Diabvic3, GameMode.SinglePlayer)]
+    [InlineData(2U, NativeMovie.Diabvic1, GameMode.SinglePlayer)]
+    [InlineData(0U, NativeMovie.Diabvic2, GameMode.Multiplayer)]
+    [InlineData(1U, NativeMovie.Diabvic3, GameMode.Multiplayer)]
+    [InlineData(2U, NativeMovie.Diabvic1, GameMode.Multiplayer)]
+    public async Task DiabloEndingPlaysTheHeroMovieThenReturnsToTheMenu(uint heroClass, NativeMovie heroMovie, GameMode mode)
+    {
+        await using var peer = new RecoveryPeer(rejectRecovery: false, snapshotFactory: tick => DiabloSnapshot(tick, heroClass), mode: mode);
+        peer.Start();
+        await using var scene = new Main { ClassicInterface = true };
+        var screens = scene.AttachNativeScreens();
+        var client = new AuthoritativeClient(peer.Options);
+        await scene.ConnectAdmissionSceneAsync(client, peer.Options);
+        Assert.True(scene.PumpAdmissionScene(), scene.AdmissionStatus);
+        scene.ObserveNativeFrame();
+        KillDiablo(scene);
+
+        await Assert.IsAssignableFrom<Task>(scene.ScreenMenuOperation);
+        Assert.Equal([heroMovie, NativeMovie.Diabend, NativeMovie.Loopdend], screens.Program.Select(step => step.Id));
+        Assert.True(screens.IsPlayingMovie);
+        // Multiplayer leaves the game before the movies (SNetLeaveGame); single player leaves after them.
+        Assert.Equal(mode == GameMode.Multiplayer, scene.AdmissionMenuVisible);
+        scene.ObserveNativeFrame();
+        Assert.True(screens.IsPlayingMovie);
+
+        screens.CompleteMovie();
+        scene.ObserveNativeFrame();
+        await Assert.IsAssignableFrom<Task>(scene.ScreenMenuOperation);
+        Assert.False(client.IsConnected);
+        Assert.True(scene.AdmissionMenuVisible);
+        // The ending runs once.
+        var finished = scene.ScreenMenuOperation;
+        scene.ObserveNativeFrame();
+        Assert.Same(finished, scene.ScreenMenuOperation);
+    }
+
+    /** play_movie returns at once without its file, so the Classic ending still reaches the main menu. */
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnEndingWithoutMoviesReturnsToTheMenuOnlyInClassic(bool classic)
+    {
+        await using var peer = new RecoveryPeer(rejectRecovery: false, snapshotFactory: tick => DiabloSnapshot(tick, 0));
+        peer.Start();
+        await using var scene = new Main { ClassicInterface = classic };
+        var screens = scene.AttachNativeScreens();
+        screens.HasMovies = false;
+        var client = new AuthoritativeClient(peer.Options);
+        await scene.ConnectAdmissionSceneAsync(client, peer.Options);
+        Assert.True(scene.PumpAdmissionScene(), scene.AdmissionStatus);
+        scene.ObserveNativeFrame();
+        KillDiablo(scene);
+        if (scene.ScreenMenuOperation is { } ending) await ending;
+        scene.ObserveNativeFrame();
+        if (scene.ScreenMenuOperation is { } exit) await exit;
+
+        Assert.False(screens.IsPlayingMovie);
+        Assert.Equal(classic, scene.AdmissionMenuVisible);
+        Assert.Equal(!classic, client.IsConnected);
+    }
+
+    private static Snapshot DiabloSnapshot(ulong tick, uint heroClass)
+    {
+        var snapshot = FullSnapshot(tick);
+        snapshot.Players[0].LevelId = snapshot.LevelGeometry[0].LevelId = NativeDiabloPresentation.Level;
+        snapshot.Players[0].CharacterClassId = heroClass;
+        return snapshot;
+    }
+
+    private static void KillDiablo(Main scene)
+    {
+        var victory = scene.AdmissionModel.Snapshot!.Clone();
+        victory.Tick++;
+        victory.VictoryTriggered = true;
+        victory.NativeDiabloEndingTick = victory.Tick + 140;
+        Assert.True(scene.PumpAdmissionScene([new(Snapshot: victory)]), scene.AdmissionStatus);
+        scene.ObserveNativeFrame();
+        var ready = victory.Clone();
+        ready.Tick = victory.NativeDiabloEndingTick;
+        Assert.True(scene.PumpAdmissionScene([new(Snapshot: ready)]), scene.AdmissionStatus);
+        scene.ObserveNativeFrame();
+    }
+
     [Fact]
     public async Task RestoredVictoryRetainsTheLegacyBannerThroughLaterSnapshots()
     {

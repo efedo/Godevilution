@@ -171,6 +171,11 @@ internal static partial class DiabloProtocolMapper
             Difficulty = ToProtocolDifficulty(source.Difficulty),
             NativeTownCatalogFingerprint = source.NativeTownCatalogFingerprint,
         };
+        if (source.LevelSeedInfo is { } seeds)
+            snapshot.LevelSeedInfo = new LevelSeedInfo {
+                Level = seeds.Level, SetLevel = seeds.SetLevel, DungeonSeed = seeds.DungeonSeed, StorybookSeed = seeds.StorybookSeed,
+                QuestFlags = seeds.QuestFlags, FullQuests = seeds.FullQuests,
+            };
         snapshot.ActiveWorldMutationIds.Add(source.ActiveWorldMutationIds);
         snapshot.MaterializedProceduralLevelIds.Add(source.MaterializedProceduralLevelIds);
         foreach (var origin in source.SetLevelObjectOrigins.OrderBy(origin => origin.SetLevelId)) {
@@ -198,7 +203,9 @@ internal static partial class DiabloProtocolMapper
                     spellBooks,
                     items,
                     projectedLevels,
-                    nativeMeleeAim: source.NativeMonsterMetadataFingerprint is not null && participant.LevelId != 0));
+                    nativeMeleeAim: source.NativeMonsterMetadataFingerprint is not null && participant.LevelId != 0,
+                    // Native keeps the counts on each client; other players never see them.
+                    monsterKillCounts: participant.EntityId == source.Player.EntityId));
 
         foreach (var monster in source.Monsters) {
             var projectedMonster = new MonsterSnapshot {

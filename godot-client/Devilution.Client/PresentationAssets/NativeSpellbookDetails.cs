@@ -5,6 +5,15 @@ namespace Devilution.Client.PresentationAssets;
 
 internal static class NativeSpellbookDetails
 {
+    /** spell_book.cpp SpellPages for the base game, by native SpellID; Null is the class skill. */
+    internal static readonly uint[][] Pages = [
+        [0, 1, 30, 31, 2, 34, 20], [32, 6, 33, 3, 7, 4, 8],
+        [10, 11, 29, 12, 15, 14, 13], [18, 21, 23, 24, 36, 35, 25],
+    ];
+
+    /** The host's ID of the spell on a book row. */
+    internal static uint PageSpell(int page, int row) => NativeSpellIds.ToHost(Pages[page][row]);
+
     internal static (NativeUiRect Icon, NativeUiRect Title, NativeUiRect Detail) Row(int row)
     {
         // spell_book.cpp: 43-pixel rows, an icon at (11, 18) and text at the two native baselines.
@@ -36,10 +45,10 @@ internal static class NativeSpellbookDetails
         if (source.Kind != CastSourceKind.MemorizedSpell) return ("", "", "");
         var level = EffectiveLevel(source, player);
         var mana = spell is { } info ? $"Mana: {ManaCost(source, player, info) >> 6}" : "";
-        return (mana, $"Level {level}", Power(source.SpellId, player, level));
+        return (mana, $"Level {level}", Power(NativeSpellIds.ToNative(source), player, level));
     }
 
-    // missiles.cpp::GetDamageAmt. These are the native book's displayed ranges, with no damage rolls.
+    // By native SpellID. missiles.cpp::GetDamageAmt. These are the native book's displayed ranges, with no damage rolls.
     internal static string Power(uint spell, PlayerSnapshot player, long level)
     {
         if (level <= 0) return "Unusable";

@@ -45,6 +45,10 @@ public sealed class CathedralItemLiveSimulationTests
         checkpoint = checkpoint with { Levels = [source with { Items = items }] };
         var simulation = DiabloSimulationFactory.Instance.Create(Options(Profile(checkpoint)));
         var hero = Hero(2, 1);
+        // Full hands and a full belt send the fixture's one-cell usable sword to the backpack.
+        var worn = simulation.WorldState.WorldItems[102].State;
+        hero.Equipment.AddRange([new(4, 201, worn), new(5, 202, worn)]);
+        hero.Belt.AddRange(Enumerable.Range(0, 8).Select(slot => new BeltStoreItem((uint)slot, 301 + (uint)slot, worn)));
         Assert.True(simulation.Execute(hero, new DiabloPickupWorldItemIntent(102), 1, [hero]).Succeeded);
         var owned = Assert.Single(hero.Inventory);
         Assert.Equal(0U, owned.State.CreateInfo);

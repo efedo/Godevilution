@@ -39,9 +39,13 @@ public partial class Main
         if (hud is null) return;
         ObserveTalkPanel(hud.TalkOpen);
         var active = sessionTransition ? null : client;
+        hud.PlacesServerHeldItem = active?.SupportsCursorPickup == true;
+        hud.MonsterKillCountsKnown = active?.SupportsMonsterKillCounts == true;
         hud.ChatAvailable = active is { SupportsChat: true, ServerGameMode: GameMode.Multiplayer };
         while (active is not null && active.TryReceiveChat(out var message))
             hud.ReceiveChat(message, model.Snapshot);
+        while (active is not null && active.TryReceivePlayerLatency(out var player, out var latency))
+            hud.ShowPlayerLatency(player, latency);
         hud.UpdateChat();
     }
 

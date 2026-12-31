@@ -11,6 +11,13 @@ namespace Devilution.Client;
 internal sealed partial class NativeMenuCanvas : Control
 {
     private readonly NativeMenuLayers layers = new();
+    // GetMenuHeldUpDownAction's repeater lives on across screens, so a held direction keeps its pace.
+    private readonly NativeAxisRepeater padRepeater = new();
+    private readonly NativeMenuFade fade = new();
+    private int padDevice;
+    // ControlDevice: the cursor shows only while the keyboard and mouse are in use.
+    private bool padInUse;
+    private bool covered;
     private NativeMenuPainter painter = null!;
 
     /** MenuMove and MenuSelect; the owner plays them through NativeInterfaceAudio.Effect. */
@@ -26,7 +33,11 @@ internal sealed partial class NativeMenuCanvas : Control
     public Func<bool>? InputSuspended { get; set; }
     /** Input the owner handles above every screen (the interface switch); it passes unless a text field is active. */
     public Func<InputEvent, bool>? PassThrough { get; set; }
+    /** True while an opaque screen (credits) hides the canvas; it fades in again afterwards, as native reloads it. */
+    public Func<bool>? Covered { get; set; }
     internal NativeMenuPainter Painter => painter;
+    /** The last drawn frame was still coming up from black. */
+    internal bool Fading { get; private set; }
 
     public override void _Ready()
     {
@@ -46,6 +57,8 @@ internal sealed partial class NativeMenuCanvas : Control
     {
         layers.Clear();
         EventHandler = null;
+        fade.Open(elements.OfType<NativeMenuImage>().FirstOrDefault(image => image.Sheet != NativeMenuCanvasLayout.Logo)
+            is { Rect: { X: 0, Y: 0 } } background ? background.Sheet : "");
         return Push(elements, palette, focus, select, escape, itemsWraps, yesNo, selectedItem, playSounds: true);
     }
 
@@ -77,6 +90,7 @@ internal sealed partial class NativeMenuCanvas : Control
     public void CloseAll()
     {
         layers.Clear();
+        fade.Restart();
         Hide();
     }
 
@@ -87,7 +101,18 @@ internal sealed partial class NativeMenuCanvas : Control
 
     public override void _Process(double delta)
     {
-        if (Visible) QueueRedraw();
+        if (!Visible) return;
+        QueueRedraw();
+        var hidden = InputSuspended?.Invoke() == true || Covered?.Invoke() == true;
+        if (hidden) fade.Restart();
+        covered = hidden;
+        if (hidden || layers.InputTarget(IsVisibleInTree()) is not { } navigation) return;
+        // UiPollAndRender: HandleMenuAction(GetMenuHeldUpDownAction()), for the left stick and the D-pad.
+        var (dx, dy) = GodotClientBindings.PadUiDirection(padDevice);
+        var (_, y) = padRepeater.Get(dx, dy, (long)Time.GetTicksMsec());
+        if (y == 0) return;
+        Activity?.Invoke();
+        navigation.HandleAction(y < 0 ? NativeMenuAction.Up : NativeMenuAction.Down);
     }
 
     public override void _Draw()
@@ -102,6 +127,15 @@ internal sealed partial class NativeMenuCanvas : Control
             for (var i = 0; i < elements.Count; i++)
                 Render(elements[i], navigation, ticks);
         }
+        // DrawMouse, in the UI's own pixels and under the fade like everything else.
+        if (!padInUse && !covered && painter.FrameCount(NativeMenuCanvasLayout.Cursor) > 0) {
+            var mouse = ClientPointer.In(this);
+            painter.DrawSprite(this, NativeMenuCanvasLayout.Cursor, 0, (int)Math.Floor(mouse.X), (int)Math.Floor(mouse.Y));
+        }
+        var darkness = fade.Darkness(ticks);
+        Fading = darkness > 0;
+        if (Fading)
+            DrawRect(new Rect2(0, 0, NativeMenuCanvasLayout.Width, NativeMenuCanvasLayout.Height), new Color(0, 0, 0, darkness / 256f));
     }
 
     private void Render(NativeMenuElement element, NativeMenuNavigation navigation, ulong ticks)
@@ -212,12 +246,27 @@ internal sealed partial class NativeMenuCanvas : Control
 
     public override void _Input(InputEvent input)
     {
+        ObserveDevice(input);
         // A hidden CanvasLayer neither clears Visible nor stops _Input, so check the whole tree.
         if (layers.InputTarget(IsVisibleInTree()) is not { } navigation || InputSuspended?.Invoke() == true) return;
         Activity?.Invoke();
         if (NativeInterfaceSwitch.PassesThroughMenu(navigation.TextInput is not null, PassThrough?.Invoke(input) == true)) return;
         if (EventHandler?.Invoke(input) == true || HandleInput(navigation, input))
             GetViewport().SetInputAsHandled();
+    }
+
+    /** DetectInputMethod: the last device used, and the pad whose held direction moves the focus. */
+    private void ObserveDevice(InputEvent input)
+    {
+        switch (input) {
+        case InputEventJoypadButton { Pressed: true } or InputEventJoypadMotion { AxisValue: > 0.4f or < -0.4f }:
+            padDevice = input.Device;
+            padInUse = true;
+            break;
+        case InputEventKey { Pressed: true } or InputEventMouse:
+            padInUse = false;
+            break;
+        }
     }
 
     /** UiFocusNavigation: menu actions first, then the wheel, then text input, then item mouse events. */
@@ -240,6 +289,9 @@ internal sealed partial class NativeMenuCanvas : Control
                     return true;
                 }
             }
+            return true;
+        case InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.DpadUp or JoyButton.DpadDown }:
+            // The held-direction repeater moves the focus, including for this first press.
             return true;
         case InputEventJoypadButton { Pressed: true } pad when PadButton(pad.ButtonIndex) is { } button:
             navigation.HandleAction(NativeMenuInput.Action(button));

@@ -11,6 +11,8 @@ public partial class Main
     private bool readiedSpellCleared;
     // A readied level-0 spell (ZeroLevelReadiedSpell): shown greyed, never cast. Human Classic play only.
     private AuthoritativeSpellSource? zeroLevelReadied;
+    // The spell a Classic cursor waits to cast, apart from the readied one (inventorySpell); null while Debug arms a spell.
+    private AuthoritativeSpellSource? cursorSpell;
 
     /** Human play only (Main.NativeHud.cs HumanPlay); false when that part is absent, as for scripted runs. */
     private bool KeepsZeroLevelSpell()
@@ -92,6 +94,7 @@ public partial class Main
     {
         selectedSpellSourceKey = source?.Key;
         zeroLevelReadied = null;
+        cursorSpell = null;
         if (source is not null) readiedSpellCleared = false;
         readiedPointerSpell = source is null ? null : (source.Key, source.SpellId, source.Kind);
         spellSourceArmed = source is not null && armLeftClick;

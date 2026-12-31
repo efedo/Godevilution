@@ -79,8 +79,8 @@ internal sealed class NativeMenuPainter
             Report(sheet, frame);
             return false;
         }
-        var width = Math.Min(region.Size.X, clipRight - x);
-        var height = Math.Min(region.Size.Y, clipBottom - y);
+        var width = NativeUiRect.ClipLength((int)region.Size.X, x, clipRight);
+        var height = NativeUiRect.ClipLength((int)region.Size.Y, y, clipBottom);
         if (width <= 0 || height <= 0) return true;
         canvas.DrawTextureRectRegion(texture, new Rect2(x, y, width, height), new Rect2(region.Position, new Vector2(width, height)));
         return true;
@@ -137,8 +137,8 @@ internal sealed class NativeMenuPainter
         if (!assets.TryGetFrame(sheet, frame, out var texture, out var region, Palette, null, skipIndexZero: true)) return;
         var color = assets.PaletteColor(Palette, 0);
         foreach (var (dx, dy) in OutlineOffsets) {
-            var width = Math.Min(region.Size.X, clipRight - (x + dx));
-            var height = Math.Min(region.Size.Y, clipBottom - (y + dy));
+            var width = NativeUiRect.ClipLength((int)region.Size.X, x + dx, clipRight);
+            var height = NativeUiRect.ClipLength((int)region.Size.Y, y + dy, clipBottom);
             if (width <= 0 || height <= 0) continue;
             // Modulating by the colour paints every opaque texel in it; palette entry 0 is black.
             canvas.DrawTextureRectRegion(texture, new Rect2(x + dx, y + dy, width, height),

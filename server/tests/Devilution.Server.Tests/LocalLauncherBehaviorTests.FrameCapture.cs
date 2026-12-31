@@ -16,7 +16,7 @@ public sealed partial class LocalLauncherBehaviorTests
             $clientRunPolicy = [pscustomobject]@{ SceneQuitAfterSeconds = $null; SuppressCrashDialog = $true }
             function New-GodotProcess($Role, $Arguments, $Environment, $IsHeadless, $SuppressCrashDialog, [switch]$UsePersistentUserData) {
                 $script:childUsesPersistentSettings = [bool]$UsePersistentUserData
-                $script:childArguments = $Arguments
+                $script:childArguments = $Arguments; $script:childEnvironment = $Environment
                 return [pscustomobject]@{ Process = $null }
             }
             try {
@@ -28,6 +28,9 @@ public sealed partial class LocalLauncherBehaviorTests
                             Start-SceneClient 1 | Out-Null
                             if ($childUsesPersistentSettings -ne (!$Headless -and !$AcceptancePhase)) {
                                 throw "Incorrect settings isolation: $AcceptancePhase / headless=$Headless"
+                            }
+                            if (($childEnvironment['GODEVILUTION_ACCEPTANCE_SILENT'] -eq '1') -ne [bool](!$Headless -and $AcceptancePhase)) {
+                                throw "Only automated windows are silent: $AcceptancePhase / headless=$Headless"
                             }
                             if ($AcceptancePhase -like 'Performance*') {
                                 if ($childArguments -notmatch '--max-fps 60(?:\s|$)') { throw "Performance cap changed: $AcceptancePhase" }

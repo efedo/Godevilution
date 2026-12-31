@@ -25,6 +25,11 @@ public partial class HudPresentation
     internal bool ClassicCursorActive => ClassicInterface && classicCursor.Active;
     internal NativeLocatedItem? ClassicHeldItem => ClassicInterface ? classicCursor.Held : null;
 
+    /** What ClassicInventoryClick checks, for a failed capture. */
+    internal string ClassicLiftState => $"inspecting {InspectingPlayer}, connected {currentClientConnected}, tool {NativeInventoryToolActive}, "
+        + $"mode {currentPlayer?.CombatMode}, held {currentPlayer?.HeldItem is not null}, waiting {classicCursor.Waiting}, "
+        + $"sheet mouse {ClassicLocalMouse(nativeInventorySheet)}, hovered {GetViewport().GuiGetHoveredControl()?.Name}";
+
     private void InstallClassicCursor()
     {
         foreach (var button in nativeInventoryCells.Concat(nativeEquipmentButtons).Concat(combatBeltQuickUseButtons))
@@ -32,10 +37,17 @@ public partial class HudPresentation
     }
 
     internal void ObserveClassicItemReceipt(CommandResult receipt)
-        => classicCursor.ObserveReceipt(receipt.ClientSequence,
-            Devilution.Client.Protocol.AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt));
+    {
+        var accepted = Devilution.Client.Protocol.AuthoritativeCommandAckValidator.IsAcceptedOrSuccessfulDuplicate(receipt);
+        classicCursor.ObserveReceipt(receipt.ClientSequence, accepted);
+        if (classicMoveSpeech.Complete(receipt.ClientSequence, accepted) is { } line) SayHero(line, specific: true);
+    }
 
-    internal void RetryClassicItemCommand(ulong previous, ulong next) => classicCursor.Retry(previous, next);
+    internal void RetryClassicItemCommand(ulong previous, ulong next)
+    {
+        classicCursor.Retry(previous, next);
+        classicMoveSpeech.Retry(previous, next);
+    }
 
     /** A world click while holding: TryDropItem. Returns true when the click belonged to the cursor. */
     internal bool TryClassicWorldDrop()
@@ -50,11 +62,24 @@ public partial class HudPresentation
     {
         if (!ClassicInterface || input is not InputEventMouseButton { Pressed: true } mouse) return;
         if (mouse.ButtonIndex == MouseButton.Right) {
-            // UseInvItem does nothing while the cursor carries an item.
+            // UseInvItem does nothing while the cursor carries an item. The grid and belt have their own handlers.
             if (classicCursor.Active) control.AcceptEvent();
+            else if (currentClientConnected && control is Button worn && nativeEquipmentButtons.IndexOf(worn) is >= 0 and var slot) {
+                var item = currentPlayer?.Equipment.FirstOrDefault(entry => entry.Slot == slot);
+                ClassicPanelRightClick(item?.State is null ? null : new PlayerItemReference {
+                    Location = PlayerItemLocation.Equipment, Slot = (uint)slot, StableItemId = item.State.StableItemId,
+                }, item?.ItemSeed ?? 0, null);
+                control.AcceptEvent();
+            }
             return;
         }
         if (mouse.ButtonIndex != MouseButton.Left || NativeInventoryToolActive) return;
+        // LeftMouseDown on the main panel does not run TryIconCurs, but the hand still comes back.
+        if (control is Button belt && combatBeltQuickUseButtons.Contains(belt)) SpellCursorReleased?.Invoke();
+        else if (SpellCursorPanelClick?.Invoke(false) == true) {
+            control.AcceptEvent();
+            return;
+        }
         ClassicInventoryClick(mouse.ShiftPressed, mouse.CtrlPressed);
         control.AcceptEvent();
     }
@@ -62,14 +87,14 @@ public partial class HudPresentation
     private (int X, int Y)? ClassicLocalMouse(Control? panel)
     {
         if (panel is null || !panel.IsVisibleInTree()) return null;
-        var point = panel.GetLocalMousePosition();
+        var point = ClientPointer.In(panel);
         return ((int)Math.Floor(point.X), (int)Math.Floor(point.Y));
     }
 
     /** CheckInvItem: paste when holding, Ctrl moves to an open stash, Shift moves automatically, otherwise cut. */
     private void ClassicInventoryClick(bool shift, bool ctrl)
     {
-        if (!currentClientConnected || currentPlayer is not { Life: > 0, HeldItem: null } player || classicCursor.Waiting) return;
+        if (InspectingPlayer || !currentClientConnected || currentPlayer is not { Life: > 0 } player || !ClassicCanPaste(player)) return;
         var right = ClassicLocalMouse(nativeInventorySheet);
         var main = ClassicLocalMouse(nativePanel);
         if (classicCursor.Held is { } held) {
@@ -83,11 +108,16 @@ public partial class HudPresentation
         if (NativeInvSlots.FindSlotUnderCursor(right, main) is not { } cut
             || NativeItemCursor.ItemAtSlot(player, cut) is not { } item) return;
         if (ctrl && player.StashOpen) {
-            if (NativeCursorPaste.TransferToStash(player, item, classicStashPage) is { } transfer) ClassicItemCommand?.Invoke(transfer);
+            SendClassicAutomaticMove(NativeCursorPaste.TransferToStash(player, item, classicStashPage),
+                NativeHeroSpeech.WhereWouldIPutThis, NativeHeroSpeech.WhereWouldIPutThis);
             return;
         }
         if (shift) {
-            if (NativeCursorPaste.AutomaticMove(player, item, out _) is { } automatic) ClassicItemCommand?.Invoke(automatic);
+            var automatic = NativeCursorPaste.AutomaticMove(player, item, out var full);
+            // An item that goes nowhere: "I can't do that", as for a ring when both ring slots are taken.
+            SendClassicAutomaticMove(automatic, full ? NativeHeroSpeech.IHaveNoRoom : NativeHeroSpeech.ICantDoThat,
+                automatic?.AutoEquipItemRequested is not null && item.State.EquipLocation == NativeItemRules.LocRing
+                    ? NativeHeroSpeech.ICantDoThat : NativeHeroSpeech.IHaveNoRoom);
             return;
         }
         LiftClassicItem(item);
@@ -111,8 +141,11 @@ public partial class HudPresentation
         case NativePasteOutcome.Send when plan.Command is { } command:
             classicCursor.BeginPlacement(ClassicItemCommand?.Invoke(command) ?? 0, plan.Displaced, Now());
             break;
+        case NativePasteOutcome.CannotUse:
+            SayHero(NativeHeroSpeech.ICantUseThisYet);
+            return;
         default:
-            // Ignore, CannotUse and Unsupported keep the item on the cursor, as a refused native paste does.
+            // Ignore and Unsupported keep the item on the cursor, as a refused native paste does.
             return;
         }
         RefreshClassicCursor();
@@ -127,7 +160,7 @@ public partial class HudPresentation
             if (classicCursor.Active) classicCursor.Clear();
             return null;
         }
-        var held = classicCursor.Observe(player, Now());
+        var held = classicCursor.Observe(player, Now(), PlacesServerHeldItem);
         if (held?.Identity != classicShownHeld) {
             classicShownHeld = held?.Identity;
             heldNativeNeedsRefresh = true;
@@ -159,6 +192,7 @@ public partial class HudPresentation
         if (!ReferenceEquals(hidden, classicHiddenButton)) {
             classicHiddenButton = hidden;
             nativePanel?.QueueRedraw();
+            nativeInventorySheet?.QueueRedraw();
             classicStashBoard?.QueueRedraw();
             if (twoHandedGhost is not null) twoHandedGhost.Visible = twoHandedGhost.Texture is not null && !TwoHandedGhostLifted();
         }
@@ -173,7 +207,7 @@ public partial class HudPresentation
     private void DrawClassicBeltKeys(CanvasItem canvas)
     {
         if (talk.Open) return;
-        if (classicPainter is null || currentPlayer is not { } player) return;
+        if (classicPainter is null || SheetPlayer is not { } player) return;
         var hidden = classicCursor.HiddenPlace;
         foreach (var item in player.Belt) {
             if (item.Slot >= 8 || item.State is not { Deleted: false } state || !NativeItemRules.ShowsBeltKey(state)) continue;

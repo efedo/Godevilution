@@ -54,6 +54,9 @@ public static class NativeCompatibilityLimits
     /** Maximum native monster experience reward retained by authoritative state. */
     public const uint MaximumNativeMonsterExperienceReward = 1_000_000;
 
+    /** The last monstdat row (_monster_id). */
+    public const uint MaximumNativeMonsterType = 137;
+
     /** Maximum native monster attack accuracy retained by authoritative state. */
     public const int MaximumNativeMonsterToHit = byte.MaxValue;
 

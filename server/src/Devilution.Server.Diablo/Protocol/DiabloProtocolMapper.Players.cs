@@ -18,7 +18,8 @@ internal static partial class DiabloProtocolMapper
         AuthoritativeSpellBookCatalog? spellBooks,
         AuthoritativeItemCatalog? items,
         IReadOnlyDictionary<uint, AuthoritativeLevel>? levels = null,
-        bool nativeMeleeAim = false)
+        bool nativeMeleeAim = false,
+        bool monsterKillCounts = false)
     {
         if (state.StashOpen && state.ActiveStoreId is not null) {
             throw new InvalidDataException(
@@ -126,6 +127,9 @@ internal static partial class DiabloProtocolMapper
             },
         };
         player.FullyExploredLevelIds.Add(state.FullyExploredLevelIds ?? []);
+        if (monsterKillCounts)
+            foreach (var count in state.MonsterKillCounts ?? [])
+                player.MonsterKillCounts.Add(new MonsterKillCount { MonsterType = count.MonsterType, Kills = count.Kills });
         if (state.Mana < 0 || state.ManaMaximum < 0) {
             player.NativeMana = state.Mana;
             player.NativeManaMaximum = state.ManaMaximum;
@@ -640,6 +644,8 @@ internal static partial class DiabloProtocolMapper
             AbilitySpellId = source.AbilitySpellId,
             AbilityKind = (DiabloPlayerAbilityKind)source.AbilityKind,
             FullyExploredLevelIds = source.FullyExploredLevelIds.Count == 0 ? null : source.FullyExploredLevelIds.ToArray(),
+            MonsterKillCounts = source.MonsterKillCounts.Count == 0 ? null
+                : source.MonsterKillCounts.Select(count => new MonsterKillCountState(count.MonsterType, count.Kills)).ToArray(),
             MemorizedSpells = source.MemorizedSpells.Concat(source.ZeroLevelMemorizedSpells).Select(spell =>
                 new MemorizedSpellState(spell.SpellId, spell.Level)).ToArray(),
             LevelId = source.LevelId,

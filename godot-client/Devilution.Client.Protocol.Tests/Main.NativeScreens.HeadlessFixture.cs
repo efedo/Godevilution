@@ -40,7 +40,7 @@ namespace Devilution.Client
         {
             Program = steps;
             onCompleted = completed;
-            return steps.Length == 0 ? Task.CompletedTask : (playing = new()).Task;
+            return steps.Length == 0 || !HasMovies ? Task.CompletedTask : (playing = new()).Task;
         }
 
         public void CompleteMovie()
@@ -99,7 +99,14 @@ namespace Devilution.Client
         private static Task ApplyMenuOperationAsync(SessionMenuOperation operation) => Task.CompletedTask;
         private void ConfirmMenuAction(SessionMenuConfirmation action, string title, string message, Func<Task> execute)
             => RestartConfirmation = execute;
-        private void Queue(Command command) => ScreenCommand = command;
+        private ulong Queue(Command command)
+        {
+            ScreenCommand = command;
+            ObserveQueuedAction(command);
+            SpellTest?.Sent.Add(command);
+            return ++queuedSequence;
+        }
+        private ulong queuedSequence;
 
         private sealed class ScreenBounds { public Godot.Rect2 GetGlobalRect() => default; }
         private sealed partial class HeadlessHud

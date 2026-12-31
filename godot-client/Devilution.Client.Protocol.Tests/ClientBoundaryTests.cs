@@ -132,4 +132,18 @@ public sealed class ClientBoundaryTests
         const int entriesPerCanvas = 16, canvasesPerCell = 5; // Base, three wall masks and the special piece.
         Assert.True(entries / entriesPerCanvas > 2 * cells * canvasesPerCell);
     }
+
+    /** Automated runs share the PC with a person, so only ClientPointer may read or move the real mouse. */
+    [Fact]
+    public void OnlyClientPointerTouchesTheRealMouse()
+    {
+        var client = Path.Combine(FindRepositoryRoot(), "godot-client", "Devilution.Client");
+        var direct = new System.Text.RegularExpressions.Regex(@"\b(WarpMouse|GetMousePosition|GetLocalMousePosition|GetGlobalMousePosition|MouseSetPosition)\(");
+        var offenders = Directory.EnumerateFiles(client, "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains(Path.DirectorySeparatorChar + ".godot" + Path.DirectorySeparatorChar)
+                && Path.GetFileName(file) != "ClientPointer.cs" && direct.IsMatch(File.ReadAllText(file)))
+            .Select(Path.GetFileName);
+        Assert.Empty(offenders);
+        Assert.Contains("ClientPointer.Scripted = Vector2.Zero;", File.ReadAllText(Path.Combine(client, "Acceptance", "SessionAcceptance.cs")));
+    }
 }

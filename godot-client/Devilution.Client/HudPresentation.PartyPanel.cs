@@ -11,6 +11,7 @@ public partial class HudPresentation
     private bool partyInfoOption;
     private bool partySideOpen = true;
     private bool partyPanelShown;
+    private IReadOnlyList<NativePartyPortrait> partyPortraits = [];
 
     partial void ApplyPartyInfoOption(ClientOptions options)
     {
@@ -32,6 +33,21 @@ public partial class HudPresentation
             MultiplayerSession, !player.HostileMode, nativeCharacterSheet?.IsVisibleInTree() == true, NativeTownStoreVisible,
             ClassicStashVisible);
 
+    private (int X, int Y)? PartyPanelMouse() => PartyPanelVisible() ? ClassicLocalMouse(classicOverlay) : null;
+
+    /** DrawInfoBox's text for the portrait under the cursor. */
+    private NativeInfoBoxText? PartyPortraitInfo()
+        => PartyPanelMouse() is { } mouse && NativePartyPanel.Hovered(partyPortraits, mouse.X, mouse.Y) is { } member
+            ? NativeInfoBoxText.Of(member.Name, NativeUiFlags.ColorWhitegold, "Right click to inspect") : null;
+
+    /** RightMouseDown's DidRightClickPartyPortrait and HandleRightClickPortait: inspects without a message. */
+    internal bool TryInspectPartyPortrait()
+    {
+        if (PartyPanelMouse() is not { } mouse || NativePartyPanel.Clicked(partyPortraits, mouse.X, mouse.Y) is not { } member) return false;
+        if (TryInspect(member.EntityId)) inspectingFromPartyPanel = true;
+        return true;
+    }
+
     /** Redraws every frame while shown, so life, mana and the portrait follow the snapshot. */
     private void UpdatePartyPanel()
     {
@@ -42,6 +58,7 @@ public partial class HudPresentation
 
     private void DrawClassicPartyPanel(CanvasItem canvas, int height)
     {
+        partyPortraits = [];
         if (!PartyPanelVisible() || classicPainter is not { } painter || nativeUi is null
             || nativeWorldSnapshot is not { Players.Count: > 1 } snapshot) return;
         var players = new List<PlayerSnapshot>();
@@ -59,6 +76,7 @@ public partial class HudPresentation
         var layout = NativePartyPanel.Layout(NativePlayerIds.Assign(snapshot.Players.Select(player => player.EntityId)), members,
             height, NativeAutomapVisible,
             name => NativeUiTextLayout.LineWidth(name, metrics));
+        partyPortraits = layout;
         foreach (var portrait in layout)
             DrawPartyMember(canvas, painter, portrait, players[members.IndexOf(portrait.Member)], height);
     }

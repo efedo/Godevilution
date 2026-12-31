@@ -1,0 +1,61 @@
+{
+  "basis": "The warrior-lair.json hero as a Sorcerer, for that class's Diablo ending only. The journey bot fights hand to hand, so strength and dexterity are above the class maximums and the level is 45 instead of 32, to carry the gear and make up for the slowest swing, lower life and to-hit. It is no evidence of class balance or of ordinary Sorcerer play.",
+  "townWarpUnlocks": 7,
+  "classSymbol": "sorcerer",
+  "characterLevel": 45,
+  "experience": 490808349,
+  "strength": 250,
+  "magic": 10,
+  "dexterity": 200,
+  "vitality": 80,
+  "equipment": {
+    "0": "great_helm",
+    "1": "ring_level_15",
+    "2": "ring_level_15",
+    "3": "amulet_level_16",
+    "4": "bastard_sword",
+    "5": "tower_shield",
+    "6": "full_plate_mail"
+  },
+  "belt": {
+    "0": "potion_full_healing",
+    "1": "potion_full_healing",
+    "2": "potion_full_healing",
+    "3": "potion_full_healing",
+    "4": "potion_full_healing",
+    "5": "potion_full_healing",
+    "6": "potion_full_healing",
+    "7": "potion_full_healing"
+  },
+  "gold": 50000,
+  "equipmentRolls": {
+    "0": {
+      "seed": 2105165,
+      "itemLevel": 30
+    },
+    "1": {
+      "seed": 487888,
+      "itemLevel": 30
+    },
+    "2": {
+      "seed": 124165,
+      "itemLevel": 30
+    },
+    "3": {
+      "seed": 159026,
+      "itemLevel": 30
+    },
+    "4": {
+      "seed": 113795,
+      "itemLevel": 30
+    },
+    "5": {
+      "seed": 765629,
+      "itemLevel": 30
+    },
+    "6": {
+      "seed": 6975518,
+      "itemLevel": 30
+    }
+  }
+}

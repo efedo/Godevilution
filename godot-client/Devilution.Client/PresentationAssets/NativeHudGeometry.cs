@@ -5,6 +5,9 @@ internal readonly record struct NativeUiRect(int X, int Y, int Width, int Height
     internal NativeUiRect At(int x, int y) => this with { X = x, Y = y };
     internal int Right => X + Width;
     internal int Bottom => Y + Height;
+
+    /** How much of a sprite's side shows before the clip edge. Positions above the panel are negative, so no int subtraction. */
+    internal static int ClipLength(int length, int start, int clip) => (int)Math.Clamp((long)clip - start, 0, length);
     internal bool Contains(float x, float y) => x >= X && x < Right && y >= Y && y < Bottom;
 }
 
@@ -89,6 +92,7 @@ internal static class NativeHudGeometry
         50, 50, 49, 45, 46, 42, 44, 47, 48, 43, 34, 34, 34, 34, 34,
     ];
 
+    /** By native SpellID. */
     internal static int SpellFrame(uint spellId, int count)
     {
         var frame = spellId < SpellIcons.Length ? SpellIcons[spellId] : 26;

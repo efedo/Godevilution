@@ -98,7 +98,7 @@ public sealed class NativeClassicPanelTests
     [InlineData(NativeInfoBox.MiscRuneF, 0, "sets fire trap|Right-click to use")]
     [InlineData(NativeInfoBox.MiscScrollT, 3, "Right-click to read, then\nleft-click to target")]
     [InlineData(NativeInfoBox.MiscScrollT, 4, "Right-click to read")]
-    [InlineData(NativeInfoBox.MiscScroll, 7, "Right-click to read, then\nleft-click to target")]
+    [InlineData(NativeInfoBox.MiscScroll, 39, "Right-click to read, then\nleft-click to target")]
     [InlineData(NativeInfoBox.MiscScroll, 2, "Right-click to read")]
     [InlineData(NativeInfoBox.MiscBook, 1, "Right-click to read")]
     [InlineData(NativeInfoBox.MiscMapOfDoom, 0, "Right-click to view")]
@@ -349,18 +349,4 @@ public sealed class NativeClassicPanelTests
         Assert.Equal(2, messages.Layout(640, 352)!.Lines.Count);
         Assert.Equal(640, messages.Layout(640, 352)!.Outer.Width);
     }
-
-    [Theory]
-    [InlineData(0, 12, "Some are weakened as one grows strong")]
-    [InlineData(11, 12, "While the spirit is vigilant the body thrives")]
-    [InlineData(18, 12, "Where avarice fails, patience gains reward")]
-    [InlineData(25, 12, "Those who are last may yet be first")]
-    [InlineData(32, 3, "You feel refreshed.")]
-    [InlineData(32, 21, "You feel refreshed.")]
-    [InlineData(32, 19, "You feel wiser.")]
-    [InlineData(32, 12, "You feel stronger.")]
-    [InlineData(32, 4, "You feel more agile.")]
-    [InlineData(33, 12, "That which can break will.")]
-    public void ShrinesRaiseTheirNativeMessage(int shrine, int hour, string expected)
-        => Assert.Equal(expected, NativeDiabloMessages.ShrineMessage(shrine, hour));
 }

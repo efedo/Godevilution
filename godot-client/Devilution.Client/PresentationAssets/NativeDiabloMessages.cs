@@ -127,30 +127,4 @@ internal sealed class NativeDiabloMessages
         }
         return new(new(left, top, outerWidth, outerHeight), new(innerX, innerY, innerWidth, innerHeight), border, rows);
     }
-
-    /** MsgStrings entries that the client can raise. */
-    internal static readonly string[] ShrineMessages = [
-        "Some are weakened as one grows strong", "New strength is forged through destruction", "Those who defend seldom attack",
-        "The sword of justice is swift and sharp", "While the spirit is vigilant the body thrives", "The powers of mana refocused renews",
-        "Time cannot diminish the power of steel", "Magic is not always what it seems to be", "What once was opened now is closed",
-        "Intensity comes at the cost of wisdom", "Arcane power brings destruction", "While the spirit is vigilant the body thrives",
-        "Crimson and Azure become as the sun", "Knowledge and wisdom at the cost of self", "Drink and be refreshed",
-        "Wherever you go, there you are", "Energy comes at the cost of wisdom", "Riches abound when least expected",
-        "Where avarice fails, patience gains reward", "The hands of men may be guided by fate", "Strength is bolstered by heavenly faith",
-        "The essence of life flows from within", "The way is made clear when viewed from above", "Salvation comes at the cost of wisdom",
-        "Mysteries are revealed in the light of reason", "Those who are last may yet be first", "That which does not kill you...",
-        "Knowledge is power.", "Give and you shall receive.", "Some experience is gained by touch.", "There's no place like home.",
-        "Spiritual energy is restored.", null!, "That which can break will.",
-    ];
-
-    /**
-     * The message OperateShrine raises for the operating (local) player, by ShrineType. Magical and its duplicate
-     * share EMSG_SHRINE_MAGICAL; Spooky and Tainted use their first message; Solar depends on the local hour.
-     */
-    internal static string? ShrineMessage(int shrineType, int localHour)
-    {
-        if (shrineType == 32) return localHour >= 20 || localHour < 4 ? "You feel refreshed."
-            : localHour >= 18 ? "You feel wiser." : localHour >= 12 ? "You feel stronger." : "You feel more agile.";
-        return (uint)shrineType < ShrineMessages.Length ? ShrineMessages[shrineType] : null;
-    }
 }

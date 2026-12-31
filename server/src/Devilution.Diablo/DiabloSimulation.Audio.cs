@@ -11,9 +11,18 @@ public sealed partial class DiabloSimulation
     internal const uint SetLevelArrivalReplayVersion = 11;
     /** Floor pickups fill the backpack in native FindSlotForItem order. */
     internal const uint NativePickupPlacementReplayVersion = 12;
+    /**
+     * Floor pickups try an empty weapon hand and the belt first or go to the cursor on request, the cursor item can be
+     * placed and is never discarded. Stable-catalog items with an item level and monster drops roll their affixes with the
+     * native dice, applying the prefix before the suffix is chosen. Deaths count toward each player's monster history.
+     * The wallet is the sum of the backpack's gold piles. A death updates its pack at once.
+     */
+    internal const uint NativeAutoGetItemReplayVersion = 13;
 
     internal static bool UsesRecordedItemRolls(DiabloGameVariant variant, uint? version)
         => variant == DiabloGameVariant.Hellfire || version is < NativeSeededRollReplayVersion;
+
+    internal static bool UsesPercentAffixRolls(uint? version) => version is < NativeAutoGetItemReplayVersion;
 
     /** A replay of an older command log uses the combat stream recorded by that host. */
     public void UseLegacySoundRandomForReplay() => UseSoundRandomForReplay(0);
@@ -26,8 +35,9 @@ public sealed partial class DiabloSimulation
         WorldState.UseNativeBannerRules = version >= NativeBannerReplayVersion;
         storeCommands.UseNativeTownVendorStock = version >= NativeTownVendorReplayVersion;
         storeCommands.UseNativeItemMoveRules = version >= NativeTownVendorReplayVersion;
-        var recorded = UsesRecordedItemRolls(CombatRules.GameVariant, version);
-        monsterSpawnPlanner = monsterSpawnPlanner?.WithRecordedSeededRolls(recorded);
+        storeCommands.PlacesHeldItem = version >= NativeAutoGetItemReplayVersion;
+        storeCommands.KeepsGoldInPiles = version >= NativeAutoGetItemReplayVersion;
+        monsterSpawnPlanner = monsterSpawnPlanner?.WithItemRolls(CombatRules.GameVariant, version);
     }
 
     private IReadOnlyList<DiabloDirectedGameplayEvent> CollectDirectedNativeDialogue(

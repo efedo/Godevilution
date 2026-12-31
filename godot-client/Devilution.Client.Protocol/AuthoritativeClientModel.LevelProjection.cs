@@ -24,6 +24,7 @@ public sealed partial class AuthoritativeClientModel
         foreach (var entry in snapshot.PlayerRoster) {
             if (entry.EntityId == 0 || !AuthoritativeLevelIdRules.IsSupported(entry.LevelId)
                 || !roster.TryAdd(entry.EntityId, entry.LevelId)
+                || entry.CharacterName.Length != 0 && !AuthoritativePlayerNameRules.IsValidShape(entry.CharacterName)
                 || !LevelMembership.IsOnLevel(entry.LevelId, local.LevelId) && entityIds.Contains(entry.EntityId))
                 throw new InvalidDataException("A level-scoped snapshot contains an invalid player roster.");
         }

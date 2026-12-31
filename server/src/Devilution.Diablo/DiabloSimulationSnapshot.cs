@@ -672,6 +672,10 @@ public sealed record DiabloSimulationSnapshot(
     [JsonIgnore]
     public IReadOnlySet<uint> NativeBarrelMeleeBreakableEntityIds { get; internal init; } = DiabloNativeChestInteractableEntitySet.Empty;
 
+    /** Transient /seedinfo facts for the player's level, never imported as gameplay state. */
+    [JsonIgnore]
+    public DiabloLevelSeedInfo? LevelSeedInfo { get; internal init; }
+
     /** Immutable native identity projected from the existing population owner. */
     [JsonIgnore]
     public IReadOnlyList<DiabloNativeShrineProjection> NativeShrineTypes { get; internal init; } = [];
@@ -782,6 +786,7 @@ public sealed partial class DiabloSimulation
             AbilityKind = player.AbilityKind,
             MemorizedSpells = player.MemorizedSpells.ToArray(),
             FullyExploredLevelIds = player.FullyExploredLevelIds.Count == 0 ? null : player.FullyExploredLevelIds.Order().ToArray(),
+            MonsterKillCounts = player.CaptureMonsterKillCounts(),
             StatusEffects = player.StatusEffects.ToArray(),
             FriendlyMode = player.FriendlyMode,
             FacingDirection = player.FacingDirection,
@@ -1154,6 +1159,7 @@ public sealed partial class DiabloSimulation
             NativeChestInteractableEntityIds = WorldState.CaptureNativeChestInteractableEntityIds(),
             NativeShrineInteractableEntityIds = WorldState.CaptureNativeShrineInteractableEntityIds(),
             NativeShrineTypes = WorldState.CaptureNativeShrineTypes(),
+            LevelSeedInfo = DiabloLevelSeedInfo.Create(WorldState, player.LevelId),
             NativeThemeObjectInteractableEntityIds = WorldState.CaptureNativeThemeObjectInteractableEntityIds(),
             NativeThemeEffectInteractableEntityIds = WorldState.CaptureNativeThemeEffectInteractableEntityIds(),
             NativeSarcophagusInteractableEntityIds = WorldState.CaptureNativeSarcophagusInteractableEntityIds(),

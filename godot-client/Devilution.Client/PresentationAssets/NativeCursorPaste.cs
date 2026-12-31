@@ -53,7 +53,7 @@ internal static class NativeCursorPaste
             return lies ? Send(Move(held, new() { Location = PlayerItemLocation.Equipment, Slot = (uint)slot }), occupant.Identity)
                 : NativePastePlan.Gap("The displaced item cannot take the held item's body slot.");
         }
-        if (source.Location != PlayerItemLocation.Inventory && NativeItemRules.CanEquipInEmpty(player, held.State, slot))
+        if (source.Location is not (PlayerItemLocation.Inventory or PlayerItemLocation.Held) && NativeItemRules.CanEquipInEmpty(player, held.State, slot))
             return Send(Move(held, new() { Location = PlayerItemLocation.Equipment, Slot = (uint)slot }));
         // ChangeTwoHandItem always equips the left hand. The host parks displaced items in the inventory, or refuses
         // when there is no room; the cursor lifts the one native leaves held.
@@ -109,7 +109,7 @@ internal static class NativeCursorPaste
             overlapped = cell == heldIndex ? -1 : cell;
             // The host merges gold dropped on gold up to MaxGold; a remainder stays in the held pile's cell.
             if (overlapped >= 0 && player.Inventory[overlapped].State is { } pile && NativeItemRules.IsGold(pile))
-                return heldIndex >= 0 ? Send(Move(held, destination)) : NativePastePlan.Ignored;
+                return heldIndex >= 0 || held.Place.Location == PlayerItemLocation.Held ? Send(Move(held, destination)) : NativePastePlan.Ignored;
         } else {
             overlapped = -1;
             for (var y = 0; y < height; y++)
@@ -130,6 +130,8 @@ internal static class NativeCursorPaste
                 },
             });
         }
+        // The displaced item becomes the server's held item, wherever it lay.
+        if (held.Place.Location == PlayerItemLocation.Held) return Send(Move(held, destination));
         if (layout.Occupants[target] != overlapped)
             return NativePastePlan.Gap("The host swaps only with the item under the target's top-left cell.");
         var displaced = Located(player, PlayerItemLocation.Inventory, (uint)overlapped)!;
@@ -143,6 +145,8 @@ internal static class NativeCursorPaste
         var item = held.State;
         if (NativeItemRules.IsGold(item)) {
             if (item.Value <= 0) return NativePastePlan.Ignored;
+            if (held.Place.Location == PlayerItemLocation.Held)
+                return Send(Move(held, new() { Location = PlayerItemLocation.Stash, Page = page }));
             return Send(new Command { DepositStashGoldRequested = new DepositStashGoldRequested { Amount = (uint)item.Value } });
         }
         int width = (int)Math.Max(1, item.InventoryWidth), height = (int)Math.Max(1, item.InventoryHeight);
@@ -159,6 +163,7 @@ internal static class NativeCursorPaste
                 overlapped = index;
             }
         var destination = new PlayerItemReference { Location = PlayerItemLocation.Stash, Page = page, Slot = (uint)target };
+        if (held.Place.Location == PlayerItemLocation.Held) return Send(Move(held, destination));
         if (overlapped < 0) {
             if (heldIndex >= 0 && held.Place.Anchor == target) return new(NativePasteOutcome.PutBack);
             // A stash item dropped over its own cells simply moves there; the host does the same.
@@ -265,6 +270,18 @@ internal static class NativeCursorPaste
         }
     }
 
+    /** CheckStashCut with Shift: a belt item goes to the first free belt slot, equipment to its body slot; else null. */
+    internal static Command? AutomaticStashMove(PlayerSnapshot player, NativeLocatedItem item)
+    {
+        if (!NativeItemRules.CanBePlacedOnBelt(item.State))
+            return NativeItemRules.CanEquip(item.State)
+                ? new Command { AutoEquipItemRequested = new AutoEquipItemRequested { Item = item.Reference } } : null;
+        for (uint belt = 0; belt < 8; belt++)
+            if (Located(player, PlayerItemLocation.Belt, belt) is null)
+                return Move(item, new() { Location = PlayerItemLocation.Belt, Slot = belt });
+        return null;
+    }
+
     /** TransferItemToStash (Ctrl-click with the stash open): the first free area from the shown page onward. */
     internal static Command? TransferToStash(PlayerSnapshot player, NativeLocatedItem item, uint page)
     {
@@ -291,11 +308,12 @@ internal static class NativeCursorPaste
             ? Move(item, new() { Location = PlayerItemLocation.Inventory, Slot = (uint)cell }) : null;
     }
 
-    /** TryDropItem's server-backed command: stash items cannot be dropped into the world. */
-    internal static Command? Drop(NativeLocatedItem item, (int X, int Y) tile)
-        => item.Place.Location == PlayerItemLocation.Stash ? null : new Command {
-            DropItemRequested = new DropItemRequested { Item = item.Reference, TargetX = tile.X, TargetY = tile.Y },
-        };
+    /** TryDropItem's server-backed command: stash items cannot be dropped into the world, and the server's own held item has its command. */
+    internal static Command? Drop(NativeLocatedItem item, (int X, int Y) tile) => item.Place.Location switch {
+        PlayerItemLocation.Stash => null,
+        PlayerItemLocation.Held => new Command { DropHeldItemRequested = new DropHeldItemRequested { TargetX = tile.X, TargetY = tile.Y } },
+        _ => new Command { DropItemRequested = new DropItemRequested { Item = item.Reference, TargetX = tile.X, TargetY = tile.Y } },
+    };
 
     /** FindAdjacentPositionForItem: facing, then alternately left and right of it, behind, and the origin. */
     internal static (int X, int Y)? FindAdjacentPosition((int X, int Y) origin, int facing, Func<int, int, bool> canPut)

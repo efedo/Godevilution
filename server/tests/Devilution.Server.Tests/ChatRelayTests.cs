@@ -165,6 +165,54 @@ public sealed class ChatRelayTests
         Assert.Equal(ProtocolErrorCode.InvalidMessage, response.Error.Code);
     }
 
+    [Fact]
+    public async Task EchoesReachTheNamedPlayerAndOnlyItsAnswerComesBack()
+    {
+        await using var host = Host.Start(AuthoritativeGameMode.Multiplayer);
+        using var timeout = Timeout();
+        var token = timeout.Token;
+        await using var a = await host.ConnectAsync("echo-a", supportsChat: true, token, supportsEcho: true);
+        await using var b = await host.ConnectAsync("echo-b", supportsChat: true, token, supportsEcho: true);
+        await using var old = await host.ConnectAsync("echo-old", supportsChat: true, token);
+        Assert.True(a.Hello.SupportsPlayerEcho);
+        Assert.False(old.Hello.SupportsPlayerEcho);
+        Task Echo(Session from, ulong id, uint to, bool reply)
+            => from.WriteAsync(new Envelope { PlayerEcho = new PlayerEcho { RequestId = id, PlayerEntityId = to, Reply = reply } }, token);
+
+        // An answer nobody asked for, an echo to a player that cannot answer and one to oneself all vanish.
+        await Echo(b, 1, a.EntityId, reply: true);
+        await Echo(a, 2, old.EntityId, reply: false);
+        await Echo(a, 3, a.EntityId, reply: false);
+        await Echo(a, 7, b.EntityId, reply: false);
+        Assert.Equal(new PlayerEcho { RequestId = 7, PlayerEntityId = a.EntityId }, await b.ReadEchoAsync(token));
+        await Echo(b, 6, a.EntityId, reply: true); // Wrong request.
+        await Echo(b, 7, a.EntityId, reply: true);
+        await Echo(b, 7, a.EntityId, reply: true); // Answered already.
+        Assert.Equal(new PlayerEcho { RequestId = 7, PlayerEntityId = b.EntityId, Reply = true }, await a.ReadEchoAsync(token));
+
+        // The clock stands still, so only the rest of the burst passes: request 7 took one.
+        for (ulong id = 10; id < 20; id++) await Echo(a, id, b.EntityId, reply: false);
+        await a.SendAsync(new ChatSend { Text = "done", Broadcast = true }, token);
+        var received = new List<ulong>();
+        while (await b.ReadAsync(token) is { } envelope && envelope.ChatMessage is null) received.Add(envelope.PlayerEcho.RequestId);
+        Assert.Equal(Enumerable.Range(10, ChatLimits.RateBurst - 1).Select(id => (ulong)id), received);
+        await a.ReadChatAsync(token);
+        await a.RequestSnapshotAsync(token);
+        await old.ReadChatAsync(token);
+        await old.RequestSnapshotAsync(token);
+        Assert.Equal(0, host.World.Executed);
+    }
+
+    [Fact]
+    public async Task AnEchoFromAConnectionThatDidNotNegotiateItIsAProtocolError()
+    {
+        await using var host = Host.Start(AuthoritativeGameMode.Multiplayer);
+        using var timeout = Timeout();
+        await using var old = await host.ConnectAsync("echo-rogue", supportsChat: true, timeout.Token);
+        await old.WriteAsync(new Envelope { PlayerEcho = new PlayerEcho { RequestId = 1, PlayerEntityId = 2 } }, timeout.Token);
+        Assert.Equal(ProtocolErrorCode.InvalidMessage, (await old.ReadAsync(timeout.Token))!.Error.Code);
+    }
+
     private static CancellationTokenSource Timeout()
     {
         var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
@@ -197,7 +245,8 @@ public sealed class ChatRelayTests
             return new Host { Server = server, World = world };
         }
 
-        public async Task<Session> ConnectAsync(string token, bool supportsChat, CancellationToken cancellationToken)
+        public async Task<Session> ConnectAsync(string token, bool supportsChat, CancellationToken cancellationToken,
+            bool supportsEcho = false)
         {
             var client = new TcpClient();
             await client.ConnectAsync(IPAddress.Loopback, Server.Port, cancellationToken);
@@ -210,6 +259,7 @@ public sealed class ChatRelayTests
                     ResumeToken = token,
                     SupportsClockGatedCommands = true,
                     SupportsChat = supportsChat,
+                    SupportsPlayerEcho = supportsEcho,
                 },
             }, cancellationToken);
             var hello = await EnvelopeCodec.ReadAsync(stream, cancellationToken);
@@ -245,6 +295,13 @@ public sealed class ChatRelayTests
                 if (envelope.PayloadCase == Envelope.PayloadOneofCase.ChatMessage)
                     return envelope.ChatMessage;
             }
+        }
+
+        public async Task<PlayerEcho> ReadEchoAsync(CancellationToken cancellationToken)
+        {
+            var envelope = await ReadAsync(cancellationToken);
+            Assert.Equal(Envelope.PayloadOneofCase.PlayerEcho, envelope!.PayloadCase);
+            return envelope.PlayerEcho;
         }
 
         public async Task RequestSnapshotAsync(CancellationToken cancellationToken)

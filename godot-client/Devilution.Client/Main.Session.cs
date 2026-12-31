@@ -231,6 +231,9 @@ public partial class Main
         readiedSpellCleared = false;
         readiedPointerSpell = null;
         spellSourceArmed = false;
+        cursorSpell = null;
+        heldSpell = PresentationAssets.NativeHeldSpell.None;
+        ForgetCast();
         heldMouseWalk = false;
         ObservedLastQueuedSequence = 0;
         ObservedLastQueuedIntentSequence = 0;

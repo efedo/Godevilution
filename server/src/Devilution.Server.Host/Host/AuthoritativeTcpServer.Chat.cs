@@ -24,10 +24,16 @@ public sealed partial class AuthoritativeTcpServer
     public Func<long> ChatClockMilliseconds { get; init; } = () => Environment.TickCount64;
 
     private void ApplyChatHello(ServerHello serverHello, ClientHello clientHello)
-        => serverHello.SupportsChat = clientHello.SupportsChat && SupportsChat;
+    {
+        serverHello.SupportsChat = clientHello.SupportsChat && SupportsChat;
+        serverHello.SupportsPlayerEcho = serverHello.SupportsChat && clientHello.SupportsPlayerEcho;
+    }
 
-    private void RegisterChatParticipant(object lane, uint entityId, ChannelWriter<ClockGatedResponseWork> writer)
-        => chatParticipants[lane] = new(entityId, writer, new ChatRateLimiter(ChatClockMilliseconds()));
+    private void RegisterChatParticipant(object lane, uint entityId, ChannelWriter<ClockGatedResponseWork> writer, bool supportsEcho)
+    {
+        var now = ChatClockMilliseconds();
+        chatParticipants[lane] = new(entityId, writer, new ChatRateLimiter(now), supportsEcho, new ChatRateLimiter(now));
+    }
 
     private void UnregisterChatParticipant(object lane) => chatParticipants.TryRemove(lane, out _);
 
@@ -58,6 +64,37 @@ public sealed partial class AuthoritativeTcpServer
         }
     }
 
+    private bool AcceptsPlayerEcho(object lane) => chatParticipants.TryGetValue(lane, out var sender) && sender.SupportsEcho;
+
+    /**
+     * Passes one echo request or reply to the named player, with the sender as its origin. Requests are rate limited.
+     * A reply is only relayed to the player whose request is outstanding on the replying connection, and only once.
+     */
+    private void RelayPlayerEcho(object lane, PlayerEcho echo)
+    {
+        if (!chatParticipants.TryGetValue(lane, out var sender) || echo.PlayerEntityId == sender.EntityId
+            || chatParticipants.Values.FirstOrDefault(value => value.EntityId == echo.PlayerEntityId && value.SupportsEcho) is not { } target)
+            return;
+        if (echo.Reply) {
+            if (!sender.EchoRequests.TryRemove(new(target.EntityId, echo.RequestId)))
+                return;
+        } else {
+            lock (sender.EchoLimiter) {
+                if (!sender.EchoLimiter.TryTake(ChatClockMilliseconds()))
+                    return;
+            }
+            // Only the newest request of each player can be answered.
+            target.EchoRequests[sender.EntityId] = echo.RequestId;
+        }
+        target.Writer.TryWrite(ClockGatedResponseWork.Echo(new PlayerEcho {
+            RequestId = echo.RequestId, PlayerEntityId = sender.EntityId, Reply = echo.Reply,
+        }));
+    }
+
     private sealed record ChatParticipant(
-        uint EntityId, ChannelWriter<ClockGatedResponseWork> Writer, ChatRateLimiter Limiter);
+        uint EntityId, ChannelWriter<ClockGatedResponseWork> Writer, ChatRateLimiter Limiter, bool SupportsEcho, ChatRateLimiter EchoLimiter)
+    {
+        /** The unanswered request per asking player. */
+        public ConcurrentDictionary<uint, ulong> EchoRequests { get; } = new();
+    }
 }

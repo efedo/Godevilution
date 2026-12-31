@@ -13,6 +13,8 @@ internal sealed partial class NativeGameMenuCanvas : Control
     private readonly NativeGameMenuLogoClock logoClock = new();
     private NativeMenuPainter painter = null!;
     private NativeGameMenu menu = null!;
+    private readonly NativeAxisRepeater padRepeater = new();
+    private int padDevice;
 
     public Action<NativeInterfaceCue>? InterfaceCue { get; set; }
     public NativeGameMenu Menu => menu;
@@ -59,7 +61,12 @@ internal sealed partial class NativeGameMenuCanvas : Control
 
     public override void _Process(double delta)
     {
-        if (Visible && (menu?.IsActive == true || Paused)) QueueRedraw();
+        if (!Visible) return;
+        if (menu?.IsActive == true || Paused) QueueRedraw();
+        if (menu?.IsActive != true || !IsVisibleInTree()) return;
+        var (dx, dy) = GodotClientBindings.PadUiDirection(padDevice);
+        var (x, y) = padRepeater.Get(dx, dy, (long)Time.GetTicksMsec());
+        menu.Move(x, y);
     }
 
     public override void _Draw()
@@ -110,6 +117,20 @@ internal sealed partial class NativeGameMenuCanvas : Control
                 Key.Down => NativeGameMenuKey.Down,
                 _ => NativeGameMenuKey.Other,
             });
+        case InputEventJoypadMotion stick:
+            if (Math.Abs(stick.AxisValue) > 0.4f) padDevice = stick.Device;
+            return true;
+        case InputEventJoypadButton pad:
+            padDevice = pad.Device;
+            // TranslateControllerButtonToGameMenuKey; the held direction moves the focus by itself.
+            return !pad.Pressed || menu.PressKey(NativeGameMenu.PadKey(pad.ButtonIndex switch {
+                JoyButton.A => NativeMenuPadButton.A,
+                JoyButton.B => NativeMenuPadButton.B,
+                JoyButton.Y => NativeMenuPadButton.Y,
+                JoyButton.Back => NativeMenuPadButton.Back,
+                JoyButton.Start => NativeMenuPadButton.Start,
+                _ => (NativeMenuPadButton?)null,
+            }));
         case InputEventMouseButton { ButtonIndex: MouseButton.Left } mouse: {
             var local = MakeInputLocal(mouse) as InputEventMouseButton ?? mouse;
             return menu.LeftMouse(mouse.Pressed, (int)local.Position.X, (int)local.Position.Y);

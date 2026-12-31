@@ -45,6 +45,8 @@ public sealed partial class DiabloStoreCommandProcessor
         AuthoritativePlayerState player,
         DiabloMoveItemIntent intent)
     {
+        if (intent.Item.Location == DiabloPlayerItemLocation.Held)
+            return PlaceHeldItem(player, intent.Item, intent.Destination);
         if ((intent.Item.Location == DiabloPlayerItemLocation.Stash
                 || intent.Destination.Location == DiabloPlayerItemLocation.Stash)
             && !player.StashOpen) {
@@ -199,6 +201,8 @@ public sealed partial class DiabloStoreCommandProcessor
         AuthoritativePlayerState player,
         DiabloAutoEquipItemIntent intent)
     {
+        if (intent.Item.Location == DiabloPlayerItemLocation.Held)
+            return EquipHeldItem(player, intent);
         // Replay version 10 also equips from the belt, the stash and (two-handed weapons) the other hand.
         var location = intent.Item.Location;
         if (location != DiabloPlayerItemLocation.Inventory

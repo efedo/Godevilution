@@ -31,6 +31,8 @@ param(
     [ValidateSet('pooled', 'full')] [string]$QuestMode = 'pooled',
     [uint32]$QuestSeed = 0,
     [ValidateSet('Leoric', 'Water', 'Chamber')] [string]$QuestSetLevel,
+    # Diablo only: the class whose ending is played; the default is the Warrior.
+    [ValidateSet('Warrior', 'Rogue', 'Sorcerer')] [string]$QuestClass,
     # Diablo only: keep the opened-seals checkpoint here, or start from it when it exists. Delete it after the batch.
     [string]$QuestCheckpoint
 )
@@ -49,11 +51,13 @@ if ($QuestStage -and (!$allClass -or $TownSmoke -or ($Visible -and $QuestStage -
 if ($QuestStage) {
     . (Join-Path $PSScriptRoot 'NativeQuestStages.ps1')
     $questOptions = Resolve-NativeQuestJourneyOptions $QuestStage $QuestMode $QuestSeed (
-        $PSBoundParameters.ContainsKey('QuestMode')) ($PSBoundParameters.ContainsKey('QuestSeed')) $QuestSetLevel
+        $PSBoundParameters.ContainsKey('QuestMode')) ($PSBoundParameters.ContainsKey('QuestSeed')) $QuestSetLevel $QuestClass
     $QuestMode = $questOptions.Mode
     $QuestSeed = $questOptions.Seed
 } elseif ($QuestSetLevel) {
     throw 'SetLevels requires -QuestSetLevel and a full campaign.'
+} elseif ($QuestClass) {
+    throw '-QuestClass requires -QuestStage Diablo.'
 }
 if ($QuestCheckpoint) {
     if ($QuestStage -ne 'Diablo') { throw '-QuestCheckpoint requires -QuestStage Diablo.' }
@@ -311,7 +315,8 @@ if ($QuestStage) {
         } finally {
             if ($Visible -and !$stageDefinition.SetLevel) {
                 $arguments.Headless = $true
-                Save-NativeEndingCapture $stageResume (Join-Path $repositoryRoot '.local/captures')
+                $label = if ($QuestClass) { "diablo-ending-$($QuestClass.ToLowerInvariant())" } else { 'diablo-ending' }
+                Save-NativeEndingCapture $stageResume (Join-Path $repositoryRoot '.local/captures') -Label $label
             }
         }
         if ($LASTEXITCODE -ne 0) { throw "Native quest $QuestStage resume failed with exit $LASTEXITCODE." }

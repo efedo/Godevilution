@@ -162,7 +162,9 @@ public sealed class StoreSimulationExecutor
                 & ~(AuthoritativeProtocolFeatures.TargetCellPathing
                     | AuthoritativeProtocolFeatures.QueuedRangedAttacks
                     | AuthoritativeProtocolFeatures.CommitBoundaryCommandSnapshots
-                    | AuthoritativeProtocolFeatures.Running)) != 0)
+                    | AuthoritativeProtocolFeatures.Running
+                    | AuthoritativeProtocolFeatures.CursorPickup
+                    | AuthoritativeProtocolFeatures.MonsterKillCounts)) != 0)
             throw new ArgumentOutOfRangeException(nameof(supportedProtocolFeatures));
         SupportedProtocolFeatures = supportedProtocolFeatures;
         var simulation = content.Simulation;
@@ -652,6 +654,12 @@ public sealed class StoreSimulationExecutor
             && (SupportedProtocolFeatures & AuthoritativeProtocolFeatures.QueuedRangedAttacks) == 0)
             return CommandExecutionResult.Rejected(CommandRejectReason.NotAllowed);
 
+        if ((command.PickupWorldItemRequested?.ToCursor == true
+                || command.MoveItemRequested?.Item?.Location == PlayerItemLocation.Held
+                || command.AutoEquipItemRequested?.Item?.Location == PlayerItemLocation.Held)
+            && (SupportedProtocolFeatures & AuthoritativeProtocolFeatures.CursorPickup) == 0)
+            return CommandExecutionResult.Rejected(CommandRejectReason.NotAllowed);
+
         return WithActiveState(_ => runtime.Execute(
             sessionId,
             appliedTick,
@@ -775,7 +783,8 @@ public sealed class StoreSimulationExecutor
                     player,
                     participants,
                     new DiabloPickupWorldItemIntent(
-                        command.PickupWorldItemRequested.ItemEntityId),
+                        command.PickupWorldItemRequested.ItemEntityId,
+                        command.PickupWorldItemRequested.ToCursor),
                     appliedTick),
                 Command.IntentOneofCase.DropHeldItemRequested => ExecuteWorldIntent(
                     player,
@@ -1271,7 +1280,7 @@ public sealed class StoreSimulationExecutor
         MoveItemRequested request,
         ulong appliedTick)
     {
-        if (!TryMapItemReference(request.Item, out var item)
+        if (!TryMapItemReference(request.Item, out var item, allowHeld: true)
             || !item.HasValue
             || !TryMapItemReference(request.Destination, out var destination)
             || !destination.HasValue) {
@@ -1328,7 +1337,7 @@ public sealed class StoreSimulationExecutor
         AutoEquipItemRequested request,
         ulong appliedTick)
     {
-        if (!TryMapItemReference(request.Item, out var item) || !item.HasValue) {
+        if (!TryMapItemReference(request.Item, out var item, allowHeld: true) || !item.HasValue) {
             return new SimulationStepResult<CommandExecutionResult, DiabloGameplayEvent>(
                 CommandExecutionResult.Rejected(CommandRejectReason.Malformed));
         }
@@ -1343,7 +1352,8 @@ public sealed class StoreSimulationExecutor
 
     private static bool TryMapItemReference(
         PlayerItemReference? source,
-        out DiabloPlayerItemReference? destination)
+        out DiabloPlayerItemReference? destination,
+        bool allowHeld = false)
     {
         if (source is null) {
             destination = null;
@@ -1355,6 +1365,7 @@ public sealed class StoreSimulationExecutor
             PlayerItemLocation.Belt => DiabloPlayerItemLocation.Belt,
             PlayerItemLocation.Equipment => DiabloPlayerItemLocation.Equipment,
             PlayerItemLocation.Stash => DiabloPlayerItemLocation.Stash,
+            PlayerItemLocation.Held when allowHeld => DiabloPlayerItemLocation.Held,
             _ => (DiabloPlayerItemLocation?)null,
         };
         if (!location.HasValue) {
@@ -1367,6 +1378,7 @@ public sealed class StoreSimulationExecutor
             DiabloPlayerItemLocation.Belt => NativeMaximumBeltCount,
             DiabloPlayerItemLocation.Equipment => NativeMaximumEquipmentCount,
             DiabloPlayerItemLocation.Stash => NativeStashCellCount,
+            DiabloPlayerItemLocation.Held => 1,
             _ => 0,
         })
             || location.Value == DiabloPlayerItemLocation.Stash

@@ -60,9 +60,12 @@ internal sealed class GodotClientBindings
      * GetLeftStickOrDpadDirection(false): the left stick or the raw D-pad, for game UI such as the speedbook. The walk
      * latch does not apply; the talk-panel suspension does.
      */
-    public (int X, int Y) PadUiDirection()
+    public (int X, int Y) PadUiDirection() => suspended ? (0, 0) : PadUiDirection(device);
+
+    /** The same for a menu that knows its own pad. */
+    internal static (int X, int Y) PadUiDirection(int device)
     {
-        if (suspended || device < 0) return (0, 0);
+        if (device < 0) return (0, 0);
         var x = Input.GetJoyAxis(device, JoyAxis.LeftX);
         var y = Input.GetJoyAxis(device, JoyAxis.LeftY);
         var up = y < -StickDeadZone || Input.IsJoyButtonPressed(device, JoyButton.DpadUp);

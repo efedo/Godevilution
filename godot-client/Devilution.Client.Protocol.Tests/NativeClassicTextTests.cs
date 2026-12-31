@@ -176,6 +176,22 @@ public sealed class NativeClassicTextTests
     }
 
     [Fact]
+    public void StatPointsStopAtTheClassMaximum()
+    {
+        var player = new PlayerSnapshot { CharacterClassId = 2, StatPoints = 7, Attributes = new PlayerAttributesSnapshot {
+            Strength = new AttributeSnapshot { Base = 45 }, Magic = new AttributeSnapshot { Base = 247 },
+            Dexterity = new AttributeSnapshot { Base = 85 }, Vitality = new AttributeSnapshot { Base = 20 },
+        } };
+        // CapStatPointsToAdd: a full attribute has no button, a nearly full one takes what fits, others take every point.
+        Assert.Equal([0, 3, 0, 7], Enumerable.Range(0, 4).Select(i => NativeCharacterPanelText.SpendablePoints(player, i)));
+        Assert.Equal(7, NativeCharacterPanelText.ShownPoints(player));
+        player.Attributes.Vitality.Base = 80;
+        Assert.Equal(3, NativeCharacterPanelText.ShownPoints(player)); // calculateStatDifference
+        player.StatPoints = 0;
+        Assert.Equal(0, NativeCharacterPanelText.SpendablePoints(player, 1));
+    }
+
+    [Fact]
     public void NoManaItemsShowZeroManaInRed()
     {
         var player = new PlayerSnapshot {

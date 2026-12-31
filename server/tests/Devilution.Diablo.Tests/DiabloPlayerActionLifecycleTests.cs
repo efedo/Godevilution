@@ -627,7 +627,7 @@ public sealed class DiabloPlayerActionLifecycleTests
         var destination = CreatePlayer(entityId: 7, life: 5);
         restored.RestoreSnapshot(destination, snapshot);
 
-        Assert.Equal(50U, destination.Gold);
+        Assert.Equal(51U, destination.Gold);
         Assert.Equal(51, Assert.Single(destination.Inventory).State.Value);
         Assert.Equal(snapshot.RandomState, restored.RandomState);
         Assert.Equal(savedGold.ItemSeed, Assert.Single(restored.WorldState.WorldItems).Value.ItemSeed);

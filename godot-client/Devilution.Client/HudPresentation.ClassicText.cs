@@ -37,6 +37,7 @@ public partial class HudPresentation
         };
         nativeDialogueText!.GetParent<Control>().Draw += DrawClassicDialogue;
         nativeCharacterSheet!.Draw += DrawClassicCharacterSheet;
+        nativeCharacterSheet.VisibilityChanged += StopInspectingWithCharacterSheet;
         nativeCharacterSheet.VisibilityChanged += () => {
             if (!ClassicInterface || !nativeCharacterSheet.Visible) return;
             foreach (var child in nativeCharacterSheet.GetChildren())
@@ -137,7 +138,7 @@ public partial class HudPresentation
     private void DrawClassicCharacterSheet()
     {
         if (!ClassicInterface || classicPainter is not { } painter || nativeCharacterSheet is not { } board
-            || currentPlayer is not { } player) return;
+            || SheetPlayer is not { } player) return;
         painter.Palette = nativePalette;
         var className = player.CharacterClassId switch { 0 => "Warrior", 1 => "Rogue", 2 => "Sorcerer", _ => "" };
         var next = player.CharacterLevel >= 50 ? null : nativeUi?.Catalog?.NextLevelExperience(player.CharacterLevel);
@@ -189,7 +190,7 @@ public partial class HudPresentation
             classicQuestMouse = null;
             return;
         }
-        var mouse = nativeQuestLog!.GetLocalMousePosition();
+        var mouse = ClientPointer.In(nativeQuestLog!);
         if (mouse != classicQuestMouse) {
             classicQuestMouse = mouse;
             if (classicQuestLog.MouseToEntry((int)Math.Floor(mouse.X), (int)Math.Floor(mouse.Y)) is >= 0 and var hovered
@@ -340,7 +341,12 @@ public partial class HudPresentation
             classicHelpCanvas!.QueueRedraw();
             return true;
         }
-        return HandleChatLogKey(up ? Key.Up : Key.Down);
+        if (HandleChatLogKey(up ? Key.Up : Key.Down)) return true;
+        if (currentPlayer?.StashOpen != true || classicStashBoard?.IsVisibleInTree() != true) return false;
+        // Stash.PreviousPage and NextPage.
+        classicStashPage = up ? NativeInvSlots.PreviousPage(classicStashPage, 1) : NativeInvSlots.NextPage(classicStashPage, 1);
+        classicStashBoard.QueueRedraw();
+        return true;
     }
 
     /** DrawAutomapText on the automap canvas, at the screen's top-left. */

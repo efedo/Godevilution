@@ -568,8 +568,7 @@ internal sealed partial class DiabloContentBootstrap : IDiabloContentBootstrap, 
             uniqueId => uniqueItems.TryGet(uniqueId, out _));
 
         if (replayVersion is { } version)
-            itemCatalog = itemCatalog.WithRecordedSeededRolls(
-                DiabloSimulation.UsesRecordedItemRolls(combatRules.GameVariant, version));
+            itemCatalog = itemCatalog.WithItemRolls(combatRules.GameVariant, version);
 
         var storeTable = content.GetRequiredTable("stores.tsv");
         if (content.Manifest.Schema == DiabloContentSchema.Current)

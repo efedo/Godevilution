@@ -22,7 +22,8 @@ public partial class Main
     /** A run-key press or release mid-walk sends the walk once more, so the new speed applies to the rest of the path. */
     private void ReissueWalkOnRunEdge()
     {
-        if (!runEdge.Observe(RunActive) || model.Snapshot?.Players.FirstOrDefault() is not { } player) return;
+        // A resent walk would replace a cast that is waiting for the hero to stop.
+        if (!runEdge.Observe(RunActive) || waitingCast is not null || model.Snapshot?.Players.FirstOrDefault() is not { } player) return;
         if (ClientRun.Reissue(runWalk, player.CurrentAction?.Kind == PlayerActionKind.Move, player.PositionX, player.PositionY) is { } walk)
             QueueIfConnected(walk);
     }

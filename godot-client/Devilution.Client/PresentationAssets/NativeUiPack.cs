@@ -73,6 +73,7 @@ public sealed class NativeUiPack
         var paletteId = sheet.UsesActivePalette && activePalette is not null ? activePalette : sheet.Palette;
         var palette = Catalog.Palette(paletteId);
         var translation = translationId is null ? default : NativeUiSpellColor.Find(translationId);
+        if (translationId is not null && translation.IsEmpty) translation = NativeUiSlotBack.Find(translationId);
         if (translationId is not null && translation.IsEmpty) translation = Catalog.Translation(translationId);
         if (palette.IsEmpty || translationId is not null && translation.IsEmpty)
             throw new InvalidDataException($"Native UI sheet '{id}' has no requested palette '{paletteId}' or TRN '{translationId}'.");

@@ -202,18 +202,67 @@ public sealed class ChatTests
         Assert.Equal(members.Select(member => expected[member.EntityId]), portraits.Select(portrait => portrait.DisplayId));
     }
 
+    private static NativeChatCommandContext CommandContext(bool multiplayer = true, LevelSeedInfo? seeds = null, List<string>? calls = null)
+        => new(multiplayer, [(1, "Aidan"), (2, "Ann"), (3, "Annabel")], seeds,
+            (id, name) => { calls?.Add($"inspect {id}"); return $"Inspecting player: {name}"; },
+            () => calls?.Add("stop"), (id, name) => { calls?.Add($"ping {id}"); return id == 1 ? NativeChatCommands.Latency(name, 0) : null; });
+
     [Theory]
-    [InlineData("/help", "Available Commands: /help /arena /arenapot")]
+    [InlineData("/help", "Available Commands: /help /arena /arenapot /inspect /seedinfo /ping")]
     [InlineData("/help /arena", "Description: Enter a PvP Arena.\nParameters: <arena-number>")]
+    [InlineData("/help /seedinfo", "Description: Show seed infos for current level.\nParameters: No additional parameter needed.")]
     [InlineData("/help /nope", "Command /nope is unknown.")]
     [InlineData("/arena 1", NativeChatCommands.ServerBackedRefusal)]
     [InlineData("/arenapot", NativeChatCommands.ServerBackedRefusal)]
-    [InlineData("/inspect Aidan", "Command \"/inspect Aidan\" is unknown.")]
+    [InlineData("/seedinfo", NativeChatCommands.ServerBackedRefusal)] // A host without seed facts.
     [InlineData("/helpme", "Command \"/helpme\" is unknown.")]
-    [InlineData("hello", null)]
-    [InlineData("", null)]
-    public void SlashCommandsAreHandledLocallyAndNeverSent(string text, string? expected)
-        => Assert.Equal(expected, NativeChatCommands.Check(text));
+    public void SlashCommandsAreHandledLocallyAndNeverSent(string text, string expected)
+    {
+        Assert.True(NativeChatCommands.Check(text, CommandContext(), out var message));
+        Assert.Equal(expected, message);
+    }
+
+    [Theory]
+    [InlineData("hello")]
+    [InlineData("")]
+    public void OtherTextIsSent(string text) => Assert.False(NativeChatCommands.Check(text, CommandContext(), out _));
+
+    [Theory]
+    [InlineData("/inspect ANN", "Inspecting player: Ann", "inspect 2")]
+    [InlineData("/inspect bel", "Inspecting player: Annabel", "inspect 3")]
+    [InlineData("/inspect", "Stopped inspecting players.", "stop")]
+    [InlineData("/inspect Farnham", "No players found with such a name", null)]
+    [InlineData("/ping aidan", "Latency statistics for Aidan:\nEcho latency: 0 ms", "ping 1")]
+    [InlineData("/ping ann", null, "ping 2")]
+    [InlineData("/ping Farnham", "No players found with such a name", null)]
+    public void InspectAndPingFindAPlayerByNameThenByPart(string text, string? expected, string? call)
+    {
+        var calls = new List<string>();
+        Assert.True(NativeChatCommands.Check(text, CommandContext(calls: calls), out var message));
+        Assert.Equal(expected, message);
+        Assert.Equal(call is null ? [] : [call], calls);
+    }
+
+    [Fact]
+    public void InspectNeedsAMultiplayerGame()
+    {
+        var calls = new List<string>();
+        Assert.True(NativeChatCommands.Check("/inspect Ann", CommandContext(multiplayer: false, calls: calls), out var message));
+        Assert.Equal("Inspecting only supported in multiplayer.", message);
+        Assert.Empty(calls);
+    }
+
+    [Fact]
+    public void SeedInfoPrintsTheNativeLines()
+    {
+        var seeds = new LevelSeedInfo { Level = 3, DungeonSeed = 4000000000, StorybookSeed = 16, QuestFlags = 395520 };
+        Assert.True(NativeChatCommands.Check("/seedinfo", CommandContext(seeds: seeds), out var message));
+        Assert.Equal("Seedinfo for dungeon level 3\nseed: 4000000000\n\nDRTL MP\nMP quests: 395520\nStorybook: 16", message);
+        (seeds.SetLevel, seeds.FullQuests) = (true, true);
+        Assert.True(NativeChatCommands.Check("/seedinfo", CommandContext(seeds: seeds), out message));
+        Assert.StartsWith("Seedinfo for set level 3\n", message);
+        Assert.Contains("\nFull quests: ", message);
+    }
 
     [Fact]
     public void HeldKeysDoNothingWhileTypingAndWaitForAReleaseAfterwards()
@@ -416,5 +465,57 @@ public sealed class ChatTests
         Assert.Equal(5U, received?.SenderEntityId);
         // Chat never reaches the snapshot and event stream.
         Assert.DoesNotContain(client.DrainMessages(), message => message.Error is not null);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ClientAnswersEchoesAndMeasuresItsOwn(bool hostSupportsEcho)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(8));
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var serverTask = Task.Run(async () => {
+            using var connection = await listener.AcceptTcpClientAsync(timeout.Token);
+            await using var stream = connection.GetStream();
+            var hello = await EnvelopeCodec.ReadAsync(stream, timeout.Token);
+            Assert.True(hello!.ClientHello.SupportsPlayerEcho);
+            await EnvelopeCodec.WriteAsync(stream, new Envelope { ServerHello = new ServerHello {
+                ProtocolSchemaVersion = "0.1.0", ContentManifestHash = "content-hash", SessionToken = "echo-session",
+                TickRateHz = 20, GameMode = GameMode.Multiplayer, SupportsChat = true, SupportsPlayerEcho = hostSupportsEcho,
+            } }, timeout.Token);
+            await EnvelopeCodec.WriteAsync(stream, new Envelope { Snapshot = new Snapshot { Tick = 1 } }, timeout.Token);
+            if (!hostSupportsEcho) return;
+            var request = (await EnvelopeCodec.ReadAsync(stream, timeout.Token))!.PlayerEcho;
+            Assert.Equal((5U, false), (request.PlayerEntityId, request.Reply));
+            // A stale answer is ignored, another player's request is answered on the next poll.
+            await EnvelopeCodec.WriteAsync(stream, new Envelope { PlayerEcho = new PlayerEcho {
+                RequestId = request.RequestId + 1, PlayerEntityId = 5, Reply = true } }, timeout.Token);
+            await EnvelopeCodec.WriteAsync(stream, new Envelope { PlayerEcho = new PlayerEcho { RequestId = 77, PlayerEntityId = 6 } }, timeout.Token);
+            Assert.Equal(new PlayerEcho { RequestId = 77, PlayerEntityId = 6, Reply = true },
+                (await EnvelopeCodec.ReadAsync(stream, timeout.Token))!.PlayerEcho);
+            await EnvelopeCodec.WriteAsync(stream, new Envelope { PlayerEcho = new PlayerEcho {
+                RequestId = request.RequestId, PlayerEntityId = 5, Reply = true } }, timeout.Token);
+        }, timeout.Token);
+
+        await using var client = new AuthoritativeClient(new ClientConnectionOptions("127.0.0.1",
+            ((IPEndPoint)listener.LocalEndpoint).Port, "echo-test", "0.1.0", "content-hash") {
+            SnapshotPollInterval = TimeSpan.FromMinutes(1),
+        });
+        await client.ConnectAsync(timeout.Token);
+        Assert.Equal(hostSupportsEcho, client.RequestPlayerEcho(5));
+        Assert.False(client.RequestPlayerEcho(0));
+        uint player = 0;
+        long? latency = null;
+        for (var attempt = 0; hostSupportsEcho && attempt < 200 && !client.TryReceivePlayerLatency(out player, out latency); attempt++) {
+            await client.PollAsync(timeout.Token);
+            await Task.Delay(10, timeout.Token);
+        }
+        await serverTask.WaitAsync(timeout.Token);
+        if (!hostSupportsEcho) return;
+        Assert.Equal(5U, player);
+        Assert.InRange(latency!.Value, 0, AuthoritativeClient.PlayerEchoTimeoutMilliseconds);
+        Assert.False(client.TryReceivePlayerLatency(out _, out _));
     }
 }

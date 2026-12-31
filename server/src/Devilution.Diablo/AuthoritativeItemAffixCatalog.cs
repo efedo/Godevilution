@@ -266,16 +266,16 @@ public sealed class AuthoritativeItemAffixCatalog
     // items.cpp GetItemPowerPrefixAndSuffix invokes the prefix's power before selecting a suffix.
     internal AuthoritativeItemState ApplyNativeSeeded(
         AuthoritativeItemState state, DeterministicLegacyRandom random, int itemLevel,
-        IReadOnlySet<string> itemTags, bool onlyGood = false)
+        IReadOnlySet<string> itemTags, bool onlyGood = false, bool percentRolls = false)
     {
-        var allocatePrefix = random.GenerateRnd(100) < generationRules.PrefixPercent;
-        var allocateSuffix = random.GenerateRnd(100) < generationRules.SuffixPercent;
+        var allocatePrefix = RollAffixChance(random, generationRules.PrefixPercent, percentRolls);
+        var allocateSuffix = RollAffixChance(random, generationRules.SuffixPercent, percentRolls);
         if (!allocatePrefix && !allocateSuffix) {
             allocatePrefix = random.FlipCoin(2);
             allocateSuffix = !allocatePrefix;
         }
 
-        onlyGood = onlyGood || random.GenerateRnd(100) < generationRules.OnlyGoodChance;
+        onlyGood = onlyGood || RollAffixChance(random, generationRules.OnlyGoodChance, percentRolls);
         var prefix = allocatePrefix ? SelectLegacy(prefixes, random, itemLevel, itemTags, "Any", onlyGood) : null;
         if (prefix is not null)
             state = ApplyLegacyPower(state, prefix, random, isPrefix: true, nativePowerRoll: true);
@@ -286,6 +286,14 @@ public sealed class AuthoritativeItemAffixCatalog
             state = ApplyLegacyPower(state, suffix, random, isPrefix: false, nativePowerRoll: true);
         return RecalculateItemValue(state with { Magical = prefix is not null || suffix is not null ? 1 : state.Magical });
     }
+
+    /** items.cpp RollAffixChance: one in four for 25, two in three for 66. Older command logs recorded percent rolls. */
+    private static bool RollAffixChance(DeterministicLegacyRandom random, int percent, bool percentRolls)
+        => percent switch {
+            25 when !percentRolls => random.FlipCoin(4),
+            66 when !percentRolls => !random.FlipCoin(3),
+            _ => random.GenerateRnd(100) < percent,
+        };
 
     private AuthoritativeItemState ApplyLegacyPower(
         AuthoritativeItemState state,

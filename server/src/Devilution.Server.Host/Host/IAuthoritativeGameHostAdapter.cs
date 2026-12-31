@@ -38,6 +38,10 @@ public enum AuthoritativeProtocolFeatures
     CommitBoundaryCommandSnapshots = 4,
     /** MoveRequested.run is accepted; ServerHello.run_allowed advertises it. */
     Running = 8,
+    /** Items can be picked up to and placed from the player's held item; ServerHello.supports_cursor_pickup. */
+    CursorPickup = 16,
+    /** Snapshots carry the receiving player's monster kill counts; ServerHello.supports_monster_kill_counts. */
+    MonsterKillCounts = 32,
 }
 
 /** Combined game-facing boundary consumed by the generic authoritative host. */

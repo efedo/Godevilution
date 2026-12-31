@@ -257,6 +257,7 @@ public sealed partial class DiabloSimulation
         destination.RestoreNativeResourceBases(source.NativeLifeBase, source.NativeManaBase);
         destination.FullyExploredLevelIds.Clear();
         destination.FullyExploredLevelIds.UnionWith(source.FullyExploredLevelIds ?? []);
+        destination.RestoreMonsterKillCounts(source.MonsterKillCounts);
         destination.Belt.Clear();
         destination.Belt.AddRange(source.Belt);
         destination.InventoryGrid.Clear();
@@ -839,6 +840,7 @@ public sealed partial class DiabloSimulation
             || source.FullyExploredLevelIds is { } maps && (maps.Count > 256
                 || maps.Distinct().Count() != maps.Count
                 || maps.Any(levelId => levelId == 0 || !AuthoritativeLevelIdentityRules.IsRegularLevel(levelId)))
+            || !AuthoritativePlayerState.AreMonsterKillCountsValid(source.MonsterKillCounts)
             || source.Mana > source.ManaMaximum
             || source.CharacterLevel is < 1 or > NativeCompatibilityLimits.MaximumNativeCharacterLevel
             || (!string.IsNullOrEmpty(source.CharacterName)

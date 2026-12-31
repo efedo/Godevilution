@@ -451,6 +451,8 @@ public sealed partial class AuthoritativeTcpServer
             serverHello.SupportsTargetCellPathing = SupportsTargetCellPathing;
             serverHello.SupportsQueuedRangedAttacks = SupportsQueuedRangedAttacks;
             serverHello.RunAllowed = RunAllowed;
+            serverHello.SupportsCursorPickup = SupportsCursorPickup;
+            serverHello.SupportsMonsterKillCounts = SupportsMonsterKillCounts;
             serverHello.HostInstanceId = HostInstanceId;
             ApplyGameSpeedHello(serverHello, hello);
             ApplySessionMenuHello(serverHello, hello, verifiedHero is not null);

@@ -165,6 +165,7 @@ public sealed class NativeEquipDisplacementTests
         AssertRefused(p, player, Equipping(DiabloPlayerItemLocation.Stash, 0, Left), DiabloRuleFailure.NotAllowed);
 
         player.Inventory.Clear();
+        player.Gold = 0; // The wallet follows the cleared gold piles.
         player.InventoryGrid.Clear();
         player.InventoryGrid.AddRange(Enumerable.Repeat(-1, 40));
         AssertMoved(p, player, Equipping(DiabloPlayerItemLocation.Stash, 0, Left));

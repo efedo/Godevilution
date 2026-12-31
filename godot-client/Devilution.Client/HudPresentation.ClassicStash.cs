@@ -92,22 +92,28 @@ public partial class HudPresentation
             return;
         }
         if (input is not InputEventMouseButton mouse) return;
-        var point = classicStashBoard.GetLocalMousePosition();
+        var point = ClientPointer.In(classicStashBoard);
         int x = (int)Math.Floor(point.X), y = (int)Math.Floor(point.Y);
         classicStashBoard.AcceptEvent();
         if (mouse.ButtonIndex == MouseButton.Left && !mouse.Pressed) {
             ReleaseClassicStashButton(x, y);
             return;
         }
-        if (!mouse.Pressed || currentPlayer is not { Life: > 0, StashOpen: true, HeldItem: null } player
-            || !currentClientConnected || classicCursor.Waiting) return;
+        if (!mouse.Pressed || currentPlayer is not { Life: > 0, StashOpen: true } player
+            || !currentClientConnected || !ClassicCanPaste(player)) return;
         if (mouse.ButtonIndex == MouseButton.Right) {
-            if (!classicCursor.Active && NativeInvSlots.StashCellUnder(x, y) is { } used
-                && NativeItemCursor.StashItemAt(player, classicStashPage, used) is { } usable)
-                HandleNativeItemUse(usable.Reference, usable.Identity.Seed, usable.State);
+            var used = NativeInvSlots.StashCellUnder(x, y) is { } cell ? NativeItemCursor.StashItemAt(player, classicStashPage, cell) : null;
+            ClassicPanelRightClick(used?.Reference, used?.Identity.Seed ?? 0, used?.State);
             return;
         }
         if (mouse.ButtonIndex != MouseButton.Left) return;
+        // TryIconCurs comes before the stash: a tool works on the item under it, or the hand returns.
+        if (NativeInventoryToolActive) {
+            ClassicPanelRightClick(NativeInvSlots.StashCellUnder(x, y) is { } tool
+                ? NativeItemCursor.StashItemAt(player, classicStashPage, tool)?.Reference : null, 0, null);
+            return;
+        }
+        if (SpellCursorPanelClick?.Invoke(false) == true) return;
         for (var i = 0; i < NativeInvSlots.StashButtons.Length; i++)
             if (NativeInvSlots.StashButtons[i].Contains(x, y)) {
                 classicStashPressed = i;
@@ -134,18 +140,14 @@ public partial class HudPresentation
         if (NativeInvSlots.StashCellUnder(x, y) is not { } cell
             || NativeItemCursor.StashItemAt(player, classicStashPage, cell) is not { } item) return;
         if (ctrl) {
-            if (NativeCursorPaste.TransferToInventory(player, item) is { } transfer) ClassicItemCommand?.Invoke(transfer);
+            SendClassicAutomaticMove(NativeCursorPaste.TransferToInventory(player, item),
+                NativeHeroSpeech.IHaveNoRoom, NativeHeroSpeech.IHaveNoRoom);
             return;
         }
         if (shift) {
-            if (!NativeItemRules.CanBePlacedOnBelt(item.State)) return;
-            for (uint belt = 0; belt < 8; belt++)
-                if (!player.Belt.Any(entry => entry.Slot == belt)) {
-                    ClassicItemCommand?.Invoke(new Command { MoveItemRequested = new MoveItemRequested {
-                        Item = item.Reference, Destination = new() { Location = PlayerItemLocation.Belt, Slot = belt },
-                    } });
-                    return;
-                }
+            // CheckStashCut: "I have no room" for a belt item, "I can't do that" for anything else that stays.
+            var line = NativeItemRules.CanBePlacedOnBelt(item.State) ? NativeHeroSpeech.IHaveNoRoom : NativeHeroSpeech.ICantDoThat;
+            SendClassicAutomaticMove(NativeCursorPaste.AutomaticStashMove(player, item), line, line);
             return;
         }
         LiftClassicItem(item);
@@ -215,7 +217,12 @@ public partial class HudPresentation
         }
         if (currentPlayer is { StashOpen: true } player) {
             var hidden = classicCursor.HiddenPlace;
-            foreach (var entry in player.Stash) {
+            // InvDrawSlotBack under every cell an item covers, before any item is drawn.
+            foreach (var (rect, magical) in NativeInventoryRaster.StashBacks(player, classicStashPage, hidden))
+                DrawNativePart(board, ClassicStashArt, 0, rect, new Vector2(rect.X, rect.Y),
+                    translation: NativeInventoryRaster.SlotBack(magical));
+            for (var index = 0; index < player.Stash.Count; index++) {
+                var entry = player.Stash[index];
                 if (entry.Page != classicStashPage || entry.Item?.State is not { Deleted: false } state || entry.Cell >= 100) continue;
                 if (hidden is { Location: PlayerItemLocation.Stash } place && place.Page == entry.Page && place.Slot == entry.Cell) continue;
                 if (NativeDrawnIcon(state) is not { } icon) continue;
@@ -223,7 +230,9 @@ public partial class HudPresentation
                 var cell = NativeInvSlots.StashCell((int)entry.Cell % 10, (int)entry.Cell / 10);
                 var cellsHigh = (int)Math.Max(1, state.InventoryHeight);
                 var bottom = cell.Y + (cellsHigh - 1) * 29 + 27;
-                board.DrawTexture(icon, new Vector2(cell.X, bottom - icon.GetHeight() + 1));
+                var at = new Vector2(cell.X, bottom - icon.GetHeight() + 1);
+                if (index == stashHoverEntry) DrawStashItemOutline(board, state, at);
+                board.DrawTexture(icon, at);
             }
             const NativeUiFlags style = NativeUiFlags.VerticalCenter | NativeUiFlags.ColorWhite;
             classicPainter.DrawText(board, (classicStashPage + 1).ToString(), new NativeUiRect(132, 0, 57, 13),
@@ -251,7 +260,7 @@ public partial class HudPresentation
     private NativeInfoBoxText? ClassicStashInfo(PlayerSnapshot player)
     {
         if (classicStashBoard is not { } board || !board.IsVisibleInTree()) return null;
-        var point = board.GetLocalMousePosition();
+        var point = ClientPointer.In(board);
         return NativeInvSlots.StashCellUnder((int)Math.Floor(point.X), (int)Math.Floor(point.Y)) is { } cell
             && NativeItemCursor.StashItemAt(player, classicStashPage, cell) is { } item
             ? NativeInfoBox.CarriedItem(item.State, infoOptions.FloatingItemInfo) : null;

@@ -166,6 +166,29 @@ public static class AuthoritativeMonsterGroupUnity
         return true;
     }
 
+    /**
+     * Native ReleaseMinions and ShrinkLeaderPacksize. Native leaves a separated follower pointing at its dead leader until
+     * its next GroupUnity pass; here it is released too, because snapshots only carry living leaders.
+     */
+    internal static void ReleaseOnDeath(AuthoritativeCombatTarget deceased,
+        IReadOnlyDictionary<uint, AuthoritativeCombatTarget> monsters)
+    {
+        ArgumentNullException.ThrowIfNull(deceased);
+        ArgumentNullException.ThrowIfNull(monsters);
+        foreach (var follower in monsters.Values.Where(monster => monster.LeaderEntityId == deceased.EntityId))
+            follower.BreakLeaderRelation();
+        Leave(deceased, monsters);
+    }
+
+    /** Native ShrinkLeaderPacksize followed by LeaderRelation::None. */
+    internal static void Leave(AuthoritativeCombatTarget follower, IReadOnlyDictionary<uint, AuthoritativeCombatTarget> monsters)
+    {
+        if (follower.LeaderRelation == AuthoritativeMonsterLeaderRelation.Leashed
+            && monsters.TryGetValue(follower.LeaderEntityId, out var leader))
+            leader.DecrementPackSize();
+        follower.BreakLeaderRelation();
+    }
+
     /** FollowTheLeader/GroupUnity copy the activating actor's current tile, not its future tile. */
     private static void RememberActivation(AuthoritativeCombatTarget recipient, AuthoritativeCombatTarget source)
     {

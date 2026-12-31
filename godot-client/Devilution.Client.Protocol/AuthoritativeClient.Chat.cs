@@ -37,12 +37,17 @@ public sealed partial class AuthoritativeClient
             await WriteEnvelopeAsync(new Envelope { ChatSend = send }, cancellationToken);
     }
 
-    private void CaptureChatHello(ServerHello hello) => supportsChat = hello.SupportsChat;
+    private void CaptureChatHello(ServerHello hello)
+    {
+        supportsChat = hello.SupportsChat;
+        supportsPlayerEcho = hello.SupportsPlayerEcho;
+    }
 
     private void ResetChatNegotiation()
     {
         supportsChat = false;
         chatOutbox.Clear();
+        ResetPlayerEchoNegotiation();
     }
 
     private void ObserveChatMessage(ChatMessage message)

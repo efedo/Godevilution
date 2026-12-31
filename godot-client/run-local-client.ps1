@@ -1354,6 +1354,10 @@ try {
     Write-Output ("Godot import: {0}, editor {1} ms, cache {2} ms ({3})" -f
         $staging.Import.Status, $staging.Import.ImportMilliseconds, $staging.Import.CacheMilliseconds,
         (Join-Path $launchLogRoot 'project-stage.json'))
+    if (!$Headless -and $AcceptancePhase) {
+        # An automated window never takes the user's keyboard.
+        [IO.File]::WriteAllText((Join-Path $clientProject 'override.cfg'), "[display]`n`nwindow/size/no_focus=true`n")
+    }
     $clientBuildArguments = Get-GodotClientBuildArguments $clientProject $ClientBuildConfiguration
     & dotnet @clientBuildArguments
     if ($LASTEXITCODE -ne 0) { throw 'Could not build the staged Godot client.' }
@@ -1536,6 +1540,10 @@ try {
         }
         $godotArguments = '--path "{0}" --log-file "{1}"' -f $clientProject, $clientLog
         if ($Headless) { $godotArguments += ' --headless' }
+        elseif ($AcceptancePhase) {
+            # Someone may be working on this PC; tools/run-hidden-desktop.ps1 also keeps the window off their desktop.
+            $clientEnvironment['GODEVILUTION_ACCEPTANCE_SILENT'] = '1'
+        }
         if ($performance) { $godotArguments += ' --max-fps 60' }
         elseif ($performanceResume) { $godotArguments += ' --max-fps 60' }
         elseif ($Headless -and $AcceptancePhase) {
@@ -1555,6 +1563,10 @@ try {
                 if ($QuestSetLevel) { $clientEnvironment['GODEVILUTION_ACCEPTANCE_QUEST_SET_LEVEL'] = $QuestSetLevel }
                 if ($AcceptancePhase -eq 'NativeQuestJourney') {
                     $clientEnvironment['GODEVILUTION_ACCEPTANCE_QUEST_SEED'] = $QuestSeed.ToString([Globalization.CultureInfo]::InvariantCulture)
+                    # The setup form must pick the class of the test hero.
+                    if ($TestParticipantPath) {
+                        $clientEnvironment['GODEVILUTION_ACCEPTANCE_QUEST_CLASS'] = [string](Get-Content -LiteralPath $TestParticipantPath -Raw | ConvertFrom-Json).classSymbol
+                    }
                 }
             }
             $clientEnvironment['GODEVILUTION_ACCEPTANCE_DIRECTORY'] = $clientDirectory

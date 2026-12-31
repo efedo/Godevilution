@@ -28,6 +28,7 @@ public sealed class NativeUiCatalog
     public bool TryGetSheet(string id, out NativeUiSheet sheet) => sheets.TryGetValue(id, out sheet!);
     public bool TryGetFont(int size, out NativeUiFontMetrics metrics) => fonts.TryGetValue(size, out metrics!);
     public NativeUiAutomapData? Automap(uint level) => Data.Automaps?.FirstOrDefault(map => map.Family == NativeAutomapTables.FamilyFor(level));
+    /** By native SpellID. */
     public NativeUiSpellInfo? SpellInfo(uint spellId)
         => Data.HudLabels?.Spells is { } spells && spellId > 0 && spellId <= spells.Count
             ? spells[(int)spellId - 1] : null;

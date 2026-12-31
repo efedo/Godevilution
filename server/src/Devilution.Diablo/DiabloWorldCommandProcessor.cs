@@ -182,7 +182,8 @@ public sealed partial class DiabloWorldCommandProcessor
                 player,
                 pickup.ItemEntityId,
                 appliedTick,
-                players),
+                players,
+                toCursor: pickup.ToCursor),
             DiabloDropHeldItemIntent drop => DropHeldItem(
                 player,
                 drop.TargetX,

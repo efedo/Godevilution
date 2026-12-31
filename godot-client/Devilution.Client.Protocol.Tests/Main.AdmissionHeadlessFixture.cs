@@ -128,7 +128,7 @@ public partial class Main : IAsyncDisposable
         public void ShowSetup(ClientConnectionOptions _) => Visible = true;
         public void ShowError(string error) => Error = error;
     }
-    private sealed class HeadlessWorld(IReadOnlyList<PresentationAssets.NativeMonsterDrawObservation>? draws = null)
+    private sealed partial class HeadlessWorld(IReadOnlyList<PresentationAssets.NativeMonsterDrawObservation>? draws = null)
     {
         public IReadOnlyList<PresentationAssets.NativeMonsterDrawObservation> ObserveNativeMonsterDrawing()
             => draws?.ToArray() ?? Array.Empty<PresentationAssets.NativeMonsterDrawObservation>();
@@ -138,7 +138,8 @@ public partial class Main : IAsyncDisposable
         public void MarkPresentationEpochPending(ulong revision) { }
         public uint? CombatTargetEntityIdAt(Vector2I _) => 18;
         public Vector2I? TestDoor { get; set; }
-        public uint? ObjectEntityIdAt(Vector2I tile) => tile == TestDoor ? 88U : null;
+        public uint TestObject { get; set; } = 88U;
+        public uint? ObjectEntityIdAt(Vector2I tile) => tile == TestDoor ? TestObject : null;
         public uint? WorldItemEntityIdAt(Vector2I _) => null;
         public uint? PortalEntityIdAt(Vector2I _) => null;
         public bool SetNativeDeathPalette(bool show, bool hell, ReadOnlyMemory<byte> translation) => false;

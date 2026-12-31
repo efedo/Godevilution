@@ -76,6 +76,15 @@ internal sealed class NativeSpriteAssets
         return result;
     }
 
+    /** The palette index of an icon pixel, null where it is transparent; null when the atlas carries no indices. */
+    public Func<int, int, byte?>? IconIndices(NativeSpriteFrame f)
+    {
+        if (!TryTexture(f.AtlasId, out var texture) || AtlasIndices(f.AtlasId) is not { } atlasIndices
+            || NativeWorldAtlasTexture.Opacity(texture) is not { } opacity) return null;
+        var stride = texture.GetWidth();
+        return (x, y) => opacity.IsOpaque(f.X + x, f.Y + y) ? atlasIndices[(f.Y + y) * stride + f.X + x] : null;
+    }
+
     // Decoded on the first tinted icon of an atlas only, so atlases never drawn tinted keep no index copy.
     private byte[]? AtlasIndices(int id)
     {

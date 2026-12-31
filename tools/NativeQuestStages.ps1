@@ -34,7 +34,7 @@ function Get-NativeQuestStage([string]$Stage) {
 }
 
 function Resolve-NativeQuestJourneyOptions([string]$Stage, [string]$Mode, [uint32]$Seed,
-    [bool]$ExplicitMode, [bool]$ExplicitSeed, [string]$SetLevel) {
+    [bool]$ExplicitMode, [bool]$ExplicitSeed, [string]$SetLevel, [string]$Class) {
     if (!$Stage) { return @{ Mode = $Mode; Seed = $Seed } }
     $definition = Get-NativeQuestStage $Stage
     if (!$ExplicitMode -and $definition.Mode) { $Mode = $definition.Mode }
@@ -45,7 +45,9 @@ function Resolve-NativeQuestJourneyOptions([string]$Stage, [string]$Mode, [uint3
     if ($definition.CatacombsOnly -and $Mode -ne 'full') {
         throw '-QuestStage Catacombs needs -QuestMode full to exercise all five quest owners.'
     }
-    $testParticipant = if ($definition.Hero) { Join-Path $PSScriptRoot "native-test-heroes/$($definition.Hero)" }
+    if ($Class -and $Stage -ne 'Diablo') { throw '-QuestClass requires -QuestStage Diablo.' }
+    $hero = if ($Class) { "$($Class.ToLowerInvariant())-lair.json" } else { $definition.Hero }
+    $testParticipant = if ($hero) { Join-Path $PSScriptRoot "native-test-heroes/$hero" }
     return @{ Mode = $Mode; Seed = $Seed; TestParticipantPath = $testParticipant }
 }
 

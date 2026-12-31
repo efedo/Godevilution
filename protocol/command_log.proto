@@ -28,7 +28,8 @@ message CommandLogHeader {
 	repeated string server_arguments = 1;
 	string working_directory = 2;
 	uint32 random_seed = 3;
-	// 0 predates native audio draws, 1 predates the second combat parity review, 2 uses current rules.
+	// 0 predates native audio draws, 1 predates the second combat parity review; later values are the
+	// ...ReplayVersion constants of the game module.
 	uint32 replay_version = 4;
 }
 

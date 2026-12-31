@@ -10,7 +10,7 @@ internal readonly record struct NativePartyPortrait(NativePartyMember Member, in
 /**
  * DevilutionX partypanel.cpp (a DevilutionX addition, not in the original game): the portraits of the other friendly
  * players down the left edge, each a textslid frame with life and mana bars, the stand frame of the hero facing
- * south, the player's colour tag from monstertags and the name. Right-click inspection is not ported.
+ * south, the player's colour tag from monstertags and the name. A right click on a portrait inspects that player.
  */
 internal static class NativePartyPanel
 {
@@ -81,6 +81,22 @@ internal static class NativePartyPanel
             }
         }
         return portraits;
+    }
+
+    /** PortraitIdUnderCursor: the first 48 pixels square of the portrait, from the life bar down. */
+    internal static NativePartyMember? Hovered(IEnumerable<NativePartyPortrait> portraits, int x, int y)
+        => At(portraits, x, y, 0, 0, PortraitSize);
+
+    /** DidRightClickPartyPortrait: the inside of the frame, as PortraitFrameRects holds it. */
+    internal static NativePartyMember? Clicked(IEnumerable<NativePartyPortrait> portraits, int x, int y)
+        => At(portraits, x, y, FrameBorderSize, HealthBarHeight + FrameBorderSize, PortraitSize - 2 * FrameBorderSize);
+
+    private static NativePartyMember? At(IEnumerable<NativePartyPortrait> portraits, int x, int y, int left, int top, int size)
+    {
+        foreach (var portrait in portraits)
+            if (x >= portrait.X + left && x < portrait.X + left + size && y >= portrait.Y + top && y < portrait.Y + top + size)
+                return portrait.Member;
+        return null;
     }
 
     /** DrawMemberFrame: the textslid sprite for a cell of the 4x4 border, or -1 for the open middle. */

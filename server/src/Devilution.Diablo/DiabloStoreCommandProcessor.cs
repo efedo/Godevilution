@@ -104,6 +104,8 @@ public sealed partial class DiabloStoreCommandProcessor
             return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
 
         HydrateInventoryDimensions(player);
+        if (KeepsGoldInPiles)
+            DiabloGoldInventory.SettleWallet(player, combatRules, AllocateGoldStackSeed, items);
 
         return intent switch {
             DiabloOpenStoreIntent open => OpenStore(player, open.StoreId),
@@ -327,7 +329,10 @@ public sealed partial class DiabloStoreCommandProcessor
                 player.PositionY) <= 1;
     }
 
-    private static DiabloIntentResult DepositStashGold(
+    /** Off for command logs older than replay version 13, whose stash transfers changed only the wallet. */
+    internal bool KeepsGoldInPiles { get; set; } = true;
+
+    private DiabloIntentResult DepositStashGold(
         AuthoritativePlayerState player,
         uint amount)
     {
@@ -337,12 +342,26 @@ public sealed partial class DiabloStoreCommandProcessor
             return DiabloIntentResult.Rejected(DiabloRuleFailure.InsufficientResources);
         if (amount > uint.MaxValue - player.StashGold)
             return DiabloIntentResult.Rejected(DiabloRuleFailure.InsufficientResources);
-        player.Gold -= amount;
+        if (KeepsGoldInPiles) {
+            if (!TryResolveGoldTopology(player, out var hasPiles))
+                return DiabloIntentResult.Rejected(DiabloRuleFailure.Malformed);
+            // CheckStashPaste takes the held pile. The command names only its amount, so a pile of that size goes first.
+            var pile = hasPiles ? player.Inventory.FindIndex(item => item.Price == amount
+                && DiabloGoldInventory.IsValidStack(item, combatRules, items)) : -1;
+            if (pile >= 0) {
+                RemoveTransfer(player, new(DiabloPlayerItemLocation.Inventory, (uint)pile));
+                player.Gold -= amount;
+            } else if (!SpendGold(player, amount, hasPiles)) {
+                return DiabloIntentResult.Rejected(DiabloRuleFailure.InsufficientResources);
+            }
+        } else {
+            player.Gold -= amount;
+        }
         player.StashGold += amount;
         return DiabloIntentResult.Accepted;
     }
 
-    private static DiabloIntentResult WithdrawStashGold(
+    private DiabloIntentResult WithdrawStashGold(
         AuthoritativePlayerState player,
         uint amount)
     {
@@ -352,8 +371,19 @@ public sealed partial class DiabloStoreCommandProcessor
             return DiabloIntentResult.Rejected(DiabloRuleFailure.InsufficientResources);
         if (amount > uint.MaxValue - player.Gold)
             return DiabloIntentResult.Rejected(DiabloRuleFailure.InsufficientResources);
+        if (KeepsGoldInPiles) {
+            if (!TryResolveGoldTopology(player, out var hasPiles))
+                return DiabloIntentResult.Rejected(DiabloRuleFailure.Malformed);
+            // qol/stash.cpp limits the withdrawal to RoomForGold.
+            if (hasPiles && !DiabloGoldInventory.TryAdd(player, amount, combatRules, AllocateGoldStackSeed,
+                    allowTruncatedWalletRemainder: true, recalculateWalletFromTopology: true, items))
+                return DiabloIntentResult.Rejected(DiabloRuleFailure.NotAllowed);
+            if (!hasPiles)
+                player.Gold += amount;
+        } else {
+            player.Gold += amount;
+        }
         player.StashGold -= amount;
-        player.Gold += amount;
         return DiabloIntentResult.Accepted;
     }
 

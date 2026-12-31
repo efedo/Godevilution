@@ -20,6 +20,29 @@ internal static class NativeCharacterPanelText
     private static NativeCharacterValue Field(int x, int y, int length, string text, NativeUiFlags color)
         => new(text, new NativeUiRect(x + PaddingSide, y + PaddingTop, length - PaddingSide * 2, InnerHeight), color);
 
+    /** Points left below the class maximum, or none for a class without a table. */
+    private static int Room(PlayerSnapshot player, int attribute)
+    {
+        var cls = player.CharacterClassId;
+        if (cls >= MaximumAttributes.Length) return int.MaxValue / 8;
+        var value = attribute switch {
+            0 => player.Attributes?.Strength, 1 => player.Attributes?.Magic, 2 => player.Attributes?.Dexterity, _ => player.Attributes?.Vitality,
+        };
+        return MaximumAttributes[cls][attribute] - (value?.Base ?? 0);
+    }
+
+    /** CapStatPointsToAdd; DrawStatButtons shows a button only while this is positive. */
+    internal static int SpendablePoints(PlayerSnapshot player, int attribute)
+        => Math.Max(0, Math.Min((int)player.StatPoints, Room(player, attribute)));
+
+    /** _pStatPts is never shown above calculateStatDifference. */
+    internal static int ShownPoints(PlayerSnapshot player)
+    {
+        var room = 0;
+        for (var i = 0; i < 4; i++) room += Room(player, i);
+        return Math.Max(0, Math.Min((int)player.StatPoints, room));
+    }
+
     /** GetValueColor. */
     internal static NativeUiFlags ValueColor(int value) => value > 0 ? NativeUiFlags.ColorBlue : value < 0 ? NativeUiFlags.ColorRed : NativeUiFlags.ColorWhite;
 
@@ -74,7 +97,7 @@ internal static class NativeCharacterPanelText
             values.Add(Field(88, AttributeRows[i], 45, baseValue.ToString(), BaseStatColor(cls, i, baseValue)));
             values.Add(Field(135, AttributeRows[i], 45, current.ToString(), CurrentStatColor(current, baseValue)));
         }
-        values.Add(Field(88, 248, 45, player.StatPoints > 0 ? player.StatPoints.ToString() : "", NativeUiFlags.ColorRed));
+        values.Add(Field(88, 248, 45, ShownPoints(player) is > 0 and var points ? points.ToString() : "", NativeUiFlags.ColorRed));
         values.Add(Field(211, 127, 99, NativeInfoBox.FormatInteger(player.Gold), NativeUiFlags.ColorWhite));
         values.Add(Field(253, 163, 57, stats.Armor.ToString(), ValueColor(bonus.Armor)));
         values.Add(Field(253, 191, 57, $"{stats.Hit}%", ValueColor(bonus.ToHit)));

@@ -51,6 +51,9 @@
     <Compile Include="../Devilution.Client/Main.Travel.cs" Link="Presentation/Main.Travel.cs" />
     <Compile Include="../Devilution.Client/Main.NativeDialogueInput.cs" Link="Presentation/Main.NativeDialogueInput.cs" />
     <Compile Include="../Devilution.Client/Main.SpellInput.cs" Link="Presentation/Main.SpellInput.cs" />
+    <Compile Include="../Devilution.Client/Main.SpellCursor.cs" Link="Presentation/Main.SpellCursor.cs" />
+    <Compile Include="../Devilution.Client/Main.CastQueue.cs" Link="Presentation/Main.CastQueue.cs" />
+    <Compile Include="../Devilution.Client/Main.WorldClick.cs" Link="Presentation/Main.WorldClick.cs" />
     <Compile Include="../Devilution.Client/Main.NativeMonsterArt.cs" Link="Presentation/Main.NativeMonsterArt.cs" />
     <Compile Include="../Devilution.Client/Main.AuthoritativeAdmission.cs"
              Link="Presentation/Main.AuthoritativeAdmission.cs" />

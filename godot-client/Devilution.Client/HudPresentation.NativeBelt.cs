@@ -12,7 +12,7 @@ public partial class HudPresentation
             SubmitCombatBeltConsumable(slot);
             return;
         }
-        if (!CanInteractWithBelt(slot) || currentPlayer is not { HeldItem: null } player) return;
+        if (InspectingPlayer || !CanInteractWithBelt(slot) || currentPlayer is not { HeldItem: null } player) return;
         var item = player.Belt.FirstOrDefault(entry => entry.Slot == slot)?.State;
         var destination = new PlayerItemReference { Location = PlayerItemLocation.Belt, Slot = slot };
         if (NativeInventoryToolActive) {
@@ -40,8 +40,8 @@ public partial class HudPresentation
 
     private bool UseNativeBeltSlot(uint slot)
     {
-        // UseInvItem returns at once while the cursor carries an item.
-        if (ClassicCursorActive) return true;
+        // UseInvItem returns at once while the cursor carries an item or another player is inspected.
+        if (ClassicCursorActive || InspectingPlayer) return true;
         if (!CanInteractWithBelt(slot) || currentPlayer is not { HeldItem: null } player) return false;
         var entry = player.Belt.FirstOrDefault(item => item.Slot == slot);
         if (entry?.State is not { } item) return false;

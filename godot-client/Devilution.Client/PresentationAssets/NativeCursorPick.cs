@@ -23,9 +23,10 @@ internal readonly record struct NativePickSprite(double Left, double Top, double
 /** Extra dObject cells: AddSarcophagus marks the tile north of it, AddLargeFountain the three north-west cells. */
 internal enum NativePickFootprint { Single, North, LargeFountain }
 
-/** One selectable entity on its tile (dMonster, dPlayer, dObject or dItem), with its last drawn sprite. */
+/** One selectable entity on its tile (dMonster, dPlayer, dObject or dItem), with its last drawn sprite. Dead is for players. */
 internal readonly record struct NativePickCandidate(NativeHoverKind Kind, uint Id, int X, int Y,
-    NativeSelectionRegion Region, NativePickSprite? Sprite = null, NativePickFootprint Footprint = NativePickFootprint.Single)
+    NativeSelectionRegion Region, NativePickSprite? Sprite = null, NativePickFootprint Footprint = NativePickFootprint.Single,
+    bool Dead = false)
 {
     /** FindObjectAtPosition with considerLargeObjects: the anchor tile or one of its negative footprint cells. */
     internal bool Occupies(int x, int y) => (x == X && y == Y) || Footprint switch {
@@ -40,20 +41,23 @@ internal readonly record struct NativePickCandidate(NativeHoverKind Kind, uint I
  * rendered sprites, then the tile rules TrySelectMonster, TrySelectPlayer, TrySelectObject and TrySelectItem.
  * The result carries the entity's anchor tile, which hover and commands target. Towners keep NativeTownerPicking.
  * Like native, callers skip picking when headless or scripted (cursor.cpp skips sprites for demos and headless
- * runs), so bots and journeys keep exact-tile clicks. Deviations: monster candidates are the client's visible
- * monsters (its light-radius vision stands in for IsTileLit); pcursmonst stickiness (pcurstemp) and the
- * Resurrect/dead-player cases are not modelled. Region != None is canInteractWith.
+ * runs), so bots and journeys keep exact-tile clicks. Monster candidates stand on tiles the local player's vision
+ * lights (IsTileLit). Region != None is canInteractWith.
  */
 internal static class NativeCursorPick
 {
     internal const NativeSelectionRegion BottomMiddle = NativeSelectionRegion.Bottom | NativeSelectionRegion.Middle;
 
+    /** previousMonster is pcurstemp, the monster last selected: the tile rules keep it while it still matches. */
     internal static NativePickCandidate? Select(IReadOnlyList<NativePickCandidate> candidates, (int X, int Y) tile,
-        bool flip, bool town, bool monsters, double x, double y)
+        bool flip, bool town, bool monsters, double x, double y, uint? previousMonster = null, bool resurrect = false)
     {
         if (PixelBased(candidates, tile, town, monsters, x, y) is { } pixel) return pixel;
-        if (!town && monsters && Monster(candidates, tile, flip) is { } monster) return monster;
-        return Player(candidates, tile, flip) ?? Object(candidates, tile, flip) ?? Item(candidates, tile, flip);
+        if (!town && monsters) {
+            if (previousMonster is { } previous && Monster(candidates, tile, flip, previous) is { } kept) return kept;
+            if (Monster(candidates, tile, flip) is { } monster) return monster;
+        }
+        return Player(candidates, tile, flip, resurrect) ?? Object(candidates, tile, flip) ?? Item(candidates, tile, flip);
     }
 
     /** TrySelectPixelBased: PointsInRectangle({-1,-1},{3,8}) searched backwards, so the last rendered sprite wins. */
@@ -79,12 +83,14 @@ internal static class NativeCursorPick
         [NativeHoverKind.Monster, NativeHoverKind.Player, NativeHoverKind.Object, NativeHoverKind.Item];
 
     /** TrySelectMonster: every matching offset overwrites the previous one, so the last check wins. */
-    private static NativePickCandidate? Monster(IReadOnlyList<NativePickCandidate> candidates, (int X, int Y) tile, bool flip)
+    private static NativePickCandidate? Monster(IReadOnlyList<NativePickCandidate> candidates, (int X, int Y) tile, bool flip,
+        uint? only = null)
     {
         NativePickCandidate? selected = null;
         void Check(NativeSelectionRegion region, int dx, int dy)
         {
-            if (Find(candidates, NativeHoverKind.Monster, tile.X + dx, tile.Y + dy) is { } monster && (monster.Region & region) != 0)
+            if (Find(candidates, NativeHoverKind.Monster, tile.X + dx, tile.Y + dy) is { } monster && (monster.Region & region) != 0
+                && (only is null || monster.Id == only))
                 selected = monster;
         }
         if (!flip) Check(NativeSelectionRegion.Top, 2, 1);
@@ -97,13 +103,31 @@ internal static class NativeCursorPick
         return selected;
     }
 
-    /** TrySelectPlayer for other players: the flip neighbour, the tile itself, then the south tile. */
-    private static NativePickCandidate? Player(IReadOnlyList<NativePickCandidate> candidates, (int X, int Y) tile, bool flip)
+    /**
+     * TrySelectPlayer for other players: a living one on the flip neighbour, any on the tile itself (a dead one last),
+     * with the Resurrect cursor a dead one on the nine tiles around it, then a living one on the south tile.
+     */
+    private static NativePickCandidate? Player(IReadOnlyList<NativePickCandidate> candidates, (int X, int Y) tile, bool flip,
+        bool resurrect)
     {
-        var selected = flip ? Find(candidates, NativeHoverKind.Player, tile.X, tile.Y + 1)
-            : Find(candidates, NativeHoverKind.Player, tile.X + 1, tile.Y);
-        selected = Find(candidates, NativeHoverKind.Player, tile.X, tile.Y) ?? selected;
-        return Find(candidates, NativeHoverKind.Player, tile.X + 1, tile.Y + 1) ?? selected;
+        var selected = FindPlayer(candidates, tile.X + (flip ? 0 : 1), tile.Y + (flip ? 1 : 0), dead: false);
+        selected = FindPlayer(candidates, tile.X, tile.Y, dead: false) ?? selected;
+        selected = FindPlayer(candidates, tile.X, tile.Y, dead: true) ?? selected;
+        if (resurrect)
+            for (var x = -1; x < 2; x++)
+                for (var y = -1; y < 2; y++)
+                    selected = FindPlayer(candidates, tile.X + x, tile.Y + y, dead: true) ?? selected;
+        return FindPlayer(candidates, tile.X + 1, tile.Y + 1, dead: false) ?? selected;
+    }
+
+    private static NativePickCandidate? FindPlayer(IReadOnlyList<NativePickCandidate> candidates, int x, int y, bool dead)
+    {
+        NativePickCandidate? found = null;
+        // Dead players share a tile; native's loop keeps the last one.
+        foreach (var candidate in candidates)
+            if (candidate.Kind == NativeHoverKind.Player && candidate.Dead == dead && candidate.X == x && candidate.Y == y)
+                found = candidate;
+        return found;
     }
 
     /** TrySelectObject: the south tile (Middle), the tile itself (Bottom), then the flip-side south neighbour (Middle). */

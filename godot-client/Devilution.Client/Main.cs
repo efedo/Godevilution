@@ -406,6 +406,7 @@ public partial class Main : Node2D
             return;
         characterSetup?.HideSetup();
         menuFlow.CloseGameMenu();
+        CloseClassicGameMenu();
         sessionMenus?.Hide();
         if (hud is not null) {
             hud.Visible = true;
@@ -668,12 +669,16 @@ public partial class Main : Node2D
                 GetViewport().SetInputAsHandled();
                 return;
             }
+            if (mouse.ButtonIndex == MouseButton.Right && hud?.TryInspectPartyPortrait() == true) {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
             CancelTravel("Travel cancelled by manual input.");
             var target = world?.ScreenToTile(mouse.Position) ?? Vector2I.Zero;
             world?.SetTargetPreview(target);
 
             if (mouse.ButtonIndex == MouseButton.Right) {
-                HandleRightWorldClick(target);
+                if (!TryClassicRightClick(mouse.Position, target)) HandleRightWorldClick(target);
                 GetViewport().SetInputAsHandled();
                 return;
             }
@@ -684,6 +689,10 @@ public partial class Main : Node2D
             if (mouse.CtrlPressed) {
                 QueueMoveTo(target);
                 BeginHeldMouseWalk(target);
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (TryClassicSpellCursorClick(mouse.Position, target)) {
                 GetViewport().SetInputAsHandled();
                 return;
             }
@@ -748,11 +757,12 @@ public partial class Main : Node2D
             GetViewport().SetInputAsHandled();
             return;
         }
-        var click = NativeHudInput.WorldClick(!spellSourceArmed ? hud?.NativeGroundItemAt(pointer) : null,
+        var click = NativeHudInput.WorldClick(!spellSourceArmed && clickCursor is null ? hud?.NativeGroundItemAt(pointer) : null,
             () => ResolveNativeWorldClickTile(pointer, target),
-            tile => world?.WorldItemEntityIdAt(new Vector2I(tile.X, tile.Y)),
+            // LeftMouseCmd picks up items only with the hand cursor.
+            tile => clickCursor is null ? world?.WorldItemEntityIdAt(new Vector2I(tile.X, tile.Y)) : null,
             !spellSourceArmed && hud?.HasNativeHud == true
-                ? tile => AuthoritativeTargetSelector.SelectMonsterTarget(model.Snapshot, player?.EntityId ?? 0, tile.X, tile.Y) : null);
+                ? NativeClickMonsterAt : null);
         target = new Vector2I(click.Tile.X, click.Tile.Y);
         world?.SetTargetPreview(target);
         if (click.Attack is { } monster) {
@@ -764,6 +774,7 @@ public partial class Main : Node2D
             QueueInteractionAfterMove(target, new Command {
                 PickupWorldItemRequested = new PickupWorldItemRequested {
                     ItemEntityId = itemEntityId,
+                    ToCursor = HumanPlay && hud?.PicksUpToCursor == true,
                 },
             });
             GetViewport().SetInputAsHandled();
@@ -806,7 +817,7 @@ public partial class Main : Node2D
             GetViewport().SetInputAsHandled();
             return;
         }
-        if (TryTalkToQuestMonster(target.X, target.Y)) {
+        if (clickCursor is null && TryTalkToQuestMonster(target.X, target.Y)) {
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -847,11 +858,12 @@ public partial class Main : Node2D
         var cast = spellSourceArmed ? CreateCastRequest(target) : null;
         if (cast is not null) {
             Queue(new Command { CastRequested = cast });
-        } else if (world?.CombatTargetEntityIdAt(target) is { } meleeTargetEntityId) {
+        } else if (ClickCombatTarget(target) is { } meleeTargetEntityId) {
             QueuePrimaryWorldAttack(meleeTargetEntityId);
         } else if (walkOnEmpty && !StandGroundHeld) {
             QueueMoveTo(target);
-            BeginHeldMouseWalk(target);
+            // RepeatPlayerAction repeats only with the hand cursor.
+            if (clickCursor is null) BeginHeldMouseWalk(target);
         }
     }
 
@@ -991,8 +1003,9 @@ public partial class Main : Node2D
             AuthoritativeSpellSourceSelector.GetSources(model.Snapshot),
             selectedSpellSourceKey,
             direction);
-        ReadySpellSource(source, armLeftClick: true);
-        if (source is not null)
+        // Classic only readies the spell: the right click casts it, as in the original.
+        ReadySpellSource(source, armLeftClick: !ClassicSpellInput);
+        if (source is not null && !ClassicSpellInput)
             hud?.SetStatus($"Selected {source.DisplayName} (left click casts; Q/E cycles; Escape walks)");
     }
 
@@ -1001,7 +1014,7 @@ public partial class Main : Node2D
         var source = AuthoritativeSpellSourceSelector.Select(
             AuthoritativeSpellSourceSelector.GetSources(model.Snapshot),
             sourceKey);
-        ReadySpellSource(source, armLeftClick: true);
+        ReadySpellSource(source, armLeftClick: !ClassicSpellInput);
     }
 
     public override async void _ExitTree()
@@ -1140,6 +1153,7 @@ public partial class Main : Node2D
     private ulong Queue(Command command, Vector2I? predictedDirection = null, bool automaticInput = false)
     {
         if (AuthorityBlocksGameplayInput) return 0;
+        ObserveQueuedAction(command);
         if (!automaticInput) {
             if (command.IntentCase != Command.IntentOneofCase.UseConsumableRequested)
                 heldEntityAttack.Release();
@@ -1162,7 +1176,6 @@ public partial class Main : Node2D
         ObservedLastQueuedIntent = command.IntentCase;
         ObservedLastQueuedTargetEntityId = command.OperateObjectRequested?.ObjectEntityId
             ?? command.PickupWorldItemRequested?.ItemEntityId ?? 0;
-        if (command.OperateObjectRequested is { } operate) hud?.NoteLocalOperateRequest(operate.ObjectEntityId);
         if (command.MoveRequested is { } move) {
             var predictionStarted = FrameCostTimestamp();
             var predictionAllocation = FrameCostAllocation();

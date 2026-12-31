@@ -225,7 +225,7 @@ public partial class SessionAcceptance
         } finally {
             ReleaseCaptureKeys();
             // Cancellation can interrupt a real click between its press and release frames.
-            var cursor = GetViewport().GetMousePosition();
+            var cursor = ClientPointer.In(GetViewport());
             foreach (var button in new[] { MouseButton.Left, MouseButton.Right })
                 Input.ParseInputEvent(new InputEventMouseButton {
                     ButtonIndex = button, Position = cursor, GlobalPosition = cursor, Pressed = false,

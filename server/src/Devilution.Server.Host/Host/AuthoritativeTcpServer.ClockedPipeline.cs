@@ -67,7 +67,8 @@ public sealed partial class AuthoritativeTcpServer
         Devilution.Protocol.MultiplayerHeroChannel? heroChannel,
         string? heroWireId,
         CancellationToken hostCancellationToken,
-        bool supportsChat = false)
+        bool supportsChat = false,
+        bool supportsPlayerEcho = false)
     {
         var scheduler = commandScheduler
             ?? throw new InvalidOperationException("Clock-gated scheduling is not initialized.");
@@ -99,7 +100,7 @@ public sealed partial class AuthoritativeTcpServer
                 FullMode = BoundedChannelFullMode.Wait,
             });
         if (supportsChat)
-            RegisterChatParticipant(lane, entityId, workChannel.Writer);
+            RegisterChatParticipant(lane, entityId, workChannel.Writer, supportsPlayerEcho);
         var reader = ReadClockGatedConnectionAsync(
             stream,
             sessionId,
@@ -388,6 +389,9 @@ public sealed partial class AuthoritativeTcpServer
                     break;
                 case Envelope.PayloadOneofCase.ChatSend when chatParticipants.ContainsKey(lane):
                     RelayChat(lane, envelope.ChatSend);
+                    break;
+                case Envelope.PayloadOneofCase.PlayerEcho when AcceptsPlayerEcho(lane):
+                    RelayPlayerEcho(lane, envelope.PlayerEcho);
                     break;
                 default:
                     await EnqueueClockGatedErrorAsync(
@@ -723,6 +727,10 @@ public sealed partial class AuthoritativeTcpServer
                         case ClockGatedResponseKind.Chat:
                             await WriteClockedTransportEnvelopeAsync(
                                 stream, new Envelope { ChatMessage = work.ChatMessage! }, pipelineCancellation.Token);
+                            break;
+                        case ClockGatedResponseKind.PlayerEcho:
+                            await WriteClockedTransportEnvelopeAsync(
+                                stream, new Envelope { PlayerEcho = work.PlayerEcho! }, pipelineCancellation.Token);
                             break;
                         case ClockGatedResponseKind.GameSpeed:
                             await WriteClockGatedGameSpeedAsync(
@@ -1441,6 +1449,7 @@ public sealed partial class AuthoritativeTcpServer
         Snapshot,
         Error,
         Chat,
+        PlayerEcho,
     }
 
     private sealed class ClockGatedResponseWork
@@ -1461,6 +1470,7 @@ public sealed partial class AuthoritativeTcpServer
         public GameSpeedRequest? GameSpeedRequest { get; private init; }
         public SessionMenuRequest? SessionMenuRequest { get; private init; }
         public ChatMessage? ChatMessage { get; private init; }
+        public PlayerEcho? PlayerEcho { get; private init; }
         public TaskCompletionSource? SessionMenuWritten { get; private init; }
         public bool Terminal { get; private init; }
         public int ResponseWeight { get; private set; }
@@ -1520,6 +1530,9 @@ public sealed partial class AuthoritativeTcpServer
         /** Weightless: chat never reserves command response capacity. */
         public static ClockGatedResponseWork Chat(ChatMessage message)
             => new(ClockGatedResponseKind.Chat) { ChatMessage = message };
+
+        public static ClockGatedResponseWork Echo(PlayerEcho echo)
+            => new(ClockGatedResponseKind.PlayerEcho) { PlayerEcho = echo };
 
         public static ClockGatedResponseWork SessionMenu(SessionMenuRequest request, long? received)
             => new(ClockGatedResponseKind.SessionMenu) {

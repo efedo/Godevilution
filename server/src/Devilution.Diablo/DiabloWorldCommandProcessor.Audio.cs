@@ -7,10 +7,8 @@ public sealed partial class DiabloWorldCommandProcessor
         get => soundRandomReplayVersion;
         set {
             soundRandomReplayVersion = value;
-            var recorded = gameVariant == DiabloGameVariant.Hellfire
-                || value is < DiabloSimulation.NativeSeededRollReplayVersion;
-            items = items?.WithRecordedSeededRolls(recorded);
-            monsterSpawnPlanner = monsterSpawnPlanner?.WithRecordedSeededRolls(recorded);
+            items = items?.WithItemRolls(gameVariant, value);
+            monsterSpawnPlanner = monsterSpawnPlanner?.WithItemRolls(gameVariant, value);
         }
     }
 

@@ -44,6 +44,24 @@ public sealed class NativeMenuToolkitTests
     }
 
     [Fact]
+    public void MenuScreensFadeInWhenTheirBackgroundLoads()
+    {
+        var fade = new NativeMenuFade();
+        fade.Open("ui_art/mainmenu");
+        Assert.Equal(256, fade.Darkness(1000));
+        Assert.Equal(1, fade.Darkness(1533));
+        Assert.Equal(0, fade.Darkness(1534));
+        // Another step on the same background stays lit; a new or reloaded one starts black again.
+        fade.Open("ui_art/mainmenu");
+        Assert.Equal(0, fade.Darkness(2000));
+        fade.Open("");
+        Assert.Equal(256, fade.Darkness(3000));
+        fade.Restart();
+        Assert.Equal(256, fade.Darkness(9000));
+        Assert.Equal(0, fade.Darkness(20000));
+    }
+
+    [Fact]
     public void GameMenuLogoAdvancesAfterMoreThanTwentyFiveMilliseconds()
     {
         var clock = new NativeGameMenuLogoClock();

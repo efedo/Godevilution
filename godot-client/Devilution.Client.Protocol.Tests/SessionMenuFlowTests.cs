@@ -170,7 +170,7 @@ public sealed class SessionMenuFlowTests
     }
 
     [Fact]
-    public void NativeHeroListIsNewestFirst()
+    public void NativeHeroListShowsTheHighestSlotFirst()
     {
         var root = Directory.CreateTempSubdirectory("c5a-order-").FullName;
         try {
@@ -180,7 +180,7 @@ public sealed class SessionMenuFlowTests
             roster.Create("Other", 2, GameMode.Multiplayer);
             roster.Create("Cathan", 2, GameMode.SinglePlayer);
 
-            Assert.Equal(["Cathan", "Aidan", "Born"], roster.ListNewestFirst(GameMode.SinglePlayer).Select(hero => hero.Name));
+            Assert.Equal(["Cathan", "Aidan", "Born"], roster.ListByNativeSlot(GameMode.SinglePlayer).Select(hero => hero.Name));
             Assert.Equal(["Aidan", "Born", "Cathan"], roster.List(GameMode.SinglePlayer).Select(hero => hero.Name));
         } finally {
             Directory.Delete(root, recursive: true);

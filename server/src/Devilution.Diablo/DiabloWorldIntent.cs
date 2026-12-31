@@ -10,7 +10,7 @@ public sealed record DiabloMoveToIntent(int TargetX, int TargetY, bool FollowPat
 
 public sealed record DiabloUsePortalIntent(uint PortalId) : DiabloWorldIntent;
 
-public sealed record DiabloPickupWorldItemIntent(uint ItemEntityId) : DiabloWorldIntent;
+public sealed record DiabloPickupWorldItemIntent(uint ItemEntityId, bool ToCursor = false) : DiabloWorldIntent;
 
 public sealed record DiabloDropHeldItemIntent(int TargetX, int TargetY) : DiabloWorldIntent;
 

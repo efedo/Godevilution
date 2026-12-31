@@ -9,6 +9,10 @@ the referenced test sources. Do not copy raw outputs into historical archives.
 
 ## Client and host verification
 
+### 2026-12-31 — Classic gaps, item rules and the other class endings
+
+Master `7b32d21f5` plus this batch, on a schema 27 profile and a hidden desktop, 50 Hz, seed 0. Rogue: Town through Diablo, her movie and the credits passed; the reload after them timed out waiting for the server (180 s, machine at full load), and a rerun from the seals checkpoint passed with its reload (775 s). Sorcerer: the first run ended on the pack-leader fault, the second on the hero's death; with a level 45 test hero it passed whole (1,835 s). The heroes fight hand to hand with lucky gear, so this is no evidence of balance. The Classic capture passed with 36 screens and two skipped, with spell icons in the speedbook. Non-slow suites: client 4,648, server 2,225 and Diablo 4,437 passed; one Diablo file-lock test failed under load and passed alone. Not run: slow suites, `/inspect` and portrait inspection with two live clients, and picking up to the cursor in a live game.
+
 ### 2026-12-30 — Original item dice and the failing GitHub checks
 
 Brings in the October branch `fix/timedemo-parity` (pull requests 2 and 3). Native on Windows: `pack_test` 55, `writehero_test` 1, `store_transaction_test` 33, `vendor_test` 12 and `objects_test` 23 passed; `replay_test` passed except for three stale fixture copies in the local build folder. `timedemo_test` cannot run in the local build. Native/C# comparisons: Domain 5, Diablo 185, client 3 and server 10 passed. C# non-slow: Diablo 4,353, server 2,211 and client 4,431 passed. C# slow: Diablo 207 passed; server 227 passed and 6 timed out beside the Diablo run, and their three classes passed alone (107). Nine original save seeds give their original items, and eight give their recorded items on an older profile. No live journey was run on a schema 27 profile.

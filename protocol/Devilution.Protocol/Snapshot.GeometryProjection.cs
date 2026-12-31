@@ -28,6 +28,7 @@ public sealed partial class Snapshot
         levelGeometry_ = geometry;
         victoryTriggered_ = other.victoryTriggered_;
         nativeDiabloEndingTick_ = other.nativeDiabloEndingTick_;
+        levelSeedInfo_ = cloneBody ? other.levelSeedInfo_?.Clone() : other.levelSeedInfo_;
         difficulty_ = other.difficulty_;
         questTownerInteractions_ = cloneBody ? (other.questTownerInteractions_.Clone()) : other.questTownerInteractions_;
         activeWorldMutationIds_ = cloneBody ? (other.activeWorldMutationIds_.Clone()) : other.activeWorldMutationIds_;

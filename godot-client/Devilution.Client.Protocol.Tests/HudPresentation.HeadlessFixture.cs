@@ -105,6 +105,7 @@ namespace Devilution.Client
 
         private static string FormatAttributes(PlayerSnapshot? player) => string.Empty;
         private static HeadlessViewport GetViewport() => new();
+        private static class ClientPointer { public static Godot.Vector2 In(HeadlessViewport viewport) => viewport.GetMousePosition(); }
         private sealed class HeadlessViewport {
             public HeadlessRectangle GetVisibleRect() => new();
             public Godot.Vector2 GetMousePosition() => default;

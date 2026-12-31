@@ -8,6 +8,18 @@ contracts stay in their existing guides.
 - Agent rules add a tiered test schedule (focused checks per batch, full suites per merge, live Godot runs only at milestones) and disk hygiene: temporary and staging data must be deleted after every run.
 - Native startup and ending movies, cutscene loading progress, palette fades and the death/restart screen use private setup schema 18.
 
+## 2026-12-31
+
+- Killing a pack's leader no longer drops the connection. Its followers kept pointing at the dead leader until their next move, which snapshots refuse; as in the original, they are now released at once. A dead follower also leaves its leader's count, so the leader keeps walking, and a wounded Scavenger leaves its pack to feed (command-log version 13).
+- Gold in the wallet always matches the piles in the backpack. Dropping a pile and then depositing the same gold, stash transfers and repeated deaths could duplicate it. A save whose totals disagree keeps the larger one, settled at the hero's first item, store or gold command (command-log version 13; older logs replay unchanged).
+- Floor pickups try an empty weapon hand and the belt before the backpack, or go to the cursor while the Classic inventory is open. A held item is kept on a crowded death and when changing games. Stable-catalog items roll the original affix dice.
+- Spellbook, speedbook, spell icons, mana costs and item text show the right spell for the 11 base spells whose host and native IDs differ, among them Town Portal, Golem, Guardian and Inferno.
+- Scrolls cast from the inventory and belt; before, only Identify did. A spell used while walking stops the hero and then casts, a held right button repeats it, and Heal Other, Resurrect, Telekinesis and class skills use their target cursors.
+- Classic shows monster kill history, item outlines and slot colours, hero speech for refused actions, and shrine messages to the right players. It adds `/inspect`, `/seedinfo`, `/ping`, party-portrait inspection, automap types on M, menu fades, cursor and pad repeat. New heroes reuse freed slots, and the ending returns to the main menu even without playable movies.
+- The Classic speedbook draws its spell icons. Their position above the panel overflowed the clip calculation, so only the hovered label and border showed.
+- Automated windowed runs no longer read or move the real mouse, make no sound and take no focus. `tools/run-hidden-desktop.ps1` runs them on a hidden Windows desktop.
+- `test-godot-native-depth-progression.ps1 -QuestStage Diablo -QuestClass Rogue|Sorcerer` plays that class's ending with its own test hero.
+
 ## 2026-12-30
 
 - Item generation rolls the original dice again. `cd31ffb0e` (July) had replaced the prefix, suffix, only-good and gold rolls with percent rolls of nearly the same odds, so a seed gave a different item than Diablo, and it dropped the lower-case always-magic list, so plain rings, amulets and staves could drop. The C++ game and the C# native generators are both corrected. Setup schema 27 builds a new profile with the list filled; older profiles have it empty and keep the rolls their saves were made with.

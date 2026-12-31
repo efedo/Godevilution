@@ -187,7 +187,7 @@ public sealed class NativeSpeedbookTests
         player.Equipment.Add(new EquippedItemSnapshot { Slot = 4, State = new() { SpellLevelAdd = 1, StatFlag = true } });
         AuthoritativeSpellSource[] sources = [
             new("memorized:1:2", "Firebolt (level 2)", 1, 2, CastSourceKind.MemorizedSpell, null),
-            new("inventory:0", "Town Portal (inventory)", 7, 1, CastSourceKind.ConsumableItem, null),
+            new("inventory:0", "Town Portal (inventory)", 39, 1, CastSourceKind.ConsumableItem, null),
             new("belt:1", "Healing (belt)", 2, 1, CastSourceKind.ConsumableItem, null),
             new("equipment:4:1", "Lightning (staff, 5 charges)", 3, 1, CastSourceKind.ChargedItem, null),
             new("ability:26", "Ability Repair", 26, 1, CastSourceKind.Ability, null),
@@ -224,4 +224,11 @@ public sealed class NativeSpeedbookTests
         Assert.Equal((NativeSpellColor)type, NativeSpeedbook.Type((CastSourceKind)kind));
         if (type != 4) Assert.Equal((CastSourceKind)kind, NativeSpeedbook.Kind((NativeSpellColor)type));
     }
+
+    /** The speedbook stands above the panel whose coordinates it uses, so its sprites start at a negative y. */
+    [Theory]
+    [InlineData(56, -72, int.MaxValue, 56)] [InlineData(56, 400, int.MaxValue, 56)] [InlineData(56, -72, 0, 56)]
+    [InlineData(56, -20, 10, 30)] [InlineData(56, 10, 10, 0)] [InlineData(56, 20, 10, 0)] [InlineData(56, int.MinValue, int.MaxValue, 56)]
+    public void SpritesAboveThePanelKeepTheirFullSize(int length, int start, int clip, int visible)
+        => Assert.Equal(visible, NativeUiRect.ClipLength(length, start, clip));
 }

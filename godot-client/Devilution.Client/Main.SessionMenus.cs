@@ -38,7 +38,8 @@ public partial class Main
         // The movie layer is an earlier child, so the menu canvas would otherwise take the keys that skip it.
         sessionMenus.NativeInputSuspended = () => nativeScreens?.BlocksGameplay == true;
         sessionMenus.NativePassThrough = IsInterfaceToggleInput;
-        nativeMenuScreen = new NativeMenuScreenPresentation();
+        sessionMenus.NativeCovered = () => NativeMenuScreenOpen;
+        nativeMenuScreen = new NativeMenuScreenPresentation { FadesIn = () => ClassicInterface };
         titleArtworkAvailable = nativeMenuScreen.CanDrawTitle;
         AddChild(nativeMenuScreen);
         sessionMenus.CanAttract = () => nativeScreens is { HasMovies: true, BlocksGameplay: false }

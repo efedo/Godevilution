@@ -91,6 +91,10 @@ public partial class SessionAcceptance : Node
                 System.Console.Error.WriteLine(failure);
                 System.Environment.Exit(1);
             }) : null;
+        // Never read or move the real mouse; input events and this pointer are the only ones an automated run uses.
+        ClientPointer.Scripted = Vector2.Zero;
+        // Playback still advances for the audio checks; only the speakers stay quiet.
+        if (Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_SILENT") == "1") AudioServer.SetBusVolumeDb(0, -80);
         // The headless display driver otherwise supplies a 64x64 viewport.
         if (DisplayServer.GetName() == "headless")
             GetTree().Root.Size = new Vector2I(1280, 720);
@@ -137,17 +141,23 @@ public partial class SessionAcceptance : Node
         var mode = setup.FindChild("SessionMode", true, false) as OptionButton
             ?? throw new InvalidOperationException("Session mode control is missing.");
         Evidence? previous = null;
+        // The Diablo quest stage can play any class's ending; every other quest hero is a Warrior.
+        var questClass = System.Environment.GetEnvironmentVariable("GODEVILUTION_ACCEPTANCE_QUEST_CLASS") switch {
+            "rogue" => 1, "sorcerer" => 2, _ => 0,
+        };
         if (creating) {
             Require(mode.Selected == 0, "A corrupt bookmark must leave new-character selection available.");
             Require(((Label)setup.FindChild("Validation", true, false)).Text.Contains("Could not read local resume bookmark"),
                 "The corrupt bookmark was not reported in the setup UI.");
             ((LineEdit)setup.FindChild("CharacterName", true, false)).Text = phase switch {
-                "NativeWarriorJourney" => "Native-Warrior", "NativeSorcererJourney" => "Native-Sorcerer", "NativeRogueJourney" => "Native-Rogue", "NativeDepthJourney" or "TownSmoke" or "NativeQuestJourney" => "Native-Warrior",
+                "NativeWarriorJourney" => "Native-Warrior", "NativeSorcererJourney" => "Native-Sorcerer", "NativeRogueJourney" => "Native-Rogue", "NativeQuestJourney" when questClass == 1 => "Native-Rogue", "NativeQuestJourney" when questClass == 2 => "Native-Sorcerer",
+                "NativeDepthJourney" or "TownSmoke" or "NativeQuestJourney" => "Native-Warrior",
                 "Lifecycle" => "M1-Sorcerer", _ => "M0-Rogue",
             };
             var selector = (OptionButton)setup.FindChild("CharacterClass", true, false);
             selector.Select(selector.GetItemIndex(phase switch {
-                "NativeWarriorJourney" or "NativeDepthJourney" or "TownSmoke" or "NativeQuestJourney" => 0, "NativeSorcererJourney" or "Lifecycle" => 2, _ => 1,
+                "NativeQuestJourney" => questClass,
+                "NativeWarriorJourney" or "NativeDepthJourney" or "TownSmoke" => 0, "NativeSorcererJourney" or "Lifecycle" => 2, _ => 1,
             }));
         } else {
             if (!nativeDepthEntryContinuation) {
@@ -255,9 +265,10 @@ public partial class SessionAcceptance : Node
         var lifecyclePhase = phase is "Lifecycle" or "LifecycleResume";
         var warriorPhase = questPhase || phase == "TownSmoke" || phase.StartsWith("NativeWarrior", StringComparison.Ordinal)
             || phase.StartsWith("NativeDepth", StringComparison.Ordinal);
-        var expectedClass = warriorPhase ? 0U
+        if (phase == "NativeQuestResume") questClass = (int)(previous?.ClassId ?? 0);
+        var expectedClass = warriorPhase ? (uint)questClass
             : phase.StartsWith("NativeSorcerer", StringComparison.Ordinal) ? 2U : lifecyclePhase ? 2U : 1U;
-        var expectedName = warriorPhase ? "Native-Warrior"
+        var expectedName = warriorPhase ? questClass switch { 1 => "Native-Rogue", 2 => "Native-Sorcerer", _ => "Native-Warrior" }
             : phase.StartsWith("NativeSorcerer", StringComparison.Ordinal) ? "Native-Sorcerer"
             : phase.StartsWith("NativeRogue", StringComparison.Ordinal) ? "Native-Rogue" : lifecyclePhase ? "M1-Sorcerer" : "M0-Rogue";
         Require(initial.CharacterClassId == expectedClass && initial.CharacterName == expectedName, "Character creation identity did not reach the host.");

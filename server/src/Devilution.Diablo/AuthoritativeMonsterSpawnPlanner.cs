@@ -79,9 +79,9 @@ public sealed class AuthoritativeMonsterSpawnPlanner
         this.spawnPolicies = spawnPolicies;
     }
 
-    internal AuthoritativeMonsterSpawnPlanner WithRecordedSeededRolls(bool recorded)
+    internal AuthoritativeMonsterSpawnPlanner WithItemRolls(DiabloGameVariant variant, uint? replayVersion)
     {
-        var itemsForReplay = itemCatalog?.WithRecordedSeededRolls(recorded);
+        var itemsForReplay = itemCatalog?.WithItemRolls(variant, replayVersion);
         return ReferenceEquals(itemsForReplay, itemCatalog) ? this : new AuthoritativeMonsterSpawnPlanner(
             world, monsterTypes, levelGeneration, itemsForReplay, monsterCatalog, spellBooks, uniqueMonsters, spawnPolicies);
     }

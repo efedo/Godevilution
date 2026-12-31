@@ -53,6 +53,8 @@ public sealed class LocalHeroRoster(string directory)
     private string RosterPath => Path.Combine(root, "heroes.json");
     // Kept beside heroes.json so the roster's bytes, and older clients reading them, are unchanged.
     private string StatsPath => Path.Combine(root, "hero-stats.json");
+    // Native save numbers by hero, beside the roster for the same reason. A hero not listed takes the first free number.
+    private string SlotsPath => Path.Combine(root, "hero-slots.json");
 
     /** The hero's last recorded stats; null when none were recorded or the side file is unreadable. */
     public LocalHeroStats? Stats(LocalMenuHero hero)
@@ -73,36 +75,74 @@ public sealed class LocalHeroRoster(string directory)
         }
     }
 
-    private Dictionary<Guid, LocalHeroStats> ReadStats()
+    private Dictionary<Guid, LocalHeroStats> ReadStats() => ReadSideFile<LocalHeroStats>(StatsPath);
+
+    private void WriteStats(Dictionary<Guid, LocalHeroStats> stats) => WriteSideFile(StatsPath, stats);
+
+    private static Dictionary<Guid, T> ReadSideFile<T>(string path)
     {
         try {
-            using var file = new FileStream(StatsPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            return JsonSerializer.Deserialize<Dictionary<Guid, LocalHeroStats>>(file) ?? [];
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            return JsonSerializer.Deserialize<Dictionary<Guid, T>>(file) ?? [];
         } catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) {
             return [];
         }
     }
 
-    private void WriteStats(Dictionary<Guid, LocalHeroStats> stats)
+    private static void WriteSideFile<T>(string path, Dictionary<Guid, T> values)
     {
-        var temporary = StatsPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try {
             using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
-                JsonSerializer.Serialize(file, stats);
+                JsonSerializer.Serialize(file, values);
                 file.Flush(flushToDisk: true);
             }
-            File.Move(temporary, StatsPath, overwrite: true);
+            File.Move(temporary, path, overwrite: true);
         } finally {
             File.Delete(temporary);
+        }
+    }
+
+    /**
+     * Each hero's save number, counted per mode as native's single and multiplayer saves are. Recorded numbers stand;
+     * the others (a roster older than the side file) take the lowest free one in roster order, as
+     * pfile_ui_get_first_unused_save_num gives a new hero the slot a deleted one left.
+     */
+    private static Dictionary<Guid, int> Slots(IReadOnlyList<LocalMenuHero> roster, IReadOnlyDictionary<Guid, int> recorded)
+    {
+        var slots = new Dictionary<Guid, int>();
+        var used = new HashSet<(GameMode, int)>();
+        foreach (var hero in roster)
+            if (recorded.TryGetValue(hero.Id, out var slot) && slot is >= 0 and < MaximumHeroes && used.Add((hero.Mode, slot)))
+                slots[hero.Id] = slot;
+        foreach (var hero in roster) {
+            if (slots.ContainsKey(hero.Id)) continue;
+            var slot = 0;
+            while (!used.Add((hero.Mode, slot))) slot++;
+            slots[hero.Id] = slot;
+        }
+        return slots;
+    }
+
+    /** Best effort: without the side file the list only loses the gaps deleted heroes left. */
+    private void WriteSlots(Dictionary<Guid, int> slots)
+    {
+        try {
+            WriteSideFile(SlotsPath, slots);
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
         }
     }
 
     public IReadOnlyList<LocalMenuHero> List(GameMode mode)
         => Read().Where(hero => hero.Mode == mode).OrderBy(hero => hero.Name, StringComparer.OrdinalIgnoreCase).ToArray();
 
-    /** selhero_Init: the heroes in reverse save order, which here is the reverse of creation order. */
-    public IReadOnlyList<LocalMenuHero> ListNewestFirst(GameMode mode)
-        => Read().Where(hero => hero.Mode == mode).Reverse().ToArray();
+    /** pfile_ui_set_hero_infos adds the heroes by save number and selhero_Init reverses them: the highest number first. */
+    public IReadOnlyList<LocalMenuHero> ListByNativeSlot(GameMode mode)
+    {
+        var roster = Read();
+        var slots = Slots(roster, ReadSideFile<int>(SlotsPath));
+        return roster.Where(hero => hero.Mode == mode).OrderByDescending(hero => slots[hero.Id]).ToArray();
+    }
 
     public LocalMenuHero Create(string name, uint classId, GameMode mode)
     {
@@ -120,7 +160,9 @@ public sealed class LocalHeroRoster(string directory)
             throw new InvalidDataException("A character already uses this name.");
         var entry = new LocalMenuHero(Guid.NewGuid(), name, classId, mode, Guid.NewGuid());
         roster.Add(entry);
+        var slots = Slots(roster, ReadSideFile<int>(SlotsPath));
         Write(roster);
+        WriteSlots(slots);
         return entry;
     }
 
@@ -129,10 +171,14 @@ public sealed class LocalHeroRoster(string directory)
         using var heroLease = Acquire(SavePath(hero));
         using var rosterLease = Acquire(RosterPath);
         var roster = Read();
+        // Numbered before the removal, so the heroes above the deleted one keep theirs.
+        var slots = Slots(roster, ReadSideFile<int>(SlotsPath));
         if (!roster.Remove(hero)) throw new InvalidDataException("The hero is no longer in this roster.");
         // The roster is the commit point. Interrupted cleanup can leave an orphan,
         // but an entry that remains visible always has its original save.
         Write(roster);
+        slots.Remove(hero.Id);
+        WriteSlots(slots);
         var path = SavePath(hero);
         TryDeleteArchive(path);
         TryDeleteArchive(path + ".deleted");

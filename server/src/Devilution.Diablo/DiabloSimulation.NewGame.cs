@@ -16,6 +16,7 @@ public sealed partial class DiabloSimulation
             LevelId = destination.LevelId,
             VisitedLevelIds = [destination.LevelId],
             FullyExploredLevelIds = null,
+            MonsterKillCounts = null,
             Life = saved.NativeLifeBase.HasValue ? Math.Max(64, saved.Life) : Math.Max(1, saved.Life),
             NativeLifeBase = saved.NativeLifeBase is { } lifeBase ? Math.Max(64, lifeBase) : null,
             CombatMode = DiabloPlayerCombatMode.Stand,
@@ -25,7 +26,8 @@ public sealed partial class DiabloSimulation
             ActiveStoreOpeningSequence = 0,
             StoreLookPaid = false,
             StashOpen = false,
-            HeldItem = null,
+            // PackPlayer has no cursor item, so older hosts lost it when the hero changed games.
+            HeldItem = worldCommands.SoundRandomReplayVersion is < NativeAutoGetItemReplayVersion ? null : saved.HeldItem,
             CurrentAction = null,
             NativeWalkPath = null,
             NativeQueuedRangedAttack = null,

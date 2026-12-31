@@ -120,7 +120,8 @@ public partial class SessionAcceptance
                 var events = main.ObservedRecentEventSequenceEnd;
                 var sequence = main.ObservedLastQueuedSequence;
                 await ClickWorld(main, tome.PositionX, tome.PositionY);
-                await FinishNativeQuestSpeech(main, tome.QuestId, 238, events, sequence);
+                // The hero reads the tome aloud, so each class has its own line (AuthoritativeHellQuests.TomeMessage).
+                await FinishNativeQuestSpeech(main, tome.QuestId, Hero().CharacterClassId switch { 1 => 246, 2 => 242, _ => 238 }, events, sequence);
                 var opened = View();
                 Require(opened.Quests.Single(value => value.QuestId == tome.QuestId) is { Logged: true, Variable1: >= 1 }
                     && opened.Objects.Single(value => value.EntityId == tome.EntityId).AnimationFrame == tome.AnimationFrame + 1,
@@ -163,8 +164,11 @@ public partial class SessionAcceptance
                 "The lair victory or its return portal was missing.");
             var route = Warp(lair, exit);
             await Travel(15);
-            Require((Hero().PositionX, Hero().PositionY) == (route.TargetX, route.TargetY) && Gate().Available,
-                "Lazarus's portal did not return to the native L15 tile or unlock the pentagram.");
+            // The native free-tile search moves the arrival by a tile or two when a monster stands on it.
+            var offset = NativeDistance(Hero().PositionX, Hero().PositionY, route.TargetX, route.TargetY);
+            if (offset > 0) GD.Print($"Lair return arrived at ({Hero().PositionX},{Hero().PositionY}), {offset} from ({route.TargetX},{route.TargetY}).");
+            Require(offset <= 2, $"Lazarus's portal returned to ({Hero().PositionX},{Hero().PositionY}), not the native L15 tile ({route.TargetX},{route.TargetY}).");
+            Require(Gate().Available, "Lazarus's portal did not unlock the pentagram.");
             await Travel(16);
         }
 

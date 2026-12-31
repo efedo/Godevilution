@@ -164,7 +164,7 @@ public partial class Main
     /** selhero_List_Init; with no heroes SelheroListSelect goes straight to the class choice. */
     private void OpenClassicHeroList(NativeMenuCanvas canvas, LocalHeroRoster roster)
     {
-        var heroes = NativeHeroSelection.SlotOrder(roster.ListNewestFirst(menuFlow.Mode));
+        var heroes = roster.ListByNativeSlot(menuFlow.Mode);
         if (heroes.Count == 0) {
             classicStep = ClassicHeroStep.Class;
             menuFlow.CreateHero();
@@ -337,7 +337,7 @@ public partial class Main
             var heroLevel = selectedHero is { } chosen ? menuHostRecipe?.GetHeroLevel(chosen) ?? 1 : 1;
             // Not native: single player never gates difficulty there, but a host without Nightmare and Hell refuses them.
             if (menuHostRecipe is { } recipe && !recipe.Allows(ClassicDifficulties[index], GameMode.SinglePlayer, heroLevel)) {
-                ShowClassicMenuError("The game settings are not supported.");
+                ShowClassicSelOk(NativeGameSelection.CreateTitle, "The game settings are not supported.", () => RenderSessionMenu());
                 return;
             }
             if (menuHostRecipe is { SupportsNativeCampaign: true }) {

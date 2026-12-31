@@ -21,6 +21,8 @@ public sealed class AuthoritativeTcpServerTargetCellPathTests
     [InlineData(AuthoritativeProtocolFeatures.TargetCellPathing, true, false)]
     [InlineData(AuthoritativeProtocolFeatures.QueuedRangedAttacks, false, true)]
     [InlineData(AuthoritativeProtocolFeatures.TargetCellPathing | AuthoritativeProtocolFeatures.QueuedRangedAttacks, true, true)]
+    [InlineData(AuthoritativeProtocolFeatures.CursorPickup, false, false)]
+    [InlineData(AuthoritativeProtocolFeatures.MonsterKillCounts, false, false)]
     public async Task ServerHelloAdvertisesOnlyActiveAdapterFeatures(
         AuthoritativeProtocolFeatures features,
         bool expectedTargetCellPathing,
@@ -63,6 +65,8 @@ public sealed class AuthoritativeTcpServerTargetCellPathTests
         Assert.Equal(Envelope.PayloadOneofCase.ServerHello, hello!.PayloadCase);
         Assert.Equal(expectedTargetCellPathing, hello.ServerHello.SupportsTargetCellPathing);
         Assert.Equal(expectedQueuedRangedAttacks, hello.ServerHello.SupportsQueuedRangedAttacks);
+        Assert.Equal(features == AuthoritativeProtocolFeatures.CursorPickup, hello.ServerHello.SupportsCursorPickup);
+        Assert.Equal(features == AuthoritativeProtocolFeatures.MonsterKillCounts, hello.ServerHello.SupportsMonsterKillCounts);
         var initialSnapshot = await EnvelopeCodec.ReadAsync(stream, timeout.Token);
         Assert.NotNull(initialSnapshot);
         Assert.Equal(Envelope.PayloadOneofCase.Snapshot, initialSnapshot!.PayloadCase);

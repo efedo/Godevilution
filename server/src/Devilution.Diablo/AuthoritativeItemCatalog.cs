@@ -296,6 +296,7 @@ public sealed class AuthoritativeItemCatalog
     private readonly AuthoritativeItemAffixCatalog? affixes;
     private AuthoritativeUniqueItemCatalog? uniqueItems;
     private bool useRecordedSeededRolls;
+    private bool usePercentAffixRolls;
     private readonly Dictionary<string, uint> legacySymbols = new(StringComparer.OrdinalIgnoreCase);
 
     /** Non-null only on the explicit, validated native population overlay. */
@@ -1141,12 +1142,17 @@ public sealed class AuthoritativeItemCatalog
     }
 
     /** A replay selects its rolls without mutating the shared content catalog. */
-    internal AuthoritativeItemCatalog WithRecordedSeededRolls(bool recorded)
+    internal AuthoritativeItemCatalog WithItemRolls(DiabloGameVariant variant, uint? replayVersion)
+        => WithRecordedSeededRolls(DiabloSimulation.UsesRecordedItemRolls(variant, replayVersion),
+            DiabloSimulation.UsesPercentAffixRolls(replayVersion));
+
+    internal AuthoritativeItemCatalog WithRecordedSeededRolls(bool recorded, bool percentAffixes = false)
     {
-        if (recorded == useRecordedSeededRolls)
+        if (recorded == useRecordedSeededRolls && percentAffixes == usePercentAffixRolls)
             return this;
         var view = (AuthoritativeItemCatalog)MemberwiseClone();
         view.useRecordedSeededRolls = recorded;
+        view.usePercentAffixRolls = percentAffixes;
         return view;
     }
 
@@ -1161,11 +1167,13 @@ public sealed class AuthoritativeItemCatalog
         var state = definition.Generate(itemSeed, random);
         if (affixes is null || itemLevel <= 0)
             return state;
-        if (affixes.UsesLegacyRandom)
+        // Logs before replay version 13 kept the pre-native order here for the shipped (legacy random) affix tables.
+        if (affixes.UsesLegacyRandom && (useRecordedSeededRolls || usePercentAffixRolls))
             return affixes.Apply(state, random, itemLevel, definition.GenerationTags);
         return useRecordedSeededRolls
             ? affixes.ApplyRecorded(state, itemSeed, itemLevel, definition.GenerationTags)
-            : affixes.ApplyNativeSeeded(state, random, itemLevel, definition.GenerationTags);
+            : affixes.ApplyNativeSeeded(state, random, itemLevel, definition.GenerationTags,
+                percentRolls: usePercentAffixRolls);
     }
 
     /** Returns whether a catalog item is eligible for a random monster drop at the supplied level. */
@@ -1222,7 +1230,8 @@ public sealed class AuthoritativeItemCatalog
             return uniqueItems.ApplyDefinition(state, uniqueDefinition!, random);
         var result = useRecordedSeededRolls
             ? affixes.Apply(state, random, monsterLevel, definition.GenerationTags)
-            : affixes.ApplyNativeSeeded(state, random, monsterLevel, definition.GenerationTags, onlyGood);
+            : affixes.ApplyNativeSeeded(state, random, monsterLevel, definition.GenerationTags, onlyGood,
+                usePercentAffixRolls);
         if (result.Magical != 2 && result.MaxDurability > 0 && result.MaxDurability != 255)
             result = result with {
                 Durability = random.Next(result.MaxDurability / 2) + result.MaxDurability / 4 + 1,

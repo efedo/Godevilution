@@ -18,8 +18,15 @@ public partial class Main
         presentation.SplitGoldRequested += (item, amount) => QueueIfConnected(new Command {
             SplitGoldRequested = new SplitGoldRequested { Item = item, Amount = amount },
         });
+        presentation.HeroSpeechRequested += SayHero;
+        presentation.UseScrollRequested = UseScroll;
+        presentation.SpellCursorPanelClick = ClickSpellCursorOverPanel;
+        presentation.SpellCursorArmed = () => spellSourceArmed && cursorSpell is not null;
+        presentation.SpellCursorReleased += () => spellSourceArmed = false;
+        presentation.PanelSpellRequested += CastOverPanel;
         presentation.ToggleFriendlyRequested += RequestFriendlyModeToggle;
         presentation.ChatRequested += QueueChat;
+        presentation.PingRequested = entity => client?.RequestPlayerEcho(entity) == true;
         presentation.IdentifyWithScrollRequested += (item, scroll) => QueueIdentify(item, ItemServiceSourceKind.ConsumableItem, scroll);
         presentation.NativeItemTargetFinished += () => spellSourceArmed = false;
     }
@@ -30,20 +37,7 @@ public partial class Main
     private void QueueIdentify(PlayerItemReference item, ItemServiceSourceKind source, PlayerItemReference? scroll)
         => QueueIfConnected(new Command { IdentifyItemRequested = NativeIdentifyScroll.Request(item, source, scroll) });
 
-    private MapPoint ResolveNativeWorldClickTile(Vector2 pointer, Vector2I target)
-    {
-        if (!spellSourceArmed && world?.NativeTownerTileAt(pointer) is { } resident
-            && (model.QuestTownerInteractionAt(resident.X, resident.Y) is not null
-                || model.TownerGreetingAt(resident.X, resident.Y) is not null))
-            return new(resident.X, resident.Y);
-        // Native cursPosition: the tile of the monster, player, object or item the cursor selected.
-        if (!spellSourceArmed && world?.TryNativeCursorPick(pointer, monsters: true, out var pick) == true && pick is { } selected)
-            return new(selected.X, selected.Y);
-        // DisplayTriggerInfo's cursPosition: a click on stairs or an entrance walks to the trigger. Scripted runs
-        // keep the exact tile they aim at.
-        if (!spellSourceArmed && HumanPlay && hud?.ClassicTriggerTile is { } trigger) return trigger;
-        return new(target.X, target.Y);
-    }
+    // pcursmonst of the last resolved click: the picked monster itself, not whatever else stands on its tile.
 
     partial void ObserveHumanPlay(ref bool human) => human = HumanPlay;
 
@@ -73,8 +67,10 @@ public partial class Main
         var player = snapshot?.Players.FirstOrDefault();
         var busy = !menu && (client?.IsConnected != true || player?.CombatMode == PlayerCombatMode.NewLevel);
         var mode = NativePointerMode.Hand;
-        if (spellSourceArmed && spell is not null)
-            mode = NativeCursorSelection.ForSpell(spell.SpellId);
+        if (spellSourceArmed && cursorSpell is { } waiting)
+            mode = NativeSpellCursor.Pointer(NativeSpell(waiting));
+        else if (spellSourceArmed && spell is not null)
+            mode = NativeCursorSelection.ForSpell(NativeSpellIds.ToNative(spell));
         var viewer = player is not null && client is { SessionToken.Length: > 0 } active
             ? (active.SessionToken, player.EntityId, ownedMenuHost?.AutomapPath) : ((string, uint, string?)?)null;
         if (viewer != nativeMapViewer) {
@@ -84,8 +80,13 @@ public partial class Main
                 : null;
         }
         ObserveNativePause();
+        UpdateDelayedSpeech();
         hud.MultiplayerSession = client?.ServerGameMode == GameMode.Multiplayer;
         hud.SetNativePause(nativePauseMode && player is { Life: > 0 });
-        hud.UpdateNativeWorld(snapshot, world, modelGeneration, nativeMapFile, menu, busy, mode);
+        // Over the Classic game menu the game's own cursor stays (gmenu never changes pcurs).
+        var menuPointer = ClassicInterface
+            ? characterSetup?.Visible == true || OptionsOpen || sessionMenus?.Visible == true : menu;
+        hud.UpdateNativeWorld(snapshot, world, modelGeneration, nativeMapFile, menu, busy, mode, menuPointer,
+            menuDrawsPointer: sessionMenus?.NativeDrawsPointer == true);
     }
 }

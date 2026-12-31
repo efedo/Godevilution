@@ -51,6 +51,7 @@ public static class AuthoritativeProtocolLimits
     public const uint NativeMaximumObjectId = 108;
     public const uint NativeMaximumQuestId = 23;
     public const int MaximumNativeVisitedLevelCount = 256;
+    public const uint MaximumNativeMonsterType = NativeCompatibilityLimits.MaximumNativeMonsterType;
     public const uint MaximumNativeMonsterExperienceReward = NativeCompatibilityLimits.MaximumNativeMonsterExperienceReward;
     public const int MaximumNativeMonsterToHit = NativeCompatibilityLimits.MaximumNativeMonsterToHit;
     public const int MaximumNativeMonsterIntelligence = NativeCompatibilityLimits.MaximumNativeMonsterIntelligence;

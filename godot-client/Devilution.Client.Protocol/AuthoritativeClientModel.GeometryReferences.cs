@@ -73,7 +73,8 @@ public sealed partial class AuthoritativeClientModel
             || wire.ActiveStore is not null || wire.RandomState != 0 || wire.VictoryTriggered || wire.NativeDiabloEndingTick != 0 || wire.Difficulty != GameDifficulty.Unspecified
             || wire.QuestTownerInteractions.Count != 0 || wire.ActiveWorldMutationIds.Count != 0 || wire.SetLevelObjectOrigins.Count != 0
             || wire.MaterializedProceduralLevelIds.Count != 0 || wire.TownerGreetings.Count != 0
-            || wire.ProceduralQuestPieceOrigins.Count != 0 || wire.NativeTownResidents.Count != 0 || wire.NativeTownCatalogFingerprint.Length != 0)
+            || wire.ProceduralQuestPieceOrigins.Count != 0 || wire.NativeTownResidents.Count != 0 || wire.NativeTownCatalogFingerprint.Length != 0
+            || wire.LevelSeedInfo is not null)
             throw new InvalidDataException("The authoritative idle snapshot reference contains conflicting body fields.");
         var expanded = cachedSnapshotBody.WithGeometryForTransport(cachedSnapshotGeometry!);
         expanded.Tick = wire.Tick;

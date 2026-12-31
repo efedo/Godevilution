@@ -74,8 +74,8 @@ public partial class SessionAcceptance
         async Task ClickAt(Vector2 point, MouseButton button = MouseButton.Left, bool walk = false)
         {
             var window = GetViewport().GetScreenTransform() * point;
-            // Panels read GetLocalMousePosition, which follows the real pointer rather than parsed motion events.
-            GetViewport().WarpMouse(point);
+            // Panels read the pointer itself rather than parsed motion events.
+            ClientPointer.Scripted = point;
             Input.ParseInputEvent(new InputEventMouseMotion { Position = window, GlobalPosition = window });
             await Frame();
             Input.ParseInputEvent(new InputEventMouseButton {
@@ -92,6 +92,9 @@ public partial class SessionAcceptance
         async Task Save(string name, string? note = null)
         {
             await Frames(6);
+            // Matched by node name: the type filter does not know script classes.
+            await Wait(() => !main.FindChildren(nameof(NativeMenuCanvas), "", true, false).OfType<NativeMenuCanvas>()
+                .Any(canvas => canvas.IsVisibleInTree() && canvas.Fading), $"The menu fade did not finish for {name}.");
             Require(!covered(), $"A movie or the title covered {name}.");
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             using var image = GetViewport().GetTexture().GetImage();
@@ -304,7 +307,11 @@ public partial class SessionAcceptance
                 Require(slot is not null, "The hero carries no item to hold.");
                 var point = InventoryPoint(slot!.Value);
                 await ClickAt(point);
-                await Wait(() => hud.ClassicCursorActive, "Clicking the item did not put it on the cursor.", 5);
+                try {
+                    await Wait(() => hud.ClassicCursorActive, "Clicking the item did not put it on the cursor.", 5);
+                } catch (Exception failure) {
+                    throw new InvalidOperationException($"{failure.Message} Aimed at {point}, pointer at {ClientPointer.In(GetViewport())}; {hud.ClassicLiftState}.", failure);
+                }
                 await Save("inventory-held-item");
                 await ClickAt(point);
                 await Wait(() => !hud.ClassicCursorActive && main.ObservedPendingCommandCount == 0,
@@ -491,7 +498,7 @@ public partial class SessionAcceptance
             // acceptance run that may switch; its launcher-isolated user data takes the saved choice and is deleted.
             bool ClassicFrame() => GetTree().Root is { ContentScaleMode: Window.ContentScaleModeEnum.Viewport } root
                 && root.ContentScaleSize == new Vector2I(ClientFrame.ClassicWidth, ClientFrame.ClassicHeight);
-            bool ClassicCanvasShown() => main.FindChildren("*", nameof(NativeMenuCanvas), true, false)
+            bool ClassicCanvasShown() => main.FindChildren(nameof(NativeMenuCanvas), "", true, false)
                 .OfType<CanvasItem>().Any(canvas => canvas.IsVisibleInTree());
             int Tooltips() => hud.FindChildren("*", nameof(Control), true, false).OfType<Control>()
                 .Count(control => control.TooltipText.Length > 0);

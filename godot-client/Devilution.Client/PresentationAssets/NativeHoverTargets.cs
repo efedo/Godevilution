@@ -17,16 +17,16 @@ internal static class NativeHoverTargets
     internal const int ObjectOutline = Yellow + 2, TownerOutline = Beige + 6, MonsterOutline = Red + 9;
 
     /**
-     * CheckCursorActions: the identify cursor selects nothing; in town a towner wins, elsewhere a monster
-     * unless a player-only spell (Heal Other, Resurrect) is readied; then players, objects and floor items.
-     * Candidates are the resolved entities at the cursor, null when there is none.
+     * CheckCursorActions: the identify cursor selects nothing; in town a towner wins, elsewhere a monster. The
+     * player-only cursors (Heal Other, Resurrect) prefer a player to a towner and never take a monster. Then players,
+     * objects and floor items. Candidates are the resolved entities at the cursor, null when there is none.
      */
     internal static NativeHoverTarget Select(bool town, bool identifyCursor, bool playerOnlySpell,
         uint? towner, uint? monster, uint? player, uint? worldObject, uint? item)
     {
         if (identifyCursor) return NativeHoverTarget.None;
         if (town) {
-            if (towner is { } residentSlot) return new(NativeHoverKind.Towner, residentSlot);
+            if (towner is { } residentSlot && !(playerOnlySpell && player is not null)) return new(NativeHoverKind.Towner, residentSlot);
         } else if (!playerOnlySpell && monster is { } monsterId) {
             return new(NativeHoverKind.Monster, monsterId);
         }

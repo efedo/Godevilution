@@ -24,11 +24,11 @@ public partial class HudPresentation
     private NativeHoverTarget classicHover = NativeHoverTarget.None;
     private NativeUiRect classicLeftRect;
     private int classicScreenWidth = NativeHudGeometry.PanelWidth;
-    private readonly NativeShrineObserver classicShrines = new();
-    private Snapshot? classicShrineSnapshot;
 
     /** True when the session is multiplayer; the talk and friendly-mode buttons only exist there. */
     internal bool MultiplayerSession { get; set; }
+    /** The host keeps the monster kill counts that PrintMonstHistory shows. */
+    internal bool MonsterKillCountsKnown { get; set; }
     /** SpellSelectFlag: the speedbook is open. It hides the level-up button and the panel hover text. */
     internal bool SpeedbookOpen => NativeSpeedbookOpen;
     internal NativeHoverTarget ClassicHoverTarget => classicHover;
@@ -119,25 +119,28 @@ public partial class HudPresentation
         if (classicCursor.Active) ApplyNativeHeldItem(currentPlayer);
         ApplyClassicCursorHiding();
         if (!ClassicInterface) {
+            ShowItemOutline(null, null);
             ClearClassicPanel(world);
             return hoverItem;
         }
-        ObserveClassicShrines(snapshot, player);
+        UpdateClassicItemOutline(player, GetViewport().GuiGetHoveredControl());
         var target = NativeHoverTarget.None;
         classicTriggerInfo = null;
         classicTriggerTarget = null;
         if (ownsPointer && player is not null && snapshot is not null) {
             var tile = world.ScreenToTile(mouse);
             var town = player.LevelId == 0;
+            var playersOnly = NativeSpellCursor.PlayerOnly(nativePointerMode);
+            var identifying = NativeIdentifyAiming || nativePointerMode == NativePointerMode.Identify;
             uint? Picked(NativePickCandidate? pick, NativeHoverKind kind) => pick is { } hit && hit.Kind == kind ? hit.Id : null;
             // The native picker (sprites, then CheckCursorActions tile offsets); the exact tile without a native scene.
             target = labelHover && hoverItem is { } labelled ? new(NativeHoverKind.Item, labelled)
-                : world.TryNativeCursorPick(mouse, monsters: true, out var pick)
-                ? NativeHoverTargets.Select(town, NativeIdentifyAiming, playerOnlySpell: false,
+                : world.TryNativeCursorPick(mouse, nativePointerMode, out var pick, hover: true)
+                ? NativeHoverTargets.Select(town, identifying, playersOnly,
                     town && world.NativeTownResidentAt(mouse) is { } nativeResident ? (uint)nativeResident.ResidentSlot : null,
                     Picked(pick, NativeHoverKind.Monster), Picked(pick, NativeHoverKind.Player), Picked(pick, NativeHoverKind.Object),
                     hoverItem ?? Picked(pick, NativeHoverKind.Item))
-                : NativeHoverTargets.Select(town, NativeIdentifyAiming, playerOnlySpell: false,
+                : NativeHoverTargets.Select(town, identifying, playersOnly,
                     town && world.NativeTownResidentAt(mouse) is { } resident ? (uint)resident.ResidentSlot : null,
                     town ? null : AuthoritativeTargetSelector.SelectMonsterTarget(snapshot, player.EntityId, tile.X, tile.Y),
                     NativeHoverTargets.SelectPlayer(snapshot.Players.Skip(1).Where(other => other.LevelId == player.LevelId)
@@ -148,6 +151,7 @@ public partial class HudPresentation
                 classicTriggerTarget = ClassicTriggerTarget(world, snapshot, player, tile);
                 classicTriggerInfo = classicTriggerTarget?.Text;
             }
+            lastCursorTile = (player.LevelId, ClassicTriggerTile ?? new(tile.X, tile.Y));
         }
         classicHover = target;
         var slotIndex = target.Kind == NativeHoverKind.Player && snapshot is not null
@@ -170,7 +174,6 @@ public partial class HudPresentation
         world.SetNativeHoverOutline(NativeHoverTarget.None, 0, default);
         SetClassicInfo(null);
         diabloMessages?.Clear();
-        classicShrines.Clear();
         if (classicLevelButton is not null) classicLevelButton.Visible = false;
         if (classicOverlay is not null) classicOverlay.Visible = false;
     }
@@ -192,6 +195,7 @@ public partial class HudPresentation
         var panel = ReferenceEquals(hovered, classicStashBoard) ? ClassicStashInfo(player) : ClassicControlInfo(player, hovered);
         // A held item replaces the panel text, as DrawInfoBox runs after CheckPanelInfo.
         if ((player.HeldItem?.State ?? ClassicHeldItem?.State) is { } held) return NativeInfoBox.HeldItem(held);
+        if (PartyPortraitInfo() is { } portrait) return portrait;
         if (panel is not null) return panel;
         if (snapshot is null) return null;
         switch (target.Kind) {
@@ -205,7 +209,8 @@ public partial class HudPresentation
                     player.AbilityKind == PlayerAbilityKind.TrapDisarm, worldObject.TrapArmed, disabled: false) : null;
         case NativeHoverKind.Monster:
             return snapshot.Monsters.FirstOrDefault(row => row.EntityId == target.Id) is { } monster
-                ? NativeInfoBox.Monster(monster, infoOptions.MonsterType) : null;
+                ? NativeInfoBox.Monster(monster, infoOptions.MonsterType,
+                    MonsterKillCountsKnown ? player : null, snapshot.Difficulty, MultiplayerSession) : null;
         case NativeHoverKind.Towner:
             return snapshot.NativeTownResidents.FirstOrDefault(row => row.ResidentSlot == target.Id) is { } resident
                 ? NativeInfoBox.Towner(resident.TownerId) : null;
@@ -238,6 +243,8 @@ public partial class HudPresentation
         if (ReferenceEquals(button, classicSpellButton))
             return SpeedbookOpen ? null : ClassicSpellButtonInfo(player);
         var floating = infoOptions.FloatingItemInfo;
+        // CheckInvHLight reads InspectPlayer's items.
+        player = inspected.Player ?? player;
         var belt = combatBeltQuickUseButtons.IndexOf(button);
         if (belt >= 0)
             return player.Belt.FirstOrDefault(item => item.Slot == belt)?.State is { } beltItem
@@ -261,7 +268,7 @@ public partial class HudPresentation
     {
         if (nativeSelectedSpell is not { SpellId: > 0 } spell)
             return NativeInfoBox.SpellButton(null, "", 0, 0);
-        var name = NativeInfoBoxNames.At(NativeInfoBoxNames.Spells, spell.SpellId);
+        var name = NativeInfoBoxNames.At(NativeInfoBoxNames.Spells, NativeSpellIds.ToNative(spell));
         return spell.Kind switch {
             CastSourceKind.Ability => NativeInfoBox.SpellButton(NativeSpellHoverType.Skill, name, 0, 0),
             CastSourceKind.MemorizedSpell => NativeInfoBox.SpellButton(NativeSpellHoverType.Spell, name, (int)spell.Level, 0),
@@ -284,23 +291,6 @@ public partial class HudPresentation
         if (classicLevelButton.Visible == visible) return;
         classicLevelButton.Visible = visible;
         nativePanel?.QueueRedraw();
-    }
-
-    /** The local player asked to operate an object; only its own shrines show OperateShrine's message. */
-    internal void NoteLocalOperateRequest(uint objectEntityId) => classicShrines.Requested(objectEntityId);
-
-    /** OperateShrine's message for the local player: a shrine it operated stops being usable. */
-    private void ObserveClassicShrines(Snapshot? snapshot, PlayerSnapshot? player)
-    {
-        if (ReferenceEquals(classicShrineSnapshot, snapshot)) return;
-        classicShrineSnapshot = snapshot;
-        if (snapshot is null || player is null) {
-            classicShrines.Clear();
-            return;
-        }
-        foreach (var shrineType in classicShrines.Observe(player.LevelId, snapshot.Objects))
-            if (NativeDiabloMessages.ShrineMessage(shrineType, DateTime.Now.Hour) is { } message)
-                ShowDiabloMessage(message);
     }
 
     /** DrawInfoBox's PrintInfo and DrawLevelButton's text, on the control panel canvas. */

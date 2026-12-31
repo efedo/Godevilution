@@ -190,6 +190,15 @@ public sealed class NativeTownLauncherContractTests
                 $rejected = $false
                 try { Resolve-NativeQuestJourneyOptions 'Catacombs' 'pooled' 0 $true $false '' } catch { $rejected = $true }
                 if (!$rejected) { throw 'An explicit pooled Catacombs campaign was accepted.' }
+                foreach ($class in 'Rogue', 'Sorcerer') {
+                    $ending = Resolve-NativeQuestJourneyOptions 'Diablo' 'pooled' 0 $false $false '' $class
+                    if ($ending.Mode -ne 'full' -or (Get-Content -LiteralPath $ending.TestParticipantPath -Raw | ConvertFrom-Json).classSymbol -ne $class.ToLowerInvariant()) {
+                        throw "The Diablo stage did not choose the $class test hero."
+                    }
+                }
+                $rejected = $false
+                try { Resolve-NativeQuestJourneyOptions 'Hell' 'pooled' 0 $false $false '' 'Rogue' } catch { $rejected = $true }
+                if (!$rejected) { throw 'A class was accepted outside the Diablo stage.' }
                 $repositoryRoot = {{QuotePowerShell(FindRepositoryRoot())}}
                 $profileRoot = {{QuotePowerShell(profile.FullName)}}
                 $QuitAfterSeconds = 100

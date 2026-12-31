@@ -141,6 +141,14 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
         }
     }
 
+    /** PickupWorldItemRequested.to_cursor and PLAYER_ITEM_LOCATION_HELD are accepted on this connection. */
+    public bool SupportsCursorPickup => supportsCursorPickup;
+    private volatile bool supportsCursorPickup;
+
+    /** The host keeps PlayerSnapshot.monster_kill_counts; without it the counts are unknown, not zero. */
+    public bool SupportsMonsterKillCounts => supportsMonsterKillCounts;
+    private volatile bool supportsMonsterKillCounts;
+
     /** The most recently accepted server identity; retained across reconnects. */
     public AuthoritativeServerIdentity? ServerIdentity { get; private set; }
 
@@ -253,6 +261,8 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
                 supportsTargetCellPathing = false;
                 supportsQueuedRangedAttacks = false;
             }
+            supportsCursorPickup = false;
+            supportsMonsterKillCounts = false;
             supportsSnapshotReferences = false;
             supportsLevelScopedIdleReferences = false;
             supportsLevelScopedSnapshots = false;
@@ -292,6 +302,7 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
                 SupportsStoreOfferQuotes = true,
                 SupportsNativePlayerNames = true,
                 SupportsChat = true,
+                SupportsPlayerEcho = true,
                 GamePassword = options.GamePassword,
                 ExpectedGameMode = options.ExpectedGameMode,
             };
@@ -360,6 +371,8 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
                 supportsQueuedRangedAttacks = peerSupportsQueuedRangedAttacks;
                 runAllowed = hello.ServerHello.RunAllowed;
             }
+            supportsCursorPickup = hello.ServerHello.SupportsCursorPickup;
+            supportsMonsterKillCounts = hello.ServerHello.SupportsMonsterKillCounts;
 
             if (heroOffer is not null && (hello.ServerHello.HostInstanceId != heroOffer.HostInstanceId
                 || hello.ServerHello.SessionToken != requestedResumeToken || !hello.ServerHello.SupportsMultiplayerHeroHandoff))
@@ -575,6 +588,7 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
                 return;
             await SendDesiredGameSpeedAsync(cancellationToken);
             await SendQueuedChatAsync(cancellationToken);
+            await SendQueuedEchoesAsync(cancellationToken);
 
             var now = ElapsedMilliseconds;
             var normalRetryMilliseconds = RetryTimeout.TotalMilliseconds;
@@ -1136,6 +1150,10 @@ public sealed partial class AuthoritativeClient : IAsyncDisposable
         }
         if (envelope.ChatMessage is { } chat) {
             ObserveChatMessage(chat);
+            return;
+        }
+        if (envelope.PlayerEcho is { } echo) {
+            ObservePlayerEcho(echo);
             return;
         }
         if (envelope.Snapshot is { } referenced && (referenced.GeometryUnchanged || referenced.StateUnchanged) && !supportsSnapshotReferences)

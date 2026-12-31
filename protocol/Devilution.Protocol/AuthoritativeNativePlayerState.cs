@@ -19,6 +19,12 @@ public static class AuthoritativeNativePlayerState
             || maps.Distinct().Count() != maps.Count
             || maps.Any(level => level == 0 || !AuthoritativeLevelIdRules.IsRegularLevel(level)))
             throw new InvalidDataException("The fully explored native map levels are invalid.");
+        for (var index = 0; index < player.MonsterKillCounts.Count; index++) {
+            var count = player.MonsterKillCounts[index];
+            if (count.MonsterType > AuthoritativeProtocolLimits.MaximumNativeMonsterType || count.Kills is 0 or > int.MaxValue
+                || index != 0 && player.MonsterKillCounts[index - 1].MonsterType >= count.MonsterType)
+                throw new InvalidDataException("The native monster kill counts are invalid.");
+        }
         if (player.MemorizedSpells.Count + player.ZeroLevelMemorizedSpells.Count
             > AuthoritativeProtocolLimits.MaximumMemorizedSpellCount)
             throw new InvalidDataException("The native known-spell count exceeds the shared limit.");

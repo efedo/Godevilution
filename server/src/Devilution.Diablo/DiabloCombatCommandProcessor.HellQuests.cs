@@ -68,6 +68,8 @@ public sealed partial class DiabloCombatCommandProcessor
         target.DialogueState = AuthoritativeMonsterDialogueState.Unspecified;
         BeginNativeDeathPresentation(target);
         target.BeginDeathAnimation();
+        CountMonsterDeath(target, players);
+        UpdatePackOnDeath(target);
         TriggerFallenFear(target);
     }
 

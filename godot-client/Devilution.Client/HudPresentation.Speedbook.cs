@@ -41,10 +41,7 @@ public partial class HudPresentation
     {
         get {
             if (!NativeSpeedbookOpen || currentPlayer is not { } player) return null;
-            foreach (var item in speedbookItems)
-                if (item.Selected)
-                    return (item.SpellId, NativeSpeedbook.Kind(NativeSpeedbook.SelectionType(item, player.AbilitySpellId)));
-            return null;
+            return NativeSpeedbook.Selection(speedbookItems, player.AbilitySpellId);
         }
     }
 
@@ -85,9 +82,9 @@ public partial class HudPresentation
 
         NativeSpeedbook.Masks(currentPlayer, nativeSpellSources, speedbookMasks);
         var readied = nativeSelectedSpell;
-        var (x, y) = NativeSpeedbook.Cursor(speedbookMasks, readied?.SpellId ?? 0,
+        var (x, y) = NativeSpeedbook.Cursor(speedbookMasks, readied is null ? 0 : NativeSpellIds.ToNative(readied),
             readied is null ? NativeSpellColor.Invalid : NativeSpeedbook.Type(readied.Kind));
-        GetViewport().WarpMouse(nativePanel.GetGlobalTransformWithCanvas() * new Vector2(x, y));
+        ClientPointer.Warp(GetViewport(), nativePanel.GetGlobalTransformWithCanvas() * new Vector2(x, y));
     }
 
     /** GetLeftStickOrDPadGameUIHandler: while the speedbook is open the pad directions run HotSpellMove. */
@@ -95,13 +92,13 @@ public partial class HudPresentation
     {
         if (!NativeSpeedbookOpen || nativePanel is null || currentPlayer is not { } player) return false;
         var panel = nativePanel.GetGlobalTransformWithCanvas();
-        var mouse = panel.AffineInverse() * nativeSpeedbook!.GetLocalMousePosition();
+        var mouse = panel.AffineInverse() * ClientPointer.In(nativeSpeedbook!);
         var (mx, my) = ((int)Math.Floor(mouse.X), (int)Math.Floor(mouse.Y));
         NativeSpeedbook.Masks(player, nativeSpellSources, speedbookMasks);
         NativeSpeedbook.Layout(speedbookMasks, mx, my, speedbookItems);
         var (x, y) = NativeSpeedbook.Move(speedbookItems, mx, my, dx, dy);
         if ((x, y) != (mx, my)) {
-            GetViewport().WarpMouse(panel * new Vector2(x, y));
+            ClientPointer.Warp(GetViewport(), panel * new Vector2(x, y));
             nativeSpeedbook.QueueRedraw();
         }
         return true;
@@ -123,18 +120,18 @@ public partial class HudPresentation
     internal void InvalidateNativeSpeedbookHotkeys() => Array.Clear(speedbookHotkeyKnown);
 
     /**
-     * The quick-spell wheel yields to the panels that scroll with it (diablo.cpp's SDL_MOUSEWHEEL order). Help is a
-     * native menu screen, which Main already excludes; Classic has no chat log.
+     * The quick-spell wheel yields to the panels that scroll with it (diablo.cpp's SDL_MOUSEWHEEL order): stores, the
+     * quest log, help, the chat log and the stash.
      */
     internal bool NativeWheelScrollsPanel
         => NativeTownStoreVisible || currentPlayer is { ActiveStoreId: not 0 } or { StashOpen: true }
-            || nativeQuestLog?.IsVisibleInTree() == true;
+            || nativeQuestLog?.IsVisibleInTree() == true || ClassicHelpOpen || ChatLogOpen;
 
     private (string? Text, int Width) SpeedbookHotkey(NativeSpeedbookItem item, NativeUiGlyphMetrics metrics)
     {
         var index = (int)item.Type * NativeSpeedbook.SpellCount + (int)item.SpellId;
         if (!speedbookHotkeyKnown[index]) {
-            var text = NativeSpeedbookHotkeyName?.Invoke(item.SpellId, NativeSpeedbook.Kind(item.Type));
+            var text = NativeSpeedbookHotkeyName?.Invoke(NativeSpeedbook.HostSpell(item), NativeSpeedbook.Kind(item.Type));
             speedbookHotkeys[index] = text;
             speedbookHotkeyWidths[index] = text is null ? 0 : NativeUiTextLayout.LineWidth(text, metrics);
             speedbookHotkeyKnown[index] = true;
@@ -185,7 +182,7 @@ public partial class HudPresentation
         // Main-panel coordinates, as GetMainPanel().position is the origin of every speedbook position.
         var panel = nativePanel.GetGlobalTransformWithCanvas();
         canvas.DrawSetTransformMatrix(panel);
-        var mouse = panel.AffineInverse() * canvas.GetLocalMousePosition();
+        var mouse = panel.AffineInverse() * ClientPointer.In(canvas);
         NativeSpeedbook.Masks(player, nativeSpellSources, speedbookMasks);
         NativeSpeedbook.Layout(speedbookMasks, (int)Math.Floor(mouse.X), (int)Math.Floor(mouse.Y), speedbookItems);
 
@@ -194,7 +191,7 @@ public partial class HudPresentation
         var metrics = painter.Metrics(12);
         var hovered = false;
         foreach (var item in speedbookItems) {
-            var level = item.Type == NativeSpellColor.Spell ? NativeSpeedbook.SpellLevel(player, item.SpellId) : 0;
+            var level = item.Type == NativeSpellColor.Spell ? NativeSpeedbook.SpellLevel(player, NativeSpeedbook.HostSpell(item)) : 0;
             var trans = NativeSpeedbook.Trans(item.Type, inTown, SpeedbookTownAllowed(catalog, item.SpellId), level);
             var frame = NativeHudGeometry.SpellFrame(item.SpellId, frames);
             var (_, height) = painter.FrameSize(SpeedbookIcons, frame);
@@ -215,7 +212,7 @@ public partial class HudPresentation
             var (lx, ly) = NativeSpeedbook.LabelPosition(item, labelWidth);
             DrawSpeedbookText(painter, canvas, label, lx, ly);
             var count = item.Type switch {
-                NativeSpellColor.Scroll => CountSpeedbookScrolls(item.SpellId),
+                NativeSpellColor.Scroll => CountSpeedbookScrolls(NativeSpeedbook.HostSpell(item)),
                 NativeSpellColor.Charges => SpeedbookStaffCharges(player),
                 _ => 0,
             };
@@ -231,7 +228,7 @@ public partial class HudPresentation
 
     private void ShowSpeedbookInfo(NativeSpeedbookItem item, long level, int count, string? hotkey)
     {
-        var name = SpeedbookSpellName(item.SpellId);
+        var name = SpeedbookSpellName(NativeSpeedbook.HostSpell(item));
         var key = (item.SpellId, item.Type, level, count, hotkey, name);
         if (speedbookInfoKey == key) return;
         speedbookInfoKey = key;

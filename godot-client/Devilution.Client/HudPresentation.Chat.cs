@@ -101,9 +101,8 @@ public partial class HudPresentation
         var (_, sent) = talk.Press(key.Keycode, key.Unicode, key.CtrlPressed || key.MetaPressed, key.AltPressed, key.ShiftPressed,
             key.Echo, readClipboard, writeClipboard);
         // ResetChatMessage: CheckChatCommand runs first, and a command is never sent.
-        if (sent is not null && NativeChatCommands.Check(sent) is { } result) {
-            if (ClassicInterface) ShowDiabloMessage(result);
-            else AddEventMessage(result, NativeUiFlags.ColorWhite, Time.GetTicksMsec());
+        if (sent is not null && NativeChatCommands.Check(sent, ChatCommandContext(), out var result)) {
+            if (result is not null) ShowChatCommandMessage(result);
         } else if (sent is not null) {
             ChatRequested?.Invoke(talk.Send(sent, ChatPlayers().ToDictionary(pair => pair.Key, pair => pair.Value.EntityId)));
         }

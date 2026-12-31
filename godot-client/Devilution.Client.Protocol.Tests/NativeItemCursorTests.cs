@@ -388,7 +388,7 @@ public sealed class NativeItemCursorTests
     }
 
     [Fact]
-    public void HoverMaskCacheIsBoundedAndSkipsColourZero()
+    public void HoverMaskCacheIsBounded()
     {
         var cache = new NativeHoverMaskCache<string>(3);
         for (var i = 0; i < 5; i++) cache.Add(1, i, 0, 1, 1, $"mask{i}");
@@ -400,15 +400,34 @@ public sealed class NativeItemCursorTests
         cache.Add(1, 9, 0, 1, 1, "mask9");
         Assert.True(cache.TryGet(1, 2, 0, 1, 1, out _));
         Assert.False(cache.TryGet(1, 3, 0, 1, 1, out _));
-        cache.SetAtlas(7, 2, 1, [255, 255], [0, 4]);
-        cache.SetAtlas(8, 2, 1, [255, 255], [0, 4]);
-        Assert.Equal(8ul, cache.CachedAtlas);
-        Assert.Null(cache.Outline(7, 0, 0, 2, 1));
-        var outline = cache.Outline(8, 0, 0, 2, 1)!;
-        // Only the index-4 pixel is visible: its four neighbours form the outline, the index-0 pixel is a neighbour.
+    }
+
+    [Fact]
+    public void HoverOutlinesComeFromTheAtlasMasksAndSkipColourZero()
+    {
+        // Two opaque pixels, the first of palette index 0: picking accepts both, the outline only follows the second.
+        var mask = NativeAtlasOpacity.FromRgba(2, 1, [0, 0, 0, 255, 9, 9, 9, 255], [0, 4]);
+        Assert.True(mask.IsOpaque(0, 0));
+        var outline = mask.Outline(0, 0, 2, 1)!;
         Assert.Equal(4, outline.Count(value => value != 0));
         Assert.Equal(255, outline[1 * 4 + 1]);
         Assert.Equal(0, outline[1 * 4 + 2]);
-        Assert.Null(cache.Outline(8, 1, 0, 2, 1));
+        Assert.Null(mask.Outline(1, 0, 2, 1));
+        Assert.Null(mask.Outline(0, 0, 0, 1));
+        // An atlas without an index plane has no colour zero to skip.
+        Assert.Equal(6, NativeAtlasOpacity.FromRgba(2, 1, [0, 0, 0, 255, 9, 9, 9, 255]).Outline(0, 0, 2, 1)!.Count(value => value != 0));
+        Assert.Throws<ArgumentException>(() => NativeAtlasOpacity.FromRgba(2, 1, new byte[8], [1]));
+    }
+
+    [Fact]
+    public void ShiftClickInTheStashFillsTheBeltOrWearsTheItem()
+    {
+        var player = Stash(Stash(Stash(Player(), PotionState(1), 0, 0), Helm(2), 0, 5), Helm(3, usable: false), 0, 20);
+        var move = NativeCursorPaste.AutomaticStashMove(player, Find(player, 1))!.MoveItemRequested;
+        Assert.Equal((PlayerItemLocation.Belt, 0u), (move.Destination.Location, move.Destination.Slot));
+        Assert.Equal(PlayerItemLocation.Stash, NativeCursorPaste.AutomaticStashMove(player, Find(player, 2))!.AutoEquipItemRequested.Item.Location);
+        Assert.Null(NativeCursorPaste.AutomaticStashMove(player, Find(player, 3)));
+        for (uint slot = 0; slot < 8; slot++) Belt(player, PotionState(10 + slot), slot);
+        Assert.Null(NativeCursorPaste.AutomaticStashMove(player, Find(player, 1)));
     }
 }
