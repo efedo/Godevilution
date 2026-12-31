@@ -126,13 +126,13 @@ public sealed class NativeThemeCorpusItemPublicationTests(ITestOutputHelper outp
             Admit(fixture.Simulation.CapturePresentationSnapshot(hero, ++tick), fixture);
             var pickup = fixture.Simulation.Execute(hero, new DiabloPickupWorldItemIntent(projection.EntityId), ++tick, [hero]);
             Assert.True(pickup.Succeeded, $"{sample.Origin}: pickup {pickup.Failure}");
-            var owned = Assert.Single(hero.Inventory);
+            var owned = Assert.Single(OwnedItems(hero));
             Assert.Equal(binding.StableItemId, owned.State.StableItemId);
             Admit(fixture.Simulation.CapturePresentationSnapshot(hero, tick), fixture);
-            var drop = fixture.Simulation.Execute(hero, new DiabloDropItemIntent(new(DiabloPlayerItemLocation.Inventory, 0, binding.StableItemId),
+            var drop = fixture.Simulation.Execute(hero, new DiabloDropItemIntent(owned.Reference,
                 hero.PositionX + 1, hero.PositionY + 1), ++tick, [hero]);
             Assert.True(drop.Succeeded, $"{sample.Origin}: drop {drop.Failure}");
-            Assert.Empty(hero.Inventory);
+            Assert.Empty(OwnedItems(hero));
             Admit(fixture.Simulation.CapturePresentationSnapshot(hero, tick), fixture);
         }
         var saved = fixture.Simulation.CaptureSnapshot(hero, tick);
@@ -154,6 +154,12 @@ public sealed class NativeThemeCorpusItemPublicationTests(ITestOutputHelper outp
         Assert.Equal(JsonSerializer.Serialize(fixture.World.CaptureCathedralItems()), JsonSerializer.Serialize(fresh.World.CaptureCathedralItems()));
         Admit(fresh.Simulation.CapturePresentationSnapshot(restored, tick), fresh);
     }
+
+    /** Native AutoGetItem puts weapons in an empty hand and potions in the belt before it uses the backpack. */
+    private static IEnumerable<(DiabloPlayerItemReference Reference, AuthoritativeItemState State)> OwnedItems(AuthoritativePlayerState hero)
+        => hero.Equipment.Select(item => (new DiabloPlayerItemReference(DiabloPlayerItemLocation.Equipment, item.Slot, item.State.StableItemId), item.State))
+            .Concat(hero.Belt.Select(item => (new DiabloPlayerItemReference(DiabloPlayerItemLocation.Belt, item.Slot, item.State.StableItemId), item.State)))
+            .Concat(hero.Inventory.Select((item, index) => (new DiabloPlayerItemReference(DiabloPlayerItemLocation.Inventory, (uint)index, item.State.StableItemId), item.State)));
 
     private static void Admit(DiabloSimulationSnapshot snapshot, NativeShrineTestFixture fixture)
     {

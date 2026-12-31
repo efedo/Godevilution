@@ -10,6 +10,7 @@ contracts stay in their existing guides.
 
 ## 2026-12-31
 
+- The bundled libpng is 1.6.58 (was 1.6.38), the version upstream DevilutionX uses. The old one looked for the classic Mac OS header `fp.h`, which stopped the iOS build with current Xcode.
 - Killing a pack's leader no longer drops the connection. Its followers kept pointing at the dead leader until their next move, which snapshots refuse; as in the original, they are now released at once. A dead follower also leaves its leader's count, so the leader keeps walking, and a wounded Scavenger leaves its pack to feed (command-log version 13).
 - Gold in the wallet always matches the piles in the backpack. Dropping a pile and then depositing the same gold, stash transfers and repeated deaths could duplicate it. A save whose totals disagree keeps the larger one, settled at the hero's first item, store or gold command (command-log version 13; older logs replay unchanged).
 - Floor pickups try an empty weapon hand and the belt before the backpack, or go to the cursor while the Classic inventory is open. A held item is kept on a crowded death and when changing games. Stable-catalog items roll the original affix dice.
